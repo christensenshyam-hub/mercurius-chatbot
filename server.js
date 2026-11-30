@@ -30,6 +30,7 @@ const { z } = require('zod');
 const db = require('./db');
 const logger = require('./lib/logger');
 const lessonPlayer = require('./lib/lessonPlayer');
+const webApp = require('./lib/webApp');
 const {
   validate,
   ChatRequest,
@@ -3191,6 +3192,18 @@ app.post('/api/concept-map', chatLimiter, validate(ConceptMapRequest, { endpoint
 app.get('/api/lesson-player/config', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json(lessonPlayer.lessonPlayerConfig());
+});
+
+// ---------------------------------------------------------------------------
+// Mercurius on the web — GET /app (lib/webApp.js). Off unless WEB_APP_ENABLED
+// is set: while off, /app falls through to the 404 like any unknown path. The
+// page lives in web/, outside the static public/ folder, so it can't be
+// reached any other way.
+// ---------------------------------------------------------------------------
+app.get(['/app', '/app/'], (req, res, next) => {
+  if (!webApp.webAppEnabled()) return next();
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(webApp.WEB_APP_FILE);
 });
 
 // ---------------------------------------------------------------------------
