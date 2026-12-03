@@ -35,7 +35,11 @@
 /support        /support.html        200
 /privacy        /privacy.html        200
 /terms          /terms.html          200
-/ads            /ads.html            200
+/reels          /reels.html          200
+
+# The reels page used to be /ads ("Watch"); old links still land on it.
+/ads            /reels.html          301
+/ads.html       /reels.html          301
 
 # In-app "Send feedback" (Settings → About) points here. Until the pilot's
 # Google Form exists this lands on the support page (which carries the
