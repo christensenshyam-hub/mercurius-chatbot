@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes the reel cards on the marketing site from the Reels manifests.
 //
-//   node scripts/build-reels.mjs           # rewrite the cards in marketing/index.html + marketing/ads.html
+//   node scripts/build-reels.mjs           # rewrite the cards in marketing/index.html + marketing/reels.html
 //   node scripts/build-reels.mjs --check   # exit 1 if the pages or marketing/assets/ads/ drift from the manifests
 //
 // Sources (not deployed; they carry posting dates and internal notes):
@@ -10,7 +10,7 @@
 //
 // Output:
 //   marketing/index.html  between <!-- REELS:START --> and <!-- REELS:END -->  (six featured reels)
-//   marketing/ads.html    between <!-- ADS:START --> and <!-- ADS:END -->      (every reel, by category)
+//   marketing/reels.html  between <!-- ADS:START --> and <!-- ADS:END -->      (every reel, by category)
 //
 // Rules:
 //   - every ad with a rendered video is on the site, under its calendar category. Ad 1 appears as its
@@ -117,7 +117,7 @@ function card(r, { home, pad }) {
   const id = `reel-${r.key}`;
   const p = (n) => pad + '  '.repeat(n);
   // Homepage posters load with the page (check-tokenizer.mjs fails on any request while the
-  // "Try it" interactive above is used) but at low priority; /ads posters are lazy.
+  // "Try it" interactive above is used) but at low priority; /reels posters are lazy.
   const load = home ? ' fetchpriority="low"' : ' loading="lazy"';
   const s = secs(r.duration);
   return [
@@ -153,7 +153,7 @@ const home = [
   '        </ul>',
 ].join('\n');
 
-// ---- /ads: every reel, grouped by category ----
+// ---- /reels: every reel, grouped by category ----
 const groups = CATS.map((c) => ({ c, list: reels.filter((r) => r.cat === c) }));
 const plural = (n) => `${n} reel${n === 1 ? '' : 's'}`;
 const nav = [
@@ -197,7 +197,7 @@ function splice(file, start, end, content) {
 }
 
 splice('index.html', '<!-- REELS:START -->', '<!-- REELS:END -->', home);
-splice('ads.html', '<!-- ADS:START -->', '<!-- ADS:END -->', adsBlock);
+splice('reels.html', '<!-- ADS:START -->', '<!-- ADS:END -->', adsBlock);
 
 // Every file in marketing/assets/ads/ must be a card's video or poster.
 const used = new Set(reels.flatMap((r) => [r.video, r.poster].map((f) => path.basename(f))));
@@ -205,6 +205,6 @@ const orphans = readdirSync(path.join(SITE, 'assets/ads')).filter((f) => !f.star
 if (orphans.length) { console.error(`marketing/assets/ads/: not used by any card (keep it out of the deploy): ${orphans.join(', ')}`); drift = true; }
 
 const leftOff = ads.filter((a) => a.n !== 1 && !a.video).sort((x, y) => x.n - y.n).map((a) => `${a.n} "${a.title}"`);
-console.log(`reels on /ads: ${reels.length}; no video yet: ${leftOff.join(', ') || 'none'}; ad 1 shown as its XP-free cut`);
+console.log(`reels on /reels: ${reels.length}; no video yet: ${leftOff.join(', ') || 'none'}; ad 1 shown as its XP-free cut`);
 console.log('per category:', groups.map(({ c, list }) => `${c.name} ${list.length}`).join(', '));
 if (drift) process.exit(1);

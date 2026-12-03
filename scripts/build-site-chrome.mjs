@@ -17,15 +17,15 @@ const CHECK = process.argv.includes('--check');
 
 const STORE = 'https://apps.apple.com/app/id6773192313';
 const SITE = 'https://trymercurius.com';
-const CSS_V = '17';
+const CSS_V = '19';
 const JS_V = '12';
 const ADS_V = '3';
 const TOKENIZER_V = '1';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap';
 
 const PAGES = ['index.html', 'features.html', 'modes.html', 'how-it-works.html', 'audience.html',
-  'trust.html', 'support.html', 'privacy.html', 'terms.html', 'ads.html', '404.html'];
-const REEL_PAGES = new Set(['index.html', 'ads.html']);
+  'trust.html', 'support.html', 'privacy.html', 'terms.html', 'reels.html', '404.html'];
+const REEL_PAGES = new Set(['index.html', 'reels.html']);
 // Netlify serves 404.html, with a 404 status, at whatever path was asked for, so it names no URL
 // of its own (no canonical, no og:url) and asks search engines not to index it.
 const NOT_FOUND = '404.html';
@@ -35,7 +35,7 @@ const NAV = [
   ['/modes.html', 'Modes'],
   ['/how-it-works.html', 'How it works'],
   ['/audience.html', "Who it's for"],
-  ['/ads.html', 'Watch'],
+  ['/reels.html', 'Reels'],
 ];
 const FOOTER = [
   ['/features.html', 'Features'],
@@ -43,7 +43,7 @@ const FOOTER = [
   ['/how-it-works.html', 'How it works'],
   ['/audience.html', "Who it's for"],
   ['/trust.html', 'Responsibility'],
-  ['/ads.html', 'Watch'],
+  ['/reels.html', 'Reels'],
   ['/privacy.html', 'Privacy'],
   ['/terms.html', 'Terms'],
   ['/support.html', 'Support'],
@@ -59,15 +59,15 @@ const OVERRIDES = {
     'twitter:title': 'Mercurius AI — Learn how AI really works',
     'twitter:description': "AI sounds sure. That doesn't mean it's right.",
   },
-  'ads.html': {
-    title: 'Watch — Mercurius AI',
+  'reels.html': {
+    title: 'Reels — Mercurius AI',
     description: 'Short Mercurius reels about how AI works, studying smarter, staying safe online, and Merc, each with its caption.',
-    canonical: `${SITE}/ads`,
+    canonical: `${SITE}/reels`,
     'og:type': 'website',
-    'og:title': 'Watch — Mercurius AI',
+    'og:title': 'Reels — Mercurius AI',
     'og:description': 'Learn how AI really works, one short reel at a time.',
-    'og:url': `${SITE}/ads`,
-    'twitter:title': 'Watch — Mercurius AI',
+    'og:url': `${SITE}/reels`,
+    'twitter:title': 'Reels — Mercurius AI',
     'twitter:description': 'Learn how AI really works, one short reel at a time.',
   },
 };
