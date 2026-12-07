@@ -15,7 +15,7 @@ marketing/
 ├── index.html          # Home: hero (Merc + Ad 1's exchange), "Try it" interactive (#demo),
 │                       #   app screenshots (#app), what you get (#inside), proof band,
 │                       #   six reels (#reels), "Want more?" links, end card (#cta, with a
-│                       #   QR on computers and the "No iPhone?" web-app link)
+│                       #   QR on computers)
 ├── reels.html          # "Reels" (/reels; /ads and /ads.html 301 here): every reel, grouped
 │                       #   by category, with captions
 ├── features.html, modes.html, how-it-works.html, audience.html, trust.html
@@ -362,6 +362,6 @@ Each can be added cleanly when the content actually exists.
 - The QR code encodes `https://trymercurius.com/get` (the `_redirects`
   shortcut), so it never needs regenerating when the store link changes. It
   shows only on wide screens with a mouse (`hover: hover`).
-- "Open Mercurius on the web" links the web app at
-  `https://mercurius-chatbot-production.up.railway.app/app`, which is live only
-  while `WEB_APP_ENABLED=1` is set on Railway. Don't ship this page before it is.
+- The "No iPhone?" web-app link was held back (Dec 2026) until the web app is
+  on (`WEB_APP_ENABLED=1` on Railway, `/app` returns 200). Add it back to the
+  end card then, linking `https://mercurius-chatbot-production.up.railway.app/app`.

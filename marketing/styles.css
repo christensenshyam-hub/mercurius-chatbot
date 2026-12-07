@@ -2253,6 +2253,6 @@ strong { color: var(--ink); font-weight: 600; }
 .qr { margin: 0; display: none; gap: var(--space-2); justify-items: center; }
 .qr img { width: 132px; height: 132px; border-radius: 12px; }
 .qr figcaption { font-size: var(--fs-small); color: var(--ink-2); max-width: 14rem; }
-@media (min-width: 900px) and (hover: hover) { .qr { display: grid; } .endcard-more { grid-template-columns: auto auto; align-items: center; text-align: left; justify-items: start; gap: var(--space-7); } }
+@media (min-width: 900px) and (hover: hover) { .qr { display: grid; } }
 .no-iphone h3 { margin: 0 0 var(--space-2); font-size: var(--fs-card-title); color: var(--ink); }
 .no-iphone p { margin: 0 0 var(--space-3); color: var(--ink-2); max-width: 26rem; }

@@ -17,7 +17,7 @@ const CHECK = process.argv.includes('--check');
 
 const STORE = 'https://apps.apple.com/app/id6773192313';
 const SITE = 'https://trymercurius.com';
-const CSS_V = '19';
+const CSS_V = '20';
 const JS_V = '12';
 const ADS_V = '3';
 const TOKENIZER_V = '1';
