@@ -320,7 +320,9 @@ private struct PathListRow: View {
     let isFrontier: Bool
 
     var body: some View {
-        HStack(alignment: .center, spacing: BrandSpacing.md) {
+        // Top-aligned: at accessibility sizes a title wraps to many lines,
+        // and a centred node would sink below the fold beside them.
+        HStack(alignment: .top, spacing: BrandSpacing.md) {
             PathNodeCircle(status: status, systemImage: presentation.systemImage,
                            isFrontier: isFrontier, diameter: LearningPathMetrics.listNodeDiameter)
                 .frame(width: LearningPathMetrics.listNodeDiameter + 10,

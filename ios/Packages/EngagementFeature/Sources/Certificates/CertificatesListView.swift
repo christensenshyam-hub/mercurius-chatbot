@@ -68,9 +68,27 @@ struct CertificateRow: View {
                         .foregroundStyle(BrandColor.text)
                         .accessibilityAddTraits(.isHeader)
                     if status.isEarned {
-                        Label(earnedLine, systemImage: "checkmark.seal.fill")
-                            .font(BrandFont.body)
-                            .foregroundStyle(BrandColor.successText)
+                        // "Earned" and the date on lines of their own: run
+                        // together beside the thumbnail, the date broke in
+                        // the middle ("Earned December / 8, 2026").
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Earned")
+                                    .font(BrandFont.body)
+                                    .foregroundStyle(BrandColor.successText)
+                                if let date {
+                                    Text(CertificateCopy.dateText(date))
+                                        .font(BrandFont.caption)
+                                        .foregroundStyle(BrandColor.textSecondary)
+                                }
+                            }
+                        } icon: {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(BrandFont.body)
+                                .foregroundStyle(BrandColor.successText)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(earnedLine)
                     } else {
                         Text(status.progressText)
                             .font(BrandFont.body)

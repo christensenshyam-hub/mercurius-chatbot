@@ -275,7 +275,10 @@ public struct ChatView: View {
             onSend: { model.send() },
             onCancel: { model.cancel() },
             onAttachImage: { model.attachImage(data: $0) },
-            onRemoveAttachment: { model.clearAttachment() }
+            onRemoveAttachment: { model.clearAttachment() },
+            // At accessibility sizes the field fits a few characters: the
+            // full prompt cut to "Ask Mer…" read as broken.
+            compactPlaceholder: "Ask…"
         )
         #if os(macOS)
         return bar.withAttachTrigger(attachTrigger)
@@ -664,6 +667,11 @@ struct MessageListView: View {
 
     @State private var scroll = MessageListScrollState()
     @State private var showsJumpPill = false
+    /// The open-at-latest jump ran: once per list, not on every appear. On
+    /// the iPhone the list lives on in its tab while the student visits
+    /// another (or History, or a lesson's cover), and `.task` restarts on
+    /// each return — jumping then would lose their place, or a held reply.
+    @State private var openedAtLatest = false
     @State private var coachHiddenForTyping = false
 
     /// Lessons: the lesson's id, for its interactive (the registry's,
@@ -1015,15 +1023,19 @@ struct MessageListView: View {
                 geometry.readingAreaHeight = height
                 layoutChanged(geometry, proxy: proxy)
             }
-            #if os(macOS)
-            // The Mac's window builds the chat afresh each time its sidebar
-            // row is chosen, with the thread already loaded: open at the
-            // latest message, as a thread that loads in place does. The lazy
-            // rows only estimate their heights until they are drawn, so one
-            // jump lands short; it repeats (briefly) until the end is in
-            // view, unless the student scrolls first.
+            // The chat is built with its thread already loaded (the Mac's
+            // window each time its sidebar row is chosen; the iPhone on a
+            // cold launch, on every Home → Chat, on a history thread): open
+            // at the latest message, as a thread that loads in place does.
+            // `onChange(of: messages.last?.id)` below never sees the first
+            // value, so without this the iPhone opened an old thread at its
+            // first exchange. The lazy rows only estimate their heights
+            // until they are drawn, so one jump lands short; it repeats
+            // (briefly) until the end is in view, unless the student
+            // scrolls first.
             .task {
-                guard !messages.isEmpty else { return }
+                guard !openedAtLatest, !messages.isEmpty else { return }
+                openedAtLatest = true
                 _ = scroll.policy.latestMessageChanged(isNewReply: false)
                 for _ in 0..<8 {
                     try? await Task.sleep(for: .milliseconds(100))
@@ -1033,7 +1045,6 @@ struct MessageListView: View {
                     perform(.scrollToBottom(animated: false), proxy: proxy)
                 }
             }
-            #endif
             .onChange(of: messages.last?.id) { _, newValue in
                 guard newValue != nil, let last = messages.last else { return }
                 // Merc's empty placeholder means a reply is on its way (a

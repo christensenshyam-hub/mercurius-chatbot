@@ -135,6 +135,15 @@ struct EmptyChatView: View {
                 .macReadableColumn()
                 .frame(maxWidth: .infinity)
             }
+            // The prompts fade out into the composer, as the thread does,
+            // rather than the last card being sliced at a hard edge.
+            .mask {
+                VStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 14)
+                }
+            }
         }
         .onAppear {
             guard !reduceMotion else { return }

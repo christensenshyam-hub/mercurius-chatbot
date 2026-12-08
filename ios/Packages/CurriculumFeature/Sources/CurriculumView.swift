@@ -186,6 +186,10 @@ struct TrackSwitch: View {
         }
         .padding(4)
         .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        // Chrome above the path: it stops growing at AX1, as the header's
+        // controls do (AUD-48), so "Deep dive" never truncates to "Deep
+        // di…" beside "Basics"; a long press shows it large.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, BrandSpacing.lg)
         .padding(.vertical, BrandSpacing.sm)
         .frame(maxWidth: .infinity)
@@ -217,6 +221,7 @@ struct TrackSwitch: View {
         .buttonStyle(.plain)
         .accessibilityLabel(track.displayName)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("path.track.\(track.rawValue)")
     }
 }

@@ -496,12 +496,24 @@ struct AppShellView: View {
             // the chat's chip, on the Deep dive only: Basics shows no
             // streak (BEGINNER_GUIDE §2.5). Home is on both.
             leadingBarItem: trackStore.track == .deepDive
-                ? AnyView(StreakChip(streakStore: streakStore, action: { showProgress = true }))
+                ? AnyView(StreakChip(streakStore: streakStore, inNavigationBar: true, action: { showProgress = true }))
                 : nil,
+            // Basics keeps the word as well as the house: plain, labelled
+            // buttons for beginners (docs/basics/CLIENTS.md). A toolbar
+            // shows a Label's icon alone (on iOS 26 even with
+            // .titleAndIcon), so Basics spells the pair out.
             trailingBarItem: AnyView(
                 Button(action: onGoHome) {
-                    Label("Home", systemImage: "house")
+                    if trackStore.track == .basics {
+                        HStack(spacing: 6) {
+                            Image(systemName: "house")
+                            Text("Home")
+                        }
+                    } else {
+                        Label("Home", systemImage: "house")
+                    }
                 }
+                .accessibilityLabel("Home")
                 .accessibilityHint("Return to the Mercurius home screen")
             ),
             topBar: { EmptyView() }
