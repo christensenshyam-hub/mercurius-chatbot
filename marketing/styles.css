@@ -137,8 +137,8 @@
   --fs-bubble: clamp(1rem, 0.95rem + 0.3vw, 1.125rem);
   --fs-tag: 0.875rem;
   --fs-small: 0.875rem;
-  --fs-chip: 0.8125rem;
-  --fs-label: 0.8125rem;
+  --fs-chip: 0.875rem;
+  --fs-label: 0.875rem;
   --lh-display: 1.04;
   --lh-heading: 1.08;
   --lh-deck: 1.15;
@@ -1817,7 +1817,7 @@ strong { color: var(--ink); font-weight: 600; }
 }
 
 .tok-note {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
   color: var(--tok-ink3);
 }
@@ -1905,7 +1905,7 @@ strong { color: var(--ink); font-weight: 600; }
   justify-content: space-between;
   column-gap: 12px;
   row-gap: 2px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
 }
 .tok-well-label { color: var(--tok-ink2); }
@@ -2051,7 +2051,7 @@ strong { color: var(--ink); font-weight: 600; }
 }
 .tok-map-word { font-family: var(--tok-mono); font-size: 13px; font-weight: 500; }
 .tok-map-pill { font-family: var(--tok-mono); font-size: 14px; font-weight: 500; }
-.tok-map-caption { font-family: var(--font-body); font-size: 12px; }
+.tok-map-caption { font-family: var(--font-body); font-size: 14px; }
 
 .tok-how { font-size: 16px; line-height: 21px; color: var(--tok-ink2); }
 
@@ -2168,3 +2168,91 @@ strong { color: var(--ink); font-weight: 600; }
   a { color: #2546C9; }
   h1 em, h2 em, .text-gradient { color: #2546C9; }
 }
+
+
+/* ---------- 13. Home: inside the app, what you get, proof, more ---------- */
+/* Phones: Merc sits beside the headline (top right), the lede is short and
+   the exchange shows at once, so the first screen isn't all text. */
+@media (max-width: 1023px) {
+  .hero-grid { gap: var(--space-6); }
+  .hero-art { display: contents; }
+  .hero-merc { position: absolute; top: calc(-1 * var(--space-2)); right: var(--gutter); width: 92px; z-index: 1; }
+  .hero-merc::before { width: 180%; }
+  .hero-copy .pill-tag { max-width: calc(100% - 104px); }
+  .hero-copy .display { padding-right: 104px; }
+  .hero-chat { max-width: 30rem; }
+}
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .chat .bubble, .hero-art .speaker-tag { animation: none; }
+}
+@media (min-width: 600px) and (max-width: 1023px) {
+  .hero-merc { width: 120px; }
+  .hero-copy .pill-tag { max-width: calc(100% - 136px); }
+  .hero-copy .display { padding-right: 136px; }
+}
+
+/* The demo ends on Merc's question. */
+.tok-ask { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); max-width: 30rem; }
+.tok-ask .bubble { max-width: 100%; }
+
+/* Inside the app: four phone-framed screenshots; a swipe row on phones. */
+.shots { list-style: none; margin: 0 auto; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5); max-width: 1000px; }
+.shot { margin: 0; display: grid; gap: var(--space-3); align-content: start; }
+.shot img { width: 100%; height: auto; border-radius: 28px; border: 6px solid #1E2754; box-shadow: 0 24px 60px rgba(3, 6, 25, 0.55); background: #070C22; }
+.shot p { margin: 0; color: var(--ink-2); font-size: var(--fs-body); text-wrap: balance; }
+@media (max-width: 899px) {
+  .shots { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(62vw, 260px); overflow-x: auto; scroll-snap-type: x mandatory;
+    padding-bottom: var(--space-3); margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); scrollbar-width: thin; }
+  .shot { scroll-snap-align: start; }
+}
+
+/* What you get: six cards with a big number. */
+.get-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--space-4); }
+@media (max-width: 599px) {
+  .get-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .get-card { padding: var(--space-4); border-radius: 16px; }
+  .get-card h3 { font-size: 1rem; }
+  .get-card p:not(.get-num) { font-size: var(--fs-small); }
+}
+.get-card { background: var(--panel); border: 2px solid var(--line); border-radius: 20px; padding: var(--space-5); display: grid; gap: var(--space-2); align-content: start; }
+.get-card h3 { margin: 0; font-size: var(--fs-card-title); color: var(--ink); }
+.get-card p { margin: 0; color: var(--ink-2); }
+.get-card .get-num { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.25rem, 1.8rem + 1.6vw, 3rem); line-height: 1; color: var(--periwinkle); font-variant-numeric: lining-nums; }
+.get-card .get-num { height: 2.75rem; display: flex; align-items: flex-end; }
+.get-icon svg { width: 2.4rem; height: 2.4rem; fill: none; stroke: var(--periwinkle); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Proof: the one brand-blue band, so the page doesn't blur into one navy. */
+.proof-band { background: linear-gradient(135deg, #2E4FE0 0%, #3B63F5 45%, #5B46E8 100%); color: #FFFFFF; }
+.proof-band .eyebrow { color: #FFFFFF; }
+.proof-band .section-title { color: #FFFFFF; }
+.proof-band .section-title em { color: #FFFFFF; }
+.proof-band p { color: #FFFFFF; }
+.proof-grid { display: grid; gap: var(--space-7); align-items: center; }
+@media (min-width: 900px) { .proof-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); } }
+.proof-made p { max-width: 38rem; font-size: var(--fs-lede); }
+.proof-link { color: #FFFFFF; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.proof-side { display: grid; gap: var(--space-4); }
+.proof-rating { display: grid; gap: 4px; text-decoration: none; color: #FFFFFF; background: rgba(7, 12, 34, 0.28); border-radius: 20px; padding: var(--space-4) var(--space-5); }
+.proof-rating:hover { background: rgba(7, 12, 34, 0.4); }
+.proof-stars { font-size: 1.6rem; letter-spacing: 0.08em; color: #FFD66B; }
+.proof-score { font-weight: 700; font-size: var(--fs-card-title); }
+.proof-quote { margin: 0; background: rgba(7, 12, 34, 0.28); border-radius: 20px; padding: var(--space-4) var(--space-5); }
+.proof-quote blockquote { margin: 0; }
+.proof-quote blockquote p { margin: 0; font-family: var(--font-display); font-style: italic; font-size: var(--fs-deck); line-height: 1.25; color: #FFFFFF; }
+.proof-quote figcaption { margin-top: var(--space-2); font-size: var(--fs-small); color: #FFFFFF; }
+.proof-band :focus-visible { outline-color: #FFFFFF; }
+
+/* Want more: the detail pages as plain links. */
+.more-strip { padding-block: var(--space-7); }
+.more-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.more-links a { display: inline-block; padding: 10px 16px; border-radius: 999px; border: 2px solid var(--line); color: var(--ink); text-decoration: none; font-weight: 500; }
+.more-links a:hover { border-color: var(--periwinkle); }
+
+/* End card: a QR for computers, and the way in without an iPhone. */
+.endcard-more { display: grid; gap: var(--space-5); margin-top: var(--space-6); justify-items: center; text-align: center; }
+.qr { margin: 0; display: none; gap: var(--space-2); justify-items: center; }
+.qr img { width: 132px; height: 132px; border-radius: 12px; }
+.qr figcaption { font-size: var(--fs-small); color: var(--ink-2); max-width: 14rem; }
+@media (min-width: 900px) and (hover: hover) { .qr { display: grid; } }
+.no-iphone h3 { margin: 0 0 var(--space-2); font-size: var(--fs-card-title); color: var(--ink); }
+.no-iphone p { margin: 0 0 var(--space-3); color: var(--ink-2); max-width: 26rem; }

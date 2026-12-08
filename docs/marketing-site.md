@@ -13,8 +13,11 @@ which anyone could read at trymercurius.com/README.md).
 ```
 marketing/
 ├── index.html          # Home: hero (Merc + Ad 1's exchange), "Try it" interactive (#demo),
-│                       #   six reels (#reels), the five short reads, end card (#cta)
-├── ads.html            # "Watch" (/ads): every reel, grouped by category, with captions
+│                       #   app screenshots (#app), what you get (#inside), proof band,
+│                       #   six reels (#reels), "Want more?" links, end card (#cta, with a
+│                       #   QR on computers)
+├── reels.html          # "Reels" (/reels; /ads and /ads.html 301 here): every reel, grouped
+│                       #   by category, with captions
 ├── features.html, modes.html, how-it-works.html, audience.html, trust.html
 ├── privacy.html, terms.html, support.html   # linked from the app and App Store
 ├── 404.html            # Netlify serves it, with a 404 status, for any unknown path
@@ -28,6 +31,8 @@ marketing/
 │   ├── brand/               # Brand kit: logo lockups (dark + on-light), mark, wordmark,
 │   │                        #   Merc (merc.svg + the 7 layers in merc/, merc-avatar.svg),
 │   │                        #   favicons, apple-touch-icon, og-card.png (1200×630)
+│   ├── app/                 # App screenshots (app-*.jpg, from the Nov 2026 captures, no
+│   │                        #   names on screen) and app-store-qr.svg (trymercurius.com/get)
 │   ├── ads/                 # Only what the reel cards use: ad-NN.mp4 + ad-NN-poster.jpg,
 │   │                        #   hero-4x5.mp4 + poster (Ad 1 without its XP/ranks segment)
 │   ├── app-store-badge.svg  # Apple's official US badge, self-hosted
@@ -128,11 +133,11 @@ Spec: `docs/marketing-demo.md`.
   touches `TokenizerInteractive.swift`. Don't reword the card on the page by hand. The section's intro is
   ordinary page copy.
 
-## Reels (homepage `#reels` and `/ads`)
+## Reels (homepage `#reels` and `/reels`)
 
 The Instagram Reels ads. The cards between `<!-- REELS:START -->` and
 `<!-- REELS:END -->` in `index.html` and between `<!-- ADS:START -->` and
-`<!-- ADS:END -->` in `ads.html` are written by `scripts/build-reels.mjs` from
+`<!-- ADS:END -->` in `reels.html` are written by `scripts/build-reels.mjs` from
 `docs/marketing-reels/ads.json` (one entry per ad, from the founder's Reels
 calendar) and `docs/marketing-reels/hero.json` (Ad 1's XP-free cut). Edit the
 manifests, not the cards, then:
@@ -190,7 +195,7 @@ source file names and internal notes.
   poster and play button.
 - **Loading:** homepage posters load with the page at `fetchpriority="low"`
   (not lazily), so no request fires while a visitor tries the interactive
-  above (`check-tokenizer.mjs` fails on any). `/ads` posters are lazy.
+  above (`check-tokenizer.mjs` fails on any). `/reels` posters are lazy.
 - **Check:** `--check` also fails if `assets/ads/` holds a file no card uses,
   so a stray video can't be deployed by accident.
 
@@ -336,7 +341,9 @@ width, so paragraphs keep their line count when Inter swaps in.
 These are common marketing-site bloat patterns we left out so the
 brand stays premium. Add them only with real content:
 
-- ❌ Fake testimonial blocks (no real students yet)
+- ❌ Fake testimonial blocks. The proof band uses only the App Store's own
+  rating and a real App Store review: update both from the listing, never
+  invent one.
 - ❌ Logos of institutions (no partnerships yet)
 - ❌ Pricing table (the app is free)
 - ❌ "Trusted by N students" counter (don't fabricate stats)
@@ -344,3 +351,17 @@ brand stays premium. Add them only with real content:
 - ❌ Cookie banners (no third-party cookies set)
 
 Each can be added cleanly when the content actually exists.
+
+## Homepage proof and claims (Dec 2026)
+
+- The "What you get" numbers are the App Store listing's: Basics 18 lessons in
+  5 units, Deep dive 35 in 8, three modes, photo chat, certificates (print or
+  PDF), free with no account. Change them with the app.
+- No XP, levels or ranks anywhere: the shipped app has none
+  (`GamificationFlag.clientEnabled = false`).
+- The QR code encodes `https://trymercurius.com/get` (the `_redirects`
+  shortcut), so it never needs regenerating when the store link changes. It
+  shows only on wide screens with a mouse (`hover: hover`).
+- The "No iPhone?" web-app link was held back (Dec 2026) until the web app is
+  on (`WEB_APP_ENABLED=1` on Railway, `/app` returns 200). Add it back to the
+  end card then, linking `https://mercurius-chatbot-production.up.railway.app/app`.
