@@ -18,6 +18,10 @@ enum FeedbackChoreography {
         /// `revealsAnswer`: the step shows the right answer after this miss
         /// (not on a Try again step).
         case wrong(revealsAnswer: Bool)
+        /// A written answer's result (or Merc's practice reply), which
+        /// arrives on its own after "Checking…": the panel straight away.
+        /// `verdict` is nil when nothing was graded.
+        case response(verdict: Verdict?)
 
         init(verdict: Verdict, revealed: Bool) {
             self = verdict == .correct ? .correct : .wrong(revealsAnswer: revealed)
@@ -33,6 +37,8 @@ enum FeedbackChoreography {
     /// Long enough for the last beat's animation (the panel's gentle spring,
     /// the shake, the revealed answer's colour) to finish.
     static let settleTime: TimeInterval = 0.6
+    /// A written answer has no options to animate first: the panel's spring.
+    static let responseSettleTime: TimeInterval = 0.45
     /// The wrong answer's shake: 3 oscillations of 6 pt.
     static let shakeDuration: TimeInterval = 0.35
     static let shakeDistance: CGFloat = 6
@@ -44,6 +50,7 @@ enum FeedbackChoreography {
     static let panelRise: CGFloat = 16
 
     static func beats(for outcome: Outcome) -> [(at: TimeInterval, beat: Beat)] {
+        if case .response = outcome { return [(0, .panel), (responseSettleTime, .settled)] }
         var beats: [(TimeInterval, Beat)] = [(0, .result), (panelDelay, .panel)]
         if case .wrong(revealsAnswer: true) = outcome { beats.append((answerDelay, .revealAnswer)) }
         beats.append((settleTime, .settled))

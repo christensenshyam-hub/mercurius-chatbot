@@ -19,6 +19,8 @@ struct ActivityStepView: View {
     @State private var playTask: Task<Void, Never>?
     /// After Try again, while the options ease back to neutral.
     @State private var easingBack = false
+    /// Hints already showing when the step opened don't animate in.
+    @State private var hintsAtOpen: Int
     /// After Try again, the last result's panel stays in the layout while it
     /// fades out, so nothing slides under it; then it leaves and the hint
     /// appears. The index is the submission whose panel has gone.
@@ -37,7 +39,10 @@ struct ActivityStepView: View {
         self.record = record
         self.headingFocused = headingFocused
         self.scrollToFeedback = scrollToFeedback
-        _settledIndex = State(initialValue: record.lastSubmission?.index)
+        // A result still being checked hasn't been shown: when it arrives,
+        // it plays (and scrolls) like any other.
+        _settledIndex = State(initialValue: record.lastSubmission?.status == .pending ? nil : record.lastSubmission?.index)
+        _hintsAtOpen = State(initialValue: record.hintsShown)
         _dismissedPanelIndex = State(initialValue: record.phase == .viewing ? record.lastSubmission?.index : nil)
     }
 
@@ -48,9 +53,10 @@ struct ActivityStepView: View {
         return last
     }
 
-    /// Choice and claim steps play their result (`FeedbackChoreography`);
-    /// written answers show theirs as before.
-    private var choreographed: Bool { activity.isDeterministic }
+    /// Every activity plays its result (`FeedbackChoreography`): choice and
+    /// claim steps animate the options first; written answers and practice
+    /// replies bring in the panel when the result arrives.
+    private var choreographed: Bool { true }
 
     private var reveal: FeedbackReveal {
         guard choreographed else { return .settled }
@@ -66,7 +72,7 @@ struct ActivityStepView: View {
     /// A key that changes when a new objective result needs playing.
     private var pendingResult: Int? {
         guard choreographed, record.phase == .feedback || record.phase == .done,
-              let last = record.lastSubmission, last.index != settledIndex, last.status.verdict != nil else { return nil }
+              let last = record.lastSubmission, last.index != settledIndex, last.status != .pending else { return nil }
         return last.index
     }
 
@@ -96,7 +102,8 @@ struct ActivityStepView: View {
             }
 
             if record.hintsShown > 0, leavingPanel == nil {
-                HintList(hints: Array(activity.hints.prefix(record.hintsShown)))
+                HintList(hints: Array(activity.hints.prefix(record.hintsShown)), animateFrom: hintsAtOpen)
+                    .haptic(.lightImpact, trigger: record.hintsShown) { old, new in new > old }
             }
             if record.phase == .viewing, leavingPanel == nil, record.hintsShown < activity.hints.count {
                 DepthButton(title: PlayerCopy.showHint, icon: "lightbulb") { model.send(.showHint) }
@@ -106,8 +113,8 @@ struct ActivityStepView: View {
                 FeedbackPanel(activity: activity, submission: last, revealed: record.revealed)
                     // Joins the layout at once (so the scroll can reach it and
                     // nothing glides through it), then fades and rises itself.
-                    .modifier(PanelArrival(animated: playing != nil, rise: reduceMotion ? 0 : FeedbackChoreography.panelRise,
-                                           animation: panelAnimation))
+                    .modifier(Arrival(animated: playing != nil, rise: reduceMotion ? 0 : FeedbackChoreography.panelRise,
+                                      animation: panelAnimation))
             }
             if let leaving = leavingPanel {
                 FeedbackPanel(activity: activity, submission: leaving, revealed: false)
@@ -125,6 +132,9 @@ struct ActivityStepView: View {
             if let index { play(index) }
         }
         .onChange(of: record.phase) { _, phase in
+            // Retry after "Not graded yet" re-checks the same submission: let
+            // its next result play too.
+            if phase == .awaitingGrade { playTask?.cancel(); playing = nil; settledIndex = nil; return }
             guard choreographed, phase == .viewing else { return }
             // Try again (possibly mid-sequence): stop the sequence, settle,
             // and ignore taps while the options ease back.
@@ -152,8 +162,10 @@ struct ActivityStepView: View {
 
     // MARK: The result sequence
 
+    /// Ease-out, not ease-in-out: the change starts at full speed, so the
+    /// answer reacts in the frame it's checked.
     private var colorAnimation: Animation? {
-        Motion.resolved(.easeInOut(duration: Motion.Duration.standard), reduceMotion: reduceMotion, fallback: .fade)
+        Motion.resolved(.easeOut(duration: Motion.Duration.standard), reduceMotion: reduceMotion, fallback: .fade)
     }
 
     /// Try again: the options ease back to neutral. Only the options: the
@@ -167,8 +179,13 @@ struct ActivityStepView: View {
     }
 
     private func play(_ index: Int) {
-        guard let last = record.lastSubmission, last.index == index, let verdict = last.status.verdict else { return }
-        let outcome = FeedbackChoreography.Outcome(verdict: verdict, revealed: record.revealed)
+        guard let last = record.lastSubmission, last.index == index, last.status != .pending else { return }
+        let outcome: FeedbackChoreography.Outcome
+        if activity.isDeterministic, let verdict = last.status.verdict {
+            outcome = .init(verdict: verdict, revealed: record.revealed)
+        } else {
+            outcome = .response(verdict: last.status.verdict)
+        }
         playTask?.cancel()
         easingBack = false
         playing = (index, FeedbackReveal())
@@ -200,9 +217,15 @@ struct ActivityStepView: View {
             }
         case .panel:
             // Not animated: the panel animates its own arrival
-            // (`PanelArrival`); the scroll follows in
+            // (`Arrival`); the scroll follows in
             // `onChange(of: playing?.reveal.panel)`, once it's in the layout.
             playing?.reveal.apply(.panel)
+            // A written answer's haptic comes with its panel: success when it
+            // meets the bar, warning for "not yet", none when nothing was
+            // graded (offline, a practice reply).
+            if case .response(let verdict?) = outcome {
+                if verdict == .correct { successTick += 1 } else { warningTick += 1 }
+            }
         case .revealAnswer:
             withAnimation(colorAnimation) { playing?.reveal.apply(.revealAnswer) }
         case .settled:
@@ -212,13 +235,15 @@ struct ActivityStepView: View {
     }
 }
 
-/// The feedback panel's arrival: it takes its place in the layout at once,
-/// then fades in from `rise` points lower. A panel that's already there (a
-/// resumed step, a settled result) just shows.
-struct PanelArrival: ViewModifier {
+/// A view's arrival: it takes its place in the layout at once (so a scroll
+/// can reach it and nothing glides through it), then fades in from `rise`
+/// points lower, after `delay`. One that's already there when its step
+/// opens (a resumed step, a settled result) just shows.
+struct Arrival: ViewModifier {
     let animated: Bool
     let rise: CGFloat
     let animation: Animation?
+    var delay: TimeInterval = 0
     @State private var arrived = false
 
     func body(content: Content) -> some View {
@@ -228,8 +253,28 @@ struct PanelArrival: ViewModifier {
             .offset(y: shown ? 0 : rise)
             .onAppear {
                 guard animated else { return }
-                withAnimation(animation) { arrived = true }
+                withAnimation(animation?.delay(delay)) { arrived = true }
             }
+    }
+}
+
+extension View {
+    /// `Arrival` with the player's defaults: `Motion.gentle`, or a plain fade
+    /// with no rise under Reduce Motion.
+    func arrival(_ animated: Bool, rise: CGFloat, reduceMotion: Bool, delay: TimeInterval = 0) -> some View {
+        modifier(Arrival(animated: animated, rise: reduceMotion ? 0 : rise,
+                         animation: Motion.resolved(Motion.gentle, reduceMotion: reduceMotion, fallback: .fade),
+                         delay: delay))
+    }
+}
+
+/// Options press in slightly under the finger (not under Reduce Motion).
+struct OptionPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : Motion.snappy, value: configuration.isPressed)
     }
 }
 
@@ -298,6 +343,13 @@ struct ChoiceList: View {
     let record: StepRecord
     var motion = OptionMotion()
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// A pick settles on a quick spring, with a selection tick.
+    private func select(_ action: PlayerAction) {
+        withAnimation(Motion.resolved(Motion.snappy, reduceMotion: reduceMotion, fallback: .fade)) { model.send(action) }
+    }
+
     var body: some View {
         let draft: Set<String> = { if case .options(let s)? = record.draft { return s }; return [] }()
         let submitted: Set<String>? = { if case .options(let s)? = record.lastSubmission?.response { return s }; return nil }()
@@ -317,7 +369,7 @@ struct ChoiceList: View {
                     multiple: choice.selection == .multiple,
                     enabled: record.phase == .viewing && motion.interactive,
                     motion: motion
-                ) { model.send(.choose(option.id)) }
+                ) { select(.choose(option.id)) }
                 .accessibilityIdentifier("player.option.\(option.id)")
             }
         }
@@ -375,7 +427,8 @@ struct OptionRow: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(OptionPressStyle())
+        .haptic(.selection, trigger: state == .selected) { old, new in !old && new }
         .keyframeAnimator(initialValue: CGFloat(1), trigger: motion.pulseTick) { content, scale in
             content.scaleEffect(pops ? scale : 1)
         } keyframes: { _ in
@@ -458,6 +511,13 @@ struct ClaimSelectionView: View {
     let record: StepRecord
     var motion = OptionMotion()
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// A pick settles on a quick spring, with a selection tick.
+    private func select(_ action: PlayerAction) {
+        withAnimation(Motion.resolved(Motion.snappy, reduceMotion: reduceMotion, fallback: .fade)) { model.send(action) }
+    }
+
     var body: some View {
         let draft: Set<String> = { if case .claims(let s)? = record.draft { return s }; return [] }()
         let submitted: Set<String>? = { if case .claims(let s)? = record.lastSubmission?.response { return s }; return nil }()
@@ -475,7 +535,7 @@ struct ClaimSelectionView: View {
                     multiple: selection.selection == .multiple,
                     enabled: record.phase == .viewing && motion.interactive,
                     motion: motion
-                ) { model.send(.toggleClaim(id)) }
+                ) { select(.toggleClaim(id)) }
                 .accessibilityIdentifier("player.claim.\(id)")
             }
         }
@@ -486,14 +546,18 @@ struct ClaimSelectionView: View {
 
 struct HintList: View {
     let hints: [String]
+    /// Hints from this index on arrived during the step and ease in.
+    var animateFrom = Int.max
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-            ForEach(Array(hints.enumerated()), id: \.offset) { _, hint in
+            ForEach(Array(hints.enumerated()), id: \.offset) { index, hint in
                 Label(hint, systemImage: "lightbulb")
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("\(PlayerCopy.hint): \(hint)")
+                    .arrival(index >= animateFrom, rise: 8, reduceMotion: reduceMotion)
             }
         }
         .padding(BrandSpacing.md)
@@ -616,6 +680,9 @@ struct DepthSection: View {
     let model: LessonPlayerModel
     let step: LessonStep
     let record: StepRecord
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Cards already open when the step opened don't animate in.
+    @State private var openAtStart: Set<String>?
 
     private var why: [DepthItem] { step.depth.filter { $0.kind == .why } }
     private var examples: [DepthItem] { step.depth.filter { $0.kind == .example } }
@@ -630,9 +697,12 @@ struct DepthSection: View {
             // authored (Go deeper stages in sequence), above what's left.
             ForEach(step.depth.filter { opened.contains($0.id) }) { item in
                 DepthCard(item: item)
+                    .arrival(openAtStart.map { !$0.contains(item.id) } ?? false, rise: 8, reduceMotion: reduceMotion)
             }
             FlowLayout(spacing: BrandSpacing.sm) { buttons(opened) }
         }
+        .onAppear { if openAtStart == nil { openAtStart = opened } }
+        .haptic(.lightImpact, trigger: opened.count) { old, new in new > old }
     }
 
     @ViewBuilder

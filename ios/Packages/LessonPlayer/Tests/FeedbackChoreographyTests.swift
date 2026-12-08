@@ -113,3 +113,39 @@ struct FeedbackChoreographyTests {
         #expect(answered.rowState(id: "b", draft: [], submitted: ["a"], correct: ["b"], phase: .feedback, revealed: false) == .idle)
     }
 }
+
+@Suite("Written-answer feedback choreography")
+struct ResponseChoreographyTests {
+
+    @Test("A written answer's result brings the panel in at once and settles")
+    func responseBeats() {
+        for verdict in [Verdict.correct, .incorrect, nil] {
+            let beats = FeedbackChoreography.beats(for: .response(verdict: verdict))
+            #expect(beats.map(\.beat) == [.panel, .settled])
+            #expect(beats.first?.at == 0)
+            #expect(beats.last?.at == FeedbackChoreography.responseSettleTime)
+        }
+    }
+
+    @Test("No option beats for a written answer: no result colour, no revealed option")
+    func noOptionBeats() {
+        let beats = FeedbackChoreography.beats(for: .response(verdict: .incorrect)).map(\.beat)
+        #expect(!beats.contains(.result))
+        #expect(!beats.contains(.revealAnswer))
+    }
+
+    @Test("A result still being checked shows nothing of itself until its sequence starts")
+    func pendingMasked() {
+        var r = StepRecord()
+        r.phase = .awaitingGrade
+        r.submissions = [Submission(index: 0, response: .text("I'd look for the study."), status: .pending,
+                                    feedback: nil, hint: nil, flags: [], submittedAt: Date(timeIntervalSince1970: 0),
+                                    hintsSeen: 0, evaluationToken: 1)]
+        // Not in a feedback phase: nothing to mask, and no panel is drawn then.
+        #expect(FeedbackReveal.display(record: r, settledIndex: nil, playing: nil) == .settled)
+        // The result arrives: until its sequence starts, its panel stays out.
+        r.phase = .feedback
+        r.submissions[0].status = .graded(.correct)
+        #expect(FeedbackReveal.display(record: r, settledIndex: nil, playing: nil) == FeedbackReveal())
+    }
+}

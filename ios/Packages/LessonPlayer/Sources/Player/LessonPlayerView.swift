@@ -65,9 +65,9 @@ public struct LessonPlayerView: View {
                     if let text = model.announcement {
                         AccessibilityNotification.Announcement(text).post()
                     }
-                    // A choice or claim step's feedback scrolls as its panel
-                    // appears (`FeedbackChoreography`), not before.
-                    if model.lastRevealWasFeedback, model.step.activity?.isDeterministic == true { return }
+                    // An answer's feedback scrolls as its panel appears
+                    // (`FeedbackChoreography`), not before.
+                    if model.lastRevealWasFeedback, model.step.activity != nil { return }
                     scrollToFeedback(proxy)
                 }
             }
@@ -141,6 +141,9 @@ public struct LessonPlayerView: View {
 enum StepMotion {
     /// How far a step moves as it leaves (left) and arrives (from the right).
     static let distance: CGFloat = 24
+    /// The lesson complete screen's parts start arriving this long after the
+    /// step does, so they land while it settles rather than inside its fade.
+    static let finishLead: TimeInterval = 0.12
 
     static func leaveDuration(_ reduceMotion: Bool) -> TimeInterval {
         reduceMotion ? Motion.fadeHalfDuration : Motion.Duration.fast
@@ -346,6 +349,11 @@ struct FinishStepView: View {
     let completion: CompletionRecord?
     var headingFocused: AccessibilityFocusState<Bool>.Binding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var celebrated = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    /// Merc first, then each part a stagger later, once the step has come in.
+    private func arrives(_ index: Int) -> TimeInterval { StepMotion.finishLead + Motion.staggerDelay(index) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
@@ -353,13 +361,18 @@ struct FinishStepView: View {
                 Spacer()
                 MercMascot(.celebrate, size: 120, idleLife: !reduceMotion)
                     .accessibilityHidden(true)
+                    .scaleEffect(celebrated || reduceMotion ? 1 : 0.6)
                 Spacer()
             }
+            .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(0))
             Text(finish.heading)
                 .font(BrandFont.title)
                 .foregroundStyle(BrandColor.text)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(headingFocused)
+                // VoiceOver focus lands here as the screen opens: with
+                // VoiceOver on, it's there at once rather than fading in.
+                .arrival(!voiceOver, rise: 12, reduceMotion: reduceMotion, delay: arrives(1))
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                 Text(PlayerCopy.youPracticed)
                     .font(BrandFont.caption.weight(.heavy))
@@ -370,11 +383,13 @@ struct FinishStepView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
+            .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(2))
             if let success = completion?.success, let line = PlayerCopy.success(success) {
                 Text(line)
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(3))
             }
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                 Text(PlayerCopy.upNext)
@@ -386,6 +401,14 @@ struct FinishStepView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
+            .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(4))
+        }
+        .haptic(.success, trigger: celebrated) { _, new in new }
+        .onAppear {
+            // Merc springs up to full size as he arrives.
+            let spring = Motion.resolved(.spring(duration: Motion.Duration.slow, bounce: 0.3),
+                                         reduceMotion: reduceMotion, fallback: .none)
+            withAnimation(spring?.delay(arrives(0))) { celebrated = true }
         }
     }
 }
