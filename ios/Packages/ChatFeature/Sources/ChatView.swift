@@ -695,6 +695,16 @@ struct MessageListView: View {
     #endif
 
     private static let bottomID = "message-list-bottom"
+    #if os(iOS)
+    /// The thread fades out over its last points above the "Jump to latest"
+    /// strip and the composer instead of slicing a line in half at a hard
+    /// edge. The end anchor is that tall, so a scroll to the bottom leaves
+    /// the newest message clear of the fade.
+    private static let bottomFade: CGFloat = 14
+    private static let bottomAnchorHeight: CGFloat = bottomFade
+    #else
+    private static let bottomAnchorHeight: CGFloat = 1
+    #endif
     private static let coachID = "lesson-coach"
 
     /// Which footer follows the thread; when it changes the end of the list
@@ -891,7 +901,7 @@ struct MessageListView: View {
                         // The end of the thread, below every footer: what
                         // "scroll to the bottom" aims at.
                         Color.clear
-                            .frame(height: 1)
+                            .frame(height: Self.bottomAnchorHeight)
                             .id(Self.bottomID)
                             .accessibilityHidden(true)
                     }
@@ -919,6 +929,15 @@ struct MessageListView: View {
                     }
                 }
                 .coordinateSpace(.named(messageListSpace))
+                #if os(iOS)
+                .mask {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: Self.bottomFade)
+                    }
+                }
+                #endif
                 #if os(macOS)
                 // Night Studio: the thread fades into the canvas over its last
                 // 18 pt instead of stopping at a hard edge (§2.8), and, under a

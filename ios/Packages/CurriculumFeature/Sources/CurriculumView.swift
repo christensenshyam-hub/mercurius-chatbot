@@ -24,6 +24,11 @@ public struct CurriculumView<TopBar: View>: View {
     /// "Basics | Deep dive" switch and follows it; without one it is the
     /// Deep dive's path alone, exactly as before Basics.
     let tracks: CurriculumTrackStore?
+    /// Items for the navigation bar on iOS (the host's streak and way Home):
+    /// the stack lives in here, so a toolbar the host attaches outside
+    /// never reaches its bar.
+    let leadingBarItem: AnyView?
+    let trailingBarItem: AnyView?
 
     public init(
         progress: CurriculumProgressStore,
@@ -31,8 +36,12 @@ public struct CurriculumView<TopBar: View>: View {
         tracks: CurriculumTrackStore? = nil,
         onStartLesson: @escaping (Lesson) -> Void,
         onStartUnitTest: @escaping (Unit) -> Void,
+        leadingBarItem: AnyView? = nil,
+        trailingBarItem: AnyView? = nil,
         @ViewBuilder topBar: () -> TopBar
     ) {
+        self.leadingBarItem = leadingBarItem
+        self.trailingBarItem = trailingBarItem
         self.progress = progress
         self.unitId = unitId
         self.tracks = tracks
@@ -45,11 +54,23 @@ public struct CurriculumView<TopBar: View>: View {
 
     public var body: some View {
         NavigationStack {
-            if let tracks {
-                trackedPath(tracks)
-            } else {
-                deepDivePath
+            Group {
+                if let tracks {
+                    trackedPath(tracks)
+                } else {
+                    deepDivePath
+                }
             }
+#if os(iOS)
+            .toolbar {
+                if let leadingBarItem {
+                    ToolbarItem(placement: .topBarLeading) { leadingBarItem }
+                }
+                if let trailingBarItem {
+                    ToolbarItem(placement: .topBarTrailing) { trailingBarItem }
+                }
+            }
+#endif
         }
     }
 

@@ -489,26 +489,22 @@ struct AppShellView: View {
             tracks: trackStore,
             onStartLesson: handleStartLesson,
             onStartUnitTest: handleStartUnitTest,
-            // The gamified stats bar is composed here at the app root — the
-            // curriculum feature can't depend on EngagementFeature (layering),
-            // so it's injected through the path's top-bar slot. Streak is always
-            // live; XP/level appear only when the gamification feature is on.
-            // Basics shows no streak (BEGINNER_GUIDE §2.5): a plain bar with
-            // the same way Home.
-            topBar: {
-                if trackStore.track == .basics {
-                    BasicsTopBar(onGoHome: onGoHome)
-                } else {
-                    GamifiedTopBar(
-                        streakStore: streakStore,
-                        gamificationStore: gamificationStore,
-                        onOpenProfile: { showProgress = true },
-                        // Same exit affordance the chat header has — Home was
-                        // unreachable from the curriculum tab.
-                        onGoHome: onGoHome
-                    )
+            // The path's controls sit in the navigation bar, as the chat
+            // header's do, not in an extra row of chrome above the switch
+            // (that row cost ~60 pt, and with XP and level off it showed a
+            // streak and a lone chevron). The streak opens Progress, like
+            // the chat's chip, on the Deep dive only: Basics shows no
+            // streak (BEGINNER_GUIDE §2.5). Home is on both.
+            leadingBarItem: trackStore.track == .deepDive
+                ? AnyView(StreakChip(streakStore: streakStore, action: { showProgress = true }))
+                : nil,
+            trailingBarItem: AnyView(
+                Button(action: onGoHome) {
+                    Label("Home", systemImage: "house")
                 }
-            }
+                .accessibilityHint("Return to the Mercurius home screen")
+            ),
+            topBar: { EmptyView() }
         )
     }
 
@@ -1151,34 +1147,6 @@ extension AppShellView {
             guard covered else { return true }
             isDue = true
             return false
-        }
-    }
-}
-
-/// The path's top bar on Basics: no streak, XP or level (BEGINNER_GUIDE
-/// §2.5), only the way Home that the gamified bar carries.
-struct BasicsTopBar: View {
-    let onGoHome: @MainActor () -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            Button(action: onGoHome) {
-                Label("Home", systemImage: "house")
-                    .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(BrandColor.accentText)
-                    .padding(.horizontal, BrandSpacing.md)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Return to the Mercurius home screen")
-            .padding(.trailing, 4)
-        }
-        .frame(maxWidth: .infinity)
-        .background(BrandColor.surface)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(BrandColor.border).frame(height: 0.5)
         }
     }
 }
