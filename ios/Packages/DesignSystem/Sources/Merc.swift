@@ -281,7 +281,14 @@ private struct MercArt: View {
                         .fill([Color(hex: 0x3D5AFF), Color(hex: 0x7C3AED), Color(hex: 0xB53BE8),
                                Color(hex: 0xE9C768)][i % 4])
                         .frame(width: 5, height: 8)
-                        .modifier(Confetti(active: !reduceMotion, index: i))
+                        // Animated: a burst that loops. Still (a Live
+                        // Activity, a share card, a notification image, or
+                        // Reduce Motion): none — the burst's first frame,
+                        // all seven pieces on one point at full opacity, read
+                        // as a clump stuck on Merc's nose wherever the
+                        // animation never runs (and any ring around that
+                        // point lands on his face). The pose still celebrates.
+                        .modifier(Confetti(animated: ambient && !reduceMotion, index: i))
                 }
             }
             .position(x: 80, y: 60)
@@ -432,7 +439,7 @@ private struct RiseZ: ViewModifier {
 }
 
 private struct Confetti: ViewModifier {
-    let active: Bool
+    let animated: Bool
     let index: Int
     @State private var go = false
     private var angle: Double { Double(index) / 7 * 360 }
@@ -442,10 +449,10 @@ private struct Confetti: ViewModifier {
         return content
             .rotationEffect(.degrees(angle))
             .offset(x: go ? dx : 0, y: go ? dy - 6 : 0)
-            .opacity(go ? 0 : (active ? 1 : 0))
+            .opacity(animated && !go ? 1 : 0)
             .scaleEffect(go ? 0.5 : 1)
             .onAppear {
-                guard active else { return }
+                guard animated else { return }
                 withAnimation(.easeOut(duration: 0.9).repeatForever(autoreverses: false)
                     .delay(Double(index) * 0.06)) { go = true }
             }

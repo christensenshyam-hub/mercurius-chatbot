@@ -9,9 +9,14 @@ import PersistenceKit
 public struct StreakChip: View {
     private let streakStore: StreakStore
     private let action: () -> Void
+    /// In a navigation bar the system draws the container (a glass capsule
+    /// on iOS 26, as round the Home button beside it), so the chip draws
+    /// none of its own: two nested capsules read as a rendering fault.
+    private let inNavigationBar: Bool
 
-    public init(streakStore: StreakStore, action: @escaping () -> Void) {
+    public init(streakStore: StreakStore, inNavigationBar: Bool = false, action: @escaping () -> Void) {
         self.streakStore = streakStore
+        self.inNavigationBar = inNavigationBar
         self.action = action
     }
 
@@ -70,9 +75,9 @@ public struct StreakChip: View {
                         .monospacedDigit()
                 }
             }
-            .padding(.horizontal, BrandSpacing.sm)
+            .padding(.horizontal, inNavigationBar ? 0 : BrandSpacing.sm)
             .padding(.vertical, BrandSpacing.xs)
-            .background(BrandColor.surfaceElevated, in: Capsule())
+            .background(inNavigationBar ? Color.clear : BrandColor.surfaceElevated, in: Capsule())
             // The capsule stays compact; the tap target around it is 44 pt
             // (it measured 29 x 24.5 pt, AUD-46).
             .frame(minWidth: 44, minHeight: 44)

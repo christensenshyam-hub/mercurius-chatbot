@@ -46,7 +46,11 @@ struct GateStepContainer<Content: View, CTA: View>: View {
         self.cta = cta
     }
 
-    static var edgeFadeHeight: CGFloat { 20 }
+    /// About a line and a half of body text, at every text size: a fade
+    /// shorter than one line (it was 20 pt against a ~26 pt line) can't
+    /// hide a whole line, so the tops of the next line's letters showed as
+    /// stray specks above the consent switch.
+    @ScaledMetric(relativeTo: .body) private var edgeFadeHeight: CGFloat = 40
 
     /// Whether the heading scrolls with the content rather than sitting
     /// above it. It starts in the same place either way; it only differs
@@ -92,17 +96,24 @@ struct GateStepContainer<Content: View, CTA: View>: View {
                             .frame(maxWidth: .infinity)
                             .padding(.horizontal, BrandSpacing.xl)
                     }
-                    // Lets the last line clear the edge fade at the end.
-                    .padding(.bottom, Self.edgeFadeHeight)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 // A line running on under the pinned controls fades out
                 // rather than being sliced mid-line (the SE's retention row
                 // under the pinned consent switch): it reads as "more below".
-                .overlay(alignment: .bottom) {
-                    LinearGradient(colors: [BrandColor.background.opacity(0), BrandColor.background],
+                // A safe-area inset, not an overlay: the content still scrolls
+                // on beneath it, its end clears the fade, and a reveal's
+                // `scrollTo(…, anchor: .bottom)` stops above the fade — an
+                // overlay covered the switch or the age wheel it had just
+                // scrolled to (the fade is ~125 pt at AX5).
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    // Opaque well before the edge, so a sliced line is
+                    // fully covered while the line above still fades out.
+                    LinearGradient(stops: [.init(color: BrandColor.background.opacity(0), location: 0),
+                                           .init(color: BrandColor.background.opacity(0.9), location: 0.5),
+                                           .init(color: BrandColor.background, location: 0.75)],
                                    startPoint: .top, endPoint: .bottom)
-                        .frame(height: Self.edgeFadeHeight)
+                        .frame(height: edgeFadeHeight)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }

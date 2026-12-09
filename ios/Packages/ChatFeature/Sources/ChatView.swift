@@ -275,7 +275,10 @@ public struct ChatView: View {
             onSend: { model.send() },
             onCancel: { model.cancel() },
             onAttachImage: { model.attachImage(data: $0) },
-            onRemoveAttachment: { model.clearAttachment() }
+            onRemoveAttachment: { model.clearAttachment() },
+            // At accessibility sizes the field fits a few characters: the
+            // full prompt cut to "Ask Mer…" read as broken.
+            compactPlaceholder: "Ask…"
         )
         #if os(macOS)
         return bar.withAttachTrigger(attachTrigger)
@@ -664,6 +667,11 @@ struct MessageListView: View {
 
     @State private var scroll = MessageListScrollState()
     @State private var showsJumpPill = false
+    /// The open-at-latest jump ran: once per list, not on every appear. On
+    /// the iPhone the list lives on in its tab while the student visits
+    /// another (or History, or a lesson's cover), and `.task` restarts on
+    /// each return — jumping then would lose their place, or a held reply.
+    @State private var openedAtLatest = false
     @State private var coachHiddenForTyping = false
 
     /// Lessons: the lesson's id, for its interactive (the registry's,
@@ -695,6 +703,16 @@ struct MessageListView: View {
     #endif
 
     private static let bottomID = "message-list-bottom"
+    #if os(iOS)
+    /// The thread fades out over its last points above the "Jump to latest"
+    /// strip and the composer instead of slicing a line in half at a hard
+    /// edge. The end anchor is that tall, so a scroll to the bottom leaves
+    /// the newest message clear of the fade.
+    private static let bottomFade: CGFloat = 14
+    private static let bottomAnchorHeight: CGFloat = bottomFade
+    #else
+    private static let bottomAnchorHeight: CGFloat = 1
+    #endif
     private static let coachID = "lesson-coach"
 
     /// Which footer follows the thread; when it changes the end of the list
@@ -891,7 +909,7 @@ struct MessageListView: View {
                         // The end of the thread, below every footer: what
                         // "scroll to the bottom" aims at.
                         Color.clear
-                            .frame(height: 1)
+                            .frame(height: Self.bottomAnchorHeight)
                             .id(Self.bottomID)
                             .accessibilityHidden(true)
                     }
@@ -919,6 +937,15 @@ struct MessageListView: View {
                     }
                 }
                 .coordinateSpace(.named(messageListSpace))
+                #if os(iOS)
+                .mask {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: Self.bottomFade)
+                    }
+                }
+                #endif
                 #if os(macOS)
                 // Night Studio: the thread fades into the canvas over its last
                 // 18 pt instead of stopping at a hard edge (§2.8), and, under a
@@ -996,15 +1023,19 @@ struct MessageListView: View {
                 geometry.readingAreaHeight = height
                 layoutChanged(geometry, proxy: proxy)
             }
-            #if os(macOS)
-            // The Mac's window builds the chat afresh each time its sidebar
-            // row is chosen, with the thread already loaded: open at the
-            // latest message, as a thread that loads in place does. The lazy
-            // rows only estimate their heights until they are drawn, so one
-            // jump lands short; it repeats (briefly) until the end is in
-            // view, unless the student scrolls first.
+            // The chat is built with its thread already loaded (the Mac's
+            // window each time its sidebar row is chosen; the iPhone on a
+            // cold launch, on every Home → Chat, on a history thread): open
+            // at the latest message, as a thread that loads in place does.
+            // `onChange(of: messages.last?.id)` below never sees the first
+            // value, so without this the iPhone opened an old thread at its
+            // first exchange. The lazy rows only estimate their heights
+            // until they are drawn, so one jump lands short; it repeats
+            // (briefly) until the end is in view, unless the student
+            // scrolls first.
             .task {
-                guard !messages.isEmpty else { return }
+                guard !openedAtLatest, !messages.isEmpty else { return }
+                openedAtLatest = true
                 _ = scroll.policy.latestMessageChanged(isNewReply: false)
                 for _ in 0..<8 {
                     try? await Task.sleep(for: .milliseconds(100))
@@ -1014,7 +1045,6 @@ struct MessageListView: View {
                     perform(.scrollToBottom(animated: false), proxy: proxy)
                 }
             }
-            #endif
             .onChange(of: messages.last?.id) { _, newValue in
                 guard newValue != nil, let last = messages.last else { return }
                 // Merc's empty placeholder means a reply is on its way (a
