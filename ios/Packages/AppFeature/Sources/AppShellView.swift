@@ -515,6 +515,10 @@ struct AppShellView: View {
                 }
                 .accessibilityLabel("Home")
                 .accessibilityHint("Return to the Mercurius home screen")
+                // A bar has a fixed height: cap the word like the streak
+                // chip, and offer the long-press magnifier above the cap.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .accessibilityShowsLargeContentViewer()
             ),
             topBar: { EmptyView() }
         )
