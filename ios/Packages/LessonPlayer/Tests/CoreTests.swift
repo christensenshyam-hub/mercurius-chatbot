@@ -105,6 +105,18 @@ struct MachineTests {
         #expect(m.attempt.currentStepId == "s1")
     }
 
+    @Test("A step is resolved only once its answer is settled, not after a wrong pick")
+    func resolvedOnlyWhenSettled() {
+        var m = Fixture.machine()
+        let step = m.currentStep
+        #expect(!m.isResolved(step))
+        _ = m.send(.choose("a")); _ = m.send(.submit)
+        #expect(!m.isResolved(step))
+        _ = m.send(.tryAgain)
+        _ = m.send(.choose("b")); _ = m.send(.submit)
+        #expect(m.isResolved(step))
+    }
+
     @Test("A miss shows a hint on retry; two misses show the answer and allow continuing")
     func missesThenReveal() {
         var m = Fixture.machine()

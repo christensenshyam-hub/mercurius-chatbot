@@ -200,7 +200,7 @@ struct PlayerHeader: View {
                     Spacer()
                 } else {
                     Text(title)
-                        .font(BrandFont.subheading)
+                        .font(BrandFont.roundedHeadline)
                         .foregroundStyle(BrandColor.text)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -241,12 +241,13 @@ struct StepBody: View {
             case .teach(let teach):
                 TeachStepView(teach: teach, headingFocused: headingFocused)
             case .activity(let activity):
-                ActivityStepView(model: model, activity: activity, record: record, headingFocused: headingFocused,
+                ActivityStepView(model: model, step: step, activity: activity, record: record, headingFocused: headingFocused,
                                  scrollToFeedback: scrollToFeedback)
             case .finish(let finish):
                 FinishStepView(finish: finish, completion: model.machine.attempt.completion, headingFocused: headingFocused)
             }
-            if !step.depth.isEmpty || model.canAskMerc {
+            // Activity steps put the depth row in ActivityStepView, beside the hint chip.
+            if step.activity == nil, !step.depth.isEmpty || model.canAskMerc {
                 DepthSection(model: model, step: step, record: record)
             }
         }
@@ -260,7 +261,7 @@ struct TeachStepView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.md) {
             Text(teach.heading)
-                .font(BrandFont.title)
+                .font(BrandFont.roundedTitle)
                 .foregroundStyle(BrandColor.text)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(headingFocused)
@@ -366,7 +367,7 @@ struct FinishStepView: View {
             }
             .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(0))
             Text(finish.heading)
-                .font(BrandFont.title)
+                .font(BrandFont.roundedTitle)
                 .foregroundStyle(BrandColor.text)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(headingFocused)
@@ -386,7 +387,7 @@ struct FinishStepView: View {
             .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(2))
             if let success = completion?.success, let line = PlayerCopy.success(success) {
                 Text(line)
-                    .font(BrandFont.body)
+                    .font(BrandFont.reading)
                     .foregroundStyle(BrandColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(3))
@@ -396,7 +397,7 @@ struct FinishStepView: View {
                     .font(BrandFont.caption.weight(.heavy))
                     .foregroundStyle(BrandColor.accentText)
                 Text(finish.next)
-                    .font(BrandFont.body)
+                    .font(BrandFont.reading)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }

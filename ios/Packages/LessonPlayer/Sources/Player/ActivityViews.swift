@@ -3,6 +3,7 @@ import DesignSystem
 
 struct ActivityStepView: View {
     let model: LessonPlayerModel
+    let step: LessonStep
     let activity: Activity
     /// This step's own record, not the model's current one: while a step
     /// fades out, the model has already moved on (see `StepTransition`).
@@ -32,9 +33,10 @@ struct ActivityStepView: View {
     @State private var successTick = 0
     @State private var warningTick = 0
 
-    init(model: LessonPlayerModel, activity: Activity, record: StepRecord,
+    init(model: LessonPlayerModel, step: LessonStep, activity: Activity, record: StepRecord,
          headingFocused: AccessibilityFocusState<Bool>.Binding, scrollToFeedback: @escaping () -> Void = {}) {
         self.model = model
+        self.step = step
         self.activity = activity
         self.record = record
         self.headingFocused = headingFocused
@@ -51,6 +53,10 @@ struct ActivityStepView: View {
         guard choreographed, record.phase == .viewing, let last = record.lastSubmission,
               last.index != dismissedPanelIndex else { return nil }
         return last
+    }
+
+    private var showsHintChip: Bool {
+        record.phase == .viewing && leavingPanel == nil && record.hintsShown < activity.hints.count
     }
 
     /// Every activity plays its result (`FeedbackChoreography`): choice and
@@ -82,7 +88,7 @@ struct ActivityStepView: View {
             if let scenario = activity.scenario { MaterialCard(material: scenario) }
             if let evidence = activity.evidence { MaterialCard(material: evidence, emphasis: true) }
             Text(activity.prompt)
-                .font(BrandFont.subheading)
+                .font(BrandFont.reading.weight(.semibold))
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -105,10 +111,6 @@ struct ActivityStepView: View {
                 HintList(hints: Array(activity.hints.prefix(record.hintsShown)), animateFrom: hintsAtOpen)
                     .haptic(.lightImpact, trigger: record.hintsShown) { old, new in new > old }
             }
-            if record.phase == .viewing, leavingPanel == nil, record.hintsShown < activity.hints.count {
-                DepthButton(title: PlayerCopy.showHint, icon: "lightbulb") { model.send(.showHint) }
-                    .accessibilityIdentifier("player.hint")
-            }
             if record.phase == .feedback || record.phase == .done, let last = record.lastSubmission, reveal.panel {
                 FeedbackPanel(activity: activity, submission: last, revealed: record.revealed)
                     // Joins the layout at once (so the scroll can reach it and
@@ -121,6 +123,10 @@ struct ActivityStepView: View {
                     .opacity(leavingPanelOpacity)
                     .transition(.identity)
                     .accessibilityHidden(true)
+            }
+            if showsHintChip || !step.depth.isEmpty || model.canAskMerc {
+                DepthSection(model: model, step: step, record: record,
+                             onShowHint: showsHintChip ? { model.send(.showHint) } : nil)
             }
         }
         .haptic(.success, trigger: successTick)
@@ -405,7 +411,7 @@ struct OptionRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text)
-                        .font(BrandFont.body)
+                        .font(BrandFont.reading)
                         .foregroundStyle(BrandColor.text)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -553,7 +559,7 @@ struct HintList: View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             ForEach(Array(hints.enumerated()), id: \.offset) { index, hint in
                 Label(hint, systemImage: "lightbulb")
-                    .font(BrandFont.body)
+                    .font(BrandFont.reading)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("\(PlayerCopy.hint): \(hint)")
@@ -579,7 +585,7 @@ struct FeedbackPanel: View {
                 .foregroundStyle(look.tint)
             ForEach(lines, id: \.self) { line in
                 Text(line)
-                    .font(BrandFont.body)
+                    .font(BrandFont.reading)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -680,11 +686,20 @@ struct DepthSection: View {
     let model: LessonPlayerModel
     let step: LessonStep
     let record: StepRecord
+    /// The hint chip shares the depth row, so the chips wrap together.
+    var onShowHint: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Cards already open when the step opened don't animate in.
     @State private var openAtStart: Set<String>?
 
-    private var why: [DepthItem] { step.depth.filter { $0.kind == .why } }
+    /// "Why?" explains an activity's answer, so it waits until the answer is
+    /// settled (right, shown after misses, or answer-only). Before that, the
+    /// step's hints are the help.
+    private var whyAvailable: Bool {
+        step.activity == nil || model.machine.isResolved(step, record: record)
+    }
+    private var why: [DepthItem] { whyAvailable ? step.depth.filter { $0.kind == .why } : [] }
+    private func shows(_ item: DepthItem) -> Bool { item.kind != .why || whyAvailable }
     private var examples: [DepthItem] { step.depth.filter { $0.kind == .example } }
     private var stages: [DepthItem] {
         step.depth.filter { if case .stage = $0.kind { return true } else { return false } }
@@ -695,7 +710,7 @@ struct DepthSection: View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             // What the learner opened sits first, in the order it was
             // authored (Go deeper stages in sequence), above what's left.
-            ForEach(step.depth.filter { opened.contains($0.id) }) { item in
+            ForEach(step.depth.filter { opened.contains($0.id) && shows($0) }) { item in
                 DepthCard(item: item)
                     .arrival(openAtStart.map { !$0.contains(item.id) } ?? false, rise: 8, reduceMotion: reduceMotion)
             }
@@ -707,6 +722,10 @@ struct DepthSection: View {
 
     @ViewBuilder
     private func buttons(_ opened: Set<String>) -> some View {
+        if let onShowHint {
+            DepthButton(title: PlayerCopy.showHint, icon: "lightbulb", action: onShowHint)
+                .accessibilityIdentifier("player.hint")
+        }
         ForEach(why + examples) { item in
             if !opened.contains(item.id) {
                 DepthButton(title: item.title, icon: item.kind == .why ? "questionmark.circle" : "text.quote") {
@@ -734,7 +753,7 @@ struct DepthButton: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(BrandFont.caption.weight(.semibold))
+                .font(BrandFont.roundedCaption)
                 .padding(.horizontal, BrandSpacing.md)
                 .frame(minHeight: 44)
                 .background(BrandColor.surface, in: Capsule())
@@ -753,7 +772,7 @@ struct DepthCard: View {
                 .font(BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.accentText)
             Text(item.body)
-                .font(BrandFont.body)
+                .font(BrandFont.reading)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             if let origin = item.origin { OriginLabel(origin: origin) }
