@@ -25,6 +25,7 @@ struct KeyIdeaCard: View {
             .accessibilityHidden(true)
             Text(InlineMarkdown.attributed(text))
                 .font(font)
+                .lineSpacing(bodySize * ReplyMarkdownStyling.lineSpacingEm)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -57,6 +58,7 @@ struct ExampleCard: View {
             .accessibilityHidden(true)
             Text(InlineMarkdown.attributed(text))
                 .font(font)
+                .lineSpacing(bodySize * ReplyMarkdownStyling.lineSpacingEm)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -103,6 +105,7 @@ struct CheckQuizCard: View {
                     .accessibilityHidden(true)
                 Text(InlineMarkdown.attributed(quiz.stem))
                     .font(stemFont)
+                    .lineSpacing(bodySize * ReplyMarkdownStyling.lineSpacingEm)
                     .foregroundStyle(BrandColor.accentText)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)

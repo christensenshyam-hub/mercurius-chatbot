@@ -461,6 +461,7 @@ struct MessageBubbleView: View {
                 .accessibilityHidden(true)
             Text(InlineMarkdown.attributed(text))
                 .font(readingFont(size: bodyFontSize, weight: .semibold))
+                .lineSpacing(bodyFontSize * ReplyMarkdownStyling.lineSpacingEm)
                 .foregroundStyle(BrandColor.accentText)
                 .multilineTextAlignment(.leading)
         }
