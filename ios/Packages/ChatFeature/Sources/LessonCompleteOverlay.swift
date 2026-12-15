@@ -52,6 +52,8 @@ public struct LessonCompleteOverlay: View {
     #else
     @ScaledMetric(relativeTo: .subheadline) private var subtitleSize: CGFloat = 13.5
     #endif
+    /// The lesson flow's eyebrow size (the header's "UNIT 01 · LESSON 1 OF 4").
+    @ScaledMetric(relativeTo: .caption2) private var eyebrowSize: CGFloat = 11
 
     private enum ShareState {
         case rendering
@@ -125,8 +127,8 @@ public struct LessonCompleteOverlay: View {
                 sheet
                     // Cap the sheet so a long title at large Dynamic Type scrolls
                     // instead of pushing the primary button off-screen. Bottom-
-                    // aligned: a sheet shorter than the cap (Basics' sized-to-
-                    // fit card) sits on the bottom edge, not in the middle.
+                    // aligned: a sheet shorter than the cap (both cards now
+                    // size to fit) sits on the bottom edge, not in the middle.
                     .frame(maxHeight: geo.size.height * 0.86, alignment: .bottom)
                     .offset(y: sheetOffset)
             }
@@ -161,10 +163,15 @@ public struct LessonCompleteOverlay: View {
             basicsCard(basics)
                 .background(cardBackground)
         } else {
-            ScrollView {
+            // Sized to fit, like Basics' card: a ScrollView is greedy and
+            // filled the 0.86 cap, leaving a third of the sheet empty. It
+            // scrolls only when the content outgrows the cap (long titles,
+            // large text).
+            ViewThatFits(in: .vertical) {
                 deepDiveContent
+                ScrollView { deepDiveContent }
+                    .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
             .background(cardBackground)
         }
     }
@@ -363,12 +370,14 @@ public struct LessonCompleteOverlay: View {
 
     private func upNext(_ label: String) -> some View {
         VStack(spacing: 2) {
+            // Set like the lesson flow's other eyebrows (heavy rounded; the
+            // KEY IDEA / EXAMPLE cards' tracking).
             Text("UP NEXT")
-                .font(BrandFont.caption)
-                .tracking(1.5)
+                .font(.system(size: eyebrowSize, weight: .heavy, design: .rounded))
+                .tracking(1.2)
                 .foregroundStyle(BrandColor.accentText)
             Text(label)
-                .font(BrandFont.bodyEmphasized)
+                .font(BrandFont.roundedBodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -407,14 +416,15 @@ public struct LessonCompleteOverlay: View {
     private var buttons: some View {
         VStack(spacing: BrandSpacing.sm) {
             if let primaryActionTitle {
-                BrandButton(primaryActionTitle, style: .primary) { exit(.next) }
+                // The reward surface's gradient button, like the intro's Continue.
+                DuoButton(primaryActionTitle, style: .primary) { exit(.next) }
                     #if os(macOS)
                     .keyboardShortcut(.defaultAction)
                     #endif
                 shareButton
                 BrandButton("Back to lessons", style: .ghost) { exit(.backToLessons) }
             } else {
-                BrandButton("Back to lessons", style: .primary) { exit(.backToLessons) }
+                DuoButton("Back to lessons", style: .primary) { exit(.backToLessons) }
                     #if os(macOS)
                     .keyboardShortcut(.defaultAction)
                     #endif
