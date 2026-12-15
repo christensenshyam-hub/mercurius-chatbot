@@ -22,6 +22,10 @@ struct GateStepContainer<Content: View, CTA: View>: View {
     /// disabled because that control is off-screen (accessibility sizes).
     let revealID: String?
     let revealRequest: Int
+    /// Centre short content (the age wheel) between the heading and the
+    /// pinned buttons while it fits; it scrolls from the top once it doesn't.
+    /// Off while the heading scrolls (accessibility sizes), and on the Mac.
+    let centersContent: Bool
     let content: () -> Content
     let cta: () -> CTA
 
@@ -34,6 +38,7 @@ struct GateStepContainer<Content: View, CTA: View>: View {
         headingAlwaysScrolls: Bool = false,
         revealID: String? = nil,
         revealRequest: Int = 0,
+        centersContent: Bool = false,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder cta: @escaping () -> CTA
     ) {
@@ -42,6 +47,7 @@ struct GateStepContainer<Content: View, CTA: View>: View {
         self.headingAlwaysScrolls = headingAlwaysScrolls
         self.revealID = revealID
         self.revealRequest = revealRequest
+        self.centersContent = centersContent
         self.content = content
         self.cta = cta
     }
@@ -81,53 +87,63 @@ struct GateStepContainer<Content: View, CTA: View>: View {
 
     private var scrollingBody: some View {
         let headingScrolls = Self.headingScrolls(at: dynamicTypeSize, always: headingAlwaysScrolls)
+        #if os(macOS)
+        let centers = false
+        #else
+        let centers = centersContent && !headingScrolls
+        #endif
         return VStack(spacing: BrandSpacing.xl) {
             if !headingScrolls {
                 heading
             }
 
             ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: BrandSpacing.xl) {
-                        if headingScrolls {
-                            heading
+                GeometryReader { geo in
+                    ScrollView {
+                        VStack(spacing: BrandSpacing.xl) {
+                            if headingScrolls {
+                                heading
+                            }
+                            content()
+                                .frame(maxWidth: .infinity)
+                                .padding(.horizontal, BrandSpacing.xl)
                         }
-                        content()
-                            .frame(maxWidth: .infinity)
-                            .padding(.horizontal, BrandSpacing.xl)
+                        // The fade inset takes edgeFadeHeight off the visible height.
+                        .frame(maxWidth: .infinity,
+                               minHeight: centers ? max(0, geo.size.height - edgeFadeHeight) : nil)
                     }
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                // A line running on under the pinned controls fades out
-                // rather than being sliced mid-line (the SE's retention row
-                // under the pinned consent switch): it reads as "more below".
-                // A safe-area inset, not an overlay: the content still scrolls
-                // on beneath it, its end clears the fade, and a reveal's
-                // `scrollTo(…, anchor: .bottom)` stops above the fade — an
-                // overlay covered the switch or the age wheel it had just
-                // scrolled to (the fade is ~125 pt at AX5).
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    // Opaque well before the edge, so a sliced line is
-                    // fully covered while the line above still fades out.
-                    LinearGradient(stops: [.init(color: BrandColor.background.opacity(0), location: 0),
-                                           .init(color: BrandColor.background.opacity(0.9), location: 0.5),
-                                           .init(color: BrandColor.background, location: 0.75)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: edgeFadeHeight)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                // On a short screen the rows run on under the pinned controls
-                // (the consent switch, AUD-50): flash the indicator so it's clear
-                // there's more to read.
-                .scrollIndicatorsFlash(onAppear: true)
-                .onChange(of: revealRequest) { _, _ in
-                    guard let revealID else { return }
-                    // Bottom, not centre: the control then sits right above
-                    // the button it enables, and a consent row taller than
-                    // the screen (AX5) shows its foot, where the switch is.
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
-                        proxy.scrollTo(revealID, anchor: .bottom)
+                    .scrollBounceBehavior(.basedOnSize)
+                    // A line running on under the pinned controls fades out
+                    // rather than being sliced mid-line (the SE's retention row
+                    // under the pinned consent switch): it reads as "more below".
+                    // A safe-area inset, not an overlay: the content still scrolls
+                    // on beneath it, its end clears the fade, and a reveal's
+                    // `scrollTo(…, anchor: .bottom)` stops above the fade — an
+                    // overlay covered the switch or the age wheel it had just
+                    // scrolled to (the fade is ~125 pt at AX5).
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        // Opaque well before the edge, so a sliced line is
+                        // fully covered while the line above still fades out.
+                        LinearGradient(stops: [.init(color: BrandColor.background.opacity(0), location: 0),
+                                               .init(color: BrandColor.background.opacity(0.9), location: 0.5),
+                                               .init(color: BrandColor.background, location: 0.75)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: edgeFadeHeight)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    // On a short screen the rows run on under the pinned controls
+                    // (the consent switch, AUD-50): flash the indicator so it's clear
+                    // there's more to read.
+                    .scrollIndicatorsFlash(onAppear: true)
+                    .onChange(of: revealRequest) { _, _ in
+                        guard let revealID else { return }
+                        // Bottom, not centre: the control then sits right above
+                        // the button it enables, and a consent row taller than
+                        // the screen (AX5) shows its foot, where the switch is.
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+                            proxy.scrollTo(revealID, anchor: .bottom)
+                        }
                     }
                 }
             }
@@ -408,7 +424,7 @@ struct MeetMercStep: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
 
-                    Text("Your AI literacy tutor. Merc asks questions back instead of handing you answers, so you learn how AI works — and when not to trust it.")
+                    Text("Your AI literacy tutor. Merc asks questions back instead of handing you answers, so you learn how AI works — and when not to trust\u{00A0}it.")
                         #if os(macOS)
                         .nightFont(.body)
                         #else
@@ -486,10 +502,17 @@ struct AgeStep: View {
             title: "How old are you?",
             subtitle: "Checked on this device only — your age isn't saved or sent anywhere.",
             revealID: Self.wheelID,
-            revealRequest: revealRequest
+            revealRequest: revealRequest,
+            centersContent: true
         ) {
             Picker("Age", selection: $selectedAge) {
-                Text("Select your age").tag(Int?.none)
+                // Grey, so the row the wheel opens on reads as a prompt,
+                // not an answer.
+                Text("Select your age")
+                    #if os(iOS)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    #endif
+                    .tag(Int?.none)
                 ForEach(AgeGate.choices, id: \.self) { age in
                     Text(AgeGate.label(for: age)).tag(Int?.some(age))
                 }
@@ -626,9 +649,19 @@ struct DisclosureStep: View {
             revealRequest: revealRequest
         ) {
             VStack(alignment: .leading, spacing: BrandSpacing.lg) {
-                ForEach(Self.rows, id: \.symbol) { row in
-                    disclosureRow(symbol: row.symbol, text: row.text)
+                VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                    ForEach(Self.rows, id: \.symbol) { row in
+                        GateIconRow(symbol: row.symbol, text: row.text)
+                    }
                 }
+                #if !os(macOS)
+                // The same card as the Limits list, except at accessibility
+                // sizes, where the 32 pt it costs would break long words
+                // mid-word on an SE.
+                .padding(dynamicTypeSize.isAccessibilitySize ? 0 : BrandSpacing.lg)
+                .background(dynamicTypeSize.isAccessibilitySize ? Color.clear : BrandColor.surface,
+                            in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+                #endif
 
                 if let url = URL(string: "https://trymercurius.com/privacy") {
                     Link("Read the privacy policy", destination: url)
@@ -741,9 +774,10 @@ struct DisclosureStep: View {
         }
         .padding(BrandSpacing.md)
         .background(BrandColor.surface)
-        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+        // The onboarding cards' radius (Your path, the gate's lists).
+        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+            RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
                 .strokeBorder(agreed || highlightsSwitch ? BrandColor.accent : BrandColor.border,
                               lineWidth: highlightsSwitch ? 3 : (agreed ? 1.5 : 1))
         )
@@ -755,30 +789,6 @@ struct DisclosureStep: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { highlightsSwitch = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + GateReveal.highlightSeconds) {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { highlightsSwitch = false }
-        }
-    }
-
-    private func disclosureRow(symbol: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: BrandSpacing.md) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .medium))
-                #if os(macOS)
-                .foregroundStyle(Night.accentText)
-                #else
-                .foregroundStyle(BrandColor.accent)
-                #endif
-                .frame(width: 28)
-                .accessibilityHidden(true)
-
-            Text(text)
-                #if os(macOS)
-                .nightFont(.body)
-                #else
-                .font(BrandFont.body)
-                #endif
-                .foregroundStyle(BrandColor.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -826,7 +836,7 @@ struct LimitsStep: View {
         ) {
             VStack(alignment: .leading, spacing: BrandSpacing.lg) {
                 ForEach(Self.rows, id: \.symbol) { row in
-                    limitRow(symbol: row.symbol, text: row.text)
+                    GateIconRow(symbol: row.symbol, text: row.text)
                 }
             }
             .padding(BrandSpacing.lg)
@@ -842,8 +852,15 @@ struct LimitsStep: View {
                 .accessibilityIdentifier("onboarding.limitsAck")
         }
     }
+}
 
-    private func limitRow(symbol: String, text: String) -> some View {
+/// One icon-and-sentence row of the gate's lists (Before you start, What
+/// Merc can't do).
+private struct GateIconRow: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
         HStack(alignment: .top, spacing: BrandSpacing.md) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .medium))

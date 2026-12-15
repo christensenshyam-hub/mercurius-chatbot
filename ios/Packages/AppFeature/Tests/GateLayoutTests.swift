@@ -92,4 +92,18 @@ struct GateCopyTests {
         #expect(!DisclosureStep.pinsConsentToggle(at: .accessibility1))
         #expect(!DisclosureStep.pinsConsentToggle(at: .accessibility5))
     }
+
+    @Test("\"Just chat instead\" is pinned under the two choices up to xxxLarge, and ends the scrolling part at accessibility sizes")
+    func justChatPlacement() {
+        #if os(macOS)
+        // The Mac keeps it in the content column at every size.
+        #expect(!YourPathStep.pinsJustChat(at: .large))
+        #expect(!YourPathStep.pinsJustChat(at: .xxxLarge))
+        #else
+        #expect(YourPathStep.pinsJustChat(at: .large))
+        #expect(YourPathStep.pinsJustChat(at: .xxxLarge))
+        #expect(!YourPathStep.pinsJustChat(at: .accessibility1))
+        #expect(!YourPathStep.pinsJustChat(at: .accessibility5))
+        #endif
+    }
 }
