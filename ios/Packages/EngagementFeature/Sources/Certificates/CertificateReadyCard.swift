@@ -7,6 +7,7 @@ import DesignSystem
 public struct CertificateReadyCard: View {
     private let kind: CertificateKind
     private let name: String
+    private let date: Date?
     private let compact: Bool
     private let onOpen: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -14,9 +15,11 @@ public struct CertificateReadyCard: View {
     /// `compact` (iPhone): a small preview beside the words, as the Mac's
     /// card always has it, for the lesson-complete sheet, which also holds
     /// the headline, "Try this today" and the way on.
-    public init(kind: CertificateKind, name: String, compact: Bool = false, onOpen: @escaping () -> Void) {
+    public init(kind: CertificateKind, name: String, date: Date? = nil, compact: Bool = false,
+                onOpen: @escaping () -> Void) {
         self.kind = kind
         self.name = name
+        self.date = date
         self.compact = compact
         self.onOpen = onOpen
     }
@@ -79,7 +82,7 @@ public struct CertificateReadyCard: View {
 
     #if !os(macOS)
     private var preview: some View {
-        CertificatePreview(kind: kind, name: name, date: nil)
+        CertificatePreview(kind: kind, name: name, date: date)
             .accessibilityHidden(true)
     }
 
