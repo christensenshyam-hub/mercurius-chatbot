@@ -281,17 +281,15 @@ private struct MercArt: View {
                         .fill([Color(hex: 0x3D5AFF), Color(hex: 0x7C3AED), Color(hex: 0xB53BE8),
                                Color(hex: 0xE9C768)][i % 4])
                         .frame(width: 5, height: 8)
-                        // Animated: a burst that loops. Still (a Live
-                        // Activity, a share card, a notification image, or
-                        // Reduce Motion): none — the burst's first frame,
-                        // all seven pieces on one point at full opacity, read
-                        // as a clump stuck on Merc's nose wherever the
-                        // animation never runs (and any ring around that
-                        // point lands on his face). The pose still celebrates.
+                        // Bursts from the helmet's crown, fanned upward.
+                        // From between his eyes the pieces lay on his cheeks
+                        // every frame (tears in a still capture). Still
+                        // renders (Live Activity, share card, notification
+                        // art, Reduce Motion): none.
                         .modifier(Confetti(animated: ambient && !reduceMotion, index: i))
                 }
             }
-            .position(x: 80, y: 60)
+            .position(x: 80, y: 16)
         default:
             EmptyView()
         }
@@ -442,7 +440,9 @@ private struct Confetti: ViewModifier {
     let animated: Bool
     let index: Int
     @State private var go = false
-    private var angle: Double { Double(index) / 7 * 360 }
+    /// Seven pieces fanned over the top of the helmet, up-left (-165°) to
+    /// up-right (-15°): no piece's path crosses the face.
+    private var angle: Double { -165 + Double(index) * 25 }
     func body(content: Content) -> some View {
         let dx = CGFloat(cos(angle * .pi / 180)) * 34
         let dy = CGFloat(sin(angle * .pi / 180)) * 34

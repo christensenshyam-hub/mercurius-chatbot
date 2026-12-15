@@ -43,6 +43,9 @@ public struct QuizView: View {
             .navigationTitle("Quiz")
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            // Crisis support: no 'Quiz' title or toolbar Done over the hotlines; the
+            // view's own Close is the way back, and the sheet still swipes down.
+            .toolbar(model.phase == .support ? .hidden : .automatic, for: .navigationBar)
 #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

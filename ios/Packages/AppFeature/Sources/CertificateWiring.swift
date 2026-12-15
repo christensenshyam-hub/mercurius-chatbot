@@ -50,7 +50,8 @@ extension CertificateCenter {
     @MainActor
     func masteryAccessory(open: @escaping (CertificateKind) -> Void) -> AnyView? {
         guard let kind = justEarned else { return nil }
-        return AnyView(CertificateReadyCard(kind: kind, name: store.name ?? "", onOpen: { open(kind) }))
+        return AnyView(CertificateReadyCard(kind: kind, name: store.name ?? "", date: previewDate(kind),
+                                            onOpen: { open(kind) }))
     }
 }
 
@@ -91,7 +92,8 @@ struct CertificateLessonSlot: ViewModifier {
             .environment(\.lessonCompleteAccessory, earned.map { kind in
                 // Compact on the iPhone, so the sheet keeps room for "Try
                 // this today" under it.
-                AnyView(CertificateReadyCard(kind: kind, name: center.store.name ?? "", compact: true,
+                AnyView(CertificateReadyCard(kind: kind, name: center.store.name ?? "",
+                                             date: center.previewDate(kind), compact: true,
                                              onOpen: { sheet = kind }))
             })
             .onChange(of: center.justEarned) { _, kind in

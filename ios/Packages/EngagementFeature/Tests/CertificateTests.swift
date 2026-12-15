@@ -289,6 +289,29 @@ struct CertificateCenterTests {
         #expect(c.store.completionDate(.deepDive) == nil)
     }
 
+    @Test("Previews show the earned day without fixing it, then the printed one")
+    func previewDate() {
+        let progress = FakeProgress()
+        let earned = Date(timeIntervalSince1970: 1_800_000_000)
+        var clock = earned
+        let c = CertificateCenter(
+            store: CertificateStore(defaults: freshDefaults("preview")),
+            deepDiveUnits: units,
+            progress: .init(masteredUnitIds: { progress.mastered },
+                            completedLessonIds: { progress.completed },
+                            completedAt: { progress.dates[$0] }),
+            now: { clock }
+        )
+        #expect(c.previewDate(.deepDive) == nil)
+        _ = c.recordingNewlyEarned { progress.mastered.formUnion(CertificateEligibility.deepDiveUnitIds) }
+        clock = earned.addingTimeInterval(86_400)
+        #expect(c.previewDate(.deepDive) == earned)
+        #expect(c.store.completionDate(.deepDive) == nil)
+        // Once printed, the stored date is the one shown.
+        #expect(c.completionDate(.deepDive) == earned)
+        #expect(c.previewDate(.deepDive) == earned)
+    }
+
     @Test("The hub row's summary")
     func summary() {
         let earned = CertificateEligibility.deepDive(units: units, masteredUnitIds: Set(CertificateEligibility.deepDiveUnitIds))
