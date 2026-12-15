@@ -168,7 +168,10 @@ public struct LessonCompleteOverlay: View {
             // scrolls only when the content outgrows the cap (long titles,
             // large text).
             ViewThatFits(in: .vertical) {
+                // At its own height: offered the whole cap, the stack would
+                // hand the spare room to its flexible parts.
                 deepDiveContent
+                    .fixedSize(horizontal: false, vertical: true)
                 ScrollView { deepDiveContent }
                     .scrollBounceBehavior(.basedOnSize)
             }
@@ -418,6 +421,8 @@ public struct LessonCompleteOverlay: View {
             if let primaryActionTitle {
                 // The reward surface's gradient button, like the intro's Continue.
                 DuoButton(primaryActionTitle, style: .primary) { exit(.next) }
+                    // Its base plate is a shape that fills any spare height.
+                    .fixedSize(horizontal: false, vertical: true)
                     #if os(macOS)
                     .keyboardShortcut(.defaultAction)
                     #endif
@@ -425,6 +430,7 @@ public struct LessonCompleteOverlay: View {
                 BrandButton("Back to lessons", style: .ghost) { exit(.backToLessons) }
             } else {
                 DuoButton("Back to lessons", style: .primary) { exit(.backToLessons) }
+                    .fixedSize(horizontal: false, vertical: true)
                     #if os(macOS)
                     .keyboardShortcut(.defaultAction)
                     #endif

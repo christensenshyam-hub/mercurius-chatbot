@@ -13,8 +13,10 @@ import PersistenceKit
 /// the choice and opens that course's first lesson. Learners pick by
 /// experience, never by age, and "You can switch any time" says the choice
 /// locks nothing. The two buttons are the step's pinned CTA, so both stay on
-/// screen at every text size (AUD-12); what each course is reads above them.
-/// "Just chat instead" is the tertiary action under them (see `pinsJustChat`).
+/// screen at every text size (AUD-12); what each course is reads above them,
+/// and "Just chat instead" closes the scrolling part. (Pinning it under the
+/// two choices pushed the Reminders switch under the edge fade on a 6.1"
+/// iPhone at the default size.)
 struct YourPathStep: View {
     let reminderStore: ReminderStore
     let scheduler: NotificationScheduler
@@ -23,20 +25,6 @@ struct YourPathStep: View {
     /// Start the chosen course's first lesson.
     let onStart: (CurriculumTrack) -> Void
     let onJustChat: () -> Void
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    /// "Just chat instead" is pinned under the two choices as the tertiary
-    /// action (as Disclosure's "Not now"). At accessibility sizes the two
-    /// choices already fill the pinned area (AUD-12), so it ends the scrolling
-    /// part instead. The Mac keeps it in the content column.
-    static func pinsJustChat(at size: DynamicTypeSize) -> Bool {
-        #if os(macOS)
-        false
-        #else
-        !size.isAccessibilitySize
-        #endif
-    }
 
     /// The Reminders card's inset on iOS, so the two cards' text shares one
     /// edge. The Mac keeps its tighter rows.
@@ -49,7 +37,6 @@ struct YourPathStep: View {
     }
 
     var body: some View {
-        let pinsJustChat = Self.pinsJustChat(at: dynamicTypeSize)
         GateStepContainer(
             title: "Your path",
             subtitle: YourPathCopy.subtitle
@@ -80,7 +67,8 @@ struct YourPathStep: View {
                     plain: true
                 )
 
-                if !pinsJustChat { justChat }
+                BrandButton("Just chat instead", style: .ghost, action: onJustChat)
+                    .accessibilityIdentifier("onboarding.justChat")
             }
             .padding(.top, BrandSpacing.sm)
         } cta: {
@@ -89,7 +77,6 @@ struct YourPathStep: View {
                     .accessibilityHint(YourPathCopy.hint(track))
                     .accessibilityIdentifier(YourPathCopy.identifier(track))
             }
-            if pinsJustChat { justChat }
         }
         .onAppear {
             OnboardingTelemetry.pathShown()
@@ -97,11 +84,6 @@ struct YourPathStep: View {
             // card is for installs that onboarded before it existed.
             reminderCardStore.markHandled()
         }
-    }
-
-    private var justChat: some View {
-        BrandButton("Just chat instead", style: .ghost, action: onJustChat)
-            .accessibilityIdentifier("onboarding.justChat")
     }
 
     /// What one course is, in a line: its name, then who it's for.
