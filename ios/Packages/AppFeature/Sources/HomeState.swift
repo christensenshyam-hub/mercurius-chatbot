@@ -98,13 +98,15 @@ struct HomeState: Equatable {
         }
     }
 
-    /// "This week · 1 of 2". Past the goal it counts lessons instead of
-    /// reading "3 of 2".
+    /// "This week · 1 of 2 lessons". Past the goal it counts lessons instead
+    /// of reading "3 of 2".
     var weekLabel: String {
+        // Non-breaking spaces keep the count whole when the label wraps at
+        // large text ("This week ·" / "0 of 2 lessons", never "· 0" / "of 2").
         if week.done > week.goal {
-            return "This week · \(week.done) lessons"
+            return "This week · \(week.done)\u{00A0}lessons"
         }
-        return "This week · \(week.done) of \(week.goal)"
+        return "This week · \(week.done)\u{00A0}of\u{00A0}\(week.goal)\u{00A0}lessons"
     }
 
     var weekAccessibilityLabel: String {

@@ -35,7 +35,7 @@ struct HomeStateTests {
         #expect(!state.resumesNext)
         #expect(state.primaryActionTitle == "Start Lesson 1")
         #expect(state.week.done == 0)
-        #expect(state.weekLabel == "This week · 0 of 2")
+        #expect(state.weekLabel == "This week · 0\u{00A0}of\u{00A0}2\u{00A0}lessons")
         #expect(state.greeting(hour: 9) == "Good morning! Your first lesson is ready when you are.")
     }
 
@@ -79,7 +79,7 @@ struct HomeStateTests {
         #expect(state.hasProgress)
         #expect(state.primaryActionTitle == "Continue · Lesson 3: \(unit1.lessons[2].title)")
         #expect(state.week.done == 2)
-        #expect(state.weekLabel == "This week · 2 of 2")
+        #expect(state.weekLabel == "This week · 2\u{00A0}of\u{00A0}2\u{00A0}lessons")
         #expect(state.weekProgress == 1)
         #expect(state.greeting(hour: 19) == "Good evening! This week's goal is done — anything more is a bonus.")
     }
@@ -89,7 +89,7 @@ struct HomeStateTests {
         let store = makeStore()
         for lesson in unit1.lessons.prefix(3) { store.markCompleted(lesson.id) }
         let state = build(store)
-        #expect(state.weekLabel == "This week · 3 lessons")
+        #expect(state.weekLabel == "This week · 3\u{00A0}lessons")
         #expect(state.weekAccessibilityLabel == "This week: 3 lessons done. Weekly goal met.")
         #expect(state.weekProgress == 1)
     }
