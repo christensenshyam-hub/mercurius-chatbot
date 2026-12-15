@@ -328,7 +328,7 @@ public struct LessonMachine: Equatable, Sendable {
 
     // MARK: Rules
 
-    private func isResolved(_ step: LessonStep, record: StepRecord? = nil) -> Bool {
+    func isResolved(_ step: LessonStep, record: StepRecord? = nil) -> Bool {
         let record = record ?? attempt.record(step.id)
         guard let activity = step.activity else { return true }
         guard let last = record.lastSubmission else { return false }
