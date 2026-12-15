@@ -43,6 +43,10 @@ struct EmptyChatView: View {
 
     static let subtitle = "Your AI literacy tutor — here to help you think, not think for you."
 
+    /// The stacked intro's subtitle, broken after the dash so the punchline
+    /// stays whole ("…not think / for you." left an orphan on a 393 pt phone).
+    static let stackedSubtitle = subtitle.replacingOccurrences(of: "— ", with: "—\n")
+
     /// Below this height (an iPhone SE's empty chat is ~380 pt) Merc sits
     /// beside his greeting at a smaller size, so the starter prompts — the
     /// next step — show without scrolling (AUD-50). Accessibility sizes keep
@@ -126,7 +130,6 @@ struct EmptyChatView: View {
                                 .transition(.opacity)
                         }
                     }
-                    .padding(.horizontal, BrandSpacing.lg)
 
                     Spacer(minLength: compact ? BrandSpacing.md : BrandSpacing.xl)
                 }
@@ -163,7 +166,7 @@ struct EmptyChatView: View {
 
             VStack(spacing: 4) {
                 greeting
-                Text(Self.subtitle)
+                Text(Self.stackedSubtitle)
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
@@ -187,7 +190,6 @@ struct EmptyChatView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, BrandSpacing.lg)
     }
 
     private func mascot(size: CGFloat) -> some View {

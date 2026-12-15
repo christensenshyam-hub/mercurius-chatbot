@@ -164,19 +164,22 @@ public struct SettingsView: View {
                     Text("Session ID")
                     Spacer()
                     Button(action: copySessionId) {
-                        let label = Label(
-                            showCopied ? "Copied" : "Copy",
-                            systemImage: showCopied ? "checkmark" : "doc.on.doc"
-                        )
-                        .font(BrandFont.caption)
+                        let icon = Image(systemName: showCopied ? "checkmark" : "doc.on.doc")
                         // At accessibility sizes the word wrapped mid-word
                         // beside "Session ID" ("C / opy"): the icon alone,
                         // which VoiceOver still reads as "Copy session ID".
                         if Self.copyShowsIconOnly(at: dynamicTypeSize) {
-                            label.labelStyle(.iconOnly)
+                            icon
+                                .font(BrandFont.caption)
                                 .frame(minWidth: 44, minHeight: 44)
                         } else {
-                            label
+                            // An HStack, not a Label: inside a Form row a Label takes the
+                            // list's icon column, which pushed the glyph ~30 pt from the word.
+                            HStack(spacing: BrandSpacing.xs) {
+                                icon
+                                Text(showCopied ? "Copied" : "Copy")
+                            }
+                            .font(BrandFont.caption)
                         }
                     }
                     .buttonStyle(.borderless)

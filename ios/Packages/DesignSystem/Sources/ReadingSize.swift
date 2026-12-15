@@ -149,16 +149,17 @@ public struct ReadingSizeOffer: View {
     private func sizeButton(_ size: ReadingSize) -> some View {
         let selected = size == current
         return Button { onChoose(size) } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: BrandSpacing.xxs) {
                 Text(size.symbol)
                     .font(.system(.title3, design: .rounded).weight(.heavy))
                     // The sample is drawn at the size it gives.
                     .environment(\.dynamicTypeSize, size.previewDynamicTypeSize)
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
-                        .accessibilityHidden(true)
-                }
+                // Always laid out, shown only when selected: every letter keeps the
+                // same centre, so nothing moves when the choice changes.
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.bold))
+                    .opacity(selected ? 1 : 0)
+                    .accessibilityHidden(true)
             }
             .foregroundStyle(selected ? Color.white : BrandColor.text)
             .frame(maxWidth: .infinity, minHeight: 56)
