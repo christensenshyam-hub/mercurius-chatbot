@@ -32,9 +32,11 @@ public final class StreakStore {
         static let updatedAt = "engagement.streak.updatedAt"
     }
 
-    /// The streak's grace window is one missed day, so a cache older than
-    /// ~2 days may describe a streak that has already died server-side.
-    private static let freshnessWindow: TimeInterval = 48 * 60 * 60
+    /// The server keeps a streak through one missed day: a chat up to two
+    /// days after the last one continues it (`diffDays <= 2` in
+    /// `db.updateStreak`). Counted in days, not hours — the reminder planner
+    /// reads the same constant.
+    nonisolated public static let streakGraceDays = 2
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -48,9 +50,23 @@ public final class StreakStore {
     /// alive!"). A weeks-old cache can describe a streak that already
     /// lapsed — passive displays may still show the number, but copy that
     /// asserts the streak is alive should check this first.
+    ///
+    /// Fresh through the END of the last local day a chat can still save the
+    /// streak (its confirmed day + `streakGraceDays`), so the reminders, the
+    /// Live Activity's "Streak ends in" countdown and Home all see the streak
+    /// alive on the day it is most at risk.
     public var isCurrentFresh: Bool {
-        guard current > 0, let lastUpdatedAt else { return false }
-        return Date().timeIntervalSince(lastUpdatedAt) < Self.freshnessWindow
+        Self.isFresh(current: current, stamp: lastUpdatedAt, now: Date(), calendar: .current)
+    }
+
+    /// `isCurrentFresh` with the clock and calendar explicit: alive while
+    /// today (in `calendar`) is no later than `confirmedDay(for: stamp)` +
+    /// `streakGraceDays` — the same rule as `ReminderPlanner.dailyHorizon`.
+    nonisolated public static func isFresh(current: Int, stamp: Date?, now: Date, calendar: Calendar) -> Bool {
+        guard current > 0, let stamp else { return false }
+        let day = confirmedDay(for: stamp, calendar: calendar)
+        guard let lastSaveDay = calendar.date(byAdding: .day, value: streakGraceDays, to: day) else { return false }
+        return calendar.startOfDay(for: now) <= lastSaveDay
     }
 
     /// Whether the streak was confirmed today (local calendar) — i.e. the user

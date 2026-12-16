@@ -58,6 +58,14 @@ struct AppEntryView: View {
         )
     }
 
+    private var fetchesLessonPlayerConfig: Bool {
+        Self.fetchesLessonPlayerConfig(
+            consentVersion: consentVersion,
+            clearedThisLaunch: gateClearedThisLaunch,
+            arguments: ProcessInfo.processInfo.arguments
+        )
+    }
+
     /// Pure gate decision (covered by AppEntryGateTests).
     static func showsGate(consentVersion: Int, hasSeenOnboarding: Bool, clearedThisLaunch: Bool) -> Bool {
         !clearedThisLaunch
@@ -81,6 +89,18 @@ struct AppEntryView: View {
     /// back once the student agrees.
     static func reminderReplan(consentVersion: Int, clearedThisLaunch: Bool) -> ReminderReplan {
         clearedThisLaunch || !ConsentGate.needsGate(storedVersion: consentVersion) ? .plan : .cancel
+    }
+
+    /// Pure consent guard for the lesson player pilot's config fetch
+    /// (covered by AppEntryGateTests): no request reaches the server before
+    /// consent, so a first run, the under-13 block, the paused screen and a
+    /// withdrawn install never fetch it. Keyed on recorded consent, like the
+    /// reminders, rather than `showsGate`: consent is recorded on the limits
+    /// screen, so the switch can land during "Your path" before Lesson 1
+    /// opens. UI tests stay network-free.
+    static func fetchesLessonPlayerConfig(consentVersion: Int, clearedThisLaunch: Bool, arguments: [String]) -> Bool {
+        reminderReplan(consentVersion: consentVersion, clearedThisLaunch: clearedThisLaunch) == .plan
+            && !AppEnvironment.testHookArguments(arguments).contains(AppEnvironment.uiTestArgument)
     }
 
     /// The gate decision for a launch, read from the same defaults
@@ -166,17 +186,20 @@ struct AppEntryView: View {
             }
             .onChange(of: env.pendingLessonId) { _, _ in routePendingLesson() }
             // The lesson player pilot: log the activation denominator once per
-            // new install, right away (docs/lesson-player-pilot/METRICS.md),
-            // then refresh the server's switch, cached for the lessons opened
-            // later (UI tests stay network-free).
+            // new install, right away (docs/lesson-player-pilot/METRICS.md;
+            // local only).
             .task {
                 LessonPlayerTelemetry.shared.recordFirstOpenIfNeeded(
                     isNewLearner: !hasSeenOnboarding && env.progressStore.totalCompleted() == 0,
                     playerEligible: env.lessonPlayerFlag.knownEnabled(for: LessonCatalog.library.lessonIds))
-                if !AppEnvironment.testHookArguments(ProcessInfo.processInfo.arguments).contains(AppEnvironment.uiTestArgument) {
-                    await env.lessonPlayerFlag.refresh(using: { try await env.apiClient.lessonPlayerConfig() },
-                                                       isNotServed: LessonPlayerFlag.isNotServed)
-                }
+            }
+            // Then refresh the server's switch, cached for the lessons opened
+            // later — only once consent is recorded (at launch, or on the
+            // limits screen in this launch), never from the gate.
+            .task(id: fetchesLessonPlayerConfig) {
+                guard fetchesLessonPlayerConfig else { return }
+                await env.lessonPlayerFlag.refresh(using: { try await env.apiClient.lessonPlayerConfig() },
+                                                   isNotServed: LessonPlayerFlag.isNotServed)
             }
             .onAppear {
                 // Every re-plan reads this week's lessons, so the weekly
@@ -424,9 +447,12 @@ struct AppEntryView: View {
 
     // MARK: - Reminders + routing
 
-    /// The weekly plan in the reminder planner's terms.
+    /// The weekly plan in the reminder planner's terms. A course with no
+    /// lesson left (`projectedFinish == nil`) is finished: its weekly nudges
+    /// would announce a lesson that isn't there.
     static func weekProgress(_ plan: WeeklyPlan) -> ReminderPlanner.WeekProgress {
-        ReminderPlanner.WeekProgress(weekStart: plan.weekStart, done: plan.done, goal: plan.goal)
+        ReminderPlanner.WeekProgress(weekStart: plan.weekStart, done: plan.done, goal: plan.goal,
+                                     courseFinished: plan.projectedFinish == nil)
     }
 
     private func refreshNotificationPermission() async {

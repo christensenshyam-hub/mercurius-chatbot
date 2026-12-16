@@ -200,6 +200,47 @@ struct InterruptedReplyTests {
         #expect(model.messages.last?.status == .failed(reason: APIError.connectionLost.userFacingMessage))
         #expect(isRetryableFailure(model.phase))
     }
+
+    @Test("Reopening the open thread from History mid-reply keeps the reply streaming")
+    func reopeningActiveThreadMidStreamKeepsTheReply() async throws {
+        let store = InMemoryChatStore()
+        let client = ControllableChatClient()
+        let model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(),
+                                  sessionIdProvider: { "s" }, store: store)
+        model.draft = "What is a token?"
+        model.send()
+        await client.emit(.delta(text: "A token "))
+        await poll("first delta shows") { model.messages.last?.content == "A token " }
+        let id = try #require(model.conversationId)
+
+        // The top row of Chat History is this very thread.
+        #expect(await model.openConversation(id: id))
+        #expect(model.phase == .streaming)
+        #expect(model.messages.last?.content == "A token ")
+
+        await client.emit(.complete(ChatResponse(reply: "A token is a piece of text.", mode: "socratic")))
+        await settle(model)
+        #expect(model.phase == .idle)
+        #expect(model.messages.map(\.role) == [.user, .assistant])
+        #expect(model.messages.last?.content == "A token is a piece of text.")
+        #expect(store.loadConversation(conversationId: id)?.messages.map(\.role) == ["user", "assistant"])
+        #expect(client.callCount == 1)
+    }
+
+    @Test("Reopening the open thread while idle still loads it from the store")
+    func reopeningIdleThreadReloads() async throws {
+        let store = InMemoryChatStore()
+        let convo = store.createConversation(mode: .socratic)
+        store.append(StoredMessage(id: UUID(), role: "user", content: "hi", createdAt: Date()), to: convo)
+        store.append(StoredMessage(id: UUID(), role: "assistant", content: "hello", createdAt: Date()), to: convo)
+        let model = ChatViewModel(chatClient: FakeChatClient(), modeClient: FakeModeClient(),
+                                  sessionIdProvider: { "s" }, store: store)
+        #expect(model.conversationId == convo)
+        model.draft = "unsent"
+        #expect(await model.openConversation(id: convo))
+        #expect(model.draft.isEmpty)
+        #expect(model.messages.map(\.content) == ["hi", "hello"])
+    }
 }
 
 // MARK: - Streaming

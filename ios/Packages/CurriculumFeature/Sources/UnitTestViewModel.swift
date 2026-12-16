@@ -215,9 +215,28 @@ public final class UnitTestViewModel {
 
     // MARK: - Defense
 
+    /// The server's cap on the written answer (`answer` in lib/schemas.js
+    /// UnitTestGradeRequest), in UTF-16 units: Zod counts JS `.length`. A
+    /// longer answer gets a bare 400, so it is never sent.
+    nonisolated public static let defenseAnswerLimit = 8_000
+
+    /// The trimmed answer is longer than the server will grade.
+    private var defenseAnswerTooLong: Bool {
+        defenseAnswer.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > Self.defenseAnswerLimit
+    }
+
+    /// Shown under the editor while the answer is over the limit: what's
+    /// wrong and by how much. Nothing is cut, so a pasted essay isn't lost.
+    public var defenseLengthNote: String? {
+        let count = defenseAnswer.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count
+        guard count > Self.defenseAnswerLimit else { return nil }
+        let format = IntegerFormatStyle<Int>().locale(Locale(identifier: "en_US"))
+        return "Your answer is too long to grade. Keep it under \(Self.defenseAnswerLimit.formatted(format)) characters (it's \(count.formatted(format)) now)."
+    }
+
     public var canSubmitDefense: Bool {
         let answer = defenseAnswer.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !answer.isEmpty && !isGrading && answer != refusedAnswer
+        return !answer.isEmpty && !isGrading && answer != refusedAnswer && !defenseAnswerTooLong
     }
 
     public func submitDefense() async {

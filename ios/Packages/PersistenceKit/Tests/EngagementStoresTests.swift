@@ -77,10 +77,60 @@ struct StreakStoreTests {
         #expect(store.isCurrentFresh)
     }
 
+    @Test("A chat two local days ago is still fresh: today is the last day a chat saves it")
+    func freshOnLastSaveDay() {
+        // B04/B09: the server keeps the streak through one missed day, so a
+        // chat confirmed on Monday is alive all of Wednesday — more than 48h
+        // after the chat for most of the day.
+        let d = freshDefaults("streak")
+        let cal = Calendar.current
+        let twoDaysAgo = cal.date(byAdding: .day, value: -2, to: cal.startOfDay(for: Date()))!
+        d.set(5, forKey: "engagement.streak.current")
+        d.set(twoDaysAgo, forKey: "engagement.streak.updatedAt")
+        let store = StreakStore(defaults: d)
+        #expect(store.isCurrentFresh)
+
+        let threeDaysAgo = cal.date(byAdding: .day, value: -3, to: cal.startOfDay(for: Date()))!
+        let lapsed = freshDefaults("streak")
+        lapsed.set(5, forKey: "engagement.streak.current")
+        // Late on day D-3 by the calendar, not by elapsed seconds: a 23-hour
+        // DST day would put "start + 23 h" on D-2.
+        lapsed.set(cal.date(bySettingHour: 22, minute: 0, second: 0, of: threeDaysAgo)!, forKey: "engagement.streak.updatedAt")
+        #expect(!StreakStore(defaults: lapsed).isCurrentFresh)
+    }
+
     private func calendar(_ zone: String) -> Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: zone)!
         return c
+    }
+
+    @Test("A chat stamp stays fresh all of its last save day, past 48h, and not a minute after")
+    func updateStampFreshThroughLastSaveDay() {
+        let chicago = calendar("America/Chicago")
+        let mon7am = chicago.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 7))!
+        let wed8am = chicago.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 8))!   // 49h later
+        let wed2359 = chicago.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 23, minute: 59))!
+        let thu0001 = chicago.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 0, minute: 1))!
+        #expect(StreakStore.isFresh(current: 5, stamp: mon7am, now: wed8am, calendar: chicago))
+        #expect(StreakStore.isFresh(current: 5, stamp: mon7am, now: wed2359, calendar: chicago))
+        #expect(!StreakStore.isFresh(current: 5, stamp: mon7am, now: thu0001, calendar: chicago))
+        #expect(!StreakStore.isFresh(current: 0, stamp: mon7am, now: wed8am, calendar: chicago))
+        #expect(!StreakStore.isFresh(current: 5, stamp: nil, now: wed8am, calendar: chicago))
+    }
+
+    @Test("A seeded UTC-midnight stamp west of UTC stays fresh through its server day + 2")
+    func seedStampFreshWestOfUTC() throws {
+        let store = StreakStore(defaults: freshDefaults("streak"))
+        store.seed(streak: 5, lastSessionDate: "2026-12-14")
+        let stamp = try #require(store.lastUpdatedAt)          // Sun 18:00 in Chicago
+        let chicago = calendar("America/Chicago")
+        let tue1900 = chicago.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 19))!
+        let wed2300 = chicago.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 23))!
+        let thu0001 = chicago.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 0, minute: 1))!
+        #expect(StreakStore.isFresh(current: 5, stamp: stamp, now: tue1900, calendar: chicago))
+        #expect(StreakStore.isFresh(current: 5, stamp: stamp, now: wed2300, calendar: chicago))
+        #expect(!StreakStore.isFresh(current: 5, stamp: stamp, now: thu0001, calendar: chicago))
     }
 
     @Test("A seed's UTC-midnight stamp is the server's day, even west of UTC")

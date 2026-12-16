@@ -69,7 +69,7 @@ Branch `pilot/interactive-lesson-player`, local only (not pushed). It is based o
 ## How to turn it on, and roll it back
 
 - **On (server):** set `LESSON_PLAYER_ENABLED=1` in Railway and restart. Optionally narrow it with `LESSON_PLAYER_LESSONS=u1_l3` or `b1_l1`.
-  - Clients pick it up at their next launch (`GET /api/lesson-player/config`, cached on the device).
+  - Clients pick it up at their next launch (`GET /api/lesson-player/config`, cached on the device). Never before consent: a first run fetches it once the limits screen records consent, and the gate (including the under-13 block) never does.
   - **This only works for a build that contains this code.** The App Store build doesn't have it yet, so turning it on requires shipping this branch in a release first.
 - **Off:** unset the variable, or set it to `0`, and restart. **No app release is needed.**
   - From the next launch, new attempts open the legacy lesson.

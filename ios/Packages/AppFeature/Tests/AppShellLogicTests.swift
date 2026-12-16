@@ -67,6 +67,15 @@ struct CelebrationNextStopTests {
                 == .lesson(unit1.lessons[2]))
     }
 
+    @Test("After the last lesson of a mastered unit, no retake of its check: Back to lessons")
+    func lastLessonOfMasteredUnit() {
+        let store = makeStore()
+        for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        store.markUnitMastered(unit1.id)
+        let last = unit1.lessons[unit1.lessons.count - 1]
+        #expect(AppShellView.resolvedNextStop(after: last.id, progress: store) == nil)
+    }
+
     @Test("Before the last lesson itself is marked complete, no check and no self-referral")
     func lastLessonNotYetComplete() {
         let store = makeStore()

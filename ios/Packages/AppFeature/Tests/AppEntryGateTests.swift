@@ -106,4 +106,93 @@ struct WeeklyNudgeWiringTests {
         #expect(!nudges.contains { $0.fireDate.month == 7 && $0.fireDate.day == 8 })
         #expect(nudges.first?.fireDate.day == 12)
     }
+
+    @Test("A finished course gets no weekly nudges: no lesson is left to be ready", arguments: [CurriculumTrack.basics, .deepDive])
+    @MainActor
+    func finishedCourseNoNudges(track: CurriculumTrack) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let finishedOn = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 10))!
+        // Two weeks on: nothing was (or can be) completed this week.
+        let later = calendar.date(byAdding: .day, value: 14, to: finishedOn)!
+        let progress = CurriculumProgressStore(preferences: InMemoryPreferenceStore(), now: { finishedOn })
+        for lesson in track.allLessons { progress.markCompleted(lesson.id) }
+        #expect(progress.frontierLessonId(in: track) == nil)
+
+        let week = AppEntryView.weekProgress(WeeklyPlan.compute(progress: progress, track: track,
+                                                                now: later, calendar: calendar))
+        #expect(week.done == 0)
+        #expect(ReminderPlanner.weeklyPlan(now: later, calendar: calendar, week: week).isEmpty)
+        #expect(ReminderPlanner.schedule(now: later, calendar: calendar, daily: nil, week: week).isEmpty)
+    }
+
+    @Test("A course with a lesson left still gets its weekly nudges", arguments: [CurriculumTrack.basics, .deepDive])
+    @MainActor
+    func unfinishedCourseKeepsNudges(track: CurriculumTrack) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 10))!
+        let later = calendar.date(byAdding: .day, value: 14, to: monday)!
+        let progress = CurriculumProgressStore(preferences: InMemoryPreferenceStore(), now: { monday })
+        for lesson in track.allLessons.dropLast() { progress.markCompleted(lesson.id) }
+
+        let week = AppEntryView.weekProgress(WeeklyPlan.compute(progress: progress, track: track,
+                                                                now: later, calendar: calendar))
+        #expect(!ReminderPlanner.weeklyPlan(now: later, calendar: calendar, week: week).isEmpty)
+    }
+}
+
+// No network before consent: the lesson player pilot's config fetch
+// (GET /api/lesson-player/config) waits for recorded consent, like the
+// reminders, so a first run, the under-13 block, the paused screen and a
+// withdrawn install never reach the server from the gate.
+@Suite("Lesson player config waits for consent")
+struct LessonPlayerConfigConsentTests {
+
+    @Test("No consent, stale consent, the under-13 block or a withdrawal: no fetch")
+    func noFetchBeforeConsent() {
+        // A first run, the under-13 and paused screens, and a withdrawal all
+        // read consent version 0; a version bump reads the old version.
+        #expect(!AppEntryView.fetchesLessonPlayerConfig(consentVersion: 0, clearedThisLaunch: false, arguments: []))
+        #expect(!AppEntryView.fetchesLessonPlayerConfig(
+            consentVersion: ConsentGate.currentVersion - 1, clearedThisLaunch: false, arguments: []))
+    }
+
+    @Test("Consent recorded (at launch, or on the limits screen before Your path): fetch")
+    func fetchOnceConsented() {
+        #expect(AppEntryView.fetchesLessonPlayerConfig(
+            consentVersion: ConsentGate.currentVersion, clearedThisLaunch: false, arguments: []))
+        #expect(AppEntryView.fetchesLessonPlayerConfig(consentVersion: 0, clearedThisLaunch: true, arguments: []))
+    }
+
+    @Test("UI tests stay network-free")
+    func uiTestsNeverFetch() {
+        // `testHookArguments` passes arguments through in DEBUG (swift test).
+        #expect(!AppEntryView.fetchesLessonPlayerConfig(
+            consentVersion: ConsentGate.currentVersion, clearedThisLaunch: false,
+            arguments: [AppEnvironment.uiTestArgument]))
+    }
+
+    /// A source scan, so a later unconditional fetch fails here rather than
+    /// in a privacy check of a shipped build.
+    @Test("AppEntryView's only lesson player config fetch sits in the consent-keyed task")
+    func fetchOnlyBehindConsent() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()   // Tests
+            .deletingLastPathComponent()   // AppFeature
+            .appendingPathComponent("Sources/AppEntryView.swift")
+        let code = try String(contentsOf: file, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("///") }
+            .joined(separator: "\n")
+        let fetches = code.ranges(of: "lessonPlayerConfig()")
+        #expect(fetches.count == 1)
+        for fetch in fetches {
+            let before = code[..<fetch.lowerBound]
+            let task = try #require(before.range(of: ".task", options: .backwards))
+            let block = code[task.lowerBound..<fetch.lowerBound]
+            #expect(block.hasPrefix(".task(id: fetchesLessonPlayerConfig)"))
+            #expect(block.contains("guard fetchesLessonPlayerConfig else { return }"))
+        }
+    }
 }
