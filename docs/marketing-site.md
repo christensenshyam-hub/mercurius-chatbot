@@ -2,7 +2,9 @@
 
 The promotional site for [Mercurius AI](https://trymercurius.com), deployed
 by Netlify from the `marketing/` folder. Plain HTML, CSS, and a few lines of
-vanilla JS — no framework, no build step, no dependencies.
+vanilla JS — no framework, no build step, no dependencies. The one exception
+is the homepage's scroll film, which runs on GSAP, self-hosted as two
+first-party files (see "Homepage film" below).
 
 These docs live here in `docs/`, not in `marketing/`, because Netlify
 publishes every file in that folder (they used to be `marketing/README.md`,
@@ -12,10 +14,12 @@ which anyone could read at trymercurius.com/README.md).
 
 ```
 marketing/
-├── index.html          # Home: hero (Merc + Ad 1's exchange), "Try it" interactive (#demo),
-│                       #   app screenshots (#app), what you get (#inside), proof band,
-│                       #   six reels (#reels), "Want more?" links, end card (#cta, with a
-│                       #   QR on computers)
+├── index.html          # Home, a scroll "launch film" (docs/marketing-home-v2.md): hero
+│                       #   (an HTML phone playing a real recorded lesson, Merc, one
+│                       #   statement beat), 01 "Try it" interactive (#demo), 02 the three
+│                       #   modes (#modes), 03 app screenshots (#app), what you get
+│                       #   (#inside), proof band, six reels (#reels), "Want more?" links,
+│                       #   end card (#cta, with a QR on computers)
 ├── reels.html          # "Reels" (/reels; /ads and /ads.html 301 here): every reel, grouped
 │                       #   by category, with captions
 ├── features.html, modes.html, how-it-works.html, audience.html, trust.html
@@ -23,16 +27,23 @@ marketing/
 ├── 404.html            # Netlify serves it, with a 404 status, for any unknown path
 ├── _redirects          # /get, /beta, /feedback shortcuts + clean-URL rewrites
 ├── robots.txt, sitemap.xml
-├── styles.css          # Single stylesheet; design tokens at top
+├── styles.css          # The site's stylesheet; design tokens at top
+├── home.css            # Homepage only: the film's layout, the HTML phones, the motion
+│                       #   layer (html.motion); every rule scoped to main.home
 ├── script.js           # Mode-pill tabs, phone menu niceties, dynamic year
 ├── tokenizer.js        # "Try it" interactive: the openings and the map (homepage only)
 ├── ads.js              # Reel players: poster first, one at a time, muted + sound toggle
+├── gsap.js             # GSAP 3 core, vendored unmodified (scripts/vendor-gsap.mjs)
+├── scrolltrigger.js    # GSAP's ScrollTrigger, vendored unmodified
+├── motion.js           # Homepage only: every scroll timeline (gated by gsap.matchMedia)
 ├── assets/
 │   ├── brand/               # Brand kit: logo lockups (dark + on-light), mark, wordmark,
 │   │                        #   Merc (merc.svg + the 7 layers in merc/, merc-avatar.svg),
 │   │                        #   favicons, apple-touch-icon, og-card.png (1200×630)
-│   ├── app/                 # App screenshots (app-*.jpg, from the Nov 2026 captures, no
-│   │                        #   names on screen) and app-store-qr.svg (trymercurius.com/get)
+│   ├── app/                 # App screenshots: v2/*.webp (720×1560, Dec 2026 captures,
+│   │                        #   the homepage's #app), app-*.jpg (Nov 2026, no page uses
+│   │                        #   them now), no names on screen; app-store-qr.svg
+│   │                        #   (trymercurius.com/get)
 │   ├── ads/                 # Only what the reel cards use: ad-NN.mp4 + ad-NN-poster.jpg,
 │   │                        #   hero-4x5.mp4 + poster (Ad 1 without its XP/ranks segment)
 │   ├── app-store-badge.svg  # Apple's official US badge, self-hosted
@@ -133,6 +144,87 @@ Spec: `docs/marketing-demo.md`.
   touches `TokenizerInteractive.swift`. Don't reword the card on the page by hand. The section's intro is
   ordinary page copy.
 
+## Homepage film (`home.css`, `motion.js`, GSAP)
+
+The homepage plays like a product launch film as you scroll: the hero phone
+plays a real lesson, the deck's line comes back as one statement beat, then
+numbered chapters with one sticky phone whose screen changes. Spec, with the
+storyboard and every rule: `docs/marketing-home-v2.md`.
+
+- **Three layers.** (1) The static page: without JS, without GSAP, under
+  `prefers-reduced-motion`, and on phones under 600px it is a plain page with
+  every word visible, every image present, and no tall empty scroll areas.
+  The hero phone shows the lesson's last frame. (2) `html.motion`: `motion.js`
+  adds the class (600px up, motion allowed) as it runs, and `home.css` then
+  sizes the tall sticky tracks: the hero (200vh, 1024px up and 640px tall),
+  and the film across `#modes` and `#app` (900px up). (3) GSAP: every
+  timeline is gated through `gsap.matchMedia()` (the global reduced-motion
+  CSS can't stop inline GSAP styles) and undone by its cleanup, so crossing
+  a breakpoint or turning on Reduce Motion lands back on the static page.
+  From-states are set in JS, never hidden in CSS.
+- **Pinning is CSS `position: sticky`** inside a tall section, with
+  ScrollTrigger reading progress (`scrub`). No pin-spacers, no smooth-scroll
+  library, no transformed page wrapper: they break the "bank" card's map
+  width, "Try it"'s `scrollIntoView` and the sticky header. Never put a
+  `transform`, `zoom`, `filter` or `will-change` on the card or anything
+  around it; `motion.js` only touches things inside it (the words of step 1,
+  the token chips and IDs, the bars, the "bank" dot) and dims the steps
+  you're not on.
+- **Generated, not hand-written:** the hero phone's screen and its text
+  transcript (`HOME-HERO` markers) and the modes chapter with the film
+  phone's chat screen (`HOME-MODES` markers) come from
+  `scripts/build-home.mjs`. The hero excerpt is read from the app's
+  `LessonReplay.swift` (the recorded Unit 1, Lesson 1 session: reply 1's
+  hook, KEY line and quick check, the student's tap, reply 2's first
+  paragraph), checked against the recording it was copied from
+  (`docs/evals/pacing-demo-capture-lesson1.json`). The modes chapter is
+  `docs/marketing-home/modes.json` (Merc's real, unedited replies to one
+  question in each mode, from the 2026-11-07 live demo, with provenance)
+  plus the app's mode names, blurbs and explainer lines. The script fails if
+  a source's shape changes.
+
+  ```bash
+  node scripts/build-home.mjs           # regenerate both blocks
+  node scripts/build-home.mjs --check   # verify they match their sources
+  ```
+
+- **Truth on the phones.** Every word Merc says is a real model reply,
+  unedited; every cut is marked `[…]` on screen and in the transcript, and
+  the captions say "excerpt" and "recreated for the web". The phones are
+  HTML recreations of the app (its Night palette, sizes in its points, the
+  system font); their animated layer is `aria-hidden` and the same words are
+  real text beside them (an `<ol>` with "Merc:" and "Student:" prefixes).
+- **Motion rules.** Opacity and transform only. The hero lesson runs about
+  11 seconds with a real pause/play/replay button (WCAG 2.2.2) and pauses
+  while it's off screen. Everything scrubbed reverses on scroll up.
+  `ScrollTrigger.refresh()` runs after the fonts load.
+- **GSAP is first-party.** `gsap.js` and `scrolltrigger.js` are GSAP 3.15.1's
+  minified dist files, byte for byte with their licence banners (GSAP's
+  standard "no charge" licence), served from our own domain. It is not an npm
+  dependency; `scripts/vendor-gsap.mjs` is the only way it gets in:
+
+  ```bash
+  node scripts/vendor-gsap.mjs           # fetch the pinned release, verify, write both files
+  node scripts/vendor-gsap.mjs --check   # committed files = the pinned release's dist files
+  ```
+
+  `--check` compares the committed files with pinned sha256 values, then
+  re-derives those from the release tarball (npm integrity checked), from a
+  cache in `$GSAP_TARBALL` or the temp folder, else the registry; offline it
+  says it skipped that half. To upgrade: set the version and integrity in
+  the script, run it, update the pinned hashes it prints, and bump
+  `GSAP_V`/`SCROLLTRIGGER_V` in `build-site-chrome.mjs`.
+- **Why GSAP, and why self-hosted.** The film needs scrubbed, reversible
+  timelines tied to scroll position, staggered word reveals and
+  breakpoint-aware cleanup. Hand-rolled scroll math would be more code and
+  less tested. Self-hosting keeps the "no third-party scripts" rule in
+  spirit: nothing loads from another origin, nothing tracks, and the files
+  can't change under us.
+- **Check:** `check-tokenizer.mjs` runs with the motion layer on (1280×900)
+  and still holds the card to every assertion. Screenshots at scroll steps:
+  any CDP script that scrolls `index.html` with and without
+  `prefers-reduced-motion` (the redesign used 1440×900 and 390×844).
+
 ## Reels (homepage `#reels` and `/reels`)
 
 The Instagram Reels ads. The cards between `<!-- REELS:START -->` and
@@ -204,7 +296,8 @@ source file names and internal notes.
 The `<head>`, site header, footer and trailing `<script>` tags are the same
 on every page and are written by `scripts/build-site-chrome.mjs` (each page
 keeps its own title, description and canonical URL; overrides are in the
-script). Change them there, bump `CSS_V`/`JS_V`/`ADS_V`/`TOKENIZER_V` when a file changes,
+script). Change them there, bump `CSS_V`/`JS_V`/`ADS_V`/`TOKENIZER_V` (and the
+homepage's `HOME_CSS_V`/`MOTION_V`/`GSAP_V`/`SCROLLTRIGGER_V`) when a file changes,
 then:
 
 ```bash
@@ -300,12 +393,17 @@ width, so paragraphs keep their line count when Inter swaps in.
   mark has the meaningful label on the wrapping link.
 - Focus: a 3px periwinkle ring on everything focusable, including inside
   the "Try it" card.
-- `prefers-reduced-motion` turns off Merc's idle motion, the hero bubbles'
-  entrance and smooth scroll, and makes "bank" fade instead of travel in
-  the "Try it" interactive. Without it, every hero animation runs once and ends within 5
-  seconds (WCAG 2.2.2); it replays on hover or focus. When the hero art
-  starts below the fold (phones), `script.js` holds it until it scrolls
-  into view.
+- `prefers-reduced-motion` turns off Merc's idle motion, every GSAP
+  timeline (the homepage film, gated by `gsap.matchMedia()`) and smooth
+  scroll, shows the hero phone's last frame, and makes "bank" fade instead
+  of travel in the "Try it" interactive. Without it, Merc's idle runs once
+  and ends within 5 seconds (WCAG 2.2.2); the hero phone's lesson (about
+  11 seconds) has a pause/play/replay button and pauses off screen.
+- Homepage phones: their animated layer is `aria-hidden`; the same words
+  are real text beside them (a transcript list, "Merc:" and "Student:"
+  prefixes). The statement beat repeats the hero's deck, so it is
+  `aria-hidden` too. Focus moving back into the faded hero copy scrolls the
+  film back to its first beat.
 - The phone menu is a native `<details>` (works without JS); Escape, a click
   outside it, or Tabbing out of it closes it.
 - Reels: muted by default, real play buttons named after the reel, the
@@ -327,14 +425,18 @@ width, so paragraphs keep their line count when Inter swaps in.
 
 ## Performance
 
-- One HTML, one CSS, one JS file per page (the homepage adds `tokenizer.js`
-  and `ads.js`, the ads page `ads.js`, all `defer`). The homepage is about
-  600 KB on first load uncompressed (fonts about 193 KB, six reel posters
-  about 220 KB) and loads no video until a play button is pressed.
+- One HTML, one CSS, one JS file per page (the homepage adds `home.css`,
+  `tokenizer.js`, `ads.js`, `gsap.js`, `scrolltrigger.js` and `motion.js`,
+  the ads page `ads.js`, all scripts `defer`). The homepage is about 700 KB
+  on first load uncompressed (fonts about 193 KB, six reel posters about
+  220 KB, GSAP core + ScrollTrigger 118 KB, about 46 KB gzipped) and loads
+  no video until a play button is pressed. The hero phone is HTML and CSS,
+  not an image; the six `#app` screenshots (WebP, 30 to 70 KB) load lazily.
 - Merc is inline SVG; logos are cacheable SVG files. Every `<img>`
   carries width and height so nothing shifts while it loads.
-- No third-party scripts. No analytics by default — add a single
-  `<script>` tag when you're ready.
+- No third-party scripts: GSAP is vendored and served as first-party files
+  (see "Homepage film"). No analytics by default — add a single `<script>`
+  tag when you're ready.
 
 ## What's intentionally NOT here
 
@@ -347,7 +449,13 @@ brand stays premium. Add them only with real content:
 - ❌ Logos of institutions (no partnerships yet)
 - ❌ Pricing table (the app is free)
 - ❌ "Trusted by N students" counter (don't fabricate stats)
-- ❌ Heavy animation libraries
+- ❌ Animation libraries loaded from a CDN, smooth-scroll hijacking (Lenis,
+  ScrollSmoother) or pinned page wrappers. The homepage film uses GSAP 3 +
+  ScrollTrigger (about 46 KB gzipped, deferred, self-hosted) because
+  scrubbed, reversible scroll timelines are its whole point; it was the
+  "heavy animation library" this list used to rule out, and was let in on
+  purpose (Dec 2026) under the rules in "Homepage film". Other pages stay
+  library-free.
 - ❌ Cookie banners (no third-party cookies set)
 
 Each can be added cleanly when the content actually exists.
@@ -359,6 +467,13 @@ Each can be added cleanly when the content actually exists.
   PDF), free with no account. Change them with the app.
 - No XP, levels or ranks anywhere: the shipped app has none
   (`GamificationFlag.clientEnabled = false`).
+- The hero phone and the modes chapter show only real model replies,
+  unedited: the recorded Unit 1, Lesson 1 session (excerpt, cuts marked) and
+  one question asked in each mode in the 2026-11-07 live demo (Claude
+  Sonnet 5.5). The student turns are the recording's own. Change them only by
+  re-recording, through `build-home.mjs`'s sources.
+- The `#app` screenshots are the shipped app's, with no names on screen; the
+  Learning Path's "1" streak chip is the app's own UI, not a claim.
 - The QR code encodes `https://trymercurius.com/get` (the `_redirects`
   shortcut), so it never needs regenerating when the store link changes. It
   shows only on wide screens with a mouse (`hover: hover`).

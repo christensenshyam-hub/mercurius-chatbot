@@ -1,0 +1,372 @@
+/* Mercurius AI: the homepage's scroll film (index.html; docs/marketing-home-v2.md)
+   on self-hosted GSAP 3 + ScrollTrigger. No network requests; no word changed.
+   Without JS or GSAP, or under reduced motion, the page stays static. Every
+   timeline is gated by gsap.matchMedia() and undone by its cleanup; html.motion
+   (600px up) turns on home.css's sticky tracks. Never transform the "bank" card
+   or its ancestors: its map draws at the width it measures. */
+(() => {
+  'use strict';
+  const { gsap, ScrollTrigger } = window;
+  const main = document.querySelector('main.home');
+  if (!gsap || !ScrollTrigger || !main || !window.matchMedia) return;
+  gsap.registerPlugin(ScrollTrigger);
+  gsap.defaults({ ease: 'power2.out' });
+  ScrollTrigger.config({ ignoreMobileResize: true });
+
+  const root = document.documentElement;
+  const header = document.querySelector('.site-header');
+  const $ = (sel, scope = main) => scope.querySelector(sel);
+  const $$ = (sel, scope = main) => [...scope.querySelectorAll(sel)];
+  const CALM = '(prefers-reduced-motion: no-preference)';
+  const MOTION = `(min-width: 600px) and ${CALM}`;
+  const HERO_FILM = `(min-width: 1024px) and (min-height: 640px) and ${CALM}`;
+  const FILM = `(min-width: 900px) and (min-height: 560px) and ${CALM}`;
+  const RAIL = `(min-width: 1024px) and ${CALM}`;
+
+  // Wraps each word of els (not in .sr-only) in span.cls: [words, undo].
+  const split = (els, cls) => {
+    const saved = els.map((el) => el.innerHTML);
+    const words = [];
+    const walk = (node) => [...node.childNodes].forEach((n) => {
+      if (n.nodeType === 1) return n.classList.contains('sr-only') || walk(n);
+      if (n.nodeType !== 3) return;
+      const frag = document.createDocumentFragment();
+      n.nodeValue.split(/(\s+)/).forEach((w) => {
+        if (!w.trim()) return w && frag.append(w);
+        const s = frag.appendChild(document.createElement('span'));
+        s.className = cls;
+        words.push(Object.assign(s, { textContent: w }));
+      });
+      node.replaceChild(frag, n);
+    });
+    els.forEach(walk);
+    return [words, () => els.forEach((el, i) => { el.innerHTML = saved[i]; })];
+  };
+  const run = (fns) => () => fns.forEach((fn) => fn());
+  const mm = gsap.matchMedia();
+
+  // html.motion: the sticky tracks.
+  mm.add(MOTION, () => {
+    root.classList.add('motion');
+    return () => root.classList.remove('motion');
+  });
+
+  // Hero: the phone plays the recorded lesson (about 11s), with a
+  // pause/replay button, paused while off screen.
+  mm.add(CALM, () => {
+    const phone = $('[data-hero-phone]');
+    const screen = phone && $('[data-ph-lesson]', phone);
+    const button = $('[data-phone-control]');
+    if (!screen || !button) return;
+    const q = (name) => $$(`[data-ph="${name}"]`, screen);
+    const thread = $('[data-ph-thread]', screen);
+    const scroller = $('[data-ph-scroll]', screen);
+    const streams = $$('[data-ph-stream]', screen);
+    const parts = streams.map((p) => split([p], 'ph-w'));
+    // The thread is bottom-aligned (the last frame); earlier turns push it
+    // down. yPercent of its own height holds at any size (the phone scales).
+    const tr = thread.getBoundingClientRect();
+    const sr = scroller.getBoundingClientRect();
+    const top = Math.max(0, sr.height - tr.height);
+    const show = (el) => Math.max(0, Math.min(top, sr.height - (el.getBoundingClientRect().bottom - sr.top) - tr.height * 0.04)) / sr.height * 100;
+    // Each bubble's ground grows to the end of what has streamed in.
+    const bgs = q('bg');
+    const grow = bgs.map((bg) => {
+      const box = bg.parentNode;
+      const pad = parseFloat(getComputedStyle(box).paddingBottom) || 0;
+      return (el) => { const b = box.getBoundingClientRect(); return Math.min(0, (el.getBoundingClientRect().bottom + pad - b.bottom) / b.height * 100); };
+    });
+    const last = streams.length - 1;
+    const at = { key: show(q('key')[0]), quiz: show(q('quiz')[0]), student: show(q('student')[0]), streams: streams.map(show) };
+
+    const tl = gsap.timeline({ paused: true });
+    const scrollTo = (y, t) => tl.to(scroller, { yPercent: y, duration: 0.55, ease: 'power2.inOut' }, t);
+    const rise = (el, t, d = 0.4) => tl.from(el, { opacity: 0, y: 10, duration: d }, t);
+    const fit = (k, el, t) => tl.to(bgs[k], { yPercent: grow[k](el), duration: 0.35 }, t);
+    const stream = (i, t) => {
+      scrollTo(at.streams[i], t);
+      fit(i < last ? 0 : 1, streams[i], t);
+      tl.from(parts[i][0], { opacity: 0, duration: 0.12, stagger: 0.045, ease: 'none' }, t);
+      return t + parts[i][0].length * 0.045 + 0.15;
+    };
+    gsap.set(scroller, { yPercent: top / sr.height * 100 });
+    gsap.set(bgs[0], { yPercent: grow[0](streams[0]) });
+    gsap.set(bgs[1], { yPercent: grow[1](streams[last]) });
+    const who = q('who');
+    const bubble = q('bubble');
+    rise(who[0], 0.3, 0.3);
+    rise(bubble[0], 0.5, 0.35);
+    let t = 0.7;
+    for (let i = 0; i < last; i++) t = stream(i, t);
+    fit(0, q('cut1')[0], t + 0.05); rise(q('cut1'), t + 0.1, 0.3);
+    scrollTo(at.key, t + 0.3); fit(0, q('key')[0], t + 0.3); rise(q('key'), t + 0.35, 0.5);
+    fit(0, q('cut2')[0], t + 0.95); rise(q('cut2'), t + 1, 0.3);
+    scrollTo(at.quiz, t + 1.2); fit(0, q('quiz')[0], t + 1.2); rise(q('quiz'), t + 1.25, 0.5);
+    tl.from(q('opt'), { opacity: 0, x: -8, duration: 0.35, stagger: 0.12 }, t + 1.5);
+    t += 2.9;   // the tap on B: a ripple, then the row grades green
+    tl.fromTo(q('tap'), { opacity: 0.55, scale: 0.2 }, { opacity: 0, scale: 2.6, duration: 0.6, ease: 'power1.out' }, t)
+      .from(q('graded'), { opacity: 0, duration: 0.3 }, t + 0.12)
+      .fromTo($('.ph-opt--right .ph-letter > span', screen), { opacity: 1 }, { opacity: 0, duration: 0.3 }, t + 0.12)
+      .from(q('ok'), { opacity: 0, duration: 0.3 }, t + 0.12)
+      .from(q('mark'), { opacity: 0, scale: 0.4, duration: 0.35, ease: 'back.out(2)' }, t + 0.15);
+    scrollTo(at.student, t + 0.7); rise(q('student'), t + 0.75, 0.45);
+    rise(who[1], t + 1.45, 0.3); rise(bubble[1], t + 1.6, 0.35);
+    t = stream(last, t + 1.8);
+    fit(1, q('cut3')[0], t + 0.05); rise(q('cut3'), t + 0.1, 0.3); scrollTo(0, t + 0.1);
+
+    let onScreen = false;
+    let held = false;   // paused by the visitor
+    const verb = { playing: 'Pause', paused: 'Play', ended: 'Replay' };
+    const render = (state) => { button.dataset.state = state; button.setAttribute('aria-label', `${verb[state]} the lesson on the phone`); };
+    const sync = () => {
+      if (tl.progress() === 1) return render('ended');
+      if (onScreen && !held) tl.play(); else tl.pause();
+      return render(held ? 'paused' : 'playing');
+    };
+    tl.eventCallback('onComplete', () => render('ended'));
+    const onClick = () => {
+      if (tl.progress() === 1) { held = false; tl.restart(); if (!onScreen) tl.pause(); render('playing'); return; }
+      held = !held;
+      sync();
+    };
+    button.addEventListener('click', onClick);
+    button.hidden = false;
+    const seen = ScrollTrigger.create({ trigger: phone, start: 'top bottom', end: 'bottom top', onToggle: (self) => { onScreen = self.isActive; sync(); } });
+    onScreen = seen.isActive;
+    sync();
+    return () => {
+      button.removeEventListener('click', onClick);
+      button.hidden = true;
+      delete button.dataset.state;
+      button.setAttribute('aria-label', 'Pause the lesson on the phone');
+      parts.forEach((p) => p[1]());
+    };
+  });
+
+  // Hero film (desktop): the copy drifts off, the phone settles mid-stage,
+  // dimmed, and the statement plays, scrubbed.
+  mm.add(HERO_FILM, () => {
+    root.classList.add('motion');
+    const hero = $('[data-hero]');
+    const stage = $('[data-hero-stage]');
+    const statement = $('[data-hero-statement]');
+    if (!hero || !stage || !statement) return;
+    const copy = $('[data-hero-copy]');
+    const move = $('[data-hero-move]');
+    const parts = $$('[data-hs-words]', statement).map((l) => split([l], 'hs-w'));
+    const coda = $('[data-hs-coda]', statement);
+    // From-states set here: a scrub that re-reads values on refresh drops
+    // staggered from() states.
+    gsap.set(parts[0][0].concat(parts[1][0]), { opacity: 0, y: 40 });
+    gsap.set(coda, { opacity: 0, y: 24 });
+    // Where the phone sits, by layout (ignores the transform it's given).
+    const centre = () => {
+      let x = 0;
+      for (let el = move; el && el !== stage; el = el.offsetParent) x += el.offsetLeft;
+      return stage.offsetWidth / 2 - (x + move.offsetWidth / 2);
+    };
+    const words = { opacity: 1, y: 0, duration: 0.12, stagger: 0.05, ease: 'power2.out' };
+    const tl = gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: { trigger: hero, start: () => `top ${header ? header.offsetHeight : 0}px`, end: 'bottom bottom', scrub: 0.6, invalidateOnRefresh: true },
+    });
+    tl.to(copy, { y: -90, opacity: 0, duration: 0.3, ease: 'power1.in' }, 0.1)
+      .to('.hero-device-cap', { opacity: 0, duration: 0.15 }, 0.1)
+      .to(move, { x: centre, scale: 0.82, opacity: 0.35, duration: 0.38, ease: 'power2.inOut' }, 0.12)
+      .to(parts[0][0], words, 0.36)
+      .to(parts[1][0], words, 0.52)
+      .to(coda, { ...words, stagger: 0 }, 0.8)
+      .to({}, { duration: 0.08 });
+    // Keyboard: focus coming back to the faded copy brings beat 1 back.
+    const onFocus = (e) => {
+      const st = tl.scrollTrigger;
+      if (copy.contains(e.target) && window.pageYOffset > st.start + 4) window.scrollTo({ top: st.start, behavior: 'instant' });
+    };
+    hero.addEventListener('focusin', onFocus);
+    return () => { hero.removeEventListener('focusin', onFocus); parts.forEach((p) => p[1]()); };
+  });
+
+  // 01 · #demo: staging inside the card (descendants only) and the rail.
+  // Other steps rest at 55% until step 4 (never dimmed) is reached.
+  // tokenizer.js keeps the openings, the map and "Try it".
+  mm.add({ motion: MOTION, rail: RAIL }, ({ conditions: c }) => {
+    const card = c.motion && $('#demo [data-tok]');
+    const steps = card ? $$('.tok-step', card) : [];
+    if (steps.length !== 4) return;
+    const undo = [() => { card.classList.remove('is-staged'); steps.forEach((s) => s.classList.remove('is-dim')); }];
+    card.classList.add('is-staged');
+
+    // The rail (desktop): the card's own step titles, one at a time.
+    const lis = [];
+    const ticks = [];
+    const rail = $('[data-tok-rail]');
+    if (c.rail && rail) {
+      const ol = document.createElement('ol');
+      ol.className = 'tok-rail-lines';
+      steps.forEach((s, i) => {
+        const li = ol.appendChild(document.createElement('li'));
+        li.innerHTML = `<span class="tok-rail-n">Step ${i + 1} of 4</span>`;
+        li.append(`${[...$('h4', s).childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join('').trim()}.`);
+        lis.push(li);
+      });
+      rail.append(ol);
+      rail.insertAdjacentHTML('beforeend', '<div class="tok-rail-ticks"><i></i><i></i><i></i><i></i></div>');
+      ticks.push(...$$('i', rail));
+      rail.hidden = false;
+      gsap.set(lis.slice(1), { opacity: 0, y: 16 });
+      undo.push(() => { rail.hidden = true; rail.textContent = ''; });
+    }
+    let reached = false;
+    let current = -1;
+    const setActive = (i) => {
+      if (i === 3) reached = true;
+      steps.forEach((s, j) => s.classList.toggle('is-dim', !reached && j !== i && j < 3));
+      if (i === current) return;
+      const dir = i > current ? 1 : -1;
+      lis.forEach((li, j) => {
+        if (j === i) gsap.fromTo(li, { opacity: 0, y: 16 * dir }, { opacity: 1, y: 0, duration: 0.45, delay: 0.1, overwrite: true });
+        else gsap.to(li, { opacity: 0, y: -16 * dir, duration: 0.3, overwrite: true });
+      });
+      ticks.forEach((tk, j) => tk.classList.toggle('is-on', j <= i));
+      current = i;
+    };
+    setActive(0);
+    steps.forEach((s, i) => ScrollTrigger.create({ trigger: s, start: 'top 58%', end: 'bottom 58%', onEnter: () => setActive(i), onEnterBack: () => setActive(i) }));
+
+    // Step 1: the sentence's words rise into place.
+    const typed = $('.tok-typed', card);
+    if (typed) {
+      const [w, restore] = split([typed], 'tok-w');
+      undo.push(restore);
+      gsap.timeline({ scrollTrigger: { trigger: steps[0], start: 'top 85%' } })
+        .from(typed, { opacity: 0, y: 12, duration: 0.4 })
+        .from(w, { opacity: 0, y: 14, duration: 0.5, stagger: 0.07, ease: 'power3.out' }, 0.15);
+    }
+    // Step 2: the tokens come apart; IDs count in (same digit count: no reflow).
+    const two = gsap.timeline({ scrollTrigger: { trigger: steps[1], start: 'top 75%' } });
+    two.from($$('.tok-token', card), { opacity: 0, x: (i) => -i * 12, duration: 0.6, stagger: 0.08, ease: 'power3.out' }, 0);
+    $$('.tok-id', card).forEach((el, i) => {
+      const text = el.textContent;
+      if (!/^\d+$/.test(text)) return;
+      const from = text.length > 1 ? 10 ** (text.length - 1) : 0;
+      const n = { v: from };
+      undo.push(() => { el.textContent = text; });
+      two.to(n, {
+        v: +text, duration: 0.9,
+        onStart: () => { el.textContent = from; },
+        onUpdate: () => { el.textContent = Math.round(n.v); },
+        onComplete: () => { el.textContent = text; },
+      }, 0.15 + i * 0.08);
+    });
+    // Step 3: the bars grow from zero.
+    const three = gsap.timeline({ scrollTrigger: { trigger: steps[2], start: 'top 75%' } });
+    $$('.tok-bar', card).forEach((bar, i) => three.from(bar, {
+      scaleY: 0, transformOrigin: bar.classList.contains('tok-bar--down') ? '50% 0%' : '50% 100%', duration: 0.55, ease: 'power3.out',
+    }, i * 0.05));
+    // Step 4: "bank" pulses once on the map, inviting a pick (if none yet).
+    ScrollTrigger.create({
+      trigger: steps[3], start: 'top 60%', once: true,
+      onEnter: () => {
+        const dot = $('[data-tok-map] > svg [data-role="bankdot-0"]', card);
+        if (dot && !$('[data-tok-open][aria-checked="true"]', card)) {
+          gsap.fromTo(dot, { scale: 1 }, { scale: 1.8, duration: 0.32, yoyo: true, repeat: 1, transformOrigin: '50% 50%', ease: 'sine.inOut', clearProps: 'transform' });
+        }
+      },
+    });
+    return run(undo);
+  });
+
+  // 02 + 03 · The film: one sticky phone across #modes and #app.
+  mm.add(FILM, () => {
+    root.classList.add('motion');
+    const phone = $('[data-film-phone]');
+    const chat = phone && $('[data-ph-chat]', phone);
+    const layer = phone && $('[data-ph-shots]', phone);
+    const blocks = $$('[data-mode-block]');
+    if (!chat || !layer || !blocks.length) return;
+    const replies = $$('[data-ph-reply]', chat);
+    const pills = $$('.ph-pill', chat);
+    const undo = [() => pills.forEach((p, j) => p.classList.toggle('is-on', !j)), () => { layer.textContent = ''; }];
+
+    // The screen: -1 the chat, else screenshot k.
+    const shots = [];
+    let screenNow = -1;
+    const showScreen = (k) => {
+      if (k === screenNow) return;
+      screenNow = k;
+      gsap.to(chat, { opacity: k < 0 ? 1 : 0, duration: 0.45, overwrite: 'auto' });
+      shots.forEach((img, j) => {
+        if (j === k) gsap.fromTo(img, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.6, overwrite: 'auto' });
+        else gsap.to(img, { opacity: 0, duration: 0.4, overwrite: 'auto' });
+      });
+    };
+    const on = (trigger, fn, back) => ScrollTrigger.create({ trigger, start: 'top 50%', end: 'bottom 50%', onEnter: fn, onEnterBack: fn, onLeaveBack: back });
+
+    // 02: the pill slides, the last reply fades, the new one writes itself in
+    // word by word with the scroll (and back out going up).
+    let modeNow = 0;
+    const setMode = (i) => {
+      showScreen(-1);
+      if (i === modeNow) return;
+      modeNow = i;
+      pills.forEach((p, j) => p.classList.toggle('is-on', j === i));
+      gsap.to('[data-ph-pill-on]', { x: pills[i].offsetLeft - pills[0].offsetLeft, duration: 0.5, ease: 'power3.inOut', overwrite: 'auto' });
+      replies.forEach((r, j) => gsap.to(r, { opacity: j === i ? 1 : 0, duration: 0.35, overwrite: 'auto' }));
+    };
+    gsap.set(replies.slice(1), { opacity: 0 });
+    blocks.forEach((block, i) => {
+      if (!replies[i]) return;
+      const [w, restore] = split($$('.ph-bubble p, .ph-bubble li', replies[i]), 'ph-w');
+      const chip = $('.ph-chip', replies[i]);
+      undo.push(restore);
+      gsap.set(w, { opacity: 0.1 });
+      gsap.set(chip, { opacity: 0 });
+      gsap.timeline({ scrollTrigger: { trigger: block, start: 'top 50%', end: 'center 40%', scrub: 0.4 } })
+        .to(w, { opacity: 1, duration: 0.1, stagger: 0.02, ease: 'none' })
+        .to(chip, { opacity: 1, duration: 0.15 });
+      on(block, () => setMode(i));
+    });
+
+    // 03: crossfades between the real screenshots, copied from the page's
+    // own images once loaded (no request of their own).
+    $$('[data-shot]').forEach((li, k) => {
+      const img = $('img', li);
+      if (!img) return;
+      const ready = () => {
+        if (shots[k]) return;
+        const c = new Image();
+        c.className = 'ph-shot';
+        c.alt = '';
+        c.src = img.currentSrc || img.src;
+        gsap.set(c, { opacity: 0 });
+        shots[k] = layer.appendChild(c);
+        if (screenNow === k) { screenNow = -2; showScreen(k); }
+      };
+      if (img.complete && img.naturalWidth) ready();
+      else { img.addEventListener('load', ready); undo.push(() => img.removeEventListener('load', ready)); }
+      on(li, () => showScreen(k), k ? null : () => showScreen(-1));
+    });
+    return run(undo);
+  });
+
+  // What you get: the six facts rise in, once.
+  mm.add(MOTION, () => {
+    const grid = $('[data-get-grid]');
+    if (grid) gsap.from(grid.children, { opacity: 0, y: 28, duration: 0.7, stagger: 0.08, ease: 'power3.out', scrollTrigger: { trigger: grid, start: 'top 82%' } });
+  });
+
+  // End card: Merc comes back and waves, once (about 2.5s).
+  mm.add(`(min-width: 900px) and ${CALM}`, () => {
+    const merc = $('[data-cta-merc]');
+    if (!merc || !merc.offsetWidth) return;
+    const flap = { duration: 0.24, yoyo: true, repeat: 3, ease: 'sine.inOut' };
+    gsap.timeline({ scrollTrigger: { trigger: '#cta', start: 'top 65%' } })
+      .from(merc, { opacity: 0, y: 40, duration: 0.7, ease: 'power3.out' })
+      .to($('.merc-arm', merc), { rotation: -16, svgOrigin: '166 146', duration: 0.28, yoyo: true, repeat: 5, ease: 'sine.inOut' }, 0.4)
+      .to($('.merc-wing-l', merc), { rotation: -12, svgOrigin: '86 84', ...flap }, 0.5)
+      .to($('.merc-wing-r', merc), { rotation: 12, svgOrigin: '154 84', ...flap }, 0.5);
+  });
+
+  // Fonts change line breaks, and so where every trigger starts.
+  if (document.fonts) document.fonts.ready.then(() => ScrollTrigger.refresh());
+})();

@@ -1,0 +1,33 @@
+{
+  "about": "The homepage's modes chapter (section#modes): one student question asked in each of the app's three chat modes, with Merc's real replies. scripts/build-home.mjs writes them into marketing/index.html. Keep every reply exactly as recorded; never edit, trim or tidy a word. To change them, record a new session and replace the whole file.",
+  "provenance": {
+    "recorded": "2026-11-07",
+    "source": "Mercurius Live Demo - phone only (no labels).mp4",
+    "kind": "Live demo: the iPhone app (new-helmet build) on a local server calling the production model, one fresh chat per mode",
+    "model": "Claude Sonnet 5.5",
+    "frames": { "socratic": "≈0:25", "debate": "≈0:44", "discussion": "≈1:04" },
+    "edited": false,
+    "checked": "Transcribed from the recording's frames and checked word for word against them. Unedited."
+  },
+  "question": "Should students be allowed to use AI for their homework?",
+  "caption": "Real replies, unedited: the same question asked in each mode of the app, November 2026.",
+  "replies": {
+    "socratic": [
+      { "p": "\"Allowed\" is doing a lot of work in that question. Using AI to explain a concept you're stuck on is a different act from using it to produce the thing your teacher will grade as yours." },
+      { "p": "Before we weigh whether it should be allowed, which kind of use do you have in mind, and what is homework actually for?" }
+    ],
+    "debate": [
+      { "p": "Pick a side and I'll argue the other. Here's the question sharpened:" },
+      { "ul": [
+        "Schools should allow AI on homework.",
+        "Schools should ban AI on homework.",
+        "AI is fine for some homework but not for others."
+      ] },
+      { "p": "Which one is yours, and what's the single strongest reason you'd give for it?" }
+    ],
+    "discussion": [
+      { "p": "That depends on what \"use AI for homework\" means, and the difference matters more than the yes or no. An AI that explains a concept you're stuck on and an AI that writes your essay are doing very different things to your learning." },
+      { "p": "What do you think homework is actually for, and does AI help or undercut that purpose?" }
+    ]
+  }
+}

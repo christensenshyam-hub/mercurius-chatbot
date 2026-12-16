@@ -6,8 +6,9 @@
 //   node scripts/build-site-chrome.mjs --check   # exit 1 if any page's shared parts drift from this file
 //
 // A page keeps its own <title>, description, canonical and Open Graph/Twitter text (read from the
-// page itself) unless OVERRIDES sets them here. Bump CSS_V / JS_V / ADS_V / TOKENIZER_V when the file
-// changes so returning visitors don't get a cached copy.
+// page itself) unless OVERRIDES sets them here. Bump CSS_V / JS_V / ADS_V / TOKENIZER_V (and the
+// homepage's HOME_CSS_V / MOTION_V / GSAP_V / SCROLLTRIGGER_V) when the file changes so returning
+// visitors don't get a cached copy.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,12 @@ const CSS_V = '20';
 const JS_V = '12';
 const ADS_V = '3';
 const TOKENIZER_V = '1';
+// Homepage only: its scroll film (home.css, motion.js) and the self-hosted GSAP it runs on
+// (gsap.js + scrolltrigger.js, vendored by scripts/vendor-gsap.mjs; the version is the GSAP release).
+const HOME_CSS_V = '1';
+const MOTION_V = '1';
+const GSAP_V = '3.15.1';
+const SCROLLTRIGGER_V = '3.15.1';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap';
 
 const PAGES = ['index.html', 'features.html', 'modes.html', 'how-it-works.html', 'audience.html',
@@ -157,7 +164,7 @@ ${page === NOT_FOUND ? '' : `  <meta property="og:url" content="${esc(v.ogu)}" /
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="${FONTS}" />
   <link rel="stylesheet" href="/styles.css?v=${CSS_V}" />
-${extra}</head>`;
+${page === 'index.html' ? `  <link rel="stylesheet" href="/home.css?v=${HOME_CSS_V}" />\n` : ''}${extra}</head>`;
 }
 
 const navItems = (items, page, indent) => items
@@ -208,6 +215,12 @@ function scripts(page) {
   const s = [`  <script src="/script.js?v=${JS_V}" defer></script>`];
   if (page === 'index.html') s.push(`  <script src="/tokenizer.js?v=${TOKENIZER_V}" defer></script>`);
   if (REEL_PAGES.has(page)) s.push(`  <script src="/ads.js?v=${ADS_V}" defer></script>`);
+  // The homepage's scroll film: GSAP core, then ScrollTrigger, then the timelines (defer keeps the order).
+  if (page === 'index.html') {
+    s.push(`  <script src="/gsap.js?v=${GSAP_V}" defer></script>`,
+      `  <script src="/scrolltrigger.js?v=${SCROLLTRIGGER_V}" defer></script>`,
+      `  <script src="/motion.js?v=${MOTION_V}" defer></script>`);
+  }
   return s.join('\n');
 }
 

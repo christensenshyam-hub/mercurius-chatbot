@@ -1,0 +1,1059 @@
+/* ============================================================
+   Mercurius AI — homepage "launch film" (index.html only)
+   ============================================================
+   Loaded after styles.css on the homepage only, and every rule is
+   scoped to main.home, so no other page changes. Spec:
+   docs/marketing-home-v2.md; system: docs/marketing-design.md.
+
+   Three layers:
+   - The static page (no JS, reduced motion, phones under 600px):
+     every word shows, nothing is hidden here, no tall scroll tracks.
+   - html.motion (motion.js adds it from 600px up when the visitor
+     hasn't asked for reduced motion): the tall sticky tracks, sized
+     here so they're in place before GSAP runs. GSAP sets every
+     from-state itself.
+   - The phone: the app recreated in HTML, sized in the app's points
+     (--pt = the phone's width / 413, an iPhone's 393pt screen plus a
+     10pt bezel), so it scales as one picture. Its animated layer is
+     aria-hidden; the words it shows are in a transcript beside it.
+
+   Never put a transform, zoom, filter or will-change on the "bank"
+   card (#demo .tok) or anything around it: the map is drawn at the
+   width it measures (scripts/check-tokenizer.mjs).
+     1. Chapters
+     2. The phone
+     3. Hero
+     4. 01 · Try it (#demo)
+     5. 02 + 03 · The film (#modes, #app)
+     6. What you get (#inside)
+     7. Proof, reels, more
+     8. End card (#cta)
+     9. Contrast, forced colours, reduced motion, print
+   ============================================================ */
+
+/* ---------- 1. Chapters ---------- */
+/* A big chapter numeral over the eyebrow (decorative: aria-hidden). */
+main.home .ch-num {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: clamp(3.5rem, 2.2rem + 5vw, 7rem);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  font-variant-numeric: lining-nums;
+  color: rgba(157, 178, 255, 0.35);
+}
+main.home .ch-head { max-width: 720px; margin: 0 0 var(--space-7); }
+main.home .ch-head .section-title { margin-bottom: var(--space-3); }
+
+/* ---------- 2. The phone ---------- */
+main.home { --phone-w: 290px; }
+main.home .phone {
+  --pt: calc(var(--phone-w) / 413);
+  position: relative;
+  flex: none;
+  width: var(--phone-w);
+  aspect-ratio: 413 / 872;
+  border-radius: calc(66 * var(--pt));
+  background: linear-gradient(155deg, #2B3275 0%, #151B4A 38%, #0A0E2C 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(157, 178, 255, 0.32),
+    inset 0 0 0 calc(4 * var(--pt)) #070A24,
+    0 calc(40 * var(--pt)) calc(110 * var(--pt)) calc(-18 * var(--pt)) rgba(2, 4, 24, 0.85);
+}
+main.home .phone-screen {
+  position: absolute;
+  inset: calc(10 * var(--pt));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: calc(56 * var(--pt));
+  background: #0B0E2E;
+  color: #F1F2FF;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: calc(17 * var(--pt));
+  line-height: 1.4;
+  letter-spacing: -0.005em;
+  text-align: left;
+  -webkit-user-select: none;
+          user-select: none;
+}
+/* The home indicator. */
+main.home .phone-screen::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(8 * var(--pt));
+  width: calc(134 * var(--pt));
+  height: calc(5 * var(--pt));
+  margin-left: calc(-67 * var(--pt));
+  border-radius: calc(3 * var(--pt));
+  background: rgba(241, 242, 255, 0.85);
+}
+main.home .phone-screen p { margin: 0; }
+main.home .phone-screen svg { display: block; flex: none; fill: currentColor; }
+main.home .phone-screen strong { color: inherit; font-weight: 700; }
+
+main.home .ph-status {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(54 * var(--pt));
+  padding: calc(6 * var(--pt)) calc(30 * var(--pt)) 0 calc(44 * var(--pt));
+}
+main.home .ph-time { font-weight: 600; font-size: calc(17 * var(--pt)); letter-spacing: 0; }
+main.home .ph-island {
+  position: absolute;
+  left: 50%;
+  top: calc(11 * var(--pt));
+  width: calc(124 * var(--pt));
+  height: calc(36 * var(--pt));
+  margin-left: calc(-62 * var(--pt));
+  border-radius: calc(20 * var(--pt));
+  background: #000;
+}
+main.home .ph-sys { display: flex; align-items: center; gap: calc(5 * var(--pt)); }
+main.home .ph-i-signal, main.home .ph-i-wifi { width: calc(18 * var(--pt)); height: calc(18 * var(--pt)); }
+main.home .ph-i-battery { width: calc(27 * var(--pt)); height: calc(27 * var(--pt)); }
+
+/* Lesson header: "UNIT 01 · LESSON 1 OF 4", the title, Done. */
+main.home .ph-lesson-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(12 * var(--pt));
+  padding: calc(8 * var(--pt)) calc(20 * var(--pt)) calc(10 * var(--pt));
+  border-bottom: calc(0.66 * var(--pt)) solid #2E3258;
+}
+main.home .ph-eyebrow {
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(13 * var(--pt));
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #A5B4FC;
+}
+main.home .ph-title {
+  max-width: calc(270 * var(--pt));
+  margin-top: calc(2 * var(--pt)) !important;
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(20 * var(--pt));
+  font-weight: 800;
+  line-height: 1.18;
+}
+main.home .ph-done { padding-top: calc(16 * var(--pt)); font-weight: 600; color: #A5B4FC; }
+
+/* The thread. Without JS it shows its end (the latest turn), as the app
+   does; motion.js scrolls it as the lesson plays. Its edges fade like the
+   app's (PR #100). */
+main.home .ph-thread {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  padding: 0 calc(16 * var(--pt));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 calc(14 * var(--pt)), #000 calc(100% - calc(14 * var(--pt))), transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 calc(14 * var(--pt)), #000 calc(100% - calc(14 * var(--pt))), transparent 100%);
+}
+main.home .ph-thread.is-scripted { justify-content: flex-start; }
+main.home .ph-scroll {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--pt));
+  padding: calc(14 * var(--pt)) 0 calc(18 * var(--pt));
+}
+main.home .ph-who {
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--pt));
+  margin: calc(4 * var(--pt)) 0 calc(-4 * var(--pt)) calc(4 * var(--pt)) !important;
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(11.5 * var(--pt));
+  font-weight: 800;
+  color: #B7BDE2;
+}
+main.home .ph-live {
+  width: calc(8 * var(--pt));
+  height: calc(8 * var(--pt));
+  border-radius: 50%;
+  background: #34D399;
+  box-shadow: 0 0 0 calc(2 * var(--pt)) rgba(52, 211, 153, 0.2);
+}
+main.home .ph-bubble {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: calc(12 * var(--pt));
+  max-width: calc(342 * var(--pt));
+  padding: calc(14 * var(--pt)) calc(16 * var(--pt));
+  border-radius: calc(8 * var(--pt)) calc(24 * var(--pt)) calc(24 * var(--pt)) calc(24 * var(--pt));
+  background: #121641;
+  line-height: 1.42;
+}
+/* In a lesson the bubble's ground is its own layer, so it can grow with
+   the reply as it streams in (motion.js slides it; static, it's whole). */
+main.home .ph-lesson .ph-bubble { position: relative; isolation: isolate; overflow: hidden; background: none; }
+main.home .ph-bubble-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #121641;
+}
+main.home .ph-cut {
+  margin: calc(-4 * var(--pt)) 0 !important;
+  text-align: center;
+  font-size: calc(14 * var(--pt));
+  letter-spacing: 0.12em;
+  color: #959DCB;
+}
+main.home .ph-key,
+main.home .ph-quiz {
+  display: flex;
+  flex-direction: column;
+  border-radius: calc(16 * var(--pt));
+  padding: calc(13 * var(--pt)) calc(14 * var(--pt));
+}
+main.home .ph-key { gap: calc(4 * var(--pt)); background: rgba(99, 102, 241, 0.1); }
+main.home .ph-card-label {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--pt));
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(11 * var(--pt));
+  font-weight: 800;
+  letter-spacing: calc(1.2 * var(--pt));
+  color: #A5B4FC;
+}
+main.home .ph-i-card { width: calc(12 * var(--pt)); height: calc(12 * var(--pt)); }
+main.home .ph-quiz { gap: calc(8 * var(--pt)); background: rgba(99, 102, 241, 0.12); }
+main.home .ph-stem {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(8 * var(--pt));
+  margin-bottom: calc(2 * var(--pt)) !important;
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(18 * var(--pt));
+  font-weight: 700;
+  line-height: 1.25;
+  color: #A5B4FC;
+}
+main.home .ph-i-ask { width: calc(18 * var(--pt)); height: calc(18 * var(--pt)); margin-top: calc(2 * var(--pt)); }
+main.home .ph-opt {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: calc(8 * var(--pt));
+  min-height: calc(44 * var(--pt));
+  padding: calc(10 * var(--pt)) calc(10 * var(--pt));
+  border-radius: calc(6 * var(--pt));
+  background: #121641;
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258;
+  font-size: calc(14.5 * var(--pt));
+  line-height: 1.3;
+}
+main.home .ph-opt > :not(.ph-opt-graded):not(.ph-tap) { position: relative; }
+main.home .ph-letter {
+  display: grid;
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(13.6 * var(--pt));
+  font-weight: 800;
+  line-height: 1.38;
+  color: #A5B4FC;
+}
+main.home .ph-letter > span { grid-area: 1 / 1; }
+main.home .ph-letter-ok { color: #6EE7A8; }
+main.home .ph-opt--right .ph-letter > span:first-child { opacity: 0; }
+main.home .ph-opt-text { flex: 1 1 auto; }
+main.home .ph-mark { color: #6EE7A8; }
+main.home .ph-i-check { width: calc(14 * var(--pt)); height: calc(14 * var(--pt)); margin-top: calc(2 * var(--pt)); }
+main.home .ph-opt-graded {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(52, 211, 153, 0.15);
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #34D399;
+}
+/* The tap's ripple: an effect only, never content. */
+main.home .ph-tap {
+  position: absolute;
+  left: 46%;
+  top: 50%;
+  width: calc(56 * var(--pt));
+  height: calc(56 * var(--pt));
+  margin: calc(-28 * var(--pt)) 0 0 calc(-28 * var(--pt));
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  opacity: 0;
+  pointer-events: none;
+}
+main.home .ph-student {
+  align-self: flex-end;
+  max-width: calc(300 * var(--pt));
+  margin: calc(4 * var(--pt)) 0 !important;
+  padding: calc(12 * var(--pt)) calc(16 * var(--pt));
+  border-radius: calc(22 * var(--pt)) calc(22 * var(--pt)) calc(6 * var(--pt)) calc(22 * var(--pt));
+  background: linear-gradient(to bottom right, #6366F1, #8B5CF6);
+  color: #FFFFFF;
+  line-height: 1.38;
+}
+
+/* Composer: "Type your answer…" in a lesson, "Ask Mercurius…" in chat. */
+main.home .ph-composer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--pt));
+  padding: calc(8 * var(--pt)) calc(14 * var(--pt)) calc(34 * var(--pt));
+}
+main.home .ph-i-photo { width: calc(30 * var(--pt)); height: calc(30 * var(--pt)); color: #6366F1; }
+main.home .ph-field {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  height: calc(46 * var(--pt));
+  padding: 0 calc(16 * var(--pt));
+  border-radius: calc(23 * var(--pt));
+  background: #141A4A;
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258;
+  color: #8F9BC7;
+  white-space: nowrap;
+}
+main.home .ph-send {
+  display: grid;
+  place-items: center;
+  width: calc(46 * var(--pt));
+  height: calc(46 * var(--pt));
+  border-radius: 50%;
+  background: linear-gradient(to bottom right, #6D28D9, #4338CA);
+  color: rgba(255, 255, 255, 0.8);
+}
+main.home .ph-i-send { width: calc(24 * var(--pt)); height: calc(24 * var(--pt)); }
+
+/* Free chat: the gear and Home, the three mode pills, the thread, tabs. */
+main.home .ph-top {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  padding: calc(8 * var(--pt)) calc(24 * var(--pt)) calc(12 * var(--pt));
+  color: #F1F2FF;
+}
+main.home .ph-i-top { width: calc(26 * var(--pt)); height: calc(26 * var(--pt)); }
+main.home .ph-pills {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(8 * var(--pt));
+  padding: 0 calc(16 * var(--pt)) calc(12 * var(--pt));
+  border-bottom: calc(0.66 * var(--pt)) solid #2E3258;
+}
+main.home .ph-pills-bg {
+  position: absolute;
+  left: calc(16 * var(--pt));
+  right: calc(16 * var(--pt));
+  top: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(8 * var(--pt));
+}
+main.home .ph-pills-bg i,
+main.home .ph-pill-on {
+  height: calc(36 * var(--pt));
+  border-radius: 999px;
+}
+main.home .ph-pills-bg i { background: #121641; box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258; }
+main.home .ph-pill-on {
+  position: absolute;
+  left: calc(16 * var(--pt));
+  top: 0;
+  width: calc((100% - calc(48 * var(--pt))) / 3);
+  background: linear-gradient(to right, #6366F1, #8B5CF6);
+}
+main.home .ph-pill {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: calc(36 * var(--pt));
+  font-size: calc(15 * var(--pt));
+  color: #F1F2FF;
+  transition: color 0.3s ease, font-weight 0.3s ease;
+}
+main.home .ph-pill.is-on { font-weight: 600; color: #FFFFFF; }
+main.home .ph-chat-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--pt));
+  overflow: hidden;
+  padding: calc(16 * var(--pt)) calc(16 * var(--pt)) calc(8 * var(--pt));
+}
+main.home .ph-student--chat { margin: 0 !important; }
+main.home .ph-replies { display: grid; }
+main.home .ph-reply {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(14 * var(--pt));
+}
+main.home .ph-row { display: flex; align-items: flex-start; gap: calc(6 * var(--pt)); }
+main.home .ph-avatar,
+main.home .mc-avatar {
+  flex: none;
+  box-sizing: border-box;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #1A1F52;
+}
+main.home .ph-avatar {
+  width: calc(38 * var(--pt));
+  height: calc(38 * var(--pt));
+  padding: calc(6 * var(--pt)) calc(3 * var(--pt)) calc(3 * var(--pt));
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258;
+}
+main.home .ph-bubble--chat {
+  max-width: calc(300 * var(--pt));
+  padding: calc(12 * var(--pt)) calc(16 * var(--pt));
+  border-radius: calc(6 * var(--pt)) calc(22 * var(--pt)) calc(22 * var(--pt)) calc(22 * var(--pt));
+  background: #1A1F52;
+}
+main.home .phone-screen ul { margin: 0; padding-left: calc(20 * var(--pt)); }
+main.home .phone-screen li::marker { color: #6366F1; }
+main.home .ph-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(7 * var(--pt));
+  margin-left: calc(44 * var(--pt));
+  padding: calc(8 * var(--pt)) calc(15 * var(--pt));
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #3B3F8A;
+  font-size: calc(14.5 * var(--pt));
+  color: #A5B4FC;
+}
+main.home .ph-i-more { width: calc(16 * var(--pt)); height: calc(16 * var(--pt)); }
+main.home .ph-composer--chat { padding-bottom: calc(8 * var(--pt)); }
+main.home .ph-composer--chat .ph-field { box-shadow: inset 0 0 0 calc(1.5 * var(--pt)) #6366F1; }
+main.home .ph-composer--chat .ph-send { background: rgba(183, 189, 226, 0.3); color: #0B0E2E; }
+main.home .ph-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: calc(4 * var(--pt)) calc(14 * var(--pt)) calc(26 * var(--pt));
+  padding: calc(5 * var(--pt));
+  border-radius: 999px;
+  background: #121641;
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258;
+}
+main.home .ph-tabs span {
+  display: grid;
+  justify-items: center;
+  gap: calc(2 * var(--pt));
+  padding: calc(6 * var(--pt)) 0 calc(5 * var(--pt));
+  border-radius: 999px;
+  font-size: calc(10.5 * var(--pt));
+  font-weight: 600;
+  white-space: nowrap;
+}
+main.home .ph-tabs .is-on { background: rgba(255, 255, 255, 0.08); color: #C7D0FF; }
+main.home .ph-i-tab { width: calc(22 * var(--pt)); height: calc(22 * var(--pt)); }
+
+/* Real app screenshots, crossfaded inside the film's phone (motion.js
+   copies them in from #app). */
+main.home .ph-shots { background: transparent; pointer-events: none; }
+main.home .ph-shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  background: #0B0E2E;
+}
+
+/* ---------- 3. Hero ---------- */
+main.home .hero {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+  overflow: clip;     /* clip (not hidden) keeps the stage free to stick */
+}
+main.home .hero-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--space-6) 0 var(--space-8);
+}
+main.home .hero-grid { width: 100%; gap: var(--space-7); align-items: center; }
+/* The old hero put Merc beside the headline on phones; now he stands by the phone. */
+main.home .hero-copy .display { padding-right: 0; }
+main.home .hero-copy .pill-tag { max-width: none; }
+
+main.home .hero-device {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  margin: 0;
+}
+main.home .hero-phone-wrap { position: relative; }
+/* A soft violet glow behind the phone (artwork, never behind text). */
+main.home .hero-phone-wrap::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 190%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: var(--glow-merc);
+  opacity: 0.55;
+  pointer-events: none;
+}
+main.home .hero-device { --phone-w: min(290px, 72vw); }
+main.home .hero-device-cap {
+  max-width: 34ch;
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  text-align: center;
+  color: var(--ink-3);
+  text-wrap: balance;
+}
+
+/* Merc stands at the phone's lower-left edge, peeking in. */
+main.home .film-merc {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--merc-w) * -0.52);
+  bottom: calc(var(--merc-w) * -0.1);
+  width: var(--merc-w);
+  pointer-events: none;
+}
+main.home .hero-phone-wrap { --merc-w: min(118px, 30vw); }
+main.home .film-merc .merc-svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+/* Pause / play / replay for the phone's lesson (WCAG 2.2.2). */
+main.home .phone-control {
+  position: absolute;
+  z-index: 3;
+  right: -14px;
+  bottom: 11%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(3, 6, 25, 0.5);
+}
+main.home .phone-control:hover { background: #222C63; }
+main.home .phone-control svg { width: 18px; height: 18px; fill: currentColor; display: none; }
+main.home .phone-control[data-state="playing"] .pc-pause,
+main.home .phone-control[data-state="paused"] .pc-play,
+main.home .phone-control[data-state="ended"] .pc-replay { display: block; }
+
+/* The statement beat lives only in the desktop film. */
+main.home .hero-statement { display: none; }
+
+@media (min-width: 600px) {
+  main.home .hero-device { --phone-w: 320px; }
+  main.home .hero-phone-wrap { --merc-w: 132px; }
+}
+@media (max-width: 1023px) {
+  main.home .hero-stage { padding-top: var(--space-6); }
+  main.home .hero-copy { max-width: 620px; }
+}
+@media (min-width: 1024px) {
+  main.home .hero-stage {
+    min-height: calc(100vh - var(--header-h));
+    min-height: calc(100svh - var(--header-h));
+    padding: var(--space-6) 0;
+  }
+  main.home .hero-grid { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-8); }
+  main.home .hero-device { --phone-w: max(220px, min(370px, calc((100vh - var(--header-h) - 116px) * 0.4736))); }
+  main.home .hero-phone-wrap { --merc-w: calc(var(--phone-w) * 0.4); }
+  main.home .hero-device { padding-left: calc(var(--phone-w) * 0.18); }
+}
+@media (min-width: 1024px) {
+  main.home .hero-device { --phone-w: max(220px, min(370px, calc((100svh - var(--header-h) - 116px) * 0.4736))); }
+}
+
+/* The film: a 200vh track; the stage sticks under the header while the
+   copy drifts away and the statement plays. Same composition as the
+   static hero, so nothing visible moves when motion.js switches it on. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  html.motion main.home .hero { height: calc(200vh - var(--header-h)); }
+  html.motion main.home .hero-stage {
+    position: sticky;
+    top: var(--header-h);
+    height: calc(100vh - var(--header-h));
+    min-height: 0;
+  }
+  html.motion main.home .hero-statement {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--gutter) 6vh;
+    text-align: center;
+    pointer-events: none;
+  }
+}
+main.home .hs-line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(3.25rem, 1.4rem + 4.6vw, 6.75rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.032em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+main.home .hs-line em { font-style: italic; color: var(--periwinkle); }
+main.home .hs-line + .hs-line { margin-top: 0.08em; }
+main.home .hs-coda {
+  max-width: 34ch;
+  margin: var(--space-7) 0 0;
+  font-size: var(--fs-lede);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+main.home .hs-w { display: inline-block; }
+
+/* ---------- 4. 01 · Try it (#demo) ---------- */
+main.home .tok-section {
+  padding-top: var(--section-y);
+  border-top: 0;
+}
+main.home .tok-side { min-width: 0; align-self: stretch; }
+main.home .tok-rail { display: none; }
+@media (min-width: 1024px) {
+  main.home .tok-grid { gap: var(--space-9); }
+  html.motion main.home .tok-intro { position: static; }
+  html.motion main.home .tok-rail {
+    display: block;
+    position: sticky;
+    top: calc(var(--header-h) + 34vh);
+    margin-top: var(--space-8);
+  }
+}
+main.home .tok-rail-lines { display: grid; margin: 0; padding: 0; list-style: none; }
+main.home .tok-rail-lines li {
+  grid-area: 1 / 1;
+  max-width: 15ch;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 1rem + 1.7vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+main.home .tok-rail-n {
+  display: block;
+  margin-bottom: var(--space-3);
+  font-family: var(--font-body);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  color: var(--periwinkle);
+}
+main.home .tok-rail-ticks { display: flex; gap: 8px; margin-top: var(--space-6); }
+main.home .tok-rail-ticks i {
+  width: 44px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--periwinkle);
+  opacity: 0.22;
+  transition: opacity 0.4s var(--ease-out);
+}
+main.home .tok-rail-ticks i.is-on { opacity: 1; }
+
+/* Scroll staging inside the card (descendants only): the steps you
+   aren't on rest at 55% until you reach step 4; focus brings one back. */
+html.motion main.home .tok.is-staged .tok-step:not(.tok-step--map) { transition: opacity 0.45s var(--ease-out); }
+html.motion main.home .tok.is-staged .tok-step.is-dim { opacity: 0.55; }
+html.motion main.home .tok.is-staged .tok-step:focus-within { opacity: 1; }
+main.home .tok-w { display: inline-block; }
+
+main.home .tok-next { margin-top: var(--space-7); }
+/* styles.css's `.tok-next p` (ink-2) also caught Merc's white bubble and the
+   speaker tag, leaving pale text on white: give them back their own ink. */
+main.home .tok-next .bubble--merc { color: var(--bubble-merc-ink); }
+main.home .tok-next .speaker-tag { color: var(--ink); }
+
+/* ---------- 5. 02 + 03 · The film (#modes, #app) ---------- */
+main.home .film { position: relative; background: var(--night); }
+main.home .film-phone { display: none; }
+main.home .film-ch { padding-bottom: var(--space-8); }
+main.home .modes-ch { padding-top: var(--section-y); }
+
+/* Static: three modes, each its own chat (three phones on desktop). */
+main.home .mode-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+main.home .mode-block { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+main.home .mode-name {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--periwinkle);
+}
+main.home .mode-blurb {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+main.home .mode-purpose { margin: 0; max-width: 38ch; color: var(--ink-2); }
+
+main.home .mode-chat {
+  width: 100%;
+  max-width: 400px;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #F1F2FF;
+}
+main.home .mode-pills { display: none; }
+main.home .mode-thread { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+main.home .mc-student {
+  align-self: flex-end;
+  max-width: 86%;
+  padding: 10px 14px;
+  border-radius: 18px 18px 5px 18px;
+  background: linear-gradient(to bottom right, #4C51BF, #7C3AED);   /* the card's student bubble: white text 6.0:1 or more */
+  color: #FFFFFF;
+}
+main.home .mc-merc { display: flex; align-items: flex-start; gap: 8px; }
+main.home .mc-avatar { width: 34px; height: 34px; padding: 5px 3px 3px; box-shadow: inset 0 0 0 1px #2E3258; }
+main.home .mc-bubble {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 5px 18px 18px 18px;
+  background: #1A1F52;
+}
+main.home .mc-bubble p { margin: 0; }
+main.home .mc-bubble ul { margin: 0; padding-left: 18px; }
+main.home .mc-bubble li + li { margin-top: 4px; }
+main.home .mc-bubble li::marker { color: #8B8EF5; }
+
+/* From 600px each chat sits in a phone-like screen with its mode's pill on. */
+@media (min-width: 600px) {
+  main.home .mode-chat {
+    padding: 14px 14px 20px;
+    border-radius: 30px;
+    background: #0B0E2E;
+    box-shadow: inset 0 0 0 1px rgba(157, 178, 255, 0.24), 0 30px 80px -30px rgba(0, 0, 0, 0.75);
+  }
+  main.home .mode-pills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0 0 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #2E3258;
+  }
+  main.home .mode-pills .ph-pill {
+    height: 30px;
+    border-radius: 999px;
+    background: #121641;
+    box-shadow: inset 0 0 0 1px #2E3258;
+    font-size: 12.5px;
+  }
+  main.home .mode-pills .ph-pill.is-on { background: linear-gradient(to right, #6366F1, #8B5CF6); box-shadow: none; }
+}
+@media (min-width: 720px) and (max-width: 1023px) {
+  main.home .mode-block { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+}
+@media (min-width: 1024px) {
+  main.home .mode-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+  main.home .mode-block { grid-template-rows: auto 1fr; }
+}
+
+/* #app, static: screenshot beside its caption. */
+main.home .app-shots { display: grid; gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
+main.home .app-shot {
+  display: grid;
+  grid-template-columns: minmax(96px, 30%) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: center;
+  margin: 0;
+}
+main.home .app-shot img {
+  width: 100%;
+  height: auto;
+  border-radius: 18px;
+  border: 4px solid #1E2754;
+  background: #070C22;
+  box-shadow: 0 24px 60px rgba(3, 6, 25, 0.55);
+}
+main.home .app-shot-label {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+main.home .app-shot-cap {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 1.05rem + 0.9vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.18;
+  color: var(--ink);
+  text-wrap: balance;
+}
+@media (min-width: 720px) {
+  main.home .app-shot { grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); }
+}
+@media (min-width: 1024px) {
+  main.home .app-shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-7) var(--space-6); }
+  main.home .app-shot { grid-template-columns: none; align-items: start; }
+  main.home .app-shot img { max-width: 240px; border-radius: 26px; border-width: 6px; }
+}
+
+/* The film (motion on, 900px and up): text on the left scrolls past one
+   sticky phone on the right, across both chapters. Tracks are sized here
+   (about 300vh for the modes, 70vh a screenshot) before GSAP runs. */
+@media (min-width: 900px) and (min-height: 560px) {
+  html.motion main.home .film {
+    --phone-w: max(200px, min(370px, calc((100vh - var(--header-h) - 72px) * 0.4736)));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(var(--phone-w) + 2rem);
+    column-gap: clamp(2rem, 1rem + 4vw, 6rem);
+    padding-inline: max(var(--gutter), calc((100% - var(--container-max)) / 2 + var(--gutter)));
+  }
+  html.motion main.home .film-phone { display: block; grid-column: 2; grid-row: 1 / span 2; }
+  html.motion main.home .film-phone-stick {
+    position: sticky;
+    top: var(--header-h);
+    display: grid;
+    place-items: center;
+    height: calc(100vh - var(--header-h));
+  }
+  html.motion main.home .film > .film-ch { grid-column: 1; min-width: 0; }
+  html.motion main.home #modes { grid-row: 1; }
+  html.motion main.home #app { grid-row: 2; padding-top: 0; }
+  html.motion main.home .film .film-col { max-width: none; padding: 0; }
+
+  html.motion main.home .mode-list { display: block; }
+  html.motion main.home .mode-block {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 82vh;
+  }
+  html.motion main.home .mode-blurb { font-size: clamp(2.25rem, 1.2rem + 2.4vw, 3.75rem); line-height: 1.04; max-width: 14ch; }
+  html.motion main.home .mode-purpose { font-size: var(--fs-lede); }
+  /* The words now play on the phone; the transcript stays for screen readers. */
+  html.motion main.home .mode-chat {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+  }
+  /* The screenshots play on the phone. Each stays in its caption's place,
+     unseen but full size, so it still lazy-loads there and screen readers
+     still get its alt text (motion.js copies it once it has loaded). */
+  html.motion main.home .app-shot { position: relative; }
+  html.motion main.home .app-shot img {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 120px;
+    transform: translateY(-50%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  html.motion main.home .app-ch .ch-head { margin-bottom: 0; padding-top: var(--space-9); }
+  html.motion main.home .app-shots { display: block; }
+  html.motion main.home .app-shot { display: flex; align-items: center; min-height: 56vh; }
+  html.motion main.home .app-shot-cap { font-size: clamp(2rem, 1.1rem + 2.2vw, 3.25rem); line-height: 1.08; max-width: 15ch; }
+  html.motion main.home .app-ch { padding-bottom: 12vh; }
+}
+
+/* ---------- 6. What you get (#inside): a typographic grid ---------- */
+main.home .get-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+main.home .get-card {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  padding: var(--space-5) 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+main.home .get-card .get-num {
+  grid-row: 1 / span 2;
+  height: auto;
+  align-items: flex-start;
+  font-size: clamp(2.25rem, 1.6rem + 2.4vw, 4.5rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+main.home .get-card h3 { font-size: var(--fs-card-title); }
+main.home .get-card p:not(.get-num) { font-size: var(--fs-body); }
+main.home .get-icon svg { width: 2.6rem; height: 2.6rem; }
+@media (min-width: 720px) {
+  main.home .get-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); }
+}
+@media (min-width: 1024px) {
+  main.home .get-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-8); }
+  main.home .get-card {
+    grid-template-columns: none;
+    grid-template-rows: auto;
+    row-gap: var(--space-2);
+    padding: var(--space-6) 0 var(--space-7);
+  }
+  main.home .get-card .get-num { grid-row: auto; height: 4.75rem; align-items: flex-end; margin-bottom: var(--space-2); }
+  main.home .get-icon svg { width: 3.4rem; height: 3.4rem; }
+}
+
+/* ---------- 7. Proof, reels, more ---------- */
+main.home .proof-band { display: flex; align-items: center; }
+main.home .proof-band > .container { width: 100%; }
+@media (min-width: 900px) {
+  main.home .proof-band { min-height: min(88vh, 860px); }
+  main.home .proof-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: var(--space-9); }
+}
+main.home .proof-made .section-title { font-size: clamp(2.25rem, 1.4rem + 3.4vw, 4.25rem); line-height: 1.02; }
+main.home .proof-rating,
+main.home .proof-quote { padding: 0; background: none; border-radius: 0; }
+main.home .proof-rating:hover { background: none; }
+main.home .proof-rating:hover .proof-score { text-decoration: underline; text-underline-offset: 3px; }
+main.home .proof-side { gap: var(--space-7); }
+main.home .proof-quote { padding-left: var(--space-5); border-left: 2px solid rgba(255, 255, 255, 0.55); }
+main.home .proof-quote blockquote p { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.25rem); }
+
+/* Reels: less chrome, more air. From 900px one clipped strip that snaps. */
+main.home .reels-section { padding-block: var(--section-y); }
+main.home .reel-frame { border: 0; box-shadow: 0 24px 60px rgba(3, 6, 25, 0.5); }
+@media (min-width: 900px) {
+  main.home .reels-section { overflow: hidden; overflow: clip; }
+  main.home .reel-row {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(280px, calc((100% - 2 * var(--space-6)) / 3.25));
+    gap: var(--space-6);
+    margin: 0;
+    padding: 0 0 var(--space-5);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 0;
+  }
+  main.home .reel-row > li:last-child:nth-child(3n + 1) { grid-column: auto; }
+}
+
+/* Want more: plain text links. */
+main.home .more-strip { padding-block: var(--space-8); border-top: 1px solid var(--line-fainter); }
+main.home .more-links { gap: var(--space-2) var(--space-6); }
+main.home .more-links a {
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: rgba(157, 178, 255, 0.35);
+  text-underline-offset: 0.28em;
+}
+main.home .more-links a:hover { color: var(--link-hover); text-decoration-color: currentColor; }
+
+/* ---------- 8. End card (#cta) ---------- */
+main.home .endcard { display: flex; align-items: center; padding-block: var(--space-9); }
+@media (min-width: 900px) and (min-height: 600px) {
+  main.home .endcard { min-height: min(92vh, 900px); }
+}
+main.home .endcard > .container { width: 100%; }
+main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 3.25rem); }
+main.home .endcard-merc {
+  position: absolute;
+  z-index: 1;
+  left: calc(50% - 330px);
+  top: 50%;
+  width: 150px;
+  margin-top: -40px;
+  pointer-events: none;
+}
+main.home .cta-merc-svg { display: block; width: 100%; height: auto; overflow: visible; }
+main.home .cta-merc-svg g { transform-box: view-box; }
+main.home .cta-merc-svg .merc-arm { transform-origin: 166px 146px; }
+main.home .cta-merc-svg .merc-wing-l { transform-origin: 86px 84px; }
+main.home .cta-merc-svg .merc-wing-r { transform-origin: 154px 84px; }
+@media (max-width: 899px) {
+  /* One Merc per screen: on narrow screens the logo carries him. */
+  main.home .endcard-merc { display: none; }
+}
+@media (min-width: 1200px) {
+  main.home .endcard-merc { left: calc(50% - 420px); width: 170px; }
+}
+
+/* ---------- 9. Contrast, forced colours, reduced motion, print ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* Merc's idle bob, once, like the old hero (the wings, arm, blink and
+     sparkle come from styles.css). */
+  main.home .film-merc .merc-svg { animation: merc-bob 3.6s ease-in-out 0.4s 1; }
+  main.home .hero-device:hover .film-merc .merc-svg { animation-name: merc-bob-again; }
+}
+@media (prefers-contrast: more) {
+  main.home .ch-num { color: var(--periwinkle); }
+  main.home .hero-device-cap { color: var(--ink-2); }
+  html.motion main.home .tok.is-staged .tok-step.is-dim { opacity: 1; }
+  main.home .mc-bubble, main.home .mc-avatar { box-shadow: inset 0 0 0 1px var(--line-strong); }
+}
+@media (forced-colors: active) {
+  /* The phones are pictures of the app: keep their colours. */
+  main.home .phone { forced-color-adjust: none; }
+  /* The statement fades in word by word; forced colours' text backplates
+     would show its unrevealed words as blank boxes. Draw it in system
+     colours instead, with no backplate. */
+  main.home .hero-statement { forced-color-adjust: none; }
+  main.home .hs-line, main.home .hs-coda { color: CanvasText; }
+  main.home .hs-line em { color: LinkText; }
+  main.home .mc-student, main.home .mc-bubble { border: 1px solid CanvasText; }
+  main.home .phone-control { border-color: ButtonText; }
+  main.home .phone-control svg { fill: ButtonText; }
+  main.home .tok-rail-ticks i { background: CanvasText; }
+  main.home .proof-quote { border-left-color: CanvasText; }
+}
+@media print {
+  main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc { display: none !important; }
+  main.home .hero, main.home .hero-stage { height: auto !important; position: static !important; }
+}
