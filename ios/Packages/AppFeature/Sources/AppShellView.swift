@@ -885,7 +885,9 @@ struct AppShellView: View {
         switch stop {
         case .lesson(let next) where !progress.isCompleted(next.id):
             return stop
-        case .unitTest where progress.isUnitTestUnlocked(unit):
+        case .unitTest where progress.isUnitTestUnlocked(unit) && !progress.isUnitMastered(unit.id):
+            // A mastered unit's check is never offered again (Home's
+            // frontier skips it too): its last lesson ends on "Back to lessons".
             return stop
         default:
             break

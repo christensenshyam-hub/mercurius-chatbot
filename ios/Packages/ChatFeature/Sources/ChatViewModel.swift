@@ -908,6 +908,14 @@ public final class ChatViewModel {
     /// is now looking at would be confusing.
     @discardableResult
     public func openConversation(id: UUID) async -> Bool {
+        // Reopening the thread that is already open while Merc replies (its
+        // own row tops Chat History, the user turn having just bumped it)
+        // must not cancel the live reply or reload the thread from the
+        // store, which doesn't hold the reply until it finishes. The Mac
+        // sidebar skips this open itself (`MacShellModel.route`).
+        if id == conversationId, phase == .sending || phase == .streaming {
+            return true
+        }
         guard let store, let convo = store.loadConversation(conversationId: id) else {
             return false
         }
