@@ -24,8 +24,8 @@ const ADS_V = '3';
 const TOKENIZER_V = '1';
 // Homepage only: its scroll film (home.css, motion.js) and the self-hosted GSAP it runs on
 // (gsap.js + scrolltrigger.js, vendored by scripts/vendor-gsap.mjs; the version is the GSAP release).
-const HOME_CSS_V = '1';
-const MOTION_V = '1';
+const HOME_CSS_V = '2';
+const MOTION_V = '2';
 const GSAP_V = '3.15.1';
 const SCROLLTRIGGER_V = '3.15.1';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap';

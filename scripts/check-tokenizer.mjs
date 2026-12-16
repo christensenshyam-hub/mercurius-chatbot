@@ -18,7 +18,9 @@
 //     it", a resize keeping the pick, and no network requests while it's used;
 //   - the map's size rule and the numbers' layouts at phone to desktop
 //     widths, no horizontal overflow, 44px targets, no added layout shift,
-//     and text contrast on the card.
+//     and text contrast on the card (with the homepage film's dimming);
+//   - homepage deep links (/#cta, /#demo, /#reels) land under the header
+//     with a cold cache.
 // Exits 1 on any failure.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -200,11 +202,15 @@ function expectBank(label, p, g) {
   check(`${label}: its pill ${g === 'river' ? 'over' : 'under'} the dot`, p.pill && near(p.pill[0], dot[0]) && near(p.pill[1], dot[1] + up * 24), JSON.stringify(p.pill));
 }
 
-// WCAG contrast of the text colours on the card's surface.
+// WCAG contrast of the text colours on the card's surface, with any opacity
+// on the way up to the card (the homepage film dims the steps you're not on)
+// multiplied in.
 const contrastProbe = () => js(`(() => {
   const rgb = (c) => (c.match(/[0-9.]+/g) || []).map(Number);
   const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-  const over = (fg, bg) => { const a = fg[3] === undefined ? 1 : fg[3]; return fg.slice(0, 3).map((v, i) => v * a + bg[i] * (1 - a)); };
+  const over = (fg, bg, k = 1) => { const a = (fg[3] === undefined ? 1 : fg[3]) * k; return fg.slice(0, 3).map((v, i) => v * a + bg[i] * (1 - a)); };
+  const card = document.querySelector('.tok');
+  const fade = (el) => { let k = 1; for (let n = el; n && n !== card; n = n.parentElement) k *= parseFloat(getComputedStyle(n).opacity); return k; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100; };
   const surface = rgb(getComputedStyle(document.querySelector('.tok')).getPropertyValue('--tok-surface').trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => 'rgb(' + parseInt(r, 16) + ',' + parseInt(g, 16) + ',' + parseInt(b, 16) + ')'));
   const raised = rgb(getComputedStyle(document.querySelector('.tok')).getPropertyValue('--tok-raised').trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => 'rgb(' + parseInt(r, 16) + ',' + parseInt(g, 16) + ',' + parseInt(b, 16) + ')'));
@@ -212,7 +218,13 @@ const contrastProbe = () => js(`(() => {
   [['.tok-line', surface], ['.tok-note', surface], ['.tok-id', surface], ['.tok-how', surface], ['.tok-prompt', surface],
    ['.tok-eyebrow', surface], ['.tok-disc', surface], ['.tok-ell', surface], ['.tok-ctx', surface],
    ['.tok-well-label', raised], ['.tok-well-more', raised], ['.tok-val', raised], ['.tok-try', raised], ['.tok-open', raised]]
-    .forEach(([sel, bg]) => { const el = document.querySelector(sel); out[sel] = ratio(over(rgb(getComputedStyle(el).color), bg), bg); });
+    .forEach(([sel, bg]) => {
+      // The lowest ratio among copies on screen; a copy still waiting for its
+      // scroll reveal (opacity 0) isn't shown, so it can't fail.
+      const els = [...document.querySelectorAll(sel)];
+      const shown = els.filter((el) => fade(el) > 0.05);
+      out[sel] = Math.min(...(shown.length ? shown : els.slice(0, 1)).map((el) => ratio(over(rgb(getComputedStyle(el).color), bg, shown.length ? fade(el) : 1), bg)));
+    });
   return out;
 })()`);
 
@@ -467,7 +479,24 @@ async function main() {
   }
   console.log(`     (numbers by width: ${layouts.join(' ')})`);
 
-  // 8. tokenizer.js adds no layout shift on load.
+  // 8. Deep links land under the header with a cold cache (audience.html
+  //    links /#cta; the hero links #demo), even though the homepage film's
+  //    tall tracks switch on after the browser's own jump to the fragment.
+  await send('Network.enable');
+  await send('Network.setCacheDisabled', { cacheDisabled: true });
+  for (const [width, hash] of [[1440, '#cta'], [1440, '#demo'], [1280, '#reels'], [390, '#cta']]) {
+    await load({ width, height: width < 768 ? 844 : 900, query: hash });
+    await sleep(900);
+    const d = await js(`(() => {
+      const h = document.querySelector('.site-header').getBoundingClientRect().bottom;
+      return { top: Math.round(document.querySelector('${hash}').getBoundingClientRect().top), header: Math.round(h) };
+    })()`);
+    check(`${width}px: /${hash} lands under the header (top ${d.top}, header ${d.header})`, d.top >= d.header - 1 && d.top <= d.header + 60, JSON.stringify(d));
+  }
+  await send('Network.setCacheDisabled', { cacheDisabled: false });
+  await send('Network.disable');
+
+  // 9. tokenizer.js adds no layout shift on load.
   for (const width of [1440, 1024, 768, 390]) {
     const cls = async (block) => {
       await send('Network.enable');

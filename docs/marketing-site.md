@@ -41,9 +41,9 @@ marketing/
 │   │                        #   Merc (merc.svg + the 7 layers in merc/, merc-avatar.svg),
 │   │                        #   favicons, apple-touch-icon, og-card.png (1200×630)
 │   ├── app/                 # App screenshots: v2/*.webp (720×1560, Dec 2026 captures,
-│   │                        #   the homepage's #app), app-*.jpg (Nov 2026, no page uses
-│   │                        #   them now), no names on screen; app-store-qr.svg
-│   │                        #   (trymercurius.com/get)
+│   │                        #   the homepage's #app), no names on screen;
+│   │                        #   app-store-qr.svg (trymercurius.com/get). The Nov 2026
+│   │                        #   app-*.jpg strip was removed in Dec 2026: nothing used it
 │   ├── ads/                 # Only what the reel cards use: ad-NN.mp4 + ad-NN-poster.jpg,
 │   │                        #   hero-4x5.mp4 + poster (Ad 1 without its XP/ranks segment)
 │   ├── app-store-badge.svg  # Apple's official US badge, self-hosted
@@ -156,8 +156,12 @@ storyboard and every rule: `docs/marketing-home-v2.md`.
   every word visible, every image present, and no tall empty scroll areas.
   The hero phone shows the lesson's last frame. (2) `html.motion`: `motion.js`
   adds the class (600px up, motion allowed) as it runs, and `home.css` then
-  sizes the tall sticky tracks: the hero (200vh, 1024px up and 640px tall),
-  and the film across `#modes` and `#app` (900px up). (3) GSAP: every
+  sizes the tall sticky tracks: the hero (170vh, 1024px up and 640px tall),
+  and the film across `#modes` and `#app` (900px up and 740px tall, where
+  the phone's chat text is 12px or more). `motion.js` is deferred, so this
+  happens after first paint, below the fold; it then puts a deep-linked
+  target (`/#cta`, `/#demo`, `/#reels`) back under the header after each
+  ScrollTrigger refresh, until the visitor scrolls or presses a key. (3) GSAP: every
   timeline is gated through `gsap.matchMedia()` (the global reduced-motion
   CSS can't stop inline GSAP styles) and undone by its cleanup, so crossing
   a breakpoint or turning on Reduce Motion lands back on the static page.
@@ -169,7 +173,8 @@ storyboard and every rule: `docs/marketing-home-v2.md`.
   `transform`, `zoom`, `filter` or `will-change` on the card or anything
   around it; `motion.js` only touches things inside it (the words of step 1,
   the token chips and IDs, the bars, the "bank" dot) and dims the steps
-  you're not on.
+  you're not on, to 88%, which keeps the card's text at 4.5:1 or more
+  (`check-tokenizer.mjs` measures it with the dim applied).
 - **Generated, not hand-written:** the hero phone's screen and its text
   transcript (`HOME-HERO` markers) and the modes chapter with the film
   phone's chat screen (`HOME-MODES` markers) come from
@@ -190,14 +195,19 @@ storyboard and every rule: `docs/marketing-home-v2.md`.
 
 - **Truth on the phones.** Every word Merc says is a real model reply,
   unedited; every cut is marked `[…]` on screen and in the transcript, and
-  the captions say "excerpt" and "recreated for the web". The phones are
-  HTML recreations of the app (its Night palette, sizes in its points, the
-  system font); their animated layer is `aria-hidden` and the same words are
-  real text beside them (an `<ol>` with "Merc:" and "Student:" prefixes).
+  the captions say "excerpt", when it was recorded and "recreated for the
+  web". The phones are HTML recreations of the app (its Night palette, sizes
+  in its points, the system font); each phone is `aria-hidden` as a whole
+  and the same words are real text beside it (an `<ol>` with "Merc:" and
+  "Student:" prefixes). Merc and the pause button stand clear of the
+  screen's words. The modes chapter's large line is each mode's own
+  explainer sentence, so the big claim matches the real reply beside it.
 - **Motion rules.** Opacity and transform only. The hero lesson runs about
   11 seconds with a real pause/play/replay button (WCAG 2.2.2) and pauses
-  while it's off screen. Everything scrubbed reverses on scroll up.
-  `ScrollTrigger.refresh()` runs after the fonts load.
+  while it's off screen. Everything scrubbed reverses on scroll up; the
+  scrubbed fades are the only "exits" (`docs/marketing-design.md` 10.1).
+  `ScrollTrigger.refresh()` runs after the fonts load. About 19
+  ScrollTriggers at desktop sizes, at most 8 per chapter.
 - **GSAP is first-party.** `gsap.js` and `scrolltrigger.js` are GSAP 3.15.1's
   minified dist files, byte for byte with their licence banners (GSAP's
   standard "no charge" licence), served from our own domain. It is not an npm
@@ -399,11 +409,14 @@ width, so paragraphs keep their line count when Inter swaps in.
   of travel in the "Try it" interactive. Without it, Merc's idle runs once
   and ends within 5 seconds (WCAG 2.2.2); the hero phone's lesson (about
   11 seconds) has a pause/play/replay button and pauses off screen.
-- Homepage phones: their animated layer is `aria-hidden`; the same words
+- Homepage phones: each phone is `aria-hidden` as a whole; the same words
   are real text beside them (a transcript list, "Merc:" and "Student:"
   prefixes). The statement beat repeats the hero's deck, so it is
-  `aria-hidden` too. Focus moving back into the faded hero copy scrolls the
-  film back to its first beat.
+  `aria-hidden` too. Focus moving back into the faded hero copy, or onto
+  the phone's pause button, scrolls the film back to its first beat, and a
+  focused pause button is never faded. The "bank" card's step 1 sentence is
+  split into words for its rise only in an `aria-hidden` copy; screen
+  readers get it once, whole.
 - The phone menu is a native `<details>` (works without JS); Escape, a click
   outside it, or Tabbing out of it closes it.
 - Reels: muted by default, real play buttons named after the reel, the
@@ -427,11 +440,15 @@ width, so paragraphs keep their line count when Inter swaps in.
 
 - One HTML, one CSS, one JS file per page (the homepage adds `home.css`,
   `tokenizer.js`, `ads.js`, `gsap.js`, `scrolltrigger.js` and `motion.js`,
-  the ads page `ads.js`, all scripts `defer`). The homepage is about 700 KB
-  on first load uncompressed (fonts about 193 KB, six reel posters about
-  220 KB, GSAP core + ScrollTrigger 118 KB, about 46 KB gzipped) and loads
-  no video until a play button is pressed. The hero phone is HTML and CSS,
-  not an image; the six `#app` screenshots (WebP, 30 to 70 KB) load lazily.
+  the ads page `ads.js`, all scripts `defer`). The homepage is about 850 KB
+  on first load uncompressed (measured Dec 2026, 25 requests at 1280 × 900:
+  `index.html` 100 KB, fonts about 193 KB, six reel posters about 222 KB,
+  `styles.css` 72 KB + `home.css` 41 KB, GSAP core + ScrollTrigger 118 KB
+  (about 46.5 KB gzipped), `tokenizer.js` 25 KB, `motion.js` 24 KB (8 KB
+  gzipped), logo and badge SVGs about 48 KB) and loads no video until a
+  play button is pressed. The hero phone is HTML and CSS, not an image; the
+  six `#app` screenshots (WebP, 30 to 70 KB, 286 KB in all) and the QR load
+  lazily, only on scroll.
 - Merc is inline SVG; logos are cacheable SVG files. Every `<img>`
   carries width and height so nothing shifts while it loads.
 - No third-party scripts: GSAP is vendored and served as first-party files

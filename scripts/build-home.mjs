@@ -144,6 +144,14 @@ function modeString(name, id) {
   return m[1];
 }
 const MODE_IDS = ['socratic', 'debate', 'discussion'];
+// Each mode's explainer line is its display line, ending on the headline
+// rule's italic periwinkle turn; these are the words that turn (a suffix of
+// the app's own sentence, so a copy change in the app stops the build).
+const TURN = {
+  socratic: 'instead of handing you the answer.',
+  debate: 'it pushes the other.',
+  discussion: 'not teaching you.',
+};
 const modeList = MODE_IDS.map((id) => {
   const sheet = new RegExp(`\\.${id}: ModeDescription\\(([\\s\\S]*?)\\n        \\)`).exec(modeSheet);
   expect(sheet, `${SRC.modeSheet}: no catalog entry for .${id}`);
@@ -152,6 +160,7 @@ const modeList = MODE_IDS.map((id) => {
   const reply = modes.replies?.[id];
   expect(Array.isArray(reply) && reply.length, `${SRC.modes}: no reply for ${id}`);
   reply.forEach((b) => expect((typeof b.p === 'string') !== Array.isArray(b.ul), `${SRC.modes}: ${id}: each block is {p} or {ul}`));
+  expect(purpose[1].endsWith(` ${TURN[id]}`), `${SRC.modeSheet}: .${id}'s purpose no longer ends "${TURN[id]}"; update TURN`);
   return { id, name: modeString('displayName', id), blurb: modeString('blurb', id), purpose: purpose[1], reply };
 });
 
@@ -184,34 +193,38 @@ const CUT = (n) => `<p class="ph-cut" data-ph="cut${n}">[…]</p>`;
 const heroSources = [replies[0], replies[1], lessonTitle, String(inUnit)].join('\n\u0000\n');
 const heroSha = createHash('sha256').update(heroSources).digest('hex');
 const I = '              ';   // the block's indent in index.html
+// The whole phone is one aria-hidden picture; its words reach screen readers
+// once, through the transcript after it.
 const heroScreen = [
-  `<div class="phone-screen ph-lesson" aria-hidden="true" data-ph-lesson>`,
-  `  ${STATUS}`,
-  `  <div class="ph-lesson-head"><div><p class="ph-eyebrow">${esc(eyebrow)}</p><p class="ph-title">${esc(lessonTitle)}</p></div><span class="ph-done">Done</span></div>`,
-  `  <div class="ph-thread" data-ph-thread>`,
-  `    <div class="ph-scroll" data-ph-scroll>`,
-  `      <p class="ph-who" data-ph="who"><span class="ph-live"></span>Merc</p>`,
-  `      <div class="ph-bubble" data-ph="bubble"><span class="ph-bubble-bg" data-ph="bg"></span>`,
-  ...hook.map((p) => `        <p data-ph-stream>${md(p)}</p>`),
-  `        ${CUT(1)}`,
-  `        <div class="ph-key" data-ph="key"><p class="ph-card-label">${ICON.bulb}KEY IDEA</p><p>${md(key)}</p></div>`,
-  `        ${CUT(2)}`,
-  `        <div class="ph-quiz" data-ph="quiz">`,
-  `          <p class="ph-stem">${ICON.ask}<span>${md(stem)}</span></p>`,
+  `<div class="phone phone--hero" aria-hidden="true" data-hero-phone>`,
+  `  <div class="phone-screen ph-lesson" data-ph-lesson>`,
+  `    ${STATUS}`,
+  `    <div class="ph-lesson-head"><div><p class="ph-eyebrow">${esc(eyebrow)}</p><p class="ph-title">${esc(lessonTitle)}</p></div><span class="ph-done">Done</span></div>`,
+  `    <div class="ph-thread" data-ph-thread>`,
+  `      <div class="ph-scroll" data-ph-scroll>`,
+  `        <p class="ph-who" data-ph="who"><span class="ph-live"></span>Merc</p>`,
+  `        <div class="ph-bubble" data-ph="bubble"><span class="ph-bubble-bg" data-ph="bg"></span>`,
+  ...hook.map((p) => `          <p data-ph-stream>${md(p)}</p>`),
+  `          ${CUT(1)}`,
+  `          <div class="ph-key" data-ph="key"><p class="ph-card-label">${ICON.bulb}KEY IDEA</p><p>${md(key)}</p></div>`,
+  `          ${CUT(2)}`,
+  `          <div class="ph-quiz" data-ph="quiz">`,
+  `            <p class="ph-stem">${ICON.ask}<span>${md(stem)}</span></p>`,
   ...options.map((o, i) => (i === answer
-    ? `          <p class="ph-opt ph-opt--right" data-ph="opt"><span class="ph-opt-graded" data-ph="graded"></span><span class="ph-tap" data-ph="tap"></span><b class="ph-letter"><span>${'ABC'[i]}</span><span class="ph-letter-ok" data-ph="ok">${'ABC'[i]}</span></b><span class="ph-opt-text">${md(o)}</span><span class="ph-mark" data-ph="mark">${ICON.check}</span></p>`
-    : `          <p class="ph-opt" data-ph="opt"><b class="ph-letter"><span>${'ABC'[i]}</span></b><span class="ph-opt-text">${md(o)}</span></p>`)),
+    ? `            <p class="ph-opt ph-opt--right" data-ph="opt"><span class="ph-opt-graded" data-ph="graded"></span><span class="ph-tap" data-ph="tap"></span><b class="ph-letter"><span>${'ABC'[i]}</span><span class="ph-letter-ok" data-ph="ok">${'ABC'[i]}</span></b><span class="ph-opt-text">${md(o)}</span><span class="ph-mark" data-ph="mark">${ICON.check}</span></p>`
+    : `            <p class="ph-opt" data-ph="opt"><b class="ph-letter"><span>${'ABC'[i]}</span></b><span class="ph-opt-text">${md(o)}</span></p>`)),
+  `          </div>`,
+  `        </div>`,
+  `        <p class="ph-student" data-ph="student">${md(studentTurn)}</p>`,
+  `        <p class="ph-who" data-ph="who"><span class="ph-live"></span>Merc</p>`,
+  `        <div class="ph-bubble" data-ph="bubble"><span class="ph-bubble-bg" data-ph="bg"></span>`,
+  `          <p data-ph-stream>${md(reply2First)}</p>`,
+  `          ${CUT(3)}`,
   `        </div>`,
   `      </div>`,
-  `      <p class="ph-student" data-ph="student">${md(studentTurn)}</p>`,
-  `      <p class="ph-who" data-ph="who"><span class="ph-live"></span>Merc</p>`,
-  `      <div class="ph-bubble" data-ph="bubble"><span class="ph-bubble-bg" data-ph="bg"></span>`,
-  `        <p data-ph-stream>${md(reply2First)}</p>`,
-  `        ${CUT(3)}`,
-  `      </div>`,
   `    </div>`,
+  `    <div class="ph-composer">${ICON.photo}<span class="ph-field">Type your answer…</span><span class="ph-send">${ICON.send}</span></div>`,
   `  </div>`,
-  `  <div class="ph-composer">${ICON.photo}<span class="ph-field">Type your answer…</span><span class="ph-send">${ICON.send}</span></div>`,
   `</div>`,
   `<div class="sr-only">`,
   `  <p>The lesson on the phone, as text (an excerpt; […] marks where the reply goes on):</p>`,
@@ -250,7 +263,7 @@ const modesLines = [
   `          <div class="ph-replies">`,
   ...modeList.flatMap((m) => [
     `            <div class="ph-reply" data-ph-reply="${m.id}">`,
-    `              <div class="ph-row">${AVATAR}<div class="ph-bubble ph-bubble--chat">`,
+    `              <div class="ph-row">${AVATAR}<div class="ph-bubble ph-bubble--chat"><span class="ph-typing" data-ph-typing><i></i><i></i><i></i></span>`,
     replyHtml(m.reply, '                '),
     `              </div></div>`,
     `              <span class="ph-chip">${ICON.more}Explain more</span>`,
@@ -271,7 +284,7 @@ const modesLines = [
   `    <header class="ch-head">`,
   `      <p class="ch-num" aria-hidden="true">02</p>`,
   `      <p class="eyebrow">Three modes</p>`,
-  `      <h2 id="modes-heading" class="section-title">One question. Three ways to <em>talk it out.</em></h2>`,
+  `      <h2 id="modes-heading" class="section-title">One question. Three <em>conversations.</em></h2>`,
   `      <p class="section-sub">${esc(modes.caption)}</p>`,
   `    </header>`,
   `    <ol class="mode-list" role="list">`,
@@ -280,7 +293,7 @@ const modesLines = [
     `        <div class="mode-text">`,
     `          <h3 class="mode-name">${esc(m.name)}</h3>`,
     `          <p class="mode-blurb">${esc(m.blurb)}</p>`,
-    `          <p class="mode-purpose">${esc(m.purpose)}</p>`,
+    `          <p class="mode-purpose">${esc(m.purpose.slice(0, -TURN[m.id].length))}<em>${esc(TURN[m.id])}</em></p>`,
     `        </div>`,
     `        <div class="mode-chat">`,
     `          <div class="mode-pills" aria-hidden="true">${pills(m.id)}</div>`,

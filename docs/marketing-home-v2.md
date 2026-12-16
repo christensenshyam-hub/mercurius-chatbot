@@ -31,10 +31,11 @@ Rules that do not bend (details in `docs/marketing-site.md`, `docs/marketing-des
 - **Reduced motion.**
   - Under `prefers-reduced-motion: reduce` there are no scroll timelines, no autoplay and no smooth scrolling. The page lays out as the static version, and the hero demo shows its final frame.
   - Gate every GSAP timeline through `gsap.matchMedia()`, because the global reduced-motion CSS can't stop inline GSAP styles.
-- **Motion policy** (`marketing-design.md:524-560`):
-  - Animate opacity and transform only.
+- **Motion policy** (`marketing-design.md` section 10 and 10.1):
+  - Animate opacity and transform only (no colour, weight or text-content tweens).
   - Nothing runs over 5 s without a visible pause control (WCAG 2.2.2).
   - Pause anything that leaves the screen.
+  - The only "exits" are the film's scrubbed fades (the hero copy and phone, a mode's previous reply, the film phone at the end of its track). They follow the scroll and come back on scroll up, so the page still keeps what it showed; 10.1 records this carve-out.
 - **Truth policy.**
   - Every word Merc says on this page is a real, unedited model reply; mark any excerpt as one.
   - No invented stats, testimonials, XP, levels or ranks.
@@ -59,7 +60,7 @@ Rules that do not bend (details in `docs/marketing-site.md`, `docs/marketing-des
 
 Durations below are the height of each sticky track on desktop. Mobile uses shorter tracks: about 60% of the height, or plain stacked flow under 600 px wide.
 
-### 1. Hero: `section.hero` (about 180 vh track; sticky inner, 100 vh)
+### 1. Hero: `section.hero` (170 vh track; sticky inner, 100 vh)
 
 **Beat 1, the composition (first viewport):**
 - **Left:**
@@ -71,7 +72,7 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
   - the fine print.
   
   All copy is verbatim.
-- **Right:** a large iPhone frame (about 86 vh tall on desktop) showing the **app recreated in HTML**, with Merc standing at its lower-left edge, peeking in with his idle animation. One Merc in this frame.
+- **Right:** a large iPhone frame (about 86 vh tall on desktop) showing the **app recreated in HTML**, with Merc standing just outside its lower-left corner, peeking round it with his idle animation. Only his near wing and arm cross the bezel; he never covers the screen's words. One Merc in this frame.
 - **The phone plays the real recorded Unit 1, Lesson 1 opening** (`LessonReplay.swift` reply 1, excerpt, then reply 2's first paragraph):
   1. The lesson header "UNIT 01 · LESSON 1 OF 4".
   2. The "● Merc" line.
@@ -83,7 +84,7 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
 
   The sequence runs about 11 s and then holds.
 - **The phone's controls:**
-  - a pause/replay button (with an accessible name and focus ring) in the phone frame's corner;
+  - a pause/replay button (with an accessible name and focus ring) in the caption row under the phone, clear of the screen;
   - the timeline pauses while the hero is off-screen.
 - **Lesson styling** follows the app, from the iOS sources:
   - the "● Merc" line has a green dot and 11.5 px heavy rounded ink2 text;
@@ -92,17 +93,18 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
   - quick-check rows as in the app;
   - the composer reads "Type your answer…".
 - **Fonts:** the system UI font (SF on Apple devices) inside the phone. No new web font.
-- **Caption under the phone** (small, `--ink-3`): "A real Unit 1, Lesson 1 session (excerpt), recreated for the web."
+- **Caption under the phone** (small, `--ink-3`): "A real Unit 1, Lesson 1 session (excerpt), recorded October 2026, recreated for the web." (The session is the 2026-10-07 eval capture; the date keeps it parallel with the modes caption.)
 - **Accessibility:**
-  - the demo is `aria-hidden="true"` for its animated layer;
+  - the whole phone (`.phone`, generated with the screen) is `aria-hidden="true"`; the pause button and the caption sit outside it;
   - a visually-hidden transcript of the same excerpt sits in an `<ol>` with "Merc:" and "Student:" prefixes, so screen readers get the text once and calmly.
 
 **Beat 2, the statement (scrubbed over the rest of the track):**
-- The text column drifts up and fades.
-- The phone glides to centre and settles to about 0.82 scale, dimming to 35%.
-- Over it, in Fraunces display at full width, word by word with scroll: "AI sounds sure." and then, on the next line, "That doesn't mean it's *right.*"
-- A last small line rises: "So Merc asks instead of telling. Here's a piece of a real lesson."
-- This hands off to `#demo`.
+- The text column drifts up and fades, and so does the caption row (pause button included).
+- The phone glides to centre, sinks a little and settles to 0.82 scale, dimming to 12% behind a soft pool of night (`.hs-scrim`), so its words never compete with the statement.
+- Over it, in Fraunces display at full width, word by word with scroll: "AI sounds sure." and then, on the next line, "That doesn't mean it's *right.*" (straight apostrophes, as in the deck it repeats).
+- The phone fades out completely; only then does a last small line rise: "So Merc asks instead of telling. Here's a piece of a real lesson." Text never sits on text.
+- This hands off to `#demo`, whose numeral rises while the coda is still on screen.
+- Keyboard: focus landing on the faded copy or the pause button scrolls back to beat 1; a focused pause button stays fully visible.
 
 **Statement text and duplicates:**
 - The statement text is real DOM text (not `aria-hidden`), but **not a heading**.
@@ -111,7 +113,7 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
 ### 2. Chapter 01: `#demo` (no sticky track around the card)
 
 - **Header area:**
-  - a large "01" numeral in Fraunces at `--periwinkle` 35% (`aria-hidden`);
+  - a large "01" numeral in Fraunces at `--periwinkle` 52% (`aria-hidden`; 3.3:1 on both navies, so it passes as large text too). Chapters run 01 `#demo`, 02 `#modes`, 03 `#app`, 04 `#inside`, 05 proof;
   - the eyebrow, h2 "Try a piece of a *real lesson.*" and intro copy, exactly as today.
 - **The staged visualization keeps the generated card in normal flow** (unscaled, unpinned, 560 px wide at ≥1280).
 - **Desktop (≥1024):** a sticky left rail tells the story beside the card:
@@ -124,22 +126,26 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
   - a 4-tick progress line.
 - **Scroll-synced effects *inside* the card**, on descendants only, never on the card box, `.tok-step--map` or the map box:
   - step 1: the sentence's words rise into place;
-  - step 2: the token chips separate out of the sentence with a small stagger, and each chip's ID counts in;
+  - step 2: the token chips separate out of the sentence with a small stagger, then their real IDs fade in (no count-up, which would show IDs that aren't GPT-4's);
   - step 3: the eight number bars grow from zero to their values;
-  - step 4: the map's "bank" dot pulses once when the step enters, inviting the pick.
-  - Non-active steps sit at 55% opacity while scroll-staging is on, and return to 100% once step 4 is reached, or on focus within, or always under reduced motion and no-JS.
+  - step 4: the map's "bank" dot pulses once when the step enters, inviting the pick; a pick stops the pulse first, so the dot never jumps.
+  - Non-active steps sit at 88% opacity while scroll-staging is on, and return to 100% once step 4 is reached, or on focus within, or always under reduced motion, forced colours, Increase Contrast and no-JS. 88% keeps the dimmest card text at 4.85:1; `check-tokenizer.mjs` measures card contrast with the dim multiplied in.
+  - Step 1's split words are an `aria-hidden` copy; screen readers get the sentence once, as one text.
+  - The rail fades out once step 4 is behind you, so it never sits beside "Merc asks" or the next chapter.
 - **Controls are untouched:** "Try it", the two openings, the keyboard model, the live region, `?tokenizer=` and the PR #76 rule. Openings come *before* "bank", and nothing after "bank" moves it.
 - **Mobile:** no rail. Each step gets a small numbered label and the same in-card effects.
 - `.tok-next` (Merc's follow-up question) stays, as a quiet closing line.
 
-### 3. Chapter 02: "One question. Three ways to *talk it out.*" (new `section#modes`, about 300 vh track)
+### 3. Chapter 02: "One question. Three *conversations.*" (new `section#modes`, one stage-high block per mode)
+
+The heading was first "One question. Three ways to *talk it out.*", but that ended the same way as `#inside`'s h2 two sections later, which read as a slip and gave screen-reader users two near-identical headings. **The new wording needs the founder's OK** (one string in `scripts/build-home.mjs`).
 
 - **Sticky phone** (the same frame component as the hero) on the right. On the left, three text blocks scroll past, one per mode:
   - **Socratic:** "Questions that push your thinking."
   - **Debate:** "Mercurius argues a position. Your move."
   - **Discussion:** "Your reasoning, scored."
   
-  These are the app's own blurbs, from `ChatMode.swift:26-28`. Each block adds one line from the app's mode explainer, `ModeDescription.swift`.
+  These are the app's own blurbs, from `ChatMode.swift:26-28`, shown as a small line under the mode's name. Each block's display line is the app's mode explainer sentence, `ModeDescription.swift` `purpose`, ending on the italic periwinkle turn ("…*instead of handing you the answer.*", "…*it pushes the other.*", "…*not teaching you.*"). The large type therefore describes what the real reply beside it does; "Your reasoning, scored." is no longer the headline over a Discussion reply that, rightly, has no score in it (scoring starts once a student states a position).
 - **The phone shows free chat as the app draws it:**
   - mode pills (active pill gradient #6366F1 → #8B5CF6);
   - the student bubble (the same gradient, corners 22 with 6 at bottom-right);
@@ -149,7 +155,8 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
 - **As each block becomes active:**
   - the active pill slides over;
   - Merc's previous reply fades out;
-  - the new reply reveals word by word, scrubbed by scroll, so it reverses on scroll up.
+  - the app's three typing dots show in the new reply's bubble, then the reply reveals word by word from opacity 0, scrubbed by scroll, so it reverses on scroll up. Every word is fully visible before the block reaches the middle of the screen.
+- The film runs from 900 × 740 px up, where the phone's chat text is 12 px or more (15 px at 1440 × 900). Shorter screens keep the static three chats.
 - **The replies are real and unedited**, from the in-app live demo recorded 2026-11-07, with Claude Sonnet 5.5 on the production model. They were checked word for word against the recording's frames, and are stored in `docs/marketing-home/modes.json` with their provenance:
   - **Socratic:** "\"Allowed\" is doing a lot of work in that question. Using AI to explain a concept you're stuck on is a different act from using it to produce the thing your teacher will grade as yours." ¶ "Before we weigh whether it should be allowed, which kind of use do you have in mind, and what is homework actually for?"
   - **Debate:** "Pick a side and I'll argue the other. Here's the question sharpened:" • "Schools should allow AI on homework." • "Schools should ban AI on homework." • "AI is fine for some homework but not for others." ¶ "Which one is yours, and what's the single strongest reason you'd give for it?"
@@ -158,10 +165,10 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
 - **No JS, or reduced motion:** the three conversations are laid out as three static phones, or three stacked chat transcripts on mobile, with all text visible.
 - **Accessibility:** each mode block carries its transcript as real text (an `<ol>` with sr prefixes). The phone animation layer is `aria-hidden`.
 
-### 4. Chapter 03: `#app` "This is what you *actually get.*" (about 320 vh track, the persistent phone continues)
+### 4. Chapter 03: `#app` "This is what you *actually get.*" (one stage-high block per screen, the persistent phone continues)
 
 - **The same sticky phone carries on from chapter 02.** It is one continuous sticky element across chapters 02 and 03, inside a shared track wrapper.
-- **Its screen crossfades** (opacity plus a 12 px rise) between **real screenshots of the current app build**, while the left column's captions scroll past:
+- **Its screen crossfades** (opacity plus a 12 px rise) between **real screenshots of the current app build**, while the left column's captions scroll past, one per screen-high block, each ending on the italic periwinkle turn (styling only; the words are unchanged). The first screenshot arrives with the chapter's title, with a small scale "cut" (0.96 to 1), so the switch from the web recreation to real screens is felt. One ScrollTrigger drives all six screens. As the film's track ends, the phone settles to 0.9 and fades instead of scrolling off mid-screen.
   1. Home: "Merc greets you with your next lesson."
   2. Lesson: "Short lessons that start with a hook." (existing caption)
   3. Quick check: "Quick checks, so you know it landed." (existing)
@@ -174,7 +181,7 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
   - nothing near `#demo` may request during the card check.
 - **No JS:** a simple two-column list of screenshot plus caption, replacing today's strip.
 
-### 5. `#inside` "Two courses. Three ways to *talk it out.*": de-cluttered
+### 5. `#inside` "Two courses. Three ways to *talk it out.*": de-cluttered, chapter "04"
 
 - No cards or borders.
 - A full-width typographic grid of the six facts, using today's copy word for word:
@@ -184,9 +191,9 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
 - A staggered rise on enter, once.
 - Hairline separators at most.
 
-### 6. Proof: "Built by high schoolers, *for high schoolers.*"
+### 6. Proof: "Built by high schoolers, *for high schoolers.*" (chapter "05")
 
-- A full-viewport quiet statement on the proof gradient, all copy verbatim:
+- A quiet statement on the proof gradient, about 70 vh tall from 900 px, all copy verbatim:
   - the body;
   - the "Meet the club" link;
   - the rating link;
@@ -196,32 +203,37 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
 ### 7. `#reels` "See it in *30 seconds.*"
 
 - The generated block is kept exactly as it is.
-- Homepage-scoped CSS lightens the chrome: fewer borders, more air, and a horizontal scroll-snap strip on desktop that is clipped so it can't overflow.
+- Homepage-scoped CSS lightens the chrome: fewer borders (a 1 px `--line` outline keeps the navy posters' edge), more air, and a horizontal scroll-snap strip on desktop that runs out to the window's right edge (fading over the gutter) and is clipped by the section so it can't overflow. Previous/next buttons sit beside "All the reels" (from 900 px).
 - Click-to-play, muted-first behaviour and transcripts stay as they are.
 
 ### 8. "Want more?": minimal text links. Copy unchanged.
 
 ### 9. `#cta` end card: a full-viewport close
 
-- Merc returns (the one Merc in this frame) with a gentle wave on enter.
-- The stacked logo, the tagline "Learn how AI really works.", the badge, the search line, the fine print and the QR at ≥900 px with hover. All unchanged.
+- The original end card, unchanged: the stacked logo, the tagline "Learn how AI really works.", the badge, the search line, the fine print and the QR at ≥900 px with hover.
+- No standing Merc here. The stacked logo's question mark *is* Merc, so drawing him again would break "One Merc per screen" (`docs/marketing-design.md` 9.3). (An earlier draft of this spec had him return with a wave; that was wrong.)
 
 ## Performance budget
 
-- **First load:**
-  - HTML plus CSS plus fonts as today;
-  - GSAP core plus ScrollTrigger at about 45 KB gzip, deferred;
-  - `motion.js` under 15 KB;
-  - no images above the fold except the badge. The hero phone is HTML and CSS.
-- **Animation:** transforms and opacity only; `will-change` only on the moving layer and only while active; at most ~8 ScrollTriggers per chapter; `ScrollTrigger.refresh()` after fonts load.
-- **Layout shift:** no CLS from staging. Sticky tracks are sized in CSS under `html.motion` before first paint, because `motion.js` adds the class synchronously at the top of the file.
+- **First load, measured** (Dec 2026, fresh profile, cache off, no scroll, local server so uncompressed): about **850 KB** decoded in 25 requests at 1280 × 900 (24 at 390 × 844). The main parts:
+  - `index.html` about 100 KB (75 KB before the redesign; about 22 KB gzipped);
+  - fonts about 193 KB (Fraunces roman and italic, Inter, plus the Google CSS);
+  - `gsap.js` 73 KB + `scrolltrigger.js` 45 KB, about 46.5 KB gzipped together, deferred;
+  - `styles.css` 72 KB and `home.css` 41 KB;
+  - six reel posters about 222 KB (not lazy on purpose: nothing may load while the card is used);
+  - `tokenizer.js` 25 KB, `motion.js` about 24 KB raw / 8 KB gzipped (the "under 15 KB" first set here was missed once the fix round's accessibility work landed; this is the budget now), `ads.js` 6 KB, `script.js` 4 KB;
+  - logo and badge SVGs about 48 KB.
+  - The six v2 WebPs (286 KB) and the QR (6 KB) load lazily, only on scroll. The hero phone is HTML and CSS; the only image above the fold is the badge.
+- **Animation:** transforms and opacity only; no `will-change`; at most ~8 ScrollTriggers per chapter (19 in all at desktop sizes: hero 2, `#demo` 8, film 8, facts 1; 1 under 600 px; 0 under reduced motion); `ScrollTrigger.refresh()` after fonts load.
+- **Layout shift:** `motion.js` is deferred, so it adds `html.motion` (and the tall tracks) after first paint. Everything that grows is below the fold, so the measured CLS from staging is 0 at most sizes and under 0.01 at 1440 × 900, where the static hero stage (812 px, its content) is 5 px taller than the sticky one and re-centres by about 2 px.
+- **Deep links:** because the tracks switch on after the browser has jumped to a fragment (`/#cta` from `audience.html`, `/#demo`, `/#reels`), `motion.js` puts the target back under the header after each ScrollTrigger refresh, until the visitor scrolls, taps or presses a key (not on reload or back/forward, where the browser restores the position). `check-tokenizer.mjs` asserts cold-cache landings.
 - **Layout:** `prefers-reduced-motion`, under 600 px, and no-JS all fall back to the static flow.
 
 ## Verification
 
 - `node scripts/build-site-chrome.mjs --check`, `build-reels.mjs --check` and `build-tokenizer.mjs --check`.
 - `npm test`, including the marketing tests.
-- `scripts/check-tokenizer.mjs` against a local static server, with all assertions passing.
+- `scripts/check-tokenizer.mjs` against a local static server, with all assertions passing (including card contrast with the step dim applied, and cold-cache deep links).
 - In a browser, at 1440, 1280, 1024, 768, 390 and 360:
   - the motion path;
   - reduced motion;

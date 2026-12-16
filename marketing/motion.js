@@ -20,7 +20,7 @@
   const CALM = '(prefers-reduced-motion: no-preference)';
   const MOTION = `(min-width: 600px) and ${CALM}`;
   const HERO_FILM = `(min-width: 1024px) and (min-height: 640px) and ${CALM}`;
-  const FILM = `(min-width: 900px) and (min-height: 560px) and ${CALM}`;
+  const FILM = `(min-width: 900px) and (min-height: 740px) and ${CALM}`;
   const RAIL = `(min-width: 1024px) and ${CALM}`;
 
   // Wraps each word of els (not in .sr-only) in span.cls: [words, undo].
@@ -143,8 +143,10 @@
     };
   });
 
-  // Hero film (desktop): the copy drifts off, the phone settles mid-stage,
-  // dimmed, and the statement plays, scrubbed.
+  // Hero film (desktop): the copy drifts off, the phone sinks and fades
+  // out behind the statement (never text over text), and the statement
+  // plays, scrubbed. Scrubbed fades reverse on the way back up
+  // (docs/marketing-design.md 10.1).
   mm.add(HERO_FILM, () => {
     root.classList.add('motion');
     const hero = $('[data-hero]');
@@ -152,13 +154,17 @@
     const statement = $('[data-hero-statement]');
     if (!hero || !stage || !statement) return;
     const copy = $('[data-hero-copy]');
+    const device = $('[data-hero-device]');
     const move = $('[data-hero-move]');
+    const foot = $$('.phone-control, .hero-device-cap', device);
+    const scrim = $('[data-hs-scrim]', statement);
     const parts = $$('[data-hs-words]', statement).map((l) => split([l], 'hs-w'));
     const coda = $('[data-hs-coda]', statement);
     // From-states set here: a scrub that re-reads values on refresh drops
     // staggered from() states.
     gsap.set(parts[0][0].concat(parts[1][0]), { opacity: 0, y: 40 });
     gsap.set(coda, { opacity: 0, y: 24 });
+    gsap.set(scrim, { opacity: 0 });
     // Where the phone sits, by layout (ignores the transform it's given).
     const centre = () => {
       let x = 0;
@@ -170,24 +176,27 @@
       defaults: { ease: 'none' },
       scrollTrigger: { trigger: hero, start: () => `top ${header ? header.offsetHeight : 0}px`, end: 'bottom bottom', scrub: 0.6, invalidateOnRefresh: true },
     });
-    tl.to(copy, { y: -90, opacity: 0, duration: 0.3, ease: 'power1.in' }, 0.1)
-      .to('.hero-device-cap', { opacity: 0, duration: 0.15 }, 0.1)
-      .to(move, { x: centre, scale: 0.82, opacity: 0.35, duration: 0.38, ease: 'power2.inOut' }, 0.12)
-      .to(parts[0][0], words, 0.36)
-      .to(parts[1][0], words, 0.52)
-      .to(coda, { ...words, stagger: 0 }, 0.8)
+    tl.to(copy, { y: -90, opacity: 0, duration: 0.26, ease: 'power1.in' }, 0.06)
+      .to(foot, { opacity: 0, duration: 0.12 }, 0.06)
+      .to(move, { x: centre, y: () => window.innerHeight * 0.06, scale: 0.82, opacity: 0.12, duration: 0.34, ease: 'power2.inOut' }, 0.08)
+      .to(scrim, { opacity: 1, duration: 0.1 }, 0.24)
+      .to(parts[0][0], words, 0.3)
+      .to(parts[1][0], words, 0.42)
+      .to(move, { opacity: 0, duration: 0.1 }, 0.6)
+      .to(coda, { ...words, stagger: 0 }, 0.78)
       .to({}, { duration: 0.08 });
-    // Keyboard: focus coming back to the faded copy brings beat 1 back.
+    // Keyboard: focus coming back to the faded copy, or to the phone's
+    // pause control, brings beat 1 back.
     const onFocus = (e) => {
       const st = tl.scrollTrigger;
-      if (copy.contains(e.target) && window.pageYOffset > st.start + 4) window.scrollTo({ top: st.start, behavior: 'instant' });
+      if ((copy.contains(e.target) || device.contains(e.target)) && window.pageYOffset > st.start + 4) window.scrollTo({ top: st.start, behavior: 'instant' });
     };
     hero.addEventListener('focusin', onFocus);
     return () => { hero.removeEventListener('focusin', onFocus); parts.forEach((p) => p[1]()); };
   });
 
   // 01 · #demo: staging inside the card (descendants only) and the rail.
-  // Other steps rest at 55% until step 4 (never dimmed) is reached.
+  // Other steps rest at 88% until step 4 (never dimmed) is reached.
   // tokenizer.js keeps the openings, the map and "Try it".
   mm.add({ motion: MOTION, rail: RAIL }, ({ conditions: c }) => {
     const card = c.motion && $('#demo [data-tok]');
@@ -196,11 +205,13 @@
     const undo = [() => { card.classList.remove('is-staged'); steps.forEach((s) => s.classList.remove('is-dim')); }];
     card.classList.add('is-staged');
 
-    // The rail (desktop): the card's own step titles, one at a time.
+    // The rail (desktop): the card's own step titles, one at a time. It
+    // fades once the card is behind you.
     const lis = [];
     const ticks = [];
     const rail = $('[data-tok-rail]');
-    if (c.rail && rail) {
+    const railOn = c.rail && rail;
+    if (railOn) {
       const ol = document.createElement('ol');
       ol.className = 'tok-rail-lines';
       steps.forEach((s, i) => {
@@ -216,6 +227,7 @@
       gsap.set(lis.slice(1), { opacity: 0, y: 16 });
       undo.push(() => { rail.hidden = true; rail.textContent = ''; });
     }
+    const railTo = (v) => railOn && gsap.to(rail, { opacity: v, duration: 0.4, overwrite: 'auto' });
     let reached = false;
     let current = -1;
     const setActive = (i) => {
@@ -231,45 +243,59 @@
       current = i;
     };
     setActive(0);
-    steps.forEach((s, i) => ScrollTrigger.create({ trigger: s, start: 'top 58%', end: 'bottom 58%', onEnter: () => setActive(i), onEnterBack: () => setActive(i) }));
+    steps.forEach((s, i) => ScrollTrigger.create({
+      trigger: s, start: 'top 58%', end: 'bottom 58%',
+      onEnter: () => setActive(i),
+      onEnterBack: () => { setActive(i); if (i === 3) railTo(1); },
+      onLeave: i === 3 ? () => railTo(0) : null,
+    }));
 
-    // Step 1: the sentence's words rise into place.
+    // Step 1: the sentence's words rise into place. They're an aria-hidden
+    // copy; screen readers get the sentence once, whole.
     const typed = $('.tok-typed', card);
     if (typed) {
-      const [w, restore] = split([typed], 'tok-w');
-      undo.push(restore);
+      const saved = typed.innerHTML;
+      const shown = document.createElement('span');
+      shown.setAttribute('aria-hidden', 'true');
+      [...typed.childNodes].forEach((n) => { if (!(n.nodeType === 1 && n.classList.contains('sr-only'))) shown.append(n); });
+      const said = document.createElement('span');
+      said.className = 'sr-only';
+      said.textContent = shown.textContent.trim();
+      typed.append(said, shown);
+      const [w] = split([shown], 'tok-w');
+      undo.push(() => { typed.innerHTML = saved; });
       gsap.timeline({ scrollTrigger: { trigger: steps[0], start: 'top 85%' } })
         .from(typed, { opacity: 0, y: 12, duration: 0.4 })
         .from(w, { opacity: 0, y: 14, duration: 0.5, stagger: 0.07, ease: 'power3.out' }, 0.15);
     }
-    // Step 2: the tokens come apart; IDs count in (same digit count: no reflow).
-    const two = gsap.timeline({ scrollTrigger: { trigger: steps[1], start: 'top 75%' } });
-    two.from($$('.tok-token', card), { opacity: 0, x: (i) => -i * 12, duration: 0.6, stagger: 0.08, ease: 'power3.out' }, 0);
-    $$('.tok-id', card).forEach((el, i) => {
-      const text = el.textContent;
-      if (!/^\d+$/.test(text)) return;
-      const from = text.length > 1 ? 10 ** (text.length - 1) : 0;
-      const n = { v: from };
-      undo.push(() => { el.textContent = text; });
-      two.to(n, {
-        v: +text, duration: 0.9,
-        onStart: () => { el.textContent = from; },
-        onUpdate: () => { el.textContent = Math.round(n.v); },
-        onComplete: () => { el.textContent = text; },
-      }, 0.15 + i * 0.08);
-    });
+    // Step 2: the tokens come apart, then their real IDs fade in.
+    gsap.timeline({ scrollTrigger: { trigger: steps[1], start: 'top 75%' } })
+      .from($$('.tok-token', card), { opacity: 0, x: (i) => -i * 12, duration: 0.6, stagger: 0.08, ease: 'power3.out' }, 0)
+      .from($$('.tok-id', card), { opacity: 0, y: 6, duration: 0.4, stagger: 0.08 }, 0.25);
     // Step 3: the bars grow from zero.
     const three = gsap.timeline({ scrollTrigger: { trigger: steps[2], start: 'top 75%' } });
     $$('.tok-bar', card).forEach((bar, i) => three.from(bar, {
       scaleY: 0, transformOrigin: bar.classList.contains('tok-bar--down') ? '50% 0%' : '50% 100%', duration: 0.55, ease: 'power3.out',
     }, i * 0.05));
     // Step 4: "bank" pulses once on the map, inviting a pick (if none yet).
+    // A pick moves the dot, so it stops the pulse first.
+    let pulse = null;
+    const stopPulse = () => {
+      if (!pulse) return;
+      const t = pulse.targets();
+      pulse.kill();
+      pulse = null;
+      gsap.set(t, { clearProps: 'transform' });
+    };
+    const opens = $$('[data-tok-open]', card);
+    opens.forEach((b) => { b.addEventListener('pointerdown', stopPulse); b.addEventListener('keydown', stopPulse); });
+    undo.push(() => opens.forEach((b) => { b.removeEventListener('pointerdown', stopPulse); b.removeEventListener('keydown', stopPulse); }));
     ScrollTrigger.create({
       trigger: steps[3], start: 'top 60%', once: true,
       onEnter: () => {
         const dot = $('[data-tok-map] > svg [data-role="bankdot-0"]', card);
         if (dot && !$('[data-tok-open][aria-checked="true"]', card)) {
-          gsap.fromTo(dot, { scale: 1 }, { scale: 1.8, duration: 0.32, yoyo: true, repeat: 1, transformOrigin: '50% 50%', ease: 'sine.inOut', clearProps: 'transform' });
+          pulse = gsap.fromTo(dot, { scale: 1 }, { scale: 1.8, duration: 0.32, yoyo: true, repeat: 1, transformOrigin: '50% 50%', ease: 'sine.inOut', clearProps: 'transform', onComplete: () => { pulse = null; } });
         }
       },
     });
@@ -279,31 +305,36 @@
   // 02 + 03 · The film: one sticky phone across #modes and #app.
   mm.add(FILM, () => {
     root.classList.add('motion');
+    const film = $('[data-film]');
     const phone = $('[data-film-phone]');
     const chat = phone && $('[data-ph-chat]', phone);
     const layer = phone && $('[data-ph-shots]', phone);
     const blocks = $$('[data-mode-block]');
-    if (!chat || !layer || !blocks.length) return;
+    if (!film || !chat || !layer || !blocks.length) return;
+    const stick = $('.film-phone-stick', phone);
+    const frame = $('.phone', phone);
     const replies = $$('[data-ph-reply]', chat);
     const pills = $$('.ph-pill', chat);
     const undo = [() => pills.forEach((p, j) => p.classList.toggle('is-on', !j)), () => { layer.textContent = ''; }];
 
-    // The screen: -1 the chat, else screenshot k.
+    // The screen: -1 the chat, else screenshot k. Leaving the web-recreated
+    // chat for the first real screenshot is a felt cut: a small scale-in.
     const shots = [];
     let screenNow = -1;
     const showScreen = (k) => {
       if (k === screenNow) return;
+      if (screenNow === -1 && k >= 0) gsap.fromTo(frame, { scale: 0.96 }, { scale: 1, duration: 0.45, ease: 'power2.out', overwrite: 'auto' });
       screenNow = k;
-      gsap.to(chat, { opacity: k < 0 ? 1 : 0, duration: 0.45, overwrite: 'auto' });
+      gsap.to(chat, { opacity: k < 0 ? 1 : 0, duration: k < 0 ? 0.45 : 0.15, overwrite: 'auto' });
       shots.forEach((img, j) => {
-        if (j === k) gsap.fromTo(img, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.6, overwrite: 'auto' });
+        if (j === k) gsap.fromTo(img, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.6, delay: 0.1, overwrite: 'auto' });
         else gsap.to(img, { opacity: 0, duration: 0.4, overwrite: 'auto' });
       });
     };
-    const on = (trigger, fn, back) => ScrollTrigger.create({ trigger, start: 'top 50%', end: 'bottom 50%', onEnter: fn, onEnterBack: fn, onLeaveBack: back });
 
-    // 02: the pill slides, the last reply fades, the new one writes itself in
-    // word by word with the scroll (and back out going up).
+    // 02: the pill slides, the last reply fades, Merc "types", then the new
+    // reply writes itself in word by word with the scroll (and back out going
+    // up). It is whole before its block reaches the middle of the screen.
     let modeNow = 0;
     const setMode = (i) => {
       showScreen(-1);
@@ -318,18 +349,24 @@
       if (!replies[i]) return;
       const [w, restore] = split($$('.ph-bubble p, .ph-bubble li', replies[i]), 'ph-w');
       const chip = $('.ph-chip', replies[i]);
+      const typing = $('[data-ph-typing]', replies[i]);
       undo.push(restore);
-      gsap.set(w, { opacity: 0.1 });
+      gsap.set(w, { opacity: 0 });
       gsap.set(chip, { opacity: 0 });
-      gsap.timeline({ scrollTrigger: { trigger: block, start: 'top 50%', end: 'center 40%', scrub: 0.4 } })
-        .to(w, { opacity: 1, duration: 0.1, stagger: 0.02, ease: 'none' })
-        .to(chip, { opacity: 1, duration: 0.15 });
-      on(block, () => setMode(i));
+      gsap.set(typing, { opacity: 1 });
+      gsap.timeline({ scrollTrigger: { trigger: block, start: 'top 50%', end: 'center 60%', scrub: 0.4 } })
+        .to(typing, { opacity: 0, duration: 0.06 }, 0.04)
+        .to(w, { opacity: 1, duration: 0.08, stagger: 0.02, ease: 'none' }, 0.08)
+        .to(chip, { opacity: 1, duration: 0.12 });
+      ScrollTrigger.create({ trigger: block, start: 'top 50%', end: 'bottom 50%', onEnter: () => setMode(i), onEnterBack: () => setMode(i) });
     });
 
     // 03: crossfades between the real screenshots, copied from the page's
-    // own images once loaded (no request of their own).
-    $$('[data-shot]').forEach((li, k) => {
+    // own images once loaded (no request of their own). One trigger for the
+    // chapter: the home screen arrives with the chapter's title, then each
+    // screen follows its caption across the middle of the screen.
+    const items = $$('[data-shot]');
+    items.forEach((li, k) => {
       const img = $('img', li);
       if (!img) return;
       const ready = () => {
@@ -344,8 +381,24 @@
       };
       if (img.complete && img.naturalWidth) ready();
       else { img.addEventListener('load', ready); undo.push(() => img.removeEventListener('load', ready)); }
-      on(li, () => showScreen(k), k ? null : () => showScreen(-1));
     });
+    const current = () => {
+      const mid = window.innerHeight / 2;
+      let k = 0;
+      items.forEach((li, j) => { if (li.getBoundingClientRect().top <= mid) k = j; });
+      return k;
+    };
+    ScrollTrigger.create({
+      trigger: $('#app'), start: 'top 60%', end: 'bottom 50%',
+      onToggle: (self) => self.isActive && showScreen(current()),
+      onUpdate: (self) => self.isActive && showScreen(current()),
+      onLeaveBack: () => showScreen(-1),
+    });
+
+    // The phone leaves with the chapter: it settles back and fades as the
+    // film's track ends, instead of scrolling off mid-screen.
+    gsap.timeline({ scrollTrigger: { trigger: film, start: 'bottom bottom', end: 'bottom 45%', scrub: 0.4 } })
+      .to(stick, { scale: 0.9, opacity: 0, ease: 'power1.in' });
     return run(undo);
   });
 
@@ -355,17 +408,59 @@
     if (grid) gsap.from(grid.children, { opacity: 0, y: 28, duration: 0.7, stagger: 0.08, ease: 'power3.out', scrollTrigger: { trigger: grid, start: 'top 82%' } });
   });
 
-  // End card: Merc comes back and waves, once (about 2.5s).
-  mm.add(`(min-width: 900px) and ${CALM}`, () => {
-    const merc = $('[data-cta-merc]');
-    if (!merc || !merc.offsetWidth) return;
-    const flap = { duration: 0.24, yoyo: true, repeat: 3, ease: 'sine.inOut' };
-    gsap.timeline({ scrollTrigger: { trigger: '#cta', start: 'top 65%' } })
-      .from(merc, { opacity: 0, y: 40, duration: 0.7, ease: 'power3.out' })
-      .to($('.merc-arm', merc), { rotation: -16, svgOrigin: '166 146', duration: 0.28, yoyo: true, repeat: 5, ease: 'sine.inOut' }, 0.4)
-      .to($('.merc-wing-l', merc), { rotation: -12, svgOrigin: '86 84', ...flap }, 0.5)
-      .to($('.merc-wing-r', merc), { rotation: 12, svgOrigin: '154 84', ...flap }, 0.5);
+  // Reels (900px up, motion or not): the strip runs past the window's edge,
+  // so it gets previous/next buttons beside "All the reels".
+  mm.add('(min-width: 900px)', () => {
+    const row = $('#reels .reel-row');
+    const all = $('#reels .reels-head > .btn');
+    if (!row || !all) return;
+    const nav = document.createElement('div');
+    nav.className = 'reel-nav';
+    const arrow = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
+    nav.innerHTML = `<button type="button" data-dir="-1" aria-label="Previous reels">${arrow('M15 5 8 12l7 7')}</button><button type="button" data-dir="1" aria-label="More reels">${arrow('m9 5 7 7-7 7')}</button>`;
+    const buttons = [...nav.children];
+    const state = () => {
+      const end = row.scrollWidth - row.clientWidth - 2;
+      buttons[0].setAttribute('aria-disabled', String(row.scrollLeft <= 2));
+      buttons[1].setAttribute('aria-disabled', String(row.scrollLeft >= end));
+    };
+    const go = (e) => {
+      const b = e.currentTarget;
+      if (b.getAttribute('aria-disabled') === 'true') return;
+      const first = row.firstElementChild;
+      const step = first ? first.getBoundingClientRect().width + (parseFloat(getComputedStyle(row).columnGap) || 0) : row.clientWidth * 0.8;
+      row.scrollBy({ left: Number(b.dataset.dir) * step, behavior: window.matchMedia(CALM).matches ? 'smooth' : 'auto' });
+    };
+    buttons.forEach((b) => b.addEventListener('click', go));
+    row.addEventListener('scroll', state, { passive: true });
+    window.addEventListener('resize', state);
+    const tools = document.createElement('div');
+    tools.className = 'reel-tools';
+    all.replaceWith(tools);
+    tools.append(nav, all);
+    state();
+    return () => { row.removeEventListener('scroll', state); window.removeEventListener('resize', state); tools.replaceWith(all); };
   });
+
+  // Deep links (/#cta from audience.html, /#demo, /#reels): the browser
+  // scrolls to the fragment before this deferred script switches the tall
+  // tracks on, which moves the target. Put it back under the header after
+  // each refresh, until the visitor scrolls, taps or presses a key.
+  const target = () => {
+    try { return location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { return null; }
+  };
+  const visit = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+  if (target() && !(visit && (visit.type === 'reload' || visit.type === 'back_forward'))) {
+    const INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    const land = () => { const el = target(); if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' }); };
+    const release = () => {
+      INPUT.forEach((t) => window.removeEventListener(t, release, true));
+      ScrollTrigger.removeEventListener('refresh', land);
+    };
+    INPUT.forEach((t) => window.addEventListener(t, release, { capture: true, passive: true }));
+    ScrollTrigger.addEventListener('refresh', land);
+    land();
+  }
 
   // Fonts change line breaks, and so where every trigger starts.
   if (document.fonts) document.fonts.ready.then(() => ScrollTrigger.refresh());

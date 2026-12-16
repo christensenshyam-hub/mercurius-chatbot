@@ -14,7 +14,7 @@
      from-state itself.
    - The phone: the app recreated in HTML, sized in the app's points
      (--pt = the phone's width / 413, an iPhone's 393pt screen plus a
-     10pt bezel), so it scales as one picture. Its animated layer is
+     10pt bezel), so it scales as one picture. The whole phone is
      aria-hidden; the words it shows are in a transcript beside it.
 
    Never put a transform, zoom, filter or will-change on the "bank"
@@ -32,7 +32,9 @@
    ============================================================ */
 
 /* ---------- 1. Chapters ---------- */
-/* A big chapter numeral over the eyebrow (decorative: aria-hidden). */
+/* A big chapter numeral over the eyebrow (aria-hidden: it repeats the
+   order). Periwinkle at 52%: 3.3:1 on --night and --night-deep, past the
+   3:1 large text needs. */
 main.home .ch-num {
   margin: 0 0 var(--space-3);
   font-family: var(--font-display);
@@ -41,8 +43,10 @@ main.home .ch-num {
   line-height: 0.9;
   letter-spacing: -0.045em;
   font-variant-numeric: lining-nums;
-  color: rgba(157, 178, 255, 0.35);
+  color: rgba(157, 178, 255, 0.52);
 }
+/* On the proof band's blue, white at 70% (3.1:1 or more on its lightest blue). */
+main.home .proof-band .ch-num { color: rgba(255, 255, 255, 0.7); }
 main.home .ch-head { max-width: 720px; margin: 0 0 var(--space-7); }
 main.home .ch-head .section-title { margin-bottom: var(--space-3); }
 
@@ -272,7 +276,7 @@ main.home .ph-letter-ok { color: #6EE7A8; }
 main.home .ph-opt--right .ph-letter > span:first-child { opacity: 0; }
 main.home .ph-opt-text { flex: 1 1 auto; }
 main.home .ph-mark { color: #6EE7A8; }
-main.home .ph-i-check { width: calc(14 * var(--pt)); height: calc(14 * var(--pt)); margin-top: calc(2 * var(--pt)); }
+main.home .ph-i-check { width: calc(18 * var(--pt)); height: calc(18 * var(--pt)); margin-top: 0; }
 main.home .ph-opt-graded {
   position: absolute;
   inset: 0;
@@ -383,7 +387,6 @@ main.home .ph-pill {
   height: calc(36 * var(--pt));
   font-size: calc(15 * var(--pt));
   color: #F1F2FF;
-  transition: color 0.3s ease, font-weight 0.3s ease;
 }
 main.home .ph-pill.is-on { font-weight: 600; color: #FFFFFF; }
 main.home .ph-chat-thread {
@@ -425,6 +428,21 @@ main.home .ph-bubble--chat {
   border-radius: calc(6 * var(--pt)) calc(22 * var(--pt)) calc(22 * var(--pt)) calc(22 * var(--pt));
   background: #1A1F52;
 }
+main.home .ph-bubble--chat { position: relative; }
+/* "Merc is typing" (the app's three dots), shown until the reply's words
+   start; static, so nothing loops. */
+main.home .ph-typing {
+  position: absolute;
+  left: calc(16 * var(--pt));
+  top: calc(12 * var(--pt));
+  display: flex;
+  gap: calc(5 * var(--pt));
+  padding: calc(8 * var(--pt)) 0;
+  opacity: 0;
+}
+main.home .ph-typing i { width: calc(8 * var(--pt)); height: calc(8 * var(--pt)); border-radius: 50%; background: #A5B4FC; }
+main.home .ph-typing i:nth-child(2) { opacity: 0.7; }
+main.home .ph-typing i:nth-child(3) { opacity: 0.45; }
 main.home .phone-screen ul { margin: 0; padding-left: calc(20 * var(--pt)); }
 main.home .phone-screen li::marker { color: #6366F1; }
 main.home .ph-chip {
@@ -500,11 +518,15 @@ main.home .hero-copy .pill-tag { max-width: none; }
 main.home .hero-device {
   position: relative;
   display: grid;
+  /* The phone across the top; under it the pause control and the caption,
+     centred together (the outer tracks take the spare width). */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content) minmax(0, 1fr);
   justify-items: center;
-  gap: var(--space-4);
+  align-items: center;
+  gap: var(--space-4) 0;
   margin: 0;
 }
-main.home .hero-phone-wrap { position: relative; }
+main.home .hero-phone-wrap { position: relative; grid-column: 1 / -1; }
 /* A soft violet glow behind the phone (artwork, never behind text). */
 main.home .hero-phone-wrap::before {
   content: "";
@@ -518,35 +540,39 @@ main.home .hero-phone-wrap::before {
   opacity: 0.55;
   pointer-events: none;
 }
-main.home .hero-device { --phone-w: min(290px, 72vw); }
+/* Room on the left for Merc, who stands beside the phone, not on its glass. */
+main.home .hero-device { --phone-w: min(290px, 64vw); padding-left: calc(var(--merc-w) * 0.62); }
 main.home .hero-device-cap {
+  grid-column: 3;
+  justify-self: start;
   max-width: 34ch;
   margin: 0;
   font-size: var(--fs-small);
   line-height: 1.45;
-  text-align: center;
+  text-align: left;
   color: var(--ink-3);
   text-wrap: balance;
 }
+main.home .phone-control[hidden] + .hero-device-cap { grid-column: 2 / 4; justify-self: center; text-align: center; }
 
-/* Merc stands at the phone's lower-left edge, peeking in. */
+/* Merc stands at the phone's lower-left corner, peeking round it: only his
+   near wing and arm cross the bezel, so he never covers the screen's words. */
 main.home .film-merc {
   position: absolute;
   z-index: 2;
-  left: calc(var(--merc-w) * -0.52);
-  bottom: calc(var(--merc-w) * -0.1);
+  left: calc(var(--merc-w) * -0.8);
+  bottom: calc(var(--merc-w) * -0.04);
   width: var(--merc-w);
   pointer-events: none;
 }
-main.home .hero-phone-wrap { --merc-w: min(118px, 30vw); }
+main.home .hero-device { --merc-w: min(112px, 28vw); }
 main.home .film-merc .merc-svg { display: block; width: 100%; height: auto; overflow: visible; }
 
-/* Pause / play / replay for the phone's lesson (WCAG 2.2.2). */
+/* Pause / play / replay for the phone's lesson (WCAG 2.2.2), in the
+   caption row under the phone, clear of the screen. */
 main.home .phone-control {
-  position: absolute;
-  z-index: 3;
-  right: -14px;
-  bottom: 11%;
+  grid-column: 2;
+  margin-right: var(--space-3);
   display: grid;
   place-items: center;
   width: 44px;
@@ -557,7 +583,6 @@ main.home .phone-control {
   background: var(--panel-2);
   color: var(--ink);
   cursor: pointer;
-  box-shadow: 0 10px 24px rgba(3, 6, 25, 0.5);
 }
 main.home .phone-control:hover { background: #222C63; }
 main.home .phone-control svg { width: 18px; height: 18px; fill: currentColor; display: none; }
@@ -569,8 +594,7 @@ main.home .phone-control[data-state="ended"] .pc-replay { display: block; }
 main.home .hero-statement { display: none; }
 
 @media (min-width: 600px) {
-  main.home .hero-device { --phone-w: 320px; }
-  main.home .hero-phone-wrap { --merc-w: 132px; }
+  main.home .hero-device { --phone-w: 320px; --merc-w: 128px; }
 }
 @media (max-width: 1023px) {
   main.home .hero-stage { padding-top: var(--space-6); }
@@ -584,18 +608,18 @@ main.home .hero-statement { display: none; }
   }
   main.home .hero-grid { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-8); }
   main.home .hero-device { --phone-w: max(220px, min(370px, calc((100vh - var(--header-h) - 116px) * 0.4736))); }
-  main.home .hero-phone-wrap { --merc-w: calc(var(--phone-w) * 0.4); }
-  main.home .hero-device { padding-left: calc(var(--phone-w) * 0.18); }
+  main.home .hero-device { --merc-w: calc(var(--phone-w) * 0.4); }
 }
 @media (min-width: 1024px) {
   main.home .hero-device { --phone-w: max(220px, min(370px, calc((100svh - var(--header-h) - 116px) * 0.4736))); }
 }
 
-/* The film: a 200vh track; the stage sticks under the header while the
-   copy drifts away and the statement plays. Same composition as the
-   static hero, so nothing visible moves when motion.js switches it on. */
+/* The film: a 170vh track; the stage sticks under the header while the
+   copy drifts away, the phone sinks and fades, and the statement plays.
+   Same composition as the static hero, so nothing visible moves when
+   motion.js switches it on. */
 @media (min-width: 1024px) and (min-height: 640px) {
-  html.motion main.home .hero { height: calc(200vh - var(--header-h)); }
+  html.motion main.home .hero { height: calc(170vh - var(--header-h)); }
   html.motion main.home .hero-stage {
     position: sticky;
     top: var(--header-h);
@@ -614,6 +638,23 @@ main.home .hero-statement { display: none; }
     text-align: center;
     pointer-events: none;
   }
+  /* A pool of night behind the lines, so nothing behind them competes. */
+  html.motion main.home .hs-scrim {
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    z-index: -1;
+    width: min(1100px, 92vw);
+    height: 80%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(closest-side, var(--night) 55%, rgba(10, 17, 48, 0));
+  }
+  /* Keyboard focus on the faded pause control shows it whole. */
+  html.motion main.home .phone-control:focus-visible { opacity: 1 !important; }
+}
+main.home .hs-scrim { display: none; }
+@media (min-width: 1024px) and (min-height: 640px) {
+  html.motion main.home .hs-scrim { display: block; }
 }
 main.home .hs-line {
   margin: 0;
@@ -637,6 +678,13 @@ main.home .hs-coda {
 main.home .hs-w { display: inline-block; }
 
 /* ---------- 4. 01 · Try it (#demo) ---------- */
+/* One continuous night down the page: the deeper chapters fade in and out
+   over 30vh bands instead of meeting the next at a hard line. */
+main.home { background: var(--night); }
+main.home .tok-section,
+main.home #inside {
+  background: linear-gradient(to bottom, var(--night) 0, var(--night-deep) 30vh, var(--night-deep) calc(100% - 30vh), var(--night) 100%);
+}
 main.home .tok-section {
   padding-top: var(--section-y);
   border-top: 0;
@@ -685,9 +733,11 @@ main.home .tok-rail-ticks i {
 main.home .tok-rail-ticks i.is-on { opacity: 1; }
 
 /* Scroll staging inside the card (descendants only): the steps you
-   aren't on rest at 55% until you reach step 4; focus brings one back. */
+   aren't on rest at 88% until you reach step 4; focus brings one back.
+   88% keeps the dimmest card text (--tok-ink3 on the raised wells) at
+   4.85:1 (check-tokenizer measures the card's text with the dim applied). */
 html.motion main.home .tok.is-staged .tok-step:not(.tok-step--map) { transition: opacity 0.45s var(--ease-out); }
-html.motion main.home .tok.is-staged .tok-step.is-dim { opacity: 0.55; }
+html.motion main.home .tok.is-staged .tok-step.is-dim { opacity: 0.88; }
 html.motion main.home .tok.is-staged .tok-step:focus-within { opacity: 1; }
 main.home .tok-w { display: inline-block; }
 
@@ -716,17 +766,23 @@ main.home .mode-name {
   text-transform: uppercase;
   color: var(--periwinkle);
 }
-main.home .mode-blurb {
-  margin: 0 0 var(--space-3);
+/* The app's blurb is a small line under the name; the mode sheet's
+   sentence is the display line, so what's shown in large type is what the
+   real reply beside it does. */
+main.home .mode-blurb { margin: 0 0 var(--space-3); max-width: 38ch; font-weight: 600; color: var(--ink-2); }
+main.home .mode-purpose {
+  margin: 0;
+  max-width: 24ch;
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  font-size: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
   font-weight: 600;
-  line-height: 1.12;
+  line-height: 1.15;
   letter-spacing: -0.015em;
   color: var(--ink);
   text-wrap: balance;
 }
-main.home .mode-purpose { margin: 0; max-width: 38ch; color: var(--ink-2); }
+main.home .mode-purpose em,
+main.home .app-shot-cap em { font-style: italic; color: var(--periwinkle); }
 
 main.home .mode-chat {
   width: 100%;
@@ -837,12 +893,14 @@ main.home .app-shot-cap {
   main.home .app-shot img { max-width: 240px; border-radius: 26px; border-width: 6px; }
 }
 
-/* The film (motion on, 900px and up): text on the left scrolls past one
+/* The film (motion on, 900 x 740 and up): text on the left scrolls past one
    sticky phone on the right, across both chapters. Tracks are sized here
-   (about 300vh for the modes, 70vh a screenshot) before GSAP runs. */
-@media (min-width: 900px) and (min-height: 560px) {
+   (a stage-high block per mode and per screenshot) before GSAP runs. From
+   740px tall the phone's chat text is 12px or more; shorter screens keep the
+   static three chats, whose text is real and 15px. */
+@media (min-width: 900px) and (min-height: 740px) {
   html.motion main.home .film {
-    --phone-w: max(200px, min(370px, calc((100vh - var(--header-h) - 72px) * 0.4736)));
+    --phone-w: max(200px, min(370px, calc((100vh - var(--header-h) - 32px) * 0.4736)));
     display: grid;
     grid-template-columns: minmax(0, 1fr) calc(var(--phone-w) + 2rem);
     column-gap: clamp(2rem, 1rem + 4vw, 6rem);
@@ -866,10 +924,10 @@ main.home .app-shot-cap {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    min-height: 82vh;
+    min-height: calc(100vh - var(--header-h));
   }
-  html.motion main.home .mode-blurb { font-size: clamp(2.25rem, 1.2rem + 2.4vw, 3.75rem); line-height: 1.04; max-width: 14ch; }
-  html.motion main.home .mode-purpose { font-size: var(--fs-lede); }
+  /* One line of display type per frame, below the h2's size. */
+  html.motion main.home .mode-purpose { font-size: clamp(1.75rem, 1rem + 1.8vw, 2.75rem); line-height: 1.1; max-width: 18ch; }
   /* The words now play on the phone; the transcript stays for screen readers. */
   html.motion main.home .mode-chat {
     position: absolute !important;
@@ -896,8 +954,8 @@ main.home .app-shot-cap {
   }
   html.motion main.home .app-ch .ch-head { margin-bottom: 0; padding-top: var(--space-9); }
   html.motion main.home .app-shots { display: block; }
-  html.motion main.home .app-shot { display: flex; align-items: center; min-height: 56vh; }
-  html.motion main.home .app-shot-cap { font-size: clamp(2rem, 1.1rem + 2.2vw, 3.25rem); line-height: 1.08; max-width: 15ch; }
+  html.motion main.home .app-shot { display: flex; align-items: center; min-height: calc(100vh - var(--header-h)); }
+  html.motion main.home .app-shot-cap { font-size: clamp(1.75rem, 1rem + 1.8vw, 2.75rem); line-height: 1.1; max-width: 16ch; }
   html.motion main.home .app-ch { padding-bottom: 12vh; }
 }
 
@@ -948,7 +1006,7 @@ main.home .get-icon svg { width: 2.6rem; height: 2.6rem; }
 main.home .proof-band { display: flex; align-items: center; }
 main.home .proof-band > .container { width: 100%; }
 @media (min-width: 900px) {
-  main.home .proof-band { min-height: min(88vh, 860px); }
+  main.home .proof-band { min-height: min(70vh, 720px); }
   main.home .proof-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: var(--space-9); }
 }
 main.home .proof-made .section-title { font-size: clamp(2.25rem, 1.4rem + 3.4vw, 4.25rem); line-height: 1.02; }
@@ -962,7 +1020,7 @@ main.home .proof-quote blockquote p { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2
 
 /* Reels: less chrome, more air. From 900px one clipped strip that snaps. */
 main.home .reels-section { padding-block: var(--section-y); }
-main.home .reel-frame { border: 0; box-shadow: 0 24px 60px rgba(3, 6, 25, 0.5); }
+main.home .reel-frame { border: 0; outline: 1px solid var(--line); outline-offset: -1px; box-shadow: 0 24px 60px rgba(3, 6, 25, 0.5); }
 @media (min-width: 900px) {
   main.home .reels-section { overflow: hidden; overflow: clip; }
   main.home .reel-row {
@@ -970,13 +1028,34 @@ main.home .reel-frame { border: 0; box-shadow: 0 24px 60px rgba(3, 6, 25, 0.5); 
     grid-template-columns: none;
     grid-auto-columns: minmax(280px, calc((100% - 2 * var(--space-6)) / 3.25));
     gap: var(--space-6);
-    margin: 0;
-    padding: 0 0 var(--space-5);
+    /* The strip runs out to the window's right edge (the section clips it),
+       so a cut card reads as "more this way", not as an overflow. */
+    margin: 0 calc((100vw - min(100vw, var(--container-max))) / -2 - var(--gutter)) 0 0;
+    padding: 0 var(--gutter) var(--space-5) 0;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scroll-padding-inline: 0;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--gutter)), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - var(--gutter)), transparent);
   }
+  main.home .reel-tools { display: flex; align-items: center; gap: var(--space-4); margin-left: auto; }
+  main.home .reel-nav { display: flex; gap: var(--space-2); }
+  main.home .reel-nav button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    background: var(--panel-2);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  main.home .reel-nav button:hover:not([aria-disabled="true"]) { background: #222C63; }
+  main.home .reel-nav button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+  main.home .reel-nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   main.home .reel-row > li:last-child:nth-child(3n + 1) { grid-column: auto; }
 }
 
@@ -1003,27 +1082,6 @@ main.home .endcard { display: flex; align-items: center; padding-block: var(--sp
 }
 main.home .endcard > .container { width: 100%; }
 main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 3.25rem); }
-main.home .endcard-merc {
-  position: absolute;
-  z-index: 1;
-  left: calc(50% - 330px);
-  top: 50%;
-  width: 150px;
-  margin-top: -40px;
-  pointer-events: none;
-}
-main.home .cta-merc-svg { display: block; width: 100%; height: auto; overflow: visible; }
-main.home .cta-merc-svg g { transform-box: view-box; }
-main.home .cta-merc-svg .merc-arm { transform-origin: 166px 146px; }
-main.home .cta-merc-svg .merc-wing-l { transform-origin: 86px 84px; }
-main.home .cta-merc-svg .merc-wing-r { transform-origin: 154px 84px; }
-@media (max-width: 899px) {
-  /* One Merc per screen: on narrow screens the logo carries him. */
-  main.home .endcard-merc { display: none; }
-}
-@media (min-width: 1200px) {
-  main.home .endcard-merc { left: calc(50% - 420px); width: 170px; }
-}
 
 /* ---------- 9. Contrast, forced colours, reduced motion, print ---------- */
 @media (prefers-reduced-motion: no-preference) {
@@ -1051,9 +1109,10 @@ main.home .cta-merc-svg .merc-wing-r { transform-origin: 154px 84px; }
   main.home .phone-control { border-color: ButtonText; }
   main.home .phone-control svg { fill: ButtonText; }
   main.home .tok-rail-ticks i { background: CanvasText; }
+  html.motion main.home .tok.is-staged .tok-step.is-dim { opacity: 1; }
   main.home .proof-quote { border-left-color: CanvasText; }
 }
 @media print {
-  main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc { display: none !important; }
+  main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc, main.home .reel-nav { display: none !important; }
   main.home .hero, main.home .hero-stage { height: auto !important; position: static !important; }
 }

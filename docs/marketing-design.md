@@ -43,8 +43,9 @@ and then rounded up to web minimums (16 px body, 44 px touch targets).
    not drop shadows (Ad › Main feature cards, Ad › Streak tiles).
    The homepage (Dec 2026, `docs/marketing-home-v2.md`) uses fewer panels
    still: it reads as a film, so its facts sit in a typographic grid with
-   hairline rules, the proof band has no cards, and the reels lose their
-   frame border. The app recreations there keep the app's own surfaces.
+   hairline rules, the proof band has no cards, and the reels trade their
+   2 px frame border for a 1 px `--line` outline. The app recreations there
+   keep the app's own surfaces.
 
 ## 2. Colour
 
@@ -518,11 +519,12 @@ stacked `<img>` layers use the percentages.
   introduce him as "Merc, your Mercurius tutor" (Ad › Main).
 - One Merc per screen. Every ad shows a single Merc, usually at the end card
   under the headline area (Ad › Main, Ad › Streak, Ad › Gallery, Ad › Library,
-  Ad › Booth). On the homepage he stands at the hero phone's lower-left edge,
-  peeking in, and comes back beside the end card from 900px (below that the
-  stacked logo stands in for him). The app's 32 px Merc badge beside chat
-  bubbles inside a phone recreation is part of the app's UI, not a second
-  Merc.
+  Ad › Booth). On the homepage he stands just outside the hero phone's
+  lower-left corner, peeking round it (never over its words). The logos
+  that carry him in the question mark count as Merc: the end card's stacked
+  logo is that screen's Merc, so no full-body Merc is drawn beside it. The
+  app's 32 px Merc badge beside chat bubbles inside a phone recreation is
+  part of the app's UI, not a second Merc.
 - Keep the 240 : 300 proportions; never recolour him (Logo › Merc palette).
 - Full-body Merc at 96 px tall or more. Smaller than that use `merc-avatar.svg`
   (24 px minimum, as in the speaker tag).
@@ -572,7 +574,16 @@ Rules:
 
 The homepage's motion runs on GSAP 3 + ScrollTrigger, self-hosted
 (`marketing/gsap.js`, `scrolltrigger.js`; why and how in
-`docs/marketing-site.md`, "Homepage film"). The rules above still hold, plus:
+`docs/marketing-site.md`, "Homepage film"). The rules above still hold, with
+one carve-out and these additions:
+
+- **Carve-out: scrubbed fades are not exits.** "No exit animations" means a
+  page never takes away, on its own, something it showed. The film's fades
+  are tied to the scroll position and come back when you scroll back: the
+  hero copy, caption row and phone fading behind the statement beat, a
+  mode's previous reply giving way to the next, and the film phone settling
+  and fading as its track ends. Nothing fades on a timer, and nothing a
+  visitor is reading leaves while it's still the subject.
 
 - **Scrubbed, not triggered, for the story.** The hero's statement beat, the
   modes chapter's word-by-word replies and the rail beside the "bank" card
@@ -585,10 +596,14 @@ The homepage's motion runs on GSAP 3 + ScrollTrigger, self-hosted
   tracks; every timeline sits inside `gsap.matchMedia()`, because the
   reduced-motion CSS above cannot stop GSAP's inline styles.
 - **The hero lesson** plays once (about 11 s), with a pause/play/replay
-  button on the phone, and pauses off screen.
-- Words appear at opacity (from 0, or from 0.1 when the text should read as
-  "about to be written"), rises are 10 to 40 px, eases are `power2/3.out`
-  (close to `--ease-out`), scrubs lag 0.4 to 0.6 s.
+  button under the phone, and pauses off screen.
+- Words appear from opacity 0 (a reply waits behind the app's three typing
+  dots), and a scrubbed reply is whole before its block reaches the middle
+  of the screen. Rises are 10 to 40 px, eases are `power2/3.out` (close to
+  `--ease-out`), scrubs lag 0.4 to 0.6 s. Only opacity and transform are
+  tweened: no colour or font-weight transitions, no counting numbers.
+- **Text never sits on text.** The statement beat plays over a pool of night
+  with the hero phone faded out behind it.
 - Never animate the "bank" card's box, its ancestors or its map box
   (12.15); only things inside it.
 
@@ -804,10 +819,13 @@ source and must not be edited; restyle it only from `styles.css`
 - On the homepage film (`home.css`): no top border; a "01" chapter numeral
   over the eyebrow; from 1024px with motion on the intro stops sticking and a
   sticky rail beside the card shows the card's own step titles, one at a
-  time, with four ticks. Inside the card, the steps you're not on rest at
-  55% opacity until step 4 is reached (never step 4 itself; focus brings a
-  step back), step 1's words rise, the tokens come apart while their IDs
-  count in, the bars grow, and "bank" pulses once on the map.
+  time, with four ticks; it fades once the card is behind you. Inside the
+  card, the steps you're not on rest at 88% opacity until step 4 is reached
+  (never step 4 itself; focus, forced colours and Increase Contrast bring a
+  step back; 88% keeps the dimmest card text at 4.85:1), step 1's words
+  rise (an `aria-hidden` copy, with the sentence once for screen readers),
+  the tokens come apart and their real IDs fade in, the bars grow, and
+  "bank" pulses once on the map (a pick stops the pulse).
 
 ### 12.16 Homepage film parts
 
@@ -818,18 +836,25 @@ source and must not be edited; restyle it only from `styles.css`
   8/24/24/24 and the "● Merc" line, chat bubble `#1A1F52` with the 32 pt Merc
   badge, student bubble `#6366F1 → #8B5CF6`, mode pills, KEY and quick-check
   cards as `BlockCards.swift` draws them), the system font, the status bar at
-  9:41. Its animated layer is `aria-hidden`; a transcript carries its words.
+  9:41. The whole phone is `aria-hidden`; a transcript carries its words,
+  and its pause control sits outside it, under the phone.
   Real-text versions of the same chats (the modes chapter without motion)
   use the "Try it" card's darker student gradient (`#4C51BF → #7C3AED`) so
   white text stays above 4.5:1.
 - **Chapter numeral** (`.ch-num`): Fraunces 600, up to 7 rem, periwinkle at
-  35%, `aria-hidden`.
+  52% (3.3:1 on `--night` and `--night-deep`; white at 70% on the proof
+  band), `aria-hidden`. 01 to 05: `#demo`, `#modes`, `#app`, `#inside`,
+  proof.
 - **Statement beat** (`.hero-statement`): Fraunces 700 at up to 6.75 rem,
-  the deck's line with its italic periwinkle turn ("*right.*"), over the
-  hero phone dimmed to 35% and scaled to 0.82; desktop only, `aria-hidden`
-  because it repeats the deck.
+  the deck's line with its italic periwinkle turn ("*right.*"), over a pool
+  of night with the hero phone sunk, dimmed to 12% and then faded out;
+  desktop only, `aria-hidden` because it repeats the deck.
+- **Film display lines** (mode sentences, screenshot captions): Fraunces 600
+  at `clamp(1.75rem, 1rem + 1.8vw, 2.75rem)`, below the h2, one per
+  stage-high block, each ending on the italic periwinkle turn.
 - **Captions under phones:** `--fs-small`, `--ink-3`, saying what is real
-  ("A real Unit 1, Lesson 1 session (excerpt), recreated for the web.").
+  ("A real Unit 1, Lesson 1 session (excerpt), recorded October 2026,
+  recreated for the web."), beside the phone's pause control.
 
 ## 13. Copy from the ads and captions
 
