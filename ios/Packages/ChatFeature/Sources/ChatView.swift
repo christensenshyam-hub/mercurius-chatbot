@@ -166,6 +166,10 @@ public struct ChatView: View {
                                                          dynamicTypeSize: dynamicTypeSize),
                         onDismissHint: dismissChatInputHint,
                         onSuggestion: { suggestion in
+                            // Mid-switch the chips still show the old mode's
+                            // prompts, and send() would refuse the turn: keep
+                            // whatever is typed rather than overwrite it.
+                            guard model.modeSwitchInFlight == nil else { return }
                             model.draft = suggestion
                             model.send()
                         }
@@ -271,6 +275,7 @@ public struct ChatView: View {
             isPreparingAttachment: model.isPreparingAttachment,
             attachmentError: model.attachmentError,
             photoLimitNotice: model.photoLimitNotice,
+            isSendPaused: model.modeSwitchInFlight != nil,
             characterLimit: model.draftCharacterLimit,
             onSend: { model.send() },
             onCancel: { model.cancel() },

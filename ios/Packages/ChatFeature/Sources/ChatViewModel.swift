@@ -88,6 +88,17 @@ public final class ChatViewModel {
     /// achievements are awarded at chat milestones.
     private let streakStore: StreakStore?
     private let achievementStore: AchievementStore?
+    /// What the server's session mode is known to be. Shared across the
+    /// app's chat models in production; tests get their own.
+    @ObservationIgnored private let serverModes: ServerSessionModes
+    /// This model took its mode from a stored thread, not from the server
+    /// (`hydrateFromStore`), so until the server reports its mode the two
+    /// may disagree.
+    @ObservationIgnored private var modeAdoptedFromStore = false
+    /// A request moving the server's mode that is still on its way. A mode
+    /// switch waits for it, so the student's choice is the last one the
+    /// server sees (a Stop or New Chat doesn't call the request back).
+    @ObservationIgnored private var pendingServerModeSync: Task<Void, Never>?
     /// Standby gamification — set post-init via `configureGamification`. When a
     /// reasoning move is detected in a send, a gated, fire-and-forget event is
     /// requested (the server decides). No-op unless the feature is on.
@@ -188,7 +199,8 @@ public final class ChatViewModel {
             imageUploader: apiClient,
             reporting: apiClient,
             streakStore: streakStore,
-            achievementStore: achievementStore
+            achievementStore: achievementStore,
+            serverModes: .shared
         )
     }
 
@@ -204,6 +216,7 @@ public final class ChatViewModel {
         reporting: Reporting? = nil,
         streakStore: StreakStore? = nil,
         achievementStore: AchievementStore? = nil,
+        serverModes: ServerSessionModes? = nil,
         hydrateOnInit: Bool = true
     ) {
         self.chatClient = chatClient
@@ -215,6 +228,7 @@ public final class ChatViewModel {
         self.reporting = reporting
         self.streakStore = streakStore
         self.achievementStore = achievementStore
+        self.serverModes = serverModes ?? ServerSessionModes()
         if hydrateOnInit { hydrateFromStore() }
     }
 
@@ -225,10 +239,13 @@ public final class ChatViewModel {
     /// recently updated across every mode and adopt ITS mode as the
     /// current one. That way a user who was in Debate when the app
     /// quit lands back in Debate on relaunch — without any persisted
-    /// "current mode" pref of our own. The server's mode is still the
-    /// source of truth for backend behavior; `switchMode` syncs them.
+    /// "current mode" pref of our own. The server's session keeps its own
+    /// mode (the one the student last switched to, maybe in a thread that
+    /// isn't the latest), so the first free-chat turn moves it to this
+    /// thread's first (`alignServerMode`).
     private func hydrateFromStore() {
         guard let store else { return }
+        modeAdoptedFromStore = true
         if let existingId = store.latestConversationId(),
            let convo = store.loadConversation(conversationId: existingId),
            let parsed = ChatMode(rawValue: convo.mode) {
@@ -357,15 +374,30 @@ public final class ChatViewModel {
     }
 
     public func send(responseMode: ResponseMode = .concise) {
-        guard !awaitsLessonStart, !isPreparingAttachment else { return }
+        guard !isPreparingAttachment else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let attachedImage = pendingImage
+        guard submitTurn(text: text, image: attachedImage, responseMode: responseMode) else { return }
+        draft = ""
+        pendingImage = nil
+    }
+
+    /// Add a student turn to the thread and start its reply. Reads neither
+    /// the draft nor the attached photo: `send()` passes those in and clears
+    /// them, and a quiz pick passes only itself. False when nothing was sent.
+    @discardableResult
+    private func submitTurn(text: String, image attachedImage: ChatImage?, responseMode: ResponseMode) -> Bool {
+        // A mode switch that lands swaps the thread and cancels the reply
+        // running then, so a turn started while one is in flight would
+        // vanish, its reply cut off after the server had already taken it.
+        // The turn waits (its draft stays) until the switch has landed.
+        guard !awaitsLessonStart, modeSwitchInFlight == nil else { return false }
         // Allow sending text, a photo, or both — but not nothing.
-        guard !text.isEmpty || attachedImage != nil else { return }
+        guard !text.isEmpty || attachedImage != nil else { return false }
 
         switch phase {
         case .sending, .streaming:
-            return  // in flight — ignore
+            return false  // in flight — ignore
         case .idle:
             break
         case .failed:
@@ -384,8 +416,6 @@ public final class ChatViewModel {
         persistMessage(userMessage)
         awardSendAchievements()
         recordReasoningMove(from: text)
-        draft = ""
-        pendingImage = nil
 
         let assistantPlaceholder = ChatMessage(
             role: .assistant,
@@ -404,6 +434,7 @@ public final class ChatViewModel {
         streamingTask = Self.replyTask { [weak self] in
             await self?.runSend(assistantId: assistantId, responseMode: responseMode, image: attachedImage)
         }
+        return true
     }
 
     /// Send a quiz-option tap as a normal, VISIBLE user turn ("I picked B) …").
@@ -414,16 +445,12 @@ public final class ChatViewModel {
     /// Also allowed after a failure: a [Q] that streamed in full before the
     /// reply was cut off can still be answered, and `send()` keeps that reply
     /// on the wire, so the model sees the question being answered.
+    /// The pick goes alone: whatever the student had typed or attached stays
+    /// in the composer, and a photo still being prepared doesn't hold it up.
     public func sendQuickReply(_ text: String) {
-        switch phase {
-        case .sending, .streaming: return
-        case .idle, .failed: break
-        }
-        let savedDraft = draft
-        draft = text
-        send(responseMode: .balanced)
-        // If a guard inside send() bailed, restore whatever the student had typed.
-        if draft == text { draft = savedDraft }
+        submitTurn(text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                   image: nil,
+                   responseMode: .balanced)
     }
 
     /// Attach the standby gamification store + provider after init (avoids a
@@ -541,6 +568,8 @@ public final class ChatViewModel {
     /// No-op if the chat is empty, the last turn isn't from the
     /// assistant, or a request is already in flight.
     public func explainMore() {
+        // A switch in flight would swap the thread and cancel this reply.
+        guard modeSwitchInFlight == nil else { return }
         guard let last = messages.last, last.role == .assistant else { return }
         guard !last.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if case .sending = phase { return }
@@ -592,6 +621,7 @@ public final class ChatViewModel {
             reporting: apiClient,
             streakStore: streakStore,
             achievementStore: achievementStore,
+            serverModes: .shared,
             hydrateOnInit: false
         )
         model.awaitsLessonStart = true
@@ -672,6 +702,8 @@ public final class ChatViewModel {
     /// failed request is replayed exactly as it originally went out.
     public func retry() {
         guard case .failed = phase else { return }
+        // A switch in flight would swap the thread and cancel this reply.
+        guard modeSwitchInFlight == nil else { return }
         // Remove the failed assistant bubble if present.
         if let last = messages.last, last.role == .assistant, case .failed = last.status {
             messages.removeLast()
@@ -852,7 +884,7 @@ public final class ChatViewModel {
     /// - Cancels any in-flight streaming task silently (no "Cancelled"
     ///   bubble is left behind — unlike `cancel()`, which is for the
     ///   user pressing stop during a reply).
-    /// - Clears all visible messages and the draft.
+    /// - Clears all visible messages and the composer (draft and photo).
     /// - Resets `phase` to `.idle`.
     /// - If a persistence store is attached, opens a brand-new
     ///   conversation record. Prior conversations stay on disk so
@@ -869,7 +901,10 @@ public final class ChatViewModel {
         let hadMessages = !messages.isEmpty
         messages = []
         draft = ""
-        photoLimitNotice = nil
+        // The photo is part of the composer too, and after "Delete my data"
+        // it's the erased learner's. Also abandons one still being prepared,
+        // and clears `photoLimitNotice`.
+        clearAttachment()
         phase = .idle
         lastRequest = nil
         // Don't mint another record when the active thread is already a
@@ -925,7 +960,7 @@ public final class ChatViewModel {
         discardPendingDelta()
         phase = .idle
         draft = ""
-        photoLimitNotice = nil
+        clearAttachment()   // the whole composer, photo too (and photoLimitNotice)
         lastRequest = nil   // a failed request must not replay into this thread
 
         // Adopt mode FIRST (server side) so the conversation we're
@@ -1015,6 +1050,9 @@ public final class ChatViewModel {
 
         modeSwitchError = nil
         modeSwitchInFlight = mode
+        // A turn's own mode sync may still be on its way: let it land first,
+        // so the server ends in the mode chosen now, not the one before.
+        if let pending = pendingServerModeSync { await pending.value }
 
         let sessionId: String
         do {
@@ -1029,6 +1067,7 @@ public final class ChatViewModel {
             let result = try await modeClient.changeMode(to: mode, sessionId: sessionId)
             if let parsed = ChatMode(rawValue: result.mode) {
                 currentMode = parsed
+                serverModes.record(parsed, for: sessionId)
             }
             awardModeAchievementsIfNeeded()
             modeSwitchInFlight = nil
@@ -1130,11 +1169,17 @@ public final class ChatViewModel {
     /// Every turn clamped to what the server accepts, the last one to what
     /// it reads. Turns saved before the composer had a cap can be far longer,
     /// and one over the server's limit fails every later request in its
-    /// thread.
-    static func clampedForServer(_ history: [ChatMessageDTO]) -> [ChatMessageDTO] {
-        history.indices.map { index in
+    /// thread. `lastTurnLimit` is for a history that isn't the request yet:
+    /// when a wire-only turn will follow (Explain more), the visible thread's
+    /// last message is Merc's reply, replayed, not the turn the server reads.
+    static func clampedForServer(
+        _ history: [ChatMessageDTO],
+        lastTurnLimit: Int? = nil
+    ) -> [ChatMessageDTO] {
+        let lastTurnLimit = lastTurnLimit ?? latestTurnCharacterLimit
+        return history.indices.map { index in
             let message = history[index]
-            let limit = index == history.count - 1 ? latestTurnCharacterLimit : replayedTurnCharacterLimit
+            let limit = index == history.count - 1 ? lastTurnLimit : replayedTurnCharacterLimit
             guard message.content.utf16.count > limit else { return message }
             return ChatMessageDTO(role: message.role, content: clamped(message.content, toUTF16: limit))
         }
@@ -1190,9 +1235,23 @@ public final class ChatViewModel {
             return
         }
 
-        var history = Self.clampedForServer(messages
-            .filter { $0.id != assistantId }
-            .map(\.dto))
+        // The server answers in its session's mode, not the thread's: move
+        // it first if they may differ. Whoever cancelled meanwhile (Stop, New
+        // Chat, another thread) has already set the state.
+        await alignServerMode(sessionId: sessionId)
+        if Task.isCancelled { return }
+
+        // With an injected turn still to come, the visible thread's last
+        // message is Merc's reply: a replayed turn, not the one the server
+        // reads. Cut to 2,000 here, the model would be asked to go deeper on
+        // an answer it can only see the start of. The final pass below holds
+        // the request's real last turn to the latest-turn limit.
+        var history = Self.clampedForServer(
+            messages
+                .filter { $0.id != assistantId }
+                .map(\.dto),
+            lastTurnLimit: injectedUserTurn == nil ? Self.latestTurnCharacterLimit : Self.replayedTurnCharacterLimit
+        )
         // Cap the outbound thread. The server trims curriculum replays to
         // their last 40 messages and chat to its last 20, while express's
         // 32kb JSON body cap 413s an unbounded payload long before that —
@@ -1255,6 +1314,9 @@ public final class ChatViewModel {
 
                 case .complete(let response):
                     finalize(assistantId: assistantId, fullReply: response.reply)
+                    if let held = ChatMode(rawValue: response.mode) {
+                        serverModes.record(held, for: sessionId)
+                    }
                     // The reply carries the session's mode. A thread is locked
                     // to its own, so a mismatch — a session minted by a reset,
                     // or a reinstall that kept the Keychain id but not the
@@ -1351,10 +1413,41 @@ public final class ChatViewModel {
     }
 
     /// Move the server's session back to this thread's mode. Quiet: a
-    /// failure leaves the next reply in the session's mode, as before.
+    /// failure leaves the next turn to try again first (`alignServerMode`).
     private func realignServerMode() async {
         guard modeSwitchInFlight == nil, let sessionId = try? sessionIdProvider() else { return }
-        _ = try? await modeClient.changeMode(to: currentMode, sessionId: sessionId)
+        await syncServerMode(sessionId: sessionId)
+    }
+
+    /// Before a free-chat turn: move the server's session to this thread's
+    /// mode unless it is known to be there. A chat request carries no mode,
+    /// so a thread adopted without telling the server (relaunch, Home and
+    /// back after peeking at another mode, another chat model switching it)
+    /// would get its reply in the session's mode, saved into the thread for
+    /// good. Unknown counts as different only for a model that took its mode
+    /// from a stored thread. Lessons skip it: the server ignores the session
+    /// mode for curriculum turns. Quiet: on a failure the turn goes out as
+    /// before, and the reply's mode still triggers the realign.
+    private func alignServerMode(sessionId: String) async {
+        guard !isLessonConversation else { return }
+        let known = serverModes.mode(for: sessionId)
+        guard known.map({ $0 != currentMode }) ?? modeAdoptedFromStore else { return }
+        await syncServerMode(sessionId: sessionId)
+    }
+
+    /// Ask the server to hold this thread's mode, and record what it says.
+    /// Runs as its own task, so a cancelled reply doesn't call it back
+    /// half-sent; `_serverSyncMode` waits for it.
+    private func syncServerMode(sessionId: String) async {
+        let mode = currentMode
+        let sync = Task { [modeClient, serverModes] in
+            guard let result = try? await modeClient.changeMode(to: mode, sessionId: sessionId),
+                  let held = ChatMode(rawValue: result.mode) else { return }
+            serverModes.record(held, for: sessionId)
+        }
+        pendingServerModeSync = sync
+        await sync.value
+        if pendingServerModeSync == sync { pendingServerModeSync = nil }
     }
 
     // MARK: - State mutations

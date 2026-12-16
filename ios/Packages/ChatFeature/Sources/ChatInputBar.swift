@@ -22,6 +22,9 @@ struct ChatInputBar: View {
     /// up (`ChatViewModel.photoLimitNotice`). Unlike `attachmentError` it
     /// stays until the next send or pick: the student needs time to read it.
     var photoLimitNotice: String? = nil
+    /// Send waits (the field stays editable): a mode switch is in flight,
+    /// and a turn sent now would land in the thread being left.
+    var isSendPaused: Bool = false
     let characterLimit: Int
     let onSend: () -> Void
     let onCancel: () -> Void
@@ -581,8 +584,8 @@ struct ChatInputBar: View {
     }
 
     private var canSend: Bool {
-        Self.canSend(text: text, hasAttachment: attachment != nil,
-                     isSending: isSending, isPreparingAttachment: isPreparingAttachment)
+        !isSendPaused && Self.canSend(text: text, hasAttachment: attachment != nil,
+                                      isSending: isSending, isPreparingAttachment: isPreparingAttachment)
     }
 
     /// Whether the send button (and, on the Mac, Return) sends: some text
