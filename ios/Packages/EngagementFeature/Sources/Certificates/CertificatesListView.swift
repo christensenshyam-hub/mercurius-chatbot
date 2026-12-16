@@ -18,7 +18,7 @@ public struct CertificatesListView: View {
                 ForEach(center.kinds) { kind in
                     if let status = center.status(kind) {
                         CertificateRow(status: status, name: center.store.name ?? "",
-                                       date: status.isEarned ? center.store.completionDate(kind) ?? status.lastMetAt : nil,
+                                       date: center.previewDate(kind),
                                        onOpen: { open = kind })
                     }
                 }

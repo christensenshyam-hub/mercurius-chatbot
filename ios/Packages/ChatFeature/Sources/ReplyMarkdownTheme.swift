@@ -26,6 +26,10 @@ struct ReplyMarkdownStyling: ViewModifier {
     /// plain `surface` on the flat free-chat bubble.
     let codeBlockBackground: Color
 
+    /// The reply's airy leading, in ems. The native blocks (key idea,
+    /// example, check) apply it to their own Text so their rhythm matches.
+    static let lineSpacingEm: CGFloat = 0.30
+
     func body(content: Content) -> some View {
         content
             // Replies are model output. A `![](url)` in one must never become
@@ -50,7 +54,7 @@ struct ReplyMarkdownStyling: ViewModifier {
             .markdownBlockStyle(\.paragraph) { config in
                 config.label
                     .fixedSize(horizontal: false, vertical: true)
-                    .relativeLineSpacing(.em(0.30))
+                    .relativeLineSpacing(.em(Self.lineSpacingEm))
                     .markdownMargin(top: .zero, bottom: .em(1.2))
             }
             .markdownBlockStyle(\.codeBlock) { config in
@@ -70,7 +74,7 @@ struct ReplyMarkdownStyling: ViewModifier {
             .markdownBlockStyle(\.listItem) { config in
                 config.label
                     .fixedSize(horizontal: false, vertical: true)
-                    .relativeLineSpacing(.em(0.30))
+                    .relativeLineSpacing(.em(Self.lineSpacingEm))
                     .markdownMargin(top: .em(0.35), bottom: .em(0.35))
             }
             .markdownBlockStyle(\.bulletedListMarker) { _ in

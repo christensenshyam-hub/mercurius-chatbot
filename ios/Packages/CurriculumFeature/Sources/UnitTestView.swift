@@ -56,7 +56,11 @@ public struct UnitTestView: View {
             VStack(spacing: 0) {
                 #if os(iOS)
                 header
-                Divider().overlay(BrandColor.border)
+                // Support: just the way out (the header's Done stays visible on this
+                // no-swipe cover), with no rule under an otherwise empty band.
+                if model.phase != .support {
+                    Divider().overlay(BrandColor.border)
+                }
                 #endif
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -112,7 +116,8 @@ public struct UnitTestView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(alignment: .top, spacing: BrandSpacing.md) {
+        // Done sits on the title's baseline, as a nav bar lines up its button.
+        HStack(alignment: .lastTextBaseline, spacing: BrandSpacing.md) {
             // On the support screen the test is set aside: no unit/test
             // title, just the way out, so the hotlines sit higher.
             if model.phase != .support {
@@ -204,9 +209,11 @@ public struct UnitTestView: View {
 
     private func questionCard(index: Int, question: UnitTestQuestion) -> some View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-            Text("Question \(index + 1)")
+            // An eyebrow like 'WRITTEN DEFENSE': caps carry the tracking.
+            Text("Question \(index + 1) of \(model.mcqTotal)")
                 .font(BrandFont.caption)
-                .tracking(1.1)
+                .textCase(.uppercase)
+                .tracking(1.2)
                 .foregroundStyle(BrandColor.textSecondary)
             Text(question.q)
                 .font(BrandFont.bodyEmphasized)
@@ -335,6 +342,14 @@ public struct UnitTestView: View {
                 resultRow(label: "Quiz", detail: "\(model.mcqScore)/\(model.mcqTotal)", ok: model.mcqPassed)
                 if let defense = model.defenseResult {
                     resultRow(label: "Written defense", detail: "Grade \(defense.grade)", ok: defense.pass)
+                    // The grader's note on the written answer, under its row.
+                    if !defense.feedback.isEmpty {
+                        Text(defense.feedback)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 } else {
                     resultRow(label: "Written defense", detail: "Not reached", ok: false)
                 }
@@ -343,14 +358,6 @@ public struct UnitTestView: View {
             .frame(maxWidth: .infinity)
             .background(BrandColor.surface)
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
-
-            if let defense = model.defenseResult {
-                Text(defense.feedback)
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
 
             if passed, let masteryAccessory {
                 masteryAccessory

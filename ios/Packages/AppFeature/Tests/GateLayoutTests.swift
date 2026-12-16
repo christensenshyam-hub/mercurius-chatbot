@@ -92,4 +92,5 @@ struct GateCopyTests {
         #expect(!DisclosureStep.pinsConsentToggle(at: .accessibility1))
         #expect(!DisclosureStep.pinsConsentToggle(at: .accessibility5))
     }
+
 }

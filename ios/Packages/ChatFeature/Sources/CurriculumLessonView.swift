@@ -286,10 +286,11 @@ public struct CurriculumLessonView: View {
             // keyboard must not reach (or send from) what's underneath.
             .accessibilityHidden(showIntro || showCelebration)
             .disabled(showIntro)
-            #if os(macOS)
             // Under the complete card the lesson reads as one calm field, not
-            // as clipped words around the card.
+            // as clipped words around the card (iPhone too: Merc sat on a
+            // sharp lesson title and the sheet cut a bubble's line).
             .blur(radius: showCelebration ? 8 : 0)
+            #if os(macOS)
             .disabled(showCelebration)
             #endif
 
@@ -772,9 +773,12 @@ public struct CurriculumLessonView: View {
                 // Leaves without `beginOrResume`: no model call, no start row,
                 // and the lesson isn't marked in progress (AUD-33).
                 LessonHeaderBar(
-                    eyebrow: "\(unitLabel) · Lesson \(lessonNumber)".uppercased(),
+                    // The lesson header's own eyebrow ("… · LESSON 1 OF 4"),
+                    // so the place doesn't change one tap later (AUD-51).
+                    eyebrow: eyebrowText,
                     title: nil,
-                    accessibilityLabel: "\(unitLabel.capitalized), Lesson \(lessonNumber)",
+                    accessibilityLabel: "\(unitLabel.capitalized), "
+                        + Self.place(lessonNumber: lessonNumber, totalInUnit: totalInUnit),
                     exitTitle: basics == nil ? "Not now" : BasicsCopy.back,
                     exitAccessibilityLabel: basics == nil
                         ? "Not now. Leave without starting the lesson."
@@ -789,24 +793,39 @@ public struct CurriculumLessonView: View {
 
                 GeometryReader { geo in
                     ScrollView {
-                        VStack(spacing: BrandSpacing.md) {
-                            // Basics, the first time: "Want the words bigger?"
-                            if let basics, basics.offersReadingSize,
-                               basics.readingSize.offersChoice(atFlooredSize: dynamicTypeSize) {
-                                ReadingSizeOffer(current: basics.readingSize,
-                                                 onChoose: basics.onChooseReadingSize,
-                                                 onDismiss: basics.onDismissReadingSizeOffer)
+                        VStack(spacing: 0) {
+                            VStack(spacing: BrandSpacing.md) {
+                                // Basics, the first time: "Want the words bigger?"
+                                if let basics, basics.offersReadingSize,
+                                   basics.readingSize.offersChoice(atFlooredSize: dynamicTypeSize) {
+                                    ReadingSizeOffer(current: basics.readingSize,
+                                                     onChoose: basics.onChooseReadingSize,
+                                                     onDismiss: basics.onDismissReadingSizeOffer)
+                                }
+                                introSpeechBubble
                             }
-                            introSpeechBubble
-                        }
                             .padding(.horizontal, 24)
                             .padding(.top, BrandSpacing.md)
                             // Room for the bubble's tail and shadow, which
                             // the scroll view would otherwise clip.
                             .padding(.bottom, Self.introBubbleTailRoom)
-                            // Sits low, just above Merc, as before; scrolls
-                            // once it is taller than the space.
-                            .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .bottom)
+                            // Merc speaks the bubble, so he travels with it;
+                            // at accessibility sizes (decoration) he steps out.
+                            if !dynamicTypeSize.isAccessibilitySize {
+                                HStack {
+                                    MercMascot(.wave, size: 150).accessibilityHidden(true)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 24)
+                                // His art is clear at the top: tuck it into the
+                                // tail room so the bubble sits just above his head.
+                                .padding(.top, 14 - Self.introBubbleTailRoom)
+                            }
+                        }
+                        // One group, centred in the space like the Mac's intro
+                        // (bottom-aligned, the top half sat empty); it scrolls
+                        // once taller than the space.
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .center)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 }
@@ -819,32 +838,15 @@ public struct CurriculumLessonView: View {
         }
     }
 
-    /// Merc waving beside Continue; at accessibility sizes Merc (decoration)
-    /// steps out so Continue always fits on screen.
-    @ViewBuilder private var introFooter: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            HStack {
-                Spacer(minLength: 0)
-                continueButton
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, BrandSpacing.sm)
-            .padding(.bottom, BrandSpacing.lg)
-        } else {
-            ZStack(alignment: .bottomTrailing) {
-                HStack {
-                    MercMascot(.wave, size: 150).accessibilityHidden(true)
-                    Spacer()
-                }
-                continueButton
-                    .padding(.bottom, 16)
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 20)
-            // Merc's art is clear at the top: tuck it up into the bubble's
-            // tail room so the bubble sits just above his head, as before.
-            .padding(.top, 14 - Self.introBubbleTailRoom)
+    /// Continue, pinned below the intro (Merc travels with his bubble above).
+    private var introFooter: some View {
+        HStack {
+            Spacer(minLength: 0)
+            continueButton
         }
+        .padding(.horizontal, 24)
+        .padding(.top, BrandSpacing.sm)
+        .padding(.bottom, BrandSpacing.lg)
     }
 
     private static let introBubbleTailRoom: CGFloat = 42

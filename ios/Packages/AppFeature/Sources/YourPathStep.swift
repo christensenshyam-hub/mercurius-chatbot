@@ -14,7 +14,9 @@ import PersistenceKit
 /// experience, never by age, and "You can switch any time" says the choice
 /// locks nothing. The two buttons are the step's pinned CTA, so both stay on
 /// screen at every text size (AUD-12); what each course is reads above them,
-/// and "Just chat instead" closes the scrolling part.
+/// and "Just chat instead" closes the scrolling part. (Pinning it under the
+/// two choices pushed the Reminders switch under the edge fade on a 6.1"
+/// iPhone at the default size.)
 struct YourPathStep: View {
     let reminderStore: ReminderStore
     let scheduler: NotificationScheduler
@@ -23,6 +25,16 @@ struct YourPathStep: View {
     /// Start the chosen course's first lesson.
     let onStart: (CurriculumTrack) -> Void
     let onJustChat: () -> Void
+
+    /// The Reminders card's inset on iOS, so the two cards' text shares one
+    /// edge. The Mac keeps its tighter rows.
+    private static var rowInset: CGFloat {
+        #if os(macOS)
+        BrandSpacing.md
+        #else
+        BrandSpacing.lg
+        #endif
+    }
 
     var body: some View {
         GateStepContainer(
@@ -34,7 +46,7 @@ struct YourPathStep: View {
                     ForEach(YourPathCopy.order, id: \.self) { track in
                         courseRow(track)
                         if track != YourPathCopy.order.last {
-                            Divider().padding(.leading, BrandSpacing.md)
+                            Divider().padding(.leading, Self.rowInset)
                         }
                     }
                 }
@@ -96,7 +108,7 @@ struct YourPathStep: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(BrandSpacing.md)
+        .padding(Self.rowInset)
         .accessibilityElement(children: .combine)
     }
 }

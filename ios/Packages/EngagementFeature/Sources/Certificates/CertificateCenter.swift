@@ -109,6 +109,14 @@ public final class CertificateCenter {
         return store.fixCompletionDate(kind, lastMetAt: status.lastMetAt, now: now())
     }
 
+    /// The date a certificate's previews show: its fixed print date once made,
+    /// else when its last requirement was met. Never fixes the date, so it's
+    /// safe to call from a view body. Nil while it isn't earned.
+    public func previewDate(_ kind: CertificateKind) -> Date? {
+        guard let status = status(kind), status.isEarned else { return nil }
+        return store.completionDate(kind) ?? status.lastMetAt
+    }
+
     /// Settings' resets: the name and every date go, and so does a
     /// course-complete card still waiting to show (a check left open on the
     /// Mac while its Settings window erased everything).

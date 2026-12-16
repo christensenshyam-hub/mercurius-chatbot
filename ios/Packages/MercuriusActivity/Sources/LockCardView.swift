@@ -80,10 +80,18 @@ struct LockCardView: View {
             state.metaLine(for: effectivePhase, compact: true)
                 .font(.system(size: 12, weight: .semibold))
                 .tracking(-0.1)
-                .foregroundStyle(theme.sub.resolved(scheme).opacity(0.85))
+                .foregroundStyle(metaColor)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
+    }
+
+    /// A live streak ending tonight is the card's one time-critical line: it
+    /// reads in the accent, as the island's meta does; every other meta stays muted.
+    private var metaColor: Color {
+        effectivePhase == .active && state.streakAtRisk == true
+            ? theme.accent.resolved(scheme)
+            : theme.sub.resolved(scheme).opacity(0.85)
     }
 
     @ViewBuilder private var statusGlyph: some View {

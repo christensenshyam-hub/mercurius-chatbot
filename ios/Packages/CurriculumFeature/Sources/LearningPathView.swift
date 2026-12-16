@@ -130,9 +130,9 @@ struct LearningPathView: View {
         .padding(.bottom, BrandSpacing.xs)
     }
 
-    /// Basics' header: its name, lessons finished in words (check marks, not
-    /// a bar: BEGINNER_GUIDE §2.5), the text-size offer the first time, and
-    /// a Text size button after that.
+    /// Basics' header: lessons finished in words (the switch above names the
+    /// course; check marks, not a bar: BEGINNER_GUIDE §2.5), the text-size
+    /// offer the first time, and a Text size button after that.
     private var basicsHeader: some View {
         let done = progress.totalCompleted(in: .basics)
         let total = progress.totalLessons(in: .basics)
@@ -141,23 +141,20 @@ struct LearningPathView: View {
                 MercMascot(.celebrate, size: 92, pokeable: true)
                     .accessibilityHidden(true)
             }
-            Text(CurriculumTrack.basics.displayName)
-                .font(BrandFont.roundedTitle)
-                .foregroundStyle(BrandColor.text)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
             Text(BasicsPathCopy.finished(done: done, total: total))
                 .font(BrandFont.body)
                 .foregroundStyle(BrandColor.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, BrandSpacing.xl)
             if let tracks {
                 BasicsReadingSizeControl(tracks: tracks)
                     .padding(.top, BrandSpacing.xs)
+                    // Cards on the path share the 16 pt gutter of the switch and the unit banners.
+                    .padding(.horizontal, BrandSpacing.lg)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, BrandSpacing.xl)
         .padding(.top, BrandSpacing.md)
         .padding(.bottom, BrandSpacing.xs)
     }

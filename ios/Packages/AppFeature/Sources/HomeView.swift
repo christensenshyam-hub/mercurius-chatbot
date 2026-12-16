@@ -20,7 +20,7 @@ import SettingsFeature
 ///   is the student-focused Socratic tutor, which asks questions back, and
 ///   that is not what Basics teaches a chatbot does (review 2026-10-22).
 ///
-/// Above them, "This week · 1 of 2" tracks the weekly goal. Installs that
+/// Above them, "This week · 1 of 2 lessons" tracks the weekly goal. Installs that
 /// finished onboarding before the weekly nudges existed get a one-time card
 /// offering them.
 ///
@@ -141,13 +141,18 @@ struct HomeView: View {
                             .transition(.opacity)
                     }
 
-                    Spacer(minLength: BrandSpacing.lg)
                 }
+                // Fixed, not a Spacer: the spare height goes around Merc, so
+                // the CTAs sit down by the thumb (as GatePinnedCTA does).
+                .padding(.bottom, BrandSpacing.xl)
                 .padding(.horizontal, BrandSpacing.xl)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : geo.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // At accessibility sizes the CTAs can sit below the fold: flash
+            // the indicator so the screen reads as scrollable.
+            .scrollIndicatorsFlash(onAppear: dynamicTypeSize.isAccessibilitySize)
         }
         .onAppear(perform: enter)
         .onChange(of: currentGreeting) { _, line in follow(line) }
@@ -162,6 +167,9 @@ struct HomeView: View {
         Text("Mercurius AI")
             .font(.system(.headline, design: .rounded).weight(.heavy))
             .foregroundStyle(BrandColor.text)
+            // Decoration: the wordmark stops growing at xxxLarge so it never
+            // takes the room the next-stop button needs (AUD F20).
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -197,6 +205,9 @@ struct HomeView: View {
                 .overlay(BubbleTailEdges().stroke(BrandColor.border, lineWidth: 1))
                 .frame(width: 18, height: 9)
         }
+        // Merc's hello stops at AX2 so "Start Lesson 1" stays on the first
+        // screen; VoiceOver still gets the whole line.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .opacity(showBubble ? 1 : 0)
         .scaleEffect(showBubble ? 1 : 0.9, anchor: .bottom)
         .accessibilityLabel(bubble.line)   // VoiceOver hears the whole line at once
@@ -272,10 +283,14 @@ struct HomeView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// "This week · 1 of 2" with a small progress ring (the GamifiedTopBar
-    /// level-ring pattern).
+    /// "This week · 1 of 2 lessons" with a small progress ring (the
+    /// GamifiedTopBar level-ring pattern). At accessibility sizes the ring
+    /// stacks above the wrapped label instead of floating beside it.
     private var weekRow: some View {
-        HStack(spacing: BrandSpacing.sm) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: BrandSpacing.xs))
+            : AnyLayout(HStackLayout(spacing: BrandSpacing.sm))
+        return layout {
             ZStack {
                 // The empty track: Night's hairline, as on the Mac's Today
                 // ring (surfaceElevated all but vanished on the canvas).
@@ -291,8 +306,11 @@ struct HomeView: View {
             Text(state.weekLabel)
                 .font(BrandFont.roundedCaption)
                 .foregroundStyle(BrandColor.textSecondary)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
+        // Secondary chrome: stops growing at AX2 (VoiceOver has the full label).
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(state.weekAccessibilityLabel)
     }
