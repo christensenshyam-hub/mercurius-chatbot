@@ -93,7 +93,9 @@ struct StreakStoreTests {
         let threeDaysAgo = cal.date(byAdding: .day, value: -3, to: cal.startOfDay(for: Date()))!
         let lapsed = freshDefaults("streak")
         lapsed.set(5, forKey: "engagement.streak.current")
-        lapsed.set(threeDaysAgo.addingTimeInterval(23 * 3600), forKey: "engagement.streak.updatedAt")
+        // Late on day D-3 by the calendar, not by elapsed seconds: a 23-hour
+        // DST day would put "start + 23 h" on D-2.
+        lapsed.set(cal.date(bySettingHour: 22, minute: 0, second: 0, of: threeDaysAgo)!, forKey: "engagement.streak.updatedAt")
         #expect(!StreakStore(defaults: lapsed).isCurrentFresh)
     }
 
