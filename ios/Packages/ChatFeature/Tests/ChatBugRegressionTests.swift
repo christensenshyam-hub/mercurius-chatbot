@@ -77,8 +77,13 @@ private final class FakeServerSession: ModeChanging, ChatStreaming, @unchecked S
     private var _mode: ChatMode
     private var _modeAtEachTurn: [ChatMode] = []
     private var _modeCalls: [ChatMode] = []
+    /// The next mode change reaches the server and applies, but its answer
+    /// is lost on the way back (a timeout on slow school Wi-Fi).
+    private var _loseNextModeAnswer = false
 
     init(mode: ChatMode) { _mode = mode }
+
+    func loseNextModeAnswer() { lock.withLock { _loseNextModeAnswer = true } }
 
     var mode: ChatMode {
         get { lock.withLock { _mode } }
@@ -88,10 +93,13 @@ private final class FakeServerSession: ModeChanging, ChatStreaming, @unchecked S
     var modeCalls: [ChatMode] { lock.withLock { _modeCalls } }
 
     func changeMode(to mode: ChatMode, sessionId: String) async throws -> APIClient.ModeChange {
-        lock.withLock {
+        let lost = lock.withLock {
             _modeCalls.append(mode)
             _mode = mode
+            defer { _loseNextModeAnswer = false }
+            return _loseNextModeAnswer
         }
+        if lost { throw URLError(.timedOut) }
         return APIClient.ModeChange(mode: mode.rawValue, unlocked: false)
     }
 
@@ -444,6 +452,28 @@ struct ServerModeAlignmentTests {
         debate.send()
         await settle(debate)
         #expect(server.modeAtEachTurn == [.socratic, .debate])
+    }
+
+    @Test("A mode change whose answer is lost: the next turn re-syncs instead of trusting the old mode")
+    func lostModeAnswer() async {
+        let store = seededStore()
+        let server = FakeServerSession(mode: .socratic)
+        let model = makeModel(server, store: store)
+        model.draft = "What is a token?"
+        model.send()
+        await settle(model)
+        #expect(server.modeAtEachTurn == [.socratic])
+
+        // The Debate switch lands on the server, but the app never hears back.
+        server.loseNextModeAnswer()
+        #expect(await model.switchMode(to: .debate) == false)
+        #expect(model.currentMode == .socratic)
+        #expect(server.mode == .debate)
+
+        model.draft = "And a word?"
+        model.send()
+        await settle(model)
+        #expect(server.modeAtEachTurn.last == .socratic, "the turn went out in the mode the server was left in")
     }
 
     @Test("A lesson makes no mode call")

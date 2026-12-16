@@ -27,4 +27,8 @@ public final class ServerSessionModes {
     func mode(for sessionId: String) -> ChatMode? { known[sessionId] }
 
     func record(_ mode: ChatMode, for sessionId: String) { known[sessionId] = mode }
+
+    /// A mode change may have landed without an answer (a timeout): what the
+    /// server holds is unknown again.
+    func forget(_ sessionId: String) { known[sessionId] = nil }
 }

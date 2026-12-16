@@ -95,6 +95,9 @@ public final class ChatViewModel {
     /// (`hydrateFromStore`), so until the server reports its mode the two
     /// may disagree.
     @ObservationIgnored private var modeAdoptedFromStore = false
+    /// A mode change failed after it may have reached the server, so the
+    /// session's mode is unknown: the next free-chat turn syncs it first.
+    @ObservationIgnored private var serverModeUncertain = false
     /// A request moving the server's mode that is still on its way. A mode
     /// switch waits for it, so the student's choice is the last one the
     /// server sees (a Stop or New Chat doesn't call the request back).
@@ -1073,10 +1076,12 @@ public final class ChatViewModel {
             modeSwitchInFlight = nil
             return true
         } catch let error as APIError {
+            markServerModeUncertain(sessionId)
             modeSwitchInFlight = nil
             modeSwitchError = error.userFacingMessage
             return false
         } catch {
+            markServerModeUncertain(sessionId)
             modeSwitchInFlight = nil
             modeSwitchError = "Could not change mode. Try again."
             return false
@@ -1431,8 +1436,15 @@ public final class ChatViewModel {
     private func alignServerMode(sessionId: String) async {
         guard !isLessonConversation else { return }
         let known = serverModes.mode(for: sessionId)
-        guard known.map({ $0 != currentMode }) ?? modeAdoptedFromStore else { return }
+        guard known.map({ $0 != currentMode }) ?? (modeAdoptedFromStore || serverModeUncertain) else { return }
         await syncServerMode(sessionId: sessionId)
+    }
+
+    /// The request may have changed the server's mode even though no answer
+    /// came back, so stop trusting the recorded one.
+    private func markServerModeUncertain(_ sessionId: String) {
+        serverModes.forget(sessionId)
+        serverModeUncertain = true
     }
 
     /// Ask the server to hold this thread's mode, and record what it says.
@@ -1441,13 +1453,17 @@ public final class ChatViewModel {
     private func syncServerMode(sessionId: String) async {
         let mode = currentMode
         let sync = Task { [modeClient, serverModes] in
-            guard let result = try? await modeClient.changeMode(to: mode, sessionId: sessionId),
-                  let held = ChatMode(rawValue: result.mode) else { return }
-            serverModes.record(held, for: sessionId)
+            do {
+                let result = try await modeClient.changeMode(to: mode, sessionId: sessionId)
+                if let held = ChatMode(rawValue: result.mode) { serverModes.record(held, for: sessionId) }
+            } catch {
+                serverModes.forget(sessionId)
+            }
         }
         pendingServerModeSync = sync
         await sync.value
         if pendingServerModeSync == sync { pendingServerModeSync = nil }
+        if serverModes.mode(for: sessionId) == nil { serverModeUncertain = true }
     }
 
     // MARK: - State mutations
