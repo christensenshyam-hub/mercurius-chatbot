@@ -168,7 +168,53 @@ struct ReminderPlannerTests {
         #expect(p.map(\.fireDate.day) == [6, 7, 8])
     }
 
+    @Test("Streak freshness and the daily plan's window are one rule: fresh exactly while dailyHorizon > 0")
+    func freshnessMatchesDailyHorizon() {
+        var chicago = Calendar(identifier: .gregorian)
+        chicago.timeZone = TimeZone(identifier: "America/Chicago")!
+        // An in-app chat at 07:00 and a launch seed (00:00 UTC = 18:00 the
+        // evening before in Chicago), checked every hour for five days.
+        let chat = chicago.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 7))!
+        let seed = calendar.date(from: DateComponents(year: 2026, month: 12, day: 14))!
+        for stamp in [chat, seed] {
+            let streakDay = StreakStore.confirmedDay(for: stamp, calendar: chicago)
+            for hours in 0..<(5 * 24) {
+                let now = stamp.addingTimeInterval(TimeInterval(hours) * 3600)
+                let fresh = StreakStore.isFresh(current: 5, stamp: stamp, now: now, calendar: chicago)
+                let horizon = ReminderPlanner.dailyHorizon(now: now, streakDay: streakDay, calendar: chicago)
+                #expect(fresh == (horizon > 0), "stamp \(stamp) now \(now)")
+            }
+        }
+    }
+
+    @Test("A streak chatted 49h ago still gets today's defense reminder through the store's freshness")
+    func lastSaveDayKeepsDefenseReminder() {
+        var chicago = Calendar(identifier: .gregorian)
+        chicago.timeZone = TimeZone(identifier: "America/Chicago")!
+        let mon0857 = chicago.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 8, minute: 57))!
+        let wed0957 = mon0857.addingTimeInterval(49 * 3600)
+        // What ReminderEnabler.refresh hands the planner.
+        let fresh = StreakStore.isFresh(current: 7, stamp: mon0857, now: wed0957, calendar: chicago)
+        #expect(fresh)
+        let p = ReminderPlanner.plan(now: wed0957, calendar: chicago, hour: 18, minute: 0,
+                                     streak: fresh ? 7 : nil,
+                                     streakDay: fresh ? StreakStore.confirmedDay(for: mon0857, calendar: chicago) : nil,
+                                     chattedToday: false)
+        #expect(p.map(\.id) == ["mercurius.reminder.2026-07-08"])
+        #expect(p.first?.body == ReminderPlanner.defenseLine(streak: 7))
+    }
+
     // MARK: - Weekly nudges (AUD-36)
+
+    @Test("A finished course plans no weekly nudges, and leaves the daily plan as it was")
+    func finishedCourseNoWeekly() {
+        let finished = ReminderPlanner.WeekProgress(weekStart: day(2), done: 0, goal: 2, courseFinished: true)
+        #expect(ReminderPlanner.weeklyPlan(now: morning, calendar: calendar, week: finished).isEmpty)
+        let daily = ReminderPlanner.DailySettings(hour: 18, minute: 0, streak: 3, streakDay: day(6), chattedToday: false)
+        #expect(ReminderPlanner.schedule(now: morning, calendar: calendar, daily: daily, week: finished)
+                == ReminderPlanner.schedule(now: morning, calendar: calendar, daily: daily, week: nil))
+        #expect(!ReminderPlanner.WeekProgress.unknown(now: morning, calendar: calendar).courseFinished)
+    }
 
     /// The week containing `morning` (Monday 6 July 2026) starts Thursday
     /// 2 July: its Sunday nudge (5 July) is past, its Wednesday one (8 July)

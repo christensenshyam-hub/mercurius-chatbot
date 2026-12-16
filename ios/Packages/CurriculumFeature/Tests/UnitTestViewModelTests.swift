@@ -202,6 +202,33 @@ struct UnitTestViewModelTests {
         #expect(!m.canSubmitDefense)
     }
 
+    @Test("An answer over the server's 8,000-unit limit can't be sent, and says why")
+    func overLongDefenseBlocked() async {
+        // B13: the server's schema rejects a longer answer with a bare 400,
+        // which locked Submit behind "Try again." for that text.
+        var calls = 0
+        let m = model { _ in calls += 1; return .init(grade: "A", pass: true, feedback: "ok") }
+        answerAll(m, correct: 5); m.submitQuiz(); m.continueAfterQuiz()
+        m.defenseAnswer = String(repeating: "a", count: 8_001)
+        #expect(!m.canSubmitDefense)
+        await m.submitDefense()
+        #expect(calls == 0)
+        #expect(m.phase == .defense)
+        #expect(m.defenseLengthNote?.contains("8,000") == true)
+
+        // Emoji count as two units, as the server's JS `.length` counts them.
+        m.defenseAnswer = String(repeating: "a", count: 7_999) + "😀"
+        #expect(!m.canSubmitDefense)
+
+        // Trimmed to the limit it goes, and the note is gone.
+        m.defenseAnswer = String(repeating: "a", count: 8_000) + "  \n"
+        #expect(m.canSubmitDefense)
+        #expect(m.defenseLengthNote == nil)
+        await m.submitDefense()
+        #expect(calls == 1)
+        #expect(m.phase == .result)
+    }
+
     @Test("Retake clears everything back to the quiz")
     func retakeResets() async {
         let m = model()

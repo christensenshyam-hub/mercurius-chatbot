@@ -106,4 +106,38 @@ struct WeeklyNudgeWiringTests {
         #expect(!nudges.contains { $0.fireDate.month == 7 && $0.fireDate.day == 8 })
         #expect(nudges.first?.fireDate.day == 12)
     }
+
+    @Test("A finished course gets no weekly nudges: no lesson is left to be ready", arguments: [CurriculumTrack.basics, .deepDive])
+    @MainActor
+    func finishedCourseNoNudges(track: CurriculumTrack) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let finishedOn = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 10))!
+        // Two weeks on: nothing was (or can be) completed this week.
+        let later = calendar.date(byAdding: .day, value: 14, to: finishedOn)!
+        let progress = CurriculumProgressStore(preferences: InMemoryPreferenceStore(), now: { finishedOn })
+        for lesson in track.allLessons { progress.markCompleted(lesson.id) }
+        #expect(progress.frontierLessonId(in: track) == nil)
+
+        let week = AppEntryView.weekProgress(WeeklyPlan.compute(progress: progress, track: track,
+                                                                now: later, calendar: calendar))
+        #expect(week.done == 0)
+        #expect(ReminderPlanner.weeklyPlan(now: later, calendar: calendar, week: week).isEmpty)
+        #expect(ReminderPlanner.schedule(now: later, calendar: calendar, daily: nil, week: week).isEmpty)
+    }
+
+    @Test("A course with a lesson left still gets its weekly nudges", arguments: [CurriculumTrack.basics, .deepDive])
+    @MainActor
+    func unfinishedCourseKeepsNudges(track: CurriculumTrack) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 10))!
+        let later = calendar.date(byAdding: .day, value: 14, to: monday)!
+        let progress = CurriculumProgressStore(preferences: InMemoryPreferenceStore(), now: { monday })
+        for lesson in track.allLessons.dropLast() { progress.markCompleted(lesson.id) }
+
+        let week = AppEntryView.weekProgress(WeeklyPlan.compute(progress: progress, track: track,
+                                                                now: later, calendar: calendar))
+        #expect(!ReminderPlanner.weeklyPlan(now: later, calendar: calendar, week: week).isEmpty)
+    }
 }

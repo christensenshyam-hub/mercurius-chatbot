@@ -289,18 +289,12 @@ struct NightUnitTestContent: View {
             .nightWash()
             .nightLit(radius: Night.Radius.card)
 
+            if let note = model.defenseLengthNote {
+                defenseMessage(note)
+            }
+
             if let error = model.defenseError {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "exclamationmark.circle")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Night.errorText)
-                        .accessibilityHidden(true)
-                    Text(error)
-                        .nightFont(.body)
-                        .foregroundStyle(Night.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
+                defenseMessage(error)
             }
 
             if model.isGrading {
@@ -317,6 +311,21 @@ struct NightUnitTestContent: View {
                 }
             }
         }
+    }
+
+    /// An error line under the written answer.
+    private func defenseMessage(_ message: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.circle")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Night.errorText)
+                .accessibilityHidden(true)
+            Text(message)
+                .nightFont(.body)
+                .foregroundStyle(Night.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// The written answer: a lit well with Night's field edge (≥ 3:1), the

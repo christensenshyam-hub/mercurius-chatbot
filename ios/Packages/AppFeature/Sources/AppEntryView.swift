@@ -424,9 +424,12 @@ struct AppEntryView: View {
 
     // MARK: - Reminders + routing
 
-    /// The weekly plan in the reminder planner's terms.
+    /// The weekly plan in the reminder planner's terms. A course with no
+    /// lesson left (`projectedFinish == nil`) is finished: its weekly nudges
+    /// would announce a lesson that isn't there.
     static func weekProgress(_ plan: WeeklyPlan) -> ReminderPlanner.WeekProgress {
-        ReminderPlanner.WeekProgress(weekStart: plan.weekStart, done: plan.done, goal: plan.goal)
+        ReminderPlanner.WeekProgress(weekStart: plan.weekStart, done: plan.done, goal: plan.goal,
+                                     courseFinished: plan.projectedFinish == nil)
     }
 
     private func refreshNotificationPermission() async {
