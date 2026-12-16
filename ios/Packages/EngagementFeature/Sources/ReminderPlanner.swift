@@ -1,4 +1,5 @@
 import Foundation
+import PersistenceKit
 
 /// Plans the reminder notifications:
 ///
@@ -61,11 +62,15 @@ public enum ReminderPlanner {
         /// Lessons first completed this week.
         public let done: Int
         public let goal: Int
+        /// The followed course has no lesson left to finish, so no weekly
+        /// nudge ("This week's first lesson is ready") can be true.
+        public let courseFinished: Bool
 
-        public init(weekStart: Date, done: Int, goal: Int) {
+        public init(weekStart: Date, done: Int, goal: Int, courseFinished: Bool = false) {
             self.weekStart = weekStart
             self.done = max(done, 0)
             self.goal = max(goal, 1)
+            self.courseFinished = courseFinished
         }
 
         public var goalMet: Bool { done >= goal }
@@ -129,13 +134,15 @@ public enum ReminderPlanner {
     /// The weekly nudges from `now` on: two a week for `weeks` weeks starting
     /// with `week`'s, as one-off dated reminders. The current week's count
     /// picks its copy, and a met goal drops its nudges; later weeks start at
-    /// zero. Slots already past are dropped.
+    /// zero. Slots already past are dropped. A finished course gets none:
+    /// there is no lesson left for a nudge to point at.
     public static func weeklyPlan(
         now: Date,
         calendar: Calendar = .current,
         week: WeekProgress,
         weeks: Int = weeklyHorizonWeeks
     ) -> [PlannedReminder] {
+        guard !week.courseFinished else { return [] }
         var reminders: [PlannedReminder] = []
         let startWeekday = calendar.component(.weekday, from: week.weekStart)
         for offset in 0..<max(weeks, 0) {
@@ -229,8 +236,10 @@ public enum ReminderPlanner {
 
     /// The server keeps a streak through one missed day: a chat up to two
     /// days after the last one continues it (`diffDays <= 2` in
-    /// `db.updateStreak`).
-    static let streakGraceDays = 2
+    /// `db.updateStreak`). One constant with `StreakStore`'s freshness, so a
+    /// streak is never "fresh" on a day the plan has no reminder for, nor the
+    /// other way round.
+    static let streakGraceDays = StreakStore.streakGraceDays
 
     /// How many days, starting today, the daily reminders may cover: through
     /// the last day a chat still saves the streak confirmed on `streakDay`.

@@ -291,6 +291,13 @@ public struct UnitTestView: View {
                 )
                 .disabled(model.isGrading)
 
+            if let note = model.defenseLengthNote {
+                Text(note)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.errorText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let error = model.defenseError {
                 Text(error)
                     .font(BrandFont.body)
