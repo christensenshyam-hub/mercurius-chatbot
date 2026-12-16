@@ -141,3 +141,58 @@ struct WeeklyNudgeWiringTests {
         #expect(!ReminderPlanner.weeklyPlan(now: later, calendar: calendar, week: week).isEmpty)
     }
 }
+
+// No network before consent: the lesson player pilot's config fetch
+// (GET /api/lesson-player/config) waits for recorded consent, like the
+// reminders, so a first run, the under-13 block, the paused screen and a
+// withdrawn install never reach the server from the gate.
+@Suite("Lesson player config waits for consent")
+struct LessonPlayerConfigConsentTests {
+
+    @Test("No consent, stale consent, the under-13 block or a withdrawal: no fetch")
+    func noFetchBeforeConsent() {
+        // A first run, the under-13 and paused screens, and a withdrawal all
+        // read consent version 0; a version bump reads the old version.
+        #expect(!AppEntryView.fetchesLessonPlayerConfig(consentVersion: 0, clearedThisLaunch: false, arguments: []))
+        #expect(!AppEntryView.fetchesLessonPlayerConfig(
+            consentVersion: ConsentGate.currentVersion - 1, clearedThisLaunch: false, arguments: []))
+    }
+
+    @Test("Consent recorded (at launch, or on the limits screen before Your path): fetch")
+    func fetchOnceConsented() {
+        #expect(AppEntryView.fetchesLessonPlayerConfig(
+            consentVersion: ConsentGate.currentVersion, clearedThisLaunch: false, arguments: []))
+        #expect(AppEntryView.fetchesLessonPlayerConfig(consentVersion: 0, clearedThisLaunch: true, arguments: []))
+    }
+
+    @Test("UI tests stay network-free")
+    func uiTestsNeverFetch() {
+        // `testHookArguments` passes arguments through in DEBUG (swift test).
+        #expect(!AppEntryView.fetchesLessonPlayerConfig(
+            consentVersion: ConsentGate.currentVersion, clearedThisLaunch: false,
+            arguments: [AppEnvironment.uiTestArgument]))
+    }
+
+    /// A source scan, so a later unconditional fetch fails here rather than
+    /// in a privacy check of a shipped build.
+    @Test("AppEntryView's only lesson player config fetch sits in the consent-keyed task")
+    func fetchOnlyBehindConsent() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()   // Tests
+            .deletingLastPathComponent()   // AppFeature
+            .appendingPathComponent("Sources/AppEntryView.swift")
+        let code = try String(contentsOf: file, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("///") }
+            .joined(separator: "\n")
+        let fetches = code.ranges(of: "lessonPlayerConfig()")
+        #expect(fetches.count == 1)
+        for fetch in fetches {
+            let before = code[..<fetch.lowerBound]
+            let task = try #require(before.range(of: ".task", options: .backwards))
+            let block = code[task.lowerBound..<fetch.lowerBound]
+            #expect(block.hasPrefix(".task(id: fetchesLessonPlayerConfig)"))
+            #expect(block.contains("guard fetchesLessonPlayerConfig else { return }"))
+        }
+    }
+}
