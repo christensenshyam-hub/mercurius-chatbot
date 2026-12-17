@@ -264,6 +264,56 @@ async function initSchema() {
       -- is what lets a restart count a day's photos for the session and the
       -- network (sessionUsageSince / networkUsageSince).
       ALTER TABLE usage ADD COLUMN IF NOT EXISTS bytes BIGINT DEFAULT NULL;
+      -- Retention measurement (2026-12, server-only):
+      --   status 'refused' — a chat or lesson turn the server turned away
+      --     before any model call (kill switch, spend cap, a daily or
+      --     per-minute limit, a network's cap, busy, restarting). $0,
+      --     answered = 0, error_kind = the refusal code. Never a turn, never
+      --     a dollar, never activity (see getAdminStats).
+      --   first_token_ms — on a streamed chat/lesson turn: ms from the
+      --     server receiving the turn to the first reply text it wrote to
+      --     the socket (for a held-back turn, the guarded reply). NULL when
+      --     no text went out, and on every non-streamed call.
+      --   held_back — on a streamed chat/lesson turn: 1 when the homework /
+      --     writing hold-back was on for it (nothing streams until the whole
+      --     reply is checked), else 0. NULL on every other row.
+      -- Additive and nullable: a build without them never names them.
+      ALTER TABLE usage ADD COLUMN IF NOT EXISTS first_token_ms INTEGER DEFAULT NULL;
+      ALTER TABLE usage ADD COLUMN IF NOT EXISTS held_back INTEGER DEFAULT NULL;
+
+      -- One row of aggregates per product day (STREAK_TZ), written by the
+      -- scheduler once the day is over and rewritten idempotently (keyed on
+      -- the day). Counts only — no session id, hash or text — so history
+      -- outlives the 90-day transcript and does not live only in Discord.
+      -- Purged with the usage ledger (USAGE_RETENTION_DAYS, 400).
+      CREATE TABLE IF NOT EXISTS daily_stats (
+        day TEXT PRIMARY KEY,
+        day_start BIGINT NOT NULL,
+        time_zone TEXT NOT NULL,
+        generated_at BIGINT NOT NULL,
+        dau INTEGER NOT NULL DEFAULT 0,
+        wau INTEGER NOT NULL DEFAULT 0,
+        new_students INTEGER NOT NULL DEFAULT 0,
+        d1_cohort INTEGER NOT NULL DEFAULT 0,
+        d1_retained INTEGER NOT NULL DEFAULT 0,
+        d7_cohort INTEGER NOT NULL DEFAULT 0,
+        d7_retained INTEGER NOT NULL DEFAULT 0,
+        d30_cohort INTEGER NOT NULL DEFAULT 0,
+        d30_retained INTEGER NOT NULL DEFAULT 0,
+        refusals INTEGER NOT NULL DEFAULT 0,
+        refusals_by_code TEXT NOT NULL DEFAULT '{}',
+        ttft_n INTEGER NOT NULL DEFAULT 0,
+        ttft_p50_ms INTEGER,
+        ttft_p90_ms INTEGER,
+        ttft_streamed_p50_ms INTEGER,
+        ttft_streamed_p90_ms INTEGER,
+        ttft_held_p50_ms INTEGER,
+        ttft_held_p90_ms INTEGER,
+        lessons_started INTEGER NOT NULL DEFAULT 0,
+        lessons_completed INTEGER NOT NULL DEFAULT 0,
+        cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_daily_stats_start ON daily_stats(day_start);
 
       -- Read-path indexes for the admin/ops queries (recent sessions, per-session
       -- report lookups, time-windowed message counts).
@@ -380,10 +430,40 @@ async function initSchema() {
         duration_ms INTEGER,
         trace_id TEXT,
         answered INTEGER DEFAULT NULL,
-        bytes INTEGER DEFAULT NULL
+        bytes INTEGER DEFAULT NULL,
+        first_token_ms INTEGER DEFAULT NULL,
+        held_back INTEGER DEFAULT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_usage_ts ON usage(ts);
       CREATE INDEX IF NOT EXISTS idx_usage_session ON usage(session_id, ts);
+      CREATE TABLE IF NOT EXISTS daily_stats (
+        day TEXT PRIMARY KEY,
+        day_start INTEGER NOT NULL,
+        time_zone TEXT NOT NULL,
+        generated_at INTEGER NOT NULL,
+        dau INTEGER NOT NULL DEFAULT 0,
+        wau INTEGER NOT NULL DEFAULT 0,
+        new_students INTEGER NOT NULL DEFAULT 0,
+        d1_cohort INTEGER NOT NULL DEFAULT 0,
+        d1_retained INTEGER NOT NULL DEFAULT 0,
+        d7_cohort INTEGER NOT NULL DEFAULT 0,
+        d7_retained INTEGER NOT NULL DEFAULT 0,
+        d30_cohort INTEGER NOT NULL DEFAULT 0,
+        d30_retained INTEGER NOT NULL DEFAULT 0,
+        refusals INTEGER NOT NULL DEFAULT 0,
+        refusals_by_code TEXT NOT NULL DEFAULT '{}',
+        ttft_n INTEGER NOT NULL DEFAULT 0,
+        ttft_p50_ms INTEGER,
+        ttft_p90_ms INTEGER,
+        ttft_streamed_p50_ms INTEGER,
+        ttft_streamed_p90_ms INTEGER,
+        ttft_held_p50_ms INTEGER,
+        ttft_held_p90_ms INTEGER,
+        lessons_started INTEGER NOT NULL DEFAULT 0,
+        lessons_completed INTEGER NOT NULL DEFAULT 0,
+        cost_usd REAL NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_daily_stats_start ON daily_stats(day_start);
       CREATE INDEX IF NOT EXISTS idx_sessions_last_active ON sessions(last_active);
       CREATE INDEX IF NOT EXISTS idx_reports_session ON reports(session_id);
       CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);
@@ -436,6 +516,10 @@ async function initSchema() {
     if (!usageCols.includes('answered')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN answered INTEGER DEFAULT NULL');
     // usage.bytes (a stored photo's size) — see the pg block above.
     if (!usageCols.includes('bytes')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN bytes INTEGER DEFAULT NULL');
+    // usage.first_token_ms / held_back (retention measurement) — see the pg
+    // block above.
+    if (!usageCols.includes('first_token_ms')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN first_token_ms INTEGER DEFAULT NULL');
+    if (!usageCols.includes('held_back')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN held_back INTEGER DEFAULT NULL');
   }
 
   // Privacy: the name columns are dead (no reader or writer remains in the
@@ -552,11 +636,6 @@ async function purgeBatched(label, table, idCol, whereSql, params) {
   return total;
 }
 
-const DAY_MS = 86400000;
-function isoDay(dayIndex) {
-  return new Date(dayIndex * DAY_MS).toISOString().slice(0, 10);
-}
-
 // ─── Curriculum progress helpers ───
 // Lesson ids are 'uN_lM', unit ids 'unit_N' (ios/…/Curriculum.swift).
 // Deep-dive (u1_l3, unit_1) and Basics (b1_l3, basics_1) ids; lib/schemas is the gate.
@@ -633,6 +712,233 @@ function erasedSince(sessionId, sinceMs) {
   if (!wasErased(sessionId)) return false;
   const e = recentlyErased.get(String(sessionId));
   return e.running > 0 || !(e.doneAt < Number(sinceMs));
+}
+
+// ─── Retention measurement (admin stats + daily snapshot) ───
+// Everything here is bucketed by PRODUCT day (lib/productDay, STREAK_TZ),
+// the day the streaks, quotas and budget already use. The day edges are
+// computed in JS and handed to SQL as a VALUES list, so both drivers bucket
+// identically with no driver-specific date functions.
+//
+// ACTIVITY (DAU, WAU, cohorts, returns) is any of:
+//   - a usage row with a session id that is not a refusal: a model call of
+//     any kind (chat, lesson, helper; answered, failed or stopped — the
+//     student was there and asked) or a stored photo upload;
+//   - a lesson_events row (start / turn / complete).
+// A refused turn (usage.status 'refused') is NOT activity: a student turned
+// away by the spend cap, the kill switch or a limit was not served, so they
+// neither count as active that day nor enter a cohort. Streaks agree: the
+// chat handler refuses before it touches the streak. The `messages` table
+// is no longer read for activity (it is purged at 90 days and only ever held
+// chat and lesson turns).
+//
+// INSTALL COHORT: a session belongs to the cohort of the product day of its
+// FIRST activity (as far back as the ledger goes: usage and lesson_events
+// are kept 400 days). Not sessions.created_at: a session row is created on
+// first contact, before the gate, so a student refused on their first
+// message used to enter the cohort with nothing to return to. Now they enter
+// it on the day they are first served, and their refusals are counted
+// separately (refusals.beforeFirstActivity).
+//
+// dN RETAINED: the session has activity on cohort day + N (exactly that
+// product day, as before; not "on or after").
+const ACTIVITY_USAGE_WHERE = "session_id IS NOT NULL AND status <> 'refused' AND kind NOT IN ('session', 'report')";
+const RETENTION_DAYS_N = [1, 7, 30];
+const COHORT_LOOKBACK_DAYS = 30;
+
+// `days` = [{ start, end }] (contiguous, oldest first) → a VALUES CTE
+// `days(idx, s, e)`. Every value is an integer computed here (never request
+// input), so it is inlined.
+//
+// Bucketing a row into its day is an EQUALITY join, not a range join (a
+// range join compares every row with every day: ~26 s for a 366-day window
+// on 240k rows). A product day's midnight sits within an hour of the
+// uniform 24 h grid from the first day's start (only DST moves it), so
+// g = (ts - first start) / 86400000 is the right day or a neighbour, and
+// dayIdxSql picks the right one by comparing with g's own edges. One
+// sentinel row past the end covers a g that lands there.
+function daysCte(days) {
+  const last = days[days.length - 1];
+  const rows = days.map((d, i) => `(${i}, ${Math.round(Number(d.start))}, ${Math.round(Number(d.end))})`);
+  rows.push(`(${days.length}, ${Math.round(Number(last.end))}, ${Math.round(Number(last.end)) + 86400000})`);
+  return `days(idx, s, e) AS (VALUES ${rows.join(', ')})`;
+}
+// The join and the day index for a timestamp column `ts` (rows must also be
+// filtered to [days[0].start, last end)).
+function dayJoinSql(days, ts) {
+  return `JOIN days d ON d.idx = (${ts} - ${Math.round(Number(days[0].start))}) / 86400000`;
+}
+function dayIdxSql(ts) {
+  return `CASE WHEN ${ts} < d.s THEN d.idx - 1 WHEN ${ts} >= d.e THEN d.idx + 1 ELSE d.idx END`;
+}
+
+// Activity per product day over `days` (contiguous, oldest first).
+//   → { dau: Map idx → n, cohorts: Map idx → { cohort, r1, r7, r30 },
+//       distinct(fromIdx, toIdx) → Promise<n> }
+async function activityByDay(days) {
+  const lo = days[0].start;
+  const hi = days[days.length - 1].end;
+  const base = `WITH ${daysCte(days)},
+    act AS (
+      SELECT session_id, ts FROM usage WHERE ${ACTIVITY_USAGE_WHERE} AND ts >= ? AND ts < ?
+      UNION ALL
+      SELECT session_id, ts FROM lesson_events WHERE ts >= ? AND ts < ?
+    ),
+    sd AS (SELECT DISTINCT a.session_id AS session_id, ${dayIdxSql('a.ts')} AS idx FROM act a ${dayJoinSql(days, 'a.ts')})`;
+  const params = [lo, hi, lo, hi];
+
+  const dauRows = await query(`${base} SELECT idx, COUNT(*) AS n FROM sd GROUP BY idx`, params);
+  const dau = new Map(dauRows.map((r) => [num(r.idx), num(r.n)]));
+
+  // Each cohort member (first activity in range, none before it) joined to
+  // its own active days at +1 / +7 / +30: an equi-join on the session, so it
+  // stays linear (sd holds one row per session and day, so each return day
+  // matches at most once).
+  const returned = (n) => `SUM(CASE WHEN r.idx = c.cidx + ${n} THEN 1 ELSE 0 END) AS r${n}`;
+  const cohortRows = await query(
+    `${base},
+    firsts AS (SELECT session_id, MIN(idx) AS cidx FROM sd GROUP BY session_id),
+    cohort AS (
+      SELECT f.session_id, f.cidx FROM firsts f
+       WHERE NOT EXISTS (SELECT 1 FROM usage u WHERE u.session_id = f.session_id AND u.ts < ? AND u.status <> 'refused' AND u.kind NOT IN ('session', 'report'))
+         AND NOT EXISTS (SELECT 1 FROM lesson_events e WHERE e.session_id = f.session_id AND e.ts < ?)
+    )
+    SELECT c.cidx AS cidx, COUNT(DISTINCT c.session_id) AS cohort, ${RETENTION_DAYS_N.map(returned).join(', ')}
+      FROM cohort c
+      LEFT JOIN sd r ON r.session_id = c.session_id AND r.idx IN (${RETENTION_DAYS_N.map((n) => `c.cidx + ${n}`).join(', ')})
+     GROUP BY c.cidx`,
+    [...params, lo, lo],
+  );
+  const cohorts = new Map(cohortRows.map((r) => [num(r.cidx), {
+    cohort: num(r.cohort),
+    ...Object.fromEntries(RETENTION_DAYS_N.map((n) => [`r${n}`, num(r[`r${n}`])])),
+  }]));
+
+  async function distinct(fromIdx, toIdx) {
+    const r = await queryOne(`${base} SELECT COUNT(DISTINCT session_id) AS n FROM sd WHERE idx >= ? AND idx <= ?`, [...params, fromIdx, toIdx]);
+    return r ? num(r.n) : 0;
+  }
+  return { dau, cohorts, distinct };
+}
+
+// Nearest-rank percentiles of usage.first_token_ms in [startMs, endMs),
+// optionally for one held_back value. → { n, p50, p90 } (ms; null when n = 0).
+async function ttftPercentiles(startMs, endMs, heldBack = null) {
+  const where = `first_token_ms IS NOT NULL AND ts >= ? AND ts < ?${heldBack === null ? '' : ' AND held_back = ?'}`;
+  const params = heldBack === null ? [startMs, endMs] : [startMs, endMs, heldBack ? 1 : 0];
+  const c = await queryOne(`SELECT COUNT(*) AS n FROM usage WHERE ${where}`, params);
+  const n = c ? num(c.n) : 0;
+  const at = async (p) => {
+    if (n === 0) return null;
+    const offset = Math.max(0, Math.ceil(p * n) - 1);
+    const r = await queryOne(`SELECT first_token_ms AS v FROM usage WHERE ${where} ORDER BY first_token_ms ASC LIMIT 1 OFFSET ?`, [...params, offset]);
+    return r ? num(r.v) : null;
+  };
+  return { n, p50: await at(0.5), p90: await at(0.9) };
+}
+
+// TTFT for a window: every streamed turn, then split by the hold-back.
+async function ttftStats(startMs, endMs) {
+  return {
+    all: await ttftPercentiles(startMs, endMs),
+    streamed: await ttftPercentiles(startMs, endMs, false),
+    heldBack: await ttftPercentiles(startMs, endMs, true),
+  };
+}
+
+// Refused turns in [startMs, endMs): by code, desc; and how many came
+// before the student's first served turn (an unseen session, refused before
+// its row existed, has no session id and always counts).
+async function refusalStats(startMs, endMs) {
+  const byCode = await query(
+    "SELECT error_kind, COUNT(*) AS count FROM usage WHERE status = 'refused' AND ts >= ? AND ts < ? GROUP BY error_kind ORDER BY count DESC, error_kind",
+    [startMs, endMs],
+  );
+  const first = await queryOne(
+    `SELECT COUNT(*) AS n FROM usage r
+      WHERE r.status = 'refused' AND r.ts >= ? AND r.ts < ?
+        AND (r.session_id IS NULL OR (
+              NOT EXISTS (SELECT 1 FROM usage u WHERE u.session_id = r.session_id AND u.ts < r.ts AND u.status <> 'refused' AND u.kind NOT IN ('session', 'report'))
+          AND NOT EXISTS (SELECT 1 FROM lesson_events e WHERE e.session_id = r.session_id AND e.ts < r.ts)))`,
+    [startMs, endMs],
+  );
+  const list = byCode.map((r) => ({ code: r.error_kind ?? 'unknown', count: num(r.count) }));
+  return {
+    total: list.reduce((a, b) => a + b.count, 0),
+    byCode: list,
+    beforeFirstActivity: first ? num(first.n) : 0,
+  };
+}
+
+// The daily snapshot for the product day holding `dayMs`: the same
+// definitions as getAdminStats, for that one day. Cohorts are anchored on
+// the RETURN day: d1 = students first active the day before and back on
+// this day, d7 = first active 7 days before, d30 = 30 days before. WAU is
+// the 7 product days ending with this one.
+async function computeDailySnapshot(dayMs) {
+  const days = productDay.daysEndingAt(dayMs, COHORT_LOOKBACK_DAYS + 1);
+  const last = days.length - 1;
+  const target = days[last];
+  const act = await activityByDay(days);
+  const cohort = (idx) => act.cohorts.get(idx) || { cohort: 0, r1: 0, r7: 0, r30: 0 };
+  const refusals = await refusalStats(target.start, target.end);
+  const ttft = await ttftStats(target.start, target.end);
+  const lessons = await queryOne(
+    `SELECT COALESCE(SUM(CASE WHEN event = 'start' THEN 1 ELSE 0 END), 0) AS started,
+            COALESCE(SUM(CASE WHEN event = 'complete' THEN 1 ELSE 0 END), 0) AS completed
+       FROM lesson_events WHERE ts >= ? AND ts < ?`,
+    [target.start, target.end],
+  );
+  const cost = await queryOne('SELECT COALESCE(SUM(cost_usd), 0) AS usd FROM usage WHERE ts >= ? AND ts < ?', [target.start, target.end]);
+  return {
+    day: target.key,
+    dayStart: target.start,
+    timeZone: productDay.timeZone(),
+    dau: act.dau.get(last) || 0,
+    wau: await act.distinct(last - 6, last),
+    newStudents: cohort(last).cohort,
+    d1: { cohort: cohort(last - 1).cohort, retained: cohort(last - 1).r1 },
+    d7: { cohort: cohort(last - 7).cohort, retained: cohort(last - 7).r7 },
+    d30: { cohort: cohort(last - 30).cohort, retained: cohort(last - 30).r30 },
+    refusals: refusals.total,
+    refusalsByCode: Object.fromEntries(refusals.byCode.map((r) => [r.code, r.count])),
+    ttft,
+    lessonsStarted: lessons ? num(lessons.started) : 0,
+    lessonsCompleted: lessons ? num(lessons.completed) : 0,
+    costUsd: cost ? num(cost.usd) : 0,
+  };
+}
+
+function snapshotFromRow(r) {
+  let byCode = {};
+  try { byCode = JSON.parse(r.refusals_by_code || '{}'); } catch { byCode = {}; }
+  const rate = (c, k) => (num(c) > 0 ? num(k) / num(c) : null);
+  return {
+    day: r.day,
+    dayStart: num(r.day_start),
+    timeZone: r.time_zone,
+    generatedAt: num(r.generated_at),
+    dau: num(r.dau),
+    wau: num(r.wau),
+    newStudents: num(r.new_students),
+    retention: {
+      d1: { cohortSize: num(r.d1_cohort), retained: num(r.d1_retained), rate: rate(r.d1_cohort, r.d1_retained) },
+      d7: { cohortSize: num(r.d7_cohort), retained: num(r.d7_retained), rate: rate(r.d7_cohort, r.d7_retained) },
+      d30: { cohortSize: num(r.d30_cohort), retained: num(r.d30_retained), rate: rate(r.d30_cohort, r.d30_retained) },
+    },
+    refusals: num(r.refusals),
+    refusalsByCode: byCode,
+    ttft: {
+      n: num(r.ttft_n),
+      p50: numOrNull(r.ttft_p50_ms),
+      p90: numOrNull(r.ttft_p90_ms),
+      streamed: { p50: numOrNull(r.ttft_streamed_p50_ms), p90: numOrNull(r.ttft_streamed_p90_ms) },
+      heldBack: { p50: numOrNull(r.ttft_held_p50_ms), p90: numOrNull(r.ttft_held_p90_ms) },
+    },
+    lessonsStarted: num(r.lessons_started),
+    lessonsCompleted: num(r.lessons_completed),
+    costUsd: num(r.cost_usd),
+  };
 }
 
 // ─── Exported async API (same interface as before, but now async) ───
@@ -1084,6 +1390,12 @@ module.exports = {
   //   gave the student an answer, or a client stopped it before
   //   message_start; a follow-up call on a turn already counted is false);
   //   omitted → NULL, which counts as a turn.
+  //   A refused turn (status 'refused', lib/claudeCall.recordRefusal) is a
+  //   $0, answered = 0 row: the readers below leave it out, so it never
+  //   counts as a turn, a dollar, a photo or a network's sign-up, and
+  //   usageSummarySince does not count it as a call or an error.
+  //   `firstTokenMs` / `heldBack` (streamed chat/lesson turns only): see the
+  //   schema notes in initSchema.
   //   usageSummarySince(tsMs)           → { calls, usd, byRoute: [{ route,
   //                                       calls, usd }], errors: [{ route,
   //                                       error_kind, count }] } for the admin
@@ -1093,6 +1405,7 @@ module.exports = {
       const pick = (camel, snake) => (row[camel] !== undefined ? row[camel] : row[snake]);
       const int = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n) : 0; };
       const optInt = (v) => { const n = Number(v); return v != null && Number.isFinite(n) ? Math.round(n) : null; };
+      const optNonNegInt = (v) => { const n = optInt(v); return n != null && n >= 0 ? Math.min(n, INT4_MAX) : null; };
       const str = (v, fallback = null) => (v == null || v === '' ? fallback : String(v));
       // true/1 → 1, false/0 → 0, anything else → NULL (unknown = counted).
       const flag = (v) => (v === true || v === 1 ? 1 : v === false || v === 0 ? 0 : null);
@@ -1100,8 +1413,8 @@ module.exports = {
       const ts = Number.isFinite(tsRaw) && tsRaw > 0 ? Math.round(tsRaw) : Date.now();
       const cost = Number(pick('costUsd', 'cost_usd'));
       await query(
-        `INSERT INTO usage (ts, session_id, ip_hash, route, kind, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, status, error_kind, duration_ms, trace_id, answered, bytes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO usage (ts, session_id, ip_hash, route, kind, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, status, error_kind, duration_ms, trace_id, answered, bytes, first_token_ms, held_back)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           ts,
           wasErased(pick('sessionId', 'session_id')) ? null : str(pick('sessionId', 'session_id')),
@@ -1120,6 +1433,8 @@ module.exports = {
           str(pick('traceId', 'trace_id')),
           flag(row.answered),
           optInt(row.bytes),
+          optNonNegInt(pick('firstTokenMs', 'first_token_ms')),
+          flag(pick('heldBack', 'held_back')),
         ],
       );
       return true;
@@ -1138,7 +1453,7 @@ module.exports = {
     // `count` is the turns used: answered calls only (AUD-31), with a NULL
     // (pre-column) row counted as before. `usd` is every call's cost.
     const rows = await query(
-      'SELECT kind, SUM(CASE WHEN answered = 0 THEN 0 ELSE 1 END) AS count, COALESCE(SUM(cost_usd), 0) AS usd FROM usage WHERE session_id = ? AND ts >= ? GROUP BY kind ORDER BY kind',
+      "SELECT kind, SUM(CASE WHEN answered = 0 THEN 0 ELSE 1 END) AS count, COALESCE(SUM(cost_usd), 0) AS usd FROM usage WHERE session_id = ? AND ts >= ? AND status <> 'refused' GROUP BY kind ORDER BY kind",
       [sessionId, num(tsMs)],
     );
     return rows.map((r) => ({ kind: r.kind, count: num(r.count), usd: num(r.usd) }));
@@ -1152,7 +1467,7 @@ module.exports = {
     const r = await queryOne(
       "SELECT COALESCE(SUM(cost_usd), 0) AS usd, COALESCE(SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END), 0) AS images, COALESCE(SUM(CASE WHEN kind = 'image' THEN COALESCE(bytes, 0) ELSE 0 END), 0) AS image_bytes,"
         + " COALESCE(SUM(CASE WHEN kind = 'session' THEN 1 ELSE 0 END), 0) AS new_sessions, COALESCE(SUM(CASE WHEN kind = 'report' THEN 1 ELSE 0 END), 0) AS reports"
-        + ' FROM usage WHERE ip_hash = ? AND ts >= ?',
+        + " FROM usage WHERE ip_hash = ? AND ts >= ? AND status <> 'refused'",
       [ipHash, num(tsMs)],
     );
     return {
@@ -1171,13 +1486,13 @@ module.exports = {
 
   async usageSummarySince(tsMs) {
     const since = num(tsMs);
-    const total = await queryOne('SELECT COUNT(*) AS calls, COALESCE(SUM(cost_usd), 0) AS usd FROM usage WHERE ts >= ?', [since]);
+    const total = await queryOne("SELECT COUNT(*) AS calls, COALESCE(SUM(cost_usd), 0) AS usd FROM usage WHERE ts >= ? AND status <> 'refused'", [since]);
     const byRoute = await query(
-      'SELECT route, COUNT(*) AS calls, COALESCE(SUM(cost_usd), 0) AS usd FROM usage WHERE ts >= ? GROUP BY route ORDER BY calls DESC, route',
+      "SELECT route, COUNT(*) AS calls, COALESCE(SUM(cost_usd), 0) AS usd FROM usage WHERE ts >= ? AND status <> 'refused' GROUP BY route ORDER BY calls DESC, route",
       [since],
     );
     const errors = await query(
-      "SELECT route, error_kind, COUNT(*) AS count FROM usage WHERE ts >= ? AND status <> 'ok' GROUP BY route, error_kind ORDER BY count DESC, route, error_kind",
+      "SELECT route, error_kind, COUNT(*) AS count FROM usage WHERE ts >= ? AND status NOT IN ('ok', 'refused') GROUP BY route, error_kind ORDER BY count DESC, route, error_kind",
       [since],
     );
     return {
@@ -1189,28 +1504,42 @@ module.exports = {
   },
 
   // ─── Admin stats (the founder's weekly numbers) ───
-  // Everything is bucketed by UTC day: day = floor(ts / 86400000), which both
-  // drivers compute with plain integer division, so no driver-specific date
-  // functions are involved. The window is the `days` most recent UTC days
-  // INCLUDING the (partial) day that contains `now`. Contract:
+  // Everything is bucketed by PRODUCT day (STREAK_TZ, lib/productDay; see
+  // "Retention measurement" above for the activity and cohort definitions).
+  // The window is the `days` most recent product days INCLUDING the
+  // (partial) day that contains `now`. Contract:
   //   getAdminStats({ days = 7, now = Date.now() }) →
-  //     { windowDays, generatedAt,
-  //       perDay: [{ day 'YYYY-MM-DD', dau, userMessages, lessonsStarted,
-  //                  lessonsCompleted, costUsd, errors }]  — one row per day
-  //                  in the window, oldest first, zero-filled,
+  //     { windowDays, generatedAt, timeZone,
+  //       perDay: [{ day 'YYYY-MM-DD' (product day), dau, userMessages,
+  //                  lessonsStarted, lessonsCompleted, costUsd, errors,
+  //                  refusals }]  — one row per day in the window, oldest
+  //                  first, zero-filled,
   //       wau, costUsdWindow, costPerWau,           — costPerWau null when wau = 0
   //       lessonsStarted, lessonsCompleted, lessonsAbandoned,
-  //       retention: { d1: { cohortSize, retained, rate }, d7: { … } },  — rate
+  //       newSessions, newStudents,
+  //       retention: { d1, d7, d30: { cohortSize, retained, rate } },  — rate
   //                  null when the cohort is empty
+  //       refusals: { total, byCode: [{ code, count }], beforeFirstActivity },
+  //       ttft: { all, streamed, heldBack: { n, p50, p90 } },  — ms, null when n = 0
   //       topErrors: [{ route, error_kind, count }] (≤10),
   //       topRoutesByCost: [{ route, calls, costUsd }] (≤10),
-  //       newSessions, reportsOpen }
+  //       reportsOpen }
   // Definitions:
-  //   DAU / WAU        distinct session_id with a messages.role='user' row that
-  //                    day / anywhere in the window.
-  //   errors/topErrors usage rows with status <> 'ok', except error_kind
-  //                    'client_abort' (a student's Stop or a closed app: billed,
-  //                    not a failure).
+  //   DAU / WAU        distinct sessions with ACTIVITY that day / anywhere in
+  //                    the window (usage ∪ lesson_events, refusals excluded).
+  //   userMessages     messages.role = 'user' rows that day (the 90-day
+  //                    transcript table; informational only).
+  //   errors/topErrors usage rows with status other than 'ok' and
+  //                    'refused', except error_kind 'client_abort' (a
+  //                    student's Stop or a closed app: billed, not a
+  //                    failure). Refusals are reported on their own.
+  //   refusals         refused chat/lesson turns (status 'refused') by code
+  //                    (error_kind: spend_cap, service_disabled, daily_limit:
+  //                    session, rate_limited, …). beforeFirstActivity = those
+  //                    that came before the student's first served turn.
+  //   ttft             usage.first_token_ms of streamed chat/lesson turns in
+  //                    the window, nearest-rank p50 / p90; `streamed` =
+  //                    held_back 0, `heldBack` = held_back 1.
   //   lessonsAbandoned 'start' rows whose 24 h judgement window has closed
   //                    (start.ts + 24 h <= now) with NO 'turn' or 'complete'
   //                    for the same session + lesson_id in [start, start+24 h].
@@ -1219,13 +1548,16 @@ module.exports = {
   //                    never got a turn beyond the opener within 24 h. A start
   //                    younger than 24 h is neither abandoned nor finished
   //                    yet, so it is not counted.
-  //   retention.dN     cohort = sessions whose created_at falls on a day D such
-  //                    that the return day D+N is a COMPLETE day inside the
-  //                    window; retained = a user message exists in
-  //                    [D+N, D+N+1). Anchoring on the return day (rather than
-  //                    requiring D itself to be inside the window) is what
-  //                    keeps d7 populated for the default 7-day window — with
-  //                    D inside a 7-day window, no D+7 could ever be complete.
+  //   newSessions      sessions rows created in the window (first contact,
+  //                    refused or not).
+  //   newStudents      sessions whose FIRST activity falls in the window (the
+  //                    install cohorts' sizes).
+  //   retention.dN     cohort = sessions whose first activity falls on a day
+  //                    D such that the return day D+N is a COMPLETE day
+  //                    inside the window; retained = activity on D+N.
+  //                    Anchoring on the return day (rather than requiring D
+  //                    itself to be inside the window) is what keeps d7 and
+  //                    d30 populated for the default 7-day window.
   //   reportsOpen      all-time count of reports with resolved_at IS NULL
   //                    (the queue length, not a windowed figure).
   async getAdminStats({ days = 7, now = Date.now() } = {}) {
@@ -1233,47 +1565,51 @@ module.exports = {
     const nowMs = Number.isFinite(nowRaw) && nowRaw > 0 ? Math.floor(nowRaw) : Date.now();
     const daysRaw = Math.round(Number(days));
     const windowDays = Number.isFinite(daysRaw) ? Math.min(Math.max(daysRaw, 1), 366) : 7;
-    const today = Math.floor(nowMs / DAY_MS);
-    const firstDay = today - windowDays + 1;
-    const startMs = firstDay * DAY_MS;
-    const endMs = (today + 1) * DAY_MS;
+    // The window plus COHORT_LOOKBACK_DAYS before it, for the cohorts whose
+    // return day is in the window. idx 0 is the oldest lookback day.
+    const allDays = productDay.daysEndingAt(nowMs, windowDays + COHORT_LOOKBACK_DAYS);
+    const firstIdx = COHORT_LOOKBACK_DAYS;
+    const todayIdx = allDays.length - 1;
+    const windowList = allDays.slice(firstIdx);
+    const startMs = windowList[0].start;
+    const endMs = windowList[windowList.length - 1].end;
+    const cte = `WITH ${daysCte(windowList)}`;
 
-    const buckets = new Map();
-    for (let d = firstDay; d <= today; d++) {
-      buckets.set(d, { day: isoDay(d), dau: 0, userMessages: 0, lessonsStarted: 0, lessonsCompleted: 0, costUsd: 0, errors: 0 });
-    }
-    const bucket = (day) => buckets.get(num(day));
+    const perDay = windowList.map((d) => ({ day: d.key, dau: 0, userMessages: 0, lessonsStarted: 0, lessonsCompleted: 0, costUsd: 0, errors: 0, refusals: 0 }));
+    const bucket = (idx) => perDay[num(idx)];
+
+    const act = await activityByDay(allDays);
+    perDay.forEach((b, i) => { b.dau = act.dau.get(firstIdx + i) || 0; });
+    const wau = await act.distinct(firstIdx, todayIdx);
 
     const msgDays = await query(
-      `SELECT m.timestamp / 86400000 AS day, COUNT(DISTINCT m.session_id) AS dau, COUNT(*) AS user_messages
-         FROM messages m WHERE m.role = 'user' AND m.timestamp >= ? AND m.timestamp < ? GROUP BY 1`,
+      `${cte} SELECT x.idx AS idx, COUNT(*) AS user_messages FROM (
+         SELECT ${dayIdxSql('m.timestamp')} AS idx FROM messages m ${dayJoinSql(windowList, 'm.timestamp')}
+          WHERE m.role = 'user' AND m.timestamp >= ? AND m.timestamp < ?) x GROUP BY x.idx`,
       [startMs, endMs],
     );
-    for (const r of msgDays) { const b = bucket(r.day); if (b) { b.dau = num(r.dau); b.userMessages = num(r.user_messages); } }
+    for (const r of msgDays) { const b = bucket(r.idx); if (b) b.userMessages = num(r.user_messages); }
 
     const lessonDays = await query(
-      `SELECT e.ts / 86400000 AS day,
-              SUM(CASE WHEN e.event = 'start' THEN 1 ELSE 0 END) AS started,
-              SUM(CASE WHEN e.event = 'complete' THEN 1 ELSE 0 END) AS completed
-         FROM lesson_events e WHERE e.ts >= ? AND e.ts < ? GROUP BY 1`,
+      `${cte} SELECT x.idx AS idx,
+              SUM(CASE WHEN x.event = 'start' THEN 1 ELSE 0 END) AS started,
+              SUM(CASE WHEN x.event = 'complete' THEN 1 ELSE 0 END) AS completed
+         FROM (SELECT ${dayIdxSql('e.ts')} AS idx, e.event AS event FROM lesson_events e ${dayJoinSql(windowList, 'e.ts')}
+                WHERE e.ts >= ? AND e.ts < ?) x GROUP BY x.idx`,
       [startMs, endMs],
     );
-    for (const r of lessonDays) { const b = bucket(r.day); if (b) { b.lessonsStarted = num(r.started); b.lessonsCompleted = num(r.completed); } }
+    for (const r of lessonDays) { const b = bucket(r.idx); if (b) { b.lessonsStarted = num(r.started); b.lessonsCompleted = num(r.completed); } }
 
     const usageDays = await query(
-      `SELECT u.ts / 86400000 AS day, COALESCE(SUM(u.cost_usd), 0) AS usd,
-              SUM(CASE WHEN u.status <> 'ok' AND COALESCE(u.error_kind, '') <> 'client_abort' THEN 1 ELSE 0 END) AS errors
-         FROM usage u WHERE u.ts >= ? AND u.ts < ? GROUP BY 1`,
+      `${cte} SELECT x.idx AS idx, COALESCE(SUM(x.cost_usd), 0) AS usd,
+              SUM(CASE WHEN x.status NOT IN ('ok', 'refused') AND COALESCE(x.error_kind, '') <> 'client_abort' THEN 1 ELSE 0 END) AS errors,
+              SUM(CASE WHEN x.status = 'refused' THEN 1 ELSE 0 END) AS refusals
+         FROM (SELECT ${dayIdxSql('u.ts')} AS idx, u.cost_usd AS cost_usd, u.status AS status, u.error_kind AS error_kind
+                 FROM usage u ${dayJoinSql(windowList, 'u.ts')} WHERE u.ts >= ? AND u.ts < ?) x GROUP BY x.idx`,
       [startMs, endMs],
     );
-    for (const r of usageDays) { const b = bucket(r.day); if (b) { b.costUsd = num(r.usd); b.errors = num(r.errors); } }
+    for (const r of usageDays) { const b = bucket(r.idx); if (b) { b.costUsd = num(r.usd); b.errors = num(r.errors); b.refusals = num(r.refusals); } }
 
-    const perDay = [...buckets.values()];
-    const wauRow = await queryOne(
-      `SELECT COUNT(DISTINCT m.session_id) AS wau FROM messages m WHERE m.role = 'user' AND m.timestamp >= ? AND m.timestamp < ?`,
-      [startMs, endMs],
-    );
-    const wau = wauRow ? num(wauRow.wau) : 0;
     const costRow = await queryOne('SELECT COALESCE(SUM(u.cost_usd), 0) AS usd FROM usage u WHERE u.ts >= ? AND u.ts < ?', [startMs, endMs]);
     const costUsdWindow = costRow ? num(costRow.usd) : 0;
 
@@ -1290,39 +1626,28 @@ module.exports = {
     );
 
     const retention = {};
-    for (const n of [1, 7]) {
+    for (const n of RETENTION_DAYS_N) {
       // Return day R = D + n must be complete and inside the window:
-      // R ∈ [firstDay, today - 1]  ⇒  D ∈ [firstDay - n, today - 1 - n].
-      const cohortStartMs = (firstDay - n) * DAY_MS;
-      const cohortEndMs = (today - n) * DAY_MS; // exclusive
+      // R ∈ [firstIdx, todayIdx - 1]  ⇒  D ∈ [firstIdx - n, todayIdx - 1 - n].
       let cohortSize = 0, retained = 0;
-      if (cohortEndMs > cohortStartMs) {
-        const r = await queryOne(
-          `SELECT COUNT(*) AS cohort,
-                  SUM(CASE WHEN EXISTS (
-                        SELECT 1 FROM messages m
-                         WHERE m.session_id = s.session_id AND m.role = 'user'
-                           AND m.timestamp >= (s.created_at / 86400000 + ${n}) * 86400000
-                           AND m.timestamp <  (s.created_at / 86400000 + ${n + 1}) * 86400000)
-                      THEN 1 ELSE 0 END) AS retained
-             FROM sessions s WHERE s.created_at >= ? AND s.created_at < ?`,
-          [cohortStartMs, cohortEndMs],
-        );
-        cohortSize = r ? num(r.cohort) : 0;
-        retained = r ? num(r.retained) : 0;
+      for (let d = firstIdx - n; d <= todayIdx - 1 - n; d++) {
+        const c = act.cohorts.get(d);
+        if (c) { cohortSize += c.cohort; retained += c[`r${n}`]; }
       }
       retention[`d${n}`] = { cohortSize, retained, rate: cohortSize > 0 ? retained / cohortSize : null };
     }
+    let newStudents = 0;
+    for (let d = firstIdx; d <= todayIdx; d++) newStudents += (act.cohorts.get(d) || { cohort: 0 }).cohort;
 
     const topErrors = await query(
       `SELECT u.route, u.error_kind, COUNT(*) AS count FROM usage u
-        WHERE u.ts >= ? AND u.ts < ? AND u.status <> 'ok' AND COALESCE(u.error_kind, '') <> 'client_abort'
+        WHERE u.ts >= ? AND u.ts < ? AND u.status NOT IN ('ok', 'refused') AND COALESCE(u.error_kind, '') <> 'client_abort'
         GROUP BY u.route, u.error_kind ORDER BY count DESC, u.route, u.error_kind LIMIT 10`,
       [startMs, endMs],
     );
     const topRoutesByCost = await query(
       `SELECT u.route, COUNT(*) AS calls, COALESCE(SUM(u.cost_usd), 0) AS usd FROM usage u
-        WHERE u.ts >= ? AND u.ts < ? GROUP BY u.route ORDER BY usd DESC, calls DESC, u.route LIMIT 10`,
+        WHERE u.ts >= ? AND u.ts < ? AND u.status <> 'refused' GROUP BY u.route ORDER BY usd DESC, calls DESC, u.route LIMIT 10`,
       [startMs, endMs],
     );
     const newRow = await queryOne('SELECT COUNT(*) AS c FROM sessions s WHERE s.created_at >= ? AND s.created_at < ?', [startMs, endMs]);
@@ -1331,6 +1656,7 @@ module.exports = {
     return {
       windowDays,
       generatedAt: nowMs,
+      timeZone: productDay.timeZone(),
       perDay,
       wau,
       costUsdWindow,
@@ -1339,11 +1665,70 @@ module.exports = {
       lessonsCompleted: perDay.reduce((a, b) => a + b.lessonsCompleted, 0),
       lessonsAbandoned: abandonedRow ? num(abandonedRow.c) : 0,
       retention,
+      refusals: await refusalStats(startMs, endMs),
+      ttft: await ttftStats(startMs, endMs),
       topErrors: topErrors.map((r) => ({ route: r.route, error_kind: r.error_kind ?? null, count: num(r.count) })),
       topRoutesByCost: topRoutesByCost.map((r) => ({ route: r.route, calls: num(r.calls), costUsd: num(r.usd) })),
       newSessions: newRow ? num(newRow.c) : 0,
+      newStudents,
       reportsOpen: openRow ? num(openRow.c) : 0,
     };
+  },
+
+  // ─── Daily snapshot (one row per product day) ───
+  //   writeDailySnapshot(dayMs) → the snapshot of the product day holding
+  //     dayMs (computeDailySnapshot), upserted into daily_stats keyed on the
+  //     day: running it again for the same day rewrites the same row with
+  //     the then-current numbers. Rejects on a query failure (the scheduler
+  //     retries).
+  //   listDailySnapshots({ limit = 30 }) → newest first, snapshotFromRow shape.
+  //   purgeDailyStatsBefore(tsMs) → rows whose day started before tsMs.
+  async writeDailySnapshot(dayMs) {
+    const snap = await computeDailySnapshot(dayMs);
+    const cols = {
+      day: snap.day,
+      day_start: snap.dayStart,
+      time_zone: snap.timeZone,
+      generated_at: Date.now(),
+      dau: snap.dau,
+      wau: snap.wau,
+      new_students: snap.newStudents,
+      d1_cohort: snap.d1.cohort,
+      d1_retained: snap.d1.retained,
+      d7_cohort: snap.d7.cohort,
+      d7_retained: snap.d7.retained,
+      d30_cohort: snap.d30.cohort,
+      d30_retained: snap.d30.retained,
+      refusals: snap.refusals,
+      refusals_by_code: JSON.stringify(snap.refusalsByCode),
+      ttft_n: snap.ttft.all.n,
+      ttft_p50_ms: snap.ttft.all.p50,
+      ttft_p90_ms: snap.ttft.all.p90,
+      ttft_streamed_p50_ms: snap.ttft.streamed.p50,
+      ttft_streamed_p90_ms: snap.ttft.streamed.p90,
+      ttft_held_p50_ms: snap.ttft.heldBack.p50,
+      ttft_held_p90_ms: snap.ttft.heldBack.p90,
+      lessons_started: snap.lessonsStarted,
+      lessons_completed: snap.lessonsCompleted,
+      cost_usd: snap.costUsd,
+    };
+    const names = Object.keys(cols);
+    await query(
+      `INSERT INTO daily_stats (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})
+       ON CONFLICT (day) DO UPDATE SET ${names.filter((n) => n !== 'day').map((n) => `${n} = excluded.${n}`).join(', ')}`,
+      names.map((n) => cols[n]),
+    );
+    return snapshotFromRow(cols);
+  },
+
+  async listDailySnapshots({ limit = 30 } = {}) {
+    const lim = Math.round(Number(limit));
+    const rows = await query('SELECT * FROM daily_stats ORDER BY day_start DESC LIMIT ?', [Number.isFinite(lim) && lim > 0 ? Math.min(lim, 400) : 30]);
+    return rows.map(snapshotFromRow);
+  },
+
+  async purgeDailyStatsBefore(tsMs) {
+    return purgeBatched('purgeDailyStatsBefore', 'daily_stats', 'day', 'day_start < ?', [num(tsMs)]);
   },
 
   // ─── Data retention (minors' data is not kept forever) ───

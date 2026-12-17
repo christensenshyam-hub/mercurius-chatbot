@@ -93,4 +93,18 @@ describe('productDay', () => {
     withTz('Europe/London');
     assert.equal(productDay.dayKey(t), '2026-10-19');
   });
+
+  test('daysEndingAt: contiguous product days, oldest first, across a 25 h DST day', () => {
+    withTz('America/Chicago');
+    // 2026-11-01 is the fall-back day in Chicago (25 h).
+    const t = Date.parse('2026-11-02T18:00:00Z');
+    const days = productDay.daysEndingAt(t, 3);
+    assert.deepEqual(days.map((d) => d.key), ['2026-10-31', '2026-11-01', '2026-11-02']);
+    assert.deepEqual(days.map((d) => iso(d.start)), ['2026-10-31T05:00:00.000Z', '2026-11-01T05:00:00.000Z', '2026-11-02T06:00:00.000Z']);
+    for (let i = 1; i < days.length; i++) assert.equal(days[i].start, days[i - 1].end, 'contiguous');
+    assert.equal(days[1].end - days[1].start, 25 * 3_600_000);
+    assert.equal(days[2].end, productDay.nextDayStartMs(t));
+    assert.equal(productDay.daysEndingAt(t, 0).length, 1, 'at least the day itself');
+    assert.equal(productDay.daysEndingAt(t, 'x').length, 1);
+  });
 });

@@ -571,3 +571,87 @@ describe('claudeCall: createMessage with an abort signal', () => {
     assert.equal(db.rows[0].status, 'ok');
   });
 });
+
+// Retention measurement (2026-12): refused turns on the ledger, and the
+// streamed turn's time to first token / hold-back flag.
+describe('claudeCall: refused turns and first-token timing', () => {
+  let db;
+  const tick = () => new Promise((r) => setImmediate(r));
+
+  beforeEach(() => {
+    delete process.env.MOCK_SCENARIO;
+    claudeCall.__resetForTest();
+    quotas.__resetForTest();
+    spendCap.__resetForTest();
+    alerts.__resetForTest();
+    alerts.configure({ webhookUrl: '', fetch: async () => ({ ok: true }) });
+    db = fakeDb();
+    claudeCall.init({ apiKey: 'unused', db, ipHashSalt: 'test-salt' });
+  });
+
+  test('recordRefusal: a $0 refused row with the code, the session and the hashed address; no turn, no dollar', async () => {
+    const before = JSON.stringify(quotas.snapshot());
+    const spentBefore = spendCap.state().usd;
+    assert.equal(claudeCall.recordRefusal({ route: '/api/chat', kind: 'lesson', sessionId: 'r1', ip: '10.9.0.1', traceId: 'tr', code: 'spend_cap' }), true);
+    await tick();
+    assert.equal(db.rows.length, 1);
+    const row = db.rows[0];
+    assert.deepEqual(
+      [row.status, row.error_kind, row.kind, row.route, row.session_id, row.cost_usd, row.answered, row.trace_id],
+      ['refused', 'spend_cap', 'lesson', '/api/chat', 'r1', 0, false, 'tr'],
+    );
+    assert.equal(row.ip_hash, claudeCall.hashIp('10.9.0.1'));
+    assert.equal(JSON.stringify(quotas.snapshot()), before, 'the quotas never see it');
+    assert.equal(spendCap.state().usd, spentBefore, 'nor the budget');
+    assert.equal(claudeCall.pendingLedgerWrites(), 0);
+  });
+
+  test('recordRefusal is bounded per session (or network) per code per day', async () => {
+    const N = claudeCall.REFUSAL_ROWS_PER_KEY;
+    for (let i = 0; i < N + 5; i++) claudeCall.recordRefusal({ sessionId: 'spam', ip: '10.9.0.2', code: 'rate_limited' });
+    claudeCall.recordRefusal({ sessionId: 'spam', ip: '10.9.0.2', code: 'spend_cap' });
+    for (let i = 0; i < N + 5; i++) claudeCall.recordRefusal({ sessionId: null, ip: '10.9.0.3', code: 'daily_limit:new_sessions' });
+    await tick();
+    const count = (pred) => db.rows.filter(pred).length;
+    assert.equal(count((r) => r.session_id === 'spam' && r.error_kind === 'rate_limited'), N);
+    assert.equal(count((r) => r.session_id === 'spam' && r.error_kind === 'spend_cap'), 1, 'another code has its own allowance');
+    assert.equal(count((r) => r.session_id === null), N, 'keyed on the network without a session');
+  });
+
+  test('a streamed turn that ends well waits for releaseLedger, then carries first_token_ms and held_back', async () => {
+    const timing = { firstTokenMs: null, heldBack: true };
+    const stream = claudeCall.streamMessage({ route: '/api/chat', kind: 'chat', sessionId: 't1', ip: '10.9.0.4', params: chatParams(), timing });
+    await waitFor(stream, 'end');
+    await tick();
+    assert.equal(db.rows.length, 0, 'held until the route says the turn is over');
+    assert.equal(claudeCall.pendingLedgerWrites(), 1, 'the drain waits for it');
+    assert.equal(quotas.snapshot().sessions.totals.chatTurns, 1, 'the caps counted it at settle');
+    timing.firstTokenMs = 812.6;
+    stream.releaseLedger();
+    stream.releaseLedger(); // idempotent
+    await tick();
+    assert.equal(db.rows.length, 1);
+    assert.deepEqual([db.rows[0].status, db.rows[0].first_token_ms, db.rows[0].held_back], ['ok', 813, true]);
+    assert.equal(claudeCall.pendingLedgerWrites(), 0);
+  });
+
+  test('a streamed turn that errors or aborts is written at once, with whatever timing the route had', async () => {
+    const timing = { firstTokenMs: 40, heldBack: false };
+    const stream = claudeCall.streamMessage({ route: '/api/chat', kind: 'chat', sessionId: 't2', ip: '10.9.0.5', params: chatParams(), timing });
+    let n = 0;
+    stream.on('text', () => { n += 1; if (n === 2) stream.abort(); });
+    await waitFor(stream, 'end');
+    await tick();
+    assert.equal(db.rows.length, 1);
+    assert.deepEqual([db.rows[0].status, db.rows[0].first_token_ms, db.rows[0].held_back], ['aborted', 40, false]);
+  });
+
+  test('without timing (and on createMessage) nothing is held and the columns are absent', async () => {
+    const stream = claudeCall.streamMessage({ route: '/api/chat', kind: 'chat', sessionId: 't3', ip: '10.9.0.6', params: chatParams() });
+    await waitFor(stream, 'end');
+    await claudeCall.createMessage({ route: '/api/chat', kind: 'chat', sessionId: 't3', ip: '10.9.0.6', params: chatParams(), timing: { firstTokenMs: 5, heldBack: true } });
+    await tick();
+    assert.equal(db.rows.length, 2);
+    assert.ok(db.rows.every((r) => r.first_token_ms === undefined && r.held_back === undefined));
+  });
+});

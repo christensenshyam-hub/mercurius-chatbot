@@ -65,7 +65,10 @@ describe('usage ledger', () => {
     assert.equal(await db.recordUsage({ ts: t0 + 3, sessionId: s, route: '/api/quiz', kind: 'quiz', costUsd: 0.005, status: 'ok' }), true);
     assert.equal(await db.recordUsage({ ts: t0 + 4, sessionId: s, route: '/api/chat', kind: 'chat', costUsd: 0, status: 'error', errorKind: 'upstream_500' }), true);
     // snake_case keys are accepted too (matches the column names).
-    assert.equal(await db.recordUsage({ ts: t0 + 5, session_id: sid(), route: '/api/chat', kind: 'chat', cost_usd: 0.100, status: 'refused', error_kind: 'kill_switch' }), true);
+    assert.equal(await db.recordUsage({ ts: t0 + 5, session_id: sid(), route: '/api/chat', kind: 'chat', cost_usd: 0.100, status: 'aborted', error_kind: 'timeout' }), true);
+    // A refused turn (lib/claudeCall.recordRefusal): $0, never a turn, never
+    // a call or an error in the summary.
+    assert.equal(await db.recordUsage({ ts: t0 + 6, sessionId: s, route: '/api/chat', kind: 'chat', costUsd: 0, status: 'refused', errorKind: 'service_disabled', answered: false }), true);
 
     const total = await db.sumCostSince(t0);
     assert.ok(Math.abs(total - 0.135) < 1e-9, `sumCostSince = ${total}`);
@@ -88,8 +91,8 @@ describe('usage ledger', () => {
     assert.equal(summary.byRoute[1].calls, 1);
     assert.deepEqual(
       summary.errors.map((e) => [e.route, e.error_kind, e.count]).sort(),
-      [['/api/chat', 'kill_switch', 1], ['/api/chat', 'upstream_500', 1]],
-      'every non-ok status is an error, grouped by (route, error_kind)',
+      [['/api/chat', 'timeout', 1], ['/api/chat', 'upstream_500', 1]],
+      'every status other than ok and refused is an error, grouped by (route, error_kind)',
     );
   });
 
