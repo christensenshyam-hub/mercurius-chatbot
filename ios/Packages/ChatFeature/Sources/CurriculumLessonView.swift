@@ -240,7 +240,8 @@ public struct CurriculumLessonView: View {
                     threadTitle: LessonHeaderBar.showsTitle(at: dynamicTypeSize) ? nil : title,
                     composerFocused: composerFocused,
                     photoLimitNotice: model.photoLimitNotice,
-                    retryAvailableAt: model.retryAvailableAt
+                    retrySecondsLeft: model.retrySecondsLeft,
+                    replyWait: model.replyWait
                 )
                 // Lesson 1.1 holds the "How a model reads “bank”" interactive.
                 .lesson(id: lessonId)

@@ -29,28 +29,28 @@ struct RetryCountdownTests {
         #expect(RetryCountdown.accessibilityValue(secondsLeft: 1) == "Available in 1 second")
     }
 
-    @Test("The countdown redraws on each whole second ahead, then once more as Retry comes back")
-    func ticks() {
-        let until = Date(timeIntervalSinceReferenceDate: 10_000)
-        // 2.4 s left: "3s" now, then 2, 1, and Retry at `until`.
-        #expect(RetryCountdown.ticks(until: until, after: until.addingTimeInterval(-2.4))
-                == [until.addingTimeInterval(-2), until.addingTimeInterval(-1), until])
-        // Exactly 3 s left: the tick at -3 is now, not ahead.
-        #expect(RetryCountdown.ticks(until: until, after: until.addingTimeInterval(-3))
-                == [until.addingTimeInterval(-2), until.addingTimeInterval(-1), until])
-        #expect(RetryCountdown.ticks(until: until, after: until.addingTimeInterval(-0.5)) == [until])
-        // No wait, or one already over: a timeline that never ticks (the
-        // same view either way, so the button keeps VoiceOver focus).
-        #expect(RetryCountdown.ticks(until: nil, after: until).isEmpty)
-        #expect(RetryCountdown.ticks(until: until, after: until).isEmpty)
-        #expect(RetryCountdown.ticks(until: until, after: until.addingTimeInterval(5)).isEmpty)
-        // At every tick the number shown is the one for that second.
-        let start = until.addingTimeInterval(-42)
-        let shown = RetryCountdown.ticks(until: until, after: start)
-            .map { RetryCountdown.secondsLeft(until: until, now: $0) }
-        #expect(shown.count == 42)
-        #expect(shown.first == 41)
-        #expect(shown.last == .some(nil))
+    @Test("The countdown: the rounded-up seconds at once, then one step a second, then Retry")
+    func steps() {
+        let short = RetryCountdown.steps(wait: 2.4)
+        #expect(short.initial == 3)
+        #expect(short.changes.map(\.secondsLeft) == [2, 1, nil])
+        let afters = short.changes.map(\.after)
+        #expect(zip(afters, [0.4, 1.4, 2.4]).allSatisfy { abs($0 - $1) < 1e-9 })
+        let whole = RetryCountdown.steps(wait: 42)
+        #expect(whole.initial == 42)
+        #expect(whole.changes.count == 42)
+        #expect(whole.changes.first?.secondsLeft == 41)
+        #expect(whole.changes.first?.after == 1)
+        #expect(whole.changes.last?.after == 42)
+        #expect(whole.changes.last?.secondsLeft == .some(nil))
+        // At each step the number shown is the one for that moment.
+        for step in whole.changes {
+            #expect(step.secondsLeft == RetryCountdown.secondsLeft(until: Date(timeIntervalSinceReferenceDate: 42),
+                                                                  now: Date(timeIntervalSinceReferenceDate: step.after)))
+        }
+        #expect(RetryCountdown.steps(wait: 0).initial == nil)
+        #expect(RetryCountdown.steps(wait: 0).changes.isEmpty)
+        #expect(RetryCountdown.steps(wait: -1).initial == nil)
     }
 
     @Test("What VoiceOver hears when Retry is back")

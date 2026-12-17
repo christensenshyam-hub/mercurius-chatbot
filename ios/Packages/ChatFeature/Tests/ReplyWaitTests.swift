@@ -37,48 +37,50 @@ struct ReplyWaitTests {
         }
     }
 
-    @Test("The line redraws at the two moves still ahead, never every second")
-    func changes() {
-        let start = Date(timeIntervalSinceReferenceDate: 5_000)
-        #expect(ReplyWait.changes(since: start, after: start)
-                == [start.addingTimeInterval(6), start.addingTimeInterval(15)])
-        #expect(ReplyWait.changes(since: start, after: start.addingTimeInterval(7))
-                == [start.addingTimeInterval(15)])
-        #expect(ReplyWait.changes(since: start, after: start.addingTimeInterval(15)).isEmpty)
+    @Test("Each stage starts at its moment in the wait")
+    func startsAfter() {
+        #expect(ReplyWait.allCases.map(\.startsAfter) == [0, 6, 15])
+        for wait in ReplyWait.allCases {
+            #expect(ReplyWait(elapsed: wait.startsAfter) == wait)
+        }
     }
 
     @Test("A streaming row's VoiceOver label follows the waiting line until the first word")
     func rowLabel() {
-        let start = Date(timeIntervalSinceReferenceDate: 7_000)
-        let empty = ChatMessage(role: .assistant, content: "", createdAt: start, status: .streaming)
-        let label = { (seconds: TimeInterval) in
-            ReplyWait.streamingRowLabel(for: empty, now: start.addingTimeInterval(seconds), replying: "Mercurius is replying")
+        let empty = ChatMessage(role: .assistant, content: "", status: .streaming)
+        let label = { (wait: ReplyWait) in
+            ReplyWait.streamingRowLabel(for: empty, wait: wait, replying: "Mercurius is replying")
         }
-        #expect(label(0) == "Merc is thinking")
-        #expect(label(7) == "Merc is still thinking")
-        #expect(label(20) == "Merc is taking a little longer than usual")
+        #expect(label(.thinking) == "Merc is thinking")
+        #expect(label(.stillThinking) == "Merc is still thinking")
+        #expect(label(.takingLonger) == "Merc is taking a little longer than usual")
         // Once words arrive, the row's own "replying" label, at any wait.
         var started = empty
         started.content = "Good question"
-        #expect(ReplyWait.streamingRowLabel(for: started, now: start.addingTimeInterval(20),
+        #expect(ReplyWait.streamingRowLabel(for: started, wait: .takingLonger,
                                             replying: "Merc is replying") == "Merc is replying")
     }
 
-    @Test("Only an empty reply placeholder's row redraws at the line's moves")
-    func rowChanges() {
-        let start = Date(timeIntervalSinceReferenceDate: 9_000)
-        let empty = ChatMessage(role: .assistant, content: "", createdAt: start, status: .streaming)
-        #expect(ReplyWait.rowChanges(for: empty, after: start)
-                == [start.addingTimeInterval(6), start.addingTimeInterval(15)])
+    @Test("Only the waiting placeholder's row is given the model's stage")
+    func rowStage() {
+        let empty = ChatMessage(role: .assistant, content: "", status: .streaming)
+        let pending = PendingReplyWait(messageID: empty.id, stage: .takingLonger)
+        #expect(ReplyWait.stage(for: empty, pending: pending) == .takingLonger)
+        #expect(ReplyWait.stage(for: empty, pending: nil) == .thinking)
+        // Another placeholder (an earlier attempt) keeps the first stage.
+        let other = ChatMessage(role: .assistant, content: "", status: .streaming)
+        #expect(ReplyWait.stage(for: other, pending: pending) == .thinking)
+        // Once words arrive, or the reply settles or fails, the row no
+        // longer changes with the wait.
         var started = empty
         started.content = "Hi"
-        #expect(ReplyWait.rowChanges(for: started, after: start).isEmpty)
-        let settled = ChatMessage(role: .assistant, content: "", createdAt: start, status: .idle)
-        #expect(ReplyWait.rowChanges(for: settled, after: start).isEmpty)
-        let failed = ChatMessage(role: .assistant, content: "", createdAt: start, status: .failed(reason: "x"))
-        #expect(ReplyWait.rowChanges(for: failed, after: start).isEmpty)
-        let student = ChatMessage(role: .user, content: "", createdAt: start, status: .streaming)
-        #expect(ReplyWait.rowChanges(for: student, after: start).isEmpty)
+        #expect(ReplyWait.stage(for: started, pending: pending) == .thinking)
+        var settled = empty
+        settled.status = .idle
+        #expect(ReplyWait.stage(for: settled, pending: pending) == .thinking)
+        var failed = empty
+        failed.status = .failed(reason: "x")
+        #expect(ReplyWait.stage(for: failed, pending: pending) == .thinking)
     }
 }
 
@@ -114,7 +116,7 @@ struct ReplyWaitAttemptTests {
         #expect(placeholder.status == .streaming)
         #expect(placeholder.createdAt >= retriedAt)
         #expect(placeholder.createdAt > failedAt)
-        #expect(ReplyWait(since: placeholder.createdAt, now: Date()) == .thinking)
+        #expect(model.replyWait == PendingReplyWait(messageID: placeholder.id, stage: .thinking))
         try await settle(model)
     }
 }

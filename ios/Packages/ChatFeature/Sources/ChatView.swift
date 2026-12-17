@@ -202,7 +202,8 @@ public struct ChatView: View {
                         mercMood: focalMercState.mood,
                         mercActivity: focalMercState.activity,
                         photoLimitNotice: model.photoLimitNotice,
-                        retryAvailableAt: model.retryAvailableAt
+                        retrySecondsLeft: model.retrySecondsLeft,
+                        replyWait: model.replyWait
                     )
                     #if os(macOS)
                     .nightChat(yourTurn: NightYourTurn.modes.contains(model.currentMode))
@@ -671,9 +672,14 @@ struct MessageListView: View {
     /// composer, so the phase's move to idle is announced as that, not as
     /// a reply.
     var photoLimitNotice: String? = nil
-    /// `ChatViewModel.retryAvailableAt`: Retry waits, counting down, until
+    /// `ChatViewModel.retrySecondsLeft`: Retry waits, counting down, until
     /// the server said it can work.
-    var retryAvailableAt: Date? = nil
+    var retrySecondsLeft: Int? = nil
+    /// `ChatViewModel.replyWait`: the reply still waiting for its first
+    /// word and how far its waiting line has moved on. Each row is given
+    /// its own stage (`ReplyWait.stage(for:pending:)`), so only that row
+    /// redraws when the line moves.
+    var replyWait: PendingReplyWait? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -864,7 +870,8 @@ struct MessageListView: View {
                                 onPartMarkMoved: { number, minY in nightPartMarkMoved(number, minY: minY) },
                                 interactiveAfter: interactive?.messageID == message.id
                                     ? interactive?.position : nil,
-                                interactiveCard: interactive?.cardRef ?? .tokenizer
+                                interactiveCard: interactive?.cardRef ?? .tokenizer,
+                                replyWait: ReplyWait.stage(for: message, pending: replyWait)
                             )
                             .equatable()
                             .id(message.id)
@@ -894,7 +901,8 @@ struct MessageListView: View {
                                 // reply's blocks (`LessonInteractiveSplit`).
                                 interactiveAfter: interactive?.messageID == message.id
                                     ? interactive?.position : nil,
-                                interactiveCard: interactive?.cardRef ?? .tokenizer
+                                interactiveCard: interactive?.cardRef ?? .tokenizer,
+                                replyWait: ReplyWait.stage(for: message, pending: replyWait)
                             )
                             .equatable()
                             .id(message.id)
@@ -1282,15 +1290,14 @@ struct MessageListView: View {
     private var retryFooter: some View {
         // Night Studio: under the failure line, a secondary button (§5.10).
         HStack {
-            RetryCountdownTimeline(until: retryAvailableAt) { secondsLeft in
-                NightSecondaryButton(RetryCountdown.title(secondsLeft: secondsLeft),
-                                     systemImage: "arrow.clockwise", action: onRetry)
-                    .monospacedDigit()
-                    .disabled(secondsLeft != nil)
-                    .help("Try again (⌘R)")
-                    .accessibilityLabel("Retry sending the last message")
-                    .accessibilityValue(RetryCountdown.accessibilityValue(secondsLeft: secondsLeft))
-            }
+            NightSecondaryButton(RetryCountdown.title(secondsLeft: retrySecondsLeft),
+                                 systemImage: "arrow.clockwise", action: onRetry)
+                .monospacedDigit()
+                .disabled(retrySecondsLeft != nil)
+                .help("Try again (⌘R)")
+                .accessibilityLabel("Retry sending the last message")
+                .accessibilityValue(RetryCountdown.accessibilityValue(secondsLeft: retrySecondsLeft))
+                .announcesRetryReady(secondsLeft: retrySecondsLeft)
             Spacer()
         }
         .padding(.horizontal, NightRowMetrics.gutter)
@@ -1301,26 +1308,25 @@ struct MessageListView: View {
     private var retryFooter: some View {
         HStack {
             Spacer()
-            RetryCountdownTimeline(until: retryAvailableAt) { secondsLeft in
-                Button(action: onRetry) {
-                    Label(RetryCountdown.title(secondsLeft: secondsLeft), systemImage: "arrow.clockwise")
-                        .font(BrandFont.caption)
-                        .monospacedDigit()
-                        .padding(.vertical, BrandSpacing.sm)
-                        .padding(.horizontal, BrandSpacing.md)
-                        .background(BrandColor.surfaceElevated)
-                        .foregroundStyle(secondsLeft == nil ? BrandColor.accentText : BrandColor.textSecondary)
-                        .clipShape(Capsule())
-                        .macHoverHighlight(cornerRadius: 999)
-                }
-                .disabled(secondsLeft != nil)
-                .frame(minHeight: 44)
-                #if os(macOS)
-                .help("Try again (⌘R)")
-                #endif
-                .accessibilityLabel("Retry sending the last message")
-                .accessibilityValue(RetryCountdown.accessibilityValue(secondsLeft: secondsLeft))
+            Button(action: onRetry) {
+                Label(RetryCountdown.title(secondsLeft: retrySecondsLeft), systemImage: "arrow.clockwise")
+                    .font(BrandFont.caption)
+                    .monospacedDigit()
+                    .padding(.vertical, BrandSpacing.sm)
+                    .padding(.horizontal, BrandSpacing.md)
+                    .background(BrandColor.surfaceElevated)
+                    .foregroundStyle(retrySecondsLeft == nil ? BrandColor.accentText : BrandColor.textSecondary)
+                    .clipShape(Capsule())
+                    .macHoverHighlight(cornerRadius: 999)
             }
+            .disabled(retrySecondsLeft != nil)
+            .frame(minHeight: 44)
+            #if os(macOS)
+            .help("Try again (⌘R)")
+            #endif
+            .accessibilityLabel("Retry sending the last message")
+            .accessibilityValue(RetryCountdown.accessibilityValue(secondsLeft: retrySecondsLeft))
+            .announcesRetryReady(secondsLeft: retrySecondsLeft)
             Spacer()
         }
         .padding(.bottom, BrandSpacing.sm)

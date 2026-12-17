@@ -46,6 +46,12 @@ struct NightMessageRow: View {
     /// Which card that is, and whether it opens spoiled (Lesson 1.1's by
     /// default, the one card there was before the registry).
     var interactiveCard: LessonInteractiveCardRef = .tokenizer
+    /// While this reply waits for its first word, how far its waiting line
+    /// has moved on (`ChatViewModel.replyWait`, via
+    /// `ReplyWait.stage(for:pending:)`); `.thinking` for every other row.
+    /// Part of the row's equality, so the line moves in a list that skips
+    /// unchanged rows.
+    var replyWait: ReplyWait = .thinking
 
     var body: some View {
         switch message.role {
@@ -73,16 +79,9 @@ struct NightMessageRow: View {
     }
 
     /// The row's VoiceOver label replaces the waiting line's, so while the
-    /// reply is an empty placeholder the row redraws at the line's moves
-    /// (`ReplyWait`) and focus says what the line shows. Every other row's
-    /// timeline never ticks.
+    /// reply is an empty placeholder focus says what the line shows
+    /// (`replyWait`).
     private var reply: some View {
-        TimelineView(.explicit(ReplyWait.rowChanges(for: message, after: Date()))) { _ in
-            replyContent(now: Date())
-        }
-    }
-
-    private func replyContent(now: Date) -> some View {
         let bareFailure = MessageBubbleView.isEmptyFailure(message)
         let readsAsBlocks = MessageBubbleView.readsAsBlocks(message, lessonStyle: true)
         return VStack(alignment: .leading, spacing: 14) {
@@ -90,7 +89,7 @@ struct NightMessageRow: View {
                 NightMercLabel()
             }
             if isEmptyTyping {
-                NightTypingIndicator(since: message.createdAt)
+                NightTypingIndicator(wait: replyWait)
             } else if !bareFailure {
                 let pieces = pieces
                 ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
@@ -127,12 +126,12 @@ struct NightMessageRow: View {
         // buttons). A reply still streaming, or one that never arrived,
         // reads as one element (AUD-23).
         .accessibilityElement(children: readsAsBlocks ? .contain : .combine)
-        .accessibilityLabel(readsAsBlocks ? Text("Merc's reply") : collapsedLabel(now: now))
+        .accessibilityLabel(readsAsBlocks ? Text("Merc's reply") : collapsedLabel)
     }
 
-    private func collapsedLabel(now: Date) -> Text {
+    private var collapsedLabel: Text {
         if isStreaming {
-            return Text(ReplyWait.streamingRowLabel(for: message, now: now, replying: "Merc is replying"))
+            return Text(ReplyWait.streamingRowLabel(for: message, wait: replyWait, replying: "Merc is replying"))
         }
         if case .failed(let reason) = message.status {
             return Text("Merc's reply didn't arrive. \(reason)")
@@ -209,6 +208,7 @@ extension NightMessageRow: Equatable {
             && lhs.coordinateSpace == rhs.coordinateSpace
             && lhs.interactiveAfter == rhs.interactiveAfter
             && lhs.interactiveCard == rhs.interactiveCard
+            && lhs.replyWait == rhs.replyWait
             && (lhs.quizInteraction == nil) == (rhs.quizInteraction == nil)
             && lhs.quizInteraction?.isEnabled == rhs.quizInteraction?.isEnabled
             && lhs.quizInteraction?.answeredIndex == rhs.quizInteraction?.answeredIndex
@@ -530,9 +530,9 @@ struct NightSourceChip: View {
 /// Merc at work: three lumen dots that pulse (still under Reduce Motion),
 /// always with the words, so the state never rests on motion alone.
 struct NightTypingIndicator: View {
-    /// When the student started waiting (the reply placeholder's
-    /// `createdAt`): a slow first word moves the line on (`ReplyWait`).
-    var since: Date = Date()
+    /// How far the waiting line has moved on: a slow first word moves it
+    /// on (`ReplyWait`, owned by `ChatViewModel.replyWait`).
+    var wait: ReplyWait = .thinking
     @NightSettings private var night
     @State private var isOn = false
 
@@ -550,12 +550,11 @@ struct NightTypingIndicator: View {
                                    value: isOn)
                 }
             }
-            ReplyWaitTimeline(since: since) { wait in
-                Text(wait.text)
-                    .nightFont(.caption)
-                    .foregroundStyle(Night.ink3)
-                    .accessibilityLabel(wait.accessibilityLabel)
-            }
+            Text(wait.text)
+                .nightFont(.caption)
+                .foregroundStyle(Night.ink3)
+                .accessibilityLabel(wait.accessibilityLabel)
+                .announcesReplyWait(wait)
         }
         .frame(minHeight: 24)
         .onAppear { if !night.reduceMotion { isOn = true } }

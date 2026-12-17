@@ -7,11 +7,13 @@ import SwiftUI
 /// homework turn looked frozen (retention audit, finding 12). The line moves
 /// on twice, then stays; the first word of the reply replaces it.
 ///
-/// Measured from the reply's placeholder (`ChatMessage.createdAt`): a new
-/// placeholder is made for every send and every Retry, so each attempt
-/// starts again at "Merc is thinking…". Pure, so the copy and the timing are
-/// unit-tested; `MessageBubbleView` and the Mac's `NightTypingIndicator`
-/// draw it.
+/// `ChatViewModel` owns the stage (`replyWait`): it starts at "Merc is
+/// thinking…" with every new reply placeholder (every send and every Retry)
+/// and the model moves it on at `startsAfter`. The rows draw the stage they
+/// are given, so a row redraws when its stage changes and at no other time
+/// (an explicit `TimelineView` in the row never fired its 6 s and 15 s
+/// entries: it draws the first entry at once and drops the last). Pure here,
+/// so the copy and the timing are unit-tested.
 enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
     case thinking
     case stillThinking
@@ -39,13 +41,13 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
         self.init(elapsed: now.timeIntervalSince(start))
     }
 
-    /// When the line changes for a reply waited on since `start`: the
-    /// moments still ahead of `now`, in order. Empty once it has moved on
-    /// for the last time, so a view redraws twice at most.
-    static func changes(since start: Date, after now: Date) -> [Date] {
-        [stillThinkingAfter, takingLongerAfter]
-            .map { start.addingTimeInterval($0) }
-            .filter { $0 > now }
+    /// Seconds into the wait when the line moves on to this stage.
+    var startsAfter: TimeInterval {
+        switch self {
+        case .thinking: return 0
+        case .stillThinking: return Self.stillThinkingAfter
+        case .takingLonger: return Self.takingLongerAfter
+        }
     }
 
     /// The visible line.
@@ -83,37 +85,40 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
     /// The row's own label replaces the waiting line's, so while no word
     /// has arrived it is the stage's label (focus says what the line shows);
     /// once words arrive it is `replying`, the row's existing label.
-    static func streamingRowLabel(for message: ChatMessage, now: Date, replying: String) -> String {
+    static func streamingRowLabel(for message: ChatMessage, wait: ReplyWait, replying: String) -> String {
         guard message.content.isEmpty else { return replying }
-        return ReplyWait(since: message.createdAt, now: now).accessibilityLabel
+        return wait.accessibilityLabel
     }
 
-    /// When a reply row has to redraw so its VoiceOver label keeps up with
-    /// the waiting line: the stage's moves while the reply is an empty
-    /// placeholder, none for every other message (a timeline that never
-    /// ticks).
-    static func rowChanges(for message: ChatMessage, after now: Date) -> [Date] {
-        guard message.role == .assistant, message.status == .streaming, message.content.isEmpty else { return [] }
-        return changes(since: message.createdAt, after: now)
+    /// Whether `message` is a reply still waiting for its first word: the
+    /// only row the waiting line is drawn in.
+    static func isAwaitingFirstWord(_ message: ChatMessage) -> Bool {
+        message.role == .assistant && message.status == .streaming && message.content.isEmpty
+    }
+
+    /// The stage a row draws: the model's `pending` stage for the reply it
+    /// is about, `.thinking` for every other row — so a row that has its
+    /// words, or never waited, never changes with the wait (its equality,
+    /// and so its redraws, are untouched).
+    static func stage(for message: ChatMessage, pending: PendingReplyWait?) -> ReplyWait {
+        guard let pending, pending.messageID == message.id, isAwaitingFirstWord(message) else { return .thinking }
+        return pending.stage
     }
 }
 
-/// Draws `content` for the reply's current `ReplyWait` stage and redraws it
-/// only when the stage moves on (twice at most, never every second). Each
-/// move is announced to VoiceOver at low priority, queued behind whatever it
-/// is saying. The text change itself is not animated, so it reads the same
-/// under Reduce Motion.
-struct ReplyWaitTimeline<Content: View>: View {
-    /// When the student started waiting: the reply placeholder's `createdAt`.
-    let since: Date
-    @ViewBuilder let content: (ReplyWait) -> Content
+/// `ChatViewModel.replyWait`: which reply placeholder is waiting, and how
+/// far its waiting line has moved on.
+struct PendingReplyWait: Equatable, Sendable {
+    let messageID: UUID
+    let stage: ReplyWait
+}
 
-    var body: some View {
-        TimelineView(.explicit(ReplyWait.changes(since: since, after: Date()))) { _ in
-            let stage = ReplyWait(since: since, now: Date())
-            content(stage)
-                .modifier(ReplyWaitAnnouncer(stage: stage))
-        }
+extension View {
+    /// Says each move of the waiting line to VoiceOver at low priority,
+    /// queued behind whatever it is saying. The text change itself is not
+    /// animated, so it reads the same under Reduce Motion.
+    func announcesReplyWait(_ stage: ReplyWait) -> some View {
+        modifier(ReplyWaitAnnouncer(stage: stage))
     }
 }
 
