@@ -76,8 +76,10 @@ public final class ChatViewModel {
     /// new placeholder (each send and each Retry), and the model moves it
     /// on at `ReplyWait.startsAfter`, at most twice: rows draw the stage
     /// they're given (`ReplyWait.stage(for:pending:)`), so only the waiting
-    /// row redraws, and only when the line changes. Left as it was once
-    /// the first word arrives (the row stops drawing it).
+    /// row redraws, and only when the line changes. A `status: checking`
+    /// frame moves it to `.checking` ("Merc is checking his work…") and
+    /// stops the clock (`markReplyChecking`). Left as it was once the first
+    /// word arrives (the row stops drawing it).
     private(set) var replyWait: PendingReplyWait?
     @ObservationIgnored private var replyWaitTask: Task<Void, Never>?
 
@@ -1372,6 +1374,10 @@ public final class ChatViewModel {
                 if Task.isCancelled { return }
 
                 switch event {
+                case .status(let status):
+                    // Before any text only: once words show, they say it.
+                    if status == .checking, !sawAnyDelta { markReplyChecking(assistantId) }
+
                 case .delta(let text):
                     sawAnyDelta = true
                     if phase == .sending { phase = .streaming }
@@ -1721,7 +1727,7 @@ public final class ChatViewModel {
         let start = timerNow()
         let sleepUntil = self.sleepUntil
         replyWaitTask = Task { [weak self] in
-            for stage in ReplyWait.allCases where stage.startsAfter > 0 {
+            for stage in ReplyWait.timed where stage.startsAfter > 0 {
                 do { try await sleepUntil(start.advanced(by: .seconds(stage.startsAfter))) } catch { return }
                 guard !Task.isCancelled, let self else { return }
                 guard let last = self.messages.last, last.id == placeholderId,
@@ -1729,9 +1735,32 @@ public final class ChatViewModel {
                     self.replyWaitTask = nil
                     return
                 }
+                // The server said it is checking the reply: that line stays
+                // until the first word (`markReplyChecking`).
+                guard self.replyWait?.stage != .checking else {
+                    self.replyWaitTask = nil
+                    return
+                }
                 self.replyWait = PendingReplyWait(messageID: placeholderId, stage: stage)
             }
             self?.replyWaitTask = nil
         }
+    }
+
+    /// The server is holding this reply back to check it before sending it
+    /// (a `.status(.checking)` frame: a homework or writing turn, retention
+    /// audit 2026-12-16). Its waiting line says "Merc is checking his
+    /// work…" from now until the first word, in place of whichever
+    /// thinking line it had reached; the clock no longer moves it on (the
+    /// reply comes in one piece once it has been checked). Only for the
+    /// placeholder still waiting: a Stop-and-resend's newer reply owns the
+    /// line.
+    private func markReplyChecking(_ placeholderId: UUID) {
+        guard replyWait?.messageID == placeholderId,
+              let last = messages.last, last.id == placeholderId,
+              ReplyWait.isAwaitingFirstWord(last) else { return }
+        replyWaitTask?.cancel()
+        replyWaitTask = nil
+        replyWait = PendingReplyWait(messageID: placeholderId, stage: .checking)
     }
 }

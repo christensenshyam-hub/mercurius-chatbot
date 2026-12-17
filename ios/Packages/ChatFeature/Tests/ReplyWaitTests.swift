@@ -23,15 +23,20 @@ struct ReplyWaitTests {
         #expect(ReplyWait.thinking.text == "Merc is thinking…")
         #expect(ReplyWait.stillThinking.text == "Still thinking…")
         #expect(ReplyWait.takingLonger.text == "Taking a little longer than usual…")
+        #expect(ReplyWait.checking.text == "Merc is checking his work…")
 
         #expect(ReplyWait.thinking.accessibilityLabel == "Merc is thinking")
         #expect(ReplyWait.stillThinking.accessibilityLabel == "Merc is still thinking")
         #expect(ReplyWait.takingLonger.accessibilityLabel == "Merc is taking a little longer than usual")
+        #expect(ReplyWait.checking.accessibilityLabel == "Merc is checking his work")
 
         // A quick reply says nothing until it lands; each move is said once.
         #expect(ReplyWait.thinking.announcement == nil)
         #expect(ReplyWait.stillThinking.announcement == "Merc is still thinking.")
         #expect(ReplyWait.takingLonger.announcement == "Merc is taking a little longer than usual.")
+        #expect(ReplyWait.checking.announcement == "Merc is checking his work.")
+        // Checking comes last, so moving to it from any thinking line is said.
+        for wait in ReplyWait.timed { #expect(ReplyWait.checking > wait) }
         for wait in ReplyWait.allCases {
             #expect(!wait.text.isEmpty && !wait.accessibilityLabel.contains("…"))
         }
@@ -39,8 +44,9 @@ struct ReplyWaitTests {
 
     @Test("Each stage starts at its moment in the wait")
     func startsAfter() {
-        #expect(ReplyWait.allCases.map(\.startsAfter) == [0, 6, 15])
-        for wait in ReplyWait.allCases {
+        #expect(ReplyWait.timed.map(\.startsAfter) == [0, 6, 15])
+        #expect(!ReplyWait.timed.contains(.checking), "the server sets checking, not the clock")
+        for wait in ReplyWait.timed {
             #expect(ReplyWait(elapsed: wait.startsAfter) == wait)
         }
     }

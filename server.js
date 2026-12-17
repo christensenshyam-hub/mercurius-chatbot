@@ -91,6 +91,7 @@ const {
 } = require('./lib/responseQuality');
 const { UNIFIED_PROMPT, MODE_TOKENS, buildRuntimeContext, useUnifiedSystem } = require('./lib/unifiedPrompt');
 const homeworkGuard = require('./lib/homeworkGuard');
+const holdBackRule = require('./lib/holdBack');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -2384,10 +2385,21 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     const guardQuadratics = guardOn ? homeworkGuard.quadraticProblems(clientMessages) : [];
     const guardSystems = guardOn ? homeworkGuard.systemProblems(clientMessages) : [];
     const writingTurn = guardOn && homeworkGuard.writingThread(clientMessages);
-    // Any turn on a problem to work is held back too, for the one-question and
-    // stall transforms (oneQuestion, unrepeatQuestion).
-    const problemWork = guardOn && !needsSafetyBudget(latestText) && homeworkGuard.looksLikeProblemWork(problemThread, { hasImage: Boolean(attachedImage) });
-    const guardArmed = guardProblems.length > 0 || Boolean(guardNumbers) || guardCorrections.length > 0 || guardQuadratics.length > 0 || guardSystems.length > 0;
+    // Which turns are held back whole and run through guardReply (retention
+    // audit 2026-12-16, finding 1; lib/holdBack): a problem to work, a
+    // writing request or a problem the guard arms on in the STUDENT's own
+    // last few turns (Merc's replies are never read), their photo, this turn
+    // pushing on homework anywhere in the thread, or this turn asking
+    // anything while a problem the guard arms on is still unsolved. Never in debate or
+    // discussion. Any turn on a problem to work is held back, for the
+    // one-question and stall transforms (oneQuestion, unrepeatQuestion). The
+    // guard's detectors above still read the whole thread for what a held
+    // reply is checked against.
+    const holdBackTurn = guardOn && holdBackRule.shouldHoldBack(trimmed, {
+      mode,
+      hasImage: Boolean(attachedImage),
+      safetyBudget: needsSafetyBudget(latestText),
+    });
     // A writing turn whose move is to quote the student's own wording.
     const quoteTurn = writingTurn && homeworkGuard.needsQuote(clientMessages);
     const replyLimit = reflowLimit({ isCurriculum: isCurriculumMsg, responseMode, mode });
@@ -2602,9 +2614,9 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // Time to first token, server-side, for the usage ledger (claudeCall
       // writes it as first_token_ms / held_back): ms from turnStartedAt to
       // the first reply text written to the socket. A held-back turn (the
-      // homework / writing hold-back below) writes its text only after the
-      // answer guard, so its first token is the guarded reply.
-      const turnTiming = { firstTokenMs: null, heldBack: Boolean(guardArmed || writingTurn || problemWork) };
+      // homework / writing hold-back below, holdBackTurn) writes its text
+      // only after the answer guard, so its first token is the guarded reply.
+      const turnTiming = { firstTokenMs: null, heldBack: holdBackTurn };
       let stream;
       try {
         stream = claudeCall.streamMessage({
@@ -2719,7 +2731,14 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       const voice = isBasicsLesson ? createBasicsVoice() : null;
       // A guarded turn (see guardReply) is held back whole and checked first.
       // Never a lesson of either track: guardOn is off for them.
-      const holdBack = guardArmed || writingTurn || problemWork;
+      const holdBack = holdBackTurn;
+      // Never silent: a held-back turn streams no text until the reply is
+      // checked, so the client is told why at once ('status' frame, state
+      // 'checking'; the app shows "Merc is checking his work…" in place of
+      // its thinking line). Every shipped client ignores a frame type it
+      // doesn't know (iOS parseChatEvent's default, both widgets' frame
+      // loops), and the reply itself still arrives as deltas + 'complete'.
+      if (holdBack) safeWrite(`data: ${JSON.stringify({ type: 'status', state: 'checking' })}\n\n`);
 
       // Thinking streams no 'text' for a while: any upstream event is life.
       // The SDK drops the API's pings, so a think must stream deltas to count:
@@ -2932,7 +2951,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       let reflowed = refused
         ? REFUSAL_COPY
         : transformReply(isBasicsLesson ? basicsVoiceText(replyText) : replyText, replyTransforms);
-      if (!refused && (guardArmed || writingTurn || problemWork)) reflowed = await guardReply(reflowed);
+      if (!refused && holdBackTurn) reflowed = await guardReply(reflowed);
       // Same non-capable scrub as the streaming path (defense in depth).
       const rawReply = wantsBlocks ? reflowed : scrubBlockMarkers(reflowed);
       const lessonOutcome = isCurriculumMsg

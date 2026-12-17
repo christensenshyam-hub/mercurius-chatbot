@@ -5,7 +5,11 @@ import SwiftUI
 /// what the waiting line says about it. A slow reply used to show the same
 /// "Merc is thinking…" until the server's watchdog gave up, so a held-back
 /// homework turn looked frozen (retention audit, finding 12). The line moves
-/// on twice, then stays; the first word of the reply replaces it.
+/// on twice, then stays; the first word of the reply replaces it. A reply
+/// the server holds back to check first (its `status: checking` frame, a
+/// homework or writing turn) says "Merc is checking his work…" instead, from
+/// that frame to its first word: it comes in one piece after a longer wait
+/// than usual, so the student is told why.
 ///
 /// `ChatViewModel` owns the stage (`replyWait`): it starts at "Merc is
 /// thinking…" with every new reply placeholder (every send and every Retry)
@@ -18,6 +22,14 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
     case thinking
     case stillThinking
     case takingLonger
+    /// The server is checking the reply before sending it: set by
+    /// `ChatViewModel` from the stream's `status` frame, never by the clock,
+    /// and the clock doesn't move it on. Last in order, so moving to it from
+    /// any thinking line is announced.
+    case checking
+
+    /// The stages the clock moves the line through, in order.
+    static let timed: [ReplyWait] = [.thinking, .stillThinking, .takingLonger]
 
     /// Seconds without a word before the line says "Still thinking…".
     static let stillThinkingAfter: TimeInterval = 6
@@ -41,10 +53,11 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
         self.init(elapsed: now.timeIntervalSince(start))
     }
 
-    /// Seconds into the wait when the line moves on to this stage.
+    /// Seconds into the wait when the line moves on to this stage
+    /// (`.checking` has none: the server moves it there).
     var startsAfter: TimeInterval {
         switch self {
-        case .thinking: return 0
+        case .thinking, .checking: return 0
         case .stillThinking: return Self.stillThinkingAfter
         case .takingLonger: return Self.takingLongerAfter
         }
@@ -56,6 +69,7 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
         case .thinking: return "Merc is thinking…"
         case .stillThinking: return "Still thinking…"
         case .takingLonger: return "Taking a little longer than usual…"
+        case .checking: return "Merc is checking his work…"
         }
     }
 
@@ -65,6 +79,7 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
         case .thinking: return "Merc is thinking"
         case .stillThinking: return "Merc is still thinking"
         case .takingLonger: return "Merc is taking a little longer than usual"
+        case .checking: return "Merc is checking his work"
         }
     }
 
@@ -76,6 +91,7 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
         case .thinking: return nil
         case .stillThinking: return "Merc is still thinking."
         case .takingLonger: return "Merc is taking a little longer than usual."
+        case .checking: return "Merc is checking his work."
         }
     }
 

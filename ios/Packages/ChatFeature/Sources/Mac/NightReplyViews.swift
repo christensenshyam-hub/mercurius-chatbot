@@ -531,7 +531,8 @@ struct NightSourceChip: View {
 /// always with the words, so the state never rests on motion alone.
 struct NightTypingIndicator: View {
     /// How far the waiting line has moved on: a slow first word moves it
-    /// on (`ReplyWait`, owned by `ChatViewModel.replyWait`).
+    /// on, or the server is checking the reply (`ReplyWait`, owned by
+    /// `ChatViewModel.replyWait`).
     var wait: ReplyWait = .thinking
     @NightSettings private var night
     @State private var isOn = false

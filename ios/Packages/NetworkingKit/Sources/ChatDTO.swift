@@ -44,9 +44,16 @@ public struct ChatResponse: Decodable, Sendable, Equatable {
 /// - `complete`: final reply with mode/streak/lessonComplete
 /// - `error`: either a refusal (carries a `ServerRefusalCode`) or a
 ///   recoverable error reported mid-stream
+/// - `status`: what the server is doing before any text comes
 public enum ChatStreamEvent: Sendable, Equatable {
     /// A text chunk to append to the assistant message in progress.
     case delta(text: String)
+
+    /// The server says what it is doing while no text is streaming.
+    /// `ReplyStatus.checking`: a homework or writing reply is held back
+    /// whole and checked before it is sent (it arrives in one piece).
+    /// Purely informational: the reply still comes as `delta` + `complete`.
+    case status(ReplyStatus)
 
     /// The stream finished and the server sent the final reply.
     case complete(ChatResponse)
@@ -70,6 +77,13 @@ public enum ChatStreamEvent: Sendable, Equatable {
     }
 }
 
+/// A `status` frame's state. Unknown states are dropped at the parse
+/// boundary, so a newer server's states never reach the UI.
+public enum ReplyStatus: String, Sendable, Equatable {
+    /// The reply is held back for the answer guard (`lib/holdBack.js`).
+    case checking
+}
+
 /// Internal JSON shape of a single SSE payload. We decode it to this
 /// first, then normalize into `ChatStreamEvent` at the parse boundary.
 struct SSEPayload: Decodable {
@@ -80,6 +94,8 @@ struct SSEPayload: Decodable {
     // left undeclared and skipped by the decoder.
     let reply: String?
     let mode: String?
+    /// Only present on `status`.
+    let state: String?
     let streak: Int?
     let lessonComplete: Bool?
     // Only present on `error`. `code` and `retryAfterSec` arrive on refusal

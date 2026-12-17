@@ -594,7 +594,8 @@ struct MessageBubbleView: View {
     /// visible label + accessibility text is always present, so the state never
     /// relies on animation alone (and reads under Reduce Motion). A slow first
     /// word moves the line on ("Still thinking…", then "Taking a little longer
-    /// than usual…") — `replyWait`, lessons and free chat alike.
+    /// than usual…") — `replyWait`, lessons and free chat alike — and a reply
+    /// the server holds back to check says "Merc is checking his work…".
     private var typingIndicator: some View {
         HStack(spacing: BrandSpacing.sm) {
             if !(shouldShowAvatar && avatarActivity == .aiThinking) {
