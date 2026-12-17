@@ -2,6 +2,7 @@ import SwiftUI
 import LessonPlayer
 import DesignSystem
 import NetworkingKit
+import PersistenceKit
 import ChatFeature
 import CurriculumFeature
 import EngagementFeature
@@ -52,6 +53,13 @@ struct AppEntryView: View {
     /// Home's "Pick up your last chat": read when Home appears
     /// (`HomeState.LastChat.latest`).
     @State private var lastChat: HomeState.LastChat?
+    /// The ended streak whose line this Home visit shows (decided once a
+    /// recent server seed confirms it, so it shows on one visit per lapse;
+    /// nil once dismissed). See `decideLapse`.
+    @State private var lapseThisVisit: StreakStore.EndedStreak?
+    /// A Home card was answered or dismissed on this visit: no other card
+    /// follows it until the next visit.
+    @State private var noticeAnsweredThisVisit = false
 
     private var showsGate: Bool {
         Self.showsGate(
@@ -234,8 +242,14 @@ struct AppEntryView: View {
                 if phase == .background, hasEnteredApp, !showsGate {
                     env.lastActivityStore.touch()
                 }
-                // Permission may have changed in the iOS Settings app.
-                if phase == .active { Task { await refreshNotificationPermission() } }
+                // Permission may have changed in the iOS Settings app. And
+                // the server's streak may have moved without the cache (a
+                // chat turn that failed mid-stream): seed it again if the
+                // last seed is old, before Home says a streak ended.
+                if phase == .active {
+                    Task { await refreshNotificationPermission() }
+                    if !showsGate { Task { await env.reseedStreakIfStale() } }
+                }
             }
             .onChange(of: env.streakStore.lastUpdatedAt) { _, _ in refreshReminders() }
             .onChange(of: env.progressStore.revision) { _, _ in refreshReminders() }
@@ -316,12 +330,7 @@ struct AppEntryView: View {
             },
             // Today's weekly-nudge offer, decided as for the iPhone's Home.
             todayReminders: MacTodayReminders(
-                shows: ReminderCardStore.shows(
-                    weeklyEnabled: env.reminderStore.weeklyEnabled,
-                    handled: env.reminderCardStore.isHandled,
-                    onboardingComplete: hasSeenOnboarding,
-                    permission: notificationPermission
-                ),
+                shows: !env.reminderCardStore.isQuiet && showsWeeklyCard,
                 onAccept: acceptReminders,
                 onDismiss: { env.reminderCardStore.markHandled() }
             )
@@ -399,18 +408,28 @@ struct AppEntryView: View {
                 onStartPendingCheck: {
                     if let unit = state.pendingCheck { startNext(.unitTest(unit)) }
                 },
-                showsReminderCard: ReminderCardStore.shows(
-                    weeklyEnabled: env.reminderStore.weeklyEnabled,
-                    handled: env.reminderCardStore.isHandled,
-                    onboardingComplete: hasSeenOnboarding,
-                    permission: notificationPermission
-                ),
-                onAcceptReminders: acceptReminders,
-                onDismissReminderCard: { env.reminderCardStore.markHandled() }
+                notice: homeNotice(streak: state.streak),
+                onAcceptNotice: { acceptNotice(homeNotice(streak: state.streak)) },
+                onDismissNotice: { dismissNotice(homeNotice(streak: state.streak)) }
             )
             // Read once each time Home shows, not on every body pass: it
             // fetches the thread. Nothing can add a chat while Home is up.
-            .onAppear { lastChat = HomeState.LastChat.latest(in: env.chatStore) }
+            .onAppear {
+                lastChat = HomeState.LastChat.latest(in: env.chatStore)
+                // A new visit: one card may be answered again, and the
+                // ended-streak line is decided afresh.
+                noticeAnsweredThisVisit = false
+                lapseThisVisit = nil
+                decideLapse()
+                Task { await env.reseedStreakIfStale() }
+            }
+            // Decided again once a seed lands, after a chat, and on a warm
+            // resume onto Home (whose `onAppear` doesn't run again).
+            .onChange(of: env.streakSeededAt) { _, _ in decideLapse() }
+            .onChange(of: env.streakStore.lastUpdatedAt) { _, _ in decideLapse() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { decideLapse() }
+            }
             .transition(.opacity)
         }
         #endif
@@ -420,9 +439,9 @@ struct AppEntryView: View {
 
     private var homeState: HomeState {
         HomeState.build(
-            // Only a streak the server confirmed recently — a weeks-old cache
-            // would make Merc claim a streak that has already died.
-            streak: env.streakStore.isCurrentFresh ? env.streakStore.current : 0,
+            // Only a streak the server confirmed recently and hasn't yet
+            // ended — a stale cache would make Merc claim a dead streak.
+            streak: env.streakStore.isCurrentAlive ? env.streakStore.current : 0,
             progress: env.progressStore,
             track: env.trackStore.track,
             // The thread "Chat with Merc" reopens, read from this device only.
@@ -446,6 +465,93 @@ struct AppEntryView: View {
             entryUnitTest = nil
         }
         hasEnteredApp = true
+    }
+
+    /// The weekly nudges (after the first finished lesson) on the
+    /// iPhone's Home and the Mac's Today, decided the same way.
+    private var showsWeeklyCard: Bool {
+        ReminderCardStore.shows(
+            weeklyEnabled: env.reminderStore.weeklyEnabled,
+            dailyEnabled: env.reminderStore.enabled,
+            handled: env.reminderCardStore.isHandled,
+            onboardingComplete: hasSeenOnboarding,
+            hasFinishedLesson: env.progressStore.totalCompleted(in: .deepDive)
+                + env.progressStore.totalCompleted(in: .basics) > 0,
+            permission: notificationPermission
+        )
+    }
+
+    /// Home's one card, if any. `streak` is the live streak Home shows (0
+    /// on Basics, and once it has ended).
+    private func homeNotice(streak: Int) -> HomeNotice? {
+        HomeNotice.resolve(
+            quiet: env.reminderCardStore.isQuiet,
+            answeredThisVisit: noticeAnsweredThisVisit,
+            endedStreak: lapseThisVisit,
+            showsStreakOffer: ReminderCardStore.showsStreakOffer(
+                streak: streak,
+                dailyEnabled: env.reminderStore.enabled,
+                handled: env.reminderCardStore.streakOfferHandled,
+                permission: notificationPermission
+            ),
+            showsWeeklyCard: showsWeeklyCard
+        )
+    }
+
+    /// The ended-streak line for this visit (`HomeNotice.lapseForVisit`):
+    /// kept while it still holds, else shown once a recent seed confirms the
+    /// streak ended, and recorded as shown when it first appears. Not while
+    /// another card is up: Home swaps no card for another under the
+    /// student's thumb.
+    private func decideLapse() {
+        let state = homeState
+        if lapseThisVisit == nil, homeNotice(streak: state.streak) != nil { return }
+        let decided = HomeNotice.lapseForVisit(
+            showing: lapseThisVisit,
+            ended: env.streakStore.endedStreak(),
+            seedConfirmed: StreakSeedPolicy.isConfirmed(seededAt: env.streakSeededAt, now: Date()),
+            answeredThisVisit: noticeAnsweredThisVisit,
+            track: env.trackStore.track,
+            store: env.reminderCardStore
+        )
+        if let decided, decided != lapseThisVisit {
+            env.reminderCardStore.markLapseNoticeShown(decided.lapsedAt)
+        }
+        lapseThisVisit = decided
+    }
+
+    private func acceptNotice(_ notice: HomeNotice?) {
+        if notice != nil { noticeAnsweredThisVisit = true }
+        switch notice {
+        case .weeklyReminders: acceptReminders()
+        case .streakReminder: acceptStreakReminder()
+        case .streakEnded, nil: break
+        }
+    }
+
+    private func dismissNotice(_ notice: HomeNotice?) {
+        if notice != nil { noticeAnsweredThisVisit = true }
+        switch notice {
+        case .weeklyReminders: env.reminderCardStore.markHandled()
+        case .streakReminder: env.reminderCardStore.markStreakOfferHandled()
+        case .streakEnded: lapseThisVisit = nil
+        case nil: break
+        }
+    }
+
+    /// The daily streak reminder, from Home's offer: asks for permission
+    /// (the student just tapped "Remind me") and turns on only that one.
+    private func acceptStreakReminder() {
+        env.reminderCardStore.markStreakOfferHandled()
+        Task {
+            _ = await ReminderEnabler.enable(
+                .daily,
+                store: env.reminderStore,
+                scheduler: scheduler,
+                streakStore: env.streakStore,
+                nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track)
+            )
+        }
     }
 
     private func acceptReminders() {

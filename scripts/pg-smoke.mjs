@@ -172,12 +172,12 @@ await step('A1 load the 2026-07-25 production schema + July-era rows', async () 
   await db.queryRaw('INSERT INTO images (id, session_id, content_type, file_name, size_bytes, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['julyimg' + hex(8), JULY.sid, 'image/png', null, 3, Buffer.from([1, 2, 3]), t]);
 });
 
-const EXPECTED_TABLES = ['sessions', 'messages', 'events', 'images', 'reports', 'lesson_events', 'settings', 'usage', 'curriculum_progress'];
+const EXPECTED_TABLES = ['sessions', 'messages', 'events', 'images', 'reports', 'lesson_events', 'settings', 'usage', 'curriculum_progress', 'daily_stats'];
 const EXPECTED_INDEXES = [
   'idx_messages_session', 'idx_messages_session_kind', 'idx_sessions_leaderboard', 'idx_images_session',
   'idx_reports_created', 'idx_lesson_events_ts', 'idx_lesson_events_session', 'idx_usage_ts', 'idx_usage_session',
   'idx_sessions_last_active', 'idx_reports_session', 'idx_messages_timestamp', 'idx_curriculum_progress_session',
-  'idx_images_created',
+  'idx_images_created', 'idx_daily_stats_start',
 ];
 
 async function assertCurrentSchema() {
@@ -192,6 +192,8 @@ async function assertCurrentSchema() {
   for (const c of ['user_message', 'context', 'resolved_at']) assert.ok(rep.has(c), `reports.${c} added`);
   const img = await columns('images');
   for (const c of ['turn_key', 'turn_anchor', 'turn_reply']) assert.ok(img.has(c), `images.${c} added`);
+  const use = await columns('usage');
+  for (const c of ['answered', 'bytes', 'first_token_ms', 'held_back']) assert.ok(use.has(c), `usage.${c} added`);
   const ses = await columns('sessions');
   for (const c of ['difficulty_level', 'struggled_topics', 'streak', 'last_session_date', 'total_session_count', 'display_name']) {
     assert.ok(ses.has(c), `sessions.${c} present`);
@@ -472,6 +474,17 @@ await step('C5 usage ledger: recordUsage / sumCostSince (spend-cap hydrate) / se
   assertNum(marked.newSessions, 'networkUsageSince.newSessions');
   assertNum(marked.reports, 'networkUsageSince.reports');
   assert.deepEqual([marked.newSessions, marked.reports, marked.images], [1, 1, 1]);
+  // A refused turn ($0, status 'refused'): never a turn, a dollar, a call or
+  // an error, even with answered unset. Its own session (C14's receipt).
+  const Z = newSid('refused');
+  const sumBefore = await db.usageSummarySince(midnight);
+  assert.equal(await db.recordUsage({ sessionId: Z, ipHash: N, route: '/api/chat', kind: 'chat', costUsd: 0, status: 'refused', errorKind: 'spend_cap' }), true);
+  assert.deepEqual(await db.sessionUsageSince(Z, midnight), [], 'a refused row is no turn');
+  assert.deepEqual(await db.networkUsageSince(N, midnight), marked, "nor part of the network's day");
+  const sumAfter = await db.usageSummarySince(midnight);
+  assert.equal(sumAfter.calls, sumBefore.calls, 'nor a call');
+  assert.ok(!sumAfter.errors.some((e) => e.error_kind === 'spend_cap'), 'nor an error');
+  await db.deleteSession(Z);
   // A session's stored reports today (the reports table).
   const R = newSid('rep');
   await db.getOrCreateSession(R);
@@ -526,35 +539,45 @@ await step('C8 lesson_events: start / turn / complete, complete deduped per atte
   await db.deleteSession(L);
 });
 
-await step('C9 getAdminStats({ days: 7 }): day buckets, retention cohorts, abandoned, types', async () => {
-  // A cohort session created 2 UTC days ago that came back yesterday (d1
-  // retained), a 'start' 2 days ago with no follow-up (abandoned), and today's
-  // user turns / lesson rows / cost already written above.
+await step('C9 getAdminStats({ days: 7 }) + daily snapshot: product days, activity cohorts, refusals, TTFT, abandoned, types', async () => {
+  // Product days (STREAK_TZ), as the stats bucket them. R: first active two
+  // product days ago (a streamed turn, 900 ms to first token) with a lesson
+  // 'start' and no follow-up (abandoned), back yesterday (a held-back turn,
+  // 4000 ms), refused today (not activity). Today's usage / lesson rows /
+  // user turns for S were written above.
+  const productDay = require('../lib/productDay.js');
+  const [d2, d1, d0] = productDay.daysEndingAt(now, 3);
   const R = newSid('ret');
-  const created = (todayIdx - 2) * DAY_MS + 3600000;
-  await db.queryRaw('INSERT INTO sessions (session_id, created_at, last_active) VALUES (?, ?, ?)', [R, created, created]);
-  await db.queryRaw("INSERT INTO messages (session_id, role, content, timestamp, kind) VALUES (?, 'user', 'back again', ?, 'chat')", [R, (todayIdx - 1) * DAY_MS + 3600000]);
-  await db.recordLessonEvent({ ts: created, sessionId: R, lessonId: 'u1_l1', event: 'start', turnIndex: 1 });
+  const t2 = d2.start + 3600000;
+  const t1 = d1.start + 3600000;
+  await db.queryRaw('INSERT INTO sessions (session_id, created_at, last_active) VALUES (?, ?, ?)', [R, t2, t2]);
+  await db.recordUsage({ ts: t2, sessionId: R, route: '/api/chat', kind: 'chat', costUsd: 0.001, status: 'ok', firstTokenMs: 900, heldBack: false });
+  await db.recordUsage({ ts: t1, sessionId: R, route: '/api/chat', kind: 'chat', costUsd: 0.001, status: 'ok', firstTokenMs: 4000, heldBack: true });
+  await db.recordUsage({ ts: now, sessionId: R, route: '/api/chat', kind: 'chat', costUsd: 0, status: 'refused', errorKind: 'spend_cap', answered: false });
+  await db.recordLessonEvent({ ts: t2, sessionId: R, lessonId: 'u1_l1', event: 'start', turnIndex: 1 });
   await db.recordLessonEvent({ ts: now, sessionId: S, lessonId: 'u1_l1', event: 'start', turnIndex: 1 });
   await db.recordLessonEvent({ ts: now, sessionId: S, lessonId: 'u1_l1', event: 'complete', turnIndex: 1 });
 
   const s = await db.getAdminStats({ days: 7 });
   assert.equal(s.windowDays, 7);
   assert.equal(s.perDay.length, 7);
+  assert.equal(s.timeZone, productDay.timeZone());
   for (const d of s.perDay) {
     assert.match(d.day, /^\d{4}-\d{2}-\d{2}$/);
-    for (const k of ['dau', 'userMessages', 'lessonsStarted', 'lessonsCompleted', 'costUsd', 'errors']) assertNum(d[k], `perDay.${k}`);
+    for (const k of ['dau', 'userMessages', 'lessonsStarted', 'lessonsCompleted', 'costUsd', 'errors', 'refusals']) assertNum(d[k], `perDay.${k}`);
   }
   const today = s.perDay.at(-1);
-  assert.equal(today.day, new Date(todayIdx * DAY_MS).toISOString().slice(0, 10));
+  assert.equal(today.day, d0.key);
   assert.ok(today.userMessages >= 3, `today's user messages bucketed (got ${today.userMessages})`);
   assert.ok(today.dau >= 1);
   assert.ok(today.lessonsStarted >= 1 && today.lessonsCompleted >= 1, JSON.stringify(today));
   assert.ok(today.costUsd >= 0.02 - 1e-9, `today's cost bucketed (got ${today.costUsd})`);
   assert.ok(today.errors >= 1);
+  assert.ok(today.refusals >= 1, 'the refusal is on today');
   const yesterday = s.perDay.at(-2);
-  assert.ok(yesterday.userMessages >= 1 && yesterday.dau >= 1, JSON.stringify(yesterday));
-  for (const k of ['wau', 'costUsdWindow', 'lessonsStarted', 'lessonsCompleted', 'lessonsAbandoned', 'newSessions', 'reportsOpen', 'generatedAt']) assertNum(s[k], k);
+  assert.equal(yesterday.day, d1.key);
+  assert.ok(yesterday.dau >= 1, JSON.stringify(yesterday));
+  for (const k of ['wau', 'costUsdWindow', 'lessonsStarted', 'lessonsCompleted', 'lessonsAbandoned', 'newSessions', 'newStudents', 'reportsOpen', 'generatedAt']) assertNum(s[k], k);
   assert.ok(s.wau >= 2);
   assertNum(s.costPerWau, 'costPerWau');
   assert.ok(s.lessonsAbandoned >= 1, `abandoned start counted (got ${s.lessonsAbandoned})`);
@@ -562,7 +585,13 @@ await step('C9 getAdminStats({ days: 7 }): day buckets, retention cohorts, aband
   assert.ok(s.retention.d1.cohortSize >= 1 && s.retention.d1.retained >= 1, JSON.stringify(s.retention));
   assertNum(s.retention.d1.rate, 'retention.d1.rate');
   assertNum(s.retention.d7.cohortSize, 'retention.d7.cohortSize');
+  assertNum(s.retention.d30.cohortSize, 'retention.d30.cohortSize');
+  assert.ok(s.refusals.byCode.some((r) => r.code === 'spend_cap' && isNum(r.count)), JSON.stringify(s.refusals));
+  assertNum(s.refusals.total, 'refusals.total'); assertNum(s.refusals.beforeFirstActivity, 'refusals.beforeFirstActivity');
+  assert.ok(s.ttft.streamed.n >= 1 && s.ttft.heldBack.n >= 1, JSON.stringify(s.ttft));
+  for (const k of ['all', 'streamed', 'heldBack']) { assertNum(s.ttft[k].n, `ttft.${k}.n`); assertNum(s.ttft[k].p50, `ttft.${k}.p50`); assertNum(s.ttft[k].p90, `ttft.${k}.p90`); }
   assert.ok(s.topErrors.some((e) => e.route === '/api/quiz' && e.error_kind === 'overloaded' && isNum(e.count)));
+  assert.ok(!s.topErrors.some((e) => e.error_kind === 'spend_cap'), 'a refusal is not an error');
   assert.ok(s.topRoutesByCost.some((r) => r.route === '/api/chat' && isNum(r.calls) && isNum(r.costUsd)));
   const s1 = await db.getAdminStats({ days: 1 });
   assert.equal(s1.perDay.length, 1);
@@ -572,6 +601,24 @@ await step('C9 getAdminStats({ days: 7 }): day buckets, retention cohorts, aband
   assert.equal(s2.perDay[0].errors, s1.perDay[0].errors, 'client_abort is not counted as an error');
   assert.ok(!s2.topErrors.some((e) => e.error_kind === 'client_abort'), JSON.stringify(s2.topErrors));
   assert.ok(s2.perDay[0].costUsd >= s1.perDay[0].costUsd + 0.5 - 1e-9, 'but it is billed');
+
+  // The daily snapshot of yesterday: an upsert keyed on the day, typed.
+  const snap = await db.writeDailySnapshot(d1.start + 1000);
+  assert.equal(snap.day, d1.key);
+  assert.equal(snap.dayStart, d1.start);
+  assert.ok(snap.dau >= 1 && snap.retention.d1.cohortSize >= 1 && snap.retention.d1.retained >= 1, JSON.stringify(snap));
+  assert.equal(snap.ttft.heldBack.p50, 4000);
+  await db.writeDailySnapshot(d1.start + 2000);
+  assert.equal(await count('daily_stats', 'day = ?', [d1.key]), 1, 'one row per day');
+  const [listed] = await db.listDailySnapshots({ limit: 1 });
+  assert.equal(listed.day, d1.key);
+  for (const k of ['dayStart', 'generatedAt', 'dau', 'wau', 'newStudents', 'refusals', 'lessonsStarted', 'lessonsCompleted', 'costUsd']) assertNum(listed[k], `snapshot.${k}`);
+  assertNum(listed.retention.d30.cohortSize, 'snapshot.retention.d30.cohortSize');
+  assertNum(listed.ttft.heldBack.p50, 'snapshot.ttft.heldBack.p50');
+  const purged = await db.purgeDailyStatsBefore(d1.start + 1);
+  assertNum(purged, 'purgeDailyStatsBefore');
+  assert.ok(purged >= 1);
+  assert.equal(await count('daily_stats', 'day = ?', [d1.key]), 0);
   await db.deleteSession(R);
 });
 
@@ -1013,6 +1060,12 @@ if (bootOk) {
     assert.equal(j.scheduler.lastError, null, `scheduler error: ${JSON.stringify(j.scheduler.lastError)}`);
     assert.equal(j.scheduler.lastRetentionDay, new Date().toISOString().slice(0, 10));
     assert.equal(j.dbDriver, DRIVER, 'the admin view names the database driver');
+    assertNum(j.retention.d30.cohortSize, 'retention.d30.cohortSize');
+    assert.ok(j.refusals && Array.isArray(j.refusals.byCode), 'refusals');
+    assert.ok(j.ttft && j.ttft.all, 'ttft');
+    const daily = await http('GET', '/api/admin/daily-stats?days=7', { headers: admin });
+    assert.equal(daily.status, 200, daily.text);
+    assert.ok(Array.isArray(daily.json.days), 'daily snapshot rows');
   });
 
   await step('D8 DELETE /api/session: 400 for a short id, cascade receipt, idempotent, progress gone', async () => {

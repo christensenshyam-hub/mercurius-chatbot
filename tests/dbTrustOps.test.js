@@ -1,8 +1,7 @@
 'use strict';
 
 // Tests for the trust-rails db.js additions: report review-queue columns +
-// helpers, the lesson_events funnel table, getAdminStats (DAU/WAU, lessons,
-// cost, D1/D7 retention, abandoned detection), the retention purge helpers,
+// helpers, the lesson_events funnel table, the retention purge helpers,
 // and the add-column migration path for `reports`.
 //
 // Runs directly against a temp SQLite db (the local driver), like
@@ -24,10 +23,7 @@ process.env.SQLITE_PATH = dbPath;         // must be set BEFORE db.js is require
 delete process.env.DATABASE_URL;          // force the SQLite driver
 const db = require('../db');
 
-const DAY = 86400000;
 function sid(prefix = 'test') { return `${prefix}_` + crypto.randomBytes(8).toString('hex'); }
-function isoDay(dayIndex) { return new Date(dayIndex * DAY).toISOString().slice(0, 10); }
-function close(a, b, msg) { assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} ≠ ${b}`); }
 
 // Direct seeders: the public API stamps Date.now(), the fixtures need fixed
 // timestamps.
@@ -249,200 +245,8 @@ describe('lesson events', () => {
   });
 });
 
-describe('getAdminStats', () => {
-  // Fixed era: T = day index 18500 (2020-08-26 UTC); "now" is noon that day.
-  const T = 18500;
-  const NOW = T * DAY + 12 * 3600000;
-  const at = (dayOffset, hours = 0) => (T + dayOffset) * DAY + Math.round(hours * 3600000);
-  const S = {};
-  for (const k of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']) S[k] = sid(`stats${k}`);
-
-  before(async () => {
-    // Sessions: created_at drives newSessions + the retention cohorts.
-    await seedSession(S.A, at(-6, 1));
-    await seedSession(S.B, at(-5, 2));
-    await seedSession(S.C, at(-8, 1));
-    await seedSession(S.D, at(-10, 1));
-    await seedSession(S.E, at(-9, 1));
-    await seedSession(S.F, at(-14, 1));
-    await seedSession(S.G, at(0, 10));
-    await seedSession(S.H, at(-1, 1));
-    await seedSession(S.I, at(-7, 5));
-
-    // User messages (DAU/WAU + retention); assistant rows must never count.
-    await seedMessage(S.A, 'user', at(-6, 2));
-    await seedMessage(S.A, 'assistant', at(-6, 2.5));
-    await seedMessage(S.A, 'user', at(-6, 3));
-    await seedMessage(S.A, 'user', at(-5, 4));          // A: D+1 → d1 retained
-    await seedMessage(S.A, 'user', at(0, 1));
-    await seedMessage(S.B, 'user', at(-5, 3));          // B: same day as creation only → not d1 retained
-    await seedMessage(S.B, 'assistant', at(-5, 3.1));
-    await seedMessage(S.C, 'user', at(-1, 5));          // C: created T-8, message on T-1 = D+7 → d7 retained
-    await seedMessage(S.D, 'user', at(-4, 2));          // D: created T-10, D+6 → not retained
-    await seedMessage(S.D, 'assistant', at(-3, 2));     // D: D+7 but assistant → not retained
-    await seedMessage(S.E, 'user', at(-1, 6));          // E: created T-9, D+8 → not retained
-    await seedMessage(S.F, 'user', at(-7, 1));          // F: outside the window entirely
-    await seedMessage(S.I, 'user', at(-6, 6), 'lesson'); // I: created T-7, D+1 → d1 retained (kind irrelevant)
-
-    // Usage ledger (cost, errors, top lists). Boundary rows: exactly at the
-    // window start (inside) and exactly at the window end (outside).
-    const u = (ts, sessionId, route, status, costUsd, errorKind = null) =>
-      db.recordUsage({ ts, sessionId, route, kind: 'x', status, costUsd, errorKind });
-    await u(at(-6, 0), S.A, '/api/lesson', 'ok', 0.02);
-    await u(at(-6, 1), S.A, '/api/chat', 'ok', 0.10);
-    await u(at(-6, 2), S.A, '/api/lesson', 'ok', 0.05);
-    await u(at(-5, 1), S.B, '/api/chat', 'error', 0, 'upstream_500');
-    await u(at(-1, 1), S.C, '/api/lesson', 'ok', 0.20);
-    await u(at(-1, 2), S.E, '/api/chat', 'refused', 0, 'kill_switch');
-    await u(at(0, 1), S.A, '/api/chat', 'ok', 0.01);
-    await u(at(-7, 1), S.F, '/api/chat', 'ok', 5.00);   // outside
-    await u(at(1, 0), S.A, '/api/chat', 'ok', 9.00);    // exactly at window end → outside
-
-    // Lesson funnel.
-    const ev = (ts, sessionId, lessonId, event, turnIndex = null) => db.recordLessonEvent({ ts, sessionId, lessonId, event, turnIndex });
-    await ev(at(-6, 1), S.A, 'u1_l1', 'start', 0);
-    await ev(at(-6, 1.08), S.A, 'u1_l1', 'turn', 1);
-    await ev(at(-6, 1.17), S.A, 'u1_l1', 'turn', 2);
-    await ev(at(-6, 1.33), S.A, 'u1_l1', 'complete');       // finished → not abandoned
-    await ev(at(-6, 3), S.I, 'u2_l1', 'start', 0);
-    await ev(at(-5, 4), S.I, 'u2_l1', 'complete');          // 25 h later: completed, but abandoned by the 24 h rule
-    await ev(at(-5, 2), S.B, 'u1_l1', 'start', 0);          // no turns ever → abandoned
-    await ev(at(-5, 3), S.B, 'u1_l2', 'turn', 1);           // a turn on a DIFFERENT lesson must not rescue it
-    await ev(at(-4, 1), S.D, 'u1_l1', 'start', 0);
-    await ev(at(-4, 1), S.D, 'u1_l1', 'turn', 0);           // same-millisecond turn counts → not abandoned
-    await ev(at(-1, 1), S.A, 'u1_l2', 'start', 0);
-    await ev(at(-1, 1.5), S.A, 'u1_l2', 'turn', 1);         // in progress, not completed, not abandoned
-    await ev(at(0, 11), S.G, 'u1_l1', 'start', 0);          // 1 h old: judgement window still open → not abandoned
-    await ev(at(-7, 1), S.F, 'u1_l1', 'start', 0);          // outside the window
-  });
-
-  test('per-day DAU / messages / lessons / cost / errors, zero-filled and oldest first', async () => {
-    const stats = await db.getAdminStats({ days: 7, now: NOW });
-    assert.equal(stats.windowDays, 7);
-    assert.equal(stats.generatedAt, NOW);
-    assert.equal(stats.perDay.length, 7);
-    assert.deepEqual(stats.perDay.map((d) => d.day), [-6, -5, -4, -3, -2, -1, 0].map((o) => isoDay(T + o)), 'oldest first, ISO days');
-
-    const expect = [
-      { dau: 2, userMessages: 3, lessonsStarted: 2, lessonsCompleted: 1, costUsd: 0.17, errors: 0 }, // T-6
-      { dau: 2, userMessages: 2, lessonsStarted: 1, lessonsCompleted: 1, costUsd: 0,    errors: 1 }, // T-5
-      { dau: 1, userMessages: 1, lessonsStarted: 1, lessonsCompleted: 0, costUsd: 0,    errors: 0 }, // T-4
-      { dau: 0, userMessages: 0, lessonsStarted: 0, lessonsCompleted: 0, costUsd: 0,    errors: 0 }, // T-3 (assistant only)
-      { dau: 0, userMessages: 0, lessonsStarted: 0, lessonsCompleted: 0, costUsd: 0,    errors: 0 }, // T-2 (nothing)
-      { dau: 2, userMessages: 2, lessonsStarted: 1, lessonsCompleted: 0, costUsd: 0.20, errors: 1 }, // T-1
-      { dau: 1, userMessages: 1, lessonsStarted: 1, lessonsCompleted: 0, costUsd: 0.01, errors: 0 }, // T
-    ];
-    stats.perDay.forEach((d, i) => {
-      const e = expect[i];
-      for (const k of ['dau', 'userMessages', 'lessonsStarted', 'lessonsCompleted', 'errors']) assert.equal(d[k], e[k], `${d.day}.${k}`);
-      close(d.costUsd, e.costUsd, `${d.day}.costUsd`);
-    });
-  });
-
-  test('window totals: WAU, cost, cost per WAU, lessons, new sessions, top lists', async () => {
-    const stats = await db.getAdminStats({ days: 7, now: NOW });
-    assert.equal(stats.wau, 6, 'A B C D E I (F outside, G/H silent)');
-    close(stats.costUsdWindow, 0.38, 'costUsdWindow');
-    close(stats.costPerWau, 0.38 / 6, 'costPerWau');
-    assert.equal(stats.lessonsStarted, 6);
-    assert.equal(stats.lessonsCompleted, 2);
-    assert.equal(stats.lessonsAbandoned, 2, 'B (silent) and I (completed only after 24 h)');
-    assert.equal(stats.newSessions, 4, 'A B G H');
-
-    assert.deepEqual(
-      stats.topErrors.map((e) => [e.route, e.error_kind, e.count]),
-      [['/api/chat', 'kill_switch', 1], ['/api/chat', 'upstream_500', 1]],
-      'count desc, then route, then error_kind',
-    );
-    assert.equal(stats.topRoutesByCost.length, 2);
-    assert.equal(stats.topRoutesByCost[0].route, '/api/lesson', 'dearest route first');
-    assert.equal(stats.topRoutesByCost[0].calls, 3);
-    close(stats.topRoutesByCost[0].costUsd, 0.27, 'lesson cost');
-    assert.equal(stats.topRoutesByCost[1].route, '/api/chat');
-    assert.equal(stats.topRoutesByCost[1].calls, 4);
-    close(stats.topRoutesByCost[1].costUsd, 0.11, 'chat cost');
-
-    assert.equal(stats.reportsOpen, await count('SELECT COUNT(*) AS c FROM reports WHERE resolved_at IS NULL'), 'queue length, all-time');
-  });
-
-  test('retention: D1 and D7 cohorts against hand-computed values', async () => {
-    const stats = await db.getAdminStats({ days: 7, now: NOW });
-    // d1: return day D+1 ∈ [T-6, T-1] ⇒ cohort days D ∈ [T-7, T-2]:
-    //   A (T-6) retained on T-5, B (T-5) not (only same-day messages),
-    //   I (T-7) retained on T-6. H (T-1) and G (T) are too young.
-    assert.deepEqual(stats.retention.d1, { cohortSize: 3, retained: 2, rate: 2 / 3 });
-    // d7: return day D+7 ∈ [T-6, T-1] ⇒ cohort days D ∈ [T-13, T-8]:
-    //   C (T-8) retained on T-1, D (T-10) not (user turn on D+6, assistant on
-    //   D+7), E (T-9) not (D+8). F (T-14) and I (T-7) fall outside.
-    assert.deepEqual(stats.retention.d7, { cohortSize: 3, retained: 1, rate: 1 / 3 });
-  });
-
-  test('the window moves with `now` and `days`', async () => {
-    // A 1-day window on T-6: only that day's activity, and no complete return
-    // day fits inside it, so both cohorts are empty (rate null, not NaN).
-    const one = await db.getAdminStats({ days: 1, now: at(-6, 23) });
-    assert.equal(one.perDay.length, 1);
-    assert.equal(one.perDay[0].day, isoDay(T - 6));
-    assert.equal(one.wau, 2);
-    close(one.costUsdWindow, 0.17, 'one-day cost');
-    assert.deepEqual(one.retention.d1, { cohortSize: 0, retained: 0, rate: null });
-    assert.deepEqual(one.retention.d7, { cohortSize: 0, retained: 0, rate: null });
-    assert.equal(one.lessonsAbandoned, 0, 'nothing 24 h old yet at T-6 23:00');
-
-    // A 14-day window reaches F (T-14 creation is still outside, its T-7
-    // message is inside) and widens the cohorts.
-    const two = await db.getAdminStats({ days: 14, now: NOW });
-    assert.equal(two.perDay.length, 14);
-    assert.equal(two.wau, 7, 'F joins');
-    close(two.costUsdWindow, 5.38, 'F\'s 5.00 joins');
-    assert.equal(two.lessonsStarted, 7);
-    assert.equal(two.lessonsAbandoned, 3, 'F\'s silent start joins');
-    // d1 cohort D ∈ [T-14, T-2]: A B I retained as before, plus C D E F (none
-    // retained on D+1) and H/G still too young → 7 / 2.
-    assert.deepEqual(two.retention.d1, { cohortSize: 7, retained: 2, rate: 2 / 7 });
-    // d7 cohort D ∈ [T-20, T-8]: C D E F → F's D+7 = T-7 has a user message.
-    assert.deepEqual(two.retention.d7, { cohortSize: 4, retained: 2, rate: 2 / 4 });
-
-    // An empty era: everything zero-filled, ratios null.
-    const empty = await db.getAdminStats({ days: 3, now: 1_000_000_000_000 });
-    assert.equal(empty.perDay.length, 3);
-    assert.ok(empty.perDay.every((d) => d.dau === 0 && d.costUsd === 0 && d.lessonsStarted === 0));
-    assert.equal(empty.wau, 0);
-    assert.equal(empty.costPerWau, null);
-    assert.equal(empty.newSessions, 0);
-    assert.deepEqual(empty.topErrors, []);
-    assert.deepEqual(empty.topRoutesByCost, []);
-  });
-
-  test('defaults and clamping never produce a broken window', async () => {
-    const d = await db.getAdminStats();
-    assert.equal(d.windowDays, 7);
-    assert.equal(d.perDay.length, 7);
-    assert.equal(d.perDay[6].day, new Date().toISOString().slice(0, 10), 'ends on today (UTC)');
-    assert.equal((await db.getAdminStats({ days: 0 })).windowDays, 1);
-    assert.equal((await db.getAdminStats({ days: 'nope' })).windowDays, 7);
-    assert.equal((await db.getAdminStats({ days: 1000, now: NOW })).windowDays, 366);
-  });
-
-  test("a student's Stop (client_abort) is billed but is not an error; a watchdog timeout is", async () => {
-    const before = await db.getAdminStats({ days: 7, now: NOW });
-    await db.recordUsage({ ts: at(-2, 1), sessionId: S.A, route: '/api/chat', kind: 'chat', status: 'aborted', costUsd: 0.03, errorKind: 'client_abort' });
-    await db.recordUsage({ ts: at(-2, 2), sessionId: S.A, route: '/api/chat', kind: 'chat', status: 'aborted', costUsd: 0.01, errorKind: 'timeout' });
-    try {
-      const after = await db.getAdminStats({ days: 7, now: NOW });
-      const day = after.perDay.find((d) => d.day === isoDay(T - 2));
-      assert.equal(day.errors, 1, 'only the timeout');
-      close(day.costUsd, 0.04, 'both billed');
-      assert.deepEqual(
-        after.topErrors.map((e) => [e.route, e.error_kind, e.count]),
-        [['/api/chat', 'kill_switch', 1], ['/api/chat', 'timeout', 1], ['/api/chat', 'upstream_500', 1]],
-      );
-      assert.equal(before.topErrors.length, 2);
-    } finally {
-      await db.runRaw("DELETE FROM usage WHERE error_kind IN ('client_abort', 'timeout')");
-    }
-  });
-});
+// getAdminStats (product days, activity, cohorts, refusals, TTFT) is
+// tested in tests/adminRetention.test.js.
 
 describe('retention purge helpers', () => {
   // 2017 era — older than every other fixture in this file, so a purge here

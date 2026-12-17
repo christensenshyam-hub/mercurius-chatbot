@@ -65,7 +65,10 @@ describe('usage ledger', () => {
     assert.equal(await db.recordUsage({ ts: t0 + 3, sessionId: s, route: '/api/quiz', kind: 'quiz', costUsd: 0.005, status: 'ok' }), true);
     assert.equal(await db.recordUsage({ ts: t0 + 4, sessionId: s, route: '/api/chat', kind: 'chat', costUsd: 0, status: 'error', errorKind: 'upstream_500' }), true);
     // snake_case keys are accepted too (matches the column names).
-    assert.equal(await db.recordUsage({ ts: t0 + 5, session_id: sid(), route: '/api/chat', kind: 'chat', cost_usd: 0.100, status: 'refused', error_kind: 'kill_switch' }), true);
+    assert.equal(await db.recordUsage({ ts: t0 + 5, session_id: sid(), route: '/api/chat', kind: 'chat', cost_usd: 0.100, status: 'aborted', error_kind: 'timeout' }), true);
+    // A refused turn (lib/claudeCall.recordRefusal): $0, never a turn, never
+    // a call or an error in the summary.
+    assert.equal(await db.recordUsage({ ts: t0 + 6, sessionId: s, route: '/api/chat', kind: 'chat', costUsd: 0, status: 'refused', errorKind: 'service_disabled', answered: false }), true);
 
     const total = await db.sumCostSince(t0);
     assert.ok(Math.abs(total - 0.135) < 1e-9, `sumCostSince = ${total}`);
@@ -88,8 +91,8 @@ describe('usage ledger', () => {
     assert.equal(summary.byRoute[1].calls, 1);
     assert.deepEqual(
       summary.errors.map((e) => [e.route, e.error_kind, e.count]).sort(),
-      [['/api/chat', 'kill_switch', 1], ['/api/chat', 'upstream_500', 1]],
-      'every non-ok status is an error, grouped by (route, error_kind)',
+      [['/api/chat', 'timeout', 1], ['/api/chat', 'upstream_500', 1]],
+      'every status other than ok and refused is an error, grouped by (route, error_kind)',
     );
   });
 
@@ -179,6 +182,22 @@ describe('usage ledger', () => {
     assert.equal(await db.purgeNetworkCountsBefore(today - 2 * DAY), 0, 'idempotent');
     const counted = await db.networkUsageSince(net, today);
     assert.deepEqual([counted.newSessions, counted.reports], [1, 1], "today's read-back is untouched");
+  });
+
+  // A turn refused before its session existed is a network row too: it goes
+  // with them after two days. A refused row under a session is not touched.
+  test('purgeNetworkCountsBefore also deletes old session-less refused rows, never today\'s or a session\'s', async () => {
+    const net = 'net_' + crypto.randomBytes(4).toString('hex');
+    const today = productDay.startOfDayMs();
+    const s = sid();
+    const refused = (ts, sessionId) => db.recordUsage({ ts, ipHash: net, sessionId, route: '/api/chat', kind: 'chat', costUsd: 0, status: 'refused', errorKind: 'daily_limit:new_sessions', answered: false });
+    await refused(today - 3 * DAY, null);
+    await refused(today - 3 * DAY, s);
+    await refused(today, null);
+    await db.purgeNetworkCountsBefore(Date.now() + DAY);
+    const left = (await db.queryRaw('SELECT session_id, ts FROM usage WHERE ip_hash = ? ORDER BY ts, session_id', [net]))
+      .map((r) => `${r.session_id ? 'session' : 'network'}@${r.ts === today ? 'today' : 'old'}`);
+    assert.deepEqual(left, ['session@old', 'network@today']);
   });
 
   test("sessionReportsSince counts a session's stored reports since a time", async () => {

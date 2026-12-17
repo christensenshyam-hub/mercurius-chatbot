@@ -41,6 +41,10 @@ struct SettingsSheet: View {
     /// The lesson player's saved attempts (short-response text included) and
     /// reward ledger: a reset erases them with lesson progress.
     var lessonAttempts: LessonAttemptStore? = nil
+    /// Home's one-time offers (the weekly and daily reminders) and the
+    /// ended-streak note: a reset starts the journey again, so they can
+    /// come back.
+    var homeOffers: ReminderCardStore? = nil
 
     @Environment(\.dismiss) private var dismiss
 
@@ -55,7 +59,8 @@ struct SettingsSheet: View {
             sessionStorage: sessionIdentity,
             themeStore: themeStore,
             extraReset: { [chatStore, chatModel, streakStore, achievementStore, progress, progressSync,
-                           reminderStore, scheduler, afterReset, certificates, lessonAttempts] in
+                           reminderStore, scheduler, afterReset, certificates, lessonAttempts,
+                           homeOffers] in
                 // Order matters: wipe the disk store first so the
                 // new conversation `startNewConversation()` opens
                 // is the only record in the freshly-empty store.
@@ -77,6 +82,9 @@ struct SettingsSheet: View {
                 // The reminders go first: the streak reset below re-plans, and
                 // must read them as off.
                 ReminderEnabler.disableAll(store: reminderStore, scheduler: scheduler)
+                // Off, but not for good: Home offers them again at the new
+                // learner's good moments (first lesson, a 2-day streak).
+                homeOffers?.reset()
                 streakStore.reset()
                 achievementStore.reset()
                 // A push queued before the reset would carry the old

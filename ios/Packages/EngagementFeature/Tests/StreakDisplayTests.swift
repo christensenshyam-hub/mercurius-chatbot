@@ -39,6 +39,27 @@ struct StreakDisplayTests {
         #expect(d.spokenStreak == "Current streak: 12 days.")
         #expect(d.heroMessage == "Keep it alive — one conversation a day.")
     }
+
+    @Test("Best stays visible after a streak ends, and only while it beats what shows")
+    func bestLine() {
+        // Ended: the count is back to none, the best still shows.
+        #expect(StreakDisplay(count: 0).bestLine(best: 5) == "Best: 5 days")
+        #expect(StreakDisplay(count: 0).bestLine(best: 1) == "Best: 1 day")
+        #expect(StreakDisplay(count: 2).bestLine(best: 5) == "Best: 5 days")
+        #expect(StreakDisplay(count: 5).bestLine(best: 5) == nil)
+        #expect(StreakDisplay(count: 0).bestLine(best: 0) == nil)
+    }
+
+    @Test("A lapsed streak draws as none on the chip and the hero")
+    @MainActor
+    func lapsedStoreDrawsZero() {
+        let store = StreakStore(defaults: UserDefaults(suiteName: "test-display-\(UUID().uuidString)")!)
+        store.seed(streak: 6, lastSessionDate: "2020-01-01")
+        let display = StreakDisplay(count: store.displayed)
+        #expect(display.isZero)
+        #expect(display.countText == nil)
+        #expect(display.bestLine(best: store.best) == "Best: 6 days")
+    }
 }
 
 /// `ReminderEnabler` on the macOS test host, where permission is never

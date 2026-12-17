@@ -94,7 +94,11 @@ function readUsage(dbPath, sessionId) {
   const Database = require('better-sqlite3');
   const sqlite = new Database(dbPath, { readonly: true });
   try {
-    return sqlite.prepare('SELECT status, error_kind, kind, cost_usd, answered FROM usage WHERE session_id = ? ORDER BY id').all(sessionId);
+    // By time, not insert order: a streamed turn's row is inserted when the
+    // turn ends (lib/claudeCall holds it for first_token_ms), after an answer
+    // guard's rewrite row, but its ts is still when the draft settled. A
+    // same-millisecond tie puts the answered call first.
+    return sqlite.prepare('SELECT status, error_kind, kind, cost_usd, answered FROM usage WHERE session_id = ? ORDER BY ts, answered DESC, id').all(sessionId);
   } finally {
     sqlite.close();
   }
@@ -162,9 +166,11 @@ describe('only answered turns use the daily allowance (AUD-31)', () => {
       const next = await sse(srv.base, s, [{ role: 'user', content: 'And a context window?' }]);
       assert.equal(errorCode(next.events), 'daily_limit');
 
-      const rows = await waitFor(() => readUsage(dbPath, s), (r) => r.length >= 3);
-      assert.deepEqual(rows.map((r) => [r.status, r.answered]), [['ok', 0], ['ok', 0], ['ok', 1]]);
-      assert.ok(rows.every((r) => r.cost_usd > 0), 'all three are billed');
+      // The daily_limit refusal is on the ledger too: $0, no turn.
+      const rows = await waitFor(() => readUsage(dbPath, s), (r) => r.length >= 4);
+      assert.deepEqual(rows.map((r) => [r.status, r.answered]), [['ok', 0], ['ok', 0], ['ok', 1], ['refused', 0]]);
+      assert.ok(rows.slice(0, 3).every((r) => r.cost_usd > 0), 'all three are billed');
+      assert.deepEqual([rows[3].error_kind, rows[3].cost_usd], ['daily_limit:chat_turns', 0]);
     } finally {
       await srv.stop();
     }

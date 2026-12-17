@@ -33,7 +33,7 @@ public struct StreakChip: View {
     /// is a streak — with a tooltip, sized by the toolbar (the iPhone's 44 pt
     /// capsule stood bigger than the buttons beside it).
     private var macToolbarButton: some View {
-        let display = StreakDisplay(count: streakStore.current)
+        let display = StreakDisplay(count: streakStore.displayed)
         return Button(action: action) {
             if let countText = display.countText {
                 Label {
@@ -62,7 +62,7 @@ public struct StreakChip: View {
     #endif
 
     private var phoneChip: some View {
-        let display = StreakDisplay(count: streakStore.current)
+        let display = StreakDisplay(count: streakStore.displayed)
         return Button(action: action) {
             HStack(spacing: BrandSpacing.xs) {
                 Image(systemName: "flame.fill")

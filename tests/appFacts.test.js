@@ -136,10 +136,14 @@ describe('the facts still match the server, the privacy page and the apps', () =
     assert.match(scheduler, /env: 'NETWORK_COUNT_RETENTION_DAYS', def: 2,/);
     const claudeCall = read('lib', 'claudeCall.js');
     assert.match(claudeCall, /ts: productDay\.startOfDayMs\(\), session_id: null, ip_hash: ipHash/);
+    // A turn refused before its session existed is written the same way.
+    assert.match(claudeCall, /\.\.\.\(networkRow \? \{ ts: productDay\.startOfDayMs\(\) \} : \{\}\)/);
+    assert.match(read('db.js'), /\(kind IN \('session', 'report'\) OR \(status = 'refused' AND session_id IS NULL\)\) AND ts < \?/);
     const html = read('marketing', 'privacy.html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-    assert.match(html, /It holds only the scrambled network address, the date and which of the two it was: no session ID and no time of day, although its place among our other records shows roughly when it was written\./);
-    assert.match(html, /they are deleted after 2 days\./);
-    assert.match(html, /Network counts \(new sessions and reports per network, no session ID\) 2 days/);
+    assert.match(html, /and when a message is turned away before we have ever seen its session, we also write a row that belongs to the network rather than to you\./);
+    assert.match(html, /It holds only the scrambled network address, the date and which of these it was \(for a message turned away, the reason\): no session ID and no time of day, although its place among our other records shows roughly when it was written\./);
+    assert.match(html, /They are deleted after 2 days\./);
+    assert.match(html, /Network counts \(new sessions, reports and turned-away messages per network, no session ID\) 2 days/);
     assert.match(html, /Network counts carry that address, the date and which event it was, but not your ID\./);
     // The delete control says the network count outlives it.
     assert.match(html, /Your network's daily count of new sessions and reports, described above, is not tied to your ID, so it stays until it is deleted after 2 days\./);

@@ -89,7 +89,7 @@ public struct GamifiedTopBar: View {
     // MARK: - Stats
 
     private var streakStat: some View {
-        let display = StreakDisplay(count: streakStore.current)
+        let display = StreakDisplay(count: streakStore.displayed)
         return HStack(spacing: BrandSpacing.xs) {
             Image(systemName: "flame.fill")
                 .font(.system(size: 16, weight: .bold))
@@ -156,7 +156,7 @@ public struct GamifiedTopBar: View {
     }
 
     private var accessibilityLabel: String {
-        var parts = ["Your progress.", StreakDisplay(count: streakStore.current).spokenStreak]
+        var parts = ["Your progress.", StreakDisplay(count: streakStore.displayed).spokenStreak]
         if gamificationStore.enabled {
             parts.append("\(gamificationStore.xp) XP.")
             parts.append("Level \(gamificationStore.level).")

@@ -457,7 +457,8 @@ struct AppShellView: View {
             settingsPresenter: { [apiClient, sessionIdentity, themeStore, chatStore, chatModel,
                                   streakStore, achievementStore, progress, progressSync,
                                   reminderStore, scheduler, onConsentWithdrawn,
-                                  certificates = env.certificates, lessonAttempts = env.lessonAttempts] in
+                                  certificates = env.certificates, lessonAttempts = env.lessonAttempts,
+                                  homeOffers = env.reminderCardStore] in
                 AnyView(
                     SettingsSheet(
                         sessionIdentity: sessionIdentity,
@@ -481,7 +482,9 @@ struct AppShellView: View {
                         onConsentWithdrawn: onConsentWithdrawn,
                         // The certificate name goes with the rest.
                         certificates: certificates,
-                        lessonAttempts: lessonAttempts
+                        lessonAttempts: lessonAttempts,
+                        // Home's reminder offers can come back after a reset.
+                        homeOffers: homeOffers
                     )
                 )
             },
@@ -881,6 +884,15 @@ struct AppShellView: View {
         return ReminderPlanner.dailyHorizon(now: now, streakDay: streakDay, calendar: calendar) == 1
     }
 
+    /// What the Live Activity counts down to: the end of the local day, or,
+    /// while the streak is at risk, the server's cutoff if that comes first
+    /// (west of New York it does: 9 PM in Los Angeles). "Streak ends in"
+    /// then names the moment the streak really ends.
+    static func activityDeadline(endOfDay: Date, saveDeadline: Date?, atRisk: Bool) -> Date {
+        guard atRisk, let saveDeadline else { return endOfDay }
+        return min(endOfDay, saveDeadline)
+    }
+
     private func parentUnit(of lessonId: String) -> CurriculumFeature.Unit? {
         CurriculumTrack.unit(containingLesson: lessonId)
     }
@@ -967,12 +979,16 @@ struct AppShellView: View {
             to: Calendar.current.startOfDay(for: Date())
         ) ?? Date().addingTimeInterval(3600)
         let week = WeeklyPlan.compute(progress: progress)
+        // The streak as the chip shows it: 0 once it has lapsed on the server.
+        let streak = streakStore.displayed
         let atRisk = Self.streakEndsTonight(
-            streak: streakStore.current,
-            isFresh: streakStore.isCurrentFresh,
+            streak: streak,
+            isFresh: streakStore.isCurrentAlive,
             confirmedToday: streakStore.confirmedToday,
             streakDay: streakStore.lastConfirmedDay
         )
+        let deadline = Self.activityDeadline(endOfDay: endOfDay, saveDeadline: streakStore.saveDeadline,
+                                             atRisk: atRisk)
         let fraction: Double = total > 0 ? Double(done) / Double(total) : 0
         let level: Int = (Int(unit.number) ?? 0) + 1
         var state = LearningActivityAttributes.ContentState(
@@ -980,10 +996,10 @@ struct AppShellView: View {
             lessonsDone: done,
             lessonsTotal: total,
             progress: fraction,
-            streakCount: streakStore.current,
+            streakCount: streak,
             level: level,
             lessonsToLevel: max(total - done, 0),
-            deadline: endOfDay,
+            deadline: deadline,
             lastUpdated: Date()
         )
         state.weekDone = week.done
