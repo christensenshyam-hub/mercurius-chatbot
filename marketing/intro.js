@@ -974,11 +974,17 @@
     const word = (el, tin, din, dy, tout) => {
       const a = out(lin(t, tin, tin + din));
       const b = out(lin(t, tout, tout + 0.28));
+      const o = n3(a * (1 - b));
       css(el, 'transform', `translateY(${n3(dy * (1 - a) - 16 * b)}px)`);
-      css(el, 'opacity', String(n3(a * (1 - b))));
+      css(el, 'opacity', String(o));
+      return o;
     };
-    [2.08, 2.15, 2.24].forEach((ti, i) => word(E.words1[i], ti, 0.45, 24, 3.48 + 0.03 * i));
-    E.words2.forEach((el, i) => word(el, 2.36 + 0.04 * i, 0.38, 24, 3.62 + 0.03 * i));
+    let shown = 0;
+    [2.08, 2.15, 2.24].forEach((ti, i) => { shown += word(E.words1[i], ti, 0.45, 24, 3.48 + 0.03 * i); });
+    E.words2.forEach((el, i) => { shown += word(el, 2.36 + 0.04 * i, 0.38, 24, 3.62 + 0.03 * i); });
+    // Unpainted while no word shows: a font swap under the curtain then
+    // moves no text, so the greeting adds nothing to layout shift (CLS).
+    css(E.type, 'visibility', shown > 0 ? '' : 'hidden');
 
     // Skip: discreet from the start, gone before the last frame.
     if (E.skip) {
