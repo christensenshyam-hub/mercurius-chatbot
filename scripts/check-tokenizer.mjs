@@ -20,7 +20,12 @@
 //     widths, no horizontal overflow, 44px targets, no added layout shift,
 //     and text contrast on the card (with the homepage film's dimming);
 //   - homepage deep links (/#cta, /#demo, /#reels) land under the header
-//     with a cold cache.
+//     with a cold cache;
+//   - Merc's opening shot (docs/merc-intro.md §8.2): every load above runs as
+//     a visitor's second page view (the shot already seen), so it measures the
+//     page as before; then a first visit with the shot on, ended with Escape,
+//     re-checks the card's placement, "Try it", no requests, overflow,
+//     contrast and layout shift.
 // Exits 1 on any failure.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -122,6 +127,7 @@ async function load({ scripts = true, width = 1280, height = 900, reduceMotion =
 }
 
 const KEYS = {
+  Escape: { code: 'Escape', vk: 27 },
   Tab: { code: 'Tab', vk: 9 },
   ArrowRight: { code: 'ArrowRight', vk: 39 },
   Enter: { code: 'Enter', vk: 13, text: '\r' },
@@ -245,6 +251,9 @@ async function main() {
   };
   await send('Page.enable');
   await send('Runtime.enable');
+  // Every load is a second page view: Merc's opening shot has played this
+  // session (section 10 turns it back on).
+  const seen = await send('Page.addScriptToEvaluateOnNewDocument', { source: "try{sessionStorage.setItem('mercurius-intro','1')}catch(e){}" });
 
   // 0. The card is exactly what the generator writes from the app's source.
   const gen = spawnSync(process.execPath, [path.join(ROOT, 'scripts/build-tokenizer.mjs'), '--check'], { encoding: 'utf8' });
@@ -517,6 +526,72 @@ async function main() {
     const without = await cls(true);
     const withIt = await cls(false);
     check(`${width}px: tokenizer.js adds no layout shift (CLS ${withIt} with, ${without} without)`, withIt <= without + 0.001);
+  }
+
+  // 10. A first visit, with Merc's opening shot on: it plays, Escape ends it
+  //     at once, and the card is exactly as checked above.
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: seen.identifier });
+  // A first visit is a tab in front: the shot never starts in a hidden one
+  // (docs/merc-intro.md §5.1), and headless tabs can report themselves hidden.
+  await send('Page.bringToFront');
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const clsNow = () => js(`new Promise((resolve) => {
+    let sum = 0;
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) sum += e.value; }).observe({ type: 'layout-shift', buffered: true });
+    setTimeout(() => resolve(Math.round(sum * 10000) / 10000), 100);
+  })`);
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    // The same visit's CLS with the shot already seen, for comparison.
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: "try{sessionStorage.setItem('mercurius-intro','1')}catch(e){}" }).then((r) => { seen.again = r.identifier; });
+    await load({ width, height });
+    await sleep(2500);
+    const base = await clsNow();
+    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: seen.again });
+    await js("try { sessionStorage.removeItem('mercurius-intro') } catch (e) {} true");
+    await send('Page.navigate', { url: 'about:blank' });
+    await sleep(200);
+    await load({ width, height });
+    const on = await js(`({ overlay: !!document.querySelector('.merc-intro'), cls: document.documentElement.className, skip: (document.querySelector('.mi-skip') || {}).textContent || null })`);
+    check(`${width}px first visit: the opening shot plays, with "Skip intro"`, on.overlay && /intro-run/.test(on.cls) && on.skip === 'Skip intro', JSON.stringify(on));
+    await sleep(500);
+    await press('Escape');
+    await sleep(2000);   // a visitor reads the hero first (and the page's own font refresh settles)
+    const off = await js(`(() => {
+      const svg = document.querySelectorAll('svg.merc-svg');
+      const h1 = document.getElementById('hero-headline');
+      return {
+        overlay: !!document.querySelector('.merc-intro, .mi-skip'),
+        cls: /intro/.test(document.documentElement.className),
+        mercs: svg.length,
+        home: !!(svg[0] && svg[0].closest('[data-hero-merc]')),
+        placement: document.querySelector('section.hero').nextElementSibling.id,
+        h1: getComputedStyle(h1).opacity + ' ' + (h1.style.translate || 'none'),
+      };
+    })()`);
+    eq(`${width}px first visit: Escape ends the shot at once, one Merc back in his slot, #demo after the hero`, off,
+      { overlay: false, cls: false, mercs: 1, home: true, placement: 'demo', h1: '1 none' });
+    await send('Network.enable');
+    requests.length = 0;
+    await click(chip('money'));
+    await sleep(900);
+    await js('window.scrollTo(0, 0)');
+    await click('[data-tok-try]');
+    await sleep(1000);
+    const t4 = await js(`(() => {
+      const h = document.querySelector('[data-tok-step4] h4');
+      return { focused: document.activeElement === h, top: Math.round(h.getBoundingClientRect().top), header: Math.round(document.querySelector('.site-header').getBoundingClientRect().bottom) };
+    })()`);
+    check(`${width}px first visit: "Try it" lands step 4 under the header, focused`, t4.focused && t4.top >= t4.header - 1 && t4.top < t4.header + 60, JSON.stringify(t4));
+    eq(`${width}px first visit: no network requests while the card was used`, requests, []);
+    await send('Network.disable');
+    const o = await overflow();
+    check(`${width}px first visit: no horizontal overflow`, o.page <= 0 && o.element <= 0, JSON.stringify(o));
+    if (width === 1280) {
+      const c = await contrastProbe();
+      check(`${width}px first visit: card contrast 4.5:1 or more`, Object.values(c).every((v) => v >= 4.5), JSON.stringify(c));
+    }
+    const shift = await clsNow();
+    check(`${width}px first visit: no layout shift from the shot (CLS ${shift}, ${base} without it)`, shift <= base + 0.001);
   }
 }
 

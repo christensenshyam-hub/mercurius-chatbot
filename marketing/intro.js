@@ -424,13 +424,18 @@
     return { len, pts, at(u) { const f = clamp(u) * 160; const i = Math.min(159, Math.floor(f)); const k = f - i; return [lerp(pts[i][0], pts[i + 1][0], k), lerp(pts[i][1], pts[i + 1][1], k)]; } };
   }
 
+  function buildMark() {
+    const E = S.el;
+    if (!LUT) LUT = buildLUT(E.strokes[0]);
+    E.strokes.forEach((p) => at(p, 'stroke-dasharray', `${n3(LUT.len)} ${n3(LUT.len + 40)}`));
+  }
+
   // Late reads: the phone P, the slot M, the ? placement and the sparkles,
   // each with the intro's own inline values lifted for the read.
   function measure() {
     const L = S.L;
     const E = S.el;
-    if (!LUT) LUT = buildLUT(E.strokes[0]);
-    E.strokes.forEach((p) => at(p, 'stroke-dasharray', `${n3(LUT.len)} ${n3(LUT.len + 40)}`));
+    buildMark();
     const lift = [];
     const pageEls = [hero.phone, slot].filter(Boolean);
     pageEls.forEach((el) => { lift.push([el, el.style.translate]); el.style.translate = ''; });
@@ -683,15 +688,18 @@
     const s = Math.sin(rad);
     let ex = 0;
     let ey = 0;
-    for (const [px, py] of [[-83, -151], [83, -151], [-83, 109], [83, 109]]) {
+    // (x ±120: the wings' reach on a full down-stroke, banked)
+    for (const [px, py] of [[-120, -151], [120, -151], [-120, 109], [120, 109]]) {
       ex = Math.max(ex, Math.abs(px * c * f.sx - py * s));
       ey = Math.max(ey, Math.abs(px * s * f.sx + py * c));
     }
     const m = 8;
     const hx = (Math.min(f.x, L.W - f.x) - m) / ex;
-    const hy = (Math.min(f.y - (L.mobile ? 0 : 0), L.H - f.y) - m) / ey;
+    const hy = (Math.min(f.y, L.H - f.y) - m) / ey;
+    // A soft limit: the size eases into it (slope 1 at 80%), never a kink.
     const lim = 300 * Math.min(hx, hy);
-    if (f.h > lim) f.h = lim;
+    const x = f.h / lim;
+    if (x > 0.8) f.h = lim * (1 - 0.2 * Math.exp(-(x - 0.8) / 0.2));
     return f;
   }
 
@@ -878,6 +886,7 @@
     const E = S.el;
     const mobile = L.mobile;
     // Late reads at 3.00, 3.70 and 4.15 s (§5.3).
+    if (t >= 2 && !LUT) buildMark();   // in the hover, well before it's needed
     const due = t >= 4.15 ? 3 : t >= 3.7 ? 2 : t >= 3 ? 1 : 0;
     if (due > S.reads) { S.reads = due; measure(); }
     const Z = S.Z;
