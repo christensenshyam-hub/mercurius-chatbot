@@ -132,7 +132,7 @@ final class MercuriusUITests: XCTestCase {
         // First: HomeView's "Chat with Merc" button is the post-bootstrap
         // ready signal. Appears once RootView flips from .loading to
         // .ready.
-        let chatCTA = app.buttons["Chat with Merc"]
+        let chatCTA = app.buttons["home.chat"]
         XCTAssertTrue(
             chatCTA.waitForExistence(timeout: timeout),
             "App never reached HomeView — Chat with Merc button did not appear within \(timeout)s"
@@ -229,7 +229,7 @@ final class MercuriusUITests: XCTestCase {
         // recognize by the Chat with Merc CTA that only exists there.
         home.tap()
         XCTAssertTrue(
-            app.buttons["Chat with Merc"].waitForExistence(timeout: Self.lookupTimeout),
+            app.buttons["home.chat"].waitForExistence(timeout: Self.lookupTimeout),
             "Tapping Home from chat did not return to HomeView"
         )
     }
@@ -603,7 +603,7 @@ final class MercuriusUITests: XCTestCase {
             "Home's primary CTA should offer the next stop ('Start Lesson 1…') on a fresh path"
         )
         XCTAssertTrue(
-            app.buttons["Chat with Merc"].exists,
+            app.buttons["home.chat"].exists,
             "Home lost its 'Chat with Merc' button next to the next-stop CTA"
         )
     }
@@ -879,7 +879,7 @@ final class MercuriusUITests: XCTestCase {
 
         // Consent recorded → the regular Home doorman, not the lesson.
         XCTAssertTrue(
-            app.buttons["Chat with Merc"].waitForExistence(timeout: Self.firstScreenTimeout),
+            app.buttons["home.chat"].waitForExistence(timeout: Self.firstScreenTimeout),
             "Existing install did not reach HomeView after clearing the consent gate"
         )
         XCTAssertFalse(

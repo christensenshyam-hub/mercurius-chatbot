@@ -213,6 +213,32 @@ public final class CurriculumProgressStore {
         return nil
     }
 
+    /// The first unlocked lesson of `track` not yet completed, in path
+    /// order, stepping past any unit check still waiting: units are
+    /// independent, so an unpassed check never locks the next unit's
+    /// lessons. Nil once every lesson is done. Home's main button and the
+    /// reminders' lesson link follow it (retention audit finding 10).
+    public func nextLesson(in track: CurriculumTrack) -> Lesson? {
+        for unit in track.units {
+            for lesson in unit.lessons where !isCompleted(lesson.id) && isLessonUnlocked(lesson, in: unit) {
+                return lesson
+            }
+        }
+        return nil
+    }
+
+    /// `nextLesson(in:)`'s id: what a tapped reminder opens.
+    public func nextLessonId(in track: CurriculumTrack) -> String? {
+        nextLesson(in: track)?.id
+    }
+
+    /// The first unit of `track` whose check is open (every lesson done) but
+    /// not yet passed. Nil on Basics, which has no checks.
+    public func pendingUnitCheck(in track: CurriculumTrack) -> Unit? {
+        guard track.hasUnitTests else { return nil }
+        return track.units.first { isUnitTestUnlocked($0) && !isUnitMastered($0.id) }
+    }
+
     /// The frontier's lesson in `track`, nil when it's a unit check or the
     /// track is finished.
     public func frontierLessonId(in track: CurriculumTrack) -> String? {

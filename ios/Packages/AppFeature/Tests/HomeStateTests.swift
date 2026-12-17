@@ -2,6 +2,8 @@ import Foundation
 import Testing
 @testable import AppFeature
 import CurriculumFeature
+import NetworkingKit
+import PersistenceKit
 
 @Suite("HomeState")
 @MainActor
@@ -21,8 +23,12 @@ struct HomeStateTests {
         return CurriculumProgressStore(preferences: InMemoryPreferenceStore(), now: { stamp })
     }
 
-    private func build(_ store: CurriculumProgressStore, streak: Int = 0) -> HomeState {
-        HomeState.build(streak: streak, progress: store, now: now, calendar: calendar)
+    /// Home as the iPhone builds it: an unpassed check doesn't hold it.
+    private func build(_ store: CurriculumProgressStore, streak: Int = 0,
+                       lastChat: HomeState.LastChat? = nil,
+                       track: CurriculumTrack = .deepDive) -> HomeState {
+        HomeState.build(streak: streak, progress: store, track: track, lastChat: lastChat,
+                        movesPastPendingCheck: true, now: now, calendar: calendar)
     }
 
     private var unit1: CurriculumFeature.Unit { MercuriusCurriculum.units[0] }
@@ -104,21 +110,88 @@ struct HomeStateTests {
         #expect(state.greeting(hour: 12) == "Good afternoon! Your next lesson is waiting.")
     }
 
-    @Test("All of a unit's lessons done: the unit check is the next stop")
-    func unitCheckNext() {
+    @Test("A unit's lessons done but the next unit open: Home leads on, and still offers the check")
+    func pendingCheckDoesNotPinHome() {
         let store = makeStore()
         for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        let unit2 = MercuriusCurriculum.units[1]
         let state = build(store)
+        #expect(state.next == .lesson(unit2.lessons[0]))
+        #expect(state.pendingCheck == unit1)
+        #expect(state.primaryActionTitle == "Continue · Lesson 1: \(unit2.lessons[0].title)")
+        #expect(state.primaryActionHint == "Opens the lesson")
+        #expect(state.pendingCheckTitle == "Take the Unit 1 check")
+        #expect(HomeState.pendingCheckHint == "Opens the unit check")
+        #expect(!state.greeting(hour: 9).contains("Ready for the check"))
+
+        // Moving on into Unit 2 keeps the check offered, not leading.
+        store.markCompleted(unit2.lessons[0].id)
+        let later = build(store)
+        #expect(later.next == .lesson(unit2.lessons[1]))
+        #expect(later.pendingCheck == unit1)
+
+        // Passing it takes the quieter button away.
+        store.markUnitMastered(unit1.id)
+        #expect(build(store).pendingCheck == nil)
+    }
+
+    @Test("With no lesson left anywhere, the open check is the next stop again")
+    func lastCheckLeads() {
+        let store = makeStore()
+        let units = MercuriusCurriculum.units
+        for unit in units {
+            for lesson in unit.lessons { store.markCompleted(lesson.id) }
+        }
+        for unit in units.dropLast() { store.markUnitMastered(unit.id) }
+        let last = units[units.count - 1]
+        let state = build(store)
+        #expect(state.next == .unitTest(last))
+        #expect(state.pendingCheck == nil)
+        #expect(state.primaryActionTitle == "Take the Unit \(Int(last.number) ?? 0) check")
+        #expect(state.greeting(hour: 9) == "Unit \(Int(last.number) ?? 0)'s lessons are done. Ready for the check?")
+    }
+
+    @Test("The Mac's Today keeps an open check as its next stop")
+    func todayKeepsCheck() {
+        let store = makeStore()
+        for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        let state = HomeState.build(streak: 0, progress: store, now: now, calendar: calendar)
         #expect(state.next == .unitTest(unit1))
+        #expect(state.pendingCheck == nil)
         #expect(state.primaryActionTitle == "Take the Unit 1 check")
         #expect(state.greeting(hour: 9) == "Unit 1's lessons are done. Ready for the check?")
     }
 
-    @Test("A live streak leads the greeting; a 1-day streak doesn't")
+    @Test("A live streak leads the greeting, then the next stop's line; a 1-day streak doesn't")
     func streakGreeting() {
-        #expect(build(makeStore(), streak: 4).greeting(hour: 9) == "Day 4 — let's keep your streak alive!")
+        #expect(build(makeStore(), streak: 4).greeting(hour: 9)
+                == "Day 4 — let's keep your streak alive! Your first lesson is ready when you are.")
         #expect(build(makeStore(), streak: 1).greeting(hour: 9).hasPrefix("Good morning!"))
         #expect(build(makeStore(), streak: -3).streak == 0)
+    }
+
+    @Test("The streak no longer hides where to go: it joins each line, in place of the hello")
+    func streakJoinsEveryLine() {
+        let store = makeStore()
+        store.markOpened(unit1.lessons[0].id)
+        #expect(build(store, streak: 6).greeting(hour: 15)
+                == "Day 6 — let's keep your streak alive! Let's pick up “\(unit1.lessons[0].title)”.")
+
+        let goalMet = makeStore()
+        goalMet.markCompleted(unit1.lessons[0].id)
+        goalMet.markCompleted(unit1.lessons[1].id)
+        #expect(build(goalMet, streak: 3).greeting(hour: 19)
+                == "Day 3 — let's keep your streak alive! This week's goal is done — anything more is a bonus.")
+
+        let finished = makeStore()
+        for unit in MercuriusCurriculum.units {
+            for lesson in unit.lessons { finished.markCompleted(lesson.id) }
+            finished.markUnitMastered(unit.id)
+        }
+        #expect(build(finished, streak: 9).greeting(hour: 9)
+                == "Day 9 — let's keep your streak alive! You've finished the whole path. Chat with me any time to go deeper.")
+        // Without a streak every line reads exactly as before.
+        #expect(build(store).greeting(hour: 15) == "Welcome back! Let's pick up “\(unit1.lessons[0].title)”.")
     }
 
     @Test("The whole path finished: no next stop, and the CTA offers a review")
@@ -134,12 +207,146 @@ struct HomeStateTests {
         #expect(state.greeting(hour: 9) == "You've finished the whole path. Chat with me any time to go deeper.")
     }
 
-    @Test("A reminder opens the frontier lesson; a unit check frontier opens nothing specific")
+    @Test("A reminder opens the next lesson, past an unpassed check; nothing once every lesson is done")
     func frontierLessonId() {
         let store = makeStore()
         #expect(store.frontierLessonId == unit1.lessons[0].id)
         for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        #expect(store.frontierLessonId == MercuriusCurriculum.units[1].lessons[0].id)
+        #expect(store.nextLessonId(in: .deepDive) == MercuriusCurriculum.units[1].lessons[0].id)
+        #expect(store.frontierLessonId(in: .deepDive) == nil)   // the path's own frontier is the check
+        for unit in MercuriusCurriculum.units {
+            for lesson in unit.lessons { store.markCompleted(lesson.id) }
+        }
         #expect(store.frontierLessonId == nil)
+    }
+
+    @Test("pendingUnitCheck: the first open, unpassed check; none on Basics")
+    func pendingUnitCheck() {
+        let store = makeStore()
+        #expect(store.pendingUnitCheck(in: .deepDive) == nil)
+        for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        #expect(store.pendingUnitCheck(in: .deepDive) == unit1)
+        store.markUnitMastered(unit1.id)
+        #expect(store.pendingUnitCheck(in: .deepDive) == nil)
+        for lesson in BasicsCurriculum.allLessons { store.markCompleted(lesson.id) }
+        #expect(store.pendingUnitCheck(in: .basics) == nil)
+    }
+
+    // MARK: - Basics graduates (retention audit finding 11)
+
+    @Test("Basics finished: Home leads into the Deep dive, with All Basics lessons beside it")
+    func basicsGraduateTakesTheDeepDive() {
+        let store = makeStore()
+        for lesson in BasicsCurriculum.allLessons { store.markCompleted(lesson.id) }
+        let state = build(store, track: .basics)
+        #expect(state.next == nil)
+        #expect(state.offersDeepDive)
+        #expect(state.deepDiveNext == .lesson(unit1.lessons[0]))
+        #expect(state.primaryActionTitle == "Take the Deep dive")
+        #expect(state.primaryActionHint == "Opens Lesson 1 of the Deep dive")
+        #expect(state.primaryActionTitle != HomeState.basicsSecondaryTitle)
+        #expect(state.greeting(hour: 9) == "You've finished the Basics. The Deep dive is ready when you are.")
+        #expect(!state.greeting(hour: 9).contains("!"))
+        #expect(!state.greeting(hour: 9).lowercased().contains("chat"))
+
+        // Part way into the Deep dive already: it picks up there.
+        store.markCompleted(unit1.lessons[0].id)
+        let partWay = build(store, track: .basics)
+        #expect(partWay.deepDiveNext == .lesson(unit1.lessons[1]))
+        #expect(partWay.primaryActionHint == "Opens the Deep dive where you left off")
+    }
+
+    @Test("Basics and the Deep dive both finished: Home offers the Basics review, as before")
+    func bothFinished() {
+        let store = makeStore()
+        for lesson in BasicsCurriculum.allLessons { store.markCompleted(lesson.id) }
+        for unit in MercuriusCurriculum.units {
+            for lesson in unit.lessons { store.markCompleted(lesson.id) }
+            store.markUnitMastered(unit.id)
+        }
+        let state = build(store, track: .basics)
+        #expect(!state.offersDeepDive)
+        #expect(state.primaryActionTitle == "Review your Basics lessons")
+        #expect(state.greeting(hour: 9) == HomeState.basicsFinishedLine)
+    }
+
+    @Test("Basics in progress never offers the Deep dive")
+    func basicsInProgressNoDeepDive() {
+        #expect(!build(makeStore(), track: .basics).offersDeepDive)
+        #expect(!build(makeStore()).offersDeepDive)
+    }
+
+    // MARK: - The last free chat (retention audit finding 9)
+
+    @Test("A recent chat to pick up renames the chat button and shows its title")
+    func lastChatButton() {
+        let none = build(makeStore())
+        #expect(none.chatActionTitle == "Chat with Merc")
+        #expect(none.chatActionAccessibilityLabel == "Chat with Merc")
+        #expect(none.chatActionHint == "Opens a free-form conversation with the tutor")
+        #expect(none.lastChatCaption == nil)
+
+        let chat = HomeState.LastChat(id: UUID(), title: "Why do chatbots make things up?")
+        let state = build(makeStore(), lastChat: chat)
+        #expect(state.chatActionTitle == "Pick up your last chat")
+        #expect(state.lastChatCaption == "“Why do chatbots make things up?”")
+        #expect(state.chatActionAccessibilityLabel == "Pick up your last chat: Why do chatbots make things up?")
+        #expect(state.chatActionHint == "Reopens your last conversation with Merc")
+
+        let untitled = build(makeStore(), lastChat: HomeState.LastChat(id: UUID(), title: nil))
+        #expect(untitled.chatActionTitle == "Pick up your last chat")
+        #expect(untitled.lastChatCaption == nil)
+        #expect(untitled.chatActionAccessibilityLabel == "Pick up your last chat")
+
+        // Basics never offers the free chat.
+        #expect(build(makeStore(), lastChat: chat, track: .basics).lastChat == nil)
+    }
+
+    @Test("LastChat: the thread the chat reopens, only when recent and with a full exchange")
+    func lastChatFromStore() {
+        // The store stamps `updatedAt` with the real clock.
+        let now = Date()
+        let store = InMemoryChatStore()
+        #expect(HomeState.LastChat.latest(in: store, now: now) == nil)
+        #expect(HomeState.LastChat.latest(in: nil, now: now) == nil)
+
+        func say(_ role: String, _ text: String, in id: UUID, at date: Date) {
+            store.append(StoredMessage(id: UUID(), role: role, content: text, createdAt: date), to: id)
+        }
+        let id = store.createConversation(mode: .socratic)
+        say("user", "  What is a token?\nAsking for class. ", in: id, at: now)
+        // The student's turn alone isn't an exchange yet.
+        #expect(HomeState.LastChat.latest(in: store, now: now) == nil)
+        say("assistant", "Good question. What do you think?", in: id, at: now)
+        let found = HomeState.LastChat.latest(in: store, now: now)
+        #expect(found?.id == id)
+        #expect(found?.title == "What is a token? Asking for class.")
+
+        // More than a week later it isn't "recent".
+        #expect(HomeState.LastChat.latest(in: store, now: now.addingTimeInterval(8 * 86_400)) == nil)
+
+        // A lesson thread never counts, and doesn't hide the free chat.
+        let lesson = store.createCurriculumConversation()
+        say("user", "[CURRICULUM: Unit 1, Lesson 1] Teach me", in: lesson, at: now.addingTimeInterval(60))
+        say("assistant", "Let's begin.", in: lesson, at: now.addingTimeInterval(61))
+        #expect(HomeState.LastChat.latest(in: store, now: now)?.id == id)
+
+        // A fresh empty chat is what the button opens: nothing to pick up.
+        _ = store.createConversation(mode: .socratic)
+        #expect(HomeState.LastChat.latest(in: store, now: now.addingTimeInterval(120)) == nil)
+    }
+
+    @Test("A photo-only first turn gives no title, but the chat is still offered")
+    func photoOnlyChatHasNoTitle() {
+        let now = Date()
+        let store = InMemoryChatStore()
+        let id = store.createConversation(mode: .socratic)
+        store.append(StoredMessage(id: UUID(), role: "user", content: "[Shared an image]", createdAt: now), to: id)
+        store.append(StoredMessage(id: UUID(), role: "assistant", content: "Nice photo!", createdAt: now), to: id)
+        let found = HomeState.LastChat.latest(in: store, now: now)
+        #expect(found?.id == id)
+        #expect(found?.title == nil)
     }
 
     @Test("The late-night opener is a neutral hello, not encouragement to stay up (AUD-44)")

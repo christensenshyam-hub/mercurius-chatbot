@@ -380,7 +380,15 @@ struct AppEntryView: View {
             let state = homeState
             HomeView(
                 state: state,
-                onStartNext: { startNext(state.next) },
+                onStartNext: {
+                    if state.offersDeepDive {
+                        // Basics done: the Deep dive is the course from now on.
+                        env.trackStore.choose(.deepDive)
+                        startNext(state.deepDiveNext)
+                    } else {
+                        startNext(state.next)
+                    }
+                },
                 onStartChat: {
                     entryTab = .chat
                     hasEnteredApp = true
@@ -388,6 +396,9 @@ struct AppEntryView: View {
                 onOpenLessons: {
                     entryTab = .curriculum
                     hasEnteredApp = true
+                },
+                onStartPendingCheck: {
+                    if let unit = state.pendingCheck { startNext(.unitTest(unit)) }
                 },
                 showsReminderCard: ReminderCardStore.shows(
                     weeklyEnabled: env.reminderStore.weeklyEnabled,
@@ -411,7 +422,11 @@ struct AppEntryView: View {
             // would make Merc claim a streak that has already died.
             streak: env.streakStore.isCurrentFresh ? env.streakStore.current : 0,
             progress: env.progressStore,
-            track: env.trackStore.track
+            track: env.trackStore.track,
+            // The thread "Chat with Merc" reopens, read from this device only.
+            lastChat: HomeState.LastChat.latest(in: env.chatStore),
+            // An unpassed check doesn't hold Home once the next unit is open.
+            movesPastPendingCheck: true
         )
     }
 
@@ -440,7 +455,7 @@ struct AppEntryView: View {
                 store: env.reminderStore,
                 scheduler: scheduler,
                 streakStore: env.streakStore,
-                nextLessonId: env.progressStore.frontierLessonId(in: env.trackStore.track)
+                nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track)
             )
         }
     }
@@ -466,7 +481,7 @@ struct AppEntryView: View {
                 store: env.reminderStore,
                 scheduler: scheduler,
                 streakStore: env.streakStore,
-                nextLessonId: env.progressStore.frontierLessonId(in: env.trackStore.track)
+                nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track)
             )
         case .cancel:
             scheduler.cancel()
