@@ -117,11 +117,28 @@ describe('ipLimiter — Express middleware', () => {
     assert.equal(tripped.message, 'Mercurius is getting a lot of messages from this network right now. Try again in a minute.');
     const retryAfter = Number(trippedRes.headers.get('retry-after'));
     assert.ok(retryAfter >= 1 && retryAfter <= 60, `"in a minute" holds: Retry-After ${retryAfter}`);
+    // The body carries the same wait for clients that hold Retry until it
+    // can work (iOS reads `retryAfterSec`, not the header). Additive: the
+    // legacy envelope's fields are unchanged.
+    assert.ok(Number.isInteger(tripped.retryAfterSec), `retryAfterSec is whole seconds: ${tripped.retryAfterSec}`);
+    assert.ok(tripped.retryAfterSec >= 1 && tripped.retryAfterSec <= 60, `retryAfterSec ${tripped.retryAfterSec}`);
+    assert.ok(Math.abs(tripped.retryAfterSec - retryAfter) <= 1, `body ${tripped.retryAfterSec} ≈ header ${retryAfter}`);
 
     await fetch(`${base}/other`);
     const other = await (await fetch(`${base}/other`)).json();
     assert.equal(other.error, 'rate_limited');
     assert.match(other.message, /Too many requests/);
+    assert.ok(other.retryAfterSec >= 1 && other.retryAfterSec <= 60, `every IP limiter says its wait: ${other.retryAfterSec}`);
+  });
+
+  test('a short window never asks for a wait longer than itself', async () => {
+    const app = express();
+    app.get('/s', rateLimiter.ipLimiter('global', { windowMs: 2_000, max: 1 }), (_req, res) => res.json({ ok: true }));
+    await listen(app);
+    await fetch(`${base}/s`);
+    const tripped = await (await fetch(`${base}/s`)).json();
+    assert.equal(tripped.error, 'rate_limited');
+    assert.ok(tripped.retryAfterSec >= 1 && tripped.retryAfterSec <= 2, `retryAfterSec ${tripped.retryAfterSec}`);
   });
 
   test('an app-level limiter labels rejections with a constant, never the URL', async () => {

@@ -246,7 +246,7 @@ public final class APIClient: Sendable {
                     scope: body?.scope
                 )
             }
-            throw APIError.rateLimited
+            throw APIError.rateLimited(retryAfter: body?.retryAfterSec)
         case 503:
             // A refusal (spend cap, paused, busy, restarting) or any 503 the
             // server bothered to explain. Bare/HTML 503s from the proxy fall

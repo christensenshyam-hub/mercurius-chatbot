@@ -48,6 +48,19 @@ public final class ChatViewModel {
     /// last move to idle wasn't a reply arriving.
     public private(set) var photoLimitNotice: String?
 
+    /// While a failed reply's Retry would be refused again — the per-minute
+    /// limit's `retryAfterSec` — when it can go. Set only with a retryable
+    /// failure that says how long to wait; cleared by the model itself when
+    /// the wait ends (so Retry comes back on its own) and by the next
+    /// failure. `retry()` does nothing before it. Hosts show a countdown on
+    /// Retry and keep it disabled until then.
+    public var retryAvailableAt: Date? {
+        guard case .failed(_, true) = phase else { return nil }
+        return retryHeldUntil
+    }
+    private var retryHeldUntil: Date?
+    @ObservationIgnored private var retryHoldTask: Task<Void, Never>?
+
     /// Active teaching mode. Defaults to Socratic on first launch;
     /// updated from the server on each `complete` event and on
     /// successful `switchMode(to:)` calls.
@@ -273,6 +286,7 @@ public final class ChatViewModel {
     /// Retry instead of an unanswered question with no way forward.
     private func markInterruptedIfTrailingUserTurn() {
         guard messages.last?.role == .user else { return }
+        holdRetry(for: nil)
         phase = .failed(reason: "Merc's reply was interrupted.", isRetryable: true)
     }
 
@@ -507,7 +521,8 @@ public final class ChatViewModel {
                    returnPhotoTurnToComposer(assistantId: assistantId, image: image, refusal: refusal) {
                     return
                 }
-                markCurrentFailed(reason: error.userFacingMessage(clock: clock), isRetryable: error.isRetryable, assistantId: assistantId)
+                markCurrentFailed(reason: error.userFacingMessage(clock: clock), isRetryable: error.isRetryable,
+                                  assistantId: assistantId, retryWait: error.retryWait)
                 return
             } catch {
                 markCurrentFailed(reason: "Couldn't attach that photo. Try again.", isRetryable: true, assistantId: assistantId)
@@ -705,6 +720,8 @@ public final class ChatViewModel {
     /// failed request is replayed exactly as it originally went out.
     public func retry() {
         guard case .failed = phase else { return }
+        // The server said when Retry can work; sooner, it says no again.
+        if let until = retryAvailableAt, until > clock.now() { return }
         // A switch in flight would swap the thread and cancel this reply.
         guard modeSwitchInFlight == nil else { return }
         // Remove the failed assistant bubble if present.
@@ -1364,7 +1381,8 @@ public final class ChatViewModel {
                     markCurrentFailed(
                         reason: refusal.studentMessage(clock: clock),
                         isRetryable: refusal.isRetryable,
-                        assistantId: assistantId
+                        assistantId: assistantId,
+                        retryWait: refusal.retryWait
                     )
                     return
 
@@ -1412,7 +1430,8 @@ public final class ChatViewModel {
             markCurrentFailed(
                 reason: error.userFacingMessage(clock: clock),
                 isRetryable: error.isRetryable,
-                assistantId: assistantId
+                assistantId: assistantId,
+                retryWait: error.retryWait
             )
         } catch is CancellationError {
             markCurrentFailed(reason: "Cancelled.", isRetryable: true, assistantId: assistantId)
@@ -1616,12 +1635,34 @@ public final class ChatViewModel {
         return trimmed.isEmpty ? "Something went wrong. Try again." : trimmed
     }
 
-    private func markCurrentFailed(reason: String, isRetryable: Bool, assistantId: UUID?) {
+    /// `retryWait`: seconds before a Retry can work (`APIError.retryWait`,
+    /// `ServerRefusal.retryWait`), held on `retryAvailableAt`.
+    private func markCurrentFailed(reason: String, isRetryable: Bool, assistantId: UUID?,
+                                   retryWait: TimeInterval? = nil) {
         // Keep whatever had streamed: the failed bubble shows it.
         if let id = assistantId { flushPendingDelta(to: id) }
         if let id = assistantId, let idx = messages.firstIndex(where: { $0.id == id }) {
             messages[idx].status = .failed(reason: reason)
         }
+        holdRetry(for: isRetryable ? retryWait : nil)
         phase = .failed(reason: reason, isRetryable: isRetryable)
+    }
+
+    /// Hold Retry for `wait` seconds (none: release it now), then let it go
+    /// on its own so the button comes back without a tap or a redraw.
+    private func holdRetry(for wait: TimeInterval?) {
+        retryHoldTask?.cancel()
+        retryHoldTask = nil
+        guard let wait, wait > 0 else {
+            retryHeldUntil = nil
+            return
+        }
+        retryHeldUntil = clock.now().addingTimeInterval(wait)
+        retryHoldTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            self?.retryHeldUntil = nil
+            self?.retryHoldTask = nil
+        }
     }
 }

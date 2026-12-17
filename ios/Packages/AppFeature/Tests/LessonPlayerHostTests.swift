@@ -219,7 +219,7 @@ struct LessonPlayerEvaluationMappingTests {
         #expect(LessonPlayerEvaluation.reason(for: .server(status: 504)) == .timeout)
         #expect(LessonPlayerEvaluation.reason(for: .unknown(underlying: "HTTP 422")) == .invalidResult)
         #expect(LessonPlayerEvaluation.reason(for: .server(status: 502)) == .unavailable)
-        #expect(LessonPlayerEvaluation.reason(for: .rateLimited) == .unavailable)
+        #expect(LessonPlayerEvaluation.reason(for: .rateLimited()) == .unavailable)
         #expect(LessonPlayerEvaluation.reason(for: .serviceUnavailable(code: "spend_cap", message: "x", retryAfter: nil)) == .unavailable)
         #expect(LessonPlayerEvaluation.reason(for: .cancelled) == .interrupted)
         #expect(LessonPlayerEvaluation.reason(for: .crisisSupport(message: "x")) == .support)

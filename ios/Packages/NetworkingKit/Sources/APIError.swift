@@ -45,8 +45,9 @@ public enum APIError: Error, Equatable, Sendable {
     case unauthorized
 
     /// The server rate-limited this client (429, per-minute limiter). The
-    /// caller should back off and try again later.
-    case rateLimited
+    /// caller should back off and try again later: `retryAfter` is the
+    /// server's wait in seconds (`retryAfterSec`), when it says.
+    case rateLimited(retryAfter: TimeInterval? = nil)
 
     /// Today's usage allowance is used up (429 with `error == "daily_limit"`).
     /// `message` is the server's own human copy; `retryAfter` is seconds
@@ -102,6 +103,18 @@ public enum APIError: Error, Equatable, Sendable {
             return ServerRefusal(code: code, message: message, retryAfter: retryAfter)
         default:
             return nil
+        }
+    }
+
+    /// How long Retry should wait before it can help: the per-minute
+    /// limiter's wait, from a JSON 429 or a refusal. Nil when Retry can go
+    /// at once (or there is no Retry). See `ServerRefusal.retryWait`.
+    public var retryWait: TimeInterval? {
+        switch self {
+        case .rateLimited(let retryAfter):
+            return ServerRefusal.retryWait(retryAfter)
+        default:
+            return serverRefusal?.retryWait
         }
     }
 
