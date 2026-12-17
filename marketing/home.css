@@ -1036,6 +1036,39 @@ main.home .story-stage { display: none; }
   html.story main.home .film-phone { visibility: hidden; }
   /* Room under Merc's question for the phone to come up through. */
   html.story main.home .tok-section { padding-bottom: calc(var(--section-y) + 12vh); }
+
+  /* 02 + 03, the film: each chapter opens on a title card (a viewport-tall
+     box its head sticks in while the phone changes screen), then one long
+     block per mode (150vh) and per screen (120vh) whose copy sticks while
+     the phone plays it. motion.js drives it all from scroll progress. */
+  html.story main.home .film .ch-title { height: 100vh; }
+  html.story main.home .film .ch-title > .ch-head {
+    position: sticky;
+    top: calc(var(--header-h) + 26vh);
+    margin: 0;
+    padding-top: 0;
+  }
+  html.story main.home .mode-block { display: block; height: 150vh; min-height: 0; }
+  html.story main.home .mode-text { position: sticky; top: calc(var(--header-h) + 26vh); }
+  html.story main.home .app-shot { display: block; height: 120vh; min-height: 0; }
+  html.story main.home .app-shot-text { position: sticky; top: calc(var(--header-h) + 34vh); }
+  /* The screenshots drift up 2.5% while they hold: drawn 2.5% larger from
+     the top, so the drift never shows an edge. */
+  html.story main.home .ph-shot { transform-origin: 50% 0; }
+
+  /* The text grammar: motion.js toggles .is-in and .is-out at beat
+     thresholds, and CSS plays the move, so copy is never left half drawn.
+     Each line rises 28px into place and leaves rising, a beat apart. */
+  html.story main.home .tg > * {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+    transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html.story main.home .tg.is-in > * { opacity: 1; transform: none; }
+  html.story main.home .tg.is-out > * { opacity: 0; transform: translate3d(0, -28px, 0); }
+  html.story main.home .tg > :nth-child(2) { transition-delay: 0.06s; }
+  html.story main.home .tg > :nth-child(3) { transition-delay: 0.12s; }
+  html.story main.home .tg > :nth-child(4) { transition-delay: 0.18s; }
 }
 
 /* ---------- 6. What you get (#inside): a typographic grid ---------- */
@@ -1194,4 +1227,5 @@ main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 
 @media print {
   main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc, main.home .reel-nav, main.home .story-stage { display: none !important; }
   main.home .hero, main.home .hero-stage { height: auto !important; position: static !important; }
+  main.home .tg > * { opacity: 1 !important; transform: none !important; }
 }

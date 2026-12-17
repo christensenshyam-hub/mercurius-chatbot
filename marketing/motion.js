@@ -102,6 +102,17 @@
   const dock = { el: null, hero: null, surface: 0, exit: 0, render() {} };
   // Seeks the hero's lesson to its last frame (set by its replay).
   let lessonEnd = null;
+  // The film's title cards (#modes, #app): one window per card, so the
+  // head's beats and the phone's screen change share their clock. The head
+  // sticks at header + 26vh in a viewport-tall box; the window runs from its
+  // top at 55% of the viewport to its bottom at 30%.
+  const TITLE = { start: 'top 55%', end: 'bottom 30%' };
+  // The text grammar (home.css .tg): the class at progress p for a beat
+  // that enters at a and leaves at b; CSS plays the move.
+  const text = (el, p, a, b) => {
+    el.classList.toggle('is-in', p >= a && p < b);
+    el.classList.toggle('is-out', p >= b);
+  };
   const unpose = (els) => els.forEach((el) => {
     written.delete(el);
     el.style.removeProperty('transform');
@@ -184,8 +195,8 @@
   //   #demo     DIPPED; it SURFACES as Merc's question (.tok-next) leaves,
   //             carried up 1:1, 64px under it, showing the lesson's last
   //             frame, until it docks in the film's column
-  //   #modes    the lesson fades to the chat under the chapter's title
-  //   the film  DOCK; the film scene changes its screens
+  //   #modes    the lesson fades to the chat mid title card
+  //   the film  DOCK; the film's scenes play its screens
   //   #inside   DIPPED as the film's track ends
   add(STORY, () => {
     root.classList.add('story');
@@ -196,8 +207,8 @@
     const shell = chat && chat.parentNode;   // the film's phone: its column stays, hidden
     const tokNext = $('#demo .tok-next');
     const film = $('[data-film]');
-    const first = $('[data-mode-block]');
-    if (![lesson, chat, shots, shell, tokNext, film, first].every(Boolean)) return () => root.classList.remove('story');
+    const card = $('#modes .ch-title');
+    if (![lesson, chat, shots, shell, tokNext, film, card].every(Boolean)) return () => root.classList.remove('story');
     const stage = document.createElement('div');
     stage.className = 'story-stage';
     stage.setAttribute('aria-hidden', 'true');
@@ -248,28 +259,27 @@
         dock.render();
       },
     });
-    // The lesson hands over to the chat while #modes's title passes, done
-    // before the first mode's reply starts writing (at its top 50%). Two
-    // beats, so two screens' words never show at once: the lesson's content
-    // goes (its status bar stays, the same on both screens), then the
-    // emptied screen fades off the chat.
+    // The lesson hands over to the chat in the middle of #modes's title card
+    // (the phone has docked by then), in two beats so two screens' words
+    // never show at once: the lesson's content goes (its status bar stays,
+    // the same on both screens), then the emptied screen fades off the chat,
+    // which waits on the question with the Socratic pill on.
     const leaving = [...lesson.children].filter((n) => !n.classList.contains('ph-status'));
     scene({
-      trigger: tokNext,
-      start: docked,
-      endTrigger: first,
-      end: 'top 55%',
+      trigger: card,
+      ...TITLE,
       render: (p) => {
-        const out = String(r(1 - beat(p, 0.1, 0.35), 1000));
+        const out = String(r(1 - beat(p, 0.24, 0.12), 1000));
         leaving.forEach((n) => put(n, 'opacity', out));
-        put(lesson, 'opacity', String(r(1 - beat(p, 0.55, 0.35), 1000)));
+        put(lesson, 'opacity', String(r(1 - beat(p, 0.38, 0.12), 1000)));
       },
     });
-    // EXIT: the phone dips as the film's track ends and #inside comes up.
+    // EXIT: the phone dips over the last 30vh, as the film's track ends and
+    // #inside's title comes up.
     scene({
       trigger: film,
       start: 'bottom bottom',
-      end: 'bottom 60%',
+      end: 'bottom 70%',
       render: (p) => { dock.exit = p; dock.render(); },
     });
     // The sky: #demo and #inside fade to the deeper night over 40vh as they
@@ -661,6 +671,142 @@
     return run(undo);
   });
 
+  // 02 + 03 at STORY sizes (v3; motion-diag-0 §C·2–3): the stage phone's
+  // chat and screenshot screens, every value a function of scroll progress.
+  //   #modes  title card: its head enters and holds (the story stage hands
+  //           the lesson over to the chat mid-card)
+  //   mode i  150vh, its copy sticks. 0–10 copy enters · 4–13 the pill
+  //           slides, the last reply leaves · 13–20 Merc types · 18–56 the
+  //           reply's words light in order (from 0.15) · 56–62 "Explain
+  //           more" · HOLD · 90–100 copy leaves; the next block starts at 0
+  //   #app    title card: chat → Home, a felt cut (Home scales .96 → 1)
+  //   shot k  120vh, its caption sticks. 0–12 caption enters as the screen
+  //           crossfades to shot k · HOLD, the shot drifting up 2.5% ·
+  //           88–100 caption leaves
+  // No per-frame layout reads: geometry is measured on refresh.
+  const storyFilm = ({ chat, layer, blocks }) => {
+    const replies = $$('[data-ph-reply]', chat);
+    const pills = $$('.ph-pill', chat);
+    const pillOn = $('[data-ph-pill-on]', chat);
+    const modesCard = $('#modes .ch-title');
+    const appCard = $('#app .ch-title');
+    const items = $$('[data-shot]');
+    if (!modesCard || !appCard || !pillOn || replies.length < blocks.length) return undefined;
+    const grammar = [];
+    const tg = (el) => { el.classList.add('tg'); grammar.push(el); return el; };
+    const posed = [chat, pillOn];
+    const undo = [
+      () => grammar.forEach((el) => el.classList.remove('tg', 'is-in', 'is-out')),
+      () => pills.forEach((pl, j) => pl.classList.toggle('is-on', !j)),
+      () => unpose(posed),
+      () => { layer.textContent = ''; },
+    ];
+    const o3 = (v) => String(r(v, 1000));
+
+    // 02 · the modes.
+    const modes = blocks.map((block, i) => {
+      const reply = replies[i];
+      const [words, restore] = split($$('.ph-bubble p, .ph-bubble li', reply), 'ph-w');
+      undo.unshift(restore);
+      const m = { block, reply, words, copy: tg($('.mode-text', block)), typing: $('[data-ph-typing]', reply), chip: $('.ph-chip', reply), p: 0 };
+      posed.push(reply, m.typing, m.chip);
+      // Word k lights over 6% of the window, the starts spread over 18–50.
+      m.at = words.map((w, k) => 0.18 + 0.32 * (words.length > 1 ? k / (words.length - 1) : 0));
+      return m;
+    });
+    const px = pills.map(() => 0);
+    const measurePills = () => pills.forEach((pl, j) => { px[j] = pl.offsetLeft - pills[0].offsetLeft; });
+    const renderModes = () => {
+      let at = 0;   // the latest mode under way
+      modes.forEach((m, i) => { if (m.p > 0) at = i; });
+      const slide = at ? beat(modes[at].p, 0.04, 0.09) : 1;
+      const from = px[Math.max(0, at - 1)];
+      put(pillOn, 'transform', `translate3d(${r(from + (px[at] - from) * slide)}px, 0, 0)`);
+      const on = at && modes[at].p < 0.1 ? at - 1 : at;
+      pills.forEach((pl, j) => pl.classList.toggle('is-on', j === on));
+      modes.forEach((m, i) => {
+        text(m.copy, m.p, 0.02, 0.9);
+        const next = modes[i + 1];
+        const shown = beat(m.p, 0.13, 0.02) * (next ? 1 - beat(next.p, 0.04, 0.09) : 1);
+        put(m.reply, 'opacity', o3(shown));
+        if (!shown) return;   // out of sight: its words keep their last values
+        put(m.typing, 'opacity', o3(beat(m.p, 0.13, 0.02) * (1 - beat(m.p, 0.18, 0.02))));
+        const ghost = 0.15 * beat(m.p, 0.18, 0.02);
+        m.words.forEach((w, k) => put(w, 'opacity', String(r(Math.max(ghost, clamp01((m.p - m.at[k]) / 0.06)), 100))));
+        put(m.chip, 'opacity', o3(beat(m.p, 0.56, 0.06)));
+      });
+    };
+    const modesHead = tg($('.ch-head', modesCard));
+    scene({ trigger: modesCard, ...TITLE, render: (p) => text(modesHead, p, 0.06, 0.56) });
+    modes.forEach((m) => scene({
+      trigger: m.block,
+      start: 'top 75%',
+      end: 'top -75%',
+      measure: measurePills,
+      render: (p) => { m.p = p; renderModes(); },
+    }));
+
+    // 03 · the screens: the page's own screenshots, copied in once loaded
+    // (no request of their own), each above the one before.
+    const shots = [];
+    const app = { cut: 0, h: 0, p: items.map(() => 0) };
+    const caps = items.map((li) => tg($('.app-shot-text', li)));
+    // A screen change: the outgoing screen fades over 0–7% of the incoming
+    // shot's window while the incoming one rises 12px and fades in over
+    // 4–12%, so two screens barely share a frame. The cut from the chat is
+    // the same over the title card's 28–48%, with Home scaling .96 → 1.
+    const renderApp = () => {
+      const home = beat(app.cut, 0.3, 0.7);
+      put(chat, 'opacity', o3(shots[0] ? 1 - beat(app.cut, 0, 0.5) : 1));
+      const inn = app.p.map((p, k) => (k ? beat(p, 0.04, 0.08) : home));
+      const out = app.p.map((p) => beat(p, 0, 0.07));
+      shots.forEach((img, k) => {
+        if (!img) return;
+        const leave = shots[k + 1] ? out[k + 1] : 0;
+        const drift = -0.025 * app.h * clamp01((app.p[k] - 0.12) / 0.88);
+        pose(img, {
+          y: (k ? 12 * (1 - inn[k]) : 0) + drift,
+          s: 1.025 * (k ? 1 : 0.96 + 0.04 * home),
+          o: inn[k] * (1 - leave),
+        });
+      });
+      caps.forEach((cap, k) => text(cap, app.p[k], 0.02, 0.88));
+    };
+    const appHead = tg($('.ch-head', appCard));
+    scene({
+      trigger: appCard,
+      ...TITLE,
+      measure: () => { app.h = layer.offsetHeight; },
+      render: (p) => { text(appHead, p, 0.06, 0.56); app.cut = beat(p, 0.28, 0.2); renderApp(); },
+    });
+    items.forEach((li, k) => scene({
+      trigger: li,
+      start: 'top 75%',
+      end: 'top -45%',
+      render: (p) => { app.p[k] = p; renderApp(); },
+    }));
+    items.forEach((li, k) => {
+      const img = $('img', li);
+      if (!img) return;
+      const ready = () => {
+        if (shots[k]) return;
+        const copy = new Image();
+        copy.className = 'ph-shot';
+        copy.alt = '';
+        copy.style.zIndex = String(k + 1);
+        copy.style.opacity = '0';
+        copy.src = img.currentSrc || img.src;
+        shots[k] = layer.appendChild(copy);
+        renderApp();
+      };
+      if (img.complete && img.naturalWidth) ready();
+      else { img.addEventListener('load', ready); undo.push(() => img.removeEventListener('load', ready)); }
+    });
+
+    // (Each scene rendered once as it was created: ScrollTrigger refreshes it.)
+    return run(undo);
+  };
+
   // 02 + 03 · The film: one sticky phone across #modes and #app.
   add({ film: FILM, story: STORY, smooth: SMOOTH }, ({ conditions: c }) => {
     if (!c.film) return undefined;
@@ -672,6 +818,7 @@
     const layer = $('[data-ph-shots]');
     const blocks = $$('[data-mode-block]');
     if (!film || !chat || !layer || !blocks.length) return;
+    if (c.story) return storyFilm({ chat, layer, blocks });
     const stick = $('[data-film-phone] .film-phone-stick');
     const frame = chat.parentNode;
     const replies = $$('[data-ph-reply]', chat);
@@ -759,7 +906,7 @@
     // The phone leaves with the chapter: it settles back and fades as the
     // film's track ends, instead of scrolling off mid-screen. (Under STORY
     // the stage phone dips out of frame instead; see the story stage.)
-    if (!c.story && stick) {
+    if (stick) {
       gsap.timeline({ scrollTrigger: { trigger: film, start: 'bottom bottom', end: 'bottom 45%', scrub: 0.4 } })
         .to(stick, { scale: 0.9, opacity: 0, ease: 'power1.in' });
     }
