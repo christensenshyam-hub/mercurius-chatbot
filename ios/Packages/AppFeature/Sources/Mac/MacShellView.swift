@@ -371,8 +371,10 @@ struct MacShellView: View {
         // The completion that finished AI Basics: "You finished AI Basics"
         // on the complete card, and the certificate's name sheet. Its "Take
         // the Deep dive" makes the Deep dive the course and opens its next
-        // stop (none once the Deep dive is done too).
-        .certificateLessonSlot(env.certificates, onDeepDive: progress.frontier(in: .deepDive).map { stop in
+        // stop as Today will show it (none once the Deep dive is done too).
+        .certificateLessonSlot(env.certificates, onDeepDive: HomeState.deepDiveLead(
+            progress: progress, movesPastPendingCheck: false
+        ).map { stop in
             {
                 env.trackStore.choose(.deepDive)
                 shell.open(stop)

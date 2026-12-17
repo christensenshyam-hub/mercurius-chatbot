@@ -1098,7 +1098,7 @@ struct AppShellView: View {
     /// becomes the course and its next stop opens in place of the finished
     /// lesson. Nil (no button) once the Deep dive has nowhere left to go.
     private var deepDiveFromBasics: (() -> Void)? {
-        guard let stop = progress.frontier(in: .deepDive) else { return nil }
+        guard let stop = HomeState.deepDiveLead(progress: progress, movesPastPendingCheck: true) else { return nil }
         return {
             trackStore.choose(.deepDive)
             advance(to: stop)

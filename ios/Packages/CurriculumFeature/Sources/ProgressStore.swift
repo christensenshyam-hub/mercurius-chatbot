@@ -232,13 +232,6 @@ public final class CurriculumProgressStore {
         nextLesson(in: track)?.id
     }
 
-    /// The first unit of `track` whose check is open (every lesson done) but
-    /// not yet passed. Nil on Basics, which has no checks.
-    public func pendingUnitCheck(in track: CurriculumTrack) -> Unit? {
-        guard track.hasUnitTests else { return nil }
-        return track.units.first { isUnitTestUnlocked($0) && !isUnitMastered($0.id) }
-    }
-
     /// The frontier's lesson in `track`, nil when it's a unit check or the
     /// track is finished.
     public func frontierLessonId(in track: CurriculumTrack) -> String? {

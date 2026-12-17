@@ -78,14 +78,10 @@ struct HomeState: Equatable {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> HomeState {
-        var next = progress.frontier(in: track)
-        var pendingCheck: CurriculumFeature.Unit?
-        if movesPastPendingCheck, case .unitTest(let unit) = next,
-           let lesson = progress.nextLesson(in: track) {
-            next = .lesson(lesson)
-            pendingCheck = unit
-        }
-        let deepDiveNext = track == .basics && next == nil ? progress.frontier(in: .deepDive) : nil
+        let (next, pendingCheck) = nextStop(in: track, progress: progress,
+                                            movesPastPendingCheck: movesPastPendingCheck)
+        let deepDiveNext = track == .basics && next == nil
+            ? deepDiveLead(progress: progress, movesPastPendingCheck: movesPastPendingCheck) : nil
         let resumesNext: Bool
         if case .lesson(let lesson) = next {
             resumesNext = lesson.id == progress.lastOpenedLessonId || progress.state(of: lesson.id) == .inProgress
@@ -107,6 +103,44 @@ struct HomeState: Equatable {
             lastChat: track == .basics ? nil : lastChat
         )
     }
+
+    /// Where "next" leads in `track`: the path's frontier, or, with
+    /// `movesPastPendingCheck`, the next open lesson when the frontier is an
+    /// unpassed unit check (units are independent), with that check as
+    /// `pendingCheck`. Home, its Deep dive lead and the certificate card's
+    /// "Take the Deep dive" all resolve it here, so they agree.
+    @MainActor
+    static func nextStop(
+        in track: CurriculumTrack,
+        progress: CurriculumProgressStore,
+        movesPastPendingCheck: Bool
+    ) -> (stop: MercuriusCurriculum.PathStop?, pendingCheck: CurriculumFeature.Unit?) {
+        let frontier = progress.frontier(in: track)
+        if movesPastPendingCheck, case .unitTest(let unit) = frontier,
+           let lesson = progress.nextLesson(in: track) {
+            return (.lesson(lesson), unit)
+        }
+        return (frontier, nil)
+    }
+
+    /// Where "Take the Deep dive" goes for a Basics graduate: the Deep
+    /// dive's next stop, resolved as its own Home will show it. Nil once the
+    /// Deep dive has nowhere left to go (no such button then).
+    @MainActor
+    static func deepDiveLead(progress: CurriculumProgressStore,
+                             movesPastPendingCheck: Bool) -> MercuriusCurriculum.PathStop? {
+        nextStop(in: .deepDive, progress: progress, movesPastPendingCheck: movesPastPendingCheck).stop
+    }
+
+    /// What the primary button opens: the Deep dive's next stop when it
+    /// leads there (the host makes the Deep dive the course first, see
+    /// `primarySwitchesToDeepDive`), else the next stop.
+    var primaryStop: MercuriusCurriculum.PathStop? {
+        offersDeepDive ? deepDiveNext : next
+    }
+
+    /// The primary button makes the Deep dive the followed course.
+    var primarySwitchesToDeepDive: Bool { offersDeepDive }
 
     /// The week ring shows: the Deep dive, with somewhere to go.
     var showsWeek: Bool { track == .deepDive && next != nil }

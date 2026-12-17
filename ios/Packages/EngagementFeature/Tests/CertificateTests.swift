@@ -339,4 +339,12 @@ struct CertificateReadyCopyTests {
         #expect(CertificateReadyCopy.deepDiveHint == "Opens the Deep dive, the next course")
         #expect(CertificateReadyCopy.button == "Get Your Certificate")
     }
+
+    @Test("Only the Basics card keeps the Deep dive button, and only when the host offers one")
+    func deepDiveButtonGating() {
+        let action: () -> Void = {}
+        #expect(CertificateReadyCard.deepDiveAction(for: .basics, action) != nil)
+        #expect(CertificateReadyCard.deepDiveAction(for: .basics, nil) == nil)
+        #expect(CertificateReadyCard.deepDiveAction(for: .deepDive, action) == nil)
+    }
 }

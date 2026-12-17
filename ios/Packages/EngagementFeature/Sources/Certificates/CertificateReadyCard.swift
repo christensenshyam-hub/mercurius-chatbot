@@ -29,7 +29,13 @@ public struct CertificateReadyCard: View {
         self.date = date
         self.compact = compact
         self.onOpen = onOpen
-        self.onDeepDive = kind == .basics ? onDeepDive : nil
+        self.onDeepDive = Self.deepDiveAction(for: kind, onDeepDive)
+    }
+
+    /// The "Take the Deep dive" action a card of `kind` keeps: the Basics
+    /// card's only.
+    nonisolated static func deepDiveAction(for kind: CertificateKind, _ action: (() -> Void)?) -> (() -> Void)? {
+        kind == .basics ? action : nil
     }
 
     public var body: some View {

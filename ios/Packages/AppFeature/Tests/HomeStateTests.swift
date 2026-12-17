@@ -221,16 +221,26 @@ struct HomeStateTests {
         #expect(store.frontierLessonId == nil)
     }
 
-    @Test("pendingUnitCheck: the first open, unpassed check; none on Basics")
-    func pendingUnitCheck() {
+    @Test("nextStop: the frontier, or past an unpassed check when asked; Basics has no checks")
+    func nextStopResolver() {
         let store = makeStore()
-        #expect(store.pendingUnitCheck(in: .deepDive) == nil)
+        let fresh = HomeState.nextStop(in: .deepDive, progress: store, movesPastPendingCheck: true)
+        #expect(fresh.stop == .lesson(unit1.lessons[0]))
+        #expect(fresh.pendingCheck == nil)
         for lesson in unit1.lessons { store.markCompleted(lesson.id) }
-        #expect(store.pendingUnitCheck(in: .deepDive) == unit1)
+        let moved = HomeState.nextStop(in: .deepDive, progress: store, movesPastPendingCheck: true)
+        #expect(moved.stop == .lesson(MercuriusCurriculum.units[1].lessons[0]))
+        #expect(moved.pendingCheck == unit1)
+        // The Mac's Today keeps the check as its next stop.
+        let kept = HomeState.nextStop(in: .deepDive, progress: store, movesPastPendingCheck: false)
+        #expect(kept.stop == .unitTest(unit1))
+        #expect(kept.pendingCheck == nil)
         store.markUnitMastered(unit1.id)
-        #expect(store.pendingUnitCheck(in: .deepDive) == nil)
+        #expect(HomeState.nextStop(in: .deepDive, progress: store, movesPastPendingCheck: true).pendingCheck == nil)
         for lesson in BasicsCurriculum.allLessons { store.markCompleted(lesson.id) }
-        #expect(store.pendingUnitCheck(in: .basics) == nil)
+        let basics = HomeState.nextStop(in: .basics, progress: store, movesPastPendingCheck: true)
+        #expect(basics.stop == nil)
+        #expect(basics.pendingCheck == nil)
     }
 
     // MARK: - Basics graduates (retention audit finding 11)
@@ -255,6 +265,40 @@ struct HomeStateTests {
         let partWay = build(store, track: .basics)
         #expect(partWay.deepDiveNext == .lesson(unit1.lessons[1]))
         #expect(partWay.primaryActionHint == "Opens the Deep dive where you left off")
+    }
+
+    @Test("Take the Deep dive switches the course and opens the Deep dive's stop, past an unpassed check")
+    func deepDiveLeadStepsPastCheck() {
+        let store = makeStore()
+        for lesson in BasicsCurriculum.allLessons { store.markCompleted(lesson.id) }
+        // Deep dive Unit 1's lessons done, its check not passed.
+        for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        let state = build(store, track: .basics)
+        #expect(state.primarySwitchesToDeepDive)
+        #expect(state.primaryStop == .lesson(MercuriusCurriculum.units[1].lessons[0]))
+        // The same stop the certificate card's button opens on the iPhone...
+        #expect(HomeState.deepDiveLead(progress: store, movesPastPendingCheck: true) == state.primaryStop)
+        // ...and the Deep dive Home the student lands on, with the check beside it.
+        let landed = build(store)
+        #expect(landed.next == state.primaryStop)
+        #expect(landed.pendingCheck == unit1)
+        // The Mac keeps the check, as its Today does.
+        #expect(HomeState.deepDiveLead(progress: store, movesPastPendingCheck: false) == .unitTest(unit1))
+        // Not on Basics: the button opens Home's own next stop.
+        let deepDive = build(store)
+        #expect(!deepDive.primarySwitchesToDeepDive)
+        #expect(deepDive.primaryStop == deepDive.next)
+    }
+
+    @Test("No Deep dive lead once the Deep dive is finished too")
+    func noDeepDiveLeadWhenFinished() {
+        let store = makeStore()
+        for unit in MercuriusCurriculum.units {
+            for lesson in unit.lessons { store.markCompleted(lesson.id) }
+            store.markUnitMastered(unit.id)
+        }
+        #expect(HomeState.deepDiveLead(progress: store, movesPastPendingCheck: true) == nil)
+        #expect(HomeState.deepDiveLead(progress: store, movesPastPendingCheck: false) == nil)
     }
 
     @Test("Basics and the Deep dive both finished: Home offers the Basics review, as before")

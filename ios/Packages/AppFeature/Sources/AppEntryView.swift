@@ -49,6 +49,9 @@ struct AppEntryView: View {
     /// the UserDefaults argument domain (`-consentVersion 0` in the UI
     /// tests) shadows the flow's own writes for the whole process.
     @State private var gateClearedThisLaunch = false
+    /// Home's "Pick up your last chat": read when Home appears
+    /// (`HomeState.LastChat.latest`).
+    @State private var lastChat: HomeState.LastChat?
 
     private var showsGate: Bool {
         Self.showsGate(
@@ -381,13 +384,9 @@ struct AppEntryView: View {
             HomeView(
                 state: state,
                 onStartNext: {
-                    if state.offersDeepDive {
-                        // Basics done: the Deep dive is the course from now on.
-                        env.trackStore.choose(.deepDive)
-                        startNext(state.deepDiveNext)
-                    } else {
-                        startNext(state.next)
-                    }
+                    // Basics done: the Deep dive is the course from now on.
+                    if state.primarySwitchesToDeepDive { env.trackStore.choose(.deepDive) }
+                    startNext(state.primaryStop)
                 },
                 onStartChat: {
                     entryTab = .chat
@@ -409,6 +408,9 @@ struct AppEntryView: View {
                 onAcceptReminders: acceptReminders,
                 onDismissReminderCard: { env.reminderCardStore.markHandled() }
             )
+            // Read once each time Home shows, not on every body pass: it
+            // fetches the thread. Nothing can add a chat while Home is up.
+            .onAppear { lastChat = HomeState.LastChat.latest(in: env.chatStore) }
             .transition(.opacity)
         }
         #endif
@@ -424,7 +426,7 @@ struct AppEntryView: View {
             progress: env.progressStore,
             track: env.trackStore.track,
             // The thread "Chat with Merc" reopens, read from this device only.
-            lastChat: HomeState.LastChat.latest(in: env.chatStore),
+            lastChat: lastChat,
             // An unpassed check doesn't hold Home once the next unit is open.
             movesPastPendingCheck: true
         )
