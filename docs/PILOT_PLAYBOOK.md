@@ -396,13 +396,13 @@ Read off, in this order, and write them into the log (section 10):
 
 | Field | What it is | What I do with it |
 |---|---|---|
-| `wau` | distinct sessions with activity in the last 7 days: a model call (answered or not) or a lesson event; a refused turn is not activity | The headline. **Subtract my own devices** (my session ids are in Settings). |
+| `wau` | distinct sessions with activity in the last 7 days: a model call (answered or not) or a lesson event; a refused turn or a photo upload on its own is not activity | The headline. **Subtract my own devices** (my session ids are in Settings). |
 | `perDay[]` | one row per product day (`STREAK_TZ`), oldest first; the last row is today and partial | Thursday is `perDay[-2]`. Its `dau` should be about the number of people in the room; if it is far lower, the ritual did not happen on phones. |
 | `lessonsStarted` / `lessonsCompleted` | 7-day totals | `lessonsCompleted ÷ wau` is lessons per active student. Target ≥ 2.0; the W3 rule fires under 1.0. |
 | `lessonsAbandoned` | lessons opened whose student never answered a second turn within 24 h | `lessonsAbandoned ÷ lessonsStarted` is the "opened it in the room and walked away" rate. Over 30% means the opener is not landing. |
 | `costUsdWindow` / `costPerWau` | 7-day Anthropic spend and spend per active student | Target ≤ $1.00 per WAU per week. |
 | `retention.d1.rate` / `.d7.rate` / `.d30.rate` (+ `cohortSize`) | fraction of the students first active on a day who were active again exactly 1 / 7 / 30 days later (the cohort is the day of the first served turn, not the first contact) | Ignore any rate whose `cohortSize` is under 5. The stats' d7 is a single-day return; the week-window version in 5.4 is the one the target uses. |
-| `refusals` | refused chat/lesson turns by code (`spend_cap`, `service_disabled`, `daily_limit:…`, `rate_limited`, `busy:…`, `restarting`); `beforeFirstActivity` = refused before the student was ever served | Any `spend_cap` or `daily_limit:new_sessions` here means students were turned away. |
+| `refusals` | refused chat/lesson turns by code (`spend_cap`, `service_disabled`, `daily_limit:…`, `rate_limited`, `busy:…`, `restarting`); `beforeFirstActivity` = refused before the student was ever served | Any `spend_cap` or `daily_limit:new_sessions` here means students were turned away. A turn refused before its session existed (`daily_limit:new_sessions`) is a network row, kept 2 days like the network counts, so a 7-day window shows only its last 2 days; `daily_stats` keeps every day's count. Refused turns never advance a streak. |
 | `ttft` | time to first token on streamed turns, p50 / p90 in ms, `streamed` vs `heldBack` (homework hold-back) | Server-side only (no network); watch `heldBack.p90`. |
 | `newSessions` | sessions created in the window (first contact, refused or not) | Installs this week, plus every "Delete my data & start over", plus me. `newStudents` counts only those first served in the window. |
 | `reportsOpen` | all-time count of unresolved reports | Must be 0 by the end of this checklist. |

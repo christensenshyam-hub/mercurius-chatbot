@@ -221,8 +221,9 @@ async function initSchema() {
       -- session and each stored content report add a $0 row too (kind
       -- 'session' / 'report', session_id NULL: only the network's hashed
       -- address, and ts is the start of the product day, not the moment),
-      -- so a restart can count the network's day. Those are deleted after
-      -- two days (purgeNetworkCountsBefore).
+      -- so a restart can count the network's day. A refused turn with no
+      -- session id (refused before its session existed) is written the same
+      -- way. Those are deleted after two days (purgeNetworkCountsBefore).
       -- Feeds the spend cap, per-session and per-network throttles and the
       -- admin stats view.
       -- session_id is a plain column (no FK) so a row can outlive its session
@@ -723,14 +724,20 @@ function erasedSince(sessionId, sinceMs) {
 // ACTIVITY (DAU, WAU, cohorts, returns) is any of:
 //   - a usage row with a session id that is not a refusal: a model call of
 //     any kind (chat, lesson, helper; answered, failed or stopped — the
-//     student was there and asked) or a stored photo upload;
+//     student was there and asked);
 //   - a lesson_events row (start / turn / complete).
 // A refused turn (usage.status 'refused') is NOT activity: a student turned
 // away by the spend cap, the kill switch or a limit was not served, so they
-// neither count as active that day nor enter a cohort. Streaks agree: the
-// chat handler refuses before it touches the streak. The `messages` table
-// is no longer read for activity (it is purged at 90 days and only ever held
-// chat and lesson turns).
+// neither count as active that day nor enter a cohort. Nor is a stored photo
+// upload (kind 'image'): /api/images is not behind the kill switch, the
+// spend cap or the turn limits, so a student who attaches a photo and is
+// then refused every turn was not served either. Streaks agree: the chat
+// handler advances the streak only once the model call is admitted (after
+// claudeCall's atomic quota re-check), never on a refused turn. The user's
+// message is still saved to `messages` before that re-check (a transcript,
+// like a turn whose model call failed), which is one reason the `messages`
+// table is no longer read for activity (it is also purged at 90 days and
+// only ever held chat and lesson turns); perDay.userMessages counts it.
 //
 // INSTALL COHORT: a session belongs to the cohort of the product day of its
 // FIRST activity (as far back as the ledger goes: usage and lesson_events
@@ -742,7 +749,11 @@ function erasedSince(sessionId, sinceMs) {
 //
 // dN RETAINED: the session has activity on cohort day + N (exactly that
 // product day, as before; not "on or after").
-const ACTIVITY_USAGE_WHERE = "session_id IS NOT NULL AND status <> 'refused' AND kind NOT IN ('session', 'report')";
+// Ledger kinds that are never activity: network rows ('session', 'report')
+// and stored photo uploads ('image'). One list, used by every activity test
+// (DAU, cohorts, refusals before first activity).
+const NON_ACTIVITY_KINDS = "('session', 'report', 'image')";
+const ACTIVITY_USAGE_WHERE = `session_id IS NOT NULL AND status <> 'refused' AND kind NOT IN ${NON_ACTIVITY_KINDS}`;
 const RETENTION_DAYS_N = [1, 7, 30];
 const COHORT_LOOKBACK_DAYS = 30;
 
@@ -800,7 +811,7 @@ async function activityByDay(days) {
     firsts AS (SELECT session_id, MIN(idx) AS cidx FROM sd GROUP BY session_id),
     cohort AS (
       SELECT f.session_id, f.cidx FROM firsts f
-       WHERE NOT EXISTS (SELECT 1 FROM usage u WHERE u.session_id = f.session_id AND u.ts < ? AND u.status <> 'refused' AND u.kind NOT IN ('session', 'report'))
+       WHERE NOT EXISTS (SELECT 1 FROM usage u WHERE u.session_id = f.session_id AND u.ts < ? AND u.status <> 'refused' AND u.kind NOT IN ${NON_ACTIVITY_KINDS})
          AND NOT EXISTS (SELECT 1 FROM lesson_events e WHERE e.session_id = f.session_id AND e.ts < ?)
     )
     SELECT c.cidx AS cidx, COUNT(DISTINCT c.session_id) AS cohort, ${RETENTION_DAYS_N.map(returned).join(', ')}
@@ -858,7 +869,7 @@ async function refusalStats(startMs, endMs) {
     `SELECT COUNT(*) AS n FROM usage r
       WHERE r.status = 'refused' AND r.ts >= ? AND r.ts < ?
         AND (r.session_id IS NULL OR (
-              NOT EXISTS (SELECT 1 FROM usage u WHERE u.session_id = r.session_id AND u.ts < r.ts AND u.status <> 'refused' AND u.kind NOT IN ('session', 'report'))
+              NOT EXISTS (SELECT 1 FROM usage u WHERE u.session_id = r.session_id AND u.ts < r.ts AND u.status <> 'refused' AND u.kind NOT IN ${NON_ACTIVITY_KINDS})
           AND NOT EXISTS (SELECT 1 FROM lesson_events e WHERE e.session_id = r.session_id AND e.ts < r.ts)))`,
     [startMs, endMs],
   );
@@ -1747,6 +1758,9 @@ module.exports = {
   //   purgeUsageBefore(tsMs)         usage.ts < tsMs
   //   purgeNetworkCountsBefore(tsMs) usage rows of kind 'session' / 'report'
   //                                  (a network's sign-up and report counts)
+  //                                  and refused rows with no session id (a
+  //                                  turn refused before its session existed,
+  //                                  day-stamped like them)
   //                                  with ts < tsMs, but never today's: the
   //                                  cutoff is held to the start of the
   //                                  product day, because a restart still
@@ -1776,7 +1790,7 @@ module.exports = {
 
   async purgeNetworkCountsBefore(tsMs) {
     const cutoff = Math.min(num(tsMs), productDay.startOfDayMs());
-    return purgeBatched('purgeNetworkCountsBefore', 'usage', 'id', "kind IN ('session', 'report') AND ts < ?", [cutoff]);
+    return purgeBatched('purgeNetworkCountsBefore', 'usage', 'id', "(kind IN ('session', 'report') OR (status = 'refused' AND session_id IS NULL)) AND ts < ?", [cutoff]);
   },
 
   async purgeLessonEventsBefore(tsMs) {

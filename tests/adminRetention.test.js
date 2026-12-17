@@ -316,6 +316,37 @@ describe('day bucketing is exact across DST changes (America/New_York)', () => {
 });
 
 // ---------------------------------------------------------------------------
+// 2b. A photo upload is not activity (era 2014-05, UTC). /api/images is not
+// behind the kill switch, the spend cap or the turn limits, so a student who
+// attaches a photo and is then refused was not served.
+// ---------------------------------------------------------------------------
+describe('a stored photo upload is not activity', () => {
+  const T = 16200; // 2014-05-10
+  const NOW = T * DAY + 12 * HOUR;
+  const P = sid('retPhoto');
+  const Q = sid('retPhotoServed');
+  before(async () => {
+    setTz('UTC');
+    // P: a photo, then every turn refused (the spend cap).
+    await db.recordUsage({ ts: T * DAY + 1 * HOUR, sessionId: P, route: '/api/images', kind: 'image', status: 'ok', costUsd: 0, bytes: 1234, answered: true });
+    await db.recordUsage({ ts: T * DAY + 2 * HOUR, sessionId: P, route: '/api/chat', kind: 'chat', status: 'refused', costUsd: 0, errorKind: 'spend_cap', answered: false });
+    // Q: a photo, then a served turn about it.
+    await db.recordUsage({ ts: T * DAY + 3 * HOUR, sessionId: Q, route: '/api/images', kind: 'image', status: 'ok', costUsd: 0, bytes: 1234, answered: true });
+    await db.recordUsage({ ts: T * DAY + 4 * HOUR, sessionId: Q, route: '/api/chat', kind: 'chat', status: 'ok', costUsd: 0.01 });
+  });
+  after(() => setTz(savedTz));
+
+  test('upload then refused: not active, no cohort, the refusal is before first activity', async () => {
+    const stats = await db.getAdminStats({ days: 1, now: NOW });
+    assert.equal(stats.perDay[0].day, isoDay(T));
+    assert.equal(stats.perDay[0].dau, 1, 'only the served student');
+    assert.equal(stats.perDay[0].refusals, 1);
+    assert.equal(stats.newStudents, 1);
+    assert.equal(stats.refusals.beforeFirstActivity, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 3. The daily snapshot table (reuses the 2020 fixture's era, UTC)
 // ---------------------------------------------------------------------------
 describe('daily snapshot rows', () => {

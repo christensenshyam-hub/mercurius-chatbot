@@ -2040,13 +2040,17 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     : null;
   if (linkedFetch) linkedFetch.catch(() => {}); // observed in reattachPhotos
 
-  // Fetch streak and session state in parallel. The conversation itself comes
-  // from the client's thread (every shipped client sends it) — the server no
-  // longer replays a session's lifetime history from the database.
-  const [currentStreak, sessionState] = await Promise.all([
-    db.updateStreak(sessionId),
-    db.getSessionState(sessionId),
-  ]);
+  // Session state. The conversation itself comes from the client's thread
+  // (every shipped client sends it) — the server no longer replays a
+  // session's lifetime history from the database.
+  //
+  // The streak is NOT touched here: it advances only once the model call is
+  // admitted (claudeCall re-checks the quotas atomically at call time and
+  // can still refuse the turn after this point). A refused turn is not
+  // activity (db.js, retention measurement), so it must not count as a
+  // streak day either. An admitted call that then fails still advances it,
+  // as before: the student was there and asked.
+  const sessionState = await db.getSessionState(sessionId);
   const mode = sessionState?.mode || 'socratic';
   const msgCount = sessionState?.message_count || 0;
 
@@ -2598,6 +2602,15 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         if (quotaErrorHandled(err, req, res)) return;
         throw err;
       }
+      // Admitted: the turn counts toward the streak (the upstream request is
+      // already in flight, so this write overlaps the model's latency).
+      let currentStreak;
+      try {
+        currentStreak = await db.updateStreak(sessionId);
+      } catch (err) {
+        stream.abort();
+        throw err;
+      }
       // A client that gave up during the DB awaits above must not hold a
       // model call open on a dead socket. (Check the SOCKET: the request
       // stream itself is auto-destroyed once its body has been read.)
@@ -2871,14 +2884,23 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // -----------------------------------------------------------------------
       // Standard JSON path (widget — existing behavior, unchanged)
       // -----------------------------------------------------------------------
-      const response = await claudeCall.createMessage({
-        route: '/api/chat',
-        kind: callKind,
-        sessionId,
-        ip: req.ip,
-        traceId: req.traceId,
-        params: modelParams,
-      });
+      let response;
+      try {
+        response = await claudeCall.createMessage({
+          route: '/api/chat',
+          kind: callKind,
+          sessionId,
+          ip: req.ip,
+          traceId: req.traceId,
+          params: modelParams,
+        });
+      } catch (err) {
+        // A refusal at admission leaves the streak alone; an admitted call
+        // that failed still counts the day, as it always did.
+        if (!(err instanceof claudeCall.QuotaError)) await db.updateStreak(sessionId).catch(() => {});
+        throw err;
+      }
+      const currentStreak = await db.updateStreak(sessionId);
 
       // With thinking on, content[0] is the thinking block: read the text.
       const replyText = firstTextOf(response);

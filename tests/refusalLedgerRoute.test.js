@@ -127,6 +127,11 @@ describe('refused turns on the usage ledger', () => {
       assert.equal(errorCode((await sse(srv.base, s, say('hi'))).events), 'daily_limit');
       const rows = await waitFor(() => refusedRows(dbPath), (r) => r.length >= 1);
       assert.deepEqual(rows.map((r) => [r.session_id, r.error_kind]), [[null, 'daily_limit:new_sessions']]);
+      // A network row, like the network counts: the day, not the moment; no trace id.
+      const [net] = sql(dbPath, "SELECT ts, trace_id FROM usage WHERE status = 'refused'");
+      const { startOfDayMs } = require('../lib/productDay');
+      assert.ok([startOfDayMs(), startOfDayMs(Date.now() - 60_000)].includes(net.ts), `ts=${net.ts}`);
+      assert.equal(net.trace_id, null);
       assert.equal(sql(dbPath, 'SELECT COUNT(*) AS n FROM sessions')[0].n, 0);
       assert.equal(sql(dbPath, 'SELECT COUNT(*) AS n FROM usage WHERE session_id = ?', s)[0].n, 0, 'the refused id is kept nowhere');
     } finally {
@@ -147,6 +152,57 @@ describe('refused turns on the usage ledger', () => {
       const [ok] = sql(dbPath, "SELECT first_token_ms, held_back, duration_ms FROM usage WHERE session_id = ? AND status = 'ok'", s);
       assert.equal(ok.held_back, 0);
       assert.ok(Number.isInteger(ok.first_token_ms) && ok.first_token_ms >= 0, `first_token_ms=${ok.first_token_ms}`);
+    } finally {
+      await srv.stop();
+    }
+  });
+
+  test('a refusal at admission (the atomic quota re-check) leaves the streak alone; the served turn advances it', async () => {
+    const dbPath = tmpDb();
+    dbs.push(dbPath);
+    const refused = 'sess_atadmit_' + crypto.randomBytes(6).toString('hex');
+    const served = newSession();
+    const preload = path.join(__dirname, 'fixtures', 'refuseAtAdmission.js');
+    const srv = await boot({ SQLITE_PATH: dbPath, NODE_OPTIONS: `--require ${JSON.stringify(preload)}` });
+    try {
+      // Streamed (iOS) and JSON (widget): both pass the early gate, both are
+      // refused when claudeCall admits the call.
+      assert.equal(errorCode((await sse(srv.base, refused, say('What is a token?'))).events), 'daily_limit');
+      const json = await fetch(`${srv.base}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: refused, messages: say('And a context window?') }),
+      });
+      assert.equal(json.status, 429);
+      assert.equal((await json.json()).error, 'daily_limit', 'the wire is unchanged');
+
+      const rows = await waitFor(() => refusedRows(dbPath), (r) => r.length >= 2);
+      assert.deepEqual(rows.map((r) => [r.session_id, r.kind, r.error_kind, r.cost_usd]), [
+        [refused, 'chat', 'daily_limit:chat_turns', 0],
+        [refused, 'chat', 'daily_limit:chat_turns', 0],
+      ]);
+      const [row] = sql(dbPath, 'SELECT streak, last_session_date FROM sessions WHERE session_id = ?', refused);
+      assert.equal(row.last_session_date, null, 'a turn refused at admission is not a streak day');
+
+      // The control: an admitted turn still advances the streak, on both paths.
+      const out = await sse(srv.base, served, say('What is a token?'));
+      assert.equal(completed(out.events).streak, 1, out.raw);
+      const widget = await fetch(`${srv.base}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: served, messages: say('And a context window?') }),
+      });
+      assert.equal(widget.status, 200);
+      assert.equal((await widget.json()).streak, 1);
+      const [ok] = sql(dbPath, 'SELECT last_session_date FROM sessions WHERE session_id = ?', served);
+      assert.match(String(ok.last_session_date), /^\d{4}-\d{2}-\d{2}$/);
+
+      // Both served turns' rows are on the ledger (the streamed one is
+      // written once the route releases it) before the stats are read.
+      await waitFor(() => sql(dbPath, "SELECT id FROM usage WHERE session_id = ? AND status = 'ok'", served), (r) => r.length >= 2);
+      const stats = await adminStats(srv.base);
+      assert.equal(stats.perDay[0].dau, 1, 'only the served student is active');
+      assert.equal(stats.refusals.beforeFirstActivity, 2);
     } finally {
       await srv.stop();
     }

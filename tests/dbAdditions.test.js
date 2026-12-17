@@ -184,6 +184,22 @@ describe('usage ledger', () => {
     assert.deepEqual([counted.newSessions, counted.reports], [1, 1], "today's read-back is untouched");
   });
 
+  // A turn refused before its session existed is a network row too: it goes
+  // with them after two days. A refused row under a session is not touched.
+  test('purgeNetworkCountsBefore also deletes old session-less refused rows, never today\'s or a session\'s', async () => {
+    const net = 'net_' + crypto.randomBytes(4).toString('hex');
+    const today = productDay.startOfDayMs();
+    const s = sid();
+    const refused = (ts, sessionId) => db.recordUsage({ ts, ipHash: net, sessionId, route: '/api/chat', kind: 'chat', costUsd: 0, status: 'refused', errorKind: 'daily_limit:new_sessions', answered: false });
+    await refused(today - 3 * DAY, null);
+    await refused(today - 3 * DAY, s);
+    await refused(today, null);
+    await db.purgeNetworkCountsBefore(Date.now() + DAY);
+    const left = (await db.queryRaw('SELECT session_id, ts FROM usage WHERE ip_hash = ? ORDER BY ts, session_id', [net]))
+      .map((r) => `${r.session_id ? 'session' : 'network'}@${r.ts === today ? 'today' : 'old'}`);
+    assert.deepEqual(left, ['session@old', 'network@today']);
+  });
+
   test("sessionReportsSince counts a session's stored reports since a time", async () => {
     const t0 = Date.now();
     const s = sid();

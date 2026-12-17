@@ -606,6 +606,21 @@ describe('claudeCall: refused turns and first-token timing', () => {
     assert.equal(claudeCall.pendingLedgerWrites(), 0);
   });
 
+  test('recordRefusal without a session id is a network row: day-stamped, no trace id', async () => {
+    const before = Date.now();
+    assert.equal(claudeCall.recordRefusal({ route: '/api/chat', kind: 'chat', sessionId: null, ip: '10.9.0.6', traceId: 'tr2', code: 'daily_limit:new_sessions' }), true);
+    claudeCall.recordRefusal({ route: '/api/chat', kind: 'chat', sessionId: 'r2', ip: '10.9.0.6', traceId: 'tr3', code: 'spend_cap' });
+    await tick();
+    const net = db.rows.find((r) => r.session_id === null);
+    assert.equal(net.ts, require('../lib/productDay').startOfDayMs(), 'the start of the product day, not the moment');
+    assert.equal(net.trace_id, null);
+    assert.equal(net.ip_hash, claudeCall.hashIp('10.9.0.6'));
+    assert.equal(net.error_kind, 'daily_limit:new_sessions');
+    const own = db.rows.find((r) => r.session_id === 'r2');
+    assert.ok(own.ts >= before, 'a session row keeps its moment');
+    assert.equal(own.trace_id, 'tr3');
+  });
+
   test('recordRefusal is bounded per session (or network) per code per day', async () => {
     const N = claudeCall.REFUSAL_ROWS_PER_KEY;
     for (let i = 0; i < N + 5; i++) claudeCall.recordRefusal({ sessionId: 'spam', ip: '10.9.0.2', code: 'rate_limited' });
