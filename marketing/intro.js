@@ -509,7 +509,7 @@
       + '<linearGradient id="mi-gs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D9CCFF"/><stop offset="1" stop-color="#9B6BFF"/></linearGradient>'
       + `<path id="mi-spark-b" d="${SPARK_D}"/></defs>`;
     E.trailG = mks('g', { class: 'mi-q', visibility: 'hidden' }, E.trail);
-    E.strokes = [[1, 0.95], [1.8, 0.35], [3, 0.14], [4.5, 0.05]].reverse().map(([w, o]) => mks('path', {
+    E.strokes = [[1, 0.95], [1.45, 0.4], [2, 0.2], [2.7, 0.11], [3.6, 0.06], [4.6, 0.03]].reverse().map(([w, o]) => mks('path', {
       d: MARK_D, fill: 'none', stroke: 'url(#mi-rg)', 'stroke-width': n3(0.45 * 28 * w), 'stroke-linecap': 'round', opacity: o,
     }, E.trailG));
     E.hot = mks('path', { d: MARK_D, fill: 'none', stroke: '#EFE9FF', 'stroke-width': n3(0.45 * 28 * 1.3), 'stroke-linecap': 'round' }, E.trailG);
@@ -781,7 +781,7 @@
     ctx.clearRect(0, 0, L.W, L.H);
     const k = dollyK(t);
     const dk = t > 0.3 && t < 0.86 ? (0.41 * 2 * lin(t, 0.3, 0.86)) / 0.56 : 0;
-    const streak = env(t, 0.4, 1.0, 0.15);
+    const radial = env(t, 0.4, 1.0, 0.15);
     const pan = L.W * (0.03 * io(lin(t, 3.48, 3.62)) * (1 - io(lin(t, 4.15, 4.6))));
     const VP = L.G;
     const fade = [
@@ -799,13 +799,13 @@
       let a = s.a * fa;
       if (s.layer === 0) a *= 1 + 0.2 * Math.sin(TAU * s.f * t + s.ph);
       if (x < -40 || y < -40 || x > L.W + 40 || y > L.H + 40) continue;
-      if (s.layer > 0 && streak > 0 && dk > 0) {
+      if (s.layer > 0 && radial > 0 && dk > 0) {
         const dx = x - VP[0];
         const dy = y - VP[1];
         const dist = Math.hypot(dx, dy) || 1;
-        const len = Math.min(36, dist * 0.8 * s.d * dk * 0.06) * streak;
+        const len = Math.min(36, dist * 0.8 * s.d * dk * 0.06) * radial;
         if (len > 1) {
-          ctx.strokeStyle = `rgba(${s.c},${n3(Math.min(0.5, a) * streak)})`;
+          ctx.strokeStyle = `rgba(${s.c},${n3(Math.min(0.5, a) * radial)})`;
           ctx.lineWidth = s.r * 1.2;
           ctx.beginPath();
           ctx.moveTo(x, y);
@@ -822,42 +822,9 @@
     // blue-to-purple streak along its path; it is Merc, who takes its place.
     const sa = io(lin(t, 0.3, 0.4)) * (1 - io(lin(t, 0.66, 0.86)));
     const wa = io(lin(t, 0.3, 0.4)) * (1 - io(lin(t, 0.7, 0.98)));
+    const rc = 2.5 + 3.5 * lin(t, 0.3, 0.86);
     if (wa > 0) {
-      const pts = [];
-      for (let j = 0; j <= 14; j++) {
-        const tt = Math.max(0.3 - 0.2, t - j * 0.016);
-        const fp = flight(Math.min(tt, 0.859));
-        pts.push([fp.x, fp.y]);
-      }
-      const head = pts[0];
-      const tail = pts[pts.length - 1];
-      const rc = 2.5 + 3.5 * lin(t, 0.3, 0.86);
-      const left = [];
-      const right = [];
-      pts.forEach((p, j) => {
-        const q = pts[Math.min(pts.length - 1, j + 1)];
-        const o = pts[Math.max(0, j - 1)];
-        let dx = o[0] - q[0];
-        let dy = o[1] - q[1];
-        const dl = Math.hypot(dx, dy) || 1;
-        dx /= dl;
-        dy /= dl;
-        const w = rc * 0.95 * (1 - j / (pts.length - 1));
-        left.push([p[0] - dy * w, p[1] + dx * w]);
-        right.push([p[0] + dy * w, p[1] - dx * w]);
-      });
-      if (Math.hypot(head[0] - tail[0], head[1] - tail[1]) > 2) {
-        const gr = ctx.createLinearGradient(head[0], head[1], tail[0], tail[1]);
-        gr.addColorStop(0, `rgba(255,255,255,${n3(0.9 * wa)})`);
-        gr.addColorStop(0.35, `rgba(157,178,255,${n3(0.55 * wa)})`);
-        gr.addColorStop(1, 'rgba(177,76,242,0)');
-        ctx.fillStyle = gr;
-        ctx.beginPath();
-        left.forEach((p, j) => (j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-        right.reverse().forEach((p) => ctx.lineTo(p[0], p[1]));
-        ctx.closePath();
-        ctx.fill();
-      }
+      const head = streak(ctx, t, 0.1, 0.859, 0.016, rc * 0.95, wa);
       if (sa > 0) {
         const hx = f && t >= 0.86 ? f.x : head[0];
         const hy = f && t >= 0.86 ? f.y : head[1];
@@ -878,6 +845,46 @@
         ctx.fill();
       }
     }
+    // The launch's wake (B7), leading into the question mark's trail.
+    const la = io(lin(t, 3.5, 3.56)) * (1 - io(lin(t, 3.62, 3.8)));
+    if (la > 0 && S.Z) streak(ctx, t, 3.48, 3.75, 0.012, 0.04 * L.S0, la);
+  }
+  // A tapered streak along Merc's own path, from t back to a (never past b),
+  // white at the head to periwinkle to transparent purple: returns the head.
+  function streak(ctx, t, a, b, dt, w0, alpha) {
+    const pts = [];
+    for (let j = 0; j <= 14; j++) {
+      const f = flight(clamp(t - j * dt, a, b));
+      pts.push([f.x, f.y]);
+    }
+    const head = pts[0];
+    const tail = pts[pts.length - 1];
+    if (Math.hypot(head[0] - tail[0], head[1] - tail[1]) <= 2) return head;
+    const left = [];
+    const right = [];
+    pts.forEach((p, j) => {
+      const q = pts[Math.min(pts.length - 1, j + 1)];
+      const o = pts[Math.max(0, j - 1)];
+      let dx = o[0] - q[0];
+      let dy = o[1] - q[1];
+      const dl = Math.hypot(dx, dy) || 1;
+      dx /= dl;
+      dy /= dl;
+      const w = w0 * (1 - j / (pts.length - 1));
+      left.push([p[0] - dy * w, p[1] + dx * w]);
+      right.push([p[0] + dy * w, p[1] - dx * w]);
+    });
+    const gr = ctx.createLinearGradient(head[0], head[1], tail[0], tail[1]);
+    gr.addColorStop(0, `rgba(255,255,255,${n3(0.9 * alpha)})`);
+    gr.addColorStop(0.35, `rgba(157,178,255,${n3(0.55 * alpha)})`);
+    gr.addColorStop(1, 'rgba(177,76,242,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    left.forEach((p, j) => (j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    right.reverse().forEach((p) => ctx.lineTo(p[0], p[1]));
+    ctx.closePath();
+    ctx.fill();
+    return head;
   }
 
   // ---- render(t): the whole frame from the clock ----
@@ -950,7 +957,7 @@
       const u = 0.55 * xx + 0.45 * Math.sin((xx * Math.PI) / 2);
       const len = LUT.len;
       E.strokes.forEach((p) => at(p, 'stroke-dashoffset', n3(len * (1 - u))));
-      const hold = mobile ? [4.3, 4.5] : [4.48, 4.72];
+      const hold = mobile ? [4.3, 4.5] : [4.45, 4.68];
       at(E.trailG, 'opacity', String(n3(1 - io(lin(t, hold[0], hold[1])))));
       const hot = 1 - io(lin(t, qEnd, qEnd + 0.15));
       at(E.hot, 'stroke-dasharray', `${n3(0.1 * len)} ${n3(2 * len)}`);
@@ -992,7 +999,7 @@
       if (!live) rise(hero.phone, 0, 1);
       else {
         const pa = mobile ? lin(t, 4.45, 5) : lin(t, 4.4, 4.98);
-        rise(hero.phone, (mobile ? 0.2 : 0.12) * L.H * (1 - p3out(pa)), io(mobile ? lin(t, 4.45, 4.75) : lin(t, 4.4, 4.7)));
+        rise(hero.phone, (mobile ? 0.2 : 0.12) * L.H * (1 - p3out(pa)), io(mobile ? lin(t, 4.45, 4.75) : lin(t, 4.52, 4.82)));
       }
     }
     // The hero's foot (pause control, caption): through the veil while
