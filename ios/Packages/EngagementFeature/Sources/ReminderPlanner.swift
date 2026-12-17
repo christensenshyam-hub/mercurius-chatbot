@@ -4,9 +4,10 @@ import PersistenceKit
 /// Plans the reminder notifications:
 ///
 /// - **Daily** — one-off reminders through the last day a chat can still save
-///   the streak: rotating Merc-voiced copy, with the FIRST upcoming slot
-///   upgraded to a streak-defense line. A repeating trigger can only ever say
-///   the same sentence and can't know about the streak; planning a short
+///   the streak: rotating Merc-voiced copy, with that LAST SAVE DAY's slot
+///   upgraded to a streak-defense line (the day after a missed day — the
+///   only day the streak is really on the line). A repeating trigger can
+///   only ever say the same sentence and can't know about the streak; planning a short
 ///   window (re-planned on every launch / foreground / streak change) lets the
 ///   copy rotate, keeps the streak number accurate, and means the pings stop
 ///   when the streak lapses even if the app is never opened again.
@@ -193,7 +194,8 @@ public enum ReminderPlanner {
     /// the weekly nudges (when `week` is set, i.e. the weekly switch is on).
     /// A day that gets a weekly nudge drops its daily rotation slot, so it
     /// carries one notification, not two; a weekly nudge skipped because the
-    /// goal is met leaves that day's daily slot alone.
+    /// goal is met leaves that day's daily slot alone. On the streak's last
+    /// save day the defense line wins and that day's weekly nudge is dropped.
     public static func schedule(
         now: Date,
         calendar: Calendar = .current,
@@ -207,7 +209,9 @@ public enum ReminderPlanner {
                  streak: $0.streak, streakDay: $0.streakDay, chattedToday: $0.chattedToday,
                  quietDays: quietDays)
         } ?? []
-        return dailyPlan + weekly
+        // Only the defense line dozes (`.sleep`); no rotation line uses it.
+        let defenseDays = Set(dailyPlan.filter { $0.pose == .sleep }.map { dayKey($0.fireDate) })
+        return dailyPlan + weekly.filter { !defenseDays.contains(dayKey($0.fireDate)) }
     }
 
     /// "2026-07-06" for a fire date's day.
@@ -241,6 +245,13 @@ public enum ReminderPlanner {
     /// other way round.
     static let streakGraceDays = StreakStore.streakGraceDays
 
+    /// The last day (start of day, local) a chat still saves the streak
+    /// confirmed on `streakDay`: `streakDay` + `streakGraceDays`, i.e. the
+    /// day after the one missed day the server forgives.
+    public static func lastSaveDay(streakDay: Date, calendar: Calendar = .current) -> Date? {
+        calendar.date(byAdding: .day, value: streakGraceDays, to: calendar.startOfDay(for: streakDay))
+    }
+
     /// How many days, starting today, the daily reminders may cover: through
     /// the last day a chat still saves the streak confirmed on `streakDay`.
     /// 0 once that day has passed.
@@ -248,8 +259,7 @@ public enum ReminderPlanner {
     /// days; a streak expiry sent by the server is the real fix.
     public static func dailyHorizon(now: Date, streakDay: Date, calendar: Calendar = .current) -> Int {
         let today = calendar.startOfDay(for: now)
-        guard let lastSaveDay = calendar.date(byAdding: .day, value: streakGraceDays,
-                                              to: calendar.startOfDay(for: streakDay)),
+        guard let lastSaveDay = lastSaveDay(streakDay: streakDay, calendar: calendar),
               let days = calendar.dateComponents([.day], from: today, to: lastSaveDay).day
         else { return 0 }
         return max(days + 1, 0)
@@ -263,9 +273,12 @@ public enum ReminderPlanner {
     ///   - streakDay: the day that streak was last confirmed on. The plan ends
     ///     with the last day a chat can still save it (`dailyHorizon`), so a
     ///     lapsed streak gets no more pings. The scheduler always passes it.
+    ///     The defense line goes on that last save day's slot only: a chat on
+    ///     day D keeps the streak through D+2, so on D+1 nothing is lost yet.
+    ///     Without `streakDay` the last save day is unknown and no slot
+    ///     defends.
     ///   - chattedToday: today's slot is dropped when the user already chatted
-    ///     (that day is saved — pinging them after the fact reads as noise),
-    ///     and the defense line moves to the first future slot.
+    ///     (that day is saved — pinging them after the fact reads as noise).
     ///   - quietDays: days (`dayKey`, "2026-07-08") a weekly nudge already
     ///     covers; their rotation slots are dropped so the day gets one
     ///     notification, not two. The defense slot is never dropped.
@@ -281,10 +294,12 @@ public enum ReminderPlanner {
         quietDays: Set<String> = []
     ) -> [PlannedReminder] {
         var reminders: [PlannedReminder] = []
-        var defensePending = streak != nil
         let days = streakDay.map {
             min(horizonDays, dailyHorizon(now: now, streakDay: $0, calendar: calendar))
         } ?? horizonDays
+        let defenseDay: Date? = streak == nil ? nil : streakDay.flatMap {
+            lastSaveDay(streakDay: $0, calendar: calendar)
+        }
 
         for offset in 0..<max(days, 0) {
             guard let day = calendar.date(byAdding: .day, value: offset, to: now),
@@ -302,10 +317,9 @@ public enum ReminderPlanner {
 
             let body: String
             let pose: Pose
-            if defensePending, let streak {
+            if let streak, let defenseDay, calendar.isDate(fire, inSameDayAs: defenseDay) {
                 body = defenseLine(streak: streak)
                 pose = .sleep
-                defensePending = false
             } else if quietDays.contains(key) {
                 continue
             } else {

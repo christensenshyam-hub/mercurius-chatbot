@@ -16,8 +16,9 @@ import PersistenceKit
 public struct RemindersSection: View {
     private let store: ReminderStore
     private let scheduler: NotificationScheduler
-    /// Feeds the streak-defense layer: when the streak is fresh and unsaved
-    /// today, the next reminder becomes "your N-day streak is on the line".
+    /// Feeds the streak-defense layer: on the streak's last save day (the
+    /// day after a missed day), that day's reminder becomes "your N-day
+    /// streak is on the line".
     /// Optional so previews/tests without a streak store still work.
     private let streakStore: StreakStore?
     /// The lesson a tapped reminder opens; `nil` opens the app as usual.
