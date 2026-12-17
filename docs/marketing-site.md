@@ -35,6 +35,8 @@ marketing/
 ├── ads.js              # Reel players: poster first, one at a time, muted + sound toggle
 ├── gsap.js             # GSAP 3 core, vendored unmodified (scripts/vendor-gsap.mjs)
 ├── scrolltrigger.js    # GSAP's ScrollTrigger, vendored unmodified
+├── lenis.js            # Lenis (smooth wheel scrolling, desktop story sizes), vendored
+│                       #   with its MIT licence prepended (scripts/vendor-gsap.mjs)
 ├── motion.js           # Homepage only: every scroll timeline (gated by gsap.matchMedia)
 ├── assets/
 │   ├── brand/               # Brand kit: logo lockups (dark + on-light), mark, wordmark,
@@ -224,6 +226,20 @@ storyboard and every rule: `docs/marketing-home-v2.md`.
   says it skipped that half. To upgrade: set the version and integrity in
   the script, run it, update the pinned hashes it prints, and bump
   `GSAP_V`/`SCROLLTRIGGER_V` in `build-site-chrome.mjs`.
+- **Lenis is first-party too.** `lenis.js` is Lenis 1.3.31's
+  `dist/lenis.min.js` with the package's MIT licence prepended as a banner
+  (the dist file has none) and its source-map comment dropped (no `.map`
+  ships). The same script vendors and checks it (`$LENIS_TARBALL` for an
+  offline copy); bump `LENIS_V` with it. `motion.js` creates it only at
+  story sizes (1024 × 740 and up, no reduced motion, no Data Saver) on a
+  fine pointer: the wheel glides (lerp 0.09) and drives ScrollTrigger from
+  GSAP's ticker. Touch, the keyboard, find-in-page and `scrollIntoView`
+  ("Try it") stay native, and Lenis follows them. In-page links glide to
+  where the browser would put them (Lenis reads html's
+  `scroll-padding-top`), then set the hash, so focus and history behave as
+  before. At story sizes a width change over 60px reloads the page (unless
+  the card has a pick, a reel is playing, a transcript is open or focus is
+  in the page) and puts the visitor back at the same point.
 - **Why GSAP, and why self-hosted.** The film needs scrubbed, reversible
   timelines tied to scroll position, staggered word reveals and
   breakpoint-aware cleanup. Hand-rolled scroll math would be more code and
@@ -439,7 +455,7 @@ width, so paragraphs keep their line count when Inter swaps in.
 ## Performance
 
 - One HTML, one CSS, one JS file per page (the homepage adds `home.css`,
-  `tokenizer.js`, `ads.js`, `gsap.js`, `scrolltrigger.js` and `motion.js`,
+  `tokenizer.js`, `ads.js`, `gsap.js`, `scrolltrigger.js`, `lenis.js` and `motion.js`,
   the ads page `ads.js`, all scripts `defer`). The homepage is about 850 KB
   on first load uncompressed (measured Dec 2026, 25 requests at 1280 × 900:
   `index.html` 100 KB, fonts about 193 KB, six reel posters about 222 KB,
@@ -451,7 +467,7 @@ width, so paragraphs keep their line count when Inter swaps in.
   lazily, only on scroll.
 - Merc is inline SVG; logos are cacheable SVG files. Every `<img>`
   carries width and height so nothing shifts while it loads.
-- No third-party scripts: GSAP is vendored and served as first-party files
+- No third-party scripts: GSAP and Lenis are vendored and served as first-party files
   (see "Homepage film"). No analytics by default — add a single `<script>`
   tag when you're ready.
 

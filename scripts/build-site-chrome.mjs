@@ -7,7 +7,7 @@
 //
 // A page keeps its own <title>, description, canonical and Open Graph/Twitter text (read from the
 // page itself) unless OVERRIDES sets them here. Bump CSS_V / JS_V / ADS_V / TOKENIZER_V (and the
-// homepage's HOME_CSS_V / MOTION_V / GSAP_V / SCROLLTRIGGER_V) when the file changes so returning
+// homepage's HOME_CSS_V / MOTION_V / GSAP_V / SCROLLTRIGGER_V / LENIS_V) when the file changes so returning
 // visitors don't get a cached copy.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -22,12 +22,14 @@ const CSS_V = '20';
 const JS_V = '12';
 const ADS_V = '3';
 const TOKENIZER_V = '1';
-// Homepage only: its scroll film (home.css, motion.js) and the self-hosted GSAP it runs on
-// (gsap.js + scrolltrigger.js, vendored by scripts/vendor-gsap.mjs; the version is the GSAP release).
-const HOME_CSS_V = '2';
-const MOTION_V = '2';
+// Homepage only: its scroll film (home.css, motion.js) and the self-hosted libraries it runs on
+// (gsap.js + scrolltrigger.js, and lenis.js for smooth wheel scrolling on desktop; all vendored by
+// scripts/vendor-gsap.mjs, and each version is its library's release).
+const HOME_CSS_V = '3';
+const MOTION_V = '3';
 const GSAP_V = '3.15.1';
 const SCROLLTRIGGER_V = '3.15.1';
+const LENIS_V = '1.3.31';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap';
 
 const PAGES = ['index.html', 'features.html', 'modes.html', 'how-it-works.html', 'audience.html',
@@ -215,10 +217,11 @@ function scripts(page) {
   const s = [`  <script src="/script.js?v=${JS_V}" defer></script>`];
   if (page === 'index.html') s.push(`  <script src="/tokenizer.js?v=${TOKENIZER_V}" defer></script>`);
   if (REEL_PAGES.has(page)) s.push(`  <script src="/ads.js?v=${ADS_V}" defer></script>`);
-  // The homepage's scroll film: GSAP core, then ScrollTrigger, then the timelines (defer keeps the order).
+  // The homepage's scroll film: GSAP core, ScrollTrigger, Lenis, then the timelines (defer keeps the order).
   if (page === 'index.html') {
     s.push(`  <script src="/gsap.js?v=${GSAP_V}" defer></script>`,
       `  <script src="/scrolltrigger.js?v=${SCROLLTRIGGER_V}" defer></script>`,
+      `  <script src="/lenis.js?v=${LENIS_V}" defer></script>`,
       `  <script src="/motion.js?v=${MOTION_V}" defer></script>`);
   }
   return s.join('\n');

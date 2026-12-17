@@ -1,9 +1,11 @@
 /* Mercurius AI: the homepage's scroll film (index.html; docs/marketing-home-v2.md)
-   on self-hosted GSAP 3 + ScrollTrigger. No network requests; no word changed.
-   Without JS or GSAP, or under reduced motion, the page stays static. Every
-   timeline is gated by gsap.matchMedia() and undone by its cleanup; html.motion
-   (600px up) turns on home.css's sticky tracks. Never transform the "bank" card
-   or its ancestors: its map draws at the width it measures. */
+   on self-hosted GSAP 3 + ScrollTrigger, with Lenis smoothing the wheel on
+   desktop (STORY sizes, fine pointer). No network requests; no word changed.
+   Without JS or GSAP, under reduced motion or with Data Saver on, the page
+   stays static. Every timeline is gated by gsap.matchMedia() and undone by its
+   cleanup; html.motion (600px up) turns on home.css's sticky tracks. Never
+   transform the "bank" card or its ancestors: its map draws at the width it
+   measures. */
 (() => {
   'use strict';
   const { gsap, ScrollTrigger } = window;
@@ -22,6 +24,13 @@
   const HERO_FILM = `(min-width: 1024px) and (min-height: 640px) and ${CALM}`;
   const FILM = `(min-width: 900px) and (min-height: 740px) and ${CALM}`;
   const RAIL = `(min-width: 1024px) and ${CALM}`;
+  // v3 (docs/marketing-home-v2.md, "v3 motion: one continuous shot"): the
+  // one-shot story runs here; below it, the v2 film or the static flow.
+  const STORY = `(min-width: 1024px) and (min-height: 740px) and ${CALM}`;
+  // Lenis smooths the wheel only on a fine pointer; touch stays native.
+  const SMOOTH = window.Lenis ? `${STORY} and (pointer: fine)` : 'not all';
+  // Data Saver: the static page, like reduced motion.
+  const QUIET = Boolean(navigator.connection && navigator.connection.saveData);
 
   // Wraps each word of els (not in .sr-only) in span.cls: [words, undo].
   const split = (els, cls) => {
@@ -44,16 +53,111 @@
   };
   const run = (fns) => () => fns.forEach((fn) => fn());
   const mm = gsap.matchMedia();
+  // Every motion context goes through add(); with Data Saver on, none run.
+  const add = (q, fn) => QUIET || mm.add(q, fn);
+
+  // ---- The scene kit (v3) ----
+  // A scene is one ScrollTrigger whose render(p) is a pure function of its
+  // progress, called on every update and every refresh: reversible and
+  // refresh-safe, no from-states to keep. No scrub: Lenis does the smoothing.
+  // Beats are smoothstep windows: beat(p, a, w) runs 0 → 1 over [a, a + w].
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const smooth = (t) => t * t * (3 - 2 * t);
+  const beat = (p, a, w) => smooth(clamp01((p - a) / w));
+  const scene = ({ trigger, start = 'top top', end = 'bottom bottom', render }) => ScrollTrigger.create({
+    trigger, start, end,
+    onUpdate: (st) => render(st.progress, st),
+    onRefresh: (st) => render(st.progress, st),
+  });
+  // Style writes, rounded, and skipped when the value hasn't changed.
+  const written = new WeakMap();
+  const put = (el, prop, value) => {
+    let last = written.get(el);
+    if (!last) written.set(el, (last = {}));
+    if (last[prop] === value) return;
+    last[prop] = value;
+    if (prop.startsWith('--')) el.style.setProperty(prop, value); else el.style[prop] = value;
+  };
+  const r = (v, k = 100) => Math.round(v * k) / k;
+  // pose(el, { x, y, s, o }): a translate/scale transform, and opacity if given.
+  const pose = (el, { x = 0, y = 0, s = 1, o }) => {
+    put(el, 'transform', `translate3d(${r(x)}px, ${r(y)}px, 0) scale(${r(s, 1000)})`);
+    if (o !== undefined) put(el, 'opacity', String(r(o, 1000)));
+  };
+  const unpose = (els) => els.forEach((el) => {
+    written.delete(el);
+    el.style.removeProperty('transform');
+    el.style.removeProperty('opacity');
+  });
+
+  // Lenis (STORY, fine pointer): the wheel glides (lerp 0.09) and drives
+  // ScrollTrigger from GSAP's ticker. Keyboard, touch, find-in-page and
+  // scrollIntoView stay native; Lenis follows them.
+  let lenis = null;
+  add(SMOOTH, () => {
+    lenis = new window.Lenis({ lerp: 0.09, smoothWheel: true, syncTouch: false, autoRaf: false });
+    lenis.on('scroll', ScrollTrigger.update);
+    const tick = (time) => lenis.raf(time * 1000);
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+    // In-page links glide too (#demo, the skip link). Lenis lands them where
+    // the browser would (it reads html's scroll-padding-top: the header and a
+    // gap); the hash is then set, so focus and history work as they always
+    // have. "Try it" scrolls itself (tokenizer.js) and is left alone.
+    const onClick = (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target.closest && e.target.closest('a[href^="#"]');
+      if (!a) return;
+      // A link that scrolls itself: drop any glide still running, so Lenis
+      // follows that scroll instead of pulling against it.
+      if (e.defaultPrevented) { lenis.reset(); return; }
+      let el = null;
+      try { el = a.hash.length > 1 && document.getElementById(decodeURIComponent(a.hash.slice(1))); } catch (err) { el = null; }
+      if (!el) return;
+      e.preventDefault();
+      lenis.resize();   // its page height can lag a refresh by a moment
+      lenis.scrollTo(el, { duration: 1.2, onComplete: () => { location.hash = a.hash; } });
+    };
+    document.addEventListener('click', onClick);
+    // While a glide runs, Lenis ignores native scrolls. A key (Space, the
+    // arrows, Tab moving focus) ends the glide where it is, so the
+    // browser's own scroll goes through and Lenis follows it.
+    const onKey = () => { if (lenis.isScrolling === 'smooth') lenis.reset(); };
+    window.addEventListener('keydown', onKey, true);
+    // Its page height follows the tracks: re-measure whenever ScrollTrigger
+    // does (load, fonts, resize), not just when its own observer fires.
+    const measure = () => lenis.resize();
+    ScrollTrigger.addEventListener('refresh', measure);
+    // The reel strip scrolls sideways: a sideways swipe over it stays native.
+    const rows = $$('.reel-row');
+    rows.forEach((row) => row.setAttribute('data-lenis-prevent-horizontal', ''));
+    return () => {
+      rows.forEach((row) => row.removeAttribute('data-lenis-prevent-horizontal'));
+      document.removeEventListener('click', onClick);
+      window.removeEventListener('keydown', onKey, true);
+      ScrollTrigger.removeEventListener('refresh', measure);
+      gsap.ticker.remove(tick);
+      gsap.ticker.lagSmoothing(500, 33);
+      lenis.destroy();
+      lenis = null;
+    };
+  });
+  // A jump that Lenis won't undo on its next frame (nor clamp to a stale
+  // page height).
+  const jumpTo = (y) => {
+    if (lenis) { lenis.resize(); lenis.scrollTo(y, { immediate: true, force: true }); }
+    else window.scrollTo({ top: y, behavior: 'instant' });
+  };
 
   // html.motion: the sticky tracks.
-  mm.add(MOTION, () => {
+  add(MOTION, () => {
     root.classList.add('motion');
     return () => root.classList.remove('motion');
   });
 
   // Hero: the phone plays the recorded lesson (about 11s), with a
   // pause/replay button, paused while off screen.
-  mm.add(CALM, () => {
+  add(CALM, () => {
     const phone = $('[data-hero-phone]');
     const screen = phone && $('[data-ph-lesson]', phone);
     const button = $('[data-phone-control]');
@@ -147,7 +251,9 @@
   // out behind the statement (never text over text), and the statement
   // plays, scrubbed. Scrubbed fades reverse on the way back up
   // (docs/marketing-design.md 10.1).
-  mm.add(HERO_FILM, () => {
+  // Under Lenis the scrub takes the scroll as it comes (Lenis has smoothed it).
+  add({ film: HERO_FILM, smooth: SMOOTH }, ({ conditions: c }) => {
+    if (!c.film) return undefined;
     root.classList.add('motion');
     const hero = $('[data-hero]');
     const stage = $('[data-hero-stage]');
@@ -174,7 +280,7 @@
     const words = { opacity: 1, y: 0, duration: 0.12, stagger: 0.05, ease: 'power2.out' };
     const tl = gsap.timeline({
       defaults: { ease: 'none' },
-      scrollTrigger: { trigger: hero, start: () => `top ${header ? header.offsetHeight : 0}px`, end: 'bottom bottom', scrub: 0.6, invalidateOnRefresh: true },
+      scrollTrigger: { trigger: hero, start: () => `top ${header ? header.offsetHeight : 0}px`, end: 'bottom bottom', scrub: c.smooth ? true : 0.6, invalidateOnRefresh: true },
     });
     tl.to(copy, { y: -90, opacity: 0, duration: 0.26, ease: 'power1.in' }, 0.06)
       .to(foot, { opacity: 0, duration: 0.12 }, 0.06)
@@ -189,7 +295,7 @@
     // pause control, brings beat 1 back.
     const onFocus = (e) => {
       const st = tl.scrollTrigger;
-      if ((copy.contains(e.target) || device.contains(e.target)) && window.pageYOffset > st.start + 4) window.scrollTo({ top: st.start, behavior: 'instant' });
+      if ((copy.contains(e.target) || device.contains(e.target)) && window.pageYOffset > st.start + 4) jumpTo(st.start);
     };
     hero.addEventListener('focusin', onFocus);
     return () => { hero.removeEventListener('focusin', onFocus); parts.forEach((p) => p[1]()); };
@@ -198,7 +304,7 @@
   // 01 · #demo: staging inside the card (descendants only) and the rail.
   // Other steps rest at 88% until step 4 (never dimmed) is reached.
   // tokenizer.js keeps the openings, the map and "Try it".
-  mm.add({ motion: MOTION, rail: RAIL }, ({ conditions: c }) => {
+  add({ motion: MOTION, rail: RAIL }, ({ conditions: c }) => {
     const card = c.motion && $('#demo [data-tok]');
     const steps = card ? $$('.tok-step', card) : [];
     if (steps.length !== 4) return;
@@ -303,7 +409,8 @@
   });
 
   // 02 + 03 · The film: one sticky phone across #modes and #app.
-  mm.add(FILM, () => {
+  add({ film: FILM, story: STORY, smooth: SMOOTH }, ({ conditions: c }) => {
+    if (!c.film) return undefined;
     root.classList.add('motion');
     const film = $('[data-film]');
     const phone = $('[data-film-phone]');
@@ -354,7 +461,7 @@
       gsap.set(w, { opacity: 0 });
       gsap.set(chip, { opacity: 0 });
       gsap.set(typing, { opacity: 1 });
-      gsap.timeline({ scrollTrigger: { trigger: block, start: 'top 50%', end: 'center 60%', scrub: 0.4 } })
+      gsap.timeline({ scrollTrigger: { trigger: block, start: 'top 50%', end: 'center 60%', scrub: c.smooth ? true : 0.4 } })
         .to(typing, { opacity: 0, duration: 0.06 }, 0.04)
         .to(w, { opacity: 1, duration: 0.08, stagger: 0.02, ease: 'none' }, 0.08)
         .to(chip, { opacity: 1, duration: 0.12 });
@@ -396,14 +503,20 @@
     });
 
     // The phone leaves with the chapter: it settles back and fades as the
-    // film's track ends, instead of scrolling off mid-screen.
-    gsap.timeline({ scrollTrigger: { trigger: film, start: 'bottom bottom', end: 'bottom 45%', scrub: 0.4 } })
-      .to(stick, { scale: 0.9, opacity: 0, ease: 'power1.in' });
+    // film's track ends, instead of scrolling off mid-screen. (A scene under
+    // STORY; power1.in is p squared.)
+    if (c.story) {
+      scene({ trigger: film, start: 'bottom bottom', end: 'bottom 45%', render: (p) => { const e = p * p; pose(stick, { s: 1 - 0.1 * e, o: 1 - e }); } });
+      undo.push(() => unpose([stick]));
+    } else {
+      gsap.timeline({ scrollTrigger: { trigger: film, start: 'bottom bottom', end: 'bottom 45%', scrub: 0.4 } })
+        .to(stick, { scale: 0.9, opacity: 0, ease: 'power1.in' });
+    }
     return run(undo);
   });
 
   // What you get: the six facts rise in, once.
-  mm.add(MOTION, () => {
+  add(MOTION, () => {
     const grid = $('[data-get-grid]');
     if (grid) gsap.from(grid.children, { opacity: 0, y: 28, duration: 0.7, stagger: 0.08, ease: 'power3.out', scrollTrigger: { trigger: grid, start: 'top 82%' } });
   });
@@ -445,21 +558,96 @@
   // Deep links (/#cta from audience.html, /#demo, /#reels): the browser
   // scrolls to the fragment before this deferred script switches the tall
   // tracks on, which moves the target. Put it back under the header after
-  // each refresh, until the visitor scrolls, taps or presses a key.
+  // each refresh, until the visitor scrolls, taps or presses a key. (Not on
+  // reload or back/forward, where the browser restores the position, unless
+  // the reload was the story's own; see below.)
+  const SPOT = 'mercurius-story-spot';
   const target = () => {
     try { return location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { return null; }
   };
+  const headerBottom = () => (header ? header.getBoundingClientRect().bottom : 0);
   const visit = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
-  if (target() && !(visit && (visit.type === 'reload' || visit.type === 'back_forward'))) {
+  const restored = visit && (visit.type === 'reload' || visit.type === 'back_forward');
+  let spot = null;
+  try { spot = restored && JSON.parse(sessionStorage.getItem(SPOT) || 'null'); sessionStorage.removeItem(SPOT); } catch (e) { spot = null; }
+  let place = null;
+  if (spot && Number.isInteger(spot.i)) {
+    place = () => {
+      const el = main.children[spot.i];
+      if (el) jumpTo(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY + spot.f * el.offsetHeight - headerBottom())));
+    };
+  } else if (target() && (!restored || spot)) {
+    place = () => { const el = target(); if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' }); };
+  }
+  let holding = false;
+  if (place) {
     const INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
-    const land = () => { const el = target(); if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' }); };
     const release = () => {
+      holding = false;
       INPUT.forEach((t) => window.removeEventListener(t, release, true));
-      ScrollTrigger.removeEventListener('refresh', land);
+      ScrollTrigger.removeEventListener('refresh', place);
     };
     INPUT.forEach((t) => window.addEventListener(t, release, { capture: true, passive: true }));
-    ScrollTrigger.addEventListener('refresh', land);
-    land();
+    ScrollTrigger.addEventListener('refresh', place);
+    holding = true;
+    place();
+  }
+  // The story's reload turns the browser's own restore off; turn it back on
+  // for whatever comes next (unless this page is reloading itself again).
+  let reloading = false;
+  if (spot) window.addEventListener('pagehide', () => { if (!reloading) history.scrollRestoration = 'auto'; });
+
+  // A large width change under STORY (over 60px) reloads rather than re-solve
+  // the story's layout live; smaller ones re-measure (ScrollTrigger refreshes
+  // on resize). The place in the page comes back with it: a deep link not yet
+  // scrolled away from lands again, else the same point of the same part of
+  // the page sits under the header. No reload while the visitor has something
+  // in hand: a pick on the card, a playing reel, an open transcript, focus
+  // inside the page.
+  const busy = () => Boolean(main.querySelector('[data-tok-open][aria-checked="true"], details[open]')
+    || $$('video').some((v) => !v.paused)
+    || (document.activeElement && document.activeElement !== main && main.contains(document.activeElement)));
+  const here = () => {
+    const y = headerBottom();
+    const kids = [...main.children];
+    const i = kids.findIndex((el) => { const b = el.getBoundingClientRect(); return b.height > 0 && b.top <= y && b.bottom > y; });
+    if (i < 0) return null;
+    const b = kids[i].getBoundingClientRect();
+    return { i, f: Math.round(((y - b.top) / b.height) * 10000) / 10000 };
+  };
+  if (!QUIET) {
+    let baseW = window.innerWidth;
+    let wasStory = window.matchMedia(STORY).matches;
+    let timer = 0;
+    // The place is noted as the visitor scrolls (a resize has already
+    // reflowed the page by the time it's announced).
+    let noted = null;
+    let noting = 0;
+    const note = () => { clearTimeout(noting); noting = setTimeout(() => { if (!timer) noted = here(); }, 120); };
+    window.addEventListener('scroll', note, { passive: true });
+    window.addEventListener('resize', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = 0;
+        const w = window.innerWidth;
+        const story = window.matchMedia(STORY).matches;
+        if (Math.abs(w - baseW) <= 60) return;
+        if ((wasStory || story) && !busy()) {
+          const at = holding && target() ? { land: true } : noted || here();
+          try {
+            if (at) {
+              sessionStorage.setItem(SPOT, JSON.stringify(at));
+              reloading = true;
+              history.scrollRestoration = 'manual';
+            }
+          } catch (e) { /* no storage: the browser restores what it can */ }
+          location.reload();
+          return;
+        }
+        baseW = w;
+        wasStory = story;
+      }, 250);
+    });
   }
 
   // Fonts change line breaks, and so where every trigger starts.

@@ -45,7 +45,7 @@ Rules that do not bend (details in `docs/marketing-site.md`, `docs/marketing-des
 ## Stack
 
 - **GSAP 3 core plus ScrollTrigger**, self-hosted as `marketing/gsap.js` and `marketing/scrolltrigger.js`. Lowercase single-word names, so `build-site-chrome.mjs`'s script regex and the file allow-list still hold. Keep the GSAP licence banner in each file. No CDN.
-- **No Lenis or smooth-scroll hijacking.** Native scroll plus `scrub` easing is smoother on phones and keeps `scrollIntoView` and focus honest.
+- **No Lenis or smooth-scroll hijacking** (v2). Native scroll plus `scrub` easing is smoother on phones and keeps `scrollIntoView` and focus honest. *Superseded at desktop story sizes by v3 below: Lenis on a fine pointer only, phones and touch stay native.*
 - **Pinning uses CSS `position: sticky`** inside a tall section, with ScrollTrigger reading progress (`start: 'top top', end: 'bottom bottom', scrub`). This is the reference site's own technique; it avoids pin-spacers.
 - **New homepage-only files:**
   - `marketing/home.css`: everything new, scoped under `main.home`, so no other page changes;
@@ -262,6 +262,8 @@ The v2 page read as three short films joined by plain scrolling. The diagnosis i
    - Wiring: `lenis.on('scroll', ScrollTrigger.update)`, `gsap.ticker.add(t => lenis.raf(t * 1000))`, `gsap.ticker.lagSmoothing(0)`.
    - CSS: `html.lenis { height: auto }` and `.lenis-smooth { scroll-behavior: auto }`.
    - In-page anchor clicks (`#demo`, `#tok-step-4`, skip link) go through `lenis.scrollTo(target, { offset: -headerH, duration: 1.2 })` and then focus the target as today. Native `scrollIntoView` from `tokenizer.js` must still land correctly (Lenis follows native scrolls); this is verified by check-tokenizer's "Try it" assertion.
+     - *As built (step 1):* no explicit offset. Lenis already subtracts html's `scroll-padding-top` (the header plus a gap), so the landing matches the browser's own. When the glide ends, `location.hash` is set, so history, `:target` and the focus starting point work exactly as a native click. "Try it" prevents the default and scrolls itself; `motion.js` leaves it alone, only dropping any glide still running so Lenis follows it.
+     - *The >60px reload* keeps the visitor's place (sessionStorage: a deep link not yet scrolled from lands again, else the same fraction of the same `main` child sits under the header), and doesn't fire while the card has a pick, a reel plays, a transcript is open or focus is in the page. check-tokenizer resizes 1280 → 390 mid-use and must see no request.
    - Destroyed in the `gsap.matchMedia` cleanup.
 2. **Scenes are pure functions of progress.**
    - Each scene is one `ScrollTrigger.create({ trigger, start, end, onUpdate: s => render(s.progress), onRefresh: s => render(s.progress) })`, with no scrub value.

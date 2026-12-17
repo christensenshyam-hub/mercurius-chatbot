@@ -31,6 +31,12 @@
      9. Contrast, forced colours, reduced motion, print
    ============================================================ */
 
+/* Lenis (motion.js adds html.lenis at STORY sizes on a fine pointer):
+   the document keeps its natural height, and while Lenis drives a scroll
+   the browser's own smooth scrolling stays out of its way. */
+html.lenis, html.lenis body { height: auto; }
+html.lenis.lenis-smooth { scroll-behavior: auto; }
+
 /* ---------- 1. Chapters ---------- */
 /* A big chapter numeral over the eyebrow (aria-hidden: it repeats the
    order). Periwinkle at 52%: 3.3:1 on --night and --night-deep, past the
