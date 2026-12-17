@@ -20,6 +20,9 @@ private final class ManualSleepClock: @unchecked Sendable {
     private var elapsed: Duration = .zero
     private var waiters: [(deadline: ContinuousClock.Instant, continuation: CheckedContinuation<Void, Never>)] = []
 
+    /// Where this clock has been moved to: the model's `timerNow`.
+    var now: ContinuousClock.Instant { lock.lock(); defer { lock.unlock() }; return origin.advanced(by: elapsed) }
+
     var pending: Int { lock.lock(); defer { lock.unlock() }; return waiters.count }
 
     /// Seconds after this clock's origin each pending sleep ends.
@@ -114,6 +117,7 @@ struct ReplyWaitLiveTests {
         let client = HeldChatClient()
         let model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(), sessionIdProvider: { "sess" })
         model.sleepUntil = { await clock.sleep(until: $0) }
+        model.timerNow = { clock.now }
         defer { clock.finish(); client.finish() }
 
         model.draft = "Why is the sky blue?"
@@ -172,6 +176,7 @@ struct ReplyWaitLiveTests {
         let client = HeldChatClient()
         let model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(), sessionIdProvider: { "sess" })
         model.sleepUntil = { await clock.sleep(until: $0) }
+        model.timerNow = { clock.now }
         defer { clock.finish(); client.finish() }
 
         model.draft = "Hi"
@@ -193,6 +198,7 @@ struct ReplyWaitLiveTests {
         let client = HeldChatClient()
         let model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(), sessionIdProvider: { "sess" })
         model.sleepUntil = { await clock.sleep(until: $0) }
+        model.timerNow = { clock.now }
         defer { clock.finish(); client.finish() }
 
         model.draft = "Hi"
@@ -243,6 +249,7 @@ struct RetryCountdownLiveTests {
         let client = HeldChatClient()
         let model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(), sessionIdProvider: { "sess" })
         model.sleepUntil = { await clock.sleep(until: $0) }
+        model.timerNow = { clock.now }
         defer { clock.finish(); client.finish() }
 
         model.draft = "Hello"
@@ -257,8 +264,7 @@ struct RetryCountdownLiveTests {
         model.retry()
         #expect(model.messages.last?.status != .streaming, "too soon: Retry does nothing")
 
-        // The hold started a moment after this clock's origin: half a
-        // second in, nothing has changed yet.
+        // Half a second into the hold, nothing has changed yet.
         clock.advance(by: 0.5)
         try await Task.sleep(for: .milliseconds(20))
         #expect(model.retrySecondsLeft == 3)

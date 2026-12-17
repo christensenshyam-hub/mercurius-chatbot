@@ -86,6 +86,11 @@ public final class ChatViewModel {
     @ObservationIgnored var sleepUntil: @Sendable (ContinuousClock.Instant) async throws -> Void = {
         try await Task.sleep(until: $0, clock: .continuous)
     }
+    /// The moment those timers count from. Real time; tests set it with
+    /// `sleepUntil` so both read the same clock (a real start against a
+    /// hand-moved sleep left the deadlines short by however long the test
+    /// took to get there).
+    @ObservationIgnored var timerNow: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
 
     /// Active teaching mode. Defaults to Socratic on first launch;
     /// updated from the server on each `complete` event and on
@@ -1692,7 +1697,7 @@ public final class ChatViewModel {
         }
         retryHeldUntil = clock.now().addingTimeInterval(wait)
         retryCountdown = steps.initial
-        let start = ContinuousClock.now
+        let start = timerNow()
         let sleepUntil = self.sleepUntil
         retryHoldTask = Task { [weak self] in
             for step in steps.changes {
@@ -1713,7 +1718,7 @@ public final class ChatViewModel {
     private func startReplyWait(for placeholderId: UUID) {
         replyWaitTask?.cancel()
         replyWait = PendingReplyWait(messageID: placeholderId, stage: .thinking)
-        let start = ContinuousClock.now
+        let start = timerNow()
         let sleepUntil = self.sleepUntil
         replyWaitTask = Task { [weak self] in
             for stage in ReplyWait.allCases where stage.startsAfter > 0 {
