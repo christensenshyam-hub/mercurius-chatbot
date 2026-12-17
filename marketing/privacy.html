@@ -172,9 +172,15 @@
 
         <p class="lede">
           <strong>Usage rows.</strong> For each request we record which
-          feature was used, how many tokens it took, and what it cost; for a
-          photo you attach, its size. The rows are filed under your session ID
-          so we can apply daily limits. They contain no message content.
+          feature was used, how many tokens it took, what it cost, how long
+          the reply took to start, and whether Mercurius checked the whole
+          reply before showing it; for a photo you attach, its size. If a
+          message is turned away, for example because a daily limit was
+          reached, we record that too, with the reason. It doesn't count
+          against your limits. The rows are filed under your session ID so we
+          can apply daily limits and see how well Mercurius works, such as how
+          quickly replies start and how many students come back. They contain
+          no message content.
         </p>
 
         <p class="lede">
