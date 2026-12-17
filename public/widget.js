@@ -201,6 +201,15 @@
       'invalid_messages', 'invalid_request', 'payload_too_large', 'content_too_long', 'http_413'];
 
     // SSE error frame: { type:'error', code, error: <student-facing text> }.
+    // A 'status' frame: what the server is doing before any text comes.
+    // 'checking' is a homework or writing reply held back whole to be
+    // checked first (lib/holdBack.js). Any other state: no line.
+    var STATUS_LINES = { checking: 'Merc is checking his work\u2026' };
+    function statusLine(frame) {
+      if (!frame || frame.type !== 'status' || typeof frame.state !== 'string') return null;
+      return Object.prototype.hasOwnProperty.call(STATUS_LINES, frame.state) ? STATUS_LINES[frame.state] : null;
+    }
+
     function describeErrorFrame(frame) {
       frame = frame || {};
       return {
@@ -523,6 +532,7 @@
       escapeAttr: escapeAttr,
       createSseParser: createSseParser,
       describeErrorFrame: describeErrorFrame,
+      statusLine: statusLine,
       describeErrorBody: describeErrorBody,
       isRetryable: isRetryable,
       PROMPTS: PROMPTS,
@@ -2610,6 +2620,7 @@
       var parser = Core.createSseParser();
       var completeData = null;
       var lastStreamUpdate = 0;
+      var statusShown = false;
 
       // Returns 'error' | 'done' | undefined (keep reading).
       function handleFrames(frames) {
@@ -2621,6 +2632,14 @@
             if (now - lastStreamUpdate > 80) {
               updateStreamBubble(streamBubble, fullText);
               lastStreamUpdate = now;
+            }
+          } else if (f.type === 'status') {
+            // Before any text only, and said once to screen readers.
+            var line = Core.statusLine(f);
+            if (line && !fullText && !statusShown) {
+              statusShown = true;
+              showStreamStatus(streamBubble, line);
+              announce(line.replace(/\u2026$/, '.'));
             }
           } else if (f.type === 'complete') {
             completeData = f;
@@ -2769,6 +2788,17 @@
     container.appendChild(wrapper);
     scrollToBottom();
     return wrapper;
+  }
+
+  // The streaming bubble's line while no text has come (a held-back reply).
+  // The first text replaces it (updateStreamBubble rewrites the bubble).
+  function showStreamStatus(wrapper, line) {
+    if (!wrapper) return;
+    var bubble = wrapper.querySelector('.merc-bubble');
+    if (bubble) {
+      bubble.innerHTML = '<span class="merc-stream-status">' + escapeHtml(line) + '</span><span class="merc-stream-cursor"></span>';
+      scrollToBottom();
+    }
   }
 
   function updateStreamBubble(wrapper, text) {

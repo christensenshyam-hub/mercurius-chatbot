@@ -2139,6 +2139,12 @@
 /* ============================================================
    Streaming cursor + offline fallback
    ============================================================ */
+/* A held-back reply's line until its text comes (Core.statusLine). */
+.merc-stream-status {
+  color: var(--merc-muted);
+  font-style: italic;
+}
+
 .merc-stream-cursor {
   display: inline-block;
   width: 6px;

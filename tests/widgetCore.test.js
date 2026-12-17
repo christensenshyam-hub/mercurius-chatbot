@@ -549,3 +549,16 @@ describe('numbers shown to students', () => {
     assert.equal(Core.clampScore(undefined), 0);
   });
 });
+
+describe('status frames (retention audit 2026-12-16, finding 1)', () => {
+  test('a held-back reply\'s status frame gets its line; anything else gets none', () => {
+    const frames = Core.createSseParser().push(': connected\n\ndata: {"type":"status","state":"checking"}\n\ndata: {"type":"delta","text":"Hi."}\n\n');
+    assert.equal(frames[0].type, 'status');
+    assert.equal(Core.statusLine(frames[0]), 'Merc is checking his work\u2026');
+    assert.equal(Core.statusLine(frames[1]), null);
+    assert.equal(Core.statusLine({ type: 'status', state: 'someday' }), null);
+    assert.equal(Core.statusLine({ type: 'status', state: 'toString' }), null);
+    assert.equal(Core.statusLine({ type: 'status' }), null);
+    assert.equal(Core.statusLine(null), null);
+  });
+});

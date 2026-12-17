@@ -85,6 +85,12 @@ describe('web/app.html', () => {
     assert.ok(PAGE.includes('const API = location.origin;'));
   });
 
+  test('a held-back reply\'s status frame shows the widget\'s line until text comes', () => {
+    assert.ok(PAGE.includes('f.type === "status" && f.state === "checking" && !text'));
+    assert.ok(PAGE.includes('Merc is checking his work\\u2026'));
+    assert.ok(WIDGET.includes("checking: 'Merc is checking his work\\u2026'"));
+  });
+
   test('lists every lesson the widget offers, with the same openers', () => {
     const ids = [...WIDGET.matchAll(/\{ id: '(u\d_l\d)'/g)].map((m) => m[1]);
     assert.ok(ids.length >= 30);
