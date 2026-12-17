@@ -30,6 +30,11 @@ struct LearningPathView: View {
     @State private var mercLine: String?
     @State private var mercLineTask: Task<Void, Never>?
 
+    /// What a tapped locked stop needs first ("Finish Lesson 2 first."),
+    /// shown for a moment at the bottom of the path.
+    @State private var lockedHint: String?
+    @State private var lockedHintTask: Task<Void, Never>?
+
     var body: some View {
         // Compute the frontier once per render; threaded into each node.
         let current = currentStopId
@@ -76,6 +81,15 @@ struct LearningPathView: View {
                 }
                 .scrollContentBackground(.hidden)
                 .background(BrandColor.background)
+                .overlay(alignment: .bottom) {
+                    if let lockedHint {
+                        LockedStopHintView(text: lockedHint)
+                            .padding(.horizontal, BrandSpacing.lg)
+                            .padding(.bottom, BrandSpacing.lg)
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(reduceMotion ? .linear(duration: 0.15) : .easeOut(duration: 0.2), value: lockedHint)
                 .onAppear {
                     // Basics opens at its header while the one-time text-size
                     // offer waits there, so the learner sees it first.
@@ -212,15 +226,16 @@ struct LearningPathView: View {
                 } else {
                     connector(before: element, nodeIndex: nodeIndex, previous: previous)
                 }
+                let hint = lockedHint(for: lesson, in: unit)
                 Button {
-                    guard status != .locked else { return }
+                    guard status != .locked else { return showLockedHint(hint) }
                     onStartLesson(lesson)
                 } label: {
                     LessonNode(lesson: lesson, status: status, labelSide: labelSide(for: nodeIndex),
                                isFrontier: isFrontier)
                 }
                 .buttonStyle(.plain)
-                .lockedNode(status == .locked)
+                .lockedNode(status == .locked, hint: hint)
                 .offset(x: LearningPathMetrics.offset(for: nodeIndex))
             }
             .overlay(alignment: mercSide(for: nodeIndex)) {
@@ -231,14 +246,15 @@ struct LearningPathView: View {
             let status = unitTestStatus(unit, current: current)
             VStack(spacing: 0) {
                 connector(before: element, nodeIndex: nodeIndex, previous: previous)
+                let hint = lockedHint(forTestOf: unit)
                 Button {
-                    guard status != .locked else { return }
+                    guard status != .locked else { return showLockedHint(hint) }
                     onStartUnitTest(unit)
                 } label: {
                     UnitTestNode(unit: unit, status: status, labelSide: labelSide(for: nodeIndex))
                 }
                 .buttonStyle(.plain)
-                .lockedNode(status == .locked)
+                .lockedNode(status == .locked, hint: hint)
                 .offset(x: LearningPathMetrics.offset(for: nodeIndex))
             }
             .overlay(alignment: mercSide(for: nodeIndex)) {
@@ -264,26 +280,57 @@ struct LearningPathView: View {
 
         case .lesson(let lesson, let unit, _):
             let status = lessonStatus(lesson, in: unit, current: current)
+            let hint = lockedHint(for: lesson, in: unit)
             Button {
-                guard status != .locked else { return }
+                guard status != .locked else { return showLockedHint(hint) }
                 onStartLesson(lesson)
             } label: {
                 LessonNode(lesson: lesson, status: status, labelSide: .trailing,
                            isFrontier: current == PathElement.lessonId(lesson), layout: .list)
             }
             .buttonStyle(.plain)
-            .lockedNode(status == .locked)
+            .lockedNode(status == .locked, hint: hint)
 
         case .unitTest(let unit, _):
             let status = unitTestStatus(unit, current: current)
+            let hint = lockedHint(forTestOf: unit)
             Button {
-                guard status != .locked else { return }
+                guard status != .locked else { return showLockedHint(hint) }
                 onStartUnitTest(unit)
             } label: {
                 UnitTestNode(unit: unit, status: status, labelSide: .trailing, layout: .list)
             }
             .buttonStyle(.plain)
-            .lockedNode(status == .locked)
+            .lockedNode(status == .locked, hint: hint)
+        }
+    }
+
+    // MARK: - Locked stops
+
+    /// What unlocks `lesson`: the lesson before it in its unit.
+    private func lockedHint(for lesson: Lesson, in unit: Unit) -> String {
+        let index = unit.lessons.firstIndex(where: { $0.id == lesson.id })
+        let previous = index.flatMap { $0 > 0 ? unit.lessons[$0 - 1] : nil }
+        return PathStopPresentation.lockedLessonHint(previous: previous)
+    }
+
+    /// What unlocks `unit`'s test: its lessons not yet done.
+    private func lockedHint(forTestOf unit: Unit) -> String {
+        PathStopPresentation.lockedUnitTestHint(
+            unitNumber: unit.number,
+            remaining: unit.lessons.filter { !progress.isCompleted($0.id) })
+    }
+
+    /// Say what a tapped locked stop needs, for a few seconds. VoiceOver
+    /// hears it too (its hint already carries the same words).
+    private func showLockedHint(_ hint: String) {
+        lockedHintTask?.cancel()
+        lockedHint = hint
+        AccessibilityNotification.Announcement(hint).post()
+        lockedHintTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            lockedHint = nil
         }
     }
 
@@ -470,12 +517,47 @@ private enum PathElement: Identifiable {
 }
 
 private extension View {
-    /// A locked node takes no taps and isn't announced as a button, but
-    /// keeps its full colours: `.disabled` dimmed the already-secondary
-    /// "Locked" label below a readable contrast (AUD-21). The node's own
+    /// A locked node isn't announced as a button and keeps its full
+    /// colours: `.disabled` dimmed the already-secondary "Locked" label
+    /// below a readable contrast (AUD-21). A tap says what unlocks it
+    /// instead of starting anything (retention audit finding 22), and
+    /// VoiceOver reads the same words as its hint. The node's own
     /// accessibility label still says "Locked".
-    func lockedNode(_ locked: Bool) -> some View {
-        allowsHitTesting(!locked)
-            .accessibilityRemoveTraits(locked ? .isButton : [])
+    @ViewBuilder
+    func lockedNode(_ locked: Bool, hint: String) -> some View {
+        if locked {
+            accessibilityRemoveTraits(.isButton)
+                .accessibilityHint(hint)
+        } else {
+            self
+        }
+    }
+}
+
+/// The note a tapped locked stop shows at the bottom of the path.
+private struct LockedStopHintView: View {
+    let text: String
+
+    var body: some View {
+        Label {
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "lock.fill")
+                .accessibilityHidden(true)
+        }
+        .font(BrandFont.roundedCaption)
+        .foregroundStyle(BrandColor.text)
+        .padding(.vertical, BrandSpacing.sm)
+        .padding(.horizontal, BrandSpacing.md)
+        .background(
+            Capsule()
+                .fill(BrandColor.surfaceElevated)
+                .overlay(Capsule().strokeBorder(BrandColor.border, lineWidth: 1))
+                .brandShadow(.card)
+        )
+        .allowsHitTesting(false)
+        // The tap already announced it; don't read it twice.
+        .accessibilityHidden(true)
     }
 }
