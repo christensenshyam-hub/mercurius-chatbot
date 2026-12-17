@@ -109,6 +109,56 @@ public final class StreakStore {
         return server.date(byAdding: .day, value: streakGraceDays + 1, to: day)
     }
 
+    /// Whether the cached streak has ended on the server: `now` is past
+    /// `saveDeadline`, so the next chat starts over at 1. A streak in its
+    /// forgiven grace day is not lapsed. Nothing to lapse at 0, and a value
+    /// with no stamp (cached before stamps existed) is left as it is.
+    public func isLapsed(now: Date = Date()) -> Bool {
+        Self.isLapsed(current: current, stamp: lastUpdatedAt, now: now)
+    }
+
+    nonisolated public static func isLapsed(current: Int, stamp: Date?, now: Date) -> Bool {
+        guard current > 0, let deadline = saveDeadline(stamp: stamp) else { return false }
+        return now >= deadline
+    }
+
+    /// The streak to draw (the chip, the Progress hero, the Live Activity):
+    /// `current`, or 0 once it has lapsed. The server keeps the old number
+    /// in its row until the next chat resets it to 1, so the cache can't be
+    /// shown as it is. `best` is untouched.
+    public var displayed: Int { displayed(now: Date()) }
+
+    public func displayed(now: Date) -> Int {
+        isLapsed(now: now) ? 0 : current
+    }
+
+    /// A streak Home may say is alive: confirmed recently enough
+    /// (`isCurrentFresh`) and not past the server's cutoff, which west of
+    /// New York comes before the local day ends.
+    public var isCurrentAlive: Bool {
+        isCurrentFresh && !isLapsed()
+    }
+
+    /// The streak that just ended, for Home's one gentle line about it:
+    /// its length, and the deadline it lapsed at (which names this lapse,
+    /// so the line shows once per lapse). Nil while the streak is alive,
+    /// in its grace day, or was a single day.
+    public func endedStreak(now: Date = Date()) -> EndedStreak? {
+        guard isLapsed(now: now), current >= 2, let deadline = saveDeadline else { return nil }
+        return EndedStreak(days: current, lapsedAt: deadline)
+    }
+
+    /// A streak that has ended: how long it ran, and when it lapsed.
+    public struct EndedStreak: Equatable, Sendable {
+        public let days: Int
+        public let lapsedAt: Date
+
+        public init(days: Int, lapsedAt: Date) {
+            self.days = days
+            self.lapsedAt = lapsedAt
+        }
+    }
+
     /// `update` stamps the moment of the chat, read in `calendar`. `seed`
     /// stamps UTC midnight of the server's `last_session_date`, which west of
     /// UTC reads locally as the evening before — so a stamp at exactly UTC

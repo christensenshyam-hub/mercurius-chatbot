@@ -184,9 +184,10 @@ public final class AppEnvironment: ObservableObject {
             progress: progress,
             defaults: Self.makeDefaults(suite: Self.uiTestCertificateSuite, arguments: arguments))
         if isUITesting {
-            // Every UI test anchors on Home's CTAs; the card would push them
-            // down. Its logic is covered by the AppFeature unit tests.
+            // Every UI test anchors on Home's CTAs; a card would push them
+            // down. Their logic is covered by the AppFeature unit tests.
             reminderCardStore.markHandled()
+            reminderCardStore.isQuiet = true
         }
         #if os(macOS)
         let client = apiClient

@@ -27,9 +27,10 @@ import SettingsFeature
 /// unit stays offered between the two, as a quieter text button. Once
 /// Basics is finished the next-stop button is **Take the Deep dive**.
 ///
-/// Above them, "This week · 1 of 2 lessons" tracks the weekly goal. Installs that
-/// finished onboarding before the weekly nudges existed get a one-time card
-/// offering them.
+/// Above them, "This week · 1 of 2 lessons" tracks the weekly goal. One small
+/// card (`HomeNotice`) may sit above Merc: the weekly nudges after the first
+/// finished lesson, the daily streak reminder once a streak reaches 2 days,
+/// or one gentle line when a streak has ended.
 ///
 /// Motion is fully gated on Reduce Motion (everything renders settled, full
 /// greeting shown instantly). At accessibility type sizes Merc shrinks so the
@@ -50,9 +51,10 @@ struct HomeView: View {
     private let onOpenLessons: () -> Void
     /// The quieter "Take the Unit N check" button (`state.pendingCheck`).
     private let onStartPendingCheck: () -> Void
-    private let showsReminderCard: Bool
-    private let onAcceptReminders: () -> Void
-    private let onDismissReminderCard: () -> Void
+    /// The one-time offer or note, if any.
+    private let notice: HomeNotice?
+    private let onAcceptNotice: () -> Void
+    private let onDismissNotice: () -> Void
 
     init(
         state: HomeState,
@@ -60,18 +62,18 @@ struct HomeView: View {
         onStartChat: @escaping () -> Void,
         onOpenLessons: @escaping () -> Void = {},
         onStartPendingCheck: @escaping () -> Void = {},
-        showsReminderCard: Bool = false,
-        onAcceptReminders: @escaping () -> Void = {},
-        onDismissReminderCard: @escaping () -> Void = {}
+        notice: HomeNotice? = nil,
+        onAcceptNotice: @escaping () -> Void = {},
+        onDismissNotice: @escaping () -> Void = {}
     ) {
         self.state = state
         self.onStartNext = onStartNext
         self.onStartChat = onStartChat
         self.onOpenLessons = onOpenLessons
         self.onStartPendingCheck = onStartPendingCheck
-        self.showsReminderCard = showsReminderCard
-        self.onAcceptReminders = onAcceptReminders
-        self.onDismissReminderCard = onDismissReminderCard
+        self.notice = notice
+        self.onAcceptNotice = onAcceptNotice
+        self.onDismissNotice = onDismissNotice
     }
 
     // MARK: - State
@@ -125,8 +127,8 @@ struct HomeView: View {
                     brandRow
                         .padding(.top, BrandSpacing.md)
 
-                    if showsReminderCard && !compact {
-                        reminderCard
+                    if let notice, !compact {
+                        noticeCard(notice)
                             .padding(.top, BrandSpacing.lg)
                             .transition(.opacity)
                     }
@@ -143,11 +145,11 @@ struct HomeView: View {
 
                     ctaSection
 
-                    // On a short screen the one-time reminder offer waits
+                    // On a short screen the one-time offer or note waits
                     // under the CTAs, so it never pushes "Chat with Merc"
                     // below the fold (AUD-50).
-                    if showsReminderCard && compact {
-                        reminderCard
+                    if let notice, compact {
+                        noticeCard(notice)
                             .padding(.top, BrandSpacing.lg)
                             .transition(.opacity)
                     }
@@ -349,46 +351,90 @@ struct HomeView: View {
         .accessibilityLabel(state.weekAccessibilityLabel)
     }
 
-    /// The one-time weekly-nudge offer. Compact, above Merc, so it never
-    /// pushes the CTAs out of reach.
-    private var reminderCard: some View {
+    /// The one-time offer (weekly nudges, the daily streak reminder) or the
+    /// line about an ended streak. Compact, above Merc, so it never pushes
+    /// the CTAs out of reach.
+    @ViewBuilder
+    private func noticeCard(_ notice: HomeNotice) -> some View {
+        if notice.acceptTitle == nil {
+            streakEndedLine(notice)
+        } else {
+            offerCard(notice)
+        }
+    }
+
+    private func offerCard(_ notice: HomeNotice) -> some View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             HStack(alignment: .top, spacing: BrandSpacing.sm) {
-                Image(systemName: "bell.badge")
+                Image(systemName: notice.symbol)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(BrandColor.accent)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Want Merc to remind you twice a week?")
+                    Text(notice.title)
                         .font(BrandFont.roundedBodyEmphasized)
                         .foregroundStyle(BrandColor.text)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Wednesday at 7 PM and Sunday at 6 PM. You can change this in Progress.")
-                        .font(BrandFont.caption)
-                        .foregroundStyle(BrandColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail = notice.detail {
+                        Text(detail)
+                            .font(BrandFont.caption)
+                            .foregroundStyle(BrandColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             let buttons = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: BrandSpacing.xs))
                 : AnyLayout(HStackLayout(spacing: BrandSpacing.sm))
             buttons {
-                BrandButton("Remind me", style: .primary, action: onAcceptReminders)
-                    .accessibilityIdentifier("home.reminderCard.accept")
-                BrandButton("Not now", style: .ghost, action: onDismissReminderCard)
-                    .accessibilityIdentifier("home.reminderCard.dismiss")
+                BrandButton(notice.acceptTitle ?? "", style: .primary, action: onAcceptNotice)
+                    .accessibilityIdentifier("\(notice.identifier).accept")
+                BrandButton(HomeNotice.notNowTitle, style: .ghost, action: onDismissNotice)
+                    .accessibilityIdentifier("\(notice.identifier).dismiss")
             }
         }
         .padding(BrandSpacing.md)
         .frame(maxWidth: 420, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                .fill(BrandColor.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                        .strokeBorder(BrandColor.border, lineWidth: 1)
-                )
-        )
+        .background(noticeBackground)
+    }
+
+    /// One gentle line and a close button: no button to press on, Home's
+    /// own buttons are the way to start again.
+    private func streakEndedLine(_ notice: HomeNotice) -> some View {
+        HStack(alignment: .center, spacing: BrandSpacing.sm) {
+            Image(systemName: notice.symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(BrandColor.textSecondary)
+                .accessibilityHidden(true)
+            Text(notice.title)
+                .font(BrandFont.roundedCaption)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onDismissNotice) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(HomeNotice.dismissLabel)
+            .accessibilityIdentifier("\(notice.identifier).dismiss")
+        }
+        .padding(.leading, BrandSpacing.md)
+        .padding(.vertical, BrandSpacing.xxs)
+        .frame(maxWidth: 420, alignment: .leading)
+        .background(noticeBackground)
+    }
+
+    private var noticeBackground: some View {
+        RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+            .fill(BrandColor.surface)
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                    .strokeBorder(BrandColor.border, lineWidth: 1)
+            )
     }
 
     // MARK: - Entrance choreography
@@ -497,17 +543,21 @@ private func previewState(streak: Int = 0) -> HomeState {
 }
 
 #Preview("Light") {
-    HomeView(state: previewState(), onStartNext: {}, onStartChat: {}, showsReminderCard: true)
+    HomeView(state: previewState(), onStartNext: {}, onStartChat: {}, notice: .weeklyReminders)
         .preferredColorScheme(.light)
 }
 
 #Preview("Dark") {
-    HomeView(state: previewState(streak: 5), onStartNext: {}, onStartChat: {})
+    HomeView(state: previewState(streak: 5), onStartNext: {}, onStartChat: {}, notice: .streakReminder)
         .preferredColorScheme(.dark)
 }
 
+#Preview("Streak ended") {
+    HomeView(state: previewState(), onStartNext: {}, onStartChat: {}, notice: .streakEnded(days: 5))
+}
+
 #Preview("Accessibility XXL") {
-    HomeView(state: previewState(), onStartNext: {}, onStartChat: {}, showsReminderCard: true)
+    HomeView(state: previewState(), onStartNext: {}, onStartChat: {}, notice: .weeklyReminders)
         .environment(\.dynamicTypeSize, .accessibility3)
 }
 #endif

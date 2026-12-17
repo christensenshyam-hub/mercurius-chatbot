@@ -5,23 +5,42 @@ import UserNotifications
 import EngagementFeature
 #endif
 
-/// The one-time Home card that offers the weekly nudges to installs which
-/// finished onboarding without choosing them — every install upgraded from
-/// before the nudges existed. New installs answer the same question on
-/// onboarding's "Your path" step, which marks the card handled, so they never
-/// see it.
+/// Home's one-time offers and notes (`HomeNotice`), and whether each was
+/// answered:
+///
+/// - the weekly-nudge card, offered after the student's first finished
+///   lesson. "Your path" marks it handled only when the student flips its
+///   reminder switch there, not just for showing it (retention audit
+///   finding 3);
+/// - the daily streak reminder, offered once when a streak reaches 2 days;
+/// - the line about a streak that ended, shown on one Home visit per lapse
+///   (finding 4).
+///
+/// "Start over" clears all three (`reset`): the student's journey starts
+/// again, and so do the offers.
 @MainActor
 @Observable
 final class ReminderCardStore {
     static let storageKey = "home.reminderCard.handled"
+    static let streakOfferKey = "home.streakReminderOffer.handled"
+    static let lapseNoticeKey = "home.streakEndedNotice.shownFor"
 
     private(set) var isHandled: Bool
+    /// The daily streak reminder offer was accepted or dismissed.
+    private(set) var streakOfferHandled: Bool
+    /// The lapse (named by its deadline) whose line Home has shown.
+    private(set) var lapseNoticeShownFor: Date?
+    /// UI tests: no offers or notes at all, so Home's CTAs stay where every
+    /// test expects them. In memory only.
+    var isQuiet = false
 
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.isHandled = defaults.bool(forKey: Self.storageKey)
+        self.streakOfferHandled = defaults.bool(forKey: Self.streakOfferKey)
+        self.lapseNoticeShownFor = defaults.object(forKey: Self.lapseNoticeKey) as? Date
     }
 
     /// Accepted, dismissed, or answered in onboarding — never shown again.
@@ -29,6 +48,34 @@ final class ReminderCardStore {
         guard !isHandled else { return }
         isHandled = true
         defaults.set(true, forKey: Self.storageKey)
+    }
+
+    /// The streak reminder offer was accepted or dismissed — never again.
+    func markStreakOfferHandled() {
+        guard !streakOfferHandled else { return }
+        streakOfferHandled = true
+        defaults.set(true, forKey: Self.streakOfferKey)
+    }
+
+    /// Home has shown the line for the streak that lapsed at `lapsedAt`.
+    func markLapseNoticeShown(_ lapsedAt: Date) {
+        lapseNoticeShownFor = lapsedAt
+        defaults.set(lapsedAt, forKey: Self.lapseNoticeKey)
+    }
+
+    /// Whether Home has already shown the line for this lapse.
+    func hasShownLapseNotice(_ lapsedAt: Date) -> Bool {
+        lapseNoticeShownFor == lapsedAt
+    }
+
+    /// "Start over": every offer and note can come back.
+    func reset() {
+        isHandled = false
+        streakOfferHandled = false
+        lapseNoticeShownFor = nil
+        defaults.removeObject(forKey: Self.storageKey)
+        defaults.removeObject(forKey: Self.streakOfferKey)
+        defaults.removeObject(forKey: Self.lapseNoticeKey)
     }
 
     /// Where iOS stands on notifications for Mercurius.
@@ -40,17 +87,33 @@ final class ReminderCardStore {
     }
 
     /// Offered once to a student whose weekly nudges are off, after
-    /// onboarding. An authorized install is asked too, since nudges it never
-    /// chose stay off. Not when iOS notifications are off — Home shouldn't
-    /// ask for what iOS Settings has refused — and not before the permission
-    /// is known (`nil`).
+    /// onboarding and their first finished lesson (a moment that went well,
+    /// not the middle of a choice). An authorized install is asked too,
+    /// since nudges it never chose stay off. Not when iOS notifications are
+    /// off — Home shouldn't ask for what iOS Settings has refused — and not
+    /// before the permission is known (`nil`).
     static func shows(
         weeklyEnabled: Bool,
         handled: Bool,
         onboardingComplete: Bool,
+        hasFinishedLesson: Bool,
         permission: Permission?
     ) -> Bool {
-        guard !weeklyEnabled, !handled, onboardingComplete, let permission else { return false }
+        guard !weeklyEnabled, !handled, onboardingComplete, hasFinishedLesson,
+              let permission else { return false }
+        return permission != .denied
+    }
+
+    /// The daily streak reminder, offered once: a live streak of at least
+    /// 2 days, the reminder off, the offer never answered, and iOS not set
+    /// against notifications.
+    static func showsStreakOffer(
+        streak: Int,
+        dailyEnabled: Bool,
+        handled: Bool,
+        permission: Permission?
+    ) -> Bool {
+        guard streak >= 2, !dailyEnabled, !handled, let permission else { return false }
         return permission != .denied
     }
 

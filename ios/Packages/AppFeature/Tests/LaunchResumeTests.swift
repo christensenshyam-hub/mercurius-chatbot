@@ -117,15 +117,17 @@ struct ReminderCardStoreTests {
         let weeklyEnabled: Bool
         let handled: Bool
         let onboardingComplete: Bool
+        var finishedLesson = true
         let permission: ReminderCardStore.Permission?
         let shows: Bool
         var testDescription: String {
             "weekly \(weeklyEnabled), handled \(handled), onboarded \(onboardingComplete), "
+                + "lesson \(finishedLesson), "
                 + "permission \(permission.map { "\($0)" } ?? "unknown") → \(shows ? "shown" : "hidden")"
         }
     }
 
-    @Test("Offered once to an onboarded student whose weekly nudges are off, unless iOS refused notifications",
+    @Test("Offered once to an onboarded student whose weekly nudges are off, after a finished lesson, unless iOS refused notifications",
           arguments: [
               // A 2.2 install that never allowed notifications.
               Row(weeklyEnabled: false, handled: false, onboardingComplete: true, permission: .notDetermined, shows: true),
@@ -135,16 +137,20 @@ struct ReminderCardStoreTests {
               Row(weeklyEnabled: false, handled: false, onboardingComplete: true, permission: nil, shows: false),
               // Already on (Progress hub, "Your path"): nothing to offer.
               Row(weeklyEnabled: true, handled: false, onboardingComplete: true, permission: .allowed, shows: false),
-              // "Remind me", "Not now", or answered on "Your path".
+              // "Remind me", "Not now", or the switch flipped on "Your path".
               Row(weeklyEnabled: false, handled: true, onboardingComplete: true, permission: .notDetermined, shows: false),
               Row(weeklyEnabled: false, handled: true, onboardingComplete: true, permission: .allowed, shows: false),
               Row(weeklyEnabled: false, handled: false, onboardingComplete: false, permission: .notDetermined, shows: false),
+              // No lesson finished yet: it waits for that good moment.
+              Row(weeklyEnabled: false, handled: false, onboardingComplete: true, finishedLesson: false,
+                  permission: .notDetermined, shows: false),
           ])
     func visibility(_ row: Row) {
         #expect(ReminderCardStore.shows(
             weeklyEnabled: row.weeklyEnabled,
             handled: row.handled,
             onboardingComplete: row.onboardingComplete,
+            hasFinishedLesson: row.finishedLesson,
             permission: row.permission
         ) == row.shows)
     }
@@ -155,7 +161,8 @@ struct ReminderCardStoreTests {
         ReminderCardStore(defaults: defaults).markHandled()
         let reloaded = ReminderCardStore(defaults: defaults)
         #expect(!ReminderCardStore.shows(weeklyEnabled: false, handled: reloaded.isHandled,
-                                         onboardingComplete: true, permission: .notDetermined))
+                                         onboardingComplete: true, hasFinishedLesson: true,
+                                         permission: .notDetermined))
     }
 
     @Test("Handled persists across instances")
@@ -167,5 +174,130 @@ struct ReminderCardStoreTests {
         #expect(first.isHandled)
         #expect(ReminderCardStore(defaults: defaults).isHandled)
         #expect(defaults.bool(forKey: ReminderCardStore.storageKey))
+    }
+
+    @Test("A fresh install's card is unanswered until the student flips the switch on Your path")
+    func yourPathOnlyCountsAChoice() {
+        let defaults = freshDefaults("card.yourPath")
+        let store = ReminderCardStore(defaults: defaults)
+        // Showing the step no longer answers it.
+        #expect(!store.isHandled)
+        YourPathStep.recordReminderChoice(store)
+        #expect(ReminderCardStore(defaults: defaults).isHandled)
+    }
+
+    struct StreakRow: Sendable, CustomTestStringConvertible {
+        let streak: Int
+        let dailyEnabled: Bool
+        let handled: Bool
+        let permission: ReminderCardStore.Permission?
+        let shows: Bool
+        var testDescription: String {
+            "streak \(streak), daily \(dailyEnabled), handled \(handled), "
+                + "permission \(permission.map { "\($0)" } ?? "unknown") → \(shows ? "shown" : "hidden")"
+        }
+    }
+
+    @Test("The daily streak reminder is offered once a streak reaches 2 days",
+          arguments: [
+              StreakRow(streak: 2, dailyEnabled: false, handled: false, permission: .notDetermined, shows: true),
+              StreakRow(streak: 9, dailyEnabled: false, handled: false, permission: .allowed, shows: true),
+              StreakRow(streak: 1, dailyEnabled: false, handled: false, permission: .allowed, shows: false),
+              StreakRow(streak: 0, dailyEnabled: false, handled: false, permission: .allowed, shows: false),
+              StreakRow(streak: 3, dailyEnabled: true, handled: false, permission: .allowed, shows: false),
+              StreakRow(streak: 3, dailyEnabled: false, handled: true, permission: .allowed, shows: false),
+              StreakRow(streak: 3, dailyEnabled: false, handled: false, permission: .denied, shows: false),
+              StreakRow(streak: 3, dailyEnabled: false, handled: false, permission: nil, shows: false),
+          ])
+    func streakOffer(_ row: StreakRow) {
+        #expect(ReminderCardStore.showsStreakOffer(
+            streak: row.streak, dailyEnabled: row.dailyEnabled,
+            handled: row.handled, permission: row.permission
+        ) == row.shows)
+    }
+
+    @Test("The streak offer and the lapse note persist, and Start over clears every offer")
+    func resetClearsOffers() {
+        let defaults = freshDefaults("card.reset")
+        let store = ReminderCardStore(defaults: defaults)
+        let lapse = Date(timeIntervalSince1970: 1_800_000_000)
+        store.markHandled()
+        store.markStreakOfferHandled()
+        store.markLapseNoticeShown(lapse)
+        let reloaded = ReminderCardStore(defaults: defaults)
+        #expect(reloaded.isHandled && reloaded.streakOfferHandled)
+        #expect(reloaded.hasShownLapseNotice(lapse))
+        #expect(!reloaded.hasShownLapseNotice(lapse.addingTimeInterval(86_400)))
+
+        reloaded.reset()
+        #expect(!reloaded.isHandled && !reloaded.streakOfferHandled && reloaded.lapseNoticeShownFor == nil)
+        let afterReset = ReminderCardStore(defaults: defaults)
+        #expect(!afterReset.isHandled && !afterReset.streakOfferHandled)
+        #expect(!afterReset.hasShownLapseNotice(lapse))
+    }
+}
+
+@Suite("Home's one card")
+@MainActor
+struct HomeNoticeTests {
+    private let ended = StreakStore.EndedStreak(days: 5, lapsedAt: Date(timeIntervalSince1970: 1_800_000_000))
+
+    @Test("One card at a time: an ended streak, then the streak offer, then the weekly offer")
+    func priority() {
+        #expect(HomeNotice.resolve(quiet: false, endedStreak: ended, showsStreakOffer: false, showsWeeklyCard: true)
+                == .streakEnded(days: 5))
+        #expect(HomeNotice.resolve(quiet: false, endedStreak: nil, showsStreakOffer: true, showsWeeklyCard: true)
+                == .streakReminder)
+        #expect(HomeNotice.resolve(quiet: false, endedStreak: nil, showsStreakOffer: false, showsWeeklyCard: true)
+                == .weeklyReminders)
+        #expect(HomeNotice.resolve(quiet: false, endedStreak: nil, showsStreakOffer: false, showsWeeklyCard: false)
+                == nil)
+    }
+
+    @Test("UI tests see no card")
+    func quiet() {
+        #expect(HomeNotice.resolve(quiet: true, endedStreak: ended, showsStreakOffer: true, showsWeeklyCard: true)
+                == nil)
+    }
+
+    @Test("An ended streak's line shows on one Home visit, on the Deep dive only")
+    func lapseOncePerLapse() {
+        let store = ReminderCardStore(defaults: freshDefaults("notice.lapse"))
+        #expect(HomeNotice.lapseForVisit(ended: ended, track: .deepDive, store: store) == ended)
+        // Basics has no streak, so no line about one ending.
+        #expect(HomeNotice.lapseForVisit(ended: ended, track: .basics, store: store) == nil)
+        // No ended streak (alive, in its grace day, or one day long).
+        #expect(HomeNotice.lapseForVisit(ended: nil, track: .deepDive, store: store) == nil)
+
+        store.markLapseNoticeShown(ended.lapsedAt)
+        #expect(HomeNotice.lapseForVisit(ended: ended, track: .deepDive, store: store) == nil)
+        // A later streak that ends gets its own line.
+        let next = StreakStore.EndedStreak(days: 3, lapsedAt: ended.lapsedAt.addingTimeInterval(20 * 86_400))
+        #expect(HomeNotice.lapseForVisit(ended: next, track: .deepDive, store: store) == next)
+
+        let quiet = ReminderCardStore(defaults: freshDefaults("notice.quiet"))
+        quiet.isQuiet = true
+        #expect(HomeNotice.lapseForVisit(ended: ended, track: .deepDive, store: quiet) == nil)
+    }
+
+    @Test("The words: warm, short, no guilt")
+    func copy() {
+        let line = HomeNotice.streakEnded(days: 5)
+        #expect(line.title == "Your 5-day streak ended. Start a new one today?")
+        #expect(line.detail == nil)
+        #expect(line.acceptTitle == nil)
+        #expect(HomeNotice.streakReminder.title == "Want Merc to help you keep your streak going?")
+        #expect(HomeNotice.streakReminder.detail
+                == "One reminder a day, only while you have a streak. You can change the time in Progress.")
+        #expect(HomeNotice.streakReminder.acceptTitle == "Remind me")
+        // The weekly card keeps its words and its UI-test identifiers.
+        #expect(HomeNotice.weeklyReminders.title == "Want Merc to remind you twice a week?")
+        #expect(HomeNotice.weeklyReminders.identifier == "home.reminderCard")
+        for notice in [line, .streakReminder, .weeklyReminders] {
+            let words = (notice.title + " " + (notice.detail ?? "")).lowercased()
+            for guilt in ["lost", "broke", "miss", "fail", "don't let", "!"] {
+                #expect(!words.contains(guilt), "\(notice): \(guilt)")
+            }
+        }
     }
 }

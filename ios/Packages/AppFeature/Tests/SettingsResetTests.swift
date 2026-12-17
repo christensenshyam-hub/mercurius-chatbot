@@ -23,7 +23,8 @@ struct SettingsResetTests {
         onConsentWithdrawn: (@MainActor () -> Void)? = nil,
         afterReset: (@MainActor () -> Void)? = nil,
         certificates: CertificateCenter? = nil,
-        lessonAttempts: LessonAttemptStore? = nil
+        lessonAttempts: LessonAttemptStore? = nil,
+        homeOffers: ReminderCardStore? = nil
     ) -> SettingsSheet {
         let identity = SessionIdentity(keychain: InMemoryKeychain())
         let chatStore = InMemoryChatStore()
@@ -50,7 +51,8 @@ struct SettingsResetTests {
             onConsentWithdrawn: onConsentWithdrawn,
             afterReset: afterReset,
             certificates: certificates,
-            lessonAttempts: lessonAttempts
+            lessonAttempts: lessonAttempts,
+            homeOffers: homeOffers
         )
     }
 
@@ -128,6 +130,33 @@ struct SettingsResetTests {
         #expect(await model.resetSession())
         #expect(center.store.name == nil)
         #expect(center.justEarned == nil)
+    }
+
+    @Test("Start over turns the reminders off, but Home may offer them again", arguments: [true, false])
+    func startOverReopensOffers(deleteServerData: Bool) async {
+        let defaults = freshDefaults("settings.homeOffers")
+        let offers = ReminderCardStore(defaults: defaults)
+        offers.markHandled()
+        offers.markStreakOfferHandled()
+        offers.markLapseNoticeShown(Date(timeIntervalSince1970: 1_800_000_000))
+        let store = remindersOn()
+        let model = makeSheet(reminderStore: store, homeOffers: offers).makeModel(dismiss: {})
+        if deleteServerData {
+            #expect(await model.deleteServerDataAndStartOver())
+        } else {
+            #expect(await model.resetSession())
+        }
+        expectBothOff(store)
+        let reloaded = ReminderCardStore(defaults: defaults)
+        #expect(!reloaded.isHandled)
+        #expect(!reloaded.streakOfferHandled)
+        #expect(reloaded.lapseNoticeShownFor == nil)
+        // The weekly card comes back after the new learner's first lesson.
+        #expect(ReminderCardStore.shows(weeklyEnabled: store.weeklyEnabled, handled: reloaded.isHandled,
+                                        onboardingComplete: true, hasFinishedLesson: true,
+                                        permission: .allowed))
+        #expect(ReminderCardStore.showsStreakOffer(streak: 2, dailyEnabled: store.enabled,
+                                                   handled: reloaded.streakOfferHandled, permission: .allowed))
     }
 
     @Test("Reset this device only")

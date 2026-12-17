@@ -446,7 +446,8 @@ struct AppShellView: View {
             settingsPresenter: { [apiClient, sessionIdentity, themeStore, chatStore, chatModel,
                                   streakStore, achievementStore, progress, progressSync,
                                   reminderStore, scheduler, onConsentWithdrawn,
-                                  certificates = env.certificates, lessonAttempts = env.lessonAttempts] in
+                                  certificates = env.certificates, lessonAttempts = env.lessonAttempts,
+                                  homeOffers = env.reminderCardStore] in
                 AnyView(
                     SettingsSheet(
                         sessionIdentity: sessionIdentity,
@@ -470,7 +471,9 @@ struct AppShellView: View {
                         onConsentWithdrawn: onConsentWithdrawn,
                         // The certificate name goes with the rest.
                         certificates: certificates,
-                        lessonAttempts: lessonAttempts
+                        lessonAttempts: lessonAttempts,
+                        // Home's reminder offers can come back after a reset.
+                        homeOffers: homeOffers
                     )
                 )
             },
@@ -946,9 +949,11 @@ struct AppShellView: View {
             to: Calendar.current.startOfDay(for: Date())
         ) ?? Date().addingTimeInterval(3600)
         let week = WeeklyPlan.compute(progress: progress)
+        // The streak as the chip shows it: 0 once it has lapsed on the server.
+        let streak = streakStore.displayed
         let atRisk = Self.streakEndsTonight(
-            streak: streakStore.current,
-            isFresh: streakStore.isCurrentFresh,
+            streak: streak,
+            isFresh: streakStore.isCurrentAlive,
             confirmedToday: streakStore.confirmedToday,
             streakDay: streakStore.lastConfirmedDay
         )
@@ -959,7 +964,7 @@ struct AppShellView: View {
             lessonsDone: done,
             lessonsTotal: total,
             progress: fraction,
-            streakCount: streakStore.current,
+            streakCount: streak,
             level: level,
             lessonsToLevel: max(total - done, 0),
             deadline: endOfDay,

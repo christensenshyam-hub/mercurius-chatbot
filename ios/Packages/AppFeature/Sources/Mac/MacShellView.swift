@@ -241,7 +241,7 @@ struct MacShellView: View {
         let state = HomeState.build(
             // Only a streak the server confirmed recently (as Home on iOS).
             streak: Self.debugTodayDemoStreak
-                ?? (env.streakStore.isCurrentFresh ? env.streakStore.current : 0),
+                ?? (env.streakStore.isCurrentAlive ? env.streakStore.current : 0),
             progress: env.progressStore,
             track: env.trackStore.track
             // Not `movesPastPendingCheck`: Today has one hero for the next
@@ -863,7 +863,9 @@ func settingsSheet(
         // The certificate name goes with the rest.
         certificates: env.certificates,
         // The Mac doesn't run the lesson player, but the store is shared.
-        lessonAttempts: env.lessonAttempts
+        lessonAttempts: env.lessonAttempts,
+        // Today's reminder offer can come back after a reset.
+        homeOffers: env.reminderCardStore
     )
 }
 #endif
