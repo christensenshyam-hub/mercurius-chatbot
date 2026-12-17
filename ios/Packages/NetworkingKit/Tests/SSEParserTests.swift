@@ -216,6 +216,13 @@ struct SSEParserDecodeTests {
         #expect(try parseChatEvent(from: "[DONE]") == nil)
     }
 
+    @Test("A status frame: checking is read, any other state is ignored")
+    func statusFrame() throws {
+        #expect(try parseChatEvent(from: #"{"type":"status","state":"checking"}"#) == .status(.checking))
+        #expect(try parseChatEvent(from: #"{"type":"status","state":"someday"}"#) == nil)
+        #expect(try parseChatEvent(from: #"{"type":"status"}"#) == nil)
+    }
+
     @Test("Unknown event types are ignored (forward-compat)")
     func unknownType() throws {
         #expect(try parseChatEvent(from: #"{"type":"future","text":"x"}"#) == nil)

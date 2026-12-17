@@ -46,6 +46,9 @@ struct NightMessageRow: View {
     /// Which card that is, and whether it opens spoiled (Lesson 1.1's by
     /// default, the one card there was before the registry).
     var interactiveCard: LessonInteractiveCardRef = .tokenizer
+    /// The server is holding this reply back to check it
+    /// (`ChatViewModel.checkingReplyId`).
+    var checkingWork = false
 
     var body: some View {
         switch message.role {
@@ -80,7 +83,7 @@ struct NightMessageRow: View {
                 NightMercLabel()
             }
             if isEmptyTyping {
-                NightTypingIndicator()
+                NightTypingIndicator(checking: checkingWork)
             } else if !bareFailure {
                 let pieces = pieces
                 ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
@@ -200,6 +203,7 @@ extension NightMessageRow: Equatable {
             && (lhs.quizInteraction == nil) == (rhs.quizInteraction == nil)
             && lhs.quizInteraction?.isEnabled == rhs.quizInteraction?.isEnabled
             && lhs.quizInteraction?.answeredIndex == rhs.quizInteraction?.answeredIndex
+            && lhs.checkingWork == rhs.checkingWork
     }
 }
 
@@ -518,6 +522,8 @@ struct NightSourceChip: View {
 /// Merc at work: three lumen dots that pulse (still under Reduce Motion),
 /// always with the words, so the state never rests on motion alone.
 struct NightTypingIndicator: View {
+    /// A held-back reply: "Merc is checking his work…" (`ReplyStatusCopy`).
+    var checking = false
     @NightSettings private var night
     @State private var isOn = false
 
@@ -535,7 +541,7 @@ struct NightTypingIndicator: View {
                                    value: isOn)
                 }
             }
-            Text("Merc is thinking…")
+            Text(ReplyStatusCopy.line(checking: checking))
                 .nightFont(.caption)
                 .foregroundStyle(Night.ink3)
         }
@@ -543,7 +549,7 @@ struct NightTypingIndicator: View {
         .onAppear { if !night.reduceMotion { isOn = true } }
         .onDisappear { isOn = false }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Merc is thinking")
+        .accessibilityLabel(ReplyStatusCopy.spoken(checking: checking))
     }
 }
 

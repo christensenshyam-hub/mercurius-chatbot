@@ -96,6 +96,12 @@ func parseChatEvent(from payload: String) throws -> ChatStreamEvent? {
         )
         return .complete(response)
 
+    case "status":
+        // Informational only: an unknown or missing state is ignored, never
+        // an error (the reply itself is still on its way).
+        guard let state = decoded.state.flatMap(ReplyStatus.init(rawValue:)) else { return nil }
+        return .status(state)
+
     case "error":
         if let code = decoded.code, ServerRefusalCode.isRefusal(code) {
             return .refusal(

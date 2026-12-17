@@ -48,6 +48,13 @@ public final class ChatViewModel {
     /// last move to idle wasn't a reply arriving.
     public private(set) var photoLimitNotice: String?
 
+    /// The reply the server is holding back to check before sending it
+    /// (a `.status(.checking)` frame: a homework or writing turn, retention
+    /// audit 2026-12-16). Its empty bubble says "Merc is checking his work…"
+    /// in place of the thinking line until text arrives. Nil otherwise;
+    /// cleared by the first text and when the request ends.
+    public private(set) var checkingReplyId: UUID?
+
     /// Active teaching mode. Defaults to Socratic on first launch;
     /// updated from the server on each `complete` event and on
     /// successful `switchMode(to:)` calls.
@@ -1248,6 +1255,10 @@ public final class ChatViewModel {
             return
         }
 
+        // Only this request's own state: a Stop-and-resend's newer request
+        // may already have set it for its reply.
+        defer { if checkingReplyId == assistantId { checkingReplyId = nil } }
+
         // The server answers in its session's mode, not the thread's: move
         // it first if they may differ. Whoever cancelled meanwhile (Stop, New
         // Chat, another thread) has already set the state.
@@ -1320,7 +1331,12 @@ public final class ChatViewModel {
                 if Task.isCancelled { return }
 
                 switch event {
+                case .status(let status):
+                    // Before any text only: once words show, they say it.
+                    if status == .checking, !sawAnyDelta { checkingReplyId = assistantId }
+
                 case .delta(let text):
+                    if checkingReplyId == assistantId { checkingReplyId = nil }
                     sawAnyDelta = true
                     if phase == .sending { phase = .streaming }
                     receiveDelta(text, to: assistantId)

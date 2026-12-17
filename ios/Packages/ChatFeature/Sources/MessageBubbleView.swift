@@ -54,6 +54,10 @@ struct MessageBubbleView: View {
     /// placement's; the default is Lesson 1.1's, the one card there was
     /// before the registry.
     var interactiveCard: LessonInteractiveCardRef = .tokenizer
+    /// The server is holding this reply back to check it
+    /// (`ChatViewModel.checkingReplyId`): while it is still empty, the
+    /// bubble says "Merc is checking his work…" instead of thinking.
+    var checkingWork: Bool = false
 
     /// How a [Q] block behaves in THIS bubble.
     struct QuizInteraction {
@@ -591,12 +595,12 @@ struct MessageBubbleView: View {
             if !(shouldShowAvatar && avatarActivity == .aiThinking) {
                 TypingDots(animated: !reduceMotion)
             }
-            Text("Merc is thinking…")
+            Text(ReplyStatusCopy.line(checking: checkingWork))
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Merc is thinking")
+        .accessibilityLabel(ReplyStatusCopy.spoken(checking: checkingWork))
     }
 
     private func failureLabel(_ reason: String) -> some View {
@@ -643,6 +647,7 @@ struct MessageBubbleView: View {
         // the whole reply for it on every render is the costliest part of a
         // stream.
         if case .streaming = message.status {
+            if checkingWork, message.content.isEmpty { return Text(ReplyStatusCopy.checkingSpoken) }
             return Text("Mercurius is replying")
         }
         if isEmptyFailure, case .failed(let reason) = message.status {
@@ -676,6 +681,7 @@ extension MessageBubbleView: Equatable {
             && lhs.quizInteraction?.answeredIndex == rhs.quizInteraction?.answeredIndex
             && lhs.interactiveAfter == rhs.interactiveAfter
             && lhs.interactiveCard == rhs.interactiveCard
+            && lhs.checkingWork == rhs.checkingWork
     }
 }
 

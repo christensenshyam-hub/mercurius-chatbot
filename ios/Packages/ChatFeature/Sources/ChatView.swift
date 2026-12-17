@@ -201,7 +201,8 @@ public struct ChatView: View {
                         onQuizMe: { activeSheet = .quiz },
                         mercMood: focalMercState.mood,
                         mercActivity: focalMercState.activity,
-                        photoLimitNotice: model.photoLimitNotice
+                        photoLimitNotice: model.photoLimitNotice,
+                        checkingReplyId: model.checkingReplyId
                     )
                     #if os(macOS)
                     .nightChat(yourTurn: NightYourTurn.modes.contains(model.currentMode))
@@ -666,6 +667,9 @@ struct MessageListView: View {
     /// composer, so the phase's move to idle is announced as that, not as
     /// a reply.
     var photoLimitNotice: String? = nil
+    /// `ChatViewModel.checkingReplyId`: the reply held back to be checked,
+    /// whose empty bubble says so (free chat only; lessons are never held).
+    var checkingReplyId: ChatMessage.ID? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -856,7 +860,8 @@ struct MessageListView: View {
                                 onPartMarkMoved: { number, minY in nightPartMarkMoved(number, minY: minY) },
                                 interactiveAfter: interactive?.messageID == message.id
                                     ? interactive?.position : nil,
-                                interactiveCard: interactive?.cardRef ?? .tokenizer
+                                interactiveCard: interactive?.cardRef ?? .tokenizer,
+                                checkingWork: message.id == checkingReplyId
                             )
                             .equatable()
                             .id(message.id)
@@ -886,7 +891,8 @@ struct MessageListView: View {
                                 // reply's blocks (`LessonInteractiveSplit`).
                                 interactiveAfter: interactive?.messageID == message.id
                                     ? interactive?.position : nil,
-                                interactiveCard: interactive?.cardRef ?? .tokenizer
+                                interactiveCard: interactive?.cardRef ?? .tokenizer,
+                                checkingWork: message.id == checkingReplyId
                             )
                             .equatable()
                             .id(message.id)
@@ -1067,6 +1073,13 @@ struct MessageListView: View {
             .onChange(of: threadEnd) { _, end in
                 perform(scroll.policy.footerChanged(latestIsBareFailure: end.latestIsBareFailure),
                         proxy: proxy)
+            }
+            // A held-back reply is said once, as it starts: its bubble's
+            // label changes without a word.
+            .onChange(of: checkingReplyId) { old, new in
+                if let line = ReplyStatusCopy.announcement(from: old, to: new) {
+                    AccessibilityNotification.Announcement(line).post()
+                }
             }
             // VoiceOver hears a reply land or fail wherever its focus is
             // (AUD-23).
