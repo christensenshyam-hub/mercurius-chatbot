@@ -247,6 +247,14 @@ struct AppShellView: View {
         }
         // A reminder tapped while the shell is already up.
         .onChange(of: pendingLessonId) { _, _ in presentPendingLesson() }
+        #if os(iOS) || os(macOS)
+        // No reminder banners while a lesson or unit check is on screen
+        // (retention audit finding 17): they go quietly to the list.
+        .onChange(of: isShellCovered, initial: true) { _, covered in
+            NotificationRouter.shared.isInLesson = covered
+        }
+        .onDisappear { NotificationRouter.shared.isInLesson = false }
+        #endif
 
         // Completion, mastery and merges move `revision`; the sync debounces
         // them into one PUT (and skips snapshots the server already holds).

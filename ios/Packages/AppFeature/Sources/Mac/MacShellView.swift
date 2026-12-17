@@ -152,6 +152,11 @@ struct MacShellView: View {
         // it, not only its Done.
         .onChange(of: shell.activeUnitTest?.id) { _, _ in env.certificates.justEarned = nil }
         .onChange(of: shell.activeLesson?.id) { _, _ in env.certificates.justEarned = nil }
+        // No reminder banners while a lesson or unit check fills the detail
+        // column (retention audit finding 17): they go quietly to the list.
+        .onChange(of: shell.activeLesson != nil || shell.activeUnitTest != nil, initial: true) { _, covered in
+            NotificationRouter.shared.isInLesson = covered
+        }
         // Completion, mastery and merges move `revision`; the sync debounces
         // them into one PUT.
         .onChange(of: env.progressStore.revision) { _, _ in

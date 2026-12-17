@@ -1,6 +1,9 @@
 import SwiftUI
 import DesignSystem
 import PersistenceKit
+#if os(iOS)
+import UIKit
+#endif
 
 /// Reminder controls for the Progress hub and onboarding: the weekly nudges
 /// and the daily streak reminder (+ its time). Each switch turns on only its
@@ -26,12 +29,17 @@ public struct RemindersSection: View {
     private let plain: Bool
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     /// Whether iOS currently lets Mercurius post notifications. A switch only
     /// reads ON when its preference is set AND delivery is possible — a
     /// student who turned notifications off in iOS Settings must not see an
     /// ON switch that delivers nothing.
     @State private var authorized = false
+    /// A switch was just turned on and permission came back refused.
     @State private var permissionDenied = false
+    /// iOS reports notifications as denied for Mercurius. It never asks
+    /// again after a "Don't Allow", so the way back is the Settings app.
+    @State private var systemDenied = false
     /// Switches whose permission request is in flight. They stay ON meanwhile
     /// (the request can sit under the system alert for as long as the user
     /// deliberates) instead of visibly snapping back to OFF, which reads as
@@ -86,10 +94,9 @@ public struct RemindersSection: View {
                 .foregroundStyle(BrandColor.text)
             }
 
-            if permissionDenied {
-                Text(Self.permissionDeniedNote)
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
+            if Self.showsSettingsHelp(enableRefused: permissionDenied, systemDenied: systemDenied,
+                                      reminderWanted: reminderWanted) {
+                settingsHelp
             }
         }
         .padding(BrandSpacing.lg)
@@ -110,6 +117,57 @@ public struct RemindersSection: View {
         #else
         "Notifications are off for Mercurius. Turn them on in the iOS Settings app to get reminders."
         #endif
+    }
+
+    /// Whether to show the "notifications are off" note and its Settings
+    /// button: a switch was just turned on and permission was refused, or a
+    /// reminder is wanted while iOS has notifications off for Mercurius
+    /// (retention audit finding 17: a "Don't Allow" is never asked again).
+    static func showsSettingsHelp(enableRefused: Bool, systemDenied: Bool, reminderWanted: Bool) -> Bool {
+        enableRefused || (systemDenied && reminderWanted)
+    }
+
+    /// The Settings button's words.
+    static var openSettingsTitle: String {
+        #if os(macOS)
+        "Open System Settings"
+        #else
+        "Open Settings"
+        #endif
+    }
+
+    /// Where the Settings button goes: Mercurius's own notification settings
+    /// on iOS, the Notifications pane of System Settings on the Mac.
+    @MainActor
+    static var notificationSettingsURL: URL? {
+        #if os(iOS)
+        URL(string: UIApplication.openNotificationSettingsURLString)
+        #elseif os(macOS)
+        URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+        #else
+        nil
+        #endif
+    }
+
+    /// A reminder this form offers is switched on in the app's preferences.
+    private var reminderWanted: Bool {
+        plain ? store.weeklyEnabled : (store.weeklyEnabled || store.enabled)
+    }
+
+    private var settingsHelp: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            Text(Self.permissionDeniedNote)
+                .font(BrandFont.caption)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let url = Self.notificationSettingsURL {
+                Button(Self.openSettingsTitle) { openURL(url) }
+                    .font(BrandFont.caption.weight(.semibold))
+                    .foregroundStyle(BrandColor.accent)
+                    .buttonStyle(.borderless)
+                    .accessibilityHint("Opens notification settings for Mercurius.")
+            }
+        }
     }
 
     private func toggle(_ kind: ReminderEnabler.Kind, title: String, detail: String) -> some View {
@@ -159,6 +217,7 @@ public struct RemindersSection: View {
             )
             authorized = granted
             permissionDenied = !granted
+            systemDenied = await scheduler.notificationsDenied()
             pending.remove(kind)
         }
     }
@@ -179,6 +238,7 @@ public struct RemindersSection: View {
 
     private func refreshAuthorization() async {
         authorized = await scheduler.notificationsAuthorized()
+        systemDenied = await scheduler.notificationsDenied()
         if authorized { permissionDenied = false }
     }
 
