@@ -12,7 +12,7 @@ public struct StreakHeroView: View {
     }
 
     public var body: some View {
-        let display = StreakDisplay(count: streakStore.current)
+        let display = StreakDisplay(count: streakStore.displayed)
         VStack(spacing: BrandSpacing.xs) {
             Image(systemName: "flame.fill")
                 .font(.system(size: 40))
@@ -27,8 +27,9 @@ public struct StreakHeroView: View {
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
             }
-            if streakStore.best > streakStore.current {
-                Text("Best: \(streakStore.best) \(streakStore.best == 1 ? "day" : "days")")
+            // Kept after a streak ends: the count resets, the best stays.
+            if let bestLine = display.bestLine(best: streakStore.best) {
+                Text(bestLine)
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
             }

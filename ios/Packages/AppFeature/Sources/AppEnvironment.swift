@@ -82,6 +82,12 @@ public final class AppEnvironment: ObservableObject {
 
     /// The streak seed has succeeded this process.
     private var didSeedStreak = false
+    /// When a streak seed last succeeded (nil: none yet this process).
+    /// Home's ended-streak line waits for a recent one
+    /// (`StreakSeedPolicy.isConfirmed`).
+    @Published private(set) var streakSeededAt: Date?
+    /// A seed is on its way: a second caller doesn't fetch again.
+    private var isSeedingStreak = false
 
     public convenience init(environment: APIEnvironment = .production) {
         // DEBUG-only dev hook: launch with `-UseLocalServer` (Xcode / simctl)
@@ -184,9 +190,10 @@ public final class AppEnvironment: ObservableObject {
             progress: progress,
             defaults: Self.makeDefaults(suite: Self.uiTestCertificateSuite, arguments: arguments))
         if isUITesting {
-            // Every UI test anchors on Home's CTAs; the card would push them
-            // down. Its logic is covered by the AppFeature unit tests.
+            // Every UI test anchors on Home's CTAs; a card would push them
+            // down. Their logic is covered by the AppFeature unit tests.
             reminderCardStore.markHandled()
+            reminderCardStore.isQuiet = true
         }
         #if os(macOS)
         let client = apiClient
@@ -252,7 +259,24 @@ public final class AppEnvironment: ObservableObject {
     /// already current, and the entry view retries after the gate clears.
     /// Callers must only invoke it once the data-use agreement is current.
     func seedStreakIfNeeded() async {
-        guard !didSeedStreak, let sid = try? sessionIdentity.current() else { return }
+        guard !didSeedStreak else { return }
+        await seedStreak()
+    }
+
+    /// Seed again unless one succeeded within `StreakSeedPolicy.freshFor`:
+    /// on each foreground and when Home shows. The server moves the streak
+    /// on at the start of every chat turn, so a turn that failed mid-stream
+    /// (no `complete` event) moved it without the cache knowing. Same
+    /// consent rule as `seedStreakIfNeeded`.
+    func reseedStreakIfStale(now: Date = Date()) async {
+        guard !StreakSeedPolicy.isConfirmed(seededAt: streakSeededAt, now: now) else { return }
+        await seedStreak()
+    }
+
+    private func seedStreak() async {
+        guard !isSeedingStreak, let sid = try? sessionIdentity.current() else { return }
+        isSeedingStreak = true
+        defer { isSeedingStreak = false }
         guard let snapshot = try? await apiClient.sessionStreak(sessionId: sid) else { return }
         // `seed`, not `update`: the session row's streak is only recomputed
         // when the user chats, so a lapsed user's row can be weeks stale —
@@ -261,6 +285,7 @@ public final class AppEnvironment: ObservableObject {
         // claim a dead streak is alive.
         streakStore.seed(streak: snapshot.streak, lastSessionDate: snapshot.lastSessionDate)
         didSeedStreak = true
+        streakSeededAt = Date()
     }
 
     /// Constructs the production default `ChatStore` — disk-backed
@@ -401,5 +426,19 @@ public final class AppEnvironment: ObservableObject {
 
         log.info("Seeded demo chat with 50 messages (\(seedDemoChatArgument))")
         return store
+    }
+}
+
+/// How recent a streak seed must be for Home to say a streak ended.
+enum StreakSeedPolicy {
+    /// One fetch per quarter hour at most, however often the student
+    /// switches apps (a school's students share one IP's API limit).
+    static let freshFor: TimeInterval = 15 * 60
+
+    /// A seed succeeded within `freshFor` of `now`.
+    static func isConfirmed(seededAt: Date?, now: Date) -> Bool {
+        guard let seededAt else { return false }
+        let age = now.timeIntervalSince(seededAt)
+        return age >= 0 && age < freshFor
     }
 }

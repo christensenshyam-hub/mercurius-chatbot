@@ -23,6 +23,13 @@ struct StreakDisplay: Equatable {
         isZero ? "\(Self.startMessage)." : "Current streak: \(count) \(count == 1 ? "day" : "days")."
     }
 
+    /// "Best: N days" under the count, while the best beats what shows —
+    /// including after a streak ends and the count is back to none.
+    func bestLine(best: Int) -> String? {
+        guard best > count else { return nil }
+        return "Best: \(best) \(best == 1 ? "day" : "days")"
+    }
+
     /// The Progress hero's line under the flame.
     var heroMessage: String {
         switch count {
