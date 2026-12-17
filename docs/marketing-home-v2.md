@@ -241,3 +241,86 @@ The heading was first "One question. Three ways to *talk it out.*", but that end
   - keyboard only;
   - no horizontal overflow;
   - a Lighthouse-style check that GSAP loads after first paint.
+
+---
+
+## v3 motion: one continuous shot (2026-12-16)
+
+The v2 page read as three short films joined by plain scrolling. The diagnosis is in the scratchpad reports `motion-diag-0.md` (story) and `motion-diag-1.md` (how the reference site is built). This revision makes the page smoother, gives every beat a longer track, and tells one story. Everything in "Rules that do not bend" above still holds, the bank card most of all: it stays in normal flow, unscaled, never pinned, with no transformed, filtered or will-change ancestor. `scripts/check-tokenizer.mjs` must pass after every step.
+
+### Where it runs
+
+- **`STORY` media condition:** `(min-width: 1024px) and (min-height: 740px) and (prefers-reduced-motion: no-preference)`. It replaces `HERO_FILM` and `FILM`.
+- **Below `STORY`** (tablets, short windows, phones): the v2 behaviour, or the static flow. Phones stay native, with no smooth scroll.
+- **No JS, reduced motion, Data Saver** (`navigator.connection.saveData`): the static page, with nothing changed.
+
+### Smoothness
+
+1. **Lenis 1.3.x**, self-hosted as `marketing/lenis.js` and re-vendored by `scripts/vendor-gsap.mjs` (pinned).
+   - Options: `lerp: 0.09`, `smoothWheel: true`, `syncTouch: false` (touch stays native, iPad included).
+   - Created only under `STORY` and only on `(pointer: fine)`.
+   - Wiring: `lenis.on('scroll', ScrollTrigger.update)`, `gsap.ticker.add(t => lenis.raf(t * 1000))`, `gsap.ticker.lagSmoothing(0)`.
+   - CSS: `html.lenis { height: auto }` and `.lenis-smooth { scroll-behavior: auto }`.
+   - In-page anchor clicks (`#demo`, `#tok-step-4`, skip link) go through `lenis.scrollTo(target, { offset: -headerH, duration: 1.2 })` and then focus the target as today. Native `scrollIntoView` from `tokenizer.js` must still land correctly (Lenis follows native scrolls); this is verified by check-tokenizer's "Try it" assertion.
+   - Destroyed in the `gsap.matchMedia` cleanup.
+2. **Scenes are pure functions of progress.**
+   - Each scene is one `ScrollTrigger.create({ trigger, start, end, onUpdate: s => render(s.progress), onRefresh: s => render(s.progress) })`, with no scrub value.
+   - Lenis supplies the smoothing, so the scenes need none of their own. This makes them reversible and refresh-safe.
+   - Beats are `smooth(clamp01((p - a) / w))`, where `smooth` is smoothstep.
+   - Values are rounded before writing, and unchanged values are skipped.
+3. **Geometry is continuous; text is discrete.**
+   - Phone moves, screen crossfades, the sky, progress fills and reply-word lighting follow `p`.
+   - Headlines, captions and mode copy switch by beat threshold, using CSS transitions: opacity 0.6 s and transform 0.9 s on `cubic-bezier(.22,1,.36,1)`, with a 28 px rise. Copy is never left half-drawn.
+4. **Performance.**
+   - Replace the per-frame `getBoundingClientRect` loop in #app with progress math.
+   - Set `will-change` only on layers that are moving.
+   - Do not animate filter, blur, box-shadow or backdrop-filter.
+   - Keep per-word spans only where words are lit (mode replies, statement), and cache the last value of each span.
+   - Reload on a width change of more than 60 px while `STORY` is active. Smaller resizes re-measure.
+
+### Story
+
+- **One phone, on one stage.**
+  - `motion.js` appends a `div.story-stage[aria-hidden]` as the last child of `main` (so `section.hero` → `#demo` adjacency holds), with `position: fixed; inset: var(--header-h) 0 0; overflow: clip; z-index: 0; pointer-events: none`.
+  - Sections sit above it (`position: relative; z-index: 1`), with transparent grounds under `html.story`.
+  - The hero's generated `.phone` is moved into the stage, and the film phone's chat and shots layers become extra screens inside it: one physical phone with three screens (lesson, chat, shots).
+  - Both docks share one geometry, `--stage-phone-w`.
+  - **States:** DOCK (right column), PEEK (sunk under the statement, scale 0.92, opacity 0.6) and DIPPED (off-frame below).
+  - **#demo:** the phone is DIPPED. It surfaces as `.tok-next` leaves, still showing the lesson's final frame, so the lesson hands the story back to the phone with no new words.
+  - **#modes:** the lesson screen crossfades to chat during the #modes title card.
+  - **#app:** the chat cuts to the Home screenshot (scale 0.96 → 1) during the #app title card.
+  - **Exit:** the phone DIPs as #inside enters.
+  - The hero's replay pauses whenever the phone isn't showing the lesson.
+- **One sky.**
+  - A fixed `.sky` in the stage holds the night base, a deep layer, the Merc glow (which follows the dock) and the proof bloom.
+  - The hero stars move into it with a slow parallax across the whole page.
+  - It replaces the section bands. #demo and #inside fade to deep, and proof blooms in and back out.
+- **One text grammar.** Every numeral, eyebrow, h2, statement line, mode line and caption enters by rising 28 px and fading in, and exits by rising and fading out. Two texts never share the frame mid-transition.
+- **Chapter indicator.**
+  - Only at ≥1280 px; `aria-hidden`.
+  - Fixed in the left gutter: numerals 01–05 on a 1 px line whose fill follows each chapter's progress.
+  - At ≥1440 px, the active chapter's existing eyebrow sits beside it.
+  - Shows from #demo on, and fades at #reels.
+- **Tracks and holds (at 1440×900).** Each move fills the middle of its window, with about 30% hold around it.
+
+| Part | Track |
+|---|---|
+| Hero + statement | 320vh. Beat map in `motion-diag-0.md` §C·0: HOLD 0–14, copy exit 14–28, PEEK 18–40, line 1 at 34–50, line 2 at 46–62, HOLD, coda 72–82, HOLD, exit and DIP 92–100. |
+| #demo | Normal flow, about 210vh. The rail and in-card effects follow progress. The step-4 pulse stays one-shot. |
+| #modes | 100vh title card, then 3 × 150vh mode blocks. Copy enters at 0–10; pill and reply swap at 4–14; typing dots at 12–20; words light at 18–56; chip at 56–62; HOLD at 62–90; exit at 90–100. |
+| #app | 100vh title card, then 6 × 120vh shots. Caption and screen enter together at 0–12; HOLD at 12–88, with a slow 2.5% drift; exit at 88–100. |
+
+- **Rest of the page.** #inside, proof, reels and #cta use the text grammar. Proof becomes a sky bloom. #cta gets the glow behind the logo.
+- **No new copy.** Every bridge reuses existing words. If a spoken bridge line is ever wanted, it needs the founder's approval.
+
+### Build order
+
+Each step is committed, with every check re-run after it:
+
+1. Lenis plus the scene framework.
+2. Hero and statement.
+3. The stage phone (one phone, DIPPED and surfacing).
+4. The film (#modes and #app).
+5. Sky, indicator, text grammar everywhere, rail and in-card progress, proof bloom.
+
+After the build: measure frames before and after, review, fix.
