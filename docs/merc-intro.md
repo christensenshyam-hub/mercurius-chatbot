@@ -2,7 +2,7 @@
 
 Production design for the homepage's opening shot. A 5.0-second, full-viewport scene: a shooting star in a layered starfield turns out to be Merc flying at the camera. He loops once in the air, brakes, settles, blinks, tilts his head and waves while "Hey, I’m Merc." and "Let’s figure out AI together." appear. Then he notices the right side of the frame, dips and launches. His trail draws the Mercurius question mark and holds it for a moment. The intro type dissolves, the hero copy comes up, the phone rises, and Merc lands in the spot he already has beside the phone. It is **one continuous shot**: no cut, no flash, and only one Merc.
 
-Status: revision 2 (2026-12-17), after a design review. Branch `site/merc-intro`, based on main `a235990`. The rig (§3) is the first thing built. The rules in `docs/marketing-site.md` and `docs/marketing-home-v2.md` (both "Rules that do not bend" and "v3 motion") still apply. Where this document seems to conflict with them, they win.
+Status: **built** (2026-12-17) on branch `site/merc-intro`, based on main `a235990`; not deployed, waiting for the founder's review and the open questions (§9). Sections 0–10 are the design (revision 2, after a design review); **"As built" just below records where the build differs, how to run and debug it, and what was measured.** The rules in `docs/marketing-site.md` and `docs/marketing-home-v2.md` (both "Rules that do not bend" and "v3 motion") still apply. Where this document seems to conflict with them, they win.
 
 Source note: revision 1 was written from the task's summary because the founder's full brief wasn't at its path yet. Revision 2 is checked against the full brief (scratchpad `merc-intro-brief.md`, 2026-12-17); §0 now follows it.
 
@@ -29,6 +29,75 @@ Source note: revision 1 was written from the task's summary because the founder'
 | Raw hex for "Merc."; straight apostrophes | §2.7 |
 | Two Mercs/two ?s via the header logo | §2.3 B8 (header band stays under its own ground until the trail is gone) |
 | GSAP deviation not stated; 16 KB budget unrealistic | §1, §4.1, §9 |
+
+---
+
+## As built (2026-12-17)
+
+### What shipped on the branch
+
+| File | What it is |
+|---|---|
+| `marketing/intro.js` (new) | The rig API (`MercRig`, §3.3) and the shot: gate re-check, overlay, `render(t)`, `finish()`, replay, debug hook. 56 KB raw, about 19 KB gzipped. No dependencies, no GSAP. |
+| `scripts/build-merc-rig.mjs` (new, `--check`) | Writes the jointed Merc into `index.html` (`MERC-RIG` markers) from `assets/brand/merc.svg`. |
+| `marketing/index.html` | Only through generators: the rigged Merc (build-merc-rig), the head gate and `intro.js` as the first deferred script (build-site-chrome). |
+| `marketing/home.css` | "Opening shot" section: curtain and failsafe, overlay layers, Skip and the Merc replay button, `.is-greeted`, print and forced-colours rules. |
+| `marketing/motion.js` | The two hooks of §5.5 (lesson hold, foot veil) and the faded-Merc `visibility` rule. No new ScrollTrigger. |
+| `scripts/build-site-chrome.mjs` | `INTRO_GATE`, `INTRO_V = '1'`, `HOME_CSS_V`/`MOTION_V` → 4. |
+| `scripts/check-tokenizer.mjs` | §8.2: every load runs as a second page view; a first-visit block plays the shot, ends it with Escape and re-checks the card. |
+
+### Where the build differs from §2–§8
+
+- **Timing, desktop.** The ?'s full hold is 4.15–4.45 s and the trail fades 4.45–4.68 s (designed 4.48–4.72). The phone rises 4.40–4.98 s but only fades in 4.52–4.82 s, so its screen is never seen through a bright trail. Merc is home at 4.92 s; the header band's ground fades 4.72–4.98 s; "Skip intro" fades out 4.60–4.90 s. Mobile: trail fade 4.30–4.50 s, hero copy 4.42 s on (0.33 s each), Merc out of frame and home at 4.60 s, header band 4.50–4.80 s.
+- **The launch wake.** The launch (3.48–3.75 s) draws a short tapered streak on the star canvas that leads into the ?'s trail, so the move from the greeting to the hook reads as one gesture.
+- **The trail's glow** is six stacked strokes (widths 1, 1.45, 2, 2.7, 3.6, 4.6 × w; opacities 0.95 down to 0.03) plus the hot head, instead of four, so there are no visible bands.
+- **Greeting layout.** The greeting block (Merc at S0, a gap, the two lines) is centred at 0.49 H (mobile 0.47 H), and S0 is also capped so the block fits with a `max(24 px, 0.06 H)` margin. The mobile display line is `min(0.93 × h1 size, 0.105 W)`.
+- **The greeting is unpainted** (`visibility: hidden` on `.mi-type`) whenever no word shows, so a font swap under the curtain adds no layout shift (it added about 0.006 CLS at 1440 × 900 before this).
+- **The ? lookup table** is built during the hover (from 2.0 s), not in the late reads.
+- **`scripts/check-intro.mjs` (§8.1) was not built.** Its checks were run during the build with throwaway CDP scripts (end-frame identity, one Merc per frame, skips, bypasses, mobile clipping, screencast smoothness); none is in the repo. Until it exists, `check-tokenizer.mjs` (§8.2) is the only automated guard on the shot.
+- **Budget.** `intro.js` is 56 KB raw / 19 KB gzipped against §4.1's ≤ 32 KB / ≤ 11 KB.
+
+### Running, replaying, debugging
+
+- **As a visitor:** open `/` in a new tab or window (a reload or Back never plays it; the session flag is `sessionStorage['mercurius-intro']`). Skip with the button, Escape, a scroll, a tap or Tab-Tab. Replay by clicking (or Enter/Space on) the hero Merc, "Replay Merc’s hello".
+- **`/?introdebug`** forces it on, ignoring the session flag, hash, navigation type and user agent (reduced motion, forced colours and Data Saver still win). It exposes `window.__mercIntro`: `duration`, `beats`, `seek(t)`, `play()`, `pause()`, `finish()`, `replay()`, `layout()`, `frames` (rAF timestamps while playing), `rig`, `running`, `last` (why it ended); and `window.__mercRig` (the rig constructor).
+- **`/?introdebug=hold`** builds the overlay and holds at 0 s: step `seek(t)` and screenshot for exact frames (this is how the previews below were made).
+
+### Checks (final pass, 2026-12-17)
+
+| Check | Result |
+|---|---|
+| `build-site-chrome`, `build-home`, `build-tokenizer`, `build-reels`, `build-merc-rig` `--check` | all up to date (exit 0) |
+| `vendor-gsap.mjs --check` | gsap.js, scrolltrigger.js, lenis.js match their pins (npm integrity verified) |
+| `npm test` | 2098 tests, 2098 pass (one earlier run of four had 1 failure that didn't reproduce) |
+| `check-tokenizer.mjs` (local server) | 157 passed, 0 failed (twice: before and after the greeting fix). One run in between had 156/1: "the announcement is cleared once read" (the card's live region, on a load where the shot doesn't play) found the text not yet cleared; it passed on the next run. |
+
+### Measured (headless Chrome, cold cache, local static server, no compression)
+
+Desktop is 1440 × 900 @2x with no throttling (5 runs, medians). Mobile is 390 × 844 @3x with touch, an iPhone user agent and 4× CPU throttling, on two networks: "fast 4G" (60 ms RTT, 9 Mbps) and Lighthouse's "slow 4G" (150 ms RTT, 1.6 Mbps), 3 runs each. LCP and CLS are the browser's own entries (CLS without recent input); TBT is the sum of long-task time over 50 ms from FCP to 10 s (desktop) or 20 s (mobile); bytes are every response's transfer size in that window.
+
+| | main `a235990` | branch, shot plays | branch, shot already seen | branch, Escape at ≈1.3 s |
+|---|---|---|---|---|
+| **Desktop** LCP (element) | 228 ms (`p.hs-line`) | 240 ms (`p.hs-line`) | 220 ms | 216 ms |
+| Desktop CLS (median; range) | 0.0119 (0.0119–0.0207) | 0.0117 (0.0080–0.0205) | 0.0089 (0.0080–0.0207) | 0.0117 (0.0001–0.0117) |
+| Desktop TBT | 0 ms | 0 ms | 0 ms | 0 ms |
+| Desktop bytes | 955,883 | 1,022,477 (+66,594) | 1,022,477 | 1,022,477 |
+| **Mobile, fast 4G** LCP | 512 ms (`#hero-headline`) | 512 ms (`#hero-headline`) | 524 ms | 512 ms |
+| Mobile fast 4G CLS / TBT | 0 / 0 ms | 0 / 0 ms | 0 / 0 ms | 0 / 0 ms |
+| **Mobile, slow 4G** LCP | 1,844 ms | 1,828 ms, **but the shot never plays** (below) | 1,784 ms | — (the key came before FCP, so no LCP entry) |
+| Mobile slow 4G CLS / TBT | 0 / 0 ms | 0 / 0 ms | 0 / 0 ms | 0 / 0 ms |
+
+- The desktop CLS is the page's own (statement lines and the hero device moving as STORY sets up and fonts swap, the same sources on main); its run-to-run range is wider than any difference between the columns. Desktop LCP is the statement line, as on main.
+- On fast 4G with 4× CPU, `intro.js` took over 0.60–0.79 s after the gate in 11 of 12 runs (shot and Escape runs, before and after the last fix); in one it ran 0.90 s after the gate, just past the window, and the curtain faded with no shot (`html.intro-late`). So the margin is thin: any slower connection loses the shot. Three of the six earlier runs showed one long task (TBT 6, 15 and 16 ms); the six final runs show none.
+- **Slow 4G is a real cost.** `intro.js` can only run once the whole 105 KB `index.html` has arrived and parsed, which on slow 4G is about 4.7 s after navigation, far past the 0.9 s window, so the shot never plays (6 of 6 runs). Meanwhile the curtain hides the already-painted page until the CSS failsafe: it starts fading at 2.95–3.00 s and is gone at 3.25–3.30 s, against the h1 visible at about 1.8 s on main. LCP doesn't show this (it ignores occlusion). See open question 9.
+- Bytes added on a first load: `intro.js` 55.9 KB, `index.html` +5.1 KB, `home.css` +4.4 KB, `motion.js` +0.9 KB (uncompressed). Gzipped (`gzip -9`) the four files grow by about 21 KB.
+- No console errors in any run.
+- **Smoothness** (real-time `Page.startScreencast`, frame times from `__mercIntro.frames`, `?introdebug` playing). 1440 × 900 @2x, 4 runs: median frame 16.7 ms, p95 16.8 ms; every frame over 34 ms fell in the first 0.2 s of the clock (the black opening, while the page's other scripts and fonts load), from 67 ms up to one 850 ms stall in one run, which ate into the shooting star's start. 390 × 844 @3x: unthrottled p95 16.8 ms, max 50 ms; at a 4× CPU throttle (3 runs) p95 16.8 ms, but one run had a 383 ms and a 150 ms stall at 3.15–3.68 s (the notice, dip and launch). Neither stall showed as a long task, and its cause isn't found yet.
+- **End frame and one Merc** in the final captures: after `finish()` there is exactly one `svg.merc-svg`, back in `.film-merc`, no overlay, and no horizontal overflow (scroll width = client width at 1440, 1280 and 390).
+
+### Previews
+
+Real-speed previews of the whole sequence (60 fps stepped frames from `seek(t)`, then the real `finish()` and 1.5 s of the live page from a screencast), with a contact sheet per size (0.0–5.0 s every 0.5 s, plus the live page): `~/Desktop/Merc Intro Preview/` (`merc-intro-1440x900.mp4`, `merc-intro-390x844.mp4`, `merc-intro-1280x800.mp4` and the matching `contact-*.png`). Made with a small Swift AVFoundation writer (no ffmpeg on this Mac).
 
 ---
 
@@ -879,6 +948,7 @@ Sizes: 1440×900, 1280×800, 1920×1080, 1024×768, 1440×700, 768×1024 @2x tou
 6. **First-visit cost.** First-time visitors see the headline at about 4.0 s, not at first paint, unless they skip, scroll or tap. The metrics (LCP and CLS) are unaffected (§5.6). Is that the trade the founder wants?
 7. **Replay scrolls to the top.** A replay from a scrolled position jumps to the top under the curtain, because the shot ends on the hero (§5.7). Fine?
 8. **Length.** The shot is 5.0 s, the top of the brief's 4–5 s, to give the tagline about a second of reading time and the finished ? a 0.3 s hold. Shorter is possible only by cutting one of those.
+9. **Slow connections (from the final measurements, "As built").** On Lighthouse's slow 4G the shot never plays, yet the curtain hides the painted page for about 1.45 s longer than main (gone at about 3.3 s instead of the h1 showing at about 1.8 s). Options: start the CSS failsafe earlier (it also bounds the fast-4G case, where take-over is 0.6–0.8 s after the gate); have the gate skip the curtain when `navigator.connection.effectiveType` is slower than 4G (Chrome and Android only; Safari doesn't expose it); or make the shot's start not depend on the whole HTML arriving (an inline bootstrap). Each needs a decision before deploy.
 
 ## 10. Build order (each step committed, all checks re-run)
 

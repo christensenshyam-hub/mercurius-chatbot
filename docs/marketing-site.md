@@ -38,9 +38,15 @@ marketing/
 ├── lenis.js            # Lenis (smooth wheel scrolling, desktop story sizes), vendored
 │                       #   with its MIT licence prepended (scripts/vendor-gsap.mjs)
 ├── motion.js           # Homepage only: every scroll timeline (gated by gsap.matchMedia)
+├── intro.js            # Homepage only: Merc's opening shot (docs/merc-intro.md) and the
+│                       #   rig API that poses him; the first deferred script, no GSAP.
+│                       #   Its go/no-go is an inline head gate written by
+│                       #   build-site-chrome.mjs; its curtain and overlay are in home.css
 ├── assets/
 │   ├── brand/               # Brand kit: logo lockups (dark + on-light), mark, wordmark,
-│   │                        #   Merc (merc.svg + the 7 layers in merc/, merc-avatar.svg),
+│   │                        #   Merc (merc.svg + the 7 layers in merc/, merc-avatar.svg;
+│   │                        #   merc.svg is the source of the hero's rigged Merc, written
+│   │                        #   into index.html by scripts/build-merc-rig.mjs),
 │   │                        #   favicons, apple-touch-icon, og-card.png (1200×630)
 │   ├── app/                 # App screenshots: v2/*.webp (720×1560, Dec 2026 captures,
 │   │                        #   the homepage's #app), no names on screen;
@@ -146,7 +152,76 @@ Spec: `docs/marketing-demo.md`.
   touches `TokenizerInteractive.swift`. Don't reword the card on the page by hand. The section's intro is
   ordinary page copy.
 
-## Homepage film (`home.css`, `motion.js`, GSAP)
+## Homepage film (`home.css`, `motion.js`, `intro.js`, GSAP)
+
+### Opening shot (`intro.js`, Dec 2026)
+
+On a first homepage visit per browser session, before the film, Merc's
+5-second opening shot plays over the page: a shooting star that turns out to
+be Merc, a loop in the air, "Hey, I’m *Merc.*" / "Let’s figure out AI
+together." while he blinks, tilts and waves, then a dip, a launch and a
+glowing trail that draws the logo's question mark, and the hero coming up
+with Merc landing in his own slot beside the phone. Spec, storyboards, the
+rig and what was measured: `docs/merc-intro.md`.
+
+- **One Merc.** The hero's own `svg.merc-svg` is the rig: jointed
+  `g.mr-*` groups written into `index.html` by `scripts/build-merc-rig.mjs`
+  from `assets/brand/merc.svg` (pixel-identical to the art at rest). The
+  intro moves that element into its overlay and back; there is never a copy.
+  Change Merc's art in `merc.svg`, then:
+
+  ```bash
+  node scripts/build-merc-rig.mjs           # rewrite the rigged Merc in index.html
+  node scripts/build-merc-rig.mjs --check   # fail if index.html drifts from merc.svg
+  ```
+
+- **How it starts.** An inline gate in the head (written by
+  `build-site-chrome.mjs`, `index.html` only) decides before the first paint
+  and adds `html.intro`; `home.css` then draws a curtain of the page's own
+  night. `intro.js` is the first deferred script and takes over in the same
+  frame. If it arrives more than 0.9 s after the gate, the curtain fades over
+  0.3 s and nothing plays (`html.intro-late`); if it never runs, a CSS
+  failsafe fades the curtain from 1.2 s. It doesn't use GSAP, so it plays
+  (and hands off) even if `gsap.js` fails.
+- **Who never sees it:** a URL with a `#hash` (deep links such as `/#demo`,
+  `/#cta`, `/#reels`) or `?tokenizer=`; `prefers-reduced-motion`, forced
+  colours, Data Saver (`navigator.connection.saveData`) or
+  `prefers-reduced-data`; a reload or Back/Forward; a second homepage view in
+  the same session (`sessionStorage['mercurius-intro']`, set when it
+  starts); windows under 320 × 480; a hidden tab; crawler and link-preview
+  user agents; no JS. They all get the page exactly as before.
+- **Ending it.** "Skip intro" (a real button, the first Tab stop), Escape or
+  any other key except Tab and modifiers, a wheel, a scroll past 2 px, a tap
+  or click (the tap's click is swallowed, so it never opens what's under
+  it), a width change, focus moving on, or the tab going hidden: each
+  renders the last frame and tears the overlay down in one task. Focus is
+  never trapped; from Skip it moves to the h1. The page under the overlay is
+  in the accessibility tree from the first paint, and the overlay is
+  `aria-hidden`.
+- **Replay.** When motion is allowed, the hero Merc is a button, "Replay
+  Merc’s hello": activating it plays the shot again (from the top of the
+  page, jumping there under the curtain if needed), and focus returns to
+  him.
+- **Hooks into the film.** None of the film's ScrollTriggers or Lenis change.
+  `motion.js` holds the hero lesson on its first frame while the shot runs
+  and fades the hero's foot (pause control, caption) in through
+  `window.mercIntro.veil`. The bank card and its ancestors are never touched.
+- **Debug and frame capture.** `/?introdebug` forces the shot on (it ignores
+  the session flag, hash, reloads and user agent, but still honours reduced
+  motion, forced colours and Data Saver) and exposes `window.__mercIntro`:
+  `seek(t)` (pause and render exactly at `t`, 0–5 s), `play()`, `pause()`,
+  `finish()`, `replay()`, `layout()` (the measured composition), `frames`
+  (rAF timestamps while playing), `rig` (the pose API) and `last` (why it
+  ended). `/?introdebug=hold` builds the overlay and holds at 0 s for
+  stepped capture. To see it again as a visitor would, open the homepage
+  in a new tab or window (or clear the session flag:
+  `sessionStorage.removeItem('mercurius-intro')`, then navigate, not reload).
+- **Checks.** `check-tokenizer.mjs` runs its loads as a second page view
+  (the shot already seen), then plays the shot at 1280 × 900 and 390 × 844,
+  ends it with Escape and re-checks the card. There is no dedicated
+  `check-intro` script yet (see `docs/merc-intro.md`, "As built").
+
+### The scroll film
 
 The homepage plays like a product launch film as you scroll: the hero phone
 plays a real lesson, the deck's line comes back as one statement beat, then
@@ -323,7 +398,7 @@ The `<head>`, site header, footer and trailing `<script>` tags are the same
 on every page and are written by `scripts/build-site-chrome.mjs` (each page
 keeps its own title, description and canonical URL; overrides are in the
 script). Change them there, bump `CSS_V`/`JS_V`/`ADS_V`/`TOKENIZER_V` (and the
-homepage's `HOME_CSS_V`/`MOTION_V`/`GSAP_V`/`SCROLLTRIGGER_V`) when a file changes,
+homepage's `HOME_CSS_V`/`MOTION_V`/`INTRO_V`/`GSAP_V`/`SCROLLTRIGGER_V`/`LENIS_V`) when a file changes,
 then:
 
 ```bash
@@ -419,6 +494,12 @@ width, so paragraphs keep their line count when Inter swaps in.
   mark has the meaningful label on the wrapping link.
 - Focus: a 3px periwinkle ring on everything focusable, including inside
   the "Try it" card.
+- Merc's opening shot (`docs/merc-intro.md`) is decorative and `aria-hidden`;
+  the page under it is in the accessibility tree from the first paint. "Skip
+  intro" is a real button and the first Tab stop while it plays; Escape, a
+  second Tab, a scroll or a tap end it, and focus is never trapped. It never
+  plays under reduced motion, forced colours or Data Saver. When motion is
+  allowed, the hero Merc is also a real button, "Replay Merc’s hello".
 - `prefers-reduced-motion` turns off Merc's idle motion, every GSAP
   timeline (the homepage film, gated by `gsap.matchMedia()`) and smooth
   scroll, shows the hero phone's last frame, and makes "bank" fade instead
@@ -455,7 +536,7 @@ width, so paragraphs keep their line count when Inter swaps in.
 ## Performance
 
 - One HTML, one CSS, one JS file per page (the homepage adds `home.css`,
-  `tokenizer.js`, `ads.js`, `gsap.js`, `scrolltrigger.js`, `lenis.js` and `motion.js`,
+  `intro.js`, `tokenizer.js`, `ads.js`, `gsap.js`, `scrolltrigger.js`, `lenis.js` and `motion.js`,
   the ads page `ads.js`, all scripts `defer`). The homepage is about 850 KB
   on first load uncompressed (measured Dec 2026, 25 requests at 1280 × 900:
   `index.html` 100 KB, fonts about 193 KB, six reel posters about 222 KB,
@@ -465,6 +546,16 @@ width, so paragraphs keep their line count when Inter swaps in.
   play button is pressed. The hero phone is HTML and CSS, not an image; the
   six `#app` screenshots (WebP, 30 to 70 KB, 286 KB in all) and the QR load
   lazily, only on scroll.
+- Merc's opening shot adds `intro.js` (56 KB, about 19 KB gzipped) and
+  grows `index.html` by 5 KB (the rigged Merc and the head gate) and
+  `home.css` by 4 KB: about 66 KB uncompressed on a first load, 21 KB
+  gzipped. It fetches nothing else (no fonts, images or data), draws its
+  stars on one canvas freed at the end, and doesn't use GSAP. Measured
+  numbers (LCP, CLS, blocking time) are in `docs/merc-intro.md`, "As built".
+  One known cost before deploy: on a slow connection (Lighthouse's slow 4G)
+  `intro.js` arrives too late, so the shot doesn't play, but the curtain
+  still hides the painted page until its failsafe (gone at about 3.3 s,
+  where main shows the h1 at about 1.8 s). Open question 9 there.
 - Merc is inline SVG; logos are cacheable SVG files. Every `<img>`
   carries width and height so nothing shifts while it loads.
 - No third-party scripts: GSAP and Lenis are vendored and served as first-party files
