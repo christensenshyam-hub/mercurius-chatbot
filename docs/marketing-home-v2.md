@@ -312,6 +312,12 @@ The v2 page read as three short films joined by plain scrolling. The diagnosis i
 | #modes | 100vh title card, then 3 × 150vh mode blocks. Copy enters at 0–10; pill and reply swap at 4–14; typing dots at 12–20; words light at 18–56; chip at 56–62; HOLD at 62–90; exit at 90–100. |
 | #app | 100vh title card, then 6 × 120vh shots. Caption and screen enter together at 0–12; HOLD at 12–88, with a slow 2.5% drift; exit at 88–100. |
 
+- *As built (step 2, hero and statement):*
+  - `html.story` (added by `motion.js` under `STORY`) gives the hero its `calc(320vh - var(--header-h))` track, so the stage sticks for 220vh. One `scene()` drives copy, Merc, the pause control and caption, the phone, the statement words, the coda and the stars from `p`; below `STORY` (1024px up, 640–739px tall) the v2 timeline still runs.
+  - The phone scales from its top centre. PEEK centres it, with its top at `max(72% of the stage, coda bottom + 32px)`, measured on every refresh (the scene kit's new `measure` hook). DIPPED puts its top at 110% of the stage. Its glow is its own `::before`, so it dims with the phone's opacity (0.55 × 0.6 ≈ 0.33).
+  - The statement sits in the stage's upper part (`padding-bottom: 24vh`), so the peeking phone shows the lesson header under it. No scrim under `html.story`.
+  - The scene ends at `bottom 85%`, 15vh after the stage lets go: the statement's exit overlaps #demo rising from below (they are spatially apart), and `#demo`'s padding-top is 10vh. "01" arrives as the last words leave; no empty frame and no block scroll-off.
+  - The replay pauses whenever the phone is dipped (`showLesson()`), and its on-screen trigger now ends at the hero's bottom, not the phone's (the phone rides the sticky stage, so its own box left the screen long before the phone did).
 - **Rest of the page.** #inside, proof, reels and #cta use the text grammar. Proof becomes a sky bloom. #cta gets the glow behind the logo.
 - **No new copy.** Every bridge reuses existing words. If a spoken bridge line is ever wanted, it needs the founder's approval.
 

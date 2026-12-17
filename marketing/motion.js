@@ -64,10 +64,11 @@
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const smooth = (t) => t * t * (3 - 2 * t);
   const beat = (p, a, w) => smooth(clamp01((p - a) / w));
-  const scene = ({ trigger, start = 'top top', end = 'bottom bottom', render }) => ScrollTrigger.create({
+  // measure(st), if given, re-reads the scene's geometry before each refresh's render.
+  const scene = ({ trigger, start = 'top top', end = 'bottom bottom', measure, render }) => ScrollTrigger.create({
     trigger, start, end,
     onUpdate: (st) => render(st.progress, st),
-    onRefresh: (st) => render(st.progress, st),
+    onRefresh: (st) => { if (measure) measure(st); render(st.progress, st); },
   });
   // Style writes, rounded, and skipped when the value hasn't changed.
   const written = new WeakMap();
@@ -83,6 +84,15 @@
   const pose = (el, { x = 0, y = 0, s = 1, o }) => {
     put(el, 'transform', `translate3d(${r(x)}px, ${r(y)}px, 0) scale(${r(s, 1000)})`);
     if (o !== undefined) put(el, 'opacity', String(r(o, 1000)));
+  };
+  // Whether the hero phone shows the lesson (the story dips it out of frame);
+  // the lesson's replay plays only while it does.
+  let lessonShown = true;
+  const lessonWatch = new Set();
+  const showLesson = (v) => {
+    if (v === lessonShown) return;
+    lessonShown = v;
+    lessonWatch.forEach((fn) => fn());
   };
   const unpose = (els) => els.forEach((el) => {
     written.delete(el);
@@ -156,7 +166,7 @@
   });
 
   // Hero: the phone plays the recorded lesson (about 11s), with a
-  // pause/replay button, paused while off screen.
+  // pause/replay button, paused while off screen or dipped out of frame.
   add(CALM, () => {
     const phone = $('[data-hero-phone]');
     const screen = phone && $('[data-ph-lesson]', phone);
@@ -224,21 +234,25 @@
     const render = (state) => { button.dataset.state = state; button.setAttribute('aria-label', `${verb[state]} the lesson on the phone`); };
     const sync = () => {
       if (tl.progress() === 1) return render('ended');
-      if (onScreen && !held) tl.play(); else tl.pause();
+      if (onScreen && lessonShown && !held) tl.play(); else tl.pause();
       return render(held ? 'paused' : 'playing');
     };
     tl.eventCallback('onComplete', () => render('ended'));
     const onClick = () => {
-      if (tl.progress() === 1) { held = false; tl.restart(); if (!onScreen) tl.pause(); render('playing'); return; }
+      if (tl.progress() === 1) { held = false; tl.restart(); if (!onScreen || !lessonShown) tl.pause(); render('playing'); return; }
       held = !held;
       sync();
     };
     button.addEventListener('click', onClick);
     button.hidden = false;
-    const seen = ScrollTrigger.create({ trigger: phone, start: 'top bottom', end: 'bottom top', onToggle: (self) => { onScreen = self.isActive; sync(); } });
+    // On screen: from the phone's top entering to the hero's bottom leaving
+    // (on desktop the phone rides the sticky stage to the end of the track).
+    const seen = ScrollTrigger.create({ trigger: phone, start: 'top bottom', endTrigger: $('[data-hero]') || phone, end: 'bottom top', onToggle: (self) => { onScreen = self.isActive; sync(); } });
     onScreen = seen.isActive;
+    lessonWatch.add(sync);
     sync();
     return () => {
+      lessonWatch.delete(sync);
       button.removeEventListener('click', onClick);
       button.hidden = true;
       delete button.dataset.state;
@@ -247,12 +261,27 @@
     };
   });
 
-  // Hero film (desktop): the copy drifts off, the phone sinks and fades
-  // out behind the statement (never text over text), and the statement
-  // plays, scrubbed. Scrubbed fades reverse on the way back up
-  // (docs/marketing-design.md 10.1).
-  // Under Lenis the scrub takes the scroll as it comes (Lenis has smoothed it).
-  add({ film: HERO_FILM, smooth: SMOOTH }, ({ conditions: c }) => {
+  // html.story: the v3 story's layout (home.css), at STORY sizes only.
+  add(STORY, () => {
+    root.classList.add('story');
+    return () => root.classList.remove('story');
+  });
+
+  // Hero + statement. At STORY sizes, one scene over a 320vh track (220vh of
+  // scroll while the stage sticks), every value a function of p
+  // (docs/marketing-home-v2.md, v3; motion-diag-0 §C·0):
+  //   0–14   HOLD: the lesson plays, the copy drifts up 12px, the stars drift
+  //   14–28  copy, Merc, pause control and caption exit (rise and fade)
+  //   18–40  phone DOCK → PEEK: to the centre, its top just under the coda,
+  //          scale 0.92, opacity 0.6 (its glow dims with it)
+  //   34–50  line 1, word by word; 46–62 line 2; HOLD
+  //   72–82  the coda; HOLD
+  //   92–100 statement and coda exit; phone PEEK → DIPPED (below the frame)
+  //          while the stage lets go and #demo comes up
+  // The copy is gone before the first word arrives: never text over text.
+  // Below STORY (1024px up, 640–739px tall) the v2 timeline runs instead.
+  // Scrubbed exits reverse on the way back up (docs/marketing-design.md 10.1).
+  add({ film: HERO_FILM, story: STORY, smooth: SMOOTH }, ({ conditions: c }) => {
     if (!c.film) return undefined;
     root.classList.add('motion');
     const hero = $('[data-hero]');
@@ -262,21 +291,101 @@
     const copy = $('[data-hero-copy]');
     const device = $('[data-hero-device]');
     const move = $('[data-hero-move]');
+    const merc = $('[data-hero-merc]', move);
     const foot = $$('.phone-control, .hero-device-cap', device);
     const scrim = $('[data-hs-scrim]', statement);
     const parts = $$('[data-hs-words]', statement).map((l) => split([l], 'hs-w'));
     const coda = $('[data-hs-coda]', statement);
+    const undo = [() => parts.forEach((p) => p[1]())];
+    // Where an element sits in the stage, by layout (transforms ignored).
+    const inStage = (el) => {
+      let x = 0;
+      let y = 0;
+      for (let n = el; n && n !== stage; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+      return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+    };
+    const centre = () => { const b = inStage(move); return stage.offsetWidth / 2 - (b.x + b.w / 2); };
+    // Keyboard: focus coming back to the faded copy, or to the phone's
+    // pause control, brings beat 1 back.
+    let start = () => 0;
+    const onFocus = (e) => {
+      if ((copy.contains(e.target) || device.contains(e.target)) && window.pageYOffset > start() + 4) jumpTo(start());
+    };
+    hero.addEventListener('focusin', onFocus);
+    undo.push(() => hero.removeEventListener('focusin', onFocus));
+
+    if (c.story) {
+      const stars = $('.stars', stage);
+      const words = [parts[0][0], parts[1][0]];
+      // Geometry, measured at every refresh: the centring shift, and the
+      // PEEK and DIPPED offsets (the phone scales from its top centre).
+      const g = { cx: 0, peek: 0, dip: 0 };
+      const measure = () => {
+        const b = inStage(move);
+        const s = inStage(statement);
+        const codaBottom = s.y + coda.offsetTop + coda.offsetHeight;
+        const h = stage.clientHeight;
+        g.cx = centre();
+        g.peek = Math.max(h * 0.72, codaBottom + 32) - b.y;
+        g.dip = h * 1.1 - b.y;
+      };
+      // Words rise 36px into place, staggered across the window [a, a + w].
+      const enter = (list, p, a, w) => list.forEach((el, i) => {
+        const k = beat(p, a + (list.length > 1 ? (w * 0.45 * i) / (list.length - 1) : 0), w * 0.55);
+        pose(el, { y: 36 * (1 - k), o: k });
+      });
+      const render = (p) => {
+        const out = beat(p, 0.14, 0.14);       // copy and its company leave
+        const peek = beat(p, 0.18, 0.22);      // DOCK → PEEK
+        const dip = beat(p, 0.92, 0.08);       // PEEK → DIPPED, statement out
+        pose(copy, { y: -12 * beat(p, 0, 0.14) - 32 * out, o: 1 - out });
+        foot.forEach((el) => pose(el, { y: -32 * out, o: 1 - out }));
+        if (merc) pose(merc, { y: 16 * out, o: 1 - out });
+        pose(move, {
+          x: g.cx * peek,
+          y: g.peek * peek + (g.dip - g.peek) * dip,
+          s: 1 - 0.08 * peek,
+          o: 1 - 0.4 * peek,
+        });
+        if (stars) put(stars, 'transform', `translate3d(-50%, ${r(-60 * p)}px, 0)`);
+        enter(words[0], p, 0.34, 0.16);
+        enter(words[1], p, 0.46, 0.16);
+        const ck = beat(p, 0.72, 0.1);
+        pose(coda, { y: 28 * (1 - ck), o: ck });
+        pose(statement, { y: -32 * dip, o: 1 - dip });
+        // The lesson plays only while the phone shows it.
+        showLesson(dip < 0.98);
+      };
+      // The scene runs on 15vh past the stage's release, so the statement's
+      // exit overlaps #demo coming up from below (spatially apart): "01"
+      // arrives as the last words leave, with no empty frame between.
+      const st = scene({
+        trigger: hero,
+        start: () => `top ${header ? header.offsetHeight : 0}px`,
+        end: 'bottom 85%',
+        measure,
+        render,
+      });
+      start = () => st.start;
+      move.style.transformOrigin = '50% 0';
+      measure();
+      render(st.progress);
+      undo.push(() => {
+        unpose([copy, ...foot, move, coda, statement, ...words[0], ...words[1]].concat(merc ? [merc] : []));
+        move.style.removeProperty('transform-origin');
+        if (stars) { written.delete(stars); stars.style.removeProperty('transform'); }
+        showLesson(true);
+      });
+      return run(undo);
+    }
+
+    // v2 (short windows): the copy drifts off, the phone sinks and fades out
+    // behind the statement and its scrim, and the statement plays, scrubbed.
     // From-states set here: a scrub that re-reads values on refresh drops
     // staggered from() states.
     gsap.set(parts[0][0].concat(parts[1][0]), { opacity: 0, y: 40 });
     gsap.set(coda, { opacity: 0, y: 24 });
     gsap.set(scrim, { opacity: 0 });
-    // Where the phone sits, by layout (ignores the transform it's given).
-    const centre = () => {
-      let x = 0;
-      for (let el = move; el && el !== stage; el = el.offsetParent) x += el.offsetLeft;
-      return stage.offsetWidth / 2 - (x + move.offsetWidth / 2);
-    };
     const words = { opacity: 1, y: 0, duration: 0.12, stagger: 0.05, ease: 'power2.out' };
     const tl = gsap.timeline({
       defaults: { ease: 'none' },
@@ -291,14 +400,8 @@
       .to(move, { opacity: 0, duration: 0.1 }, 0.6)
       .to(coda, { ...words, stagger: 0 }, 0.78)
       .to({}, { duration: 0.08 });
-    // Keyboard: focus coming back to the faded copy, or to the phone's
-    // pause control, brings beat 1 back.
-    const onFocus = (e) => {
-      const st = tl.scrollTrigger;
-      if ((copy.contains(e.target) || device.contains(e.target)) && window.pageYOffset > st.start + 4) jumpTo(st.start);
-    };
-    hero.addEventListener('focusin', onFocus);
-    return () => { hero.removeEventListener('focusin', onFocus); parts.forEach((p) => p[1]()); };
+    start = () => tl.scrollTrigger.start;
+    return run(undo);
   });
 
   // 01 · #demo: staging inside the card (descendants only) and the rail.

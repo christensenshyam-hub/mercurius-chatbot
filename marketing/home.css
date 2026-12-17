@@ -662,6 +662,17 @@ main.home .hs-scrim { display: none; }
 @media (min-width: 1024px) and (min-height: 640px) {
   html.motion main.home .hs-scrim { display: block; }
 }
+/* v3 story (html.story, STORY sizes: 1024 x 740 up, motion on): a 320vh
+   track, so 220vh of scroll while the stage sticks. The statement sits in
+   the stage's upper part, the phone peeks in under it (motion.js measures
+   the coda), and no scrim: nothing sits behind the words. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  html.story main.home .hero { height: calc(320vh - var(--header-h)); }
+  html.story main.home .hero-statement { padding-bottom: 24vh; }
+  html.story main.home .hs-scrim { display: none; }
+  /* #demo follows close behind, so "01" comes up as the stage lets go. */
+  html.story main.home .tok-section { padding-top: 10vh; }
+}
 main.home .hs-line {
   margin: 0;
   font-family: var(--font-display);
