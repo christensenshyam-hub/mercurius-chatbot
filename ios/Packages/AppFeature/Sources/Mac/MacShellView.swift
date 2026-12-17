@@ -157,6 +157,10 @@ struct MacShellView: View {
         .onChange(of: shell.activeLesson != nil || shell.activeUnitTest != nil, initial: true) { _, covered in
             NotificationRouter.shared.isInLesson = covered
         }
+        // The window closed (the app can stay running without one): no
+        // lesson is on screen, so banners come back. Safe on the Mac, where
+        // nothing is presented full screen over this view.
+        .onDisappear { NotificationRouter.shared.isInLesson = false }
         // Completion, mastery and merges move `revision`; the sync debounces
         // them into one PUT.
         .onChange(of: env.progressStore.revision) { _, _ in

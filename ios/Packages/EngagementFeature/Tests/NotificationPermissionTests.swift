@@ -33,6 +33,16 @@ struct NotificationPermissionTests {
         #expect(RemindersSection.notificationSettingsURL != nil)
     }
 
+    @Test("The Settings button's hint says where it really goes")
+    func settingsHint() {
+        #if os(macOS)
+        // The Mac link opens the Notifications pane, not Mercurius's entry.
+        #expect(RemindersSection.openSettingsHint == "Opens Notifications in System Settings.")
+        #else
+        #expect(RemindersSection.openSettingsHint == "Opens notification settings for Mercurius.")
+        #endif
+    }
+
     @Test("No center in the test host: never reported as denied")
     @MainActor
     func noCenterNotDenied() async {

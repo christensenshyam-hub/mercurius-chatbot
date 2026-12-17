@@ -21,7 +21,8 @@ you read it.
    is.
 4. **Erase through the server's own route.** `DELETE /api/session` with
    the ID in the `X-Session-Id` header (not the older `/api/session/:id`
-   form, which puts the ID in a URL that access logs may keep) calls `db.deleteSession`, which removes every session-keyed table in one
+   form, which puts the ID in a URL that access logs may keep) calls
+   `db.deleteSession`, which removes every session-keyed table in one
    transaction (messages, images, reports, usage, lesson_events,
    curriculum_progress, the gamification tables if present, then the
    sessions row). Never hand-write `DELETE` SQL: it would miss tables.

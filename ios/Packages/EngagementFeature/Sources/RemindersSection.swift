@@ -136,6 +136,16 @@ public struct RemindersSection: View {
         #endif
     }
 
+    /// The Settings button's VoiceOver hint. The Mac link opens the
+    /// Notifications pane, not Mercurius's own entry in it.
+    static var openSettingsHint: String {
+        #if os(macOS)
+        "Opens Notifications in System Settings."
+        #else
+        "Opens notification settings for Mercurius."
+        #endif
+    }
+
     /// Where the Settings button goes: Mercurius's own notification settings
     /// on iOS, the Notifications pane of System Settings on the Mac.
     @MainActor
@@ -165,7 +175,7 @@ public struct RemindersSection: View {
                     .font(BrandFont.caption.weight(.semibold))
                     .foregroundStyle(BrandColor.accent)
                     .buttonStyle(.borderless)
-                    .accessibilityHint("Opens notification settings for Mercurius.")
+                    .accessibilityHint(Self.openSettingsHint)
             }
         }
     }
