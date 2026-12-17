@@ -72,7 +72,17 @@ struct NightMessageRow: View {
         }
     }
 
+    /// The row's VoiceOver label replaces the waiting line's, so while the
+    /// reply is an empty placeholder the row redraws at the line's moves
+    /// (`ReplyWait`) and focus says what the line shows. Every other row's
+    /// timeline never ticks.
     private var reply: some View {
+        TimelineView(.explicit(ReplyWait.rowChanges(for: message, after: Date()))) { _ in
+            replyContent(now: Date())
+        }
+    }
+
+    private func replyContent(now: Date) -> some View {
         let bareFailure = MessageBubbleView.isEmptyFailure(message)
         let readsAsBlocks = MessageBubbleView.readsAsBlocks(message, lessonStyle: true)
         return VStack(alignment: .leading, spacing: 14) {
@@ -117,11 +127,13 @@ struct NightMessageRow: View {
         // buttons). A reply still streaming, or one that never arrived,
         // reads as one element (AUD-23).
         .accessibilityElement(children: readsAsBlocks ? .contain : .combine)
-        .accessibilityLabel(readsAsBlocks ? Text("Merc's reply") : collapsedLabel)
+        .accessibilityLabel(readsAsBlocks ? Text("Merc's reply") : collapsedLabel(now: now))
     }
 
-    private var collapsedLabel: Text {
-        if isStreaming { return Text("Merc is replying") }
+    private func collapsedLabel(now: Date) -> Text {
+        if isStreaming {
+            return Text(ReplyWait.streamingRowLabel(for: message, now: now, replying: "Merc is replying"))
+        }
         if case .failed(let reason) = message.status {
             return Text("Merc's reply didn't arrive. \(reason)")
         }

@@ -78,6 +78,24 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
     }
 
     static func < (lhs: ReplyWait, rhs: ReplyWait) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    /// What VoiceOver reads on a whole reply row that is still streaming.
+    /// The row's own label replaces the waiting line's, so while no word
+    /// has arrived it is the stage's label (focus says what the line shows);
+    /// once words arrive it is `replying`, the row's existing label.
+    static func streamingRowLabel(for message: ChatMessage, now: Date, replying: String) -> String {
+        guard message.content.isEmpty else { return replying }
+        return ReplyWait(since: message.createdAt, now: now).accessibilityLabel
+    }
+
+    /// When a reply row has to redraw so its VoiceOver label keeps up with
+    /// the waiting line: the stage's moves while the reply is an empty
+    /// placeholder, none for every other message (a timeline that never
+    /// ticks).
+    static func rowChanges(for message: ChatMessage, after now: Date) -> [Date] {
+        guard message.role == .assistant, message.status == .streaming, message.content.isEmpty else { return [] }
+        return changes(since: message.createdAt, after: now)
+    }
 }
 
 /// Draws `content` for the reply's current `ReplyWait` stage and redraws it

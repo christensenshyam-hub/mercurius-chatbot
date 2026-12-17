@@ -46,6 +46,40 @@ struct ReplyWaitTests {
                 == [start.addingTimeInterval(15)])
         #expect(ReplyWait.changes(since: start, after: start.addingTimeInterval(15)).isEmpty)
     }
+
+    @Test("A streaming row's VoiceOver label follows the waiting line until the first word")
+    func rowLabel() {
+        let start = Date(timeIntervalSinceReferenceDate: 7_000)
+        let empty = ChatMessage(role: .assistant, content: "", createdAt: start, status: .streaming)
+        let label = { (seconds: TimeInterval) in
+            ReplyWait.streamingRowLabel(for: empty, now: start.addingTimeInterval(seconds), replying: "Mercurius is replying")
+        }
+        #expect(label(0) == "Merc is thinking")
+        #expect(label(7) == "Merc is still thinking")
+        #expect(label(20) == "Merc is taking a little longer than usual")
+        // Once words arrive, the row's own "replying" label, at any wait.
+        var started = empty
+        started.content = "Good question"
+        #expect(ReplyWait.streamingRowLabel(for: started, now: start.addingTimeInterval(20),
+                                            replying: "Merc is replying") == "Merc is replying")
+    }
+
+    @Test("Only an empty reply placeholder's row redraws at the line's moves")
+    func rowChanges() {
+        let start = Date(timeIntervalSinceReferenceDate: 9_000)
+        let empty = ChatMessage(role: .assistant, content: "", createdAt: start, status: .streaming)
+        #expect(ReplyWait.rowChanges(for: empty, after: start)
+                == [start.addingTimeInterval(6), start.addingTimeInterval(15)])
+        var started = empty
+        started.content = "Hi"
+        #expect(ReplyWait.rowChanges(for: started, after: start).isEmpty)
+        let settled = ChatMessage(role: .assistant, content: "", createdAt: start, status: .idle)
+        #expect(ReplyWait.rowChanges(for: settled, after: start).isEmpty)
+        let failed = ChatMessage(role: .assistant, content: "", createdAt: start, status: .failed(reason: "x"))
+        #expect(ReplyWait.rowChanges(for: failed, after: start).isEmpty)
+        let student = ChatMessage(role: .user, content: "", createdAt: start, status: .streaming)
+        #expect(ReplyWait.rowChanges(for: student, after: start).isEmpty)
+    }
 }
 
 @Suite("ChatViewModel: each attempt waits afresh")

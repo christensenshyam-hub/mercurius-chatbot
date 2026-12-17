@@ -71,11 +71,19 @@ struct RateLimitWaitTests {
         #expect(APIError.rateLimited(retryAfter: .nan).retryWait == nil)
     }
 
-    @Test("The copy and the Retry rule for a JSON 429 are unchanged by the wait")
-    func copyUnchanged() {
+    @Test("A JSON 429 with a wait names no duration (Retry counts it down); without one, the old copy")
+    func copyWithWait() {
         let withWait = APIError.rateLimited(retryAfter: 30)
-        #expect(withWait.userFacingMessage == APIError.rateLimited().userFacingMessage)
+        #expect(withWait.userFacingMessage == "Too many requests at once. Try again in a moment.")
         #expect(withWait.isRetryable)
+        #expect(APIError.rateLimited().userFacingMessage
+                == "Too many requests at once. Wait a minute, then try again.")
+        // A wait that is no wait keeps the old copy.
+        #expect(APIError.rateLimited(retryAfter: 0).userFacingMessage
+                == APIError.rateLimited().userFacingMessage)
+        for error in [withWait, APIError.rateLimited()] {
+            #expect(!error.userFacingMessage.lowercased().contains("connection"))
+        }
     }
 }
 

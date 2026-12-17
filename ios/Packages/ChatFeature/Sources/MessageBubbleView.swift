@@ -167,6 +167,16 @@ struct MessageBubbleView: View {
     }
 
     private func row(_ segment: Segment) -> some View {
+        // The row's VoiceOver label replaces the waiting line's, so while the
+        // reply is an empty placeholder the row redraws at the line's moves
+        // (`ReplyWait`) and focus says what the line shows. Every other row's
+        // timeline never ticks.
+        TimelineView(.explicit(ReplyWait.rowChanges(for: message, after: Date()))) { _ in
+            rowContent(segment, now: Date())
+        }
+    }
+
+    private func rowContent(_ segment: Segment, now: Date) -> some View {
         HStack(alignment: .top, spacing: shouldShowAvatar ? BrandSpacing.sm : 0) {
             if message.role == .user { Spacer(minLength: 48) }
 
@@ -214,7 +224,8 @@ struct MessageBubbleView: View {
         // streaming or one that never arrived) reads as one element (AUD-23).
         .accessibilityElement(children: Self.readsAsBlocks(message, lessonStyle: lessonStyle) ? .contain : .combine)
         .accessibilityLabel(Self.readsAsBlocks(message, lessonStyle: lessonStyle)
-                            ? Text(segment.isTail ? "Merc's reply, continued" : "Merc's reply") : accessibilityLabel)
+                            ? Text(segment.isTail ? "Merc's reply, continued" : "Merc's reply")
+                            : accessibilityLabel(now: now))
     }
 
     /// A half around Lesson 1.1's interactive with no blocks (the card
@@ -642,13 +653,13 @@ struct MessageBubbleView: View {
 
     // MARK: - Accessibility
 
-    private var accessibilityLabel: Text {
+    private func accessibilityLabel(now: Date) -> Text {
         let roleLabel = message.role == .user ? "You said" : "Mercurius replied"
         // A label growing with every delta is noise to VoiceOver, and parsing
         // the whole reply for it on every render is the costliest part of a
-        // stream.
+        // stream. Before the first word, the waiting line's stage.
         if case .streaming = message.status {
-            return Text("Mercurius is replying")
+            return Text(ReplyWait.streamingRowLabel(for: message, now: now, replying: "Mercurius is replying"))
         }
         if isEmptyFailure, case .failed(let reason) = message.status {
             return Text("Merc's reply didn't arrive. \(reason)")

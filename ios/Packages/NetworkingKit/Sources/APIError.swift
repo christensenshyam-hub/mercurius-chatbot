@@ -153,7 +153,10 @@ public enum APIError: Error, Equatable, Sendable {
             // Not "you're moving fast": most per-minute limits count a
             // whole network (lib/rateLimiter's ipLimiter), so in a class
             // the student who sent one photo can be the one refused. The
-            // windows are a minute long.
+            // windows are a minute long. When the server said how long
+            // (`retryWait`), chat's Retry counts it down, so the line names
+            // no duration that could disagree with the button.
+            if retryWait != nil { return "Too many requests at once. Try again in a moment." }
             return "Too many requests at once. Wait a minute, then try again."
         case .quotaExceeded(let message, _, _), .serviceUnavailable(_, let message, _):
             return message  // Unreachable: `serverRefusal` answers both above.

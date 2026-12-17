@@ -28,6 +28,35 @@ struct RetryCountdownTests {
         #expect(RetryCountdown.accessibilityValue(secondsLeft: 42) == "Available in 42 seconds")
         #expect(RetryCountdown.accessibilityValue(secondsLeft: 1) == "Available in 1 second")
     }
+
+    @Test("The countdown redraws on each whole second ahead, then once more as Retry comes back")
+    func ticks() {
+        let until = Date(timeIntervalSinceReferenceDate: 10_000)
+        // 2.4 s left: "3s" now, then 2, 1, and Retry at `until`.
+        #expect(RetryCountdown.ticks(until: until, after: until.addingTimeInterval(-2.4))
+                == [until.addingTimeInterval(-2), until.addingTimeInterval(-1), until])
+        // Exactly 3 s left: the tick at -3 is now, not ahead.
+        #expect(RetryCountdown.ticks(until: until, after: until.addingTimeInterval(-3))
+                == [until.addingTimeInterval(-2), until.addingTimeInterval(-1), until])
+        #expect(RetryCountdown.ticks(until: until, after: until.addingTimeInterval(-0.5)) == [until])
+        // No wait, or one already over: a timeline that never ticks (the
+        // same view either way, so the button keeps VoiceOver focus).
+        #expect(RetryCountdown.ticks(until: nil, after: until).isEmpty)
+        #expect(RetryCountdown.ticks(until: until, after: until).isEmpty)
+        #expect(RetryCountdown.ticks(until: until, after: until.addingTimeInterval(5)).isEmpty)
+        // At every tick the number shown is the one for that second.
+        let start = until.addingTimeInterval(-42)
+        let shown = RetryCountdown.ticks(until: until, after: start)
+            .map { RetryCountdown.secondsLeft(until: until, now: $0) }
+        #expect(shown.count == 42)
+        #expect(shown.first == 41)
+        #expect(shown.last == .some(nil))
+    }
+
+    @Test("What VoiceOver hears when Retry is back")
+    func readyAnnouncement() {
+        #expect(RetryCountdown.readyAnnouncement == "You can retry now.")
+    }
 }
 
 // MARK: - ChatViewModel
@@ -124,7 +153,8 @@ struct ChatViewModelRetryHoldTests {
         model.send()
         try await settle(model)
 
-        #expect(model.phase == .failed(reason: APIError.rateLimited().userFacingMessage, isRetryable: true))
+        // The line names no duration: the countdown on Retry carries it.
+        #expect(model.phase == .failed(reason: "Too many requests at once. Try again in a moment.", isRetryable: true))
         #expect(model.retryAvailableAt == instant.addingTimeInterval(30))
         model.retry()
         #expect(client.calls == 1)

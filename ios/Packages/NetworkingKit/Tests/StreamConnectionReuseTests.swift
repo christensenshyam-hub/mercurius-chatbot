@@ -27,10 +27,10 @@ struct StreamConnectionReuseTests {
         )
     }
 
-    private func turn(_ client: APIClient) async throws -> [ChatStreamEvent] {
+    private func turn(_ client: APIClient, content: String = "hi") async throws -> [ChatStreamEvent] {
         var events: [ChatStreamEvent] = []
         for try await event in client.streamChat(
-            messages: [ChatMessageDTO(role: "user", content: "hi")], sessionId: "sid"
+            messages: [ChatMessageDTO(role: "user", content: content)], sessionId: "sid"
         ) {
             events.append(event)
         }
@@ -51,12 +51,55 @@ struct StreamConnectionReuseTests {
         #expect(server.requestCount == 3)
         #expect(server.acceptedConnections == 1, "accepted \(server.acceptedConnections) connections")
     }
+
+    /// Stop used to tear the stream's own session down with it. Now the
+    /// connection is shared, so this shows Stop still ends the request on
+    /// the server's side: the server stops the model call (and the spend)
+    /// only when it sees the request close (server.js, `res.on('close')`).
+    @Test("Stop mid-reply: the server sees the request close at once, and the next turn still works")
+    func stopClosesTheRequest() async throws {
+        let server = try KeepAliveStreamServer()
+        defer { server.stop() }
+        let client = client(port: server.port)
+
+        // A reply that never ends; Stop is the consumer's task cancelled,
+        // as ChatViewModel's Stop does.
+        let firstEvent = AsyncStream<ChatStreamEvent>.makeStream()
+        let consumer = Task {
+            for try await event in client.streamChat(
+                messages: [ChatMessageDTO(role: "user", content: KeepAliveStreamServer.holdOpen)], sessionId: "sid"
+            ) {
+                firstEvent.continuation.yield(event)
+            }
+        }
+        var events = firstEvent.stream.makeAsyncIterator()
+        let first = await events.next()
+        #expect(first == .delta(text: "Hi"))
+        #expect(server.closedMidReply == 0)
+        consumer.cancel()
+
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while server.closedMidReply == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(server.closedMidReply == 1, "the server never saw the stopped request close")
+
+        let next = try await turn(client)
+        #expect(next.count == 2)
+        #expect(next.first == .delta(text: "Hi"))
+        #expect(server.requestCount == 2)
+    }
 }
 
 /// A TCP listener on 127.0.0.1 that answers every HTTP/1.1 request on a
 /// connection with a short, complete event stream (with a Content-Length, so
 /// the connection can carry the next request) and keeps the connection open.
+/// A request whose body has `holdOpen` gets a reply that never ends (one
+/// chunk, then nothing); the server counts it in `closedMidReply` when the
+/// client closes the request before the end.
 private final class KeepAliveStreamServer: @unchecked Sendable {
+    static let holdOpen = "hold-the-reply-open"
+
     struct SocketError: Error { let step: String; let code: Int32 }
 
     let port: UInt16
@@ -66,9 +109,11 @@ private final class KeepAliveStreamServer: @unchecked Sendable {
     private var stopped = false
     private var accepted = 0
     private var requests = 0
+    private var closedMidway = 0
 
     var acceptedConnections: Int { locked { accepted } }
     var requestCount: Int { locked { requests } }
+    var closedMidReply: Int { locked { closedMidway } }
 
     init() throws {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
@@ -152,8 +197,14 @@ private final class KeepAliveStreamServer: @unchecked Sendable {
                 pending.append(contentsOf: chunk[0..<count])
                 continue
             }
+            let requestBody = String(decoding: pending[headerEnd.upperBound..<requestEnd], as: UTF8.self)
             pending = Data(pending[requestEnd...])
             locked { requests += 1 }
+
+            if requestBody.contains(Self.holdOpen) {
+                holdReplyOpen(connection)
+                return
+            }
 
             let body = #"data: {"type":"delta","text":"Hi"}"# + "\n\n"
                 + #"data: {"type":"complete","reply":"Hi","mode":"socratic"}"# + "\n\n"
@@ -162,6 +213,29 @@ private final class KeepAliveStreamServer: @unchecked Sendable {
             let bytes = Array(response.utf8)
             let written = bytes.withUnsafeBytes { write(connection, $0.baseAddress, $0.count) }
             guard written == bytes.count else { return }
+        }
+    }
+
+    /// Start a chunked reply, send one event, and never finish it; count the
+    /// client closing the connection before the end.
+    private func holdReplyOpen(_ connection: Int32) {
+        let event = #"data: {"type":"delta","text":"Hi"}"# + "\n\n"
+        let response = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+            + "Transfer-Encoding: chunked\r\nConnection: keep-alive\r\n\r\n"
+            + String(event.utf8.count, radix: 16) + "\r\n" + event + "\r\n"
+        let bytes = Array(response.utf8)
+        let written = bytes.withUnsafeBytes { write(connection, $0.baseAddress, $0.count) }
+        guard written == bytes.count else { return }
+        var chunk = [UInt8](repeating: 0, count: 1_024)
+        while !isStopped {
+            var poller = pollfd(fd: connection, events: Int16(POLLIN), revents: 0)
+            guard poll(&poller, 1, 50) > 0 else { continue }
+            // Nothing more is due from the client mid-reply: a readable
+            // socket here is its close (EOF, or a reset).
+            if read(connection, &chunk, chunk.count) <= 0 {
+                if !isStopped { locked { closedMidway += 1 } }
+                return
+            }
         }
     }
 }
