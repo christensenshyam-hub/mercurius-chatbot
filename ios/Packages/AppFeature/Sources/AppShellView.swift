@@ -247,6 +247,17 @@ struct AppShellView: View {
         }
         // A reminder tapped while the shell is already up.
         .onChange(of: pendingLessonId) { _, _ in presentPendingLesson() }
+        #if os(iOS) || os(macOS)
+        // No reminder banners while a lesson or unit check is on screen
+        // (retention audit finding 17): they go quietly to the list. Only
+        // this onChange drives the flag; it turns false again when the
+        // cover's state clears. No `.onDisappear` reset here: presenting a
+        // `fullScreenCover` takes this TabView out of the window, so an
+        // onDisappear would clear the flag right as the lesson opens.
+        .onChange(of: isShellCovered, initial: true) { _, covered in
+            NotificationRouter.shared.isInLesson = covered
+        }
+        #endif
 
         // Completion, mastery and merges move `revision`; the sync debounces
         // them into one PUT (and skips snapshots the server already holds).
@@ -751,7 +762,17 @@ struct AppShellView: View {
     }
 
     private var isShellCovered: Bool {
-        activeLesson != nil || activeUnitTest != nil || queuedUnitTest != nil
+        Self.isShellCovered(
+            lessonOpen: activeLesson != nil,
+            unitTestOpen: activeUnitTest != nil,
+            unitTestQueued: queuedUnitTest != nil)
+    }
+
+    /// A lesson or unit check covers the shell, or a check is queued to
+    /// open as the lesson window closes. Gates the review prompt and, via
+    /// `NotificationRouter.isInLesson`, reminder banners.
+    static func isShellCovered(lessonOpen: Bool, unitTestOpen: Bool, unitTestQueued: Bool) -> Bool {
+        lessonOpen || unitTestOpen || unitTestQueued
     }
 
     private static var isUITesting: Bool {

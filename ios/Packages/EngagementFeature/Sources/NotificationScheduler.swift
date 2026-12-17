@@ -61,6 +61,14 @@ public final class NotificationScheduler {
         }
     }
 
+    /// Whether the student has said no to notifications (or turned them off
+    /// in Settings). iOS never shows its permission alert again after that,
+    /// so the only way back is the Settings app.
+    public func notificationsDenied() async -> Bool {
+        guard let center = Self.center else { return false }
+        return await center.notificationSettings().authorizationStatus == .denied
+    }
+
     /// Re-plan every reminder from the current state. Safe to call often
     /// (launch, foreground, streak change, settings change): all Mercurius
     /// reminders are cleared, then re-added. No-ops without authorization —
@@ -235,6 +243,7 @@ public final class NotificationScheduler {
     #else
     public func requestPermission() async -> Bool { false }
     public func notificationsAuthorized() async -> Bool { false }
+    public func notificationsDenied() async -> Bool { false }
     public func refresh(
         enabled: Bool,
         hour: Int,

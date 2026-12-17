@@ -115,6 +115,24 @@ struct PathStopPresentation: Equatable {
         }
     }
 
+    /// What a tap on a locked lesson says, and VoiceOver's hint for it
+    /// (retention audit finding 22: a locked lesson used to ignore taps
+    /// without saying why). A lesson opens once the one before it in its unit
+    /// is done; `previous` is that lesson.
+    static func lockedLessonHint(previous: Lesson?) -> String {
+        guard let previous else { return "Finish the lesson before this one first." }
+        return "Finish Lesson \(previous.number) first."
+    }
+
+    /// What a tap on a locked unit test says: the one lesson still to do,
+    /// or every lesson in the unit.
+    static func lockedUnitTestHint(unitNumber: String, remaining: [Lesson]) -> String {
+        if remaining.count == 1, let last = remaining.first {
+            return "Finish Lesson \(last.number) first."
+        }
+        return "Finish every lesson in Unit \(Int(unitNumber).map(String.init) ?? unitNumber) first."
+    }
+
     /// VoiceOver's reading of a lesson stop.
     static func lessonLabel(number: Int, title: String, status: PathNodeStatus) -> String {
         "Lesson \(number): \(title). \(lesson(status).statusText ?? "Available")."

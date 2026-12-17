@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Wire enums (mirror of lib/schemas.js ProgressItemType / ProgressStatus)
 
 /// What a synced progress item refers to. Raw values are the server's
-/// `type` enum for `PUT /api/progress/:sessionId`.
+/// `type` enum for `PUT /api/progress`.
 public enum ProgressItemType: String, Codable, Sendable {
     case lesson
     case unit
@@ -85,7 +85,7 @@ public struct ProgressItemDTO: Decodable, Sendable, Equatable {
     }
 }
 
-/// `GET /api/progress/:sessionId` (and the `PUT` reply): the merged state
+/// `GET /api/progress` (and the `PUT` reply): the merged state
 /// the server holds for a session. Empty for a session it has never seen.
 public struct ProgressSnapshotDTO: Decodable, Sendable, Equatable {
     /// The highest `curriculumVersion` any stored item was written under;
@@ -135,7 +135,7 @@ public struct ProgressPutItem: Encodable, Sendable, Equatable {
 // MARK: - Client
 
 extension APIClient {
-    /// Server-side caps on `PUT /api/progress/:sessionId` (Zod `.max(200)`
+    /// Server-side caps on `PUT /api/progress` (Zod `.max(200)`
     /// on `items`, `1 … INT4_MAX` on `curriculumVersion`). The whole
     /// curriculum is ~43 items, so the item cap only matters if a future
     /// curriculum outgrows it.
@@ -147,8 +147,9 @@ extension APIClient {
     public func fetchProgress(sessionId: String) async throws -> ProgressSnapshotDTO {
         try await send(
             method: "GET",
-            path: "/api/progress/\(sessionId)",
-            body: Optional<Empty>.none
+            path: "/api/progress",
+            body: Optional<Empty>.none,
+            headers: Self.sessionHeaders(sessionId)
         )
     }
 
@@ -180,11 +181,12 @@ extension APIClient {
         }
         return try await send(
             method: "PUT",
-            path: "/api/progress/\(sessionId)",
+            path: "/api/progress",
             body: Body(
                 curriculumVersion: curriculumVersion,
                 items: Array(items.prefix(Self.progressItemLimit))
-            )
+            ),
+            headers: Self.sessionHeaders(sessionId)
         )
     }
 }

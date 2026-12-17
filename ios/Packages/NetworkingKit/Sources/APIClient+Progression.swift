@@ -158,11 +158,11 @@ extension APIClient {
     /// `ProgressionState(enabled: false)` when the server flag is off — the
     /// caller treats that as "feature unavailable".
     public func progression(sessionId: String) async throws -> ProgressionState {
-        let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sessionId
-        return try await send(
+        try await send(
             method: "GET",
-            path: "/api/progression/me?sessionId=\(encoded)",
-            body: Optional<Empty>.none
+            path: "/api/progression/me",
+            body: Optional<Empty>.none,
+            headers: Self.sessionHeaders(sessionId)
         )
     }
 
