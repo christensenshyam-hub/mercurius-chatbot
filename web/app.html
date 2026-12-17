@@ -650,7 +650,7 @@ $("#eraseBtn").onclick = async () => {
   const btn = $("#eraseBtn");
   if (btn.dataset.confirm !== "1") { btn.dataset.confirm = "1"; btn.lastChild.textContent = "Tap again to delete everything"; setTimeout(() => { btn.dataset.confirm = ""; btn.lastChild.textContent = "Delete my data"; }, 4000); return; }
   const id = ls.get(K.session); let ok = true;
-  if (id) { try { const r = await fetch(`${API}/api/session/${encodeURIComponent(id)}`, { method: "DELETE" }); ok = r.ok; } catch { ok = false; } }
+  if (id) { try { const r = await fetch(`${API}/api/session`, { method: "DELETE", headers: { "X-Session-Id": id } }); ok = r.ok; } catch { ok = false; } }
   if (!ok) { toast("Couldn't reach the server, so nothing was deleted. Try again."); return; }
   [K.session, K.chats, K.progress, K.mode, K.consent].forEach(ls.del);
   chats = []; progress = {}; chat = null; modeSynced = null; btn.dataset.confirm = ""; btn.lastChild.textContent = "Delete my data";

@@ -5,13 +5,18 @@ import Foundation
 public struct Achievement: Identifiable, Equatable, Sendable, Hashable {
     public let id: String
     public let title: String
+    /// What it was earned for, in the past tense ("Reached a 3-day
+    /// learning streak.").
     public let detail: String
+    /// How to earn it, shown under a locked badge ("Reach a 3-day streak.").
+    public let howToEarn: String
     public let symbol: String
 
-    public init(id: String, title: String, detail: String, symbol: String) {
+    public init(id: String, title: String, detail: String, howToEarn: String? = nil, symbol: String) {
         self.id = id
         self.title = title
         self.detail = detail
+        self.howToEarn = howToEarn ?? detail
         self.symbol = symbol
     }
 }
@@ -34,23 +39,32 @@ public enum AchievementCatalog {
     /// Display order = catalog order.
     public static let all: [Achievement] = [
         Achievement(id: firstConversation, title: "First Steps",
-                    detail: "Started your first conversation with Mercurius.", symbol: "bubble.left.fill"),
+                    detail: "Started your first conversation with Mercurius.",
+                    howToEarn: "Start a chat with Merc.", symbol: "bubble.left.fill"),
         Achievement(id: debater, title: "Debater",
-                    detail: "Stepped into Debate Mode and argued your side.", symbol: "person.2.fill"),
+                    detail: "Stepped into Debate Mode and argued your side.",
+                    howToEarn: "Argue your side in Debate mode.", symbol: "person.2.fill"),
         Achievement(id: quizMaster, title: "Quiz Master",
-                    detail: "Scored 3 or more on a comprehension quiz.", symbol: "checkmark.seal.fill"),
+                    detail: "Scored 3 or more on a comprehension quiz.",
+                    howToEarn: "Score 3 or more on a quiz.", symbol: "checkmark.seal.fill"),
         Achievement(id: explorer, title: "Explorer",
-                    detail: "Started a structured curriculum lesson.", symbol: "map.fill"),
+                    detail: "Started a structured curriculum lesson.",
+                    howToEarn: "Start a lesson.", symbol: "map.fill"),
         Achievement(id: unitMaster, title: "Unit Master",
-                    detail: "Passed a cumulative unit test — quiz and written defense.", symbol: "rosette"),
+                    detail: "Passed a cumulative unit test — quiz and written defense.",
+                    howToEarn: "Pass a unit test.", symbol: "rosette"),
         Achievement(id: deepDiver, title: "Deep Diver",
-                    detail: "Sent 20 messages in a single conversation.", symbol: "arrow.down.circle.fill"),
+                    detail: "Sent 20 messages in a single conversation.",
+                    howToEarn: "Send 20 messages in one chat.", symbol: "arrow.down.circle.fill"),
         Achievement(id: streak3, title: "On a Roll",
-                    detail: "Reached a 3-day learning streak.", symbol: "flame.fill"),
+                    detail: "Reached a 3-day learning streak.",
+                    howToEarn: "Reach a 3-day streak.", symbol: "flame.fill"),
         Achievement(id: streak7, title: "Weekly Scholar",
-                    detail: "Reached a 7-day learning streak.", symbol: "flame.fill"),
+                    detail: "Reached a 7-day learning streak.",
+                    howToEarn: "Reach a 7-day streak.", symbol: "flame.fill"),
         Achievement(id: streak14, title: "Committed",
-                    detail: "Reached a 14-day learning streak.", symbol: "flame.fill"),
+                    detail: "Reached a 14-day learning streak.",
+                    howToEarn: "Reach a 14-day streak.", symbol: "flame.fill"),
     ]
 
     /// Look up the metadata for an id (nil if unknown).

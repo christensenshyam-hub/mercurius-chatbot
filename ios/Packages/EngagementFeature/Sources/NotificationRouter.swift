@@ -1,9 +1,13 @@
 #if os(iOS) || os(macOS)
 import Foundation
+import os
 import UserNotifications
 
 /// The app's `UNUserNotificationCenter` delegate (the iPhone's and the
-/// Mac's): shows reminders as banners while the app is open, and turns a tapped reminder into "open this
+/// Mac's): shows reminders as banners while the app is open — but not while
+/// the student is inside a lesson or a unit check, where "a lesson is
+/// waiting" would only interrupt the one they're doing (retention audit
+/// 2026-12-16, finding 17) — and turns a tapped reminder into "open this
 /// lesson" via `onOpenLesson`.
 ///
 /// The app must install `shared` as the center's delegate before launch
@@ -21,8 +25,27 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
 
     private var heldLessonId: String?
 
+    /// Whether a lesson or unit check fills the screen. Set by the shell on
+    /// the main actor; read by `willPresent`, which the system may call off
+    /// it, so it sits behind a lock.
+    private nonisolated let lessonShowing = OSAllocatedUnfairLock(initialState: false)
+
+    /// The student is inside a lesson or a unit check: reminders that arrive
+    /// meanwhile go quietly to Notification Center instead of a banner.
+    public var isInLesson: Bool {
+        get { lessonShowing.withLock { $0 } }
+        set { lessonShowing.withLock { $0 = newValue } }
+    }
+
     override private init() {
         super.init()
+    }
+
+    /// How a reminder that arrives while the app is open shows: a banner
+    /// with sound normally; only in the Notification Center list while a
+    /// lesson is on screen.
+    nonisolated static func presentationOptions(inLesson: Bool) -> UNNotificationPresentationOptions {
+        inLesson ? [.list] : [.banner, .list, .sound]
     }
 
     public nonisolated func userNotificationCenter(
@@ -30,7 +53,7 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .list, .sound])
+        completionHandler(Self.presentationOptions(inLesson: lessonShowing.withLock { $0 }))
     }
 
     // Completion-handler form on purpose: the system expects its completion

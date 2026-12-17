@@ -59,7 +59,7 @@ public enum ChatStreamEvent: Sendable, Equatable {
     case complete(ChatResponse)
 
     /// The server declined this turn before answering — quota, spend cap,
-    /// paused, busy or restarting. `code` is a `ServerRefusalCode` raw value;
+    /// paused, busy, restarting or the per-minute limit. `code` is a `ServerRefusalCode` raw value;
     /// `message` is the server's own student-facing copy; `retryAfter` is
     /// seconds until it is worth trying again, when the server says; `scope`
     /// is whose allowance it was, if the frame says (today's server leaves it

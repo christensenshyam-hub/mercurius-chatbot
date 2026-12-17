@@ -49,6 +49,9 @@ struct AppEntryView: View {
     /// the UserDefaults argument domain (`-consentVersion 0` in the UI
     /// tests) shadows the flow's own writes for the whole process.
     @State private var gateClearedThisLaunch = false
+    /// Home's "Pick up your last chat": read when Home appears
+    /// (`HomeState.LastChat.latest`).
+    @State private var lastChat: HomeState.LastChat?
 
     private var showsGate: Bool {
         Self.showsGate(
@@ -380,7 +383,11 @@ struct AppEntryView: View {
             let state = homeState
             HomeView(
                 state: state,
-                onStartNext: { startNext(state.next) },
+                onStartNext: {
+                    // Basics done: the Deep dive is the course from now on.
+                    if state.primarySwitchesToDeepDive { env.trackStore.choose(.deepDive) }
+                    startNext(state.primaryStop)
+                },
                 onStartChat: {
                     entryTab = .chat
                     hasEnteredApp = true
@@ -388,6 +395,9 @@ struct AppEntryView: View {
                 onOpenLessons: {
                     entryTab = .curriculum
                     hasEnteredApp = true
+                },
+                onStartPendingCheck: {
+                    if let unit = state.pendingCheck { startNext(.unitTest(unit)) }
                 },
                 showsReminderCard: ReminderCardStore.shows(
                     weeklyEnabled: env.reminderStore.weeklyEnabled,
@@ -398,6 +408,9 @@ struct AppEntryView: View {
                 onAcceptReminders: acceptReminders,
                 onDismissReminderCard: { env.reminderCardStore.markHandled() }
             )
+            // Read once each time Home shows, not on every body pass: it
+            // fetches the thread. Nothing can add a chat while Home is up.
+            .onAppear { lastChat = HomeState.LastChat.latest(in: env.chatStore) }
             .transition(.opacity)
         }
         #endif
@@ -411,7 +424,11 @@ struct AppEntryView: View {
             // would make Merc claim a streak that has already died.
             streak: env.streakStore.isCurrentFresh ? env.streakStore.current : 0,
             progress: env.progressStore,
-            track: env.trackStore.track
+            track: env.trackStore.track,
+            // The thread "Chat with Merc" reopens, read from this device only.
+            lastChat: lastChat,
+            // An unpassed check doesn't hold Home once the next unit is open.
+            movesPastPendingCheck: true
         )
     }
 
@@ -440,7 +457,7 @@ struct AppEntryView: View {
                 store: env.reminderStore,
                 scheduler: scheduler,
                 streakStore: env.streakStore,
-                nextLessonId: env.progressStore.frontierLessonId(in: env.trackStore.track)
+                nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track)
             )
         }
     }
@@ -466,7 +483,7 @@ struct AppEntryView: View {
                 store: env.reminderStore,
                 scheduler: scheduler,
                 streakStore: env.streakStore,
-                nextLessonId: env.progressStore.frontierLessonId(in: env.trackStore.track)
+                nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track)
             )
         case .cancel:
             scheduler.cancel()

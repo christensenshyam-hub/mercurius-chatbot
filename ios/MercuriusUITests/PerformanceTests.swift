@@ -48,7 +48,7 @@ final class PerformanceTests: XCTestCase {
     /// use this — it's deliberately measuring the whole bootstrap.
     @MainActor
     private func enterAppFromHome(_ app: XCUIApplication, timeout: TimeInterval = 15) {
-        let chatCTA = app.buttons["Chat with Merc"]
+        let chatCTA = app.buttons["home.chat"]
         XCTAssertTrue(
             chatCTA.waitForExistence(timeout: timeout),
             "HomeView never rendered — Chat with Merc button missing after \(timeout)s"

@@ -63,18 +63,18 @@ struct BasicsTrackTests {
         #expect(state.greeting(hour: 9) == "Welcome back. Let's pick up “What is an AI chatbot?”.")
     }
 
-    @Test("Every Basics lesson done: Home offers a review")
+    @Test("Every Basics lesson done: Home leads into the Deep dive")
     func homeBasicsFinished() {
         let store = makeStore()
         for lesson in BasicsCurriculum.allLessons { store.markCompleted(lesson.id) }
         let state = HomeState.build(streak: 0, progress: store, track: .basics)
         #expect(state.next == nil)
-        #expect(state.primaryActionTitle == "Review your Basics lessons")
+        #expect(state.primaryActionTitle == "Take the Deep dive")
         #expect(state.basicsProgressLine == "You've finished 18 Basics lessons.")
         #expect(!state.greeting(hour: 9).contains("!"))
-        // It points at the lessons its buttons open, never at the free chat
+        // It points at the course its button opens, never at the free chat
         // (the Socratic tutor), which Home doesn't offer on Basics.
-        #expect(state.greeting(hour: 9) == "You've finished the Basics. Go back over any lesson any time.")
+        #expect(state.greeting(hour: 9) == "You've finished the Basics. The Deep dive is ready when you are.")
         #expect(!state.greeting(hour: 9).lowercased().contains("chat"))
     }
 

@@ -47,12 +47,15 @@ struct ReportDTOTests {
         #expect(ReportContext(surface: "chat") != original)
     }
 
-    @Test("ServerRefusalCode recognises exactly the five wire codes")
+    @Test("ServerRefusalCode recognises exactly the six wire codes")
     func refusalCodes() {
-        for code in ["daily_limit", "spend_cap", "service_disabled", "busy", "restarting"] {
+        // `rate_limited` is the per-minute limiter's refusal frame: a refusal
+        // so its `retryAfterSec` reaches Retry (it used to be read as a plain
+        // stream error, and Retry failed again at once).
+        for code in ["daily_limit", "spend_cap", "service_disabled", "busy", "restarting", "rate_limited"] {
             #expect(ServerRefusalCode.isRefusal(code), "\(code) should be a refusal")
         }
-        for code in ["rate_limited", "upstream_error", "timeout", "server_error", "", "DAILY_LIMIT"] {
+        for code in ["upstream_error", "timeout", "server_error", "", "DAILY_LIMIT", "RATE_LIMITED"] {
             #expect(!ServerRefusalCode.isRefusal(code), "\(code) should not be a refusal")
         }
         #expect(!ServerRefusalCode.isRefusal(nil))

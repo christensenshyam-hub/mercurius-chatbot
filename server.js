@@ -125,6 +125,22 @@ app.use(helmet({ contentSecurityPolicy: false }));
 function isValidSessionId(id) {
   return id && typeof id === 'string' && id.length <= 64 && /^[a-zA-Z0-9_-]+$/.test(id);
 }
+
+// Where a read or an erasure finds the session id. Current clients send it in
+// the X-Session-Id header (retention audit 2026-12-16, finding 16): an id in a
+// URL path or query string can land in edge or proxy access logs next to the
+// caller's IP. Shipped clients (iOS 2.3.x and earlier, cached widgets) still
+// put it in the URL — /api/session/:id, /api/progress/:id, ?sessionId= — and
+// every route that took it there still does. The header wins when both are
+// present. Never log what this returns; log a hash (claudeCall.hashIp).
+const SESSION_ID_HEADER = 'x-session-id';
+function sessionIdFromRequest(req) {
+  const header = req.get(SESSION_ID_HEADER);
+  if (typeof header === 'string' && header.length > 0) return header;
+  if (req.params && typeof req.params.sessionId === 'string') return req.params.sessionId;
+  const query = req.query && req.query.sessionId;
+  return typeof query === 'string' ? query : undefined;
+}
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:3000';
 // The tutor model: chat and lesson turns, the unit-test grader, fact-check,
 // analyze and the cache prewarm. TUTOR_MODEL (default claude-sonnet-4-6)
@@ -1485,7 +1501,7 @@ const corsOptions = {
     return callback(null, false);
   },
   methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-admin-password', 'x-trace-id'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-admin-password', 'x-trace-id', SESSION_ID_HEADER],
   credentials: true,
 };
 
@@ -1680,8 +1696,11 @@ function refuseWithVerdict(req, res, verdict) {
 // chat frame's text as written, with a Retry button, and read no
 // retryAfterSec for this code (it is not one of their refusal codes); on
 // the JSON routes they show their own "give it a moment" copy for any 429
-// but daily_limit. The widget shows the text everywhere. `copy` gets the
-// wait in words ("42 seconds"). Returns true when the request was refused.
+// but daily_limit. Builds after 2.3.x read `rate_limited` as a refusal and
+// hold Retry, counting down, for `retryAfterSec` (the IP limiters in
+// lib/rateLimiter.js send it too). The widget shows the text everywhere.
+// `copy` gets the wait in words ("42 seconds"). Returns true when the
+// request was refused.
 async function refuseIfRateLimited(req, res, sessionId, copy) {
   if (!(await isRateLimited(sessionId))) return false;
   const retryAfterSec = Math.max(1, isRateLimited.retryAfterSec(sessionId));
@@ -2890,10 +2909,11 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
 }));
 
 // ---------------------------------------------------------------------------
-// GET /api/session/:sessionId
+// GET /api/session (id in X-Session-Id) and GET /api/session/:sessionId
+// (shipped clients)
 // ---------------------------------------------------------------------------
-app.get('/api/session/:sessionId', async (req, res) => {
-  const { sessionId } = req.params;
+async function getSessionSummary(req, res) {
+  const sessionId = sessionIdFromRequest(req);
   if (!isValidSessionId(sessionId)) {
     return res.status(400).json({ error: 'invalid_session', message: 'Session ID missing or invalid.' });
   }
@@ -2915,7 +2935,11 @@ app.get('/api/session/:sessionId', async (req, res) => {
     logger.forRequest(req).error({ err: e.message }, 'Session fetch error');
     res.status(500).json({ error: 'db_error' });
   }
-});
+}
+// Two registrations, not an array path, so the metrics route label tells the
+// header form from the legacy URL form (how many shipped clients remain).
+app.get('/api/session', getSessionSummary);
+app.get('/api/session/:sessionId', getSessionSummary);
 
 // ---------------------------------------------------------------------------
 // POST /api/mode — switch mode
@@ -3238,7 +3262,8 @@ app.get(['/app', '/app/'], (req, res, next) => {
 // ---------------------------------------------------------------------------
 app.get('/api/progression/me', async (req, res) => {
   if (!GAMIFICATION_ENABLED) return res.json({ enabled: false });
-  const sessionId = req.query.sessionId;
+  // X-Session-Id; ?sessionId= from shipped clients.
+  const sessionId = sessionIdFromRequest(req);
   if (!isValidSessionId(sessionId)) {
     return res.status(400).json({ error: 'invalid_session', message: 'Session ID missing or invalid.' });
   }
@@ -3583,7 +3608,8 @@ app.post('/api/analyze', chatLimiter, asyncRoute(async (req, res) => {
 // GET /api/pre-briefing — generate a meeting prep briefing
 // ---------------------------------------------------------------------------
 app.get('/api/pre-briefing', chatLimiter, asyncRoute(async (req, res) => {
-  const { sessionId } = req.query;
+  // X-Session-Id; ?sessionId= from older widgets.
+  const sessionId = sessionIdFromRequest(req);
   if (!isValidSessionId(sessionId)) return res.status(400).json({ error: 'invalid_request', message: 'Session ID missing or invalid.' });
   // Per-session rate limit — this is an Anthropic-backed route, so it gets the
   // same session bucket as /api/chat (survives IP rotation on mobile).
@@ -3928,24 +3954,31 @@ app.post('/api/report', reportLimiter, validate(ReportRequest, { endpoint: '/api
 // per-IP new-session quota like every route that may introduce a session, so
 // the row it creates is always covered by the retention cascade.
 // ---------------------------------------------------------------------------
-function requireSessionParam(req, res, next) {
-  if (!isValidSessionId(req.params.sessionId)) {
+// The id comes in X-Session-Id (current clients, at /api/progress) or in the
+// path (shipped clients, at /api/progress/:sessionId); `req.sessionId` is it.
+function requireSessionId(req, res, next) {
+  const sessionId = sessionIdFromRequest(req);
+  if (!isValidSessionId(sessionId)) {
     return res.status(400).json({ error: 'invalid_session', message: 'Session ID missing or invalid.' });
   }
+  req.sessionId = sessionId;
   return next();
 }
 
-app.get('/api/progress/:sessionId', requireSessionParam, asyncRoute(async (req, res) => {
-  return res.json(await db.getProgress(req.params.sessionId));
-}));
-
-app.put('/api/progress/:sessionId', requireSessionParam, validate(ProgressSyncRequest, { endpoint: '/api/progress', hasMessages: false }), asyncRoute(async (req, res) => {
-  const { sessionId } = req.params;
+const getProgress = asyncRoute(async (req, res) => res.json(await db.getProgress(req.sessionId)));
+const putProgress = asyncRoute(async (req, res) => {
+  const { sessionId } = req;
   if (await refuseUnseenSession(req, res, sessionId)) return;
   const { curriculumVersion, items } = req.validated;
   const merged = await db.upsertProgress(sessionId, { curriculumVersion, items }, Date.now());
   return res.json(merged);
-}));
+});
+const validateProgressPut = validate(ProgressSyncRequest, { endpoint: '/api/progress', hasMessages: false });
+
+app.get('/api/progress', requireSessionId, getProgress);
+app.get('/api/progress/:sessionId', requireSessionId, getProgress);
+app.put('/api/progress', requireSessionId, validateProgressPut, putProgress);
+app.put('/api/progress/:sessionId', requireSessionId, validateProgressPut, putProgress);
 
 // ---------------------------------------------------------------------------
 // DELETE /api/session/:sessionId — right to erasure (audit P0-C)
@@ -3957,8 +3990,10 @@ app.put('/api/progress/:sessionId', requireSessionParam, validate(ProgressSyncRe
 // Idempotent: deleting an unknown/already-deleted session still returns 200,
 // so a client can safely retry and existence isn't probeable beyond the
 // unguessable id itself. Rate-limited by the global 60/min/IP limiter.
-app.delete('/api/session/:sessionId', sessionDeleteLimiter, asyncRoute(async (req, res) => {
-  const { sessionId } = req.params;
+// The id comes in X-Session-Id (DELETE /api/session) or, from shipped
+// clients, in the path (DELETE /api/session/:sessionId).
+const deleteSession = asyncRoute(async (req, res) => {
+  const sessionId = sessionIdFromRequest(req);
   // The 32-char Keychain id (192 bits) is the bearer capability. Refuse
   // short legacy-shaped ids outright so the route is never a cheap oracle.
   if (!isValidSessionId(sessionId) || sessionId.length < 16) {
@@ -3981,7 +4016,9 @@ app.delete('/api/session/:sessionId', sessionDeleteLimiter, asyncRoute(async (re
     logger.forRequest(req).error({ err: err.message }, 'session deletion failed');
     return res.status(500).json({ error: 'server_error', message: 'Could not delete this session. Please try again.' });
   }
-}));
+});
+app.delete('/api/session', sessionDeleteLimiter, deleteSession);
+app.delete('/api/session/:sessionId', sessionDeleteLimiter, deleteSession);
 
 // ---------------------------------------------------------------------------
 // GET /api/health

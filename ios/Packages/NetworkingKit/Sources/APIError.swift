@@ -45,8 +45,9 @@ public enum APIError: Error, Equatable, Sendable {
     case unauthorized
 
     /// The server rate-limited this client (429, per-minute limiter). The
-    /// caller should back off and try again later.
-    case rateLimited
+    /// caller should back off and try again later: `retryAfter` is the
+    /// server's wait in seconds (`retryAfterSec`), when it says.
+    case rateLimited(retryAfter: TimeInterval? = nil)
 
     /// Today's usage allowance is used up (429 with `error == "daily_limit"`).
     /// `message` is the server's own human copy; `retryAfter` is seconds
@@ -105,6 +106,18 @@ public enum APIError: Error, Equatable, Sendable {
         }
     }
 
+    /// How long Retry should wait before it can help: the per-minute
+    /// limiter's wait, from a JSON 429 or a refusal. Nil when Retry can go
+    /// at once (or there is no Retry). See `ServerRefusal.retryWait`.
+    public var retryWait: TimeInterval? {
+        switch self {
+        case .rateLimited(let retryAfter):
+            return ServerRefusal.retryWait(retryAfter)
+        default:
+            return serverRefusal?.retryWait
+        }
+    }
+
     /// A user-friendly, non-technical message safe to show in the UI.
     public var userFacingMessage: String {
         userFacingMessage(clock: .current)
@@ -140,7 +153,10 @@ public enum APIError: Error, Equatable, Sendable {
             // Not "you're moving fast": most per-minute limits count a
             // whole network (lib/rateLimiter's ipLimiter), so in a class
             // the student who sent one photo can be the one refused. The
-            // windows are a minute long.
+            // windows are a minute long. When the server said how long
+            // (`retryWait`), chat's Retry counts it down, so the line names
+            // no duration that could disagree with the button.
+            if retryWait != nil { return "Too many requests at once. Try again in a moment." }
             return "Too many requests at once. Wait a minute, then try again."
         case .quotaExceeded(let message, _, _), .serviceUnavailable(_, let message, _):
             return message  // Unreachable: `serverRefusal` answers both above.

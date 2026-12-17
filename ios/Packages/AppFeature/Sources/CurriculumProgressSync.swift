@@ -3,7 +3,7 @@ import CurriculumFeature
 import NetworkingKit
 
 /// Keeps lesson completion and unit mastery in step with the server
-/// (`/api/progress/:sessionId`). Both directions are forward-only: a pull only
+/// (`/api/progress`, the id in `X-Session-Id`). Both directions are forward-only: a pull only
 /// ever adds to the local store, and a push sends the whole local snapshot,
 /// which the server folds in without downgrading anything. In-progress
 /// lessons never sync — their resume pointers are device-local conversations.

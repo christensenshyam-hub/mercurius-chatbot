@@ -292,7 +292,7 @@ struct SettingsViewModelDeleteTests {
             // A dropped socket surfaces as a URLError, not the reachability verdict.
             (APIClient.mapURLError(URLError(.networkConnectionLost)), SettingsViewModel.serverDeleteFailedMessage),
             (.unreachableOnThisNetwork, SettingsViewModel.serverDeleteFailedMessage),
-            (.rateLimited, APIError.rateLimited.userFacingMessage),
+            (.rateLimited(), APIError.rateLimited().userFacingMessage),
             (.server(status: 500), APIError.server(status: 500).userFacingMessage),
             (.invalidRequest(reason: "bad id"), APIError.invalidRequest(reason: "bad id").userFacingMessage),
         ]
@@ -304,7 +304,7 @@ struct SettingsViewModelDeleteTests {
             #expect(await model.deleteServerDataAndStartOver() == false)
             #expect(model.deleteErrorMessage == c.expected, "\(c.error)")
         }
-        #expect(SettingsViewModel.deleteFailureMessage(for: .rateLimited)
+        #expect(SettingsViewModel.deleteFailureMessage(for: .rateLimited())
                 != SettingsViewModel.serverDeleteFailedMessage)
         #expect(SettingsViewModel.deleteFailureMessage(for: .server(status: 500))
                 != SettingsViewModel.serverDeleteFailedMessage)

@@ -1,5 +1,7 @@
 import Foundation
 import CurriculumFeature
+import NetworkingKit
+import PersistenceKit
 
 /// Everything Home shows about where the student is: streak, this week's
 /// plan, and the next stop on the path. Built from the stores by `build`,
@@ -22,16 +24,64 @@ struct HomeState: Equatable {
     let hasProgress: Bool
     /// Lessons of `track` finished (Basics says it in words).
     var completedCount: Int = 0
+    /// A unit check that is open but not passed while `next` has moved on to
+    /// a later unit's lesson: Home still offers it, as a quieter button, so
+    /// it isn't lost (retention audit finding 10).
+    var pendingCheck: CurriculumFeature.Unit?
+    /// Basics is finished and the Deep dive still has somewhere to go: Home
+    /// leads into it (retention audit finding 11).
+    var offersDeepDive = false
+    /// Where "Take the Deep dive" goes: the Deep dive's own next stop.
+    var deepDiveNext: MercuriusCurriculum.PathStop?
+    /// The free chat "Chat with Merc" reopens, when it is worth picking up
+    /// (retention audit finding 9). Never on Basics.
+    var lastChat: LastChat?
 
+    /// A recent free-chat thread with at least one exchange.
+    struct LastChat: Equatable {
+        let id: UUID
+        /// The thread's on-device title (its first message from the
+        /// student), when it has words of the student's own.
+        let title: String?
+
+        /// How long a thread counts as recent.
+        static let window: TimeInterval = 7 * 86_400
+
+        /// The thread the chat opens on (the latest non-lesson one), if it
+        /// is recent and has a full exchange. Reads only this device's store.
+        @MainActor
+        static func latest(in store: ChatStore?, now: Date = Date()) -> LastChat? {
+            guard let store, let id = store.latestConversationId(),
+                  let convo = store.loadConversation(conversationId: id),
+                  ChatMode(rawValue: convo.mode) != nil,
+                  convo.hasExchange,
+                  now.timeIntervalSince(convo.updatedAt) <= window
+            else { return nil }
+            // "[Shared an image]" and other app-written placeholders aren't a title.
+            let title = convo.title.flatMap { $0.hasPrefix("[") ? nil : $0 }
+            return LastChat(id: id, title: title)
+        }
+    }
+
+    /// - Parameter movesPastPendingCheck: when the frontier is an unpassed
+    ///   unit check but a later unit has a lesson open, `next` is that lesson
+    ///   and the check moves to `pendingCheck`. The iPhone's Home passes
+    ///   true; the Mac's Today, which has no second slot for the check,
+    ///   keeps the check as its next stop.
     @MainActor
     static func build(
         streak: Int,
         progress: CurriculumProgressStore,
         track: CurriculumTrack = .deepDive,
+        lastChat: LastChat? = nil,
+        movesPastPendingCheck: Bool = false,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> HomeState {
-        let next = progress.frontier(in: track)
+        let (next, pendingCheck) = nextStop(in: track, progress: progress,
+                                            movesPastPendingCheck: movesPastPendingCheck)
+        let deepDiveNext = track == .basics && next == nil
+            ? deepDiveLead(progress: progress, movesPastPendingCheck: movesPastPendingCheck) : nil
         let resumesNext: Bool
         if case .lesson(let lesson) = next {
             resumesNext = lesson.id == progress.lastOpenedLessonId || progress.state(of: lesson.id) == .inProgress
@@ -46,9 +96,51 @@ struct HomeState: Equatable {
             next: next,
             resumesNext: resumesNext,
             hasProgress: completed > 0,
-            completedCount: completed
+            completedCount: completed,
+            pendingCheck: pendingCheck,
+            offersDeepDive: deepDiveNext != nil,
+            deepDiveNext: deepDiveNext,
+            lastChat: track == .basics ? nil : lastChat
         )
     }
+
+    /// Where "next" leads in `track`: the path's frontier, or, with
+    /// `movesPastPendingCheck`, the next open lesson when the frontier is an
+    /// unpassed unit check (units are independent), with that check as
+    /// `pendingCheck`. Home, its Deep dive lead and the certificate card's
+    /// "Take the Deep dive" all resolve it here, so they agree.
+    @MainActor
+    static func nextStop(
+        in track: CurriculumTrack,
+        progress: CurriculumProgressStore,
+        movesPastPendingCheck: Bool
+    ) -> (stop: MercuriusCurriculum.PathStop?, pendingCheck: CurriculumFeature.Unit?) {
+        let frontier = progress.frontier(in: track)
+        if movesPastPendingCheck, case .unitTest(let unit) = frontier,
+           let lesson = progress.nextLesson(in: track) {
+            return (.lesson(lesson), unit)
+        }
+        return (frontier, nil)
+    }
+
+    /// Where "Take the Deep dive" goes for a Basics graduate: the Deep
+    /// dive's next stop, resolved as its own Home will show it. Nil once the
+    /// Deep dive has nowhere left to go (no such button then).
+    @MainActor
+    static func deepDiveLead(progress: CurriculumProgressStore,
+                             movesPastPendingCheck: Bool) -> MercuriusCurriculum.PathStop? {
+        nextStop(in: .deepDive, progress: progress, movesPastPendingCheck: movesPastPendingCheck).stop
+    }
+
+    /// What the primary button opens: the Deep dive's next stop when it
+    /// leads there (the host makes the Deep dive the course first, see
+    /// `primarySwitchesToDeepDive`), else the next stop.
+    var primaryStop: MercuriusCurriculum.PathStop? {
+        offersDeepDive ? deepDiveNext : next
+    }
+
+    /// The primary button makes the Deep dive the followed course.
+    var primarySwitchesToDeepDive: Bool { offersDeepDive }
 
     /// The week ring shows: the Deep dive, with somewhere to go.
     var showsWeek: Bool { track == .deepDive && next != nil }
@@ -63,6 +155,7 @@ struct HomeState: Equatable {
 
     /// The primary CTA: the next stop, named.
     var primaryActionTitle: String {
+        if offersDeepDive { return Self.deepDiveTitle }
         if track == .basics {
             switch next {
             case .lesson(let lesson):
@@ -90,7 +183,46 @@ struct HomeState: Equatable {
     static let basicsSecondaryTitle = "All Basics lessons"
     static let basicsSecondaryHint = "Opens the list of Basics lessons"
 
+    /// Basics done: the way on is the Deep dive (the words "Your path"
+    /// uses for it).
+    static let deepDiveTitle = "Take the Deep dive"
+
+    /// The pending check's quieter button.
+    var pendingCheckTitle: String? {
+        pendingCheck.map { "Take the Unit \(Self.unitNumber($0)) check" }
+    }
+
+    static let pendingCheckHint = "Opens the unit check"
+
+    /// "Chat with Merc", or "Pick up your last chat" when there is one worth
+    /// picking up (the same button: it always reopened that thread).
+    var chatActionTitle: String {
+        lastChat == nil ? "Chat with Merc" : "Pick up your last chat"
+    }
+
+    /// The last chat's title, as a caption under its button.
+    var lastChatCaption: String? {
+        lastChat?.title.map { "“\($0)”" }
+    }
+
+    var chatActionAccessibilityLabel: String {
+        guard let title = lastChat?.title else { return chatActionTitle }
+        return "\(chatActionTitle): \(title)"
+    }
+
+    var chatActionHint: String {
+        lastChat == nil ? "Opens a free-form conversation with the tutor"
+            : "Reopens your last conversation with Merc"
+    }
+
     var primaryActionHint: String {
+        if offersDeepDive {
+            if case .lesson(let lesson) = deepDiveNext,
+               lesson.id == MercuriusCurriculum.units.first?.lessons.first?.id {
+                return "Opens Lesson 1 of the Deep dive"
+            }
+            return "Opens the Deep dive where you left off"
+        }
         switch next {
         case .lesson: return "Opens the lesson"
         case .unitTest: return "Opens the unit check"
@@ -123,30 +255,40 @@ struct HomeState: Equatable {
         return min(1, Double(week.done) / Double(week.goal))
     }
 
-    /// Merc's opening line. `hour` is the local hour (0–23).
+    /// Merc's opening line. `hour` is the local hour (0–23). A live streak
+    /// leads, then the line about the next stop (in place of the hello), so
+    /// the streak never hides where to go next (retention audit finding 9).
     func greeting(hour: Int) -> String {
         if track == .basics { return basicsGreeting(hour: hour) }
+        let (hello, line) = pathLine(hour: hour)
         if streak > 1 {
-            return "Day \(streak) — let's keep your streak alive!"
+            return "Day \(streak) — let's keep your streak alive! \(line)"
         }
+        return [hello, line].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// The greeting's two halves: a hello (nil where the line needs none)
+    /// and what it says about the next stop.
+    private func pathLine(hour: Int) -> (hello: String?, line: String) {
+        let hello = Self.opener(hour: hour)
         switch next {
         case nil:
-            return "You've finished the whole path. Chat with me any time to go deeper."
+            return (nil, "You've finished the whole path. Chat with me any time to go deeper.")
         case .unitTest(let unit):
-            return "Unit \(Self.unitNumber(unit))'s lessons are done. Ready for the check?"
+            return (nil, "Unit \(Self.unitNumber(unit))'s lessons are done. Ready for the check?")
         case .lesson(let lesson):
             // The lesson the Continue button opens — not the one opened last,
             // which a review visit can make an earlier lesson.
             if resumesNext {
-                return "Welcome back! Let's pick up “\(lesson.title)”."
+                return ("Welcome back!", "Let's pick up “\(lesson.title)”.")
             }
             if week.done >= week.goal {
-                return "\(Self.opener(hour: hour)) This week's goal is done — anything more is a bonus."
+                return (hello, "This week's goal is done — anything more is a bonus.")
             }
             if !hasProgress {
-                return "\(Self.opener(hour: hour)) Your first lesson is ready when you are."
+                return (hello, "Your first lesson is ready when you are.")
             }
-            return "\(Self.opener(hour: hour)) Your next lesson is waiting."
+            return (hello, "Your next lesson is waiting.")
         }
     }
 
@@ -162,9 +304,13 @@ struct HomeState: Equatable {
             if !hasProgress { return "\(hello) Your first Basics lesson is ready when you are." }
             return "\(hello) Your next Basics lesson is ready when you are."
         case .unitTest, nil:
-            return Self.basicsFinishedLine
+            return offersDeepDive ? Self.basicsFinishedDeepDiveLine : Self.basicsFinishedLine
         }
     }
+
+    /// Basics finished with the Deep dive still ahead: Home's hello points
+    /// at it, the button under it.
+    static let basicsFinishedDeepDiveLine = "You've finished the Basics. The Deep dive is ready when you are."
 
     /// What Merc says on Home once every Basics lesson is done. The Mac's
     /// Today shows these words in its hero card instead.
@@ -189,11 +335,11 @@ struct HomeState: Equatable {
 }
 
 extension CurriculumProgressStore {
-    /// The frontier's lesson id — what a tapped reminder opens. Nil when the
-    /// frontier is a unit check or the path is finished.
+    /// The Deep dive's next lesson id — what a tapped reminder opens. Steps
+    /// past an unpassed unit check (`nextLesson(in:)`); nil once every
+    /// lesson is done.
     @MainActor
     var frontierLessonId: String? {
-        if case .lesson(let lesson) = frontier() { return lesson.id }
-        return nil
+        nextLessonId(in: .deepDive)
     }
 }

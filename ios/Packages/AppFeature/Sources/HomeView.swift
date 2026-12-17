@@ -15,10 +15,17 @@ import SettingsFeature
 ///
 /// - **The next stop** ("Start Lesson 1", "Continue · Lesson 3: …", "Take the
 ///   Unit 1 check") — opens it directly, over the learning path.
-/// - **Chat with Merc** — opens the free Discussion chat (Chat tab). On
-///   Basics it is **All Basics lessons** instead (the path): the free chat
-///   is the student-focused Socratic tutor, which asks questions back, and
-///   that is not what Basics teaches a chatbot does (review 2026-10-22).
+/// - **Chat with Merc** — opens the free Discussion chat (Chat tab), where
+///   the last thread reopens. When that thread is recent and has a full
+///   exchange it reads **Pick up your last chat**, with the thread's title
+///   under it. On Basics it is **All Basics lessons** instead (the path):
+///   the free chat is the student-focused Socratic tutor, which asks
+///   questions back, and that is not what Basics teaches a chatbot does
+///   (review 2026-10-22).
+///
+/// A unit check the student left behind when they moved on to the next
+/// unit stays offered between the two, as a quieter text button. Once
+/// Basics is finished the next-stop button is **Take the Deep dive**.
 ///
 /// Above them, "This week · 1 of 2 lessons" tracks the weekly goal. Installs that
 /// finished onboarding before the weekly nudges existed get a one-time card
@@ -41,6 +48,8 @@ struct HomeView: View {
     private let onStartChat: () -> Void
     /// Basics' second button: the list of Basics lessons.
     private let onOpenLessons: () -> Void
+    /// The quieter "Take the Unit N check" button (`state.pendingCheck`).
+    private let onStartPendingCheck: () -> Void
     private let showsReminderCard: Bool
     private let onAcceptReminders: () -> Void
     private let onDismissReminderCard: () -> Void
@@ -50,6 +59,7 @@ struct HomeView: View {
         onStartNext: @escaping () -> Void,
         onStartChat: @escaping () -> Void,
         onOpenLessons: @escaping () -> Void = {},
+        onStartPendingCheck: @escaping () -> Void = {},
         showsReminderCard: Bool = false,
         onAcceptReminders: @escaping () -> Void = {},
         onDismissReminderCard: @escaping () -> Void = {}
@@ -58,6 +68,7 @@ struct HomeView: View {
         self.onStartNext = onStartNext
         self.onStartChat = onStartChat
         self.onOpenLessons = onOpenLessons
+        self.onStartPendingCheck = onStartPendingCheck
         self.showsReminderCard = showsReminderCard
         self.onAcceptReminders = onAcceptReminders
         self.onDismissReminderCard = onDismissReminderCard
@@ -265,13 +276,36 @@ struct HomeView: View {
                 .accessibilityHint(state.primaryActionHint)
                 .accessibilityIdentifier("home.nextStop")
 
+            // A unit check left behind when the student moved on: still one
+            // tap away, but quieter than the next lesson.
+            if let checkTitle = state.pendingCheckTitle {
+                BrandButton(checkTitle, style: .ghost, action: onStartPendingCheck)
+                    .accessibilityHint(HomeState.pendingCheckHint)
+                    .accessibilityIdentifier("home.pendingCheck")
+            }
+
             if state.track == .basics {
                 DuoButton(HomeState.basicsSecondaryTitle, style: .secondary, action: onOpenLessons)
                     .accessibilityHint(HomeState.basicsSecondaryHint)
                     .accessibilityIdentifier("home.allLessons")
             } else {
-                DuoButton("Chat with Merc", style: .secondary, action: onStartChat)
-                    .accessibilityHint("Opens a free-form conversation with the tutor")
+                VStack(spacing: BrandSpacing.xs) {
+                    DuoButton(state.chatActionTitle, style: .secondary, action: onStartChat)
+                        .accessibilityLabel(state.chatActionAccessibilityLabel)
+                        .accessibilityHint(state.chatActionHint)
+                        .accessibilityIdentifier("home.chat")
+                    // The thread's own title, so "your last chat" has a name.
+                    // VoiceOver hears it in the button's label instead.
+                    if let caption = state.lastChatCaption {
+                        Text(caption)
+                            .font(BrandFont.roundedCaption)
+                            .foregroundStyle(BrandColor.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityHidden(true)
+                    }
+                }
             }
         }
         // Cap the CTA width on larger devices (iPad) so the buttons

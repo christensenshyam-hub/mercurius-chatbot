@@ -89,6 +89,26 @@ public struct StoredConversation: Identifiable, Equatable, Sendable {
     }
 }
 
+extension StoredConversation {
+    /// The thread's on-device title, by Chat History's rule (its first
+    /// message from the student, trimmed to one short line). Nil when the
+    /// student hasn't written anything yet — History calls that "New chat".
+    public var title: String? {
+        let first = messages.first { $0.role == "user" }?.content
+        guard let first, !first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return SummaryText.title(from: first)
+    }
+
+    /// At least one full exchange: a message from the student and a reply
+    /// from Merc, each with words in it.
+    public var hasExchange: Bool {
+        func said(_ role: String) -> Bool {
+            messages.contains { $0.role == role && !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        }
+        return said("user") && said("assistant")
+    }
+}
+
 /// Narrow persistence interface `ChatFeature` depends on. `ChatViewModel`
 /// gets one of these injected — in production a `SwiftDataChatStore`,
 /// in tests an `InMemoryChatStore`.

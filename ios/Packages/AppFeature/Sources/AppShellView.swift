@@ -247,6 +247,17 @@ struct AppShellView: View {
         }
         // A reminder tapped while the shell is already up.
         .onChange(of: pendingLessonId) { _, _ in presentPendingLesson() }
+        #if os(iOS) || os(macOS)
+        // No reminder banners while a lesson or unit check is on screen
+        // (retention audit finding 17): they go quietly to the list. Only
+        // this onChange drives the flag; it turns false again when the
+        // cover's state clears. No `.onDisappear` reset here: presenting a
+        // `fullScreenCover` takes this TabView out of the window, so an
+        // onDisappear would clear the flag right as the lesson opens.
+        .onChange(of: isShellCovered, initial: true) { _, covered in
+            NotificationRouter.shared.isInLesson = covered
+        }
+        #endif
 
         // Completion, mastery and merges move `revision`; the sync debounces
         // them into one PUT (and skips snapshots the server already holds).
@@ -318,7 +329,7 @@ struct AppShellView: View {
                 reminderStore: reminderStore,
                 scheduler: scheduler,
                 gamificationStore: gamificationStore,
-                nextLessonId: progress.frontierLessonId(in: trackStore.track),
+                nextLessonId: progress.nextLessonId(in: trackStore.track),
                 certificates: env.certificates,
                 onDone: { showProgress = false }
             )
@@ -751,7 +762,17 @@ struct AppShellView: View {
     }
 
     private var isShellCovered: Bool {
-        activeLesson != nil || activeUnitTest != nil || queuedUnitTest != nil
+        Self.isShellCovered(
+            lessonOpen: activeLesson != nil,
+            unitTestOpen: activeUnitTest != nil,
+            unitTestQueued: queuedUnitTest != nil)
+    }
+
+    /// A lesson or unit check covers the shell, or a check is queued to
+    /// open as the lesson window closes. Gates the review prompt and, via
+    /// `NotificationRouter.isInLesson`, reminder banners.
+    static func isShellCovered(lessonOpen: Bool, unitTestOpen: Bool, unitTestQueued: Bool) -> Bool {
+        lessonOpen || unitTestOpen || unitTestQueued
     }
 
     private static var isUITesting: Bool {
@@ -1010,7 +1031,7 @@ struct AppShellView: View {
         LessonPlayerView(model: launch.model)
             .id(launch.model.machine.attempt.attemptId)
             .readingSizeFloor(isBasics ? trackStore.basicsReadingSize : .standard)
-            .certificateLessonSlot(env.certificates)
+            .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics)
             .achievementToasts(achievementStore)
             .sheet(isPresented: $showAskMerc) {
                 AskMercSheet(onClose: { showAskMerc = false }) {
@@ -1080,7 +1101,7 @@ struct AppShellView: View {
         // The completion that finished AI Basics: "You finished AI Basics"
         // on the complete screen, and the certificate's name sheet over the
         // lesson. Inside the `.id`, so the next lesson starts without it.
-        .certificateLessonSlot(env.certificates)
+        .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics)
         // Swapping `activeLesson` to the next lesson must give a FRESH view
         // (new ChatViewModel + re-run of `beginOrResume`), not reuse this
         // one's @State. Keying on the lesson id forces that re-identity.
@@ -1092,6 +1113,17 @@ struct AppShellView: View {
         // window is up (Explorer, streak milestones) would otherwise
         // auto-clear unseen behind it.
         .achievementToasts(achievementStore)
+    }
+
+    /// The Basics certificate card's "Take the Deep dive": the Deep dive
+    /// becomes the course and its next stop opens in place of the finished
+    /// lesson. Nil (no button) once the Deep dive has nowhere left to go.
+    private var deepDiveFromBasics: (() -> Void)? {
+        guard let stop = HomeState.deepDiveLead(progress: progress, movesPastPendingCheck: true) else { return nil }
+        return {
+            trackStore.choose(.deepDive)
+            advance(to: stop)
+        }
     }
 
     /// What a Basics lesson shows beyond the reused lesson screen: the text

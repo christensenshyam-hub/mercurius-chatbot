@@ -6,7 +6,7 @@ import Observation
 /// The streak itself is **computed server-side** (`db.updateStreak`): it counts
 /// consecutive days with at least one chat, with a one-day grace gap. The server
 /// returns the authoritative value on every chat `complete` event and from
-/// `GET /api/session/:id`. This store just caches the latest value so the UI can
+/// `GET /api/session`. This store just caches the latest value so the UI can
 /// show it instantly (including before the first chat of a session) and tracks
 /// the personal best.
 ///
@@ -85,6 +85,30 @@ public final class StreakStore {
         lastUpdatedAt.map { Self.confirmedDay(for: $0, calendar: .current) }
     }
 
+    /// The zone the server counts streak days in: `lib/productDay.js`'s
+    /// default STREAK_TZ. Local days can be off from it by a few hours.
+    nonisolated public static let serverStreakTimeZone = TimeZone(identifier: "America/New_York")!
+
+    /// The moment the streak lapses on the server: the end of its last save
+    /// day (the confirmed day + `streakGraceDays`), counted in
+    /// `serverStreakTimeZone`. A chat after this starts over at 1. Nil when
+    /// nothing was ever confirmed.
+    public var saveDeadline: Date? {
+        Self.saveDeadline(stamp: lastUpdatedAt)
+    }
+
+    /// `saveDeadline` for an explicit stamp. The stamp is read as
+    /// `confirmedDay` reads it, in the server's zone: a chat moment falls on
+    /// that zone's day, a launch seed (UTC midnight of the server's date) is
+    /// that date.
+    nonisolated public static func saveDeadline(stamp: Date?) -> Date? {
+        guard let stamp else { return nil }
+        var server = Calendar(identifier: .gregorian)
+        server.timeZone = serverStreakTimeZone
+        let day = confirmedDay(for: stamp, calendar: server)
+        return server.date(byAdding: .day, value: streakGraceDays + 1, to: day)
+    }
+
     /// `update` stamps the moment of the chat, read in `calendar`. `seed`
     /// stamps UTC midnight of the server's `last_session_date`, which west of
     /// UTC reads locally as the evening before — so a stamp at exactly UTC
@@ -128,7 +152,7 @@ public final class StreakStore {
         }
     }
 
-    /// Seed the cache from the launch fetch of `GET /api/session/:id`. The
+    /// Seed the cache from the launch fetch of `GET /api/session`. The
     /// session row's stored streak is only recomputed when the user chats, so a
     /// lapsed user's row can carry a dead streak for weeks — stamping
     /// `lastUpdatedAt` with the fetch time would defeat `isCurrentFresh` and let

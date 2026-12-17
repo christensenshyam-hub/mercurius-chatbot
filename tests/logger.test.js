@@ -127,11 +127,27 @@ describe('logger redaction', () => {
 
   test('non-sensitive fields pass through unchanged', () => {
     const { logger: log, chunks } = makeCapturingLogger();
-    log.info({ traceId: 'abc-123', sessionId: 'sess_xyz', status: 200 }, 'ok');
+    log.info({ traceId: 'abc-123', sessionHash: 'h_abc', status: 200 }, 'ok');
     const entry = parseLines(chunks)[0];
     assert.equal(entry.traceId, 'abc-123');
-    assert.equal(entry.sessionId, 'sess_xyz');
+    assert.equal(entry.sessionHash, 'h_abc');
     assert.equal(entry.status, 200);
+  });
+
+  // Retention audit 2026-12-16, finding 16: the anonymous session id is the
+  // student's bearer capability, so a log line passed one by mistake (at the
+  // top, one level down, or as the X-Session-Id header) never prints it.
+  test('session ids are redacted wherever a log line carries them', () => {
+    const { logger: log, chunks } = makeCapturingLogger();
+    const id = 'merc_0123456789abcdef0123456789abcdef';
+    log.info({ sessionId: id }, 'top level');
+    log.info({ event: { sessionId: id, kind: 'start' } }, 'nested');
+    log.info({ row: { session_id: id } }, 'db row');
+    log.info({ req: { headers: { 'x-session-id': id } } }, 'headers');
+    log.info({ headers: { 'x-session-id': id } }, 'bare headers');
+    const serialized = chunks.join('');
+    assert.ok(!serialized.includes(id), 'the session id must not appear in log output');
+    assert.equal(parseLines(chunks)[1].event.kind, 'start', 'the rest of the object is kept');
   });
 
   test('redactPaths is exposed for test consumers', () => {
