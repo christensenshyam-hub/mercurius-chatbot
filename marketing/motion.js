@@ -31,6 +31,10 @@
   const SMOOTH = window.Lenis ? `${STORY} and (pointer: fine)` : 'not all';
   // Data Saver: the static page, like reduced motion.
   const QUIET = Boolean(navigator.connection && navigator.connection.saveData);
+  // Merc's opening shot (intro.js, docs/merc-intro.md §5.5), when it's on the
+  // page: the lesson holds under it, and the hero's foot fades in through its
+  // veil. Without it, everything here behaves as before.
+  const intro = window.mercIntro || null;
 
   // Wraps each word of els (not in .sr-only) in span.cls: [words, undo].
   const split = (els, cls) => {
@@ -546,7 +550,7 @@
     const render = (state) => { button.dataset.state = state; button.setAttribute('aria-label', `${verb[state]} the lesson on the phone`); };
     const sync = () => {
       if (tl.progress() === 1) return render('ended');
-      if (onScreen && lessonShown && !held) tl.play(); else tl.pause();
+      if (onScreen && lessonShown && !held && !(intro && intro.holdsLesson())) tl.play(); else tl.pause();
       return render(held ? 'paused' : 'playing');
     };
     tl.eventCallback('onComplete', () => render('ended'));
@@ -564,6 +568,7 @@
     const seen = ScrollTrigger.create({ trigger: $('[data-hero-move]') || phone, start: 'top bottom', endTrigger: $('[data-hero]') || phone, end: 'bottom top', onToggle: (self) => { onScreen = self.isActive; sync(); } });
     onScreen = seen.isActive;
     lessonWatch.add(sync);
+    if (intro) intro.onEnd(sync);
     sync();
     // The story brings the phone back after #demo on the lesson's last frame.
     lessonEnd = () => {
@@ -666,7 +671,8 @@
         const peek = beat(p, 0.18, 0.22);      // DOCK → PEEK
         const dip = beat(p, 0.92, 0.08);       // PEEK → DIPPED, statement out
         pose(copy, { y: -12 * beat(p, 0, 0.14) - 32 * out, o: 1 - out });
-        foot.forEach((el) => pose(el, { y: -32 * out, o: 1 - out }));
+        const veil = intro ? intro.veil : 1;
+        foot.forEach((el) => pose(el, { y: -32 * out, o: (1 - out) * veil }));
 
         const phone = {
           x: g.cx * peek,
@@ -681,7 +687,11 @@
           dock.render();
         } else pose(move, phone);
         // Merc stays at the phone's corner as he goes (he was in its slot).
-        if (merc) pose(merc, dock.el ? { x: phone.x, y: phone.y + 16 * out, o: 1 - out } : { y: 16 * out, o: 1 - out });
+        if (merc) {
+          pose(merc, dock.el ? { x: phone.x, y: phone.y + 16 * out, o: 1 - out } : { y: 16 * out, o: 1 - out });
+          // Faded out, Merc (a replay button) is neither clickable nor a Tab stop.
+          put(merc, 'visibility', out >= 1 ? 'hidden' : '');
+        }
         if (rings) put(rings, 'opacity', String(r(1 - dip, 1000)));
         // On the story stage the stars stay for the whole page; the two
         // that sat low in the hero's middle leave with its copy.
@@ -709,7 +719,12 @@
       move.style.transformOrigin = '50% 0';
       measure();
       render(st.progress);
+      // While the opening shot plays, it fades the foot in through its veil.
+      const rerender = () => render(st.progress);
+      if (intro) { intro.owner = 'motion'; intro.onFrame(rerender); }
       undo.push(() => {
+        if (intro) { intro.owner = null; intro.offFrame(rerender); }
+        if (merc) { written.delete(merc); merc.style.removeProperty('visibility'); }
         unpose([copy, ...foot, move, coda, statement, ...words[0], ...words[1]].concat(merc ? [merc] : []));
         move.style.removeProperty('transform-origin');
         dock.hero = null;

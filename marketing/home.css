@@ -29,6 +29,7 @@
      7. Proof, reels, more
      8. End card (#cta)
      9. Contrast, forced colours, reduced motion, print
+    10. The opening shot (intro.js; docs/merc-intro.md)
    ============================================================ */
 
 /* Lenis (motion.js adds html.lenis at STORY sizes on a fine pointer):
@@ -1370,6 +1371,12 @@ main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 
      sparkle come from styles.css). */
   main.home .film-merc .merc-svg { animation: merc-bob 3.6s ease-in-out 0.4s 1; }
   main.home .hero-device:hover .film-merc .merc-svg { animation-name: merc-bob-again; }
+  /* Back in his slot after the opening shot, Merc has just waved for real:
+     the load idle doesn't play again (moving the SVG restarts it). Only the
+     names go, so the hover re-bob keeps its duration. */
+  main.home .film-merc .merc-svg.is-greeted,
+  main.home .film-merc .merc-svg.is-greeted g { animation-name: none; }
+  main.home .hero-device:hover .film-merc .merc-svg.is-greeted { animation-name: merc-bob-again; }
 }
 @media (prefers-contrast: more) {
   main.home .ch-num { color: var(--periwinkle); }
@@ -1397,4 +1404,124 @@ main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 
   main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc, main.home .reel-nav, main.home .story-stage { display: none !important; }
   main.home .hero, main.home .hero-stage { height: auto !important; position: static !important; }
   main.home .tg > *, main.home .tgl { opacity: 1 !important; transform: none !important; }
+}
+
+/* ---------- 10. The opening shot (intro.js; docs/merc-intro.md) ----------
+   The head's gate adds html.intro before the first paint on a first,
+   motion-friendly homepage visit. The curtain is the page's own night with
+   nothing on it, so the shot's frame 0 is the first paint; intro.js swaps it
+   for its overlay in the same frame (html.intro-run). If intro.js never takes
+   over, the curtain fades from 1.2s; if it comes late, at once (0.3s). */
+html.intro body::after,
+html.intro-late body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--night);
+  animation: mi-failsafe 0.3s linear 1.2s forwards;
+}
+html.intro-late body::after { animation-delay: 0s; pointer-events: none; }
+@keyframes mi-failsafe { to { opacity: 0; visibility: hidden; } }
+
+/* The overlay: fixed over everything but the skip link, clipped, never
+   wider than the viewport. Decorative (aria-hidden); the page under it is
+   the normal page, in the accessibility tree from the first paint. */
+.merc-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+  overflow: clip;
+  contain: layout paint;
+  cursor: default;
+}
+.merc-intro > * { position: absolute; left: 0; top: 0; }
+.merc-intro .mi-ground { right: 0; bottom: 0; background: var(--night); }
+.merc-intro .mi-ground-head { right: 0; background: var(--night); }
+.merc-intro .mi-sky { max-width: none; transform: none; }
+.merc-intro .mi-glow {
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: var(--glow-merc);
+  transform-origin: 100px 100px;
+  opacity: 0;
+}
+.merc-intro .mi-trail { overflow: visible; }
+.merc-intro .mi-type {
+  right: 0;
+  padding: 0 16px;
+  text-align: center;
+  pointer-events: none;
+}
+.merc-intro .mi-hey {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--mi-fs);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: var(--tracking-display);
+  color: var(--ink);
+}
+.merc-intro .mi-hey em { font-style: italic; color: var(--sparkle); }
+.merc-intro .mi-sub {
+  margin: 16px 0 0;
+  font-family: var(--font-body);
+  font-size: var(--mi-fs2);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-body);
+}
+.merc-intro .mi-w { display: inline-block; opacity: 0; }
+/* The rig drives Merc here: styles.css's one-time idle keyframes stay off
+   (moving the SVG would restart them, on the same groups). */
+.merc-intro .merc-svg,
+.merc-intro .merc-svg g { animation-name: none; }
+
+/* Skip intro: a real button, discreet, the first Tab stop while it runs. */
+.mi-skip {
+  position: fixed;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  z-index: 71;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font: 500 0.9375rem/1 var(--font-body);
+  cursor: pointer;
+  opacity: 0.7;
+}
+.mi-skip:hover,
+.mi-skip:focus-visible { opacity: 1 !important; color: var(--ink); }
+.mi-skip:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+@media (max-width: 599px) {
+  .mi-skip { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+
+/* Replay: Merc himself is the button (when motion is allowed). Same box as
+   the SVG, so nothing moves; .film-merc stays pointer-events: none round it. */
+main.home .film-merc .merc-replay {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-appearance: none;
+          appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+main.home .film-merc .merc-replay:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
+
+@media print {
+  html.intro body::after, html.intro-late body::after, .merc-intro, .mi-skip { display: none !important; }
 }

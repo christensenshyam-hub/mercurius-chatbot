@@ -7,8 +7,8 @@
 //
 // A page keeps its own <title>, description, canonical and Open Graph/Twitter text (read from the
 // page itself) unless OVERRIDES sets them here. Bump CSS_V / JS_V / ADS_V / TOKENIZER_V (and the
-// homepage's HOME_CSS_V / MOTION_V / GSAP_V / SCROLLTRIGGER_V / LENIS_V) when the file changes so returning
-// visitors don't get a cached copy.
+// homepage's HOME_CSS_V / MOTION_V / INTRO_V / GSAP_V / SCROLLTRIGGER_V / LENIS_V) when the file changes so
+// returning visitors don't get a cached copy.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,8 +25,21 @@ const TOKENIZER_V = '1';
 // Homepage only: its scroll film (home.css, motion.js) and the self-hosted libraries it runs on
 // (gsap.js + scrolltrigger.js, and lenis.js for smooth wheel scrolling on desktop; all vendored by
 // scripts/vendor-gsap.mjs, and each version is its library's release).
-const HOME_CSS_V = '3';
-const MOTION_V = '3';
+const HOME_CSS_V = '4';
+const MOTION_V = '4';
+// Homepage only: Merc's opening shot (docs/merc-intro.md). INTRO_GATE is its inline head script: it
+// decides before the first paint whether the shot plays (html.intro: home.css draws the curtain),
+// and when it decided (window.__mi0). No network, no layout. ?introdebug forces it, except under
+// reduced motion or forced colours.
+const INTRO_V = '1';
+const INTRO_GATE = "(function(d,w){try{var h=d.documentElement,m=w.matchMedia,n=navigator,c=n.connection,q=location.search,"
+  + "e=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0],s;"
+  + "if(!m||!m('(prefers-reduced-motion: no-preference)').matches||m('(forced-colors: active)').matches)return;"
+  + "try{s=sessionStorage.getItem('mercurius-intro')}catch(x){}"
+  + "if(!/[?&]introdebug/.test(q)&&(location.hash||/[?&]tokenizer=/.test(q)||m('(prefers-reduced-data: reduce)').matches||(c&&c.saveData)"
+  + "||(e&&/reload|back_forward/.test(e.type))||innerWidth<320||innerHeight<480"
+  + "||/bot|crawl|spider|slurp|facebookexternalhit|embedly|preview/i.test(n.userAgent)||s))return;"
+  + "w.__mi0=performance.now();h.classList.add('intro')}catch(x){}})(document,window)";
 const GSAP_V = '3.15.1';
 const SCROLLTRIGGER_V = '3.15.1';
 const LENIS_V = '1.3.31';
@@ -137,7 +150,7 @@ function head(page, src) {
   return `<head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0A1130" />
+${page === 'index.html' ? `  <script>${INTRO_GATE}</script>\n` : ''}  <meta name="theme-color" content="#0A1130" />
   <meta name="color-scheme" content="dark" />
   <meta name="apple-itunes-app" content="app-id=6773192313" />
 
@@ -214,7 +227,9 @@ ${navItems(FOOTER, page, '          ')}
   </footer>`;
 
 function scripts(page) {
-  const s = [`  <script src="/script.js?v=${JS_V}" defer></script>`];
+  // The homepage's opening shot runs first: it needs nothing that loads after it (docs/merc-intro.md §5.2).
+  const s = page === 'index.html' ? [`  <script src="/intro.js?v=${INTRO_V}" defer></script>`] : [];
+  s.push(`  <script src="/script.js?v=${JS_V}" defer></script>`);
   if (page === 'index.html') s.push(`  <script src="/tokenizer.js?v=${TOKENIZER_V}" defer></script>`);
   if (REEL_PAGES.has(page)) s.push(`  <script src="/ads.js?v=${ADS_V}" defer></script>`);
   // The homepage's scroll film: GSAP core, ScrollTrigger, Lenis, then the timelines (defer keeps the order).
