@@ -16,9 +16,13 @@ extension APIClient {
     ///   because the latter has a documented buffering issue over HTTP/2
     ///   SSE on iOS 17 that can delay events by seconds or drop them
     ///   entirely.
-    /// - Each call creates a dedicated `URLSession` with our delegate,
-    ///   which is invalidated when the task completes. That's the
-    ///   supported pattern for per-request delegates.
+    /// - Every call runs on the client's one `streamSession`, so a turn
+    ///   reuses the previous turn's connection (no new TCP + TLS handshake
+    ///   per message). Its delegate, `SSEStreamRouter`, hands this task's
+    ///   callbacks to the task's own `SSEDataDelegate`. Ending the stream
+    ///   early (Stop, a new chat, a dropped consumer) cancels this task only.
+    /// - Timeouts are the session's: `streamingTimeout` without a byte
+    ///   (60 s) and four times that for the whole reply (240 s).
     public func streamChat(
         messages: [ChatMessageDTO],
         sessionId: String,
@@ -42,39 +46,14 @@ extension APIClient {
             }
 
             let delegate = SSEDataDelegate(continuation: continuation, pathSatisfied: pathSatisfied)
-            let config = URLSessionConfiguration.ephemeral
-            config.timeoutIntervalForRequest = streamingTimeout
-            // Whole-reply cap (240 s in production). The server lets a
-            // stream run up to 150 s; this must stay comfortably above
-            // that or a long, legitimate reply is cut off as `.timeout`.
-            config.timeoutIntervalForResource = streamingTimeout * 4
-            config.waitsForConnectivity = false
-            // Disable response caching — SSE responses should never be
-            // cached, and cache lookups can delay delivery.
-            config.urlCache = nil
-            config.requestCachePolicy = .reloadIgnoringLocalCacheData
-            // Carry over any custom URLProtocol classes from the main
-            // session configuration. This is how the test suite plumbs a
-            // `StubURLProtocol` into the streaming path — set it once on
-            // the APIClient's init and it reaches every URLSession the
-            // client spins up, including this ephemeral one.
-            if let customProtocols = urlSession.configuration.protocolClasses,
-               !customProtocols.isEmpty {
-                config.protocolClasses = customProtocols + (config.protocolClasses ?? [])
-            }
-
-            let session = URLSession(
-                configuration: config,
-                delegate: delegate,
-                delegateQueue: nil
-            )
-
-            let task = session.dataTask(with: request)
+            let task = streamSession.dataTask(with: request)
+            streamRouter.register(delegate, for: task)
             task.resume()
 
+            // Cancel this stream's task only: the session, and the
+            // connections it keeps for the next turn, stay.
             continuation.onTermination = { _ in
                 task.cancel()
-                session.invalidateAndCancel()
             }
         }
     }

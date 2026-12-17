@@ -176,7 +176,7 @@ struct QuizLoadTests {
     @Test("Rate limit is surfaced as retryable")
     func rateLimited() async {
         let tools = FakeToolsClient()
-        tools.quizOutcome = .failure(APIError.rateLimited)
+        tools.quizOutcome = .failure(APIError.rateLimited())
         let vm = makeQuiz(tools: tools)
         await vm.load()
         if case .failed(_, let retryable) = vm.phase {

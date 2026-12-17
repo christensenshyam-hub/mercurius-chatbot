@@ -1679,8 +1679,11 @@ function refuseWithVerdict(req, res, verdict) {
 // chat frame's text as written, with a Retry button, and read no
 // retryAfterSec for this code (it is not one of their refusal codes); on
 // the JSON routes they show their own "give it a moment" copy for any 429
-// but daily_limit. The widget shows the text everywhere. `copy` gets the
-// wait in words ("42 seconds"). Returns true when the request was refused.
+// but daily_limit. Builds after 2.3.x read `rate_limited` as a refusal and
+// hold Retry, counting down, for `retryAfterSec` (the IP limiters in
+// lib/rateLimiter.js send it too). The widget shows the text everywhere.
+// `copy` gets the wait in words ("42 seconds"). Returns true when the
+// request was refused.
 async function refuseIfRateLimited(req, res, sessionId, copy) {
   if (!(await isRateLimited(sessionId))) return false;
   const retryAfterSec = Math.max(1, isRateLimited.retryAfterSec(sessionId));

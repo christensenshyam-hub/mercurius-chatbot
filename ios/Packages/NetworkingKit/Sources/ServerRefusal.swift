@@ -89,8 +89,29 @@ public struct ServerRefusal: Equatable, Sendable {
         switch ServerRefusalCode(rawValue: code) {
         case .dailyLimit: return isNetworkScoped
         case .spendCap, .serviceDisabled: return false
-        case .busy, .restarting, nil: return true
+        case .busy, .restarting, .rateLimited, nil: return true
         }
+    }
+
+    /// How long Retry should wait before it can help, when that is known
+    /// and short: the per-minute limiter's `retryAfterSec`. A Retry sooner
+    /// is refused again. Nil for everything else — a network's daily
+    /// allowance stays retryable at once (cellular data gets past it), and
+    /// busy or restarting pass in moments.
+    public var retryWait: TimeInterval? {
+        guard ServerRefusalCode(rawValue: code) == .rateLimited else { return nil }
+        return Self.retryWait(retryAfter)
+    }
+
+    /// The longest Retry is ever held: the limiter's window is a minute, so
+    /// anything past two is not a wait worth a disabled button.
+    public static let maxRetryWait: TimeInterval = 120
+
+    /// A server's wait in seconds as a Retry hold: nil when missing or not a
+    /// positive number, capped at `maxRetryWait`.
+    static func retryWait(_ seconds: TimeInterval?) -> TimeInterval? {
+        guard let seconds, seconds.isFinite, seconds > 0 else { return nil }
+        return min(seconds, maxRetryWait)
     }
 
     /// The copy to show. A daily limit gets its reset as a local clock time
