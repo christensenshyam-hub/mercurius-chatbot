@@ -102,11 +102,29 @@
   const dock = { el: null, hero: null, surface: 0, exit: 0, render() {} };
   // Seeks the hero's lesson to its last frame (set by its replay).
   let lessonEnd = null;
-  // The film's title cards (#modes, #app): one window per card, so the
-  // head's beats and the phone's screen change share their clock. The head
-  // sticks at header + 26vh in a viewport-tall box; the window runs from its
-  // top at 55% of the viewport to its bottom at 30%.
+  // The chapter indicator, while the story runs (its heads report to it).
+  let chapters = null;
+  const reach = (i, v) => { if (chapters) chapters.reach(i, v); };
+  // Called with the phone's EXIT progress (the film's last caption and
+  // #inside's head key their beats to the dip).
+  const exitWatch = new Set();
+  // The film's title cards (#modes, #app): a viewport-tall box whose head
+  // sticks at header + 26vh. The head's window (HEAD) runs from the card's
+  // top entering (100%) to its bottom at 30%, 170vh; headP(f) is the
+  // progress at which the card's top is at f of the viewport. The head
+  // comes up in flow right behind whatever leaves before it (its own
+  // threshold) and leaves (HEAD_OUT) as the card's bottom reaches 75%,
+  // where the first block's copy comes in. #modes's lesson → chat handover
+  // keeps the card's middle window (TITLE: top 55% → bottom 30%).
   const TITLE = { start: 'top 55%', end: 'bottom 30%' };
+  const HEAD = { start: 'top bottom', end: 'bottom 30%' };
+  const headP = (f) => (1 - f) / 1.7;
+  const HEAD_OUT = headP(-0.25);
+  // Mode copy and captions: in as their block's window opens, out at 98.5%,
+  // as the next block's opens (spatially apart: one stuck high, the next
+  // coming up from below), so no frame is without words.
+  const COPY_IN = 0.005;
+  const COPY_OUT = 0.985;
   // The text grammar (home.css .tg): the class at progress p for a beat
   // that enters at a and leaves at b; CSS plays the move.
   const text = (el, p, a, b) => {
@@ -121,38 +139,75 @@
 
   // Lenis (STORY, fine pointer): the wheel glides (lerp 0.09) and drives
   // ScrollTrigger from GSAP's ticker. Keyboard, touch, find-in-page and
-  // scrollIntoView stay native; Lenis follows them.
+  // scrollIntoView stay native; Lenis follows them (and drops any glide
+  // still running when one of them moves the page).
   let lenis = null;
   add(SMOOTH, () => {
     lenis = new window.Lenis({ lerp: 0.09, smoothWheel: true, syncTouch: false, autoRaf: false });
     lenis.on('scroll', ScrollTrigger.update);
-    const tick = (time) => lenis.raf(time * 1000);
+    // Lenis keeps its own clock (performance.now), so GSAP keeps its lag
+    // smoothing: after a hidden tab or a long stall, time-based tweens (the
+    // hero's lesson) resume where they were instead of jumping to the end.
+    const tick = () => lenis.raf(performance.now());
     gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
     // In-page links glide too (#demo, the skip link). Lenis lands them where
     // the browser would (it reads html's scroll-padding-top: the header and a
-    // gap); the hash is then set, so focus and history work as they always
-    // have. "Try it" scrolls itself (tokenizer.js) and is left alone.
+    // gap); then a real fragment navigation runs, so focus, history and a
+    // second use of the same link work as they always have. From the
+    // keyboard (Enter: a click with no detail) the browser jumps natively,
+    // so focus moves at once. "Try it" scrolls itself (tokenizer.js) and is
+    // left alone.
+    let going = null;   // the glide to an anchor under way: { el, href }
+    const arrive = () => {
+      if (!going) return;
+      const { href } = going;
+      going = null;
+      location.href = href;   // navigates even when the hash is unchanged
+    };
     const onClick = (e) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = e.target.closest && e.target.closest('a[href^="#"]');
       if (!a) return;
       // A link that scrolls itself: drop any glide still running, so Lenis
       // follows that scroll instead of pulling against it.
-      if (e.defaultPrevented) { lenis.reset(); return; }
+      if (e.defaultPrevented) { going = null; lenis.reset(); return; }
       let el = null;
       try { el = a.hash.length > 1 && document.getElementById(decodeURIComponent(a.hash.slice(1))); } catch (err) { el = null; }
       if (!el) return;
+      going = null;
+      lenis.reset();
+      if (e.detail === 0) return;   // the keyboard: the browser's own jump
       e.preventDefault();
       lenis.resize();   // its page height can lag a refresh by a moment
-      lenis.scrollTo(el, { duration: 1.2, onComplete: () => { location.hash = a.hash; } });
+      going = { el, href: a.href };
+      lenis.scrollTo(el, { duration: 1.2, onComplete: arrive });
     };
     document.addEventListener('click', onClick);
     // While a glide runs, Lenis ignores native scrolls. A key (Space, the
     // arrows, Tab moving focus) ends the glide where it is, so the
-    // browser's own scroll goes through and Lenis follows it.
-    const onKey = () => { if (lenis.isScrolling === 'smooth') lenis.reset(); };
+    // browser's own scroll goes through and Lenis follows it; a glide to an
+    // anchor lands at once instead, so Tab starts from the target. Modifier
+    // keys alone (screen-reader commands) leave it be.
+    const MODS = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'];
+    const onKey = (e) => {
+      if (MODS.includes(e.key)) return;
+      if (going) {
+        const { el } = going;
+        lenis.scrollTo(el, { immediate: true, force: true });
+        arrive();
+      }
+      if (lenis.isScrolling === 'smooth') lenis.reset();
+    };
     window.addEventListener('keydown', onKey, true);
+    // A grab of the scrollbar, or anything else that moves the page during a
+    // glide's tail (find-in-page, autoscroll): the page goes where it was
+    // sent and Lenis follows, instead of pulling it back.
+    const onGrab = (e) => { if (e.target === root && lenis.isScrolling === 'smooth') { going = null; lenis.reset(); } };
+    const onScroll = () => {
+      if (lenis.isScrolling === 'smooth' && Math.abs(window.scrollY - lenis.animatedScroll) > 150) { going = null; lenis.reset(); }
+    };
+    window.addEventListener('pointerdown', onGrab, true);
+    window.addEventListener('scroll', onScroll, { passive: true });
     // Its page height follows the tracks: re-measure whenever ScrollTrigger
     // does (load, fonts, resize), not just when its own observer fires.
     const measure = () => lenis.resize();
@@ -164,9 +219,11 @@
       rows.forEach((row) => row.removeAttribute('data-lenis-prevent-horizontal'));
       document.removeEventListener('click', onClick);
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onGrab, true);
+      window.removeEventListener('scroll', onScroll);
       ScrollTrigger.removeEventListener('refresh', measure);
       gsap.ticker.remove(tick);
-      gsap.ticker.lagSmoothing(500, 33);
+      going = null;
       lenis.destroy();
       lenis = null;
     };
@@ -189,7 +246,9 @@
   // chapters' own numerals on a 1px line whose fill follows each chapter's
   // progress, and from 1440px the active chapter's own eyebrow beside it.
   // No new words: both are read from the chapters. It shows from #demo's
-  // entrance and leaves as #reels comes up.
+  // entrance and leaves as #reels comes up. The active chapter changes on
+  // the story's clock: when that chapter's head comes in (reach(i, true)
+  // from the head's own text beat), so numeral and title change together.
   const indicator = () => {
     const secs = ['#demo', '#modes', '#app', '#inside', '.proof-band'].map((q) => $(q));
     const reels = $('#reels');
@@ -202,12 +261,13 @@
     const nums = words('.ch-num').map((t) => Object.assign($('.sc-nums', el).appendChild(document.createElement('li')), { textContent: t }));
     const brows = words('.eyebrow').map((t) => Object.assign($('.sc-eyebrows', el).appendChild(document.createElement('span')), { textContent: t }));
     const cp = secs.map(() => 0);
+    const reached = secs.map(() => false);
     const vis = { in: 0, out: 0 };
     let on = -1;
     const render = () => {
       put(el, 'opacity', String(r(vis.in * (1 - vis.out), 1000)));
       let at = 0;
-      cp.forEach((p, i) => { if (p > 0) at = i; });
+      reached.forEach((v, i) => { if (v) at = i; });
       put(fill, 'transform', `scaleY(${r((at + cp[at]) / cp.length, 1000)})`);
       if (at === on) return;
       on = at;
@@ -217,6 +277,11 @@
     return {
       el,
       bloom: (v) => el.classList.toggle('is-bloom', v),
+      reach: (i, v) => {
+        if (reached[i] === v) return;
+        reached[i] = v;
+        render();
+      },
       scenes: () => {
         scene({ trigger: secs[0], start: 'top 88%', end: 'top 58%', render: (p) => { vis.in = p; render(); } });
         scene({ trigger: reels, start: 'top 80%', end: 'top 50%', render: (p) => { vis.out = p; render(); } });
@@ -271,7 +336,7 @@
     el.append(phone);
     phone.insertBefore(chat, lesson);
     phone.insertBefore(shots, lesson);
-    const chapters = indicator();
+    chapters = indicator();
     if (chapters) stage.append(chapters.el);
 
     // The film's dock, in the stage: the hidden film phone's place in its
@@ -314,27 +379,28 @@
       },
     });
     // The lesson hands over to the chat in the middle of #modes's title card
-    // (the phone has docked by then), in two beats so two screens' words
-    // never show at once: the lesson's content goes (its status bar stays,
-    // the same on both screens), then the emptied screen fades off the chat,
+    // (the phone has docked by then), in two beats back to back so two
+    // screens' words never show at once and the blank screen never holds:
+    // the lesson's content goes (its status bar stays, the same on both
+    // screens), then the emptied screen fades off the chat,
     // which waits on the question with the Socratic pill on.
     const leaving = [...lesson.children].filter((n) => !n.classList.contains('ph-status'));
     scene({
       trigger: card,
       ...TITLE,
       render: (p) => {
-        const out = String(r(1 - beat(p, 0.24, 0.12), 1000));
+        const out = String(r(1 - beat(p, 0.24, 0.1), 1000));
         leaving.forEach((n) => put(n, 'opacity', out));
-        put(lesson, 'opacity', String(r(1 - beat(p, 0.38, 0.12), 1000)));
+        put(lesson, 'opacity', String(r(1 - beat(p, 0.34, 0.1), 1000)));
       },
     });
     // EXIT: the phone dips over the last 30vh, as the film's track ends and
-    // #inside's title comes up.
+    // #inside's title comes up; the last caption leaves halfway through.
     scene({
       trigger: film,
       start: 'bottom bottom',
       end: 'bottom 70%',
-      render: (p) => { dock.exit = p; dock.render(); },
+      render: (p) => { dock.exit = p; dock.render(); exitWatch.forEach((fn) => fn(p)); },
     });
     // The sky (motion-diag-0 §D), one for the whole page, opacity and
     // transform only. #demo and #inside fade to the deeper night over 40vh
@@ -372,7 +438,8 @@
     const fringe = () => Math.round(window.innerHeight * 0.08);
     ride(proof, (top, y, st, vh) => {
       const k = beat(y, st.start, vh * 0.45) * (1 - beat(y, st.end - vh * 0.6, vh * 0.45));
-      pose(bloom, { y: top - fringe(), o: k });
+      // Out of sight, it isn't moved (no writes while it's at 0).
+      if (k > 0) pose(bloom, { y: top - fringe(), o: k }); else put(bloom, 'opacity', '0');
       if (chapters) chapters.bloom(k > 0.5);
     }, () => put(bloom, 'height', `${proof.offsetHeight + 2 * fringe()}px`));
     // The glow comes back behind the end card's logo as the card comes up:
@@ -389,12 +456,18 @@
         trigger: root,
         start: 'top top',
         end: 'bottom bottom',
-        render: (p) => put(stars, 'transform', `translate3d(-50%, ${r(-0.4 * window.innerHeight * p)}px, 0)`),
+        // Whole device pixels: frames where it hasn't moved a pixel write
+        // nothing (home.css gives it its own layer, so it isn't redrawn).
+        render: (p) => {
+          const dpr = window.devicePixelRatio || 1;
+          put(stars, 'transform', `translate3d(-50%, ${Math.round(-0.4 * window.innerHeight * p * dpr) / dpr}px, 0)`);
+        },
       });
     }
     if (chapters) chapters.scenes();
     dock.render();
     return () => {
+      chapters = null;
       ScrollTrigger.removeEventListener('refreshInit', measure);
       Object.assign(dock, { el: null, hero: null, surface: 0, exit: 0, render() {} });
       homes.reverse().forEach(([n, parent, next]) => parent.insertBefore(n, next && next.parentNode === parent ? next : null));
@@ -513,14 +586,16 @@
   // Hero + statement. At STORY sizes, one scene over a 320vh track (220vh of
   // scroll while the stage sticks), every value a function of p
   // (docs/marketing-home-v2.md, v3; motion-diag-0 §C·0):
-  //   0–14   HOLD: the lesson plays, the copy drifts up 12px, the stars drift
-  //   14–28  copy, Merc, pause control and caption exit (rise and fade)
+  //   0–14   HOLD: the lesson plays, the copy drifts up 12px (the story
+  //          stage drifts the stars)
+  //   14–28  copy, Merc, pause control and caption exit (rise and fade); the
+  //          lesson holds still once its control has gone
   //   18–40  phone DOCK → PEEK: to the centre, its top just under the coda,
   //          scale 0.92, opacity 0.6 (its glow dims with it)
   //   34–50  line 1, word by word; 46–62 line 2; HOLD
   //   72–82  the coda; HOLD
-  //   92–100 statement and coda exit; phone PEEK → DIPPED (below the frame)
-  //          while the stage lets go and #demo comes up
+  //   92–100 statement, coda and the ring arcs exit; phone PEEK → DIPPED
+  //          (below the frame) while the stage lets go and #demo comes up
   // The copy is gone before the first word arrives: never text over text.
   // Below STORY (1024px up, 640–739px tall) the v2 timeline runs instead.
   // Scrubbed exits reverse on the way back up (docs/marketing-design.md 10.1).
@@ -558,8 +633,11 @@
     undo.push(() => hero.removeEventListener('focusin', onFocus));
 
     if (c.story) {
-      const stars = $('.stars', stage);
+      // (The stars are the story stage's now; it drifts them.)
       const low = $('.stars .s-low');
+      // The ring arcs stay in the hero's stage: they leave with the
+      // statement, so the sky doesn't change when the stage lets go.
+      const rings = $('.rings', stage);
       const words = [parts[0][0], parts[1][0]];
       // Geometry, measured at every refresh: the centring shift, and the
       // PEEK and DIPPED offsets (the phone scales from its top centre).
@@ -604,7 +682,7 @@
         } else pose(move, phone);
         // Merc stays at the phone's corner as he goes (he was in its slot).
         if (merc) pose(merc, dock.el ? { x: phone.x, y: phone.y + 16 * out, o: 1 - out } : { y: 16 * out, o: 1 - out });
-        if (stars) put(stars, 'transform', `translate3d(-50%, ${r(-60 * p)}px, 0)`);
+        if (rings) put(rings, 'opacity', String(r(1 - dip, 1000)));
         // On the story stage the stars stay for the whole page; the two
         // that sat low in the hero's middle leave with its copy.
         if (low) put(low, 'opacity', String(r(1 - out, 1000)));
@@ -613,8 +691,9 @@
         const ck = beat(p, 0.72, 0.1);
         pose(coda, { y: 28 * (1 - ck), o: ck });
         pose(statement, { y: -32 * dip, o: 1 - dip });
-        // The lesson plays only while the phone shows it.
-        showLesson(dip < 0.98);
+        // The lesson plays only while the phone shows it and its pause
+        // control is on screen: in PEEK it holds still under the statement.
+        showLesson(out < 1 && dip < 0.98);
       };
       // The scene runs on 15vh past the stage's release, so the statement's
       // exit overlaps #demo coming up from below (spatially apart): "01"
@@ -634,8 +713,8 @@
         unpose([copy, ...foot, move, coda, statement, ...words[0], ...words[1]].concat(merc ? [merc] : []));
         move.style.removeProperty('transform-origin');
         dock.hero = null;
-        if (stars) { written.delete(stars); stars.style.removeProperty('transform'); }
         if (low) unpose([low]);
+        if (rings) unpose([rings]);
         showLesson(true);
       });
       return run(undo);
@@ -727,10 +806,16 @@
   // staging inside the card follow scroll progress, so they reverse going
   // up. Descendants of the card only, never the card or its ancestors. The
   // intro uses the text grammar (the rest of the page, below).
-  //   rail     line i rises in as step i's top crosses 58% → 52%, after the
-  //            line before rises out over 64% → 58% (two never share the
-  //            frame); tick i fills across 64% → 52%; the rail leaves as
-  //            step 4's bottom crosses 70% → 55%
+  //   rail     one window across the card, from step 1's top at 80% (or the
+  //            rail's own top at 95%, whichever is later: no line plays
+  //            below the window) to step 4's top at 30%, a quarter per
+  //            step: the line before rises out over its first 15%, line i
+  //            rises in over the next 15%, then holds (two never share the
+  //            frame), so each line comes in as its step's top passes the
+  //            middle of the window; tick i fills across its quarter. Step 4's line holds
+  //            while the phone surfaces (home.css runs the rail's column on
+  //            under the section's bottom padding) and leaves just before
+  //            #modes's head comes in
   //   step 1   the sentence's words rise in   (each step: top 80% → 50%)
   //   step 2   the tokens come apart, then their IDs
   //   step 3   the bars grow from zero
@@ -749,25 +834,43 @@
       posed.push(rail, ...lis, ...ticks);
       undo.push(() => { rail.hidden = true; rail.textContent = ''; });
     }
-    const e = steps.map(() => 0);
+    let q = 0;   // the rail's window, 0 → 4 (a unit per step)
     let gone = 0;
     let active = -1;
     const renderRail = () => {
       lis.forEach((li, i) => {
-        const inn = beat(e[i], 0.5, 0.5);
-        const out = i < 3 ? beat(e[i + 1], 0, 0.5) : 0;
+        const inn = i ? beat(q - i, 0.15, 0.15) : beat(q, 0, 0.15);
+        const out = i < 3 ? beat(q - i - 1, 0, 0.15) : 0;
         pose(li, { y: 16 * (1 - inn) - 16 * out, o: inn * (1 - out) });
       });
-      ticks.forEach((tk, i) => put(tk, 'transform', `scaleX(${r(e[i], 1000)})`));
+      ticks.forEach((tk, i) => put(tk, 'transform', `scaleX(${r(clamp01(q - i), 1000)})`));
       if (rail) put(rail, 'opacity', String(r(1 - gone, 1000)));
       let at = 0;
-      e.forEach((p, i) => { if (p >= 0.5) at = i; });
+      for (let i = 1; i < 4; i++) if (q - i >= 0.22) at = i;
       if (at === active) return;
       active = at;
       steps.forEach((s, j) => s.classList.toggle('is-dim', at < 3 && j !== at && j < 3));
     };
-    steps.forEach((s, i) => scene({ trigger: s, start: 'top 64%', end: 'top 52%', render: (p) => { e[i] = p; renderRail(); } }));
-    scene({ trigger: steps[3], start: 'bottom 70%', end: 'bottom 55%', render: (p) => { gone = p; renderRail(); } });
+    // Layout tops (transforms ignored: the intro's grammar moves it).
+    const docTop = (el) => { let y = 0; for (let n = el; n; n = n.offsetParent) y += n.offsetTop; return y; };
+    const intro = $('#demo .tok-intro');
+    scene({
+      trigger: steps[0],
+      start: () => {
+        const vh = window.innerHeight;
+        const byStep = docTop(steps[0]) - vh * 0.8;
+        // The rail's place in flow: under the intro, before it sticks.
+        const railTop = rail && intro ? docTop(intro) + intro.offsetHeight + (parseFloat(getComputedStyle(rail).marginTop) || 0) : 0;
+        return Math.round(Math.max(byStep, railTop - vh * 0.95));
+      },
+      endTrigger: steps[3],
+      end: 'top 30%',
+      render: (p) => { q = 4 * p; renderRail(); },
+    });
+    // The rail leaves as #modes's title card comes up (its head enters at
+    // the card's top at 74.5%).
+    const modesCard = $('#modes .ch-title');
+    if (modesCard) scene({ trigger: modesCard, start: 'top 83%', end: 'top 76%', render: (p) => { gone = p; renderRail(); } });
 
     // Inside the card: each step over its top 80% → 50%.
     const [typed, w, restore] = typedWords(card);
@@ -871,16 +974,20 @@
 
   // 02 + 03 at STORY sizes (v3; motion-diag-0 §C·2–3): the stage phone's
   // chat and screenshot screens, every value a function of scroll progress.
-  //   #modes  title card: its head enters and holds (the story stage hands
-  //           the lesson over to the chat mid-card)
-  //   mode i  150vh, its copy sticks. 0–10 copy enters · 4–13 the pill
-  //           slides, the last reply leaves · 13–20 Merc types · 18–56 the
-  //           reply's words light in order (from 0.15) · 56–62 "Explain
-  //           more" · HOLD · 90–100 copy leaves; the next block starts at 0
-  //   #app    title card: chat → Home, a felt cut (Home scales .96 → 1)
-  //   shot k  120vh, its caption sticks. 0–12 caption enters as the screen
-  //           crossfades to shot k · HOLD, the shot drifting up 2.5% ·
-  //           88–100 caption leaves
+  //   #modes  title card: its head comes up as #demo's rail leaves and
+  //           holds (the story stage hands the lesson over to the chat
+  //           mid-card)
+  //   mode i  150vh, its copy sticks. Copy in at 0.5% · 4–13 the pill
+  //           slides, the last reply leaves · 13–20 Merc types (his dots
+  //           only; the bubble comes with the words) · 18–56 the reply's
+  //           words light in order (from 0.15) · 56–62 "Explain more" ·
+  //           HOLD · copy out at 98.5%, as the next block's comes in
+  //   #app    title card: its head comes up right after Discussion's copy
+  //           leaves; chat → Home, a felt cut (Home scales .96 → 1)
+  //   shot k  120vh, its caption sticks. Caption in at 0.5% as shot k
+  //           comes in over the last one (0–8%) · HOLD, the shot drifting
+  //           up 2.5% · caption out at 98.5% (the last one: halfway into
+  //           the phone's dip)
   // No per-frame layout reads: geometry is measured on refresh.
   const storyFilm = ({ chat, layer, blocks }) => {
     const replies = $$('[data-ph-reply]', chat);
@@ -900,14 +1007,19 @@
       () => { layer.textContent = ''; },
     ];
     const o3 = (v) => String(r(v, 1000));
+    // While Merc types, only his dots show (on their own small pill); the
+    // reply's bubble comes in with its words (home.css: --bub).
+    const bubbles = [];
+    undo.push(() => bubbles.forEach((b) => { written.delete(b); b.style.removeProperty('--bub'); }));
 
     // 02 · the modes.
     const modes = blocks.map((block, i) => {
       const reply = replies[i];
       const [words, restore] = split($$('.ph-bubble p, .ph-bubble li', reply), 'ph-w');
       undo.unshift(restore);
-      const m = { block, reply, words, copy: tg($('.mode-text', block)), typing: $('[data-ph-typing]', reply), chip: $('.ph-chip', reply), p: 0 };
+      const m = { block, reply, words, copy: tg($('.mode-text', block)), typing: $('[data-ph-typing]', reply), chip: $('.ph-chip', reply), bubble: $('.ph-bubble--chat', reply), p: 0 };
       posed.push(reply, m.typing, m.chip);
+      if (m.bubble) bubbles.push(m.bubble);
       // Word k lights over 6% of the window, the starts spread over 18–50.
       m.at = words.map((w, k) => 0.18 + 0.32 * (words.length > 1 ? k / (words.length - 1) : 0));
       return m;
@@ -923,19 +1035,22 @@
       const on = at && modes[at].p < 0.1 ? at - 1 : at;
       pills.forEach((pl, j) => pl.classList.toggle('is-on', j === on));
       modes.forEach((m, i) => {
-        text(m.copy, m.p, 0.02, 0.9);
+        text(m.copy, m.p, COPY_IN, COPY_OUT);
         const next = modes[i + 1];
         const shown = beat(m.p, 0.13, 0.02) * (next ? 1 - beat(next.p, 0.04, 0.09) : 1);
         put(m.reply, 'opacity', o3(shown));
         if (!shown) return;   // out of sight: its words keep their last values
         put(m.typing, 'opacity', o3(beat(m.p, 0.13, 0.02) * (1 - beat(m.p, 0.18, 0.02))));
+        if (m.bubble) put(m.bubble, '--bub', o3(beat(m.p, 0.18, 0.02)));
         const ghost = 0.15 * beat(m.p, 0.18, 0.02);
         m.words.forEach((w, k) => put(w, 'opacity', String(r(Math.max(ghost, clamp01((m.p - m.at[k]) / 0.06)), 100))));
         put(m.chip, 'opacity', o3(beat(m.p, 0.56, 0.06)));
       });
     };
+    // 02 comes up as the rail (#demo) leaves: the card's top at 74.5%.
     const modesHead = tg($('.ch-head', modesCard));
-    scene({ trigger: modesCard, ...TITLE, render: (p) => text(modesHead, p, 0.06, 0.56) });
+    const modesIn = headP(0.745);
+    scene({ trigger: modesCard, ...HEAD, render: (p) => { text(modesHead, p, modesIn, HEAD_OUT); reach(1, p >= modesIn); } });
     modes.forEach((m) => scene({
       trigger: m.block,
       start: 'top 75%',
@@ -947,17 +1062,21 @@
     // 03 · the screens: the page's own screenshots, copied in once loaded
     // (no request of their own), each above the one before.
     const shots = [];
-    const app = { cut: 0, h: 0, p: items.map(() => 0) };
+    const app = { cut: 0, h: 0, exit: 0, p: items.map(() => 0) };
     const caps = items.map((li) => tg($('.app-shot-text', li)));
-    // A screen change: the outgoing screen fades over 0–7% of the incoming
-    // shot's window while the incoming one rises 12px and fades in over
-    // 4–12%, so two screens barely share a frame. The cut from the chat is
-    // the same over the title card's 28–48%, with Home scaling .96 → 1.
+    const last = items.length - 1;
+    // A screen change: the incoming screen (stacked above) rises 12px and
+    // fades in over 0–8% of its shot's window; the outgoing one goes only
+    // once it's covered, so the phone never dims between them. The cut
+    // from the chat is the same over the head's 38–55%, with Home scaling
+    // .96 → 1; the chat goes once Home is nearly in.
+    // The last caption stays through the phone's dip and leaves halfway
+    // into it, as #inside's head comes up.
     const renderApp = () => {
-      const home = beat(app.cut, 0.3, 0.7);
-      put(chat, 'opacity', o3(shots[0] ? 1 - beat(app.cut, 0, 0.5) : 1));
-      const inn = app.p.map((p, k) => (k ? beat(p, 0.04, 0.08) : home));
-      const out = app.p.map((p) => beat(p, 0, 0.07));
+      const home = beat(app.cut, 0, 0.6);
+      put(chat, 'opacity', o3(shots[0] ? 1 - beat(app.cut, 0.35, 0.4) : 1));
+      const inn = app.p.map((p, k) => (k ? beat(p, 0, 0.08) : home));
+      const out = app.p.map((p) => beat(p, 0.08, 0.01));
       shots.forEach((img, k) => {
         if (!img) return;
         const leave = shots[k + 1] ? out[k + 1] : 0;
@@ -968,14 +1087,36 @@
           o: inn[k] * (1 - leave),
         });
       });
-      caps.forEach((cap, k) => text(cap, app.p[k], 0.02, 0.88));
+      caps.forEach((cap, k) => {
+        if (k < last) text(cap, app.p[k], COPY_IN, COPY_OUT);
+        else text(cap, app.exit >= 0.5 ? 2 : app.p[k], COPY_IN, 1.5);
+      });
     };
+    const onExit = (p) => { app.exit = p; renderApp(); };
+    exitWatch.add(onExit);
+    undo.push(() => exitWatch.delete(onExit));
+    // 03 comes up about 30px after Discussion's copy leaves (its block's
+    // bottom at 79.5%), past the gap between the chapters' boxes; the cut
+    // to Home runs as the card's top goes from 20% to -5%.
     const appHead = tg($('.ch-head', appCard));
+    const lastBlock = blocks[blocks.length - 1];
+    let appIn = headP(0.8);
+    const cutAt = headP(0.2);
+    const cutW = headP(-0.05) - cutAt;
     scene({
       trigger: appCard,
-      ...TITLE,
-      measure: () => { app.h = layer.offsetHeight; },
-      render: (p) => { text(appHead, p, 0.06, 0.56); app.cut = beat(p, 0.28, 0.2); renderApp(); },
+      ...HEAD,
+      measure: () => {
+        app.h = layer.offsetHeight;
+        const gap = appCard.getBoundingClientRect().top - lastBlock.getBoundingClientRect().bottom;
+        appIn = headP(Math.min(0.9, 0.795 + gap / window.innerHeight - 0.04));
+      },
+      render: (p) => {
+        text(appHead, p, appIn, HEAD_OUT);
+        reach(2, p >= appIn);
+        app.cut = beat(p, cutAt, cutW);
+        renderApp();
+      },
     });
     items.forEach((li, k) => scene({
       trigger: li,
@@ -1120,28 +1261,46 @@
   // The rest of the page at STORY sizes, in the story's one text grammar
   // (home.css .tg): each block's lines rise in as its top crosses 88% of
   // the window and rise out as its bottom nears the header, reversed going
-  // up. #inside's facts come in row by row, a beat apart by column; the end
-  // card only enters. Keyboard focus inside a block shows it whole.
+  // up. Tall heads (#demo's intro, #inside's, the proof's, the reels') go line by line
+  // (.tgl), each line leaving as it nears the header, so none is ever cut
+  // in half by it. #inside's head comes up with the phone's dip (its
+  // lines from 98%). #inside's facts come in row by row, a beat apart by
+  // column; the end card only enters. Keyboard focus inside a block shows
+  // it whole. A chapter's head tells the indicator when it's in.
   add(STORY, () => {
     const grammar = [];
-    const below = () => `bottom ${Math.round((header ? header.offsetHeight : 0) + window.innerHeight * 0.12)}px`;
-    const flow = (el, { exit = true, delay = 0 } = {}) => {
+    const hh = () => (header ? header.offsetHeight : 0);
+    const below = () => `bottom ${Math.round(hh() + window.innerHeight * 0.12)}px`;
+    // A line leaves as its own top nears the header (a paragraph's first
+    // line never slides under it).
+    const under = () => `top ${Math.round(hh() + window.innerHeight * 0.04)}px`;
+    const flow = (el, { exit = true, delay = 0, line = false, from = 'top 88%', chapter = -1 } = {}) => {
       if (!el) return;
-      el.classList.add('tg');
+      el.classList.add(line ? 'tgl' : 'tg');
       if (delay) el.style.setProperty('--tg-d', `${delay}s`);
       grammar.push(el);
-      scene({ trigger: el, start: 'top 88%', end: exit ? below : 'max', render: (p) => text(el, p, 1e-4, exit ? 1 : 2) });
+      scene({
+        trigger: el,
+        start: from,
+        end: !exit ? 'max' : line ? under : below,
+        render: (p) => {
+          text(el, p, 1e-4, exit ? 1 : 2);
+          if (chapter >= 0) reach(chapter, p >= 1e-4);
+        },
+      });
     };
-    flow($('#demo .tok-intro'));
-    flow($('#inside .section-head'));
+    // A tall block, line by line: the first line reports the chapter.
+    const lines = (block, opts = {}) => block && [...block.children].forEach((el, i) => flow(el, { ...opts, line: true, chapter: i ? -1 : opts.chapter }));
+    lines($('#demo .tok-intro'), { chapter: 0 });
+    lines($('#inside .section-head'), { from: 'top 98%', chapter: 3 });
     $$('#inside .get-card').forEach((li, i) => flow(li, { delay: (i % 3) * 0.08 }));
-    flow($('.proof-made'));
+    lines($('.proof-made'), { chapter: 4 });
     flow($('.proof-side'));
-    flow($('#reels .reels-head .section-head'));
+    lines($('#reels .reels-head .section-head'));
     flow($('.more-strip > .container'));
     flow($('#cta .endcard-inner'), { exit: false });
     return () => grammar.forEach((el) => {
-      el.classList.remove('tg', 'is-in', 'is-out');
+      el.classList.remove('tg', 'tgl', 'is-in', 'is-out');
       el.style.removeProperty('--tg-d');
     });
   });
@@ -1196,10 +1355,16 @@
   let spot = null;
   try { spot = restored && JSON.parse(sessionStorage.getItem(SPOT) || 'null'); sessionStorage.removeItem(SPOT); } catch (e) { spot = null; }
   let place = null;
+  // The film's parts (its title cards, mode blocks and shots): the story
+  // and the v2 film size them differently, so a place in the film is kept
+  // as a part and a point in it, not a point in the whole film.
+  const parts = () => $$('[data-film] .ch-title, [data-mode-block], [data-shot]');
   if (spot && Number.isInteger(spot.i)) {
     place = () => {
-      const el = main.children[spot.i];
-      if (el) jumpTo(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY + spot.f * el.offsetHeight - headerBottom())));
+      const part = Number.isInteger(spot.u) && parts()[spot.u];
+      const el = part || main.children[spot.i];
+      const f = part ? spot.uf : spot.f;
+      if (el) jumpTo(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY + f * el.offsetHeight - headerBottom())));
     };
   } else if (target() && (!restored || spot)) {
     place = () => { const el = target(); if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' }); };
@@ -1224,7 +1389,8 @@
 
   // A large width change under STORY (over 60px) reloads rather than re-solve
   // the story's layout live; smaller ones re-measure (ScrollTrigger refreshes
-  // on resize). The place in the page comes back with it: a deep link not yet
+  // on resize). The reload waits for the resize to rest (700ms), so dragging
+  // a window's edge reloads once, not at every pause. The place in the page comes back with it: a deep link not yet
   // scrolled away from lands again, else the same point of the same part of
   // the page sits under the header. No reload while the visitor has something
   // in hand: a pick on the card, a playing reel, an open transcript, focus
@@ -1237,8 +1403,13 @@
     const kids = [...main.children];
     const i = kids.findIndex((el) => { const b = el.getBoundingClientRect(); return !el.classList.contains('story-stage') && b.height > 0 && b.top <= y && b.bottom > y; });
     if (i < 0) return null;
-    const b = kids[i].getBoundingClientRect();
-    return { i, f: Math.round(((y - b.top) / b.height) * 10000) / 10000 };
+    const at = (b) => Math.round(((y - b.top) / b.height) * 10000) / 10000;
+    const spotNow = { i, f: at(kids[i].getBoundingClientRect()) };
+    if (kids[i].matches('[data-film]')) {
+      const u = parts().findIndex((el) => { const b = el.getBoundingClientRect(); return b.height > 0 && b.top <= y && b.bottom > y; });
+      if (u >= 0) Object.assign(spotNow, { u, uf: at(parts()[u].getBoundingClientRect()) });
+    }
+    return spotNow;
   };
   if (!QUIET) {
     let baseW = window.innerWidth;
@@ -1271,7 +1442,7 @@
         }
         baseW = w;
         wasStory = story;
-      }, 250);
+      }, 700);
     });
   }
 

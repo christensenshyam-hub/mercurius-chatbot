@@ -336,7 +336,7 @@ The v2 page read as three short films joined by plain scrolling. The diagnosis i
   - **Shot *k*** (window top 75% → top −45%): caption in 2–88%; the outgoing screen fades over 0–7% and the incoming one rises 12px and fades in over 4–12% (so two screens barely share a frame); every shot is drawn at 1.025 from its top and drifts up 2.5% of the screen over 12–100%. Shots are copied from the page's own images once they load (no request of their own), stacked by z-index in page order; a shot that hasn't loaded leaves the previous one up.
   - **No per-frame layout reads:** the `current()` rect loop and every toggled `gsap.to` are gone from the story path; pill offsets and the screen height are measured on refresh. The v2 film below STORY is unchanged.
   - **Exit:** the phone dips over film `bottom bottom` → `bottom 70%` (30vh) as #inside's head comes up.
-  - **Seams left for step 5:** about half a viewport of phone-only hold between Discussion's copy leaving and #app's title entering (9005 → 9451 at 1440×900); during Merc's dots the reply bubble is already full size (as in v2).
+  - **Seams left for step 5:** about half a viewport of phone-only hold between Discussion's copy leaving and #app's title entering (9005 → 9451 at 1440×900); during Merc's dots the reply bubble is already full size (as in v2). Both closed in the fix round.
 - **Rest of the page.** #inside, proof, reels and #cta use the text grammar. Proof becomes a sky bloom. #cta gets the glow behind the logo.
 - *As built (step 5, sky, indicator, grammar everywhere):*
   - **One sky.** `.story-sky` holds `.sky-deep`, `.sky-bloom`, the hero's `svg.stars` and `.sky-glow`, all under the phone. Everything moves with opacity and transform only, and nothing is fetched.
@@ -369,6 +369,23 @@ The v2 page read as three short films joined by plain scrolling. The diagnosis i
     - The live toggle 1440×900 → 700 → 900 puts the stars back in the hero, restores the proof's band and the end card's glow, and removes the `.tg` classes and the indicator.
     - Under reduced motion there is no stage, no `.tg` and 0 triggers.
     - At 1024×768 the sky and the grammar run without the indicator.
+- *As built (fix round, after the frame measurement and three reviews):*
+  - **Seams closed** (checked in settled 20–40px sequences at 1440×900 and 1280×800; no hand-off leaves more than about 40px without words):
+    - **#demo → 02.** The rail's column (`.tok-side`) runs on under #demo's bottom padding (a negative margin on the stretched grid item; nothing else moves, never the card's column), so "Step 4 of 4" holds while the phone surfaces. The rail fades as #modes's card top crosses 83% → 76%, and 02 comes up at 74.5%.
+    - **The rail** is one window across the card: from step 1's top at 80% (or the rail's own top at 95%, whichever is later) to step 4's top at 30%, a quarter per step (out over 15%, in over 15%, hold). Each line now holds about 150px at 1440×900 (it was 40px for step 1).
+    - **Title heads** run on their own window (`HEAD`: card top at 100% → bottom at 30%). 02 enters at the card's top at 74.5%; 03 enters about 30px after Discussion's copy leaves (measured on refresh, past the gap between the chapters' boxes). Both leave as the card's bottom reaches 75%, where the first block's copy comes in. The chat → Home cut keeps its place (card top 20% → −5%).
+    - **Mode copy and captions** come in at 0.5% of their block's window and leave at 98.5%, as the next block's comes in (one stuck high, the next rising from below).
+    - **Film exit.** The last caption stays through the dip and leaves at its halfway point; #inside's head comes up line by line from 98%, so "04" rises as the phone sinks.
+    - **Screens.** The incoming shot (stacked above) fades in over 0–8% and the outgoing one goes only once covered, so the phone never dims. Home comes in over the chat before the chat goes. The lesson → chat hand-off runs back to back (content 24–34%, screen 34–44%).
+    - **Merc typing.** Under `html.story` the chat bubble's ground is a `::before` whose opacity (`--bub`) comes in with the ghost words; the dots sit on their own small pill.
+    - **Hero rings** fade with the statement's exit, so the sky doesn't change when the stage lets go.
+  - **Chapter indicator** changes on the story's clock: each chapter's head reports when it comes in, so numeral and title change together (the fill still follows `top 50% → bottom 50%`).
+  - **Text grammar.** Tall heads (#demo's intro, #inside's head, the proof's, the reels') go line by line (`.tgl`), each line leaving as its own top nears the header. Rest states are 2D (`translateY`), so hidden lines keep no layer.
+  - **Keyboard and anchors.** A keyboard-activated in-page link jumps natively (focus moves at once). A mouse click glides, then runs a real fragment navigation (`location.href`), so a second use of the same link moves focus too. A key during an anchor glide lands it at once; modifier keys alone leave a glide be. `html.story` has `scroll-behavior: auto`, so Tab past the film is an instant jump.
+  - **Lenis robustness.** Lenis runs on `performance.now()` and GSAP keeps its lag smoothing, so a hidden tab or a long stall no longer jumps the hero's lesson to its end. A scrollbar grab, or a native jump of over 150px during a glide's tail, drops the glide.
+  - **Hero replay** holds still once its pause control has gone (PEEK), so nothing animates without a visible control.
+  - **Resize.** The reload waits for 700ms of rest. A place in the film is kept as a part (title card, mode block or shot) and a fraction of it, so crossing the STORY boundary lands in the same mode or shot.
+  - **Performance.** The drifting stars have `will-change: transform` and move in whole device pixels; the proof bloom isn't written while it's at 0.
 - **No new copy.** Every bridge reuses existing words. If a spoken bridge line is ever wanted, it needs the founder's approval.
 
 ### Build order

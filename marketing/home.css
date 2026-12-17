@@ -1036,6 +1036,14 @@ main.home .story-stage { display: none; }
   html.story main.home .film-phone { visibility: hidden; }
   /* Room under Merc's question for the phone to come up through. */
   html.story main.home .tok-section { padding-bottom: calc(var(--section-y) + 12vh); }
+  /* The rail's column runs on under that room (a negative margin on the
+     stretched grid item: nothing else moves), so the rail's step-4 line
+     holds while the phone surfaces. The column only; never the card's. */
+  html.story main.home .tok-side { margin-bottom: calc(-1 * (var(--section-y) + 12vh)); }
+  /* Lenis glides the wheel and in-page links; a native jump (Tab to a far
+     link, a keyboard-activated anchor) is instant, not a long smooth run
+     past the film with the focused element off screen. */
+  html.story { scroll-behavior: auto; }
 
   /* 02 + 03, the film: each chapter opens on a title card (a viewport-tall
      box its head sticks in while the phone changes screen), then one long
@@ -1059,14 +1067,20 @@ main.home .story-stage { display: none; }
   /* The text grammar: motion.js toggles .is-in and .is-out at beat
      thresholds, and CSS plays the move, so copy is never left half drawn.
      Each line rises 28px into place and leaves rising, a beat apart. */
-  html.story main.home .tg > * {
+  /* Rest states are 2D (no layer of their own while hidden); the moves
+     between them still run on the compositor. A .tgl is one line that
+     plays the move itself (tall heads, line by line). */
+  html.story main.home .tg > *,
+  html.story main.home .tgl {
     opacity: 0;
-    transform: translate3d(0, 28px, 0);
+    transform: translateY(28px);
     transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
     transition-delay: var(--tg-d, 0s);
   }
-  html.story main.home .tg.is-in > * { opacity: 1; transform: none; }
-  html.story main.home .tg.is-out > * { opacity: 0; transform: translate3d(0, -28px, 0); }
+  html.story main.home .tg.is-in > *,
+  html.story main.home .tgl.is-in { opacity: 1; transform: none; }
+  html.story main.home .tg.is-out > *,
+  html.story main.home .tgl.is-out { opacity: 0; transform: translateY(-28px); }
   /* Lines a beat apart; a block's own beat (--tg-d: #inside's facts, by
      column) comes first. */
   html.story main.home .tg > :nth-child(2) { transition-delay: calc(var(--tg-d, 0s) + 0.06s); }
@@ -1076,7 +1090,8 @@ main.home .story-stage { display: none; }
   html.story main.home .tg > :nth-child(6) { transition-delay: calc(var(--tg-d, 0s) + 0.3s); }
   /* Keyboard focus inside a block that hasn't come in (or has left) shows
      it whole: nothing focusable is ever invisible. */
-  html.story main.home .tg:focus-within > * { opacity: 1; transform: none; transition-delay: 0s; }
+  html.story main.home .tg:focus-within > *,
+  html.story main.home .tgl:focus-within { opacity: 1; transform: none; transition-delay: 0s; }
 
   /* One sky (motion-diag-0 §D): the night (main's own ground), the deeper
      night under #demo and #inside, the proof's blue as a soft-edged bloom
@@ -1093,6 +1108,29 @@ main.home .story-stage { display: none; }
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16vh, #000 calc(100% - 16vh), transparent 100%);
             mask-image: linear-gradient(to bottom, transparent 0, #000 16vh, #000 calc(100% - 16vh), transparent 100%);
     opacity: 0;
+  }
+  /* The stars drift with the page: their own layer, so the big SVG is
+     moved, not redrawn, every frame (not the card, nor around it). */
+  html.story main.home .story-sky .stars { will-change: transform; }
+  /* Merc typing: just his dots, on a small pill of their own; the reply's
+     bubble comes in with its first words (motion.js sets --bub). */
+  html.story main.home .ph-bubble--chat { isolation: isolate; background: none; }
+  html.story main.home .ph-bubble--chat::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: #1A1F52;
+    opacity: var(--bub, 1);
+  }
+  html.story main.home .ph-bubble--chat li::marker { color: rgb(99 102 241 / var(--bub, 1)); }
+  html.story main.home .ph-typing {
+    left: 0;
+    top: 0;
+    padding: calc(12 * var(--pt)) calc(14 * var(--pt));
+    border-radius: inherit;
+    background: #1A1F52;
   }
   html.story main.home .sky-glow {
     position: absolute;
@@ -1358,5 +1396,5 @@ main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 
 @media print {
   main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc, main.home .reel-nav, main.home .story-stage { display: none !important; }
   main.home .hero, main.home .hero-stage { height: auto !important; position: static !important; }
-  main.home .tg > * { opacity: 1 !important; transform: none !important; }
+  main.home .tg > *, main.home .tgl { opacity: 1 !important; transform: none !important; }
 }
