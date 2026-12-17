@@ -1,41 +1,58 @@
 # Merc's opening cinematic ("Hey, I'm Merc.")
 
-Production design for the homepage's opening shot. A 4.7-second, full-viewport scene: a shooting star in a layered starfield turns out to be Merc flying at the camera. He does a somersault, settles, blinks, tilts his head and waves while "Hey, I'm Merc." and "Let's figure out AI together." appear. Then he notices the right side of the frame, dips and launches. His trail briefly draws the Mercurius question mark. The intro type dissolves, the hero copy comes up, the phone rises, and Merc lands in the spot he already has beside the phone. It is **one continuous shot**: no cut, no flash, and only one Merc.
+Production design for the homepage's opening shot. A 5.0-second, full-viewport scene: a shooting star in a layered starfield turns out to be Merc flying at the camera. He loops once in the air, brakes, settles, blinks, tilts his head and waves while "Hey, I’m Merc." and "Let’s figure out AI together." appear. Then he notices the right side of the frame, dips and launches. His trail draws the Mercurius question mark and holds it for a moment. The intro type dissolves, the hero copy comes up, the phone rises, and Merc lands in the spot he already has beside the phone. It is **one continuous shot**: no cut, no flash, and only one Merc.
 
-Status: design only (branch `site/merc-intro`, based on main `a235990`). Nothing in `marketing/` has changed yet. The rules in `docs/marketing-site.md` and `docs/marketing-home-v2.md` (both "Rules that do not bend" and "v3 motion") still apply. Where this document seems to conflict with them, they win.
+Status: revision 2 (2026-12-17), after a design review. Branch `site/merc-intro`, based on main `a235990`. The rig (§3) is the first thing built. The rules in `docs/marketing-site.md` and `docs/marketing-home-v2.md` (both "Rules that do not bend" and "v3 motion") still apply. Where this document seems to conflict with them, they win.
 
-Source note: the founder's brief was supposed to be at `scratchpad/merc-intro-brief.md`, but that file wasn't there when this was written. This design follows the brief's summary as given in the task (quoted in §0). Check it against the full brief before building (§9, open question 1).
+Source note: revision 1 was written from the task's summary because the founder's full brief wasn't at its path yet. Revision 2 is checked against the full brief (scratchpad `merc-intro-brief.md`, 2026-12-17); §0 now follows it.
+
+**What revision 2 changed** (each item is the review's finding, fixed in place below):
+
+| Review item | Fixed in |
+|---|---|
+| intro.js loaded too late; 1.4 s cutoff from navigation start; hard snap | §4.1 (first deferred script), §5.2 (clock from the gate, 0.3 s fade, 1.2 s failsafe) |
+| Sparkle clone measured before motion.js moves `svg.stars`; duplicate id | §2.6, §5.3 (re-read at 3.00 s and 3.70 s; ids renamed) |
+| LCP could move if from-states are written before the first paint | §5.6 (no from-state before FCP and 3.70 s) |
+| A skipping tap could also click what is under it | §5.4 (one-shot click swallow) |
+| Arrival was a scale pop | §2.3 B1/B1″ (log-size curve with matched slope, ≤ 1.2× per frame) |
+| Line 2 readable for 0.45 s | §2.3 B5/B7 (END 5.0 s; line 2 dissolves last) |
+| The ? never shown whole; drawn over the phone and the copy | §2.2, §2.3 B7′–B8 (Merc 0.25 S0, full ? held ≥ 0.3 s, phone and copy only after) |
+| Mobile loop clipped the wings | §2.4 (swept-radius clamp) |
+| iPad Pro portrait got the mobile staging | §2.1 (composition chosen from the live layout), §8.1 (iPad sizes) |
+| `.is-greeted { animation: none }` broke the hover re-bob | §5.4 |
+| Tab ended the intro before Skip could take focus | §5.6 |
+| Missing star burst, breathing, feet, torso | §2.3, §2.5, §3 |
+| 360° flat spin | §2.3 B2 (a loop in the flight path, orientation lagging the tangent) |
+| One-stroke "glow", 140 px warp streaks | §2.2 (stacked strokes, hot head), §2.6 (≤ 36 px streaks) |
+| `will-change` on `.mi-merc` | §7.2 (none) |
+| Scroll/resize could end the intro on their own | §5.4 (scrollY > 2; width or > 150 px height change) |
+| Raw hex for "Merc."; straight apostrophes | §2.7 |
+| Two Mercs/two ?s via the header logo | §2.3 B8 (header band stays under its own ground until the trail is gone) |
+| GSAP deviation not stated; 16 KB budget unrealistic | §1, §4.1, §9 |
 
 ---
 
 ## 0. The brief, as received
 
-- **Length.** A 4–5 s, full-viewport opening shot on the homepage.
-- **Opening.** A shooting star in a layered starfield turns out to be Merc flying at the camera. When introduced, he is 40–50% of the viewport's height.
-- **Greeting.** A playful aerial turn. He settles, blinks, tilts his head and waves while two lines appear:
-  - "Hey, I'm Merc." in Fraunces, with "Merc" in italic lavender;
-  - "Let's figure out AI together." in Inter.
-- **Handoff.**
-  - He notices the right side, dips, and launches on a curved path. His glowing trail briefly draws a question mark: the Mercurius logo.
-  - The intro type dissolves, the homepage headline and buttons come up, and the hero phone rises.
-  - Merc settles into his existing spot beside the phone.
-  - All of this is one continuous shot: no cut, no flash, no second Merc.
-- **Mobile.** A separate vertical composition, with Merc still large.
-- **When it plays.**
-  - Once per browser session, on the homepage only.
-  - A discreet "Skip intro" button. Scrolling, a tap or Escape finishes it at once. It never traps the visitor.
-  - Replay by interacting with Merc.
-- **When it is skipped.** Deep links (`#hash`), `prefers-reduced-motion`, and Save-Data / Data Saver.
-- **Other rules.**
-  - Muted.
-  - The site still works if the intro fails.
-  - No artificial loading delay and no layout shift.
+The founder's brief (2026-12-17), in short:
+
+- **Length and shape.** A 4–5 s full-viewport opening shot, in four scenes: the arrival (0–0.8 s), meet Merc (0.8–2.0), the introduction (2.0–3.5), the transition (3.5–5.0). "Approximately": this design keeps the order and lands within ±0.3 s of each scene boundary.
+- **Arrival.** The deep navy ground, a subtle field of stars in several depths. A small bright violet shooting star in the distance accelerates toward the viewer with a blue-and-purple trail; the stars respond subtly. Anticipation through scale, perspective and motion.
+- **Meet Merc.** The star is Merc flying at the camera. He grows fast in apparent size; wings animate independently; arms, legs, head and body have secondary motion. A playful aerial turn, then he settles in the centre with momentum, anticipation, deceleration and follow-through. A subtle radial glow behind him, and a restrained burst of four-pointed stars when he arrives. **He is large: 40–50% of the viewport height.**
+- **Introduction.** He floats, looks at the visitor, blinks, tilts his head and waves; the wings respond. "Hey, I'm Merc." in Fraunces with "Merc" in the signature italic lavender treatment, then "Let’s figure out AI together." in Inter, timed to his gestures.
+- **Transition (the most important part).** He notices something to the right, dips (anticipation), launches on a graceful curve whose glowing trail briefly draws a question mark (the logo). The intro type dissolves, the homepage headline and download buttons emerge, the existing iPhone rises into place, and Merc decelerates and settles into his existing spot beside the phone. Stars and light become the normal homepage. One continuous shot: no cut, flash, abrupt repositioning, duplicate mascot or loading-screen feel.
+- **Character.** Preserve Merc's exact design. Articulate him: eyes and blinks, head turn and tilt, each wing, upper arms and forearms, hands and the wave, legs and feet, torso rotation, breathing, clothing follow-through, hovering. Real joint pivots; anticipation, overlap, follow-through, easing, expressive poses. Not "translate, rotate and scale the whole mascot as one flat image".
+- **Look.** Navy, blue, purple, lavender and white. Atmospheric light, depth, custom star particles, elegant trails. No generic particles, neon, lens flares, sounds, cheap bounces, spinners, clutter, stock assets or extra text.
+- **Tech.** The existing GSAP infrastructure (MotionPathPlugin to consider), SVG articulation or canvas, 60 fps, mobile Safari, no needless dependencies, no layout shift, no artificial delay, the scroll film untouched. The last frame equals the homepage's first frame.
+- **UX.** Once per browser session on the first homepage visit; a discreet "Skip intro"; scroll, tap or Escape finish it; never trap; no replay on return; replay by interacting with Merc; skipped for deep links, reduced motion and data saving; muted; the site works if it fails.
+- **Mobile.** A separately composed vertical version, Merc still large.
+- **Testing.** Record it; inspect frames every 0.5 s from 0 to 5 s, desktop and mobile; iterate; provide recordings. Do not deploy without the founder's approval.
 
 ## 1. Principles
 
 1. **The intro is a layer, not a page state.** It lives in one fixed overlay plus a few reversible inline styles. The page underneath is the normal page, laid out, painted and in the accessibility tree from the first paint. When the intro ends (normally or by skipping), the overlay is removed and every inline style it wrote is restored from a ledger. The result is the same DOM, at the same pixels, as a visit with no intro (§5.4).
-2. **One Merc, really one.** The hero's own `svg.merc-svg` element (inside `.film-merc[data-hero-merc]`) is moved into the overlay at the start and back into its slot at the end. There is never a copy. While he is away the slot is empty.
-3. **Time-based and pure, like the v3 scenes.** The whole intro is one function, `render(t)`, of one clock `t ∈ [0, END]` (END = 4.70 s on desktop, 4.70 s on mobile). Nothing depends on a previous frame. That makes the following trivial and exact:
+2. **One Merc, really one.** The hero's own `svg.merc-svg` element (inside `.film-merc[data-hero-merc]`) is moved into the overlay at the start and back into its slot at the end. There is never a copy. While he is away the slot is empty. That SVG is the rig (§3): the joints are already in the page's markup, at rest, so nothing is built or torn down at runtime.
+3. **Time-based and pure, like the v3 scenes.** The whole intro is one function, `render(t)`, of one clock `t ∈ [0, END]` (END = 5.00 s on desktop and mobile). Nothing depends on a previous frame. That makes the following trivial and exact:
    - skip = `render(END)` + teardown;
    - debug seek = `render(t)`;
    - a frame-perfect test = seek and screenshot.
@@ -45,7 +62,7 @@ Source note: the founder's brief was supposed to be at `scratchpad/merc-intro-br
    - the star canvas;
    - the trail's `stroke-dashoffset`.
    No `filter`, blur, `box-shadow`, `backdrop-filter` or `mix-blend-mode`.
-5. **No new dependency.** GSAP isn't required: the intro runs on `requestAnimationFrame` with its own eases. The question-mark path is sampled by hand from the logo's SVG path (a lookup table built once with `getPointAtLength`). MotionPathPlugin is not needed, and `scripts/vendor-gsap.mjs` doesn't change. If GSAP fails to load, the intro still plays and then hands off to the static page.
+5. **No new dependency, and a stated deviation from the brief.** The brief says to use the existing GSAP infrastructure. The intro deliberately doesn't: it must start before `gsap.js` (73 KB) and `scrolltrigger.js` (45 KB) have downloaded (§5.2), and it must still play and hand off if they fail. So it runs on `requestAnimationFrame` with its own clock, eases and springs, in the same pure-function style as `motion.js`'s scenes. The question-mark path is sampled by hand from the logo's SVG path (a lookup table built once with `getPointAtLength`). MotionPathPlugin is not needed, and `scripts/vendor-gsap.mjs` doesn't change. This is open question 1 (§9).
 
 ---
 
@@ -53,17 +70,17 @@ Source note: the founder's brief was supposed to be at `scratchpad/merc-intro-br
 
 ### 2.1 Shared conventions
 
-- **Viewport.** `W × H` is the viewport size (`innerWidth × innerHeight`) when the intro starts. The overlay covers it all, including the sticky header (94 px), which is under the overlay's ground until the handoff.
+- **Viewport.** `W × H` is the viewport size (`innerWidth × innerHeight`) when the intro starts. The overlay covers it all, including the sticky header (94 px). The header band has its own ground, which fades last (B8‴).
 - **Merc's size.** `S0` is Merc's height at his introduction (the hover beat):
-  - desktop: `S0 = 0.45 H`;
-  - mobile: `S0 = min(0.45 H, 1.0 W)`.
+  - desktop composition: `S0 = min(0.45 H, 0.55 W)`;
+  - mobile composition: `S0 = min(0.45 H, 1.0 W)`.
   - His width is `0.8 × height` (240 × 300 art).
-  - His largest size, `SMAX = 1.15 S0`, comes for a moment on arrival.
-- **Merc's box.** In the overlay, Merc sits in `div.mi-merc`, laid out at `0.8 SMAX × SMAX` CSS px. Every flight scale is ≤ 1, so the SVG is never upscaled from a smaller raster (§7.2). Positions below are the centre of his root joint, art point (120, 170): the middle of the toga.
+  - His largest size, `SMAX = 1.17 S0`, comes for a moment on arrival (the overshoot), settling to `1.15 S0`.
+- **Merc's box.** In the overlay, Merc sits in `div.mi-merc`, laid out at `0.8 SMAX × SMAX` CSS px. Every flight scale is ≤ 1, so the SVG is never upscaled (§7.2). Positions below are the centre of his root joint, art point (120, 170): the middle of the toga.
+- **Apparent size is driven directly**, on a log scale (`ln s`), not through a perspective depth: perspective `1/z` growth explodes in its last frames. Wherever this document gives a size curve, the rule is: no two consecutive 60 fps frames differ in size by more than **1.2×**, and the rate of change is continuous (no stop dead at a peak).
 - **Camera.** A virtual 2D camera with three star depths: far `d = 0.15`, mid `d = 0.45`, near `d = 1`.
   - A *dolly* scales each layer about the vanishing point `VP` by `1 + 0.35·d·k`.
   - A *pan* moves each layer by `−p·d`.
-  - Merc's own scale comes from a perspective depth `z`: `s = 1.15 / z`, with `z` running 25 → 1.
 - **Measured geometry.** `P` (the phone) and `M` (the Merc slot) are the hero phone's and the Merc slot's rects **as the page lays them out at scroll 0**, read live (§5.3).
 
 Reference values at scroll 0 (measured 2026-12-17 on main `a235990`):
@@ -78,9 +95,9 @@ Reference values at scroll 0 (measured 2026-12-17 on main `a235990`):
 | 768×1024 | motion (no film) | 94 | 24, 183, 620, 125 | 264, 608, 320, 676 | 161, 1128, 128, 160 (below fold) | 24, 475 |
 | 390×844 @3x | static | 94 | 16, 183, 358, 90 (43 px) | 104, 698, 250, 527 | 17, 1093, 109, 136 (below fold) | 16, 480 |
 
-**Which composition runs.**
-- **Desktop:** landscape (`W ≥ H`) and `W ≥ 900`.
-- **Mobile:** portrait, or `W < 900`. This covers 768×1024 tablets in portrait.
+**Which composition runs** is decided from the live layout at the start, not from orientation:
+- **Desktop composition** when the hero is two-column (the phone's left edge is right of the copy's right edge: `P.left ≥ copy.right`) **and** the Merc slot is fully in the viewport at scroll 0 (`M.bottom ≤ H`). This covers every STORY and v2-film size, the 1024×1366 iPad Pro in portrait and the 1180×820 iPad Air in landscape.
+- **Mobile composition** otherwise: phones, 768×1024 and 820×1180 tablets in portrait (one column, slot below the fold).
 - **No intro at all:** `W < 320`, or `H < 480` (landscape phones).
 
 ### 2.2 The question mark: derived from the logo
@@ -98,37 +115,44 @@ dot: the 4-point sparkle at (200, 418), scale 1.7 (radius 34), gradient mmark-gs
 - It starts at 160° (the hook's tail, lower left) and runs **clockwise** through 245° to 45° (lower right) at `(293.34, 278.34)`.
 - A cubic then curls the stem in to `(200, 348)`.
 - The dot's centre is 233 units below the bowl's centre.
-- In the logo, Merc's head sits at the centre of the bowl. Here the bowl is drawn round the phone's screen: the app's questions are what the mark is about.
 
-**Placing it on screen.** Map with `Q(p) = C + k·(p − (200, 185))`.
+**Placing it on screen.** Map with `Q(p) = C + k·(p − (200, 185))`. The ? is drawn in **empty sky**: on desktop over the space the phone will occupy, while the phone is still hidden (it only rises as the trail fades); on mobile in the upper middle, while the hero copy is still hidden (it only emerges as the trail fades).
 
 | | Desktop | Mobile |
 |---|---|---|
-| `r` | `0.5·P.w` (the bowl is as wide as the phone) | `0.34·W` |
+| `r` | `0.5·P.w` (the bowl is as wide as the phone) | `0.30·W` |
 | `k` | `r / 132` | `r / 132` |
-| `C` | `(P.cx − 0.18·P.w, P.top + 0.36·P.h)` | `(0.5·W, 0.40·H)` |
+| `C` | `(P.cx − 0.18·P.w, P.top + 0.36·P.h)` | `(0.5·W, 0.34·H)` |
 
-| Point (mark units) | 1440×900 (k 1.239) | 1280×800 (k 1.061) | 390×844 (k 1.005) |
+| Point (mark units) | 1440×900 (k 1.239) | 1280×800 (k 1.061) | 390×844 (k 0.886) |
 |---|---|---|---|
-| Bowl centre C (200, 185) | 1050.6, 361.8 | 979.6, 325.8 | 195.0, 337.6 |
-| Hook tail (75.96, 230.15): Merc enters here | 897.0, 417.7 | 848.0, 373.6 | 70.4, 383.0 |
-| Top of bowl (200, 53) | 1050.6, 198.3 | 979.6, 185.8 | 195.0, 205.0 |
-| Arc end (293.34, 278.34) | 1166.2, 477.4 | 1078.6, 424.8 | 288.8, 431.4 |
-| Stem end (200, 348) | 1050.6, 563.7 | 979.6, 498.6 | 195.0, 501.3 |
-| Dot (200, 418), radius 34k | 1050.6, 650.4 (r 42) | 979.6, 572.9 (r 36) | 195.0, 571.7 (r 34) |
+| Bowl centre C (200, 185) | 1050.6, 361.8 | 979.6, 325.8 | 195.0, 287.0 |
+| Hook tail (75.96, 230.15): Merc enters here | 897.0, 417.7 | 848.0, 373.6 | 85.1, 327.0 |
+| Top of bowl (200, 53) | 1050.6, 198.3 | 979.6, 185.8 | 195.0, 170.0 |
+| Arc end (293.34, 278.34) | 1166.2, 477.4 | 1078.6, 424.8 | 277.7, 369.7 |
+| Stem end (200, 348) | 1050.6, 563.7 | 979.6, 498.6 | 195.0, 431.4 |
+| Dot (200, 418), radius 34k | 1050.6, 650.4 (r 42) | 979.6, 572.9 (r 36) | 195.0, 493.4 (r 30) |
 | Merc's slot centre (landing) | 907.5, 728.0 | 856.0, 639.0 | 71.5, 1161 (below the fold) |
 
-**Stroke.**
-- Core width `0.45 × 28k` (15.6 px at 1440). Glow: the same path at `2.2×` the core width and 0.28 opacity.
-- Both use the logo's `rg` gradient (`gradientUnits="userSpaceOnUse"` over the bowl's box), with `stroke-linecap: round`.
-- No SVG filter.
+**Merc stays small while drawing it.** He flies the ? at `0.25 S0` (101 px tall at 1440×900, 95 px at 390×844) against a bowl 327 px (234 px) across, so his body never hides more than a short stretch of the line, and that stretch is behind him (already drawn) for only ~0.1 s.
+
+**Stroke: a soft light trail, no filter.**
+- Core width `w = 0.45 × 28k` (15.6 px at 1440). Four stacked copies of the same path, all with the logo's `rg` gradient (`gradientUnits="userSpaceOnUse"` over the bowl's box) and round caps:
+  | Layer | Width | Opacity |
+  |---|---|---|
+  | core | 1.0 w | 0.95 |
+  | inner glow | 1.8 w | 0.35 |
+  | glow | 3.0 w | 0.14 |
+  | halo | 4.5 w | 0.05 |
+- **The hot head.** While he draws, a fifth path with a short dash (`0.10 L`, where `L` is the path length) rides the leading end in white → `--sparkle`, at 1.3 w. It fades over 0.15 s when he leaves the stem. The finished ? is then the uniform logo stroke: a taper on the tail is not used, because the whole point is to show the mark whole.
+- All five reveal by `stroke-dashoffset`, with the leading end exactly at Merc's root, so it reads as his wake. The stacked strokes are drawn only while the trail is visible (3.60–4.72 s) and removed after.
 
 **How it plays.**
-- The trail is revealed by `stroke-dashoffset`, with its leading end exactly at Merc's root, so it reads as his wake.
-- The dot is the logo's sparkle. It blooms as Merc passes through it on his way down.
-- On desktop the bowl sits over the area where the phone's screen will be, the phone rises into it, and the stem leads straight down to Merc's slot. A check overlay of this geometry on the real 1440×900 frame is in the scratch folder (`plan-1440x900.png`).
+- He completes the stem, passes through the dot point, and the dot (the logo's sparkle) blooms behind him.
+- **The complete ?, dot included, is held at full opacity for at least 0.30 s after he leaves the stem** (desktop 4.15–4.48 s, mobile 4.00–4.30 s), then fades.
+- The phone (desktop) or the hero copy (mobile) only starts to appear while the trail fades, so the glow is never behind text or the phone's screen at more than 40% opacity.
 
-### 2.3 Master timeline: desktop (1440×900, 1280×800; END = 4.70 s)
+### 2.3 Master timeline: desktop (1440×900, 1280×800; END = 5.00 s)
 
 Times are seconds on the intro clock. Eases:
 - `out` = `cubic-bezier(.22,1,.36,1)`, the site's text-grammar ease;
@@ -136,106 +160,115 @@ Times are seconds on the intro clock. Eases:
 - `back` = back-out(1.6);
 - `spring` = a damped spring (ζ 0.55, settling within the window).
 
+"Lag N ms" means a joint follows its driver's curve delayed by N ms (overlap and follow-through, §2.5).
+
 | # | t (s) | Beat | Camera, stars, light | Merc (pose keys in §2.5) | Type and page |
 |---|---|---|---|---|---|
-| B0 | 0.00–0.40 | **Open.** The CSS curtain (§5.2) becomes the overlay's ground (same `--night`, so nothing changes visibly). | Stars fade in by depth: far 0–0.30, mid 0.10–0.35, near 0.15–0.40. Slow forward drift: dolly `k` 0 → 0.04. | Not visible. | Everything hidden under the ground. "Skip intro" at 0.7 opacity from t = 0. |
-| B1 | 0.30–1.00 | **Shooting star.** A 3 px white core with a tapered streak (90 px at the start) appears at `O = (0.88W, 0.10H)` and curves (quadratic, control `(0.80W, 0.38H)`) to `G = (0.5W, 0.40H)`. | Dolly speeds up: `k` 0.04 → 0.55 (power2.in). Near stars stretch into streaks pointing from `VP = G`, length ∝ `d`·speed. | `z` 25 → 1.0 with `u = power2.in(progress)`; `s = 1.15/z`. Pose **P0 Star** to **P1 Incoming**. Opacity 0 until 0.70. | — |
-| B1′ | 0.70–0.95 | **Resolve.** The star turns out to be Merc. | Merc's glow halo (`--glow-merc`, which follows him) comes up 0 → 0.9. | Core opacity 1 → 0 while Merc's 0 → 1. At 0.70 he's about 0.11 SMAX (about 50 px at 1440), so his silhouette reads as soon as he appears. The streak becomes his fading wake. | — |
-| B1″ | 0.95–1.10 | **Arrival** at camera. | Dolly holds at 0.55. Streaks shorten as he brakes. | Scale peaks at **1.15 S0** (0.52 H) at 1.05, banked −14°. Fast flap (7 Hz, ±22°). Arms out, legs splayed. **P1** | — |
-| B2 | 1.10–1.60 | **Aerial turn: a somersault.** | Dolly eases back 0.55 → 0.20. Glow 0.9 → 0.6. | Root turns −14° → −374° (one full counter-clockwise turn), `io`. His root travels a small circle (radius 0.06H, centre `G − (0, 0.06H)`). Scale 1.15 → 1.06 S0. Wings, arms and legs tucked. **P2 Tuck** | — |
-| B2′ | 1.60–1.80 | **Brake and settle.** | — | Root −14° → 0° on `spring` (overshoot to +4° at 1.70). Scale 1.06 → 1.00 S0. Wings flare, then settle. Legs extend. **P3 Brake** to **P4 Hover**. | — |
-| B3 | 1.80–2.05 | **Hover and blink.** | Stars at rest; dolly 0.20. | Bob ±0.006H at 1.6 Hz, through 2.95. Idle flap ±6° at 2.4 Hz. **Blink** 1.86–2.02: close 1.86–1.92, hold to 1.95, open by 2.02. **P4** | — |
-| B4 | 2.05–2.35 | **Head tilt and line 1.** | — | Head 0° → −9° (`back`, 2.05–2.25). Eyes look at the camera. **P5 Tilt** | "Hey," 2.08, "I'm" 2.15, "*Merc.*" 2.24 (lands on the tilt's peak). Each word rises 24 px and fades in over 0.45 s (`out`). |
-| B5 | 2.30–2.95 | **Wave and line 2.** | Merc's sparkle twinkles, 2.40–2.80. | Upper arm 0° → −150° (`back`, 2.30–2.48). Elbow −10° ± 20° at 3.2 Hz (2.48–2.85, two waves). Arm comes down −150° → −20° (2.85–3.00). Head −9° → −3°. **P6 Wave** | "Let's figure out AI together." comes in word by word from 2.45 (45 ms apart, each 0.4 s; done by 2.80). |
-| B6 | 2.95–3.12 | **Notice.** | — | Head −3° → +7°. Eyes slide +3 units to his right (screen right, toward where the phone will be). Root leans +6°. The bob stops. **P7 Notice** | — |
-| B6′ | 3.12–3.26 | **Dip** (the wind-up). | — | Root drops 0.035H. Squash to sx 1.06 / sy 0.90 about the feet. Wings raised and folded, arms tucked. **P8 Dip** | — |
-| B7 | 3.26–3.40 | **Launch.** | Pan starts: `p` 0 → 0.03W to the left, against his flight. | Stretch to sx 0.95 / sy 1.10, then back to 1. He accelerates along a cubic from `G` to the **hook tail**, flying *away* from camera: scale 1.0 → 0.50 S0. Bank toward the tangent. **P9 Launch** | Type dissolves: line 2 from 3.26, line 1 from 3.32. Words rise 16 px and fade over 0.28 s, 30 ms apart. Gone by 3.62. |
-| B7′ | 3.40–3.95 | **The question mark.** | Pan holds. Near and mid stars fade 1 → 0 (3.35–3.85). The far layer cross-fades into the page's own sparkles (§3.3). | Rides the ? lookup table by arc length, `u` 0 → 1 (`sine.inOut`). Bank = clamp(turn rate × 0.09, ±28°). Flap 8 Hz ±20°. His height shrinks linearly with `u`, from 0.50 S0 at the hook's tail to 1.15 × `M.h` at the stem's end. **P10 Flight** | Trail drawn behind him (dash offset follows `u`). |
-| B8 | 3.45–3.90 | **The world comes in.** | Ground opacity 1 → 0. Under it the page is already there: header, rings, stars, glow. | — | Hero copy comes up (§5.5), 0.6 s each, rising 28 px, `out`: pill-tag 3.58, h1 3.66, deck 3.76, lede 3.84, `.cta-row` 3.92, fine print 4.00. Done by 4.60. |
-| B8′ | 3.60–4.35 | **The phone rises.** | — | — | `.phone` moves up 0.12H → 0 (power3.out). Opacity 0 → 1 over 3.60–3.95. |
-| B8″ | 3.90–4.30 | **Trail out, dot in.** | Trail opacity 1 → 0 (3.90–4.20). | — | The dot sparkle blooms at its point (3.92–4.30): scale 0 → 1 → 0.8, rotate 0 → 45°, opacity 0 → 1 → 0. |
-| B9 | 3.95–4.50 | **Descent.** | Pan returns 0.03W → 0 (`io`). Glow 0.6 → 0, handing over to the page's own glow behind the phone. | A cubic from the stem's end: `P1 = dot + (0, 0.04H)`, `P2 = M.c + (0.06W, −0.10H)`, `P3 = M.c`. Ease: power2.out. Scale → `M.h / SMAX` (0.352 at 1440). Bank → 0. Wings flare to brake (3.95–4.30), then fold to rest (4.30–4.50). **P11 Descent** | The foot (pause control and caption) comes up through the veil (§5.5), 4.10–4.50, rising 16 px. |
-| B9′ | 4.45–4.62 | **Land.** | — | Squash about the feet: sy 0.96 / sx 1.03 at 4.50 → 1/1 at 4.62 (`spring`). Every joint → 0. **P12 Rest** | — |
-| — | 4.62–4.70 | **Hold.** The overlay frame now equals the page's scroll-0 frame. | — | Exactly the art. | At 4.70, `finish()` (§5.4). |
+| B0 | 0.00–0.40 | **Open.** The CSS curtain (§5.2) becomes the overlay's ground (same `--night`, so nothing changes visibly). | Stars fade in by depth: far 0–0.30, mid 0.10–0.35, near 0.15–0.40. Slow forward drift: dolly `k` 0 → 0.04. | Not visible. | The page is untouched: no from-state is written yet (§5.6). "Skip intro" at 0.7 opacity from t = 0. |
+| B1 | 0.30–0.86 | **Shooting star: the approach.** A 3 px white core with a tapered streak (90 px at the start) appears at `O = (0.88W, 0.10H)` and curves (quadratic, control `(0.80W, 0.38H)`) to `G = (0.5W, 0.40H)`. | Dolly speeds up: `k` 0.04 → 0.45 (power2.in). Near stars only stretch into short radial streaks from `VP = G`: length `min(36, 0.25·speed·d)` px, alpha ≤ 0.5. | Size: `ln s` from `ln 0.02 S0` to `ln 0.40 S0`, power2.in (≈ 0.09 S0 at 0.70, 0.22 S0 at 0.80; per-frame ratio ≤ 1.2). Pose **P0 Star** → **P1 Incoming**. Opacity 0 until 0.66. | — |
+| B1′ | 0.66–0.90 | **Resolve.** The star turns out to be Merc. | Merc's glow halo (`--glow-merc`, which follows him) comes up 0 → 0.9. | Core opacity 1 → 0 while Merc's 0 → 1, at the same point. At 0.70 he is about 36 px tall; by 0.80, 88 px, so his silhouette reads as it appears. The streak becomes his fading wake. | — |
+| B1″ | 0.86–1.10 | **Arrival** at the camera. | Dolly holds, streaks shorten to 0 by 1.00. **Star burst** 1.00–1.40: 6 four-point sparkles (the hero's `hero-spark` shape, `--sparkle` fill, 6–14 px), staggered 20 ms, each scaling 0 → 1 → 0, turning 0 → 45° and drifting 30–60 px radially from his root. | Size: a cubic Hermite in `ln s` from 0.40 S0 (entry slope equal to B1's exit slope, ≈ 10.7/s) to **1.17 S0 at 1.02** (slope 0), then `spring` to 1.15 S0 by 1.10. Max per-frame ratio 1.19. Banked −14°. Wings beat fast (7 Hz ±22°), then flare to brake at 1.00. Arms out, legs splayed, feet pointed. **P1** | — |
+| B2 | 1.10–1.62 | **Aerial turn: a loop.** | Dolly eases back 0.45 → 0.20. Glow 0.9 → 0.6. | His root travels one vertical loop (radius 0.05H, centre `G − (0, 0.05H)`), entering at the bottom heading right, `io` over the window. His body orientation follows the path's tangent **with a 60 ms lag** (so it rotates through 360° because the path does, never ahead of it). The head leads into the turn by 50 ms; wings sweep back (lag 70 ms); arms and legs trail (lag 40–60 ms); feet pointed; the drape trails. Size 1.15 → 0.86 S0 at the top of the loop → 1.0 S0 at its exit. At the loop's two sides, `sx` 0.9 (a hint of depth as he banks). **P2 Loop** | — |
+| B2′ | 1.62–1.85 | **Brake and settle.** | — | Root bank → 0° on `spring` (overshoot +4° at 1.72). Size → 1.00 S0. Wings flare (+30°), then settle. Legs swing forward and back (hips `spring`, lag 60 ms); feet flex +8° → 0; torso lean lags the root by 60 ms; drape follows through −3° → 0 (lag 80 ms). **P3 Brake** → **P4 Hover**. | — |
+| B3 | 1.85–2.05 | **Hover and blink.** | Stars at rest; dolly 0.20. | Bob ±0.006H at 1.6 Hz until 3.20 (legs and feet lag the bob by 80 ms, ±2°). Breathing from here to 3.36: torso `sy` 1 → 1.015 about the hips at 0.8 Hz. Idle flap ±6° at 2.4 Hz. **Blink** 1.88–2.04: close 1.88–1.94, hold to 1.97, open by 2.04. Eyes on the camera. **P4** | — |
+| B4 | 2.05–2.35 | **Head tilt and line 1.** | — | Head 0° → −9° (`back`, 2.05–2.25); torso −3° (lag 60 ms). Mouth opens a little on "Hey" (2.06–2.22). **P5 Tilt** | "Hey," 2.08, "I’m" 2.15, "*Merc.*" 2.24 (lands on the tilt's peak). Each word rises 24 px and fades in over 0.45 s (`out`). |
+| B5 | 2.25–3.15 | **Wave and line 2.** | Merc's sparkle twinkles, 2.40–2.80. | Anticipation: shoulder +8° (2.25–2.31). Upper arm → −140° (`back`, 2.31–2.48), elbow −30° ± 22° at 3 Hz (2.48–2.95, two waves), the right wing lifts +6° with the raise. Arm comes down −140° → 0° (2.95–3.15), elbow overshoots +6° and settles. Head −9° → −3°. **P6 Wave** | "Let’s figure out AI together." word by word from 2.36 (40 ms apart, each 0.38 s; done 2.90). |
+| B6 | 3.20–3.36 | **Notice.** | — | Eyes slide +3 units right first (3.20–3.26); head −3° → +7° (3.22–3.34); torso +3° (lag 60 ms); root leans +6°. The bob eases out. Wings perk +8° for one beat. **P7 Notice** | — |
+| B6′ | 3.36–3.48 | **Dip** (the wind-up). | — | Root drops 0.035H. Squash to sx 1.06 / sy 0.90 about the soles. Wings raised and folded, arms tucked, feet flexed. **P8 Dip** | Line 1 starts to dissolve at 3.48. |
+| B7 | 3.48–3.60 | **Launch.** | Pan starts: `p` 0 → 0.03W to the left, against his flight. | Stretch to sx 0.95 / sy 1.10, then back to 1. He accelerates along a cubic from `G` to the **hook tail**, flying *away* from camera: size 1.0 → 0.25 S0 (`ln s` linear, ratio 1.12 per frame). Bank toward the tangent. **P9 Launch** | Words rise 16 px and fade over 0.28 s, 30 ms apart: line 1 from 3.48, **line 2 last, from 3.62**; gone by 3.98. Line 2 is fully set 2.90–3.62 and readable from about 2.55. |
+| B7′ | 3.60–4.15 | **The question mark.** | Pan holds. Near and mid stars fade 1 → 0 (3.60–4.05). The far layer cross-fades into the page's own sparkles (§2.6). | Rides the ? lookup table by arc length, `u` 0 → 1 (`sine.inOut`). Bank = clamp(turn rate × 0.09, ±28°). Flap 8 Hz ±20°. Size 0.25 S0. **P10 Flight** | Trail drawn behind him (§2.2). At 3.70 (under the opaque ground, after FCP) the copy's and phone's from-states are written (§5.6). |
+| B8 | 3.75–4.25 | **The world comes in.** | Ground (below the header band) opacity 1 → 0. Under it the page is already there: rings, stars, glow. | — | — |
+| B8′ | 4.15–4.72 | **The ? complete.** | The dot blooms where he passed (4.15–4.32): scale 0 → 1.1 → 1, turning to the logo's angle. The full ? holds at full opacity **4.15–4.48**, then trail and dot fade (4.48–4.72). | — | — |
+| B8″ | 3.95–4.95 | **Hero copy.** | — | — | 0.6 s each, rising 28 px, `out`: pill-tag 3.95, h1 4.03, deck 4.11, lede 4.19, `.cta-row` 4.27, fine print 4.35. On desktop the copy is on the left and the ? on the right: they never overlap. |
+| B8‴ | 4.40–4.98 | **The phone rises; the header band clears.** | The header band's ground fades 4.72–4.98, once the trail is gone, so the header logo (Merc in a ?) never shares the frame with the drawn ?. | — | `.phone` moves up 0.12H → 0 (power3.out, 4.40–4.98); opacity 0 → 1 over 4.40–4.70, as the trail fades. |
+| B9 | 4.15–4.78 | **Descent.** | Pan returns 0.03W → 0 (`io`). Glow 0.6 → 0, handing over to the page's own glow behind the phone. | A cubic from the stem's end through the dot: `P1 = dot + (0, 0.04H)`, `P2 = M.c + (0.06W, −0.10H)`, `P3 = M.c`. Ease: power2.out. Size 0.25 S0 → `M.h` (`ln s`). Bank → 0. Wings flare to brake (4.40–4.65), fold to rest (4.65–4.78); legs reach down, feet flex −8° → 0. **P11 Descent** | The foot (pause control and caption) comes up through the veil (§5.5), 4.55–4.95, rising 16 px. |
+| B9′ | 4.78–4.92 | **Land.** | — | Squash about the feet: sy 0.96 / sx 1.03 at 4.82 → 1/1 at 4.92 (`spring`). Every joint → 0. **P12 Rest** | — |
+| — | 4.92–5.00 | **Hold.** The overlay frame now equals the page's scroll-0 frame. | — | Exactly the art. | At 5.00, `finish()` (§5.4). |
 
 Geometry at the beat boundaries:
 
 | | 1440×900 | 1280×800 |
 |---|---|---|
-| S0 / SMAX (px tall) | 405 / 466 | 360 / 414 |
-| `div.mi-merc` layout box | 373 × 466 | 331 × 414 |
+| S0 / SMAX (px tall) | 405 / 474 | 360 / 421 |
+| `div.mi-merc` layout box | 379 × 474 | 337 × 421 |
 | Greeting centre G | 720, 360 (Merc 558–882 × 158–563) | 640, 320 (496–784 × 140–500) |
-| "Hey, I'm Merc." | centred, top at 603: Fraunces 600, the h1's size (72 px), line-height 1.04 | top at 536, 72 px |
-| "Let's figure out AI together." | centred, 16 px under line 1: Inter 500, 22 px/1.4, `--ink-body` | the same |
+| "Hey, I’m Merc." | centred, top at 603: Fraunces 600, the h1's size (72 px), line-height 1.04 | top at 536, 72 px |
+| "Let’s figure out AI together." | centred, 16 px under line 1: Inter 500, 22 px/1.4, `--ink-body` | the same |
 | Shooting star O → G | (1267, 90) → (720, 360), control (1152, 342) | (1126, 80) → (640, 320), control (1024, 304) |
-| Merc at hook tail / stem / landing | 0.50 S0 = 203 px → 189 → 164 (`M.h`) | 180 → 161 → 140 |
-| Final wrapper scale | 164 / 466 = 0.352 | 140 / 414 = 0.338 |
+| Merc during the ? → landing | 0.25 S0 = 101 px → 164 px (`M.h`) | 90 → 140 |
+| Final wrapper scale | 164 / 474 = 0.346 | 140 / 421 = 0.333 |
 
 **Why this composition.**
 - The greeting is a centred title card. It's the one moment the page is only about Merc, and it rhymes with the reels' end cards.
-- The intro's display line is set at exactly the h1's size and weight. It leaves upward just as the h1 comes up 0.3 s later on the left, so the type hands over too.
+- The intro's display line is set at exactly the h1's size and weight. It leaves upward just as the h1 comes up on the left, so the type hands over too.
 - Merc "notices the right side" because the right side is where the phone is about to arrive, and he launches toward it.
-- The question mark is drawn over the empty space the phone rises into. Its stem points to the place he lands.
+- The question mark is drawn in the empty space the phone will rise into. Its stem and dot point at the place he lands.
 
-**Other desktop sizes.** 1920×1080, 1024×768 and the short v2 sizes such as 1440×700 use the same formulas. Every handoff value is read from the live layout, so nothing is tuned per size. On short windows, if `G.y + S0/2 + 0.045H + 113 > H`, shrink `S0` until the two type lines fit with a 24 px margin. This is the only clamp.
+**Other desktop sizes.** 1920×1080, 1024×768, 1024×1366 and the short v2 sizes such as 1440×700 use the same formulas. Every handoff value is read from the live layout, so nothing is tuned per size. On short windows, if `G.y + S0/2 + 0.045H + 113 > H`, shrink `S0` until the two type lines fit with a 24 px margin. This is the only clamp besides `0.55 W`.
 
-### 2.4 Master timeline: mobile (390×844 @3x; END = 4.70 s)
+### 2.4 Master timeline: mobile (390×844 @3x; END = 5.00 s)
 
-This is a separate vertical composition. Same beats, different staging:
+This is a separate vertical composition. Same beats through B7, different staging after:
 
 | Element | Mobile value (390×844) |
 |---|---|
-| S0 / SMAX | 380 / 437 px tall (304 / 350 wide). Merc fills 78% of the width at the hover. |
+| S0 / SMAX | 380 / 445 px tall (304 / 356 wide). Merc fills 78% of the width at the hover. |
 | Greeting centre G | `(0.5W, 0.37H)` = (195, 312). Merc 43–347 × 122–502. |
-| "Hey, I'm Merc." | Centred, top at 530. Fraunces 600, 40 px (the h1 is 43 px; this keeps the intro line's area under the h1's, §5.6). |
+| "Hey, I’m Merc." | Centred, top at 530. Fraunces 600, 40 px (the h1 is 43 px; this keeps the intro line's area under the h1's, §5.6). |
 | Line 2 | Inter 500, 18 px/1.4, top at 588. |
 | "Skip intro" | Bottom right, `right: max(16px, env(safe-area-inset-right))`, `bottom: max(16px, env(safe-area-inset-bottom))`. |
 | Shooting star | From `(0.92W, 0.06H)` = (359, 51), control `(0.70W, 0.30H)`, to G. |
-| Somersault | Circle radius 0.04H, so he stays inside the 390 px width. |
+| Arrival | Peak 1.17 S0 = 445 px: the widest point is the wings at 0.8 × 445 = 356 px, inside 390. |
+| Loop (B2) | **Clamped so nothing clips.** The figure's swept radius about the root (120, 170) is 172 art units (the wing tips). The loop radius `ρ` and his loop size `s` satisfy `172·s/300 + ρ ≤ 0.5W − 8`: on 390×844, `ρ = 0.025H = 21 px` and `s ≤ 0.70 S0` (266 px). He shrinks to 0.70 S0 through the loop and grows back to 1.0 S0 at its exit. check-intro asserts the bounding box of every non-transparent Merc pixel stays inside the viewport during 1.10–1.85 s. |
 | Notice (B6) | He looks **down and to the right**, toward where the phone will come up from the bottom edge: head +5°, eyes +2 right and +2 down. Root lean +4°. |
-| Launch (B7) | From G to the hook tail (70, 383). Scale 1.0 → 0.42 S0 (160 px; close to the slot's 136). |
-| ? flight | Bowl `C` = (195, 338), r 133 (§2.2). |
-| Type dissolve | 3.26–3.62, as on desktop. |
-| Ground fade | 3.45–3.90. |
-| Hero copy comes up | **0.1 s later than desktop**: pill 3.68, h1 3.76, deck 3.86, lede 3.94, CTA row 4.02, fine print 4.10 (done 4.70). The trail fades first (3.75–4.05), so its glow and the copy share at most about 0.25 s, the glow already fading. |
-| Phone rises | 3.70–4.45, from 0.20H (+169 px, below the fold) to its scroll-0 place (top 698), opacity 0 → 1 over 3.70–4.05. |
-| Descent | From the stem's end, a cubic `P1 = (0.30W, dot.y + 0.10H)` = (117, 656), `P2 = (0.12W, M.cy − 0.30H)` = (47, 908), `P3 = M.c` = (71.5, 1161). He dives past the phone's top-left corner and **leaves the frame at the bottom at about 4.30**. Scale → `M.h / SMAX` = 0.311. |
-| Land and hold | Off screen (4.45–4.70); the handoff in §5.4 happens while he's out of view. |
+| Launch (B7) | From G to the hook tail (85, 327). Size 1.0 → 0.25 S0 (95 px). |
+| ? flight | 3.60–4.00. Bowl `C` = (195, 287), r 117 (§2.2). |
+| ? complete | Dot blooms 4.00–4.15. The full ? holds at full opacity 4.00–4.30, then fades 4.30–4.50. |
+| Type dissolve | Line 1 from 3.48, line 2 from 3.62, as on desktop. |
+| Ground fade | 3.75–4.25 (below the header band); header band 4.50–4.80. |
+| Hero copy comes up | **After the trail**, quicker: pill 4.42, h1 4.47, deck 4.52, lede 4.57, CTA row 4.62, fine print 4.67; each 0.33 s, rising 20 px, `out` (done 5.00). At 4.42 the trail is at 40% and falling; it is gone by 4.50. |
+| Phone rises | 4.45–5.00, from 0.20H (+169 px, below the fold) to its scroll-0 place (top 698), opacity 0 → 1 over 4.45–4.75. |
+| Descent | From the stem's end through the dot, a cubic `P1 = (0.30W, dot.y + 0.10H)` = (117, 578), `P2 = (0.12W, M.cy − 0.30H)` = (47, 908), `P3 = M.c` = (71.5, 1161). He dives past the phone's top-left corner and **leaves the frame at the bottom at about 4.45**. Size → `M.h`. |
+| Land and hold | Off screen (4.60–5.00); the handoff in §5.4 happens while he's out of view. |
 | End frame | The page's scroll-0 frame: copy, the top 146 px of the phone, **and no Merc**. He is in his slot below the fold, where he has always been on phones. |
 
 Mobile's honest compromise: at scroll 0 on a phone, Merc's existing spot (y 1093) is below the fold. So the shot ends with him diving down beside the phone, which doubles as a "scroll" cue, and the handoff happens out of view. This keeps the static page exactly as it is. The alternative is to give him a new, visible perch on phones, which changes the static page for everyone; it is open question 4 (§9).
 
 ### 2.5 Key poses (joint angles)
 
-- **Units.** Joints and pivots are in the 240 × 300 art grid (§3.1). Angles are in degrees; positive is **clockwise on screen** (SVG's convention).
-- **Wing angle φ.** Positive is the down-stroke (spread). The left wing gets `rotate(−φ)` and the right `rotate(+φ)`.
-- **Right arm.** Merc's left, the arm on the viewer's right. Negative angles swing it out to the viewer's right and up; the existing `merc-wave` keyframes use −14°.
-- **Left arm.** The value is added to its baked 10°. Positive swings it out to the viewer's left.
-- **Hips.** Positive on the left leg and negative on the right is a splay.
+- **Units.** Joints and pivots are in the 240 × 300 art grid (§3). Angles are in degrees; positive is **clockwise on screen** (SVG's convention).
+- **Wings φ.** Positive is the down-stroke (spread, tips out and down). The rig applies `rotate(−φ)` to the left wing and `rotate(+φ)` to the right.
+- **Arms** `shoulder / elbow`. Right arm (the viewer's right): negative swings it out to the right and up (−140° is a raised wave); elbow negative bends the forearm further the same way. Left arm: positive swings it out to the viewer's left; the art's baked 10° is kept underneath.
+- **Legs** `hip / ankle`. A splay is left +, right −. Feet also take `sy` (< 1 reads as pointed toes, foreshortened).
+- **Torso** `lean / breath`. Lean rotates everything above the hips (arms, head) about (120, 240). Breath is a vertical scale about the hips (≤ 1.5%).
+- **Head** rotates about the neck (120, 142); the wings, eyes, mouth and sparkle ride on it.
+- **Drape** skews the toga's overfold about its top (116, 146): clothing follow-through.
+- The values below are starting points, tuned on the rig's contact sheet; the final values are `POSES` in `intro.js`.
 
-| Pose | Root rot | Squash sx/sy | Head | Eyes (blink sy; look dx,dy) | Wings φ | R arm upper / elbow | L arm Δ | Hips L / R | Drape skewX | Sparkle |
-|---|---|---|---|---|---|---|---|---|---|---|
-| P0 Star (0.30) | 0 | 1/1 | 0 | 1; 0,0 | −10 (folded) | 0 / 0 | 0 | 0 / 0 | 0 | 1 |
-| P1 Incoming (1.05) | −14 | 1/1 | −4 | 1; 0,0 | 7 Hz ±22 about +8 | −35 / −10 | +25 | +12 / −12 | +4 | 1 |
-| P2 Tuck (1.10–1.60) | −14 → −374 | 0.98/0.94 | 0 | 1; 0,0 | −16 (tucked) | −8 / −20 | +6 | +6 / −6, legs sy 0.92 | +5 → −5 | 1 |
-| P3 Brake (1.70) | +4 (spring) | 1/1 | +3 | 1; 0,−1 | +30 (flared) | −20 / 0 | +15 | 0 / 0 | −3 | 1 |
-| P4 Hover (1.80–2.05) | 0 | 1/1 | 0 | blink 1→0.12→1 at 1.86–2.02; 0,0 | ±6 at 2.4 Hz | 0 / 0 | 0 | 0 / 0 | 0 | 1 |
-| P5 Tilt (2.25) | 0 | 1/1 | −9 | 1; −1,0 | ±6 | 0 / 0 | +4 | 0 / 0 | 0 | 1 |
-| P6 Wave (2.48–2.85) | 0 | 1/1 | −3 | 1; 0,0 | ±6 | −150 / −10±20 at 3.2 Hz | +6 | 0 / 0 | 0 | twinkle: s 1→1.4→1, rot 0→45° |
-| P7 Notice (3.10) | +6 | 1/1 | +7 | 1; +3,0 (mobile +2,+2) | ±4 | −20 / 0 | +4 | 0 / 0 | 0 | 1 |
-| P8 Dip (3.24) | +4 | 1.06/0.90 | +4 | 1; +3,0 | −24 (raised) | +5 / −10 | −5 | +4 / −4, legs sy 0.92 | +2 | 1 |
-| P9 Launch (3.34) | bank, toward the tangent | 0.95/1.10 → 1/1 | +2 | 1; +2,0 | +10 (down-stroke) | +20 (trailing) / +10 | −20 | −10 / +10 | −5 | 1 |
-| P10 Flight (3.40–3.95) | bank ±28 (clamped) | 1/1 | bank × 0.25 | 1; follows travel ±2 | 8 Hz ±20 about +6 | +15 / +5 | −15 | −8 / +8 | ±4 at 4 Hz | 1 |
-| P11 Descent (3.95–4.30) | bank → 0 | 1/1 | 0 | 1; 0,0 | +28 (brake) → 0 | −10 → 0 / 0 | +8 → 0 | 0 / 0 | → 0 | 1 |
-| P12 Rest (≥ 4.62) | 0 | 1/1 | 0 | 1; 0,0 | 0 | 0 / 0 (the original single-piece arm shows again) | 0 | 0 / 0 | 0 | 1 |
+| Pose | Root rot | Squash sx/sy | Torso lean | Head | Eyes (blink; look dx,dy) | Mouth | Wings φ L/R | R arm sh / el | L arm sh / el | Hips L/R; feet | Drape | Sparkle |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| P0 Star | 0 | 1/1 | 0 | 0 | 0; 0,0 | — | −10 (folded) | 0 / 0 | 0 / 0 | 0 / 0 | 0 | 1 |
+| P1 Incoming | −14 | 1/1 | −4 | −4 | 0; 0,0 | open 1.4 | 7 Hz ±22 about +8 | −35 / −20 | +30 / +15 | +12 / −12; sy 0.85 | +4 | 1 |
+| P2 Loop | tangent (lag 60 ms) | 0.9–1/1 | −6 | −8 (leads) | 0; 0,−1 | — | −16 (swept) | +20 / +25 (trailing) | −10 / −20 | −10 / +10; sy 0.85 | ±5, trailing | 1 |
+| P3 Brake | +4 (spring) | 1/1 | +3 | +3 | 0; 0,−1 | — | +30 (flared) | −20 / −10 | +15 / +10 | +6 / −6; +8° | −3 | 1 |
+| P4 Hover | 0 | 1/1 | 0, breath | 0 | blink 1.88–2.04; 0,0 | — | ±6 at 2.4 Hz | 0 / 0 | 0 / 0 | ±2 (bob lag) | 0 | 1 |
+| P5 Tilt | 0 | 1/1 | −3 | −9 | 0; −1,0 | open 1.6 on "Hey" | ±6 | 0 / 0 | +4 / 0 | 0 / 0 | 0 | 1 |
+| P6 Wave | 0 | 1/1 | +2 | −3 | 0; 0,0 | smile sx 1.15 | ±6, R +6 | −140 / −30 ± 22 at 3 Hz | +6 / 0 | 0 / 0 | ±2 | twinkle: s 1→1.4→1, rot 0→45° |
+| P7 Notice | +6 | 1/1 | +3 | +7 | 0; +3,0 (mobile +2,+2) | — | +8 perk | −20 / 0 | +4 / 0 | 0 / 0 | 0 | 1 |
+| P8 Dip | +4 | 1.06/0.90 | +4 | +4 | 0; +3,0 | — | −24 (raised) | +5 / −30 | −5 / +20 | +4 / −4; +10° | +2 | 1 |
+| P9 Launch | toward tangent | 0.95/1.10 → 1/1 | −4 | +2 | 0; +2,0 | — | +10 (down-stroke) | +20 / +10 (trailing) | −20 / −10 | −10 / +10; sy 0.85 | −5 | 1 |
+| P10 Flight | bank ±28 (clamped) | 1/1 | bank × 0.2 | bank × 0.25 | 0; follows travel ±2 | — | 8 Hz ±20 about +6 | +15 / +10 | −15 / −10 | −8 / +8; sy 0.85 | ±4 at 4 Hz | 1 |
+| P11 Descent | bank → 0 | 1/1 | → 0 | 0 | 0; 0,+1 | — | +28 (brake) → 0 | −10 → 0 / 0 | +8 → 0 / 0 | → 0; −8 → 0 | → 0 | 1 |
+| P12 Rest | 0 | 1/1 | 0 | 0 | 0; 0,0 | — | 0 | 0 / 0 (the original single-piece arm shows again) | 0 / 0 | 0 / 0 | 0 | 1 |
 
-**Wing and arm motion.**
+**Motion rules.**
 - Oscillations are `A(t)·sin(2πft + φ0)`, with the amplitude `A(t)` eased in and out over 0.12 s at each window's edges, so no joint ever snaps.
-- The right arm's two-piece rig (§3.2) shows only while either of its angles is non-zero. The swap happens at frames where both are exactly 0, so it can't be seen.
+- **Overlap** is built in by sampling each joint's pose curve at `t − lag`: head leads (negative lag), torso 60 ms, wings 70 ms, arms 40–60 ms, legs 60 ms, feet 80 ms, drape 80 ms. Lags are clamped to the beat windows, so `render(END)` is still exactly rest.
+- An arm's two-piece rig (§3.3) shows only while its elbow is non-zero. At an elbow of exactly 0 the original single-piece arm shows; the swap is invisible (they are the same outline).
 
 ### 2.6 Stars, light and the shooting star
 
-- **Star canvas.** One `canvas.mi-stars`, drawn every frame from 0 to 3.85 s, then cleared and hidden.
+- **Star canvas.** One `canvas.mi-stars`, drawn every frame from 0 to 4.05 s, then cleared and hidden.
   - Its backing store is `W × H × min(devicePixelRatio, 2)²`.
   - Stars come from a seeded PRNG (mulberry32, a fixed seed), so frames are deterministic for the tests.
 - **Counts.**
@@ -244,23 +277,23 @@ Mobile's honest compromise: at scroll 0 on a phone, Merc's existing spot (y 1093
 |---|---|---|---|---|
 | Far (0.15) | 110 | 70 | radius 0.5–1.1 px, alpha 0.25–0.60 | Twinkles: alpha ±20% at 0.3–0.8 Hz per star. |
 | Mid (0.45) | 60 | 36 | radius 0.8–1.5, alpha 0.35–0.75 | Dolly and pan by depth. |
-| Near (1.0) | 26 | 16 | radius 1.2–2.2, alpha 0.5–0.9 | Becomes radial streaks from `VP` during B1. Length = `min(140, 0.9·speed·d)` px. |
+| Near (1.0) | 26 | 16 | radius 1.2–2.2, alpha 0.5–0.9 | During B1 only, short radial streaks from `VP`: length `min(36, 0.25·speed·d)` px, alpha ≤ 0.5. A response, not a warp. |
 
-- **The page's own sparkles.** The hero's `svg.stars` (10 four-point sparkles, plus `g.s-low`) aren't on the canvas. A clone of that SVG sits in the overlay, at the original's position (read from its rect at the start). It shares the far layer's dolly and pan, which are back at rest by 3.45. When the ground fades, the clone is pixel-for-pixel over the page's own sparkles, so nothing changes. It's removed at the end. (It is a picture of stars, not Merc, so "no duplicate Merc" still holds.)
-- **The shooting star.** It is drawn on the canvas: a radial-gradient core (white → `#C2AEFF` → transparent, radius 3–6 px) and a tapered streak along its velocity (a linear gradient `#FFFFFF` at alpha 0.9 → `#9DB2FF` at 0). From 0.70 its core fades as Merc fades in at the same point. No white flash: the core never covers more than 12 px, and the halo peaks at 0.9 × `--glow-merc` (already a soft purple).
+- **The page's own sparkles.** The hero's `svg.stars` (10 four-point sparkles, plus `g.s-low`) aren't on the canvas. A clone of that SVG sits in the overlay. On STORY sizes `motion.js` moves `svg.stars` into the fixed `.story-sky` and re-lays-out the hero after `intro.js` has run, so the clone is **positioned from rect reads at 3.00 s and again at 3.70 s** (just before the ground fades), never from the start. It shares the far layer's dolly and pan, which are back at rest by 3.60. When the ground fades, the clone is pixel-for-pixel over the page's own sparkles, so nothing changes. **Ids in the clone are renamed** (`hero-spark` → `mi-spark`, its `<use href>`s updated), so the document never has a duplicate id. It's removed at the end. (It is a picture of stars, not Merc, so "no duplicate Merc" still holds.)
+- **The shooting star.** It is drawn on the canvas: a radial-gradient core (white → `--sparkle` → transparent, radius 3–6 px) and a tapered streak along its velocity (a linear gradient white at alpha 0.9 → `--periwinkle` at 0): the brief's blue-and-purple trail. From 0.66 its core fades as Merc fades in at the same point. No white flash: the core never covers more than 12 px, and the halo peaks at 0.9 × `--glow-merc` (already a soft purple).
+- **The arrival burst** (B1″) is six SVG `<use>`s of a renamed copy of the hero's sparkle path in the overlay, `--sparkle` fill: four-pointed, the site's own shape, and gone by 1.40.
 - **Light.** `div.mi-glow` is a `--glow-merc` radial at 1.9 × Merc's width that follows his root (transform plus opacity):
   - 0 → 0.9 on arrival;
   - 0.6 while he hovers;
   - → 0 during the descent, while the page's own glow behind the phone comes in with the ground's fade.
   There is no rim light on the SVG (it would mean a filter).
-- **Trail.** As in §2.2, the trail's lit end is at Merc's root, and it is drawn under him.
 
 ### 2.7 Type
 
-- **Markup.** `p.mi-hey` and `p.mi-sub` sit in the overlay (`aria-hidden`). Words are wrapped in spans at build time. These are short, fixed strings, so this isn't a split of page copy.
-- **"Hey, I'm Merc."** `font: 600 var(--fs-display)/1.04 var(--font-display)` (the h1's tokens). On mobile it's 40 px (§2.4). "Merc." is an `<em>` (italic) in **lavender `#C2AEFF`**: Merc's own sparkle colour, 9.5:1 on `--night`. The site's rule for italic headline endings is periwinkle `#9DB2FF` (9.0:1); see open question 3.
-- **"Let's figure out AI together."** Inter 500, `--ink-body` (`#E7EBFA`, 15.5:1).
-- **Apostrophes.** Straight, as in the brief and the hero's deck.
+- **Markup.** `p.mi-hey` and `p.mi-sub` sit in the overlay (`aria-hidden`). Words are wrapped in spans by `intro.js` when it builds the overlay. These are short, fixed strings, so this isn't a split of page copy.
+- **"Hey, I’m Merc."** `font: 600 var(--fs-display)/1.04 var(--font-display)` (the h1's tokens). On mobile it's 40 px (§2.4). "Merc." is an `<em>` (Fraunces italic) in a **colour token, never a raw hex**: `var(--sparkle)` (`#C2AEFF`, Merc's own sparkle, 9.5:1 on `--night`) as the brief's "lavender", or `var(--periwinkle)` (`#9DB2FF`, 9.0:1) to match the site's `h1 em` rule. The founder chooses (open question 3); the build starts with `--sparkle`.
+- **"Let’s figure out AI together."** Inter 500, `--ink-body` (`#E7EBFA`, 15.5:1).
+- **Apostrophes.** Typographic `’` in both lines (the brief writes "Let’s"; at 72 px Fraunces a straight `'` reads as a typewriter mark).
 - **Fonts.** Both faces are already loaded by the page: the h1's `em` is Fraunces italic and the lede is Inter. There's no extra request. If Fraunces hasn't arrived by 2.05 s, the line shows in the metric-matched "Fraunces Fallback" face, just as the h1 does.
 
 ---
@@ -275,53 +308,99 @@ The site's Merc is the 240 × 300 drawing from the "Mercurius Social Ad" canvas.
 |---|---|---|
 | 1 `g.merc-wing-l` | wing path and quill stroke (gradient `mercs-wing-left-gw`) | x 37–88, y 19–107 |
 | 2 `g.merc-wing-r` | mirrored | x 152–203, y 19–107 |
-| 3 `g.merc-body` | **left arm** (rect 62,160 15×62 `rotate(10 70 162)`), legs (99,240 and 125,240, 16×28), feet (87,262 and 121,262, 32×17), neck (110,138 20×22), toga (77,142 86×104 rx 26), overfold path, two fold lines, belt, buckle and its highlight | x 62–163, y 138–279 |
+| 3 `g.merc-body` | **left arm** (rect 62,160 15×62 `rotate(10 70 162)`), legs (99,240 and 125,240, 16×28), feet (87,262 and 121,262, 32×17), neck (110,138 20×22), toga (77,142 86×104 rx 26), overfold path, two fold lines, belt, buckle and its highlight | x 52–163, y 138–279 |
 | 4 `g.merc-arm` | **right arm**: one rect 157,140 18×68 rx 9, gradient 0 → 1 | x 157–175, y 140–208 |
 | 5 `g.merc-head` | face (to y 146), cap (to y 82), headband 68,73 104×21, mouth | x 68–172, y 31–146 |
 | 6 `g.merc-eyes` | two bars 16×4 at y 97 and two lash lines at y 106 | x 92–148, y 97–107 |
 | 7 `g.merc-sparkle` | the 4-point sparkle at (204, 58), scale 0.45 | x 195–213, y 49–67 |
 
-### 3.2 Joints, pivots, and what gets wrapped or redrawn
+### 3.2 A generated, static rig
 
-The rig is built **at runtime** by `intro.js`, `rig(svg)` → `unrig(svg)`. The static markup in `index.html` and the file `merc.svg` stay byte for byte the same, so the no-JS, reduced-motion and Save-Data pages can't change. Joint transforms are written as SVG `transform` **attributes** on new `g.mi-*` wrapper groups, as `rotate(a cx cy)` / `translate()` / `matrix()`. Attributes are the most consistent across Safari and Chrome, and need no `transform-origin` or `transform-box`. The original groups are never transformed by the rig. While Merc is in the overlay, `.mi-rig .merc-svg g { animation: none }` turns off styles.css's one-time idle keyframes, which would otherwise fight the rig. They live in CSS on the original groups, so they never touch the wrappers either.
+The rig is **markup, generated once, in the page**: `scripts/build-merc-rig.mjs` reads `marketing/assets/brand/merc.svg` (the source of truth) and writes the articulated SVG into `index.html` between `<!-- MERC-RIG:START -->` and `<!-- MERC-RIG:END -->`, inside `.film-merc`. Like the other generators it has a `--check` mode, and it refuses to run if the art's shape changes (7 groups, the 12 body parts in order, their attributes), so the page can't drift from the file. `--out <file>` also writes a standalone copy for the checks (never into `marketing/`).
 
-| Joint | Wraps | Pivot | Notes |
-|---|---|---|---|
-| root | (the HTML `div.mi-merc` around the SVG) | (120, 170): `transform-origin: 50% 56.667%` | Flight translate, scale and bank: the only compositor transform. |
-| squash | `g.mi-squash` round everything | (120, 279), the soles | sx/sy for the dip, launch and landing. |
-| hips L / R | `g.mi-leg-l` = left leg + left foot; `g.mi-leg-r` = right leg + right foot | (107, 242) / (133, 242) | Changes the paint order from legL, legR, footL, footR to legL, footL, legR, footR. Safe: the left foot (x 87–119) and the right leg (x 125–141) don't overlap. |
-| left arm | `g.mi-arm-l` round the left-arm rect | (70, 162) | The rect keeps its own `rotate(10 70 162)`; the wrapper adds Δ. It stays first in the body group, behind the toga. |
-| drape | `g.mi-drape` round the overfold path | (116, 160) | `skewX` ±5 for flutter. Paint order unchanged. |
-| head | `g.mi-head` = wing L, wing R, head, eyes, sparkle (each still in its original group), placed **after** the body | (120, 142), the neck | Moves the wings from first to after the body. At rest no wing pixel touches the body (wings end at y 107; the body starts at y 138). Over P0–P12 the head turns at most ±12° about (120, 142), so a wing's lowest point moves at most about 9 units and stays above y 120. |
-| wings L / R | `g.mi-wing-l` round `g.merc-wing-l`, and so on, inside `mi-head` | (86, 84) / (154, 84), where each wing meets the headband (the same origins as `styles.css`) | Flap φ. |
-| eyes | `g.mi-eyes` round `g.merc-eyes` | (120, 102) | Blink = `scale(1, sy)` about the pivot. Look = `translate(dx, dy)`, |dx| ≤ 3 and |dy| ≤ 2, so the eyes never leave the face (x 80–160). |
-| sparkle | `g.mi-sparkle` | (204, 58) | Twinkle and bloom. |
-| right arm | `g.merc-arm` (the original single rect, shown at rest) **plus** rig-only `g.mi-arm-r`, placed **after** `mi-head` | shoulder (166, 146); elbow (166, 181) | See below. Placing it after the head puts the raised wave in front of the right wing, which is what it should look like. At rest the arm (y ≥ 140) touches neither the face (x 157 is at y ≈ 130 on the face's curve) nor the wing (y ≤ 107). |
+Why static rather than wrapping nodes at runtime (revision 1): the same element is the static Merc, the hero's Merc and the intro's Merc, so there is nothing to build, tear down or restore; reduced-motion, no-JS and Save-Data visitors get the same pixels (§3.4); and the rig is reusable by anything else that wants to pose Merc (the replay, a future reel) without copying art.
 
-**Redrawn: one part only.** The right arm needs an elbow for the wave. Merc's arms have no drawn hand (they end in a rounded tip), so **the "hand" is the forearm's rounded end**. No mitten or fingers are added, which keeps the character the same.
-- The rig-only arm is two rounded rects:
-  - upper arm: x 157, y 140, 18 × 50, rx 9 (the shoulder joint);
-  - forearm: x 157, y 172, 18 × 36, rx 9, nested inside the upper arm's group (the elbow joint, pivot (166, 181)).
-- Both use one gradient, `mi-arm-g`, `gradientUnits="userSpaceOnUse"` from (0, 140) to (0, 208), `#5D5CF4` → `#7337E5`. These are exactly the original's bounding-box colours, and they rotate with each piece.
-- The two rects overlap between y 172 and 190. Each is full width wherever the other is curving, so the union's outline is the original rect's.
-- Only the anti-aliasing at the overlapping vertical edges can differ (slightly denser). That's why the rig arm shows **only** while the arm is bent or raised, and the original rect shows at rest. The swap happens at a frame where both are in the rest pose, so it can't be seen.
+What the generator changes, and nothing else:
+- It keeps every shape, attribute, gradient id (`mercs-*`), the `<title>`/`<desc>`, the root's `role`, `aria-labelledby` and `focusable`, and the **original group classes** (`merc-wing-l`, `merc-wing-r`, `merc-arm`, `merc-head`, `merc-eyes`, `merc-sparkle`), so `styles.css`'s one-time idle keyframes still run on the static page exactly as today.
+- It adds wrapper groups `g.mr-*`, one per joint, each with `data-pivot="x y"` (its transform origin, in art units). At rest they carry no transform.
+- It moves the gradients into one `<defs>` at the top (the same ids), and drops the `merc-body` wrapper (nothing references it).
+- It adds two rig-only, two-piece arms with `display="none"` (§3.3).
+
+**The joint tree** (paint order top to bottom):
+
+```
+svg.merc-svg
+  defs                                   (all mercs-* gradients + mr-arm-l-g, mr-arm-r-g)
+  g.mr-root        pivot 120 170         whole figure in the art: bob, bank, scale
+    g.mr-squash    pivot 120 279         squash and stretch about the soles
+      g.mr-leg-l   pivot 107 242 (hip)   left leg
+        g.mr-foot-l   pivot 107 266 (ankle)  left foot
+      g.mr-leg-r   pivot 133 242         right leg
+        g.mr-foot-r   pivot 133 266      right foot
+      g.mr-torso   pivot 120 240 (hips)  lean and breath; everything above the hips
+        g.mr-arm-l    pivot 70 162 (shoulder)   original left-arm rect + hidden two-piece
+          g.mr-arm-l2 (display none; carries the art's rotate(10 70 162))
+            upper rect;  g.mr-elbow-l pivot 69.5 191 → forearm rect
+        neck, toga
+        g.mr-drape    pivot 116 146      the overfold
+        fold lines, belt, buckle, highlight
+        g.mr-head     pivot 120 142 (neck)
+          g.mr-wing-l pivot 86 84  → g.merc-wing-l
+          g.mr-wing-r pivot 154 84 → g.merc-wing-r
+          g.merc-head (face, cap, band, g.mr-mouth pivot 120 130.5 → mouth)
+          g.mr-eyes   pivot 120 102 → g.merc-eyes
+          g.mr-sparkle pivot 204 58 → g.merc-sparkle
+        g.mr-arm-r    pivot 166 146 (shoulder)  → g.merc-arm (original) + hidden two-piece
+          g.mr-arm-r2 (display none): upper rect; g.mr-elbow-r pivot 166 181 → forearm rect
+```
+
+**Paint-order changes, and why they can't be seen.** Three things move in the stacking order; each only swaps shapes that never touch at rest:
+- The wings now paint after the body (they were first). Wings end at y 107; the body starts at y 138. They still paint before the face, cap and band, which they tuck under.
+- The legs and feet paint as legL, footL, legR, footR (was legL, legR, footL, footR). The left foot (x 87–119) and the right leg (x 125–141) are 6 units apart.
+- The right arm paints after the head (it was between body and head), so a raised wave is in front of the right wing. At rest the arm (y ≥ 140, x ≥ 157) and the face (x ≤ 153 at y ≥ 134) are apart.
+The pixel diff in §3.4 is the proof.
+
+**Transforms.** The rig API writes each joint's pose as an SVG `transform` **attribute**: one `matrix(…)` equal to `translate(pivot + t) · rotate(r) · skewX(k) · scale(sx, sy) · translate(−pivot)`. The pivot is baked into the matrix, so no browser's `transform-origin` / `transform-box` handling is involved (consistent in Safari, Chrome and Firefox), and nested joints (the elbow inside the shoulder inside the torso) compose naturally. At an identity pose the attribute is **removed**, not written as `matrix(1 0 0 1 0 0)`. Values are rounded to 1e-4 and unchanged values are skipped (a write cache, like `motion.js`'s `put()`).
+
+### 3.3 The only redrawn parts: two-piece arms
+
+Both arms need an elbow (the brief asks for upper arms and forearms; the wave needs it). Merc's arms have no drawn hand (they end in a rounded tip), so **the hand is the forearm's rounded end**. No mitten or fingers are added, which keeps the character the same. The wave is the elbow's swing plus the shoulder's follow-through.
+
+- **Right arm**, rig-only `g.mr-arm-r2`: upper arm rect x 157, y 140, 18 × 50, rx 9; forearm rect x 157, y 172, 18 × 36, rx 9, inside `g.mr-elbow-r` (pivot 166, 181).
+- **Left arm**, `g.mr-arm-l2`, which carries the art's own `rotate(10 70 162)`: upper rect x 62, y 160, 15 × 38.5, rx 7.5; forearm rect x 62, y 183.5, 15 × 38.5, rx 7.5, inside `g.mr-elbow-l` (pivot 69.5, 191).
+- **Why the joint is seamless.** Each elbow pivot is the centre of both pieces' rounded ends (the upper arm's bottom cap and the forearm's top cap are the same circle). So at any bend the union is a rounded elbow, never a gap or a corner.
+- **Colour.** Each pair uses one gradient in user space (`mr-arm-r-g`: (0, 140) → (0, 208); `mr-arm-l-g`: (0, 160) → (0, 222); `#5D5CF4` → `#7337E5`), exactly the original's bounding-box gradient, so the colours are the art's and rotate with each piece.
+- **When it shows.** The two-piece arm is shown (and the original arm hidden, both with the `display` attribute) only while that elbow is non-zero. At an elbow of 0 the original shows, and the shoulder joint rotates it. The swap is at the same outline; only the anti-aliasing of the overlap's straight edges can differ, by a fraction of a pixel, for one frame.
 
 **Not redrawn.**
-- The eyes: a blink is the dash eyes squeezed (sy 0.12), so the bars and lash lines close to one line at y ≈ 102.
-- The toga and belt: rigid, apart from the drape's skew.
-- The head, wings and feet.
+- The eyes: a blink squeezes the dash eyes about their middle (`scale(1, 1 − 0.88·blink)` about (120, 102)), so bars and lash lines close to one line.
+- The mouth: `g.mr-mouth` scales the mouth bar (open: `sy` up to 1.8; smile: `sx` 1.15).
+- The toga and belt: rigid, apart from the drape's skew and the breath.
+- The head, wings and feet: rigid shapes on their joints.
 
-**The rest pose stays identical.**
-1. `rig()` only wraps elements in new groups, never edits an attribute, and adds the hidden arm. At rest every wrapper's transform is the identity (the attribute is absent, not `rotate(0)`).
-2. `unrig()` puts every node back in its original order and removes the wrappers and the rig arm. `svg.outerHTML` after `unrig()` must equal the string saved before `rig()`; `check-intro` asserts this.
-3. **Pixel diff, threshold 0.** In headless Chrome at device pixel ratios 1, 2 and 3, screenshot the clip of:
-   - (a) `merc.svg` drawn standalone at the hero slot's size;
-   - (b) the page's slot Merc with no intro (idle finished, `animation: none`);
-   - (c) the rigged Merc at rest, inside the overlay, placed onto the slot;
-   - (d) the Merc after `unrig()`, back in the slot.
-   (b), (c) and (d) must match exactly. (a) against (b) is the reference that the inline art is the file's art. Any differing pixel fails the check. If a change ever produces one, fix the rig, not the threshold.
+**The rig API** (in `marketing/intro.js`; internal to the intro, exposed as `window.__mercRig` only with `?introdebug`):
 
-### 3.3 Compared with the app's Merc (the Nov 2026 helmet): flagged
+```js
+const rig = MercRig(svg);   // binds to an svg.merc-svg that has the generated joints
+rig.pose(p)       // set the whole pose; any field left out is at rest
+rig.set(p)        // change only the fields given
+rig.rest()        // every joint to identity: removes every attribute it wrote
+rig.blink(v)      // 0 open … 1 closed
+rig.flap(l, r)    // wing angles φ (one argument sets both)
+rig.mix(a, b, t)  // a pose between two poses (numeric fields lerped)
+rig.POSES         // P0…P12 from §2.5, by name
+rig.pivots        // joint → [x, y] in art units, read from data-pivot
+```
+
+Pose fields (degrees, art units, factors): `root {x, y, r, s}`, `squash {sx, sy}`, `torso {r, breath}`, `head {r, x, y}`, `eyes {dx, dy, blink}`, `mouth {open, smile}`, `wingL`, `wingR`, `armL {sh, el}`, `armR {sh, el}`, `legL {hip, ankle, sy}`, `legR {hip, ankle, sy}`, `drape {skew}`, `sparkle {s, r, o}`. Signs as in §2.5.
+
+### 3.4 The rest pose stays identical
+
+1. At rest no joint has a `transform` attribute and both two-piece arms are `display="none"`. After any sequence of poses, `rig.rest()` returns the SVG to that state: `svg.outerHTML` after `rest()` equals the generated markup (check-intro asserts it).
+2. **Pixel diff.** Headless Chrome, DPR 2 and 4: (a) `merc.svg` drawn standalone; (b) the rigged SVG standalone; (c) the page's slot Merc before the rig (main `a235990`) and (d) after, both with reduced motion (no idle). (a) = (b) and (c) = (d) must hold; any non-zero difference is reported as a percentage of pixels and a max channel delta, and anything beyond anti-aliasing noise fails. If a change ever produces one, fix the rig, not the threshold.
+3. A contact sheet of the key poses (rest, star, incoming, loop, brake, blink, tilt, wave up/down, notice, dip, launch, flight, descent, land) is reviewed by eye for anatomy (no detached limbs, no gaps at joints, wings attached to the band).
+
+### 3.5 Compared with the app's Merc (the Nov 2026 helmet): flagged
 
 `ios/Packages/DesignSystem/Sources/Merc.swift` draws a **different Merc**. Its art box is 160 × 180, from the `Merc.dc.html` handoff, with the November "helmet dome on his head" fix (`21d97c4`). The renders from the app's own code in `~/Desktop/Mercurius Cutout Art 2/Merc/merc-idle.png` (2026-11-30) next to `merc.svg` show:
 
@@ -346,11 +425,12 @@ The rig is built **at runtime** by `intro.js`, `rig(svg)` → `unrig(svg)`. The 
 
 | File | Change |
 |---|---|
-| `marketing/intro.js` (**new**) | Everything in this document: the eligibility re-check, the overlay, the rig, `render(t)`, skip and finish, replay, the debug hook. Lower-case single-word name (`/[a-z]+\.js/`). Budget: ≤ 16 KB raw, ≤ 6 KB gzipped. No dependencies. |
-| `marketing/home.css` | A new "Opening shot" section: the curtain and its failsafe, the overlay and its layers, Skip and replay buttons, `.mi-rig`, the `.is-greeted` idle suppression, and forced-colours and print rules. Overlay rules are scoped to `.merc-intro` (it sits outside `main.home`). Merc's own rules stay scoped as they are. |
+| `marketing/intro.js` (**new**) | The rig API (§3.2), the eligibility re-check, the overlay, `render(t)`, skip and finish, replay, the debug hook. Lower-case single-word name (`/[a-z]+\.js/`). Budget: **≤ 32 KB raw, ≤ 11 KB gzipped** (in line with `motion.js`'s revised budget; a rig, a canvas, 13 poses, a trail lookup table, the finish ledger, replay and the debug hook don't fit in 16 KB without cutting animation quality). No dependencies. |
+| `scripts/build-merc-rig.mjs` (**new**) | Writes the rigged Merc into `index.html` from `merc.svg` (§3.2), with `--check`. |
+| `marketing/home.css` | A new "Opening shot" section: the curtain, its fade and failsafe, the overlay and its layers, Skip and replay buttons, the `.is-greeted` idle suppression, and forced-colours and print rules. Overlay rules are scoped to `.merc-intro` (it sits outside `main.home`). Merc's own rules stay scoped as they are. |
 | `marketing/motion.js` | Two small hooks (§5.5): the lesson's replay waits for the intro, and the hero's foot (pause control and caption) reads the intro's veil while the hero scene owns those elements. It also hides the Merc replay button when his pose fades to 0. Nothing else changes. |
-| `scripts/build-site-chrome.mjs` | `index.html` only: (1) the inline gate snippet in the head (§5.2), right after the viewport meta; (2) `<script src="/intro.js?v=${INTRO_V}" defer>` between `lenis.js` and `motion.js`; (3) a new `INTRO_V = '1'`, with `HOME_CSS_V` → 4 and `MOTION_V` → 4. Then run `node scripts/build-site-chrome.mjs` and its `--check`. |
-| `index.html` | Nothing by hand. The head snippet and script tag come from the generator. The Merc SVG, the hero and `#demo` are untouched. |
+| `scripts/build-site-chrome.mjs` | `index.html` only: (1) the inline gate snippet in the head (§5.2), right after the viewport meta; (2) `<script src="/intro.js?v=${INTRO_V}" defer>` as the **first** deferred script, before `script.js` (it needs nothing that loads after it, and it must run as early as possible: §5.2); (3) a new `INTRO_V = '1'`, with `HOME_CSS_V` → 4 and `MOTION_V` → 4. Then run `node scripts/build-site-chrome.mjs` and its `--check`. |
+| `index.html` | Nothing by hand. The head snippet and script tag come from `build-site-chrome`, the rigged Merc from `build-merc-rig`. The hero's copy and `#demo` are untouched. |
 | `scripts/check-intro.mjs` (**new**) | §8. |
 | `scripts/check-tokenizer.mjs` | §8.2. Its existing assertions are kept, and it gains an intro-on pass. |
 | `docs/marketing-site.md`, `docs/marketing-home-v2.md` | Structure list, Performance, Accessibility, and the motion section: a pointer to this document. |
@@ -374,12 +454,13 @@ The rig is built **at runtime** by `intro.js`, `rig(svg)` → `unrig(svg)`. The 
   <script …>…
   <div class="merc-intro" aria-hidden="true">                  ← appended by intro.js as body's LAST child
     <div class="mi-ground"></div>
+    <div class="mi-ground-head"></div>   ← the header band's own ground (fades last, B8‴)
     <canvas class="mi-stars"></canvas>
-    <svg class="mi-sky">(clone of the hero's svg.stars)</svg>
-    <svg class="mi-trail">(glow path, core path, dot sparkle)</svg>
+    <svg class="mi-sky">(clone of the hero's svg.stars, ids renamed)</svg>
+    <svg class="mi-trail">(four stacked strokes, the hot head, the dot, the arrival burst)</svg>
     <div class="mi-glow"></div>
-    <div class="mi-type"><p class="mi-hey">Hey, I'm <em>Merc.</em></p><p class="mi-sub">Let's figure out AI together.</p></div>
-    <div class="mi-merc">(the hero's own svg.merc-svg, rigged)</div>
+    <div class="mi-type"><p class="mi-hey">Hey, I’m <em>Merc.</em></p><p class="mi-sub">Let’s figure out AI together.</p></div>
+    <div class="mi-merc">(the hero's own svg.merc-svg: the rig, §3)</div>
   </div>
 </body>
 ```
@@ -410,8 +491,8 @@ The rig is built **at runtime** by `intro.js`, `rig(svg)` → `unrig(svg)`. The 
 
   The CSS `translate` property composes with `transform` (individual transforms apply before `transform`), so the intro's movement never overwrites the scene's. Opacity is the one shared property. That's why the foot goes through the veil.
 - **Below STORY** (the v2 hero film at 1024+ × 640–739, the `motion` layer from 600 px, and the static page under 600 px), the intro is the same code. Its handoff targets are read from whatever layout is active (§5.3), so the end frame is that layout's scroll-0 frame. The mobile composition runs under 900 px or in portrait.
-- **Fonts and refreshes.** `ScrollTrigger.refresh()` after fonts load can run during the intro. It re-renders the hero at `p = 0` (identity), which doesn't disturb the intro. The intro reads the layout again at 3.00 s, 3.45 s and 3.95 s (§5.3), so a font swap that moves the slot is followed.
-- **The width-change reload** (STORY, > 60 px) and the deep-link re-anchoring in `motion.js` can't fire during the intro: any `resize` calls `finish()` first, and the intro never runs with a hash.
+- **Fonts and refreshes.** `ScrollTrigger.refresh()` after fonts load can run during the intro. It re-renders the hero at `p = 0` (identity), which doesn't disturb the intro. The intro reads the layout again at 3.00 s, 3.70 s and 4.15 s (§5.3), so a font swap that moves the slot is followed.
+- **The width-change reload** (STORY, > 60 px) and the deep-link re-anchoring in `motion.js` can't fire during the intro: any width change calls `finish()` first, and the intro never runs with a hash.
 
 ---
 
@@ -434,19 +515,19 @@ The intro runs only if **all** of these hold. The head snippet checks them befor
   - the navigation type isn't `reload` or `back_forward` (`performance.getEntriesByType('navigation')[0].type`);
   - `scrollY === 0` when `intro.js` runs.
 - **Size:** at least 320 × 480 px.
-- **The page is visible:** if `document.hidden` at the start, wait for `visibilitychange`. If it's still hidden after 1.4 s, skip.
+- **The page is visible:** if `document.hidden` when `intro.js` runs, it doesn't start (`html.intro-late`): the page is simply there when the tab is shown.
 - **Not a crawler or link preview:** the user agent doesn't match `/bot|crawl|spider|slurp|facebookexternalhit|embedly|preview/i`, so link previews and crawler snapshots show the hero. Lighthouse and headless Chrome are not excluded.
 
 **Debug:** `?introdebug` forces it on, ignoring the session flag, hash, navigation type and user agent. It still honours reduced motion and forced colours, so those bypass tests can be run with the parameter on. See §8.1 for the hook.
 
 ### 5.2 First paint: the gate and the curtain (no flash, no delay, h1 painted)
 
-A deferred script runs after the first paint. Starting the intro from `intro.js` alone would show the page and then cover it: a flash. So the **decision** moves into a tiny inline script in `<head>`. `build-site-chrome.mjs` writes it for `index.html` only; it is about 450 bytes, inline, synchronous, and touches no network or layout:
+A deferred script runs after the first paint. Starting the intro from `intro.js` alone would show the page and then cover it: a flash. So the **decision** moves into a tiny inline script in `<head>`. `build-site-chrome.mjs` writes it for `index.html` only; it is about 500 bytes, inline, synchronous, and touches no network or layout. It also records **when** it decided, `window.__mi0 = performance.now()`, which is the clock for the go/no-go below (not navigation start, which includes redirects, TTFB and in-app-browser cold starts):
 
 ```html
 <script>(function(d,w){try{var h=d.documentElement,m=w.matchMedia,n=navigator,c=n.connection,q=location.search,e=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];
 if(location.hash||/[?&]tokenizer=/.test(q)||!m||!m('(prefers-reduced-motion: no-preference)').matches||m('(forced-colors: active)').matches||m('(prefers-reduced-data: reduce)').matches||(c&&c.saveData)
-||(e&&/reload|back_forward/.test(e.type))||innerWidth<320||innerHeight<480||/bot|crawl|spider|slurp|facebookexternalhit|embedly|preview/i.test(n.userAgent)||sessionStorage.getItem('mercurius-intro'))return;h.classList.add('intro')}catch(x){}})(document,window)</script>
+||(e&&/reload|back_forward/.test(e.type))||innerWidth<320||innerHeight<480||/bot|crawl|spider|slurp|facebookexternalhit|embedly|preview/i.test(n.userAgent)||sessionStorage.getItem('mercurius-intro'))return;w.__mi0=performance.now();h.classList.add('intro')}catch(x){}})(document,window)</script>
 ```
 
 (`?introdebug` also adds the class: `/[?&]introdebug/.test(q)` short-circuits the checks except reduced motion and forced colours.)
@@ -456,61 +537,82 @@ if(location.hash||/[?&]tokenizer=/.test(q)||!m||!m('(prefers-reduced-motion: no-
 ```css
 html.intro body::after {
   content: ""; position: fixed; inset: 0; z-index: 70; background: var(--night);
-  animation: mi-failsafe 0.3s linear 1.6s forwards;   /* if intro.js never takes over */
+  animation: mi-failsafe 0.3s linear 1.2s forwards;   /* if intro.js never takes over */
 }
+html.intro-late body::after { animation: mi-failsafe 0.3s linear forwards; }  /* intro.js came too late: fade, never snap */
 @keyframes mi-failsafe { to { opacity: 0; visibility: hidden; } }
 @media print { html.intro body::after { display: none; } }
 ```
 
 - **No flash.** The first paint is the night sky with nothing in it. That is frame 0 of the shot: the ground of the overlay that replaces it, and the same `#0A1130` as the page. Returning visitors, reduced motion, no-JS and every other bypass never get the class, so they see the normal page from the first paint, as today.
-- **No artificial delay.** Nothing waits on a timer. The page loads and paints as now. The intro starts the moment `intro.js` runs (deferred, a few KB, after `gsap.js`/`scrolltrigger.js`/`lenis.js` in order). B0 is the stars fading in, so the parse-and-script time just becomes the shot's opening darkness.
+- **No artificial delay.** Nothing waits on a timer. `intro.js` is the **first** deferred script, so it runs as soon as the document is parsed and it has arrived (a few KB), without waiting for `gsap.js`, `scrolltrigger.js`, `lenis.js`, `tokenizer.js` or `ads.js`. B0 is the stars fading in, so the parse-and-script time becomes the shot's opening darkness.
 - **The h1 paints at first paint.** It is laid out and painted under the curtain, so it's in the DOM and the accessibility tree from the start (§5.6).
-- **The failsafe.** If `intro.js` hasn't taken over by 1.6 s (it failed to load, threw early, or the network is slow), the CSS fades the curtain away and the page shows.
-  - `intro.js` won't start after `performance.now() > 1400`. Instead it removes `html.intro` and sets the session flag (the visitor has already seen the page), and that's all.
+- **Too late, or never.**
+  - `intro.js` starts the shot only if `performance.now() − __mi0 ≤ 900` ms. Otherwise it swaps `html.intro` for `html.intro-late` (the curtain **fades** over 0.3 s), sets the session flag (the visitor has already waited), and does nothing else.
+  - If `intro.js` never runs (404, blocked, threw before take-over), the CSS failsafe fades the curtain from 1.2 s to 1.5 s after the curtain was first styled. So the page or the intro is visible within about 1.5 s of first paint in every case.
   - On take-over it swaps `html.intro` for `html.intro-run`. In the same frame it appends the overlay, whose ground is identical to the curtain, so the swap can't be seen.
+- check-intro asserts it: at 390×844 with a cold cache and "Fast 4G" network plus 4× CPU throttling, either the overlay's stars or the hero h1 are visible by 1.5 s after FCP; with `intro.js` blocked, the h1 is visible by 1.6 s after FCP.
 
 ### 5.3 Measuring the handoff, and why the last frame is the scroll-0 frame
 
-**Reads.** The handoff targets are read from the live page, never hard-coded. Reads happen at four moments only, never on every frame:
-1. **At the start:** the hero `svg.stars` rect (for the sparkle clone), `W` and `H`.
-2. **At 3.00 s** (just before the launch): the phone `P` (`[data-hero-phone]`'s rect with the intro's own `translate` set to 0 for the read), the slot `M`, and the ? geometry `C`, `k`. The ? lookup table is built from them: a hidden `<path>` in `svg.mi-trail`, `getTotalLength()`, 160 samples of `getPointAtLength()`, and tangents by central difference. That's the hand-written curve sampling: no MotionPathPlugin.
-3. **At 3.45 s:** `M` again (fonts may have swapped), for the descent's end point.
-4. **At 3.95 s:** `M` again, then the descent's cubic is fixed.
+**Reads.** The handoff targets are read from the live page, never hard-coded. Reads happen at these moments only, never on every frame:
+1. **At the start:** `W` and `H`, the composition (§2.1: the hero's columns and `M` in view), `G`, `S0`.
+2. **At 3.00 s** (just before the notice; `motion.js` has long since set up STORY and moved `svg.stars` onto the stage): the phone `P` (`[data-hero-phone]`'s rect; the intro has written no `translate` on it yet), the slot `M`, the ? geometry `C`, `k`, and the hero `svg.stars` rect for the sparkle clone. The ? lookup table is built from them: a hidden `<path>` in `svg.mi-trail`, `getTotalLength()`, 160 samples of `getPointAtLength()`, and tangents by central difference. That's the hand-written curve sampling: no MotionPathPlugin.
+3. **At 3.70 s** (just before the ground fades): `svg.stars` again (the clone is re-placed if it moved) and `M` again (fonts may have swapped), each read with the intro's own inline values unset for the read.
+4. **At 4.15 s:** `M` again, then the descent's cubic is fixed.
 
 **The slot's rect.** `.film-merc` is absolutely positioned and anchored by `bottom`. While it's empty, the intro gives it `aspect-ratio: 240 / 300` (no layout shift: it's out of flow), so its rect is exactly where the SVG will be. `M` is read from `getBoundingClientRect()`, which includes the hero scene's transform. That transform is the identity at `p = 0` (asserted in `check-intro`).
 
-**Landing.** At `t ≥ 4.62` the wrapper's transform maps the SVG's box exactly onto `M`:
+**Landing.** At `t ≥ 4.78` the wrapper's transform maps the SVG's box exactly onto `M`:
 - `translate(M.left − box.left, M.top − box.top)`;
 - `scale(M.width / box.width)`;
-- with the origin at the top-left for this last segment. Earlier, the root's pivot is blended toward the top-left over 4.30–4.50, so nothing jumps.
+- with the origin at the top-left for this last segment. Earlier, the root's pivot is blended toward the top-left over 4.45–4.70, so nothing jumps.
 
 **The last frame equals the page's own frame, by construction:**
-- every intro-written value is the identity at END: copy and phone translate 0 and opacity 1, the veil 1, the ground 0, the near and mid stars 0, the trail and glow 0;
+- every intro-written value is the identity at END: copy and phone translate 0 and opacity 1, the veil 1, both grounds 0, the near and mid stars 0, the trail, burst and glow 0;
 - the sparkle clone is over the page's sparkles;
-- Merc's SVG is over its slot at scale `M.w / box.w`, with every joint at the identity.
+- Merc's SVG is over its slot at scale `M.w / box.w`, with every joint at rest (no transform attributes).
 
 So `render(END)` is the page's scroll-0 frame plus an overlay that draws nothing except Merc. `finish()` then removes that overlay and puts Merc back where he's drawn natively: the frame can't change.
 
 ### 5.4 `finish()`: the end, the skip, and failure
 
-`finish()` is one synchronous function. It is called at END, by skip, scroll, wheel, tap, Escape, focus leaving the Skip button, `resize`, `visibilitychange → hidden`, `pagehide`, a change to the reduced-motion media query, or any exception inside the intro (each frame's work is wrapped in `try/catch`, plus a `window` `error` listener while it runs). It does this, in order, in one task, so the next paint is the final page with no intermediate frame:
+`finish()` is one synchronous function. It is called at END, or by:
+- the Skip button; Escape or any other non-navigation key (§5.6); a `wheel`; `touchstart` or `pointerdown`;
+- `scroll`, **only when `scrollY > 2`** (ScrollTrigger refresh and Lenis set-up can fire a scroll event at y = 0);
+- `resize`, **only when the width changes, or the height changes by more than 150 px on a fine pointer** (mobile toolbars settling fire height-only resizes at load; `motion.js` ignores them for the same reason);
+- focus moving outside the Skip button (`focusin` elsewhere);
+- `visibilitychange → hidden`, `pagehide`, a change to the reduced-motion media query;
+- any exception inside the intro (each frame's work is wrapped in `try/catch`, plus a `window` `error` listener while it runs).
+
+It does this, in order, in one task, so the next paint is the final page with no intermediate frame:
 
 1. `render(END)`. This is not a fast-forward: no frame is drawn between "now" and END.
-2. Move Merc's SVG back into `.film-merc`, at its saved `nextSibling`. Then `unrig()`, remove `aspect-ratio`, and add `.is-greeted` to the SVG (see below).
+2. Move Merc's SVG back into `.film-merc`, at its saved `nextSibling`. `rig.rest()` (already the case after `render(END)`), remove `aspect-ratio`, and add `.is-greeted` to the SVG (see below).
 3. Undo every inline property in the ledger (element, property, previous value or absent). The ledger covers the copy children, `.phone`, the foot when the intro owns it, and `.film-merc`.
 4. Remove `div.merc-intro` and `button.mi-skip`. Set `html.intro-run` → no class. Free the canvas (`width = height = 0`, which matters on iOS).
 5. Set `window.mercIntro.running = false` and the veil to 1, call every `onEnd` callback (the lesson's `sync` starts the replay from frame 0), and remove all the intro's listeners.
 6. **Focus.** If the Skip button had focus, move it to the hero `h1` (`tabindex="-1"` for the move, removed on `blur`), so the next Tab reaches the badge. Otherwise focus is left where the visitor put it.
+7. **A skipping tap never clicks what is under it.** When the trigger was `pointerdown` or `touchstart`, `finish()` adds a one-shot capture listener on `window` for `click`: if a click arrives within 700 ms and within 24 px of the pointer-down point, it calls `preventDefault()` and `stopPropagation()`. The listener removes itself on that click or after 700 ms. Keyboard, wheel and scroll skips aren't affected. So a visitor who taps to get past the intro isn't sent to the App Store, `#demo` or a header link.
 
-**The `.is-greeted` class.** Moving the SVG back restarts its CSS animations: an element removed from the document loses them, and Safari has no `moveBefore()`. That would replay the one-time load idle (bob, flap, wave, blink), which he has just done for real. `.is-greeted` sets `animation: none` on the SVG and its groups for the **load** keyframes only. The hover replays (`*-again`) still work: `.hero-device:hover .film-merc .merc-svg.is-greeted { animation-name: merc-bob-again; }` keeps today's specificity order. So the end state equals the no-intro page's scroll-0 frame **once its idle has finished** (it ends within 5 s), which is what the frame check compares against.
+**The `.is-greeted` class.** Moving the SVG back restarts its CSS animations: an element removed from the document loses them, and Safari has no `moveBefore()`. That would replay the one-time load idle (bob, flap, wave, blink), which he has just done for real. `.is-greeted` turns off the **load** keyframes by name only, keeping each rule's duration and delay:
+
+```css
+main.home .film-merc .merc-svg.is-greeted,
+main.home .film-merc .merc-svg.is-greeted g { animation-name: none; }
+main.home .hero-device:hover .film-merc .merc-svg.is-greeted { animation-name: merc-bob-again; }
+```
+
+(`animation: none`, the shorthand, would also reset `animation-duration` to 0 s, and the hover rule sets only the name, so the re-bob would never play.) The hover rule carries `.is-greeted` so it out-ranks the suppression; the wing, arm and sparkle `*-again` hover rules get the same treatment. check-intro hovers Merc after `finish()` and expects a non-zero computed transform on the SVG within 1 s. So the end state equals the no-intro page's scroll-0 frame **once its idle has finished** (it ends within 5 s), which is what the frame check compares against.
 
 **If the intro fails:**
 
 | Failure | What happens |
 |---|---|
-| `intro.js` 404s or is blocked | The curtain's CSS failsafe fades it at 1.6 s, and the page is normal. |
+| `intro.js` 404s or is blocked | The curtain's CSS failsafe fades it from 1.2 s, and the page is normal. |
+| `intro.js` arrives late (> 0.9 s after the gate) | `html.intro-late`: the curtain fades over 0.3 s; no intro. |
 | GSAP missing | Nothing changes: the intro doesn't use it. `motion.js` returns early, so the hand-off goes to the static layout. |
-| `intro.js` throws while setting up | Its top-level `try/catch` removes `html.intro`/`intro-run` and any partial overlay, and puts Merc back if he was moved. |
+| `intro.js` throws while setting up | Its top-level `try/catch` swaps to `html.intro-late` (fade), removes any partial overlay, and puts Merc back if he was moved. |
 | `intro.js` throws mid-shot | `finish()` (above). |
 | `motion.js` missing or throws | `window.mercIntro`'s veil and the lesson hold are simply never read. The intro writes the foot directly when no hero context has claimed it. |
 
@@ -536,7 +638,7 @@ window.mercIntro = {
    - set `intro.owner = 'motion'` on setup and back to `null` on cleanup;
    - multiply the foot's opacity by `intro ? intro.veil : 1`;
    - register `intro.onFrame(rerender)` while `intro.running`, where `rerender` is `render(st.progress)`. It is pure, so this re-renders the scene at `p = 0` with the new veil.
-   - The intro calls `onFrame` callbacks only while the veil is changing (4.10–4.50), about 24 frames.
+   - The intro calls `onFrame` callbacks only while the veil is changing (4.55–4.95), about 24 frames.
 3. **The Merc replay button** (§5.7). In the hero render, where Merc's opacity is written, also write `visibility: hidden` while his opacity is 0, so a faded Merc is neither clickable nor a Tab stop. The existing hero `focusin` handler already brings beat 1 back when focus enters `.hero-device`.
 
 Without `window.mercIntro`, all three behave exactly as today.
@@ -550,8 +652,8 @@ Without `window.mercIntro`, all three behave exactly as today.
   - Tab or Shift+Tab out of it moves focus as normal, and the `focusin` elsewhere ends the intro.
   - Escape ends it from anywhere.
   - Focus is never trapped and never moved into the overlay.
-- **Keys.** Any other key (except modifiers alone) ends it and keeps its default, so Space, PageDown and the arrows scroll as usual.
-- **WCAG 2.2.2.** The intro's motion is 4.7 s, under 5 s, and can be stopped at any time. Nothing loops. Its own content never blinks or flashes more than 3 times a second.
+- **Keys.** Tab, Shift+Tab and modifier keys on their own **don't** end the intro (so the first Tab can land on Skip; the second Tab moves focus on and the `focusin` ends it). Escape and every other key end it and keep their default, so Space, PageDown and the arrows scroll as usual. check-intro: Tab once at t = 1.0 s → the overlay is still up and Skip has focus; Tab again → the intro has ended and focus is on the next control.
+- **WCAG 2.2.2.** The intro's motion is 5.0 s, at the 5 s limit, and can be stopped at any time. Nothing loops. Its own content never blinks or flashes more than 3 times a second.
 - **Forced colours, print, Increase Contrast.**
   - Forced colours: no intro (§5.1).
   - Print: the overlay and the curtain are `display: none`.
@@ -563,12 +665,13 @@ Without `window.mercIntro`, all three behave exactly as today.
   - `check-intro` asserts CLS = 0 with the intro and equal to the no-intro page's CLS (≤ 0.01 at 1440×900, per `marketing-home-v2.md`).
 - **LCP.**
   - Today's LCP element is the hero h1, painted at first paint. With the gate, the h1 is still laid out and **painted at first paint**, under the curtain. Chrome's LCP doesn't account for occlusion (an element under a fixed layer still records its paint), so the LCP entry is still the h1, at about first paint.
-  - Later frames can't take its place:
-    - the hero copy's JS from-states are applied after the h1's first paint, and an element is reported only once;
-    - the intro's own text is smaller than the h1: "Hey, I'm Merc." is about 480 × 75 px at 1440 against the h1's 620 × 150, and about 265 × 42 against 358 × 90 on phones;
+  - **That only holds if the h1 is at opacity 1 in that first paint.** Deferred scripts can run before the first frame is drawn (a warm HTTP cache in a new session, a fast parse). So `intro.js` writes **no** starting state on the copy or the phone until both (a) a `first-contentful-paint` entry has been observed (`PerformanceObserver` on `paint`, `buffered: true`) followed by a double `requestAnimationFrame`, and (b) the clock has reached **3.70 s**, just before the ground starts to fade. Until then the copy and phone sit at their natural state under the opaque ground, where they are invisible anyway. If (a) hasn't happened by 3.70 s, the copy simply isn't animated (it is revealed in place by the ground's fade).
+  - Later frames can't take the h1's place:
+    - the copy's from-states come after its first paint, and an element is reported only once;
+    - the intro's own text is smaller than the h1: "Hey, I’m Merc." is about 480 × 75 px at 1440 against the h1's 620 × 150, and about 265 × 42 against 358 × 90 on phones;
     - Merc and the trail are inline SVG, and the stars a canvas, and none of these is an LCP candidate.
-  - `check-intro` asserts this: the last `largest-contentful-paint` entry is `#hero-headline`, with `startTime` within 100 ms of `first-contentful-paint`, at 1440×900 and at 390×844.
-  - **The honest trade-off:** on a first visit the visitor *sees* the h1 at about 3.7 s (B8), not at first paint. That's the point of the shot. Skip, scrolling, a tap or Escape show it at once. If the metric behaves differently in a future Chrome (an occlusion-aware LCP), the fallback is to start the copy's emergence earlier, not to drop the h1 from the first paint.
+  - `check-intro` asserts this: the last `largest-contentful-paint` entry is `#hero-headline`, with `startTime` within 100 ms of `first-contentful-paint`, at 1440×900 and at 390×844, **with a cold cache and again with a warm HTTP cache and a fresh `sessionStorage`**.
+  - **The honest trade-off:** on a first visit the visitor *sees* the h1 at about 4.0 s (B8″), not at first paint. That's the point of the shot. Skip, scrolling, a tap or Escape show it at once. If the metric behaves differently in a future Chrome (an occlusion-aware LCP), the fallback is to start the copy's emergence earlier, not to drop the h1 from the first paint.
 - **Network.** The intro makes no request of its own after `intro.js` (no fonts, no images, no fetch). `check-tokenizer`'s "no request while the card is used" can't be affected.
 
 ### 5.7 Replay through Merc
@@ -596,12 +699,13 @@ With `?introdebug`, and only then, `intro.js` defines:
 ```js
 window.__mercIntro = {
   duration,              // END
-  beats,                 // { B0: [0, .4], B1: [.3, 1.0], … } from the tables above
+  beats,                 // { B0: [0, .4], B1: [.3, .86], … } from the tables above
   seek(t),               // pause and render(t) exactly; Merc stays in the overlay
   play(), pause(),
   finish(),              // the real finish()
   layout(),              // { W, H, S0, G, C, k, P, M } as measured
   frames,                // rAF timestamps recorded while playing (for smoothness stats)
+  rig,                   // the rig API bound to Merc (§3.2), for pose tests
 };
 ```
 
@@ -616,9 +720,9 @@ window.__mercIntro = {
 | Item | What changes per frame | Cost class |
 |---|---|---|
 | `div.mi-merc` | `transform` (translate, rotate, scale) and `opacity` | Compositor |
-| Merc's joints (≤ 12 `g.mi-*`) | the SVG `transform` attribute | Repaints Merc's layer: about 30 shapes with gradients, ≤ 373 × 466 CSS px |
-| `canvas.mi-stars` | a 2D redraw: ≤ 196 arcs, ≤ 26 streaks, the shooting star (0–3.85 s only) | One canvas repaint, about 0.3–0.6 ms desktop, ≤ 1.5 ms on an A14 iPhone |
-| `svg.mi-trail` | `stroke-dashoffset` on 2 paths, opacity (3.40–4.20) | Repaints one path |
+| Merc's joints (≤ 20 `g.mr-*`) | the SVG `transform` attribute | Repaints Merc's layer: about 30 shapes with gradients, ≤ 373 × 466 CSS px |
+| `canvas.mi-stars` | a 2D redraw: ≤ 196 arcs, ≤ 26 streaks, the shooting star (0–4.05 s only) | One canvas repaint, about 0.3–0.6 ms desktop, ≤ 1.5 ms on an A14 iPhone |
+| `svg.mi-trail` | `stroke-dashoffset` on 5 paths, opacity (3.60–4.72) | Repaints the trail's box |
 | `.mi-glow`, `.mi-ground`, `.mi-sky` | transform and opacity | Compositor |
 | type words (≤ 9 spans) | transform and opacity | Compositor, while moving |
 | Hero copy children (6), `.phone` | `translate` and opacity | Compositor, while moving |
@@ -630,8 +734,8 @@ window.__mercIntro = {
 
 ### 7.2 Layers and `will-change`
 
-- **`will-change: transform`** goes on `.mi-merc`, `.mi-glow` and `.mi-ground` while the intro runs, and on each hero copy child and `.phone` only during its own emergence window (removed at rest). Text that rests on a composited layer can lose subpixel anti-aliasing, and the final frame must match the page's.
-- **Merc stays crisp.** Merc's box is laid out at his largest size (SMAX) and only ever scaled ≤ 1, so the layer is rasterised at its largest size and scaled down, never up. His joints repaint the layer every frame anyway. `will-change` comes off `.mi-merc` at 4.30, so Chrome re-rasterises him at the landing scale before the handoff (no resampling shimmer at the swap).
+- **`will-change: transform`** goes on `.mi-glow` and `.mi-ground` while the intro runs, and on each hero copy child and `.phone` only during its own emergence window (removed at rest). Text that rests on a composited layer can lose subpixel anti-aliasing, and the final frame must match the page's.
+- **Not on `.mi-merc`.** His joints change SVG attributes every frame, so his layer is re-rasterised every frame anyway; `will-change: transform` buys nothing there. Worse, Chrome may keep a `will-change` layer's raster scale from when the layer was created, which for Merc is during the approach at about 0.02–0.1 of his size, so he could look soft at the peak. Without it, his transform changes each frame and Chrome rasterises at the current scale. His box is laid out at SMAX and only ever scaled ≤ 1. check-intro compares a real-time screencast frame at 1.05 s with `seek(1.05)`: the sharpness (mean gradient magnitude over his box) must match within 5%.
 - **Never animated:** `filter`, blur, `box-shadow`, `backdrop-filter`, `clip-path`, `mix-blend-mode`, SVG filters, colour, font-weight or letter-spacing.
 
 ### 7.3 Canvas or SVG
@@ -651,7 +755,7 @@ window.__mercIntro = {
 - **Low Power Mode and ProMotion.** At 30 fps or 120 fps the clock is time-based, so the shot runs the same length.
 - **Background tabs.** `visibilitychange → hidden` and `pagehide` → `finish()`. A tab brought back never resumes mid-shot.
 - **Storage.** `sessionStorage` is in `try/catch`. Old private modes throw; the intro then plays once per page view.
-- **Touch.** `touchstart`/`pointerdown` listeners are passive, with no `preventDefault`, so a tap that skips still works as a tap on whatever is under it after the frame. It reaches the page only after `finish()` has removed the overlay.
+- **Touch.** `touchstart`/`pointerdown` listeners are passive (no `preventDefault`, so scrolling stays native). The click that iOS synthesises from a skipping tap is swallowed by the one-shot listener in §5.4, so the tap never opens what is under it.
 - **Memory.** One canvas at most 5.3 MB, removed at the end. No offscreen canvases or images.
 - **Data.** Save-Data isn't exposed in Safari (`navigator.connection` is undefined). Low Data Mode users get the intro; it fetches nothing extra, so that's acceptable.
 
@@ -667,15 +771,15 @@ Headless Chrome over CDP, the same driver as `check-tokenizer.mjs`. Usage:
 node scripts/check-intro.mjs [url]
 ```
 
-Sizes: 1440×900, 1280×800, 1920×1080, 1024×768, 1440×700, 768×1024 @2x touch, 390×844 @3x (touch, an iPhone UA, `mobile: true`) and 320×568.
+Sizes: 1440×900, 1280×800, 1920×1080, 1024×768, 1440×700, 768×1024 @2x touch, 1024×1366 @2x touch (iPad Pro portrait: desktop composition), 820×1180 @2x touch (mobile composition), 1180×820 @2x touch, 390×844 @3x (touch, an iPhone UA, `mobile: true`) and 320×568.
 
-1. **The rig.** The pixel diffs in §3.2 at DPR 1, 2 and 3, threshold 0. `outerHTML` is identical after `unrig()`.
+1. **The rig.** `build-merc-rig.mjs --check`; the pixel diffs in §3.4 at DPR 2 and 4; `outerHTML` identical after `rig.rest()`.
 2. **The end frame.**
    - Load A: `?introdebug`, then `seek(END)` and `finish()`.
    - Load B: session flag set, so no intro.
    - In both, pause the lesson replay at 0 and wait for the idle to end (or `animation: none`).
    - Full-viewport screenshots must be **identical**.
-   - Also screenshot at `seek(4.69)` before `finish()` against after it: the swap is invisible, with a max channel delta ≤ 2 on ≤ 0.05% of pixels (Merc's resampling only).
+   - Also screenshot at `seek(4.99)` before `finish()` against after it: the swap is invisible, with a max channel delta ≤ 2 on ≤ 0.05% of pixels (Merc's resampling only).
 3. **One Merc.** Step `seek()` every 1/60 s over [0, END]:
    - there is exactly one `svg.merc-svg` in the document, and while the intro runs it's inside `.mi-merc`;
    - `.film-merc` has no child;
@@ -684,7 +788,11 @@ Sizes: 1440×900, 1280×800, 1920×1080, 1024×768, 1440×700, 768×1024 @2x tou
    - Escape, a wheel, `touchstart`, a click on Skip, Tab past Skip, `resize`, and `visibilitychange`: each removes the overlay within one animation frame.
    - The next screenshot equals the end frame (or, for a wheel, the page scrolled from 0).
    - The h1 is visible and focus is sane.
-   - Esc at t = 0.1, 1.0, 2.5, 3.6 and 4.4.
+   - Esc at t = 0.1, 1.0, 2.5, 3.6 and 4.6.
+   - A tap at the App Store badge's coordinates at t = 2.5: the overlay goes, and no navigation or new target follows (the click swallow).
+   - Tab at t = 1.0: the overlay stays and Skip has focus; Tab again: it ends (§5.6).
+   - A `scroll` event at y = 0 and a height-only `resize` (−80 px, coarse pointer) at t = 0.5: the intro keeps playing.
+   - After `finish()`, hovering Merc gives a non-zero computed transform on his SVG within 1 s (the re-bob still works).
 5. **Bypasses.** No overlay, no `html.intro`, and the page is the static page as it is today:
    - `/#demo`, `/#cta`, `/#reels`, `?tokenizer=money`;
    - reduced motion (also with `?introdebug`);
@@ -699,7 +807,7 @@ Sizes: 1440×900, 1280×800, 1920×1080, 1024×768, 1440×700, 768×1024 @2x tou
    - An exception injected into `render()`: the end frame, no overlay.
 7. **No requests** after `load` while the intro plays. **No console errors or warnings.**
 8. **CLS and LCP** as in §5.6.
-9. **No horizontal overflow**, 320–1920, sampled at t = 0.5, 1.05, 2.5, 3.7 and after the end.
+9. **No horizontal overflow**, 320–1920, sampled at t = 0.5, 1.02, 1.4, 2.5, 3.8, 4.5 and after the end.
 10. **Accessibility.**
     - The AX tree has `#hero-headline` and the badge link from the first sample (t ≈ 0).
     - The Skip button: role button, name "Skip intro", the first Tab stop.
@@ -711,6 +819,12 @@ Sizes: 1440×900, 1280×800, 1920×1080, 1024×768, 1440×700, 768×1024 @2x tou
       - desktop p95 ≤ 20 ms and no frame over 50 ms;
       - throttled mobile p95 ≤ 34 ms.
     - No long tasks (`PerformanceObserver` `longtask`).
+
+12. **The arrival is an approach, not a pop.** From the stepped frames over 0.30–1.10 s at 60 fps, Merc's rendered height never changes by more than 1.2× between consecutive frames, and the size's rate of change has no sign flip except at the 1.02 peak.
+13. **The sparkles hand off exactly.** At 1440×900 (STORY), `seek(3.74)` and `seek(4.26)`: the overlay clone's sparkle positions equal the page's own `svg.stars` positions (0 px), and the document has no duplicate ids.
+14. **Nothing clips on mobile.** At 390×844, the bounding box of every non-transparent Merc pixel stays inside the viewport during 1.10–1.85 s.
+15. **Lateness.** Cold cache, Fast 4G + 4× CPU at 390×844: the stars or the h1 are visible by 1.5 s after FCP; with `intro.js` delayed 2 s, the curtain fades (no snap: two consecutive screenshots 100 ms apart show partial opacity) and no intro starts.
+16. **Merc's sharpness** at 1.05 s in a real-time screencast matches `seek(1.05)` within 5% (§7.2).
 
 ### 8.2 `scripts/check-tokenizer.mjs`
 
@@ -740,24 +854,25 @@ Sizes: 1440×900, 1280×800, 1920×1080, 1024×768, 1440×700, 768×1024 @2x tou
 
 ## 9. Open questions for the founder
 
-1. **The brief.** The full brief (`merc-intro-brief.md`) wasn't at its path when this was written. Check §0 against it, especially the exact lines, the lavender, and whether "notices the right side" means the phone.
-2. **Which Merc.** The site's art and the app's Nov 2026 Merc differ clearly (§3.3). This design keeps the site's, the logo's Merc. The blink is a squeeze of his dash eyes. Adopting the app's open eyes would be a site-wide brand change.
-3. **The colour of "Merc."** The brief says lavender. This design uses `#C2AEFF` (Merc's sparkle, 9.5:1). The site's headline rule says periwinkle `#9DB2FF` (9.0:1). Which one?
+1. **GSAP.** The brief says to use the existing GSAP infrastructure (and to consider MotionPathPlugin). This design deliberately doesn't (§1.5): the intro must start before GSAP has downloaded and must work if it fails, so it runs on its own clock with hand-written eases and hand-sampled curves. The scroll film still runs on GSAP, untouched. OK?
+2. **Which Merc.** The site's art and the app's Nov 2026 Merc differ clearly (§3.5). This design keeps the site's, the logo's Merc. The blink is a squeeze of his dash eyes. Adopting the app's open eyes would be a site-wide brand change.
+3. **The colour of "Merc."** The brief says lavender. This design uses `var(--sparkle)` (`#C2AEFF`, Merc's sparkle, 9.5:1). The site's headline rule uses `var(--periwinkle)` (`#9DB2FF`, 9.0:1). Which one?
 4. **Mobile ending.** On phones his existing spot is below the fold, so he dives out of frame toward it (§2.4). The alternative is a new, visible perch on the phone's top edge at scroll 0. That would change the static mobile page for everyone, reduced motion and no-JS included.
 5. **New UI text.**
    - "Skip intro";
    - the Merc button's accessible name, "Replay Merc's hello";
    - the intro's two lines, which come from the brief and are on screen only (`aria-hidden`).
    The v3 rule is no new copy without the founder's OK.
-6. **First-visit cost.** First-time visitors see the headline at about 3.7 s, not at first paint, unless they skip, scroll or tap. The metrics (LCP and CLS) are unaffected (§5.6). Is that the trade the founder wants?
+6. **First-visit cost.** First-time visitors see the headline at about 4.0 s, not at first paint, unless they skip, scroll or tap. The metrics (LCP and CLS) are unaffected (§5.6). Is that the trade the founder wants?
 7. **Replay scrolls to the top.** A replay from a scrolled position jumps to the top under the curtain, because the shot ends on the hero (§5.7). Fine?
+8. **Length.** The shot is 5.0 s, the top of the brief's 4–5 s, to give the tagline about a second of reading time and the finished ? a 0.3 s hold. Shorter is possible only by cutting one of those.
 
 ## 10. Build order (each step committed, all checks re-run)
 
-1. **The rig.** `rig()`/`unrig()` in `intro.js` behind `?introdebug=rig`, and `check-intro`'s rig pixel diffs passing at 0.
-2. **The gate and curtain.** The head snippet through `build-site-chrome.mjs`, the curtain and failsafe in `home.css`, the bypasses, and the `check-intro` bypass and failure items.
-3. **The desktop shot.** `render(t)` B0–B9, with the stars, trail and type; the end-frame identity at 1440×900 and 1280×800; the debug hook; stepped frames and a contact sheet.
-4. **Integration.** `finish()` and the ledger, the skips, focus, and `motion.js`'s two hooks (the lesson hold and the foot veil); the end frame at every desktop size, including v2 at 1440×700.
-5. **The mobile composition.** 390×844 @3x and 768×1024; the off-screen handoff; touch skip.
+1. **The rig.** `scripts/build-merc-rig.mjs` (and `--check`), the rigged Merc in `index.html`, the rig API at the top of `intro.js` (not yet loaded by the page), the rest-pose pixel diffs (§3.4) and a contact sheet of the key poses.
+2. **The gate and curtain.** The head snippet and the first-deferred `intro.js` through `build-site-chrome.mjs`, the curtain, its fade and failsafe in `home.css`, the bypasses, and the `check-intro` bypass, lateness and failure items.
+3. **The desktop shot.** `render(t)` B0–B9, with the stars, burst, trail and type; the end-frame identity at 1440×900 and 1280×800; the debug hook; stepped frames and a contact sheet.
+4. **Integration.** `finish()` and the ledger, the skips (with the click swallow and the scroll/resize thresholds), focus, and `motion.js`'s two hooks (the lesson hold and the foot veil); the end frame at every desktop-composition size, including v2 at 1440×700 and the iPads.
+5. **The mobile composition.** 390×844 @3x, 768×1024 and 820×1180; the loop clamp; the off-screen handoff; touch skip.
 6. **Replay through Merc.**
 7. **The full check pass.** Real-time screencasts, smoothness numbers, docs updated (`marketing-site.md`, `marketing-home-v2.md`).
