@@ -362,6 +362,8 @@ The pixel diff in §3.4 is the proof.
 
 **Transforms.** The rig API writes each joint's pose as an SVG `transform` **attribute**: one `matrix(…)` equal to `translate(pivot + t) · rotate(r) · skewX(k) · scale(sx, sy) · translate(−pivot)`. The pivot is baked into the matrix, so no browser's `transform-origin` / `transform-box` handling is involved (consistent in Safari, Chrome and Firefox), and nested joints (the elbow inside the shoulder inside the torso) compose naturally. At an identity pose the attribute is **removed**, not written as `matrix(1 0 0 1 0 0)`. Values are rounded to 1e-4 and unchanged values are skipped (a write cache, like `motion.js`'s `put()`).
 
+**While Merc is in the overlay**, `.merc-intro .merc-svg, .merc-intro .merc-svg g { animation-name: none; }` turns off `styles.css`'s one-time idle keyframes (bob, flap, wave, blink, twinkle): moving the SVG restarts them, and they would fight the rig on the original groups. Back in the slot, `.is-greeted` (§5.4) does the same job.
+
 ### 3.3 The only redrawn parts: two-piece arms
 
 Both arms need an elbow (the brief asks for upper arms and forearms; the wave needs it). Merc's arms have no drawn hand (they end in a rounded tip), so **the hand is the forearm's rounded end**. No mitten or fingers are added, which keeps the character the same. The wave is the elbow's swing plus the shoulder's follow-through.
@@ -398,6 +400,17 @@ Pose fields (degrees, art units, factors): `root {x, y, r, s}`, `squash {sx, sy}
 
 1. At rest no joint has a `transform` attribute and both two-piece arms are `display="none"`. After any sequence of poses, `rig.rest()` returns the SVG to that state: `svg.outerHTML` after `rest()` equals the generated markup (check-intro asserts it).
 2. **Pixel diff.** Headless Chrome, DPR 2 and 4: (a) `merc.svg` drawn standalone; (b) the rigged SVG standalone; (c) the page's slot Merc before the rig (main `a235990`) and (d) after, both with reduced motion (no idle). (a) = (b) and (c) = (d) must hold; any non-zero difference is reported as a percentage of pixels and a max channel delta, and anything beyond anti-aliasing noise fails. If a change ever produces one, fix the rig, not the threshold.
+**As built (step 1, 2026-12-17).** `outerHTML` after posing every key pose, bending both elbows and fading the sparkle, then `rest()`, is identical to the generated markup. Pixel diffs, headless Chrome (sRGB), navy ground:
+
+| Comparison | DPR 2 | DPR 4 |
+|---|---|---|
+| `merc.svg` vs rig, standalone, 112 px wide | 1 pixel of 62,720 differs (0.0016%), max channel delta 1 | 0 |
+| the same at 240 px and 466 px wide | 0 | 0 |
+| page slot, main `a235990` vs rigged page, 1440×900, reduced motion | 0 | 0 |
+| page slot, 390×844 @3x | 0 (DPR 3) | — |
+
+On the rigged page the original groups still get their idle keyframes (`merc-bob`, `merc-flap-l/r`, `merc-wave`, `merc-blink`, `merc-twinkle`), and the document has no duplicate ids.
+
 3. A contact sheet of the key poses (rest, star, incoming, loop, brake, blink, tilt, wave up/down, notice, dip, launch, flight, descent, land) is reviewed by eye for anatomy (no detached limbs, no gaps at joints, wings attached to the band).
 
 ### 3.5 Compared with the app's Merc (the Nov 2026 helmet): flagged
