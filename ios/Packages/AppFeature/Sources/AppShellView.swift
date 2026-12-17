@@ -318,7 +318,7 @@ struct AppShellView: View {
                 reminderStore: reminderStore,
                 scheduler: scheduler,
                 gamificationStore: gamificationStore,
-                nextLessonId: progress.frontierLessonId(in: trackStore.track),
+                nextLessonId: progress.nextLessonId(in: trackStore.track),
                 certificates: env.certificates,
                 onDone: { showProgress = false }
             )
@@ -1010,7 +1010,7 @@ struct AppShellView: View {
         LessonPlayerView(model: launch.model)
             .id(launch.model.machine.attempt.attemptId)
             .readingSizeFloor(isBasics ? trackStore.basicsReadingSize : .standard)
-            .certificateLessonSlot(env.certificates)
+            .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics)
             .achievementToasts(achievementStore)
             .sheet(isPresented: $showAskMerc) {
                 AskMercSheet(onClose: { showAskMerc = false }) {
@@ -1080,7 +1080,7 @@ struct AppShellView: View {
         // The completion that finished AI Basics: "You finished AI Basics"
         // on the complete screen, and the certificate's name sheet over the
         // lesson. Inside the `.id`, so the next lesson starts without it.
-        .certificateLessonSlot(env.certificates)
+        .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics)
         // Swapping `activeLesson` to the next lesson must give a FRESH view
         // (new ChatViewModel + re-run of `beginOrResume`), not reuse this
         // one's @State. Keying on the lesson id forces that re-identity.
@@ -1092,6 +1092,17 @@ struct AppShellView: View {
         // window is up (Explorer, streak milestones) would otherwise
         // auto-clear unseen behind it.
         .achievementToasts(achievementStore)
+    }
+
+    /// The Basics certificate card's "Take the Deep dive": the Deep dive
+    /// becomes the course and its next stop opens in place of the finished
+    /// lesson. Nil (no button) once the Deep dive has nowhere left to go.
+    private var deepDiveFromBasics: (() -> Void)? {
+        guard let stop = HomeState.deepDiveLead(progress: progress, movesPastPendingCheck: true) else { return nil }
+        return {
+            trackStore.choose(.deepDive)
+            advance(to: stop)
+        }
     }
 
     /// What a Basics lesson shows beyond the reused lesson screen: the text

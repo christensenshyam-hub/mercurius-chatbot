@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import AppFeature
 import CurriculumFeature
+import EngagementFeature
 
 @Suite("Lesson celebration's next stop")
 @MainActor
@@ -160,6 +161,21 @@ struct StreakEndsTonightTests {
         #expect(endsTonight(streakDay: monday, now: day(8, hour: 9)))
         // Thursday: already lapsed, nothing to count down to.
         #expect(!endsTonight(streakDay: monday, now: day(9, hour: 9)))
+    }
+
+    @Test("The countdown runs on the same day the defense reminder fires: the last save day")
+    func countdownMatchesDefenseDay() {
+        let monday = day(6)
+        let lastSaveDay = ReminderPlanner.lastSaveDay(streakDay: monday, calendar: calendar)
+        #expect(lastSaveDay == day(8))
+        for d in 6...10 {
+            let now = day(d, hour: 9)
+            let plan = ReminderPlanner.plan(now: now, calendar: calendar, hour: 18, minute: 0,
+                                            streak: 4, streakDay: monday, chattedToday: false)
+            let defends = plan.contains { $0.pose == .sleep && $0.fireDate.day == d }
+            #expect(endsTonight(streakDay: monday, now: now) == defends, "day \(d)")
+            #expect(defends == (d == 8), "day \(d)")
+        }
     }
 
     @Test("No countdown once today is saved, without a streak, or on a stale cache")

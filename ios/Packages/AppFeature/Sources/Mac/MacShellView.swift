@@ -166,7 +166,7 @@ struct MacShellView: View {
                 reminderStore: env.reminderStore,
                 scheduler: scheduler,
                 gamificationStore: gamificationStore,
-                nextLessonId: env.progressStore.frontierLessonId(in: env.trackStore.track),
+                nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track),
                 certificates: env.certificates,
                 onDone: { shell.showsProgress = false }
             )
@@ -244,6 +244,8 @@ struct MacShellView: View {
                 ?? (env.streakStore.isCurrentFresh ? env.streakStore.current : 0),
             progress: env.progressStore,
             track: env.trackStore.track
+            // Not `movesPastPendingCheck`: Today has one hero for the next
+            // stop, so an open check stays in it.
         )
         return MacTodayView(
             state: state,
@@ -367,8 +369,17 @@ struct MacShellView: View {
         // weekly goal (BEGINNER_GUIDE §2.5).
         .environment(\.nightLessonWeek, isBasics ? nil : Self.lessonWeek(lessonId: lesson.id, progress: progress))
         // The completion that finished AI Basics: "You finished AI Basics"
-        // on the complete card, and the certificate's name sheet.
-        .certificateLessonSlot(env.certificates)
+        // on the complete card, and the certificate's name sheet. Its "Take
+        // the Deep dive" makes the Deep dive the course and opens its next
+        // stop as Today will show it (none once the Deep dive is done too).
+        .certificateLessonSlot(env.certificates, onDeepDive: HomeState.deepDiveLead(
+            progress: progress, movesPastPendingCheck: false
+        ).map { stop in
+            {
+                env.trackStore.choose(.deepDive)
+                shell.open(stop)
+            }
+        })
         // The lesson sets the window's title, subtitle and way back itself.
     }
 

@@ -198,6 +198,25 @@ struct StreakStoreTests {
     func noConfirmedDay() {
         #expect(StreakStore(defaults: freshDefaults("streak")).lastConfirmedDay == nil)
     }
+
+    @Test("The save deadline is the end of the server's last save day, in New York time")
+    func saveDeadlineInServerZone() {
+        var newYork = Calendar(identifier: .gregorian)
+        newYork.timeZone = TimeZone(identifier: "America/New_York")!
+        let endOfWed = newYork.date(from: DateComponents(year: 2026, month: 7, day: 9))!
+        // A chat moment: 12:00 Pacific Monday is Monday in New York too.
+        let monNoonPT = newYork.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 15))!
+        #expect(StreakStore.saveDeadline(stamp: monNoonPT) == endOfWed)
+        // 22:30 Pacific Monday is already Tuesday on the server.
+        let monLatePT = newYork.date(from: DateComponents(year: 2026, month: 7, day: 7, hour: 1, minute: 30))!
+        #expect(StreakStore.saveDeadline(stamp: monLatePT)
+                == newYork.date(from: DateComponents(year: 2026, month: 7, day: 10)))
+        // A launch seed stamps UTC midnight of the server's date: that date.
+        let store = StreakStore(defaults: freshDefaults("streak"))
+        store.seed(streak: 3, lastSessionDate: "2026-07-06")
+        #expect(store.saveDeadline == endOfWed)
+        #expect(StreakStore.saveDeadline(stamp: nil) == nil)
+    }
 }
 
 @MainActor

@@ -10,18 +10,32 @@ public struct CertificateReadyCard: View {
     private let date: Date?
     private let compact: Bool
     private let onOpen: () -> Void
+    /// "Take the Deep dive", under the certificate button. Only on the
+    /// Basics card, and only when the host can lead there.
+    private let onDeepDive: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// `compact` (iPhone): a small preview beside the words, as the Mac's
     /// card always has it, for the lesson-complete sheet, which also holds
     /// the headline, "Try this today" and the way on.
+    ///
+    /// `onDeepDive`: the Basics card's way on into the Deep dive, so
+    /// finishing the Basics isn't a dead end (retention audit finding 11).
+    /// Ignored on the Deep dive's own card.
     public init(kind: CertificateKind, name: String, date: Date? = nil, compact: Bool = false,
-                onOpen: @escaping () -> Void) {
+                onOpen: @escaping () -> Void, onDeepDive: (() -> Void)? = nil) {
         self.kind = kind
         self.name = name
         self.date = date
         self.compact = compact
         self.onOpen = onOpen
+        self.onDeepDive = Self.deepDiveAction(for: kind, onDeepDive)
+    }
+
+    /// The "Take the Deep dive" action a card of `kind` keeps: the Basics
+    /// card's only.
+    nonisolated static func deepDiveAction(for kind: CertificateKind, _ action: (() -> Void)?) -> (() -> Void)? {
+        kind == .basics ? action : nil
     }
 
     public var body: some View {
@@ -44,6 +58,11 @@ public struct CertificateReadyCard: View {
                     NightSecondaryButton(CertificateReadyCopy.button, systemImage: "rosette", action: onOpen)
                         .help("Add your name, then print or save your certificate")
                         .padding(.top, 4)
+                    if let onDeepDive {
+                        NightTextButton(CertificateReadyCopy.deepDiveButton, action: onDeepDive)
+                            .help(CertificateReadyCopy.deepDiveHint)
+                            .accessibilityIdentifier("certificate.deepDive")
+                    }
                 }
             }
         }
@@ -69,6 +88,11 @@ public struct CertificateReadyCard: View {
             }
             BrandButton(CertificateReadyCopy.button, style: .secondary, action: onOpen)
                 .accessibilityHint("Add your name, then print or save your certificate")
+            if let onDeepDive {
+                BrandButton(CertificateReadyCopy.deepDiveButton, style: .ghost, action: onDeepDive)
+                    .accessibilityHint(CertificateReadyCopy.deepDiveHint)
+                    .accessibilityIdentifier("certificate.deepDive")
+            }
         }
         .padding(BrandSpacing.lg)
         .frame(maxWidth: .infinity)
@@ -108,6 +132,9 @@ public struct CertificateReadyCard: View {
 public enum CertificateReadyCopy {
     public static let eyebrow = "Course complete"
     public static let button = "Get Your Certificate"
+    /// The Basics card's way on: the words "Your path" uses for the course.
+    public static let deepDiveButton = "Take the Deep dive"
+    public static let deepDiveHint = "Opens the Deep dive, the next course"
 
     public static func headline(_ kind: CertificateKind) -> String {
         switch kind {

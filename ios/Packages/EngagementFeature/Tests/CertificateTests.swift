@@ -329,3 +329,22 @@ struct CertificateCenterTests {
         #expect(CertificateSheetCopy.nameLabel == "Your name, as it should appear")
     }
 }
+
+// Retention audit finding 11: finishing the Basics leads on.
+@Suite("Certificate card copy")
+struct CertificateReadyCopyTests {
+    @Test("The Basics card's way on uses Your path's words for the Deep dive")
+    func deepDiveButton() {
+        #expect(CertificateReadyCopy.deepDiveButton == "Take the Deep dive")
+        #expect(CertificateReadyCopy.deepDiveHint == "Opens the Deep dive, the next course")
+        #expect(CertificateReadyCopy.button == "Get Your Certificate")
+    }
+
+    @Test("Only the Basics card keeps the Deep dive button, and only when the host offers one")
+    func deepDiveButtonGating() {
+        let action: () -> Void = {}
+        #expect(CertificateReadyCard.deepDiveAction(for: .basics, action) != nil)
+        #expect(CertificateReadyCard.deepDiveAction(for: .basics, nil) == nil)
+        #expect(CertificateReadyCard.deepDiveAction(for: .deepDive, action) == nil)
+    }
+}

@@ -79,7 +79,7 @@ final class AppStoreScreenshots: XCTestCase {
 
         // Home → Chat. The "Debate" mode pill is unique to the chat screen
         // (unaffected by the slimmed-down header that dropped the brand caption).
-        let chatCTA = app.buttons["Chat with Merc"]
+        let chatCTA = app.buttons["home.chat"]
         XCTAssertTrue(chatCTA.waitForExistence(timeout: Self.timeout), "Never reached Home")
 
         // 0 — Home. Merc's entrance and the typed greeting run ~2 s after the
