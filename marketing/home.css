@@ -1,0 +1,1400 @@
+/* ============================================================
+   Mercurius AI — homepage "launch film" (index.html only)
+   ============================================================
+   Loaded after styles.css on the homepage only, and every rule is
+   scoped to main.home, so no other page changes. Spec:
+   docs/marketing-home-v2.md; system: docs/marketing-design.md.
+
+   Three layers:
+   - The static page (no JS, reduced motion, phones under 600px):
+     every word shows, nothing is hidden here, no tall scroll tracks.
+   - html.motion (motion.js adds it from 600px up when the visitor
+     hasn't asked for reduced motion): the tall sticky tracks, sized
+     here so they're in place before GSAP runs. GSAP sets every
+     from-state itself.
+   - The phone: the app recreated in HTML, sized in the app's points
+     (--pt = the phone's width / 413, an iPhone's 393pt screen plus a
+     10pt bezel), so it scales as one picture. The whole phone is
+     aria-hidden; the words it shows are in a transcript beside it.
+
+   Never put a transform, zoom, filter or will-change on the "bank"
+   card (#demo .tok) or anything around it: the map is drawn at the
+   width it measures (scripts/check-tokenizer.mjs).
+     1. Chapters
+     2. The phone
+     3. Hero
+     4. 01 · Try it (#demo)
+     5. 02 + 03 · The film (#modes, #app)
+     6. What you get (#inside)
+     7. Proof, reels, more
+     8. End card (#cta)
+     9. Contrast, forced colours, reduced motion, print
+   ============================================================ */
+
+/* Lenis (motion.js adds html.lenis at STORY sizes on a fine pointer):
+   the document keeps its natural height, and while Lenis drives a scroll
+   the browser's own smooth scrolling stays out of its way. */
+html.lenis, html.lenis body { height: auto; }
+html.lenis.lenis-smooth { scroll-behavior: auto; }
+
+/* ---------- 1. Chapters ---------- */
+/* A big chapter numeral over the eyebrow (aria-hidden: it repeats the
+   order). Periwinkle at 52%: 3.3:1 on --night and --night-deep, past the
+   3:1 large text needs. */
+main.home .ch-num {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: clamp(3.5rem, 2.2rem + 5vw, 7rem);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  font-variant-numeric: lining-nums;
+  color: rgba(157, 178, 255, 0.52);
+}
+/* On the proof band's blue, white at 70% (3.1:1 or more on its lightest blue). */
+main.home .proof-band .ch-num { color: rgba(255, 255, 255, 0.7); }
+main.home .ch-head { max-width: 720px; margin: 0 0 var(--space-7); }
+main.home .ch-head .section-title { margin-bottom: var(--space-3); }
+
+/* ---------- 2. The phone ---------- */
+main.home { --phone-w: 290px; }
+main.home .phone {
+  --pt: calc(var(--phone-w) / 413);
+  position: relative;
+  flex: none;
+  width: var(--phone-w);
+  aspect-ratio: 413 / 872;
+  border-radius: calc(66 * var(--pt));
+  background: linear-gradient(155deg, #2B3275 0%, #151B4A 38%, #0A0E2C 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(157, 178, 255, 0.32),
+    inset 0 0 0 calc(4 * var(--pt)) #070A24,
+    0 calc(40 * var(--pt)) calc(110 * var(--pt)) calc(-18 * var(--pt)) rgba(2, 4, 24, 0.85);
+}
+main.home .phone-screen {
+  position: absolute;
+  inset: calc(10 * var(--pt));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: calc(56 * var(--pt));
+  background: #0B0E2E;
+  color: #F1F2FF;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: calc(17 * var(--pt));
+  line-height: 1.4;
+  letter-spacing: -0.005em;
+  text-align: left;
+  -webkit-user-select: none;
+          user-select: none;
+}
+/* The home indicator. */
+main.home .phone-screen::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(8 * var(--pt));
+  width: calc(134 * var(--pt));
+  height: calc(5 * var(--pt));
+  margin-left: calc(-67 * var(--pt));
+  border-radius: calc(3 * var(--pt));
+  background: rgba(241, 242, 255, 0.85);
+}
+main.home .phone-screen p { margin: 0; }
+main.home .phone-screen svg { display: block; flex: none; fill: currentColor; }
+main.home .phone-screen strong { color: inherit; font-weight: 700; }
+
+main.home .ph-status {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(54 * var(--pt));
+  padding: calc(6 * var(--pt)) calc(30 * var(--pt)) 0 calc(44 * var(--pt));
+}
+main.home .ph-time { font-weight: 600; font-size: calc(17 * var(--pt)); letter-spacing: 0; }
+main.home .ph-island {
+  position: absolute;
+  left: 50%;
+  top: calc(11 * var(--pt));
+  width: calc(124 * var(--pt));
+  height: calc(36 * var(--pt));
+  margin-left: calc(-62 * var(--pt));
+  border-radius: calc(20 * var(--pt));
+  background: #000;
+}
+main.home .ph-sys { display: flex; align-items: center; gap: calc(5 * var(--pt)); }
+main.home .ph-i-signal, main.home .ph-i-wifi { width: calc(18 * var(--pt)); height: calc(18 * var(--pt)); }
+main.home .ph-i-battery { width: calc(27 * var(--pt)); height: calc(27 * var(--pt)); }
+
+/* Lesson header: "UNIT 01 · LESSON 1 OF 4", the title, Done. */
+main.home .ph-lesson-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(12 * var(--pt));
+  padding: calc(8 * var(--pt)) calc(20 * var(--pt)) calc(10 * var(--pt));
+  border-bottom: calc(0.66 * var(--pt)) solid #2E3258;
+}
+main.home .ph-eyebrow {
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(13 * var(--pt));
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #A5B4FC;
+}
+main.home .ph-title {
+  max-width: calc(270 * var(--pt));
+  margin-top: calc(2 * var(--pt)) !important;
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(20 * var(--pt));
+  font-weight: 800;
+  line-height: 1.18;
+}
+main.home .ph-done { padding-top: calc(16 * var(--pt)); font-weight: 600; color: #A5B4FC; }
+
+/* The thread. Without JS it shows its end (the latest turn), as the app
+   does; motion.js scrolls it as the lesson plays. Its edges fade like the
+   app's (PR #100). */
+main.home .ph-thread {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  padding: 0 calc(16 * var(--pt));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 calc(14 * var(--pt)), #000 calc(100% - calc(14 * var(--pt))), transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 calc(14 * var(--pt)), #000 calc(100% - calc(14 * var(--pt))), transparent 100%);
+}
+main.home .ph-thread.is-scripted { justify-content: flex-start; }
+main.home .ph-scroll {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--pt));
+  padding: calc(14 * var(--pt)) 0 calc(18 * var(--pt));
+}
+main.home .ph-who {
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--pt));
+  margin: calc(4 * var(--pt)) 0 calc(-4 * var(--pt)) calc(4 * var(--pt)) !important;
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(11.5 * var(--pt));
+  font-weight: 800;
+  color: #B7BDE2;
+}
+main.home .ph-live {
+  width: calc(8 * var(--pt));
+  height: calc(8 * var(--pt));
+  border-radius: 50%;
+  background: #34D399;
+  box-shadow: 0 0 0 calc(2 * var(--pt)) rgba(52, 211, 153, 0.2);
+}
+main.home .ph-bubble {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: calc(12 * var(--pt));
+  max-width: calc(342 * var(--pt));
+  padding: calc(14 * var(--pt)) calc(16 * var(--pt));
+  border-radius: calc(8 * var(--pt)) calc(24 * var(--pt)) calc(24 * var(--pt)) calc(24 * var(--pt));
+  background: #121641;
+  line-height: 1.42;
+}
+/* In a lesson the bubble's ground is its own layer, so it can grow with
+   the reply as it streams in (motion.js slides it; static, it's whole). */
+main.home .ph-lesson .ph-bubble { position: relative; isolation: isolate; overflow: hidden; background: none; }
+main.home .ph-bubble-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #121641;
+}
+main.home .ph-cut {
+  margin: calc(-4 * var(--pt)) 0 !important;
+  text-align: center;
+  font-size: calc(14 * var(--pt));
+  letter-spacing: 0.12em;
+  color: #959DCB;
+}
+main.home .ph-key,
+main.home .ph-quiz {
+  display: flex;
+  flex-direction: column;
+  border-radius: calc(16 * var(--pt));
+  padding: calc(13 * var(--pt)) calc(14 * var(--pt));
+}
+main.home .ph-key { gap: calc(4 * var(--pt)); background: rgba(99, 102, 241, 0.1); }
+main.home .ph-card-label {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--pt));
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(11 * var(--pt));
+  font-weight: 800;
+  letter-spacing: calc(1.2 * var(--pt));
+  color: #A5B4FC;
+}
+main.home .ph-i-card { width: calc(12 * var(--pt)); height: calc(12 * var(--pt)); }
+main.home .ph-quiz { gap: calc(8 * var(--pt)); background: rgba(99, 102, 241, 0.12); }
+main.home .ph-stem {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(8 * var(--pt));
+  margin-bottom: calc(2 * var(--pt)) !important;
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(18 * var(--pt));
+  font-weight: 700;
+  line-height: 1.25;
+  color: #A5B4FC;
+}
+main.home .ph-i-ask { width: calc(18 * var(--pt)); height: calc(18 * var(--pt)); margin-top: calc(2 * var(--pt)); }
+main.home .ph-opt {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: calc(8 * var(--pt));
+  min-height: calc(44 * var(--pt));
+  padding: calc(10 * var(--pt)) calc(10 * var(--pt));
+  border-radius: calc(6 * var(--pt));
+  background: #121641;
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258;
+  font-size: calc(14.5 * var(--pt));
+  line-height: 1.3;
+}
+main.home .ph-opt > :not(.ph-opt-graded):not(.ph-tap) { position: relative; }
+main.home .ph-letter {
+  display: grid;
+  font-family: ui-rounded, "SF Pro Rounded", inherit;
+  font-size: calc(13.6 * var(--pt));
+  font-weight: 800;
+  line-height: 1.38;
+  color: #A5B4FC;
+}
+main.home .ph-letter > span { grid-area: 1 / 1; }
+main.home .ph-letter-ok { color: #6EE7A8; }
+main.home .ph-opt--right .ph-letter > span:first-child { opacity: 0; }
+main.home .ph-opt-text { flex: 1 1 auto; }
+main.home .ph-mark { color: #6EE7A8; }
+main.home .ph-i-check { width: calc(18 * var(--pt)); height: calc(18 * var(--pt)); margin-top: 0; }
+main.home .ph-opt-graded {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(52, 211, 153, 0.15);
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #34D399;
+}
+/* The tap's ripple: an effect only, never content. */
+main.home .ph-tap {
+  position: absolute;
+  left: 46%;
+  top: 50%;
+  width: calc(56 * var(--pt));
+  height: calc(56 * var(--pt));
+  margin: calc(-28 * var(--pt)) 0 0 calc(-28 * var(--pt));
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  opacity: 0;
+  pointer-events: none;
+}
+main.home .ph-student {
+  align-self: flex-end;
+  max-width: calc(300 * var(--pt));
+  margin: calc(4 * var(--pt)) 0 !important;
+  padding: calc(12 * var(--pt)) calc(16 * var(--pt));
+  border-radius: calc(22 * var(--pt)) calc(22 * var(--pt)) calc(6 * var(--pt)) calc(22 * var(--pt));
+  background: linear-gradient(to bottom right, #6366F1, #8B5CF6);
+  color: #FFFFFF;
+  line-height: 1.38;
+}
+
+/* Composer: "Type your answer…" in a lesson, "Ask Mercurius…" in chat. */
+main.home .ph-composer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--pt));
+  padding: calc(8 * var(--pt)) calc(14 * var(--pt)) calc(34 * var(--pt));
+}
+main.home .ph-i-photo { width: calc(30 * var(--pt)); height: calc(30 * var(--pt)); color: #6366F1; }
+main.home .ph-field {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  height: calc(46 * var(--pt));
+  padding: 0 calc(16 * var(--pt));
+  border-radius: calc(23 * var(--pt));
+  background: #141A4A;
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258;
+  color: #8F9BC7;
+  white-space: nowrap;
+}
+main.home .ph-send {
+  display: grid;
+  place-items: center;
+  width: calc(46 * var(--pt));
+  height: calc(46 * var(--pt));
+  border-radius: 50%;
+  background: linear-gradient(to bottom right, #6D28D9, #4338CA);
+  color: rgba(255, 255, 255, 0.8);
+}
+main.home .ph-i-send { width: calc(24 * var(--pt)); height: calc(24 * var(--pt)); }
+
+/* Free chat: the gear and Home, the three mode pills, the thread, tabs. */
+main.home .ph-top {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  padding: calc(8 * var(--pt)) calc(24 * var(--pt)) calc(12 * var(--pt));
+  color: #F1F2FF;
+}
+main.home .ph-i-top { width: calc(26 * var(--pt)); height: calc(26 * var(--pt)); }
+main.home .ph-pills {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(8 * var(--pt));
+  padding: 0 calc(16 * var(--pt)) calc(12 * var(--pt));
+  border-bottom: calc(0.66 * var(--pt)) solid #2E3258;
+}
+main.home .ph-pills-bg {
+  position: absolute;
+  left: calc(16 * var(--pt));
+  right: calc(16 * var(--pt));
+  top: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(8 * var(--pt));
+}
+main.home .ph-pills-bg i,
+main.home .ph-pill-on {
+  height: calc(36 * var(--pt));
+  border-radius: 999px;
+}
+main.home .ph-pills-bg i { background: #121641; box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258; }
+main.home .ph-pill-on {
+  position: absolute;
+  left: calc(16 * var(--pt));
+  top: 0;
+  width: calc((100% - calc(48 * var(--pt))) / 3);
+  background: linear-gradient(to right, #6366F1, #8B5CF6);
+}
+main.home .ph-pill {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: calc(36 * var(--pt));
+  font-size: calc(15 * var(--pt));
+  color: #F1F2FF;
+}
+main.home .ph-pill.is-on { font-weight: 600; color: #FFFFFF; }
+main.home .ph-chat-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--pt));
+  overflow: hidden;
+  padding: calc(16 * var(--pt)) calc(16 * var(--pt)) calc(8 * var(--pt));
+}
+main.home .ph-student--chat { margin: 0 !important; }
+main.home .ph-replies { display: grid; }
+main.home .ph-reply {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(14 * var(--pt));
+}
+main.home .ph-row { display: flex; align-items: flex-start; gap: calc(6 * var(--pt)); }
+main.home .ph-avatar,
+main.home .mc-avatar {
+  flex: none;
+  box-sizing: border-box;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #1A1F52;
+}
+main.home .ph-avatar {
+  width: calc(38 * var(--pt));
+  height: calc(38 * var(--pt));
+  padding: calc(6 * var(--pt)) calc(3 * var(--pt)) calc(3 * var(--pt));
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258;
+}
+main.home .ph-bubble--chat {
+  max-width: calc(300 * var(--pt));
+  padding: calc(12 * var(--pt)) calc(16 * var(--pt));
+  border-radius: calc(6 * var(--pt)) calc(22 * var(--pt)) calc(22 * var(--pt)) calc(22 * var(--pt));
+  background: #1A1F52;
+}
+main.home .ph-bubble--chat { position: relative; }
+/* "Merc is typing" (the app's three dots), shown until the reply's words
+   start; static, so nothing loops. */
+main.home .ph-typing {
+  position: absolute;
+  left: calc(16 * var(--pt));
+  top: calc(12 * var(--pt));
+  display: flex;
+  gap: calc(5 * var(--pt));
+  padding: calc(8 * var(--pt)) 0;
+  opacity: 0;
+}
+main.home .ph-typing i { width: calc(8 * var(--pt)); height: calc(8 * var(--pt)); border-radius: 50%; background: #A5B4FC; }
+main.home .ph-typing i:nth-child(2) { opacity: 0.7; }
+main.home .ph-typing i:nth-child(3) { opacity: 0.45; }
+main.home .phone-screen ul { margin: 0; padding-left: calc(20 * var(--pt)); }
+main.home .phone-screen li::marker { color: #6366F1; }
+main.home .ph-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(7 * var(--pt));
+  margin-left: calc(44 * var(--pt));
+  padding: calc(8 * var(--pt)) calc(15 * var(--pt));
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #3B3F8A;
+  font-size: calc(14.5 * var(--pt));
+  color: #A5B4FC;
+}
+main.home .ph-i-more { width: calc(16 * var(--pt)); height: calc(16 * var(--pt)); }
+main.home .ph-composer--chat { padding-bottom: calc(8 * var(--pt)); }
+main.home .ph-composer--chat .ph-field { box-shadow: inset 0 0 0 calc(1.5 * var(--pt)) #6366F1; }
+main.home .ph-composer--chat .ph-send { background: rgba(183, 189, 226, 0.3); color: #0B0E2E; }
+main.home .ph-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: calc(4 * var(--pt)) calc(14 * var(--pt)) calc(26 * var(--pt));
+  padding: calc(5 * var(--pt));
+  border-radius: 999px;
+  background: #121641;
+  box-shadow: inset 0 0 0 calc(1 * var(--pt)) #2E3258;
+}
+main.home .ph-tabs span {
+  display: grid;
+  justify-items: center;
+  gap: calc(2 * var(--pt));
+  padding: calc(6 * var(--pt)) 0 calc(5 * var(--pt));
+  border-radius: 999px;
+  font-size: calc(10.5 * var(--pt));
+  font-weight: 600;
+  white-space: nowrap;
+}
+main.home .ph-tabs .is-on { background: rgba(255, 255, 255, 0.08); color: #C7D0FF; }
+main.home .ph-i-tab { width: calc(22 * var(--pt)); height: calc(22 * var(--pt)); }
+
+/* Real app screenshots, crossfaded inside the film's phone (motion.js
+   copies them in from #app). */
+main.home .ph-shots { background: transparent; pointer-events: none; }
+main.home .ph-shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  background: #0B0E2E;
+}
+
+/* ---------- 3. Hero ---------- */
+main.home .hero {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+  overflow: clip;     /* clip (not hidden) keeps the stage free to stick */
+}
+main.home .hero-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--space-6) 0 var(--space-8);
+}
+main.home .hero-grid { width: 100%; gap: var(--space-7); align-items: center; }
+/* The old hero put Merc beside the headline on phones; now he stands by the phone. */
+main.home .hero-copy .display { padding-right: 0; }
+main.home .hero-copy .pill-tag { max-width: none; }
+
+main.home .hero-device {
+  position: relative;
+  display: grid;
+  /* The phone across the top; under it the pause control and the caption,
+     centred together (the outer tracks take the spare width). */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content) minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  gap: var(--space-4) 0;
+  margin: 0;
+}
+main.home .hero-phone-wrap { position: relative; grid-column: 1 / -1; }
+/* A soft violet glow behind the phone (artwork, never behind text). */
+main.home .hero-phone-wrap::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 190%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: var(--glow-merc);
+  opacity: 0.55;
+  pointer-events: none;
+}
+/* Room on the left for Merc, who stands beside the phone, not on its glass. */
+main.home .hero-device { --phone-w: min(290px, 64vw); padding-left: calc(var(--merc-w) * 0.62); }
+main.home .hero-device-cap {
+  grid-column: 3;
+  justify-self: start;
+  max-width: 34ch;
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  text-align: left;
+  color: var(--ink-3);
+  text-wrap: balance;
+}
+main.home .phone-control[hidden] + .hero-device-cap { grid-column: 2 / 4; justify-self: center; text-align: center; }
+
+/* Merc stands at the phone's lower-left corner, peeking round it: only his
+   near wing and arm cross the bezel, so he never covers the screen's words. */
+main.home .film-merc {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--merc-w) * -0.8);
+  bottom: calc(var(--merc-w) * -0.04);
+  width: var(--merc-w);
+  pointer-events: none;
+}
+main.home .hero-device { --merc-w: min(112px, 28vw); }
+main.home .film-merc .merc-svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+/* Pause / play / replay for the phone's lesson (WCAG 2.2.2), in the
+   caption row under the phone, clear of the screen. */
+main.home .phone-control {
+  grid-column: 2;
+  margin-right: var(--space-3);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+main.home .phone-control:hover { background: #222C63; }
+main.home .phone-control svg { width: 18px; height: 18px; fill: currentColor; display: none; }
+main.home .phone-control[data-state="playing"] .pc-pause,
+main.home .phone-control[data-state="paused"] .pc-play,
+main.home .phone-control[data-state="ended"] .pc-replay { display: block; }
+
+/* The statement beat lives only in the desktop film. */
+main.home .hero-statement { display: none; }
+
+@media (min-width: 600px) {
+  main.home .hero-device { --phone-w: 320px; --merc-w: 128px; }
+}
+@media (max-width: 1023px) {
+  main.home .hero-stage { padding-top: var(--space-6); }
+  main.home .hero-copy { max-width: 620px; }
+}
+@media (min-width: 1024px) {
+  main.home .hero-stage {
+    min-height: calc(100vh - var(--header-h));
+    min-height: calc(100svh - var(--header-h));
+    padding: var(--space-6) 0;
+  }
+  main.home .hero-grid { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-8); }
+  main.home .hero-device { --phone-w: max(220px, min(370px, calc((100vh - var(--header-h) - 116px) * 0.4736))); }
+  main.home .hero-device { --merc-w: calc(var(--phone-w) * 0.4); }
+}
+@media (min-width: 1024px) {
+  main.home .hero-device { --phone-w: max(220px, min(370px, calc((100svh - var(--header-h) - 116px) * 0.4736))); }
+}
+
+/* The film: a 170vh track; the stage sticks under the header while the
+   copy drifts away, the phone sinks and fades, and the statement plays.
+   Same composition as the static hero, so nothing visible moves when
+   motion.js switches it on. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  html.motion main.home .hero { height: calc(170vh - var(--header-h)); }
+  html.motion main.home .hero-stage {
+    position: sticky;
+    top: var(--header-h);
+    height: calc(100vh - var(--header-h));
+    min-height: 0;
+  }
+  html.motion main.home .hero-statement {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--gutter) 6vh;
+    text-align: center;
+    pointer-events: none;
+  }
+  /* A pool of night behind the lines, so nothing behind them competes. */
+  html.motion main.home .hs-scrim {
+    position: absolute;
+    left: 50%;
+    top: 47%;
+    z-index: -1;
+    width: min(1100px, 92vw);
+    height: 80%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(closest-side, var(--night) 55%, rgba(10, 17, 48, 0));
+  }
+  /* Keyboard focus on the faded pause control shows it whole. */
+  html.motion main.home .phone-control:focus-visible { opacity: 1 !important; }
+}
+main.home .hs-scrim { display: none; }
+@media (min-width: 1024px) and (min-height: 640px) {
+  html.motion main.home .hs-scrim { display: block; }
+}
+/* v3 story (html.story, STORY sizes: 1024 x 740 up, motion on): a 320vh
+   track, so 220vh of scroll while the stage sticks. The statement sits in
+   the stage's upper part, the phone peeks in under it (motion.js measures
+   the coda), and no scrim: nothing sits behind the words. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  html.story main.home .hero { height: calc(320vh - var(--header-h)); }
+  html.story main.home .hero-statement { padding-bottom: 24vh; }
+  html.story main.home .hs-scrim { display: none; }
+  /* #demo follows close behind, so "01" comes up as the stage lets go. */
+  html.story main.home .tok-section { padding-top: 10vh; }
+}
+main.home .hs-line {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(3.25rem, 1.4rem + 4.6vw, 6.75rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.032em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+main.home .hs-line em { font-style: italic; color: var(--periwinkle); }
+main.home .hs-line + .hs-line { margin-top: 0.08em; }
+main.home .hs-coda {
+  max-width: 34ch;
+  margin: var(--space-7) 0 0;
+  font-size: var(--fs-lede);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+main.home .hs-w { display: inline-block; }
+
+/* ---------- 4. 01 · Try it (#demo) ---------- */
+/* One continuous night down the page: the deeper chapters fade in and out
+   over 30vh bands instead of meeting the next at a hard line. */
+main.home { background: var(--night); }
+main.home .tok-section,
+main.home #inside {
+  background: linear-gradient(to bottom, var(--night) 0, var(--night-deep) 30vh, var(--night-deep) calc(100% - 30vh), var(--night) 100%);
+}
+main.home .tok-section {
+  padding-top: var(--section-y);
+  border-top: 0;
+}
+main.home .tok-side { min-width: 0; align-self: stretch; }
+main.home .tok-rail { display: none; }
+@media (min-width: 1024px) {
+  main.home .tok-grid { gap: var(--space-9); }
+  html.motion main.home .tok-intro { position: static; }
+  html.motion main.home .tok-rail {
+    display: block;
+    position: sticky;
+    top: calc(var(--header-h) + 34vh);
+    margin-top: var(--space-8);
+  }
+}
+main.home .tok-rail-lines { display: grid; margin: 0; padding: 0; list-style: none; }
+main.home .tok-rail-lines li {
+  grid-area: 1 / 1;
+  max-width: 15ch;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 1rem + 1.7vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+main.home .tok-rail-n {
+  display: block;
+  margin-bottom: var(--space-3);
+  font-family: var(--font-body);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  color: var(--periwinkle);
+}
+main.home .tok-rail-ticks { display: flex; gap: 8px; margin-top: var(--space-6); }
+main.home .tok-rail-ticks i {
+  width: 44px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--periwinkle);
+  opacity: 0.22;
+  transition: opacity 0.4s var(--ease-out);
+}
+main.home .tok-rail-ticks i.is-on { opacity: 1; }
+
+/* Scroll staging inside the card (descendants only): the steps you
+   aren't on rest at 88% until you reach step 4; focus brings one back.
+   88% keeps the dimmest card text (--tok-ink3 on the raised wells) at
+   4.85:1 (check-tokenizer measures the card's text with the dim applied). */
+html.motion main.home .tok.is-staged .tok-step:not(.tok-step--map) { transition: opacity 0.45s var(--ease-out); }
+html.motion main.home .tok.is-staged .tok-step.is-dim { opacity: 0.88; }
+html.motion main.home .tok.is-staged .tok-step:focus-within { opacity: 1; }
+main.home .tok-w { display: inline-block; }
+
+main.home .tok-next { margin-top: var(--space-7); }
+/* styles.css's `.tok-next p` (ink-2) also caught Merc's white bubble and the
+   speaker tag, leaving pale text on white: give them back their own ink. */
+main.home .tok-next .bubble--merc { color: var(--bubble-merc-ink); }
+main.home .tok-next .speaker-tag { color: var(--ink); }
+
+/* ---------- 5. 02 + 03 · The film (#modes, #app) ---------- */
+main.home .film { position: relative; background: var(--night); }
+main.home .film-phone { display: none; }
+main.home .film-ch { padding-bottom: var(--space-8); }
+main.home .modes-ch { padding-top: var(--section-y); }
+
+/* Static: three modes, each its own chat (three phones on desktop). */
+main.home .mode-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+main.home .mode-block { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+main.home .mode-name {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--periwinkle);
+}
+/* The app's blurb is a small line under the name; the mode sheet's
+   sentence is the display line, so what's shown in large type is what the
+   real reply beside it does. */
+main.home .mode-blurb { margin: 0 0 var(--space-3); max-width: 38ch; font-weight: 600; color: var(--ink-2); }
+main.home .mode-purpose {
+  margin: 0;
+  max-width: 24ch;
+  font-family: var(--font-display);
+  font-size: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+main.home .mode-purpose em,
+main.home .app-shot-cap em { font-style: italic; color: var(--periwinkle); }
+
+main.home .mode-chat {
+  width: 100%;
+  max-width: 400px;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #F1F2FF;
+}
+main.home .mode-pills { display: none; }
+main.home .mode-thread { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+main.home .mc-student {
+  align-self: flex-end;
+  max-width: 86%;
+  padding: 10px 14px;
+  border-radius: 18px 18px 5px 18px;
+  background: linear-gradient(to bottom right, #4C51BF, #7C3AED);   /* the card's student bubble: white text 6.0:1 or more */
+  color: #FFFFFF;
+}
+main.home .mc-merc { display: flex; align-items: flex-start; gap: 8px; }
+main.home .mc-avatar { width: 34px; height: 34px; padding: 5px 3px 3px; box-shadow: inset 0 0 0 1px #2E3258; }
+main.home .mc-bubble {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 5px 18px 18px 18px;
+  background: #1A1F52;
+}
+main.home .mc-bubble p { margin: 0; }
+main.home .mc-bubble ul { margin: 0; padding-left: 18px; }
+main.home .mc-bubble li + li { margin-top: 4px; }
+main.home .mc-bubble li::marker { color: #8B8EF5; }
+
+/* From 600px each chat sits in a phone-like screen with its mode's pill on. */
+@media (min-width: 600px) {
+  main.home .mode-chat {
+    padding: 14px 14px 20px;
+    border-radius: 30px;
+    background: #0B0E2E;
+    box-shadow: inset 0 0 0 1px rgba(157, 178, 255, 0.24), 0 30px 80px -30px rgba(0, 0, 0, 0.75);
+  }
+  main.home .mode-pills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0 0 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #2E3258;
+  }
+  main.home .mode-pills .ph-pill {
+    height: 30px;
+    border-radius: 999px;
+    background: #121641;
+    box-shadow: inset 0 0 0 1px #2E3258;
+    font-size: 12.5px;
+  }
+  main.home .mode-pills .ph-pill.is-on { background: linear-gradient(to right, #6366F1, #8B5CF6); box-shadow: none; }
+}
+@media (min-width: 720px) and (max-width: 1023px) {
+  main.home .mode-block { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+}
+@media (min-width: 1024px) {
+  main.home .mode-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+  main.home .mode-block { grid-template-rows: auto 1fr; }
+}
+
+/* #app, static: screenshot beside its caption. */
+main.home .app-shots { display: grid; gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
+main.home .app-shot {
+  display: grid;
+  grid-template-columns: minmax(96px, 30%) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: center;
+  margin: 0;
+}
+main.home .app-shot img {
+  width: 100%;
+  height: auto;
+  border-radius: 18px;
+  border: 4px solid #1E2754;
+  background: #070C22;
+  box-shadow: 0 24px 60px rgba(3, 6, 25, 0.55);
+}
+main.home .app-shot-label {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+main.home .app-shot-cap {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 1.05rem + 0.9vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.18;
+  color: var(--ink);
+  text-wrap: balance;
+}
+@media (min-width: 720px) {
+  main.home .app-shot { grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); }
+}
+@media (min-width: 1024px) {
+  main.home .app-shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-7) var(--space-6); }
+  main.home .app-shot { grid-template-columns: none; align-items: start; }
+  main.home .app-shot img { max-width: 240px; border-radius: 26px; border-width: 6px; }
+}
+
+/* The film (motion on, 900 x 740 and up): text on the left scrolls past one
+   sticky phone on the right, across both chapters. Tracks are sized here
+   (a stage-high block per mode and per screenshot) before GSAP runs. From
+   740px tall the phone's chat text is 12px or more; shorter screens keep the
+   static three chats, whose text is real and 15px. */
+@media (min-width: 900px) and (min-height: 740px) {
+  html.motion main.home .film {
+    --phone-w: max(200px, min(370px, calc((100vh - var(--header-h) - 32px) * 0.4736)));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(var(--phone-w) + 2rem);
+    column-gap: clamp(2rem, 1rem + 4vw, 6rem);
+    padding-inline: max(var(--gutter), calc((100% - var(--container-max)) / 2 + var(--gutter)));
+  }
+  html.motion main.home .film-phone { display: block; grid-column: 2; grid-row: 1 / span 2; }
+  html.motion main.home .film-phone-stick {
+    position: sticky;
+    top: var(--header-h);
+    display: grid;
+    place-items: center;
+    height: calc(100vh - var(--header-h));
+  }
+  html.motion main.home .film > .film-ch { grid-column: 1; min-width: 0; }
+  html.motion main.home #modes { grid-row: 1; }
+  html.motion main.home #app { grid-row: 2; padding-top: 0; }
+  html.motion main.home .film .film-col { max-width: none; padding: 0; }
+
+  html.motion main.home .mode-list { display: block; }
+  html.motion main.home .mode-block {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: calc(100vh - var(--header-h));
+  }
+  /* One line of display type per frame, below the h2's size. */
+  html.motion main.home .mode-purpose { font-size: clamp(1.75rem, 1rem + 1.8vw, 2.75rem); line-height: 1.1; max-width: 18ch; }
+  /* The words now play on the phone; the transcript stays for screen readers. */
+  html.motion main.home .mode-chat {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+  }
+  /* The screenshots play on the phone. Each stays in its caption's place,
+     unseen but full size, so it still lazy-loads there and screen readers
+     still get its alt text (motion.js copies it once it has loaded). */
+  html.motion main.home .app-shot { position: relative; }
+  html.motion main.home .app-shot img {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 120px;
+    transform: translateY(-50%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  html.motion main.home .app-ch .ch-head { margin-bottom: 0; padding-top: var(--space-9); }
+  html.motion main.home .app-shots { display: block; }
+  html.motion main.home .app-shot { display: flex; align-items: center; min-height: calc(100vh - var(--header-h)); }
+  html.motion main.home .app-shot-cap { font-size: clamp(1.75rem, 1rem + 1.8vw, 2.75rem); line-height: 1.1; max-width: 16ch; }
+  html.motion main.home .app-ch { padding-bottom: 12vh; }
+}
+
+/* v3 story, one phone on one stage (html.story only). motion.js appends
+   div.story-stage to main: fixed under the header, behind every section.
+   It moves the hero's phone into the stage, and the film phone's chat and
+   screenshot screens become two more screens of that same phone. The
+   sections sit above the stage on transparent grounds, so the phone shows
+   through them. The stage's sky gives #demo and #inside their deeper
+   night. The hero keeps the phone's slot, and the film keeps its phone
+   column (hidden), so text never runs under the phone. Both docks share
+   one size, the hero's. Nothing here touches the "bank" card or anything
+   around it. */
+main.home .story-stage { display: none; }
+@media (min-width: 1024px) {
+  main.home { --stage-phone-w: max(220px, min(370px, calc((100vh - var(--header-h) - 116px) * 0.4736))); }
+  main.home { --stage-phone-w: max(220px, min(370px, calc((100svh - var(--header-h) - 116px) * 0.4736))); }
+  html.story main.home > :not(.story-stage),
+  html.story .site-footer { position: relative; z-index: 1; }
+  html.story main.home .tok-section,
+  html.story main.home #inside,
+  html.story main.home .film { background: transparent; }
+  html.story main.home .story-stage {
+    display: block;
+    position: fixed;
+    top: var(--header-h);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
+    overflow: hidden;
+    overflow: clip;
+    pointer-events: none;
+  }
+  html.story main.home .story-sky,
+  html.story main.home .sky-deep { position: absolute; inset: 0; }
+  html.story main.home .sky-deep { background: var(--night-deep); opacity: 0; }
+  html.story main.home .story-dock {
+    --phone-w: var(--stage-phone-w);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--phone-w);
+    transform-origin: 50% 0;
+  }
+  /* The phone's glow travels with it (it was the hero slot's). */
+  html.story main.home .story-dock::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    width: 190%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    background: var(--glow-merc);
+    opacity: 0.55;
+  }
+  html.story main.home .hero-phone-wrap { width: var(--stage-phone-w); aspect-ratio: 413 / 872; }
+  html.story main.home .hero-phone-wrap::before { display: none; }
+  html.story main.home .film { --phone-w: var(--stage-phone-w); }
+  html.story main.home .film-phone { visibility: hidden; }
+  /* Room under Merc's question for the phone to come up through. */
+  html.story main.home .tok-section { padding-bottom: calc(var(--section-y) + 12vh); }
+  /* The rail's column runs on under that room (a negative margin on the
+     stretched grid item: nothing else moves), so the rail's step-4 line
+     holds while the phone surfaces. The column only; never the card's. */
+  html.story main.home .tok-side { margin-bottom: calc(-1 * (var(--section-y) + 12vh)); }
+  /* Lenis glides the wheel and in-page links; a native jump (Tab to a far
+     link, a keyboard-activated anchor) is instant, not a long smooth run
+     past the film with the focused element off screen. */
+  html.story { scroll-behavior: auto; }
+
+  /* 02 + 03, the film: each chapter opens on a title card (a viewport-tall
+     box its head sticks in while the phone changes screen), then one long
+     block per mode (150vh) and per screen (120vh) whose copy sticks while
+     the phone plays it. motion.js drives it all from scroll progress. */
+  html.story main.home .film .ch-title { height: 100vh; }
+  html.story main.home .film .ch-title > .ch-head {
+    position: sticky;
+    top: calc(var(--header-h) + 26vh);
+    margin: 0;
+    padding-top: 0;
+  }
+  html.story main.home .mode-block { display: block; height: 150vh; min-height: 0; }
+  html.story main.home .mode-text { position: sticky; top: calc(var(--header-h) + 26vh); }
+  html.story main.home .app-shot { display: block; height: 120vh; min-height: 0; }
+  html.story main.home .app-shot-text { position: sticky; top: calc(var(--header-h) + 34vh); }
+  /* The screenshots drift up 2.5% while they hold: drawn 2.5% larger from
+     the top, so the drift never shows an edge. */
+  html.story main.home .ph-shot { transform-origin: 50% 0; }
+
+  /* The text grammar: motion.js toggles .is-in and .is-out at beat
+     thresholds, and CSS plays the move, so copy is never left half drawn.
+     Each line rises 28px into place and leaves rising, a beat apart. */
+  /* Rest states are 2D (no layer of their own while hidden); the moves
+     between them still run on the compositor. A .tgl is one line that
+     plays the move itself (tall heads, line by line). */
+  html.story main.home .tg > *,
+  html.story main.home .tgl {
+    opacity: 0;
+    transform: translateY(28px);
+    transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: var(--tg-d, 0s);
+  }
+  html.story main.home .tg.is-in > *,
+  html.story main.home .tgl.is-in { opacity: 1; transform: none; }
+  html.story main.home .tg.is-out > *,
+  html.story main.home .tgl.is-out { opacity: 0; transform: translateY(-28px); }
+  /* Lines a beat apart; a block's own beat (--tg-d: #inside's facts, by
+     column) comes first. */
+  html.story main.home .tg > :nth-child(2) { transition-delay: calc(var(--tg-d, 0s) + 0.06s); }
+  html.story main.home .tg > :nth-child(3) { transition-delay: calc(var(--tg-d, 0s) + 0.12s); }
+  html.story main.home .tg > :nth-child(4) { transition-delay: calc(var(--tg-d, 0s) + 0.18s); }
+  html.story main.home .tg > :nth-child(5) { transition-delay: calc(var(--tg-d, 0s) + 0.24s); }
+  html.story main.home .tg > :nth-child(6) { transition-delay: calc(var(--tg-d, 0s) + 0.3s); }
+  /* Keyboard focus inside a block that hasn't come in (or has left) shows
+     it whole: nothing focusable is ever invisible. */
+  html.story main.home .tg:focus-within > *,
+  html.story main.home .tgl:focus-within { opacity: 1; transform: none; transition-delay: 0s; }
+
+  /* One sky (motion-diag-0 §D): the night (main's own ground), the deeper
+     night under #demo and #inside, the proof's blue as a soft-edged bloom
+     that rides with its section, the glow behind the end card's logo, and
+     the hero's stars, drifting up over the whole page. motion.js moves
+     them with opacity and transform only; nothing here is fetched. */
+  html.story main.home .sky-bloom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 100vh;
+    background: linear-gradient(135deg, #2E4FE0 0%, #3B63F5 45%, #5B46E8 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16vh, #000 calc(100% - 16vh), transparent 100%);
+            mask-image: linear-gradient(to bottom, transparent 0, #000 16vh, #000 calc(100% - 16vh), transparent 100%);
+    opacity: 0;
+  }
+  /* The stars drift with the page: their own layer, so the big SVG is
+     moved, not redrawn, every frame (not the card, nor around it). */
+  html.story main.home .story-sky .stars { will-change: transform; }
+  /* Merc typing: just his dots, on a small pill of their own; the reply's
+     bubble comes in with its first words (motion.js sets --bub). */
+  html.story main.home .ph-bubble--chat { isolation: isolate; background: none; }
+  html.story main.home .ph-bubble--chat::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: #1A1F52;
+    opacity: var(--bub, 1);
+  }
+  html.story main.home .ph-bubble--chat li::marker { color: rgb(99 102 241 / var(--bub, 1)); }
+  html.story main.home .ph-typing {
+    left: 0;
+    top: 0;
+    padding: calc(12 * var(--pt)) calc(14 * var(--pt));
+    border-radius: inherit;
+    background: #1A1F52;
+  }
+  html.story main.home .sky-glow {
+    position: absolute;
+    left: 50%;
+    top: -320px;
+    width: 640px;
+    height: 640px;
+    margin-left: -320px;
+    background: var(--glow-merc);
+    opacity: 0;
+  }
+  /* The end card's glow and the proof's band now come from the sky. The
+     proof's white text reads on the night and on the blue alike. */
+  html.story main.home .endcard::before { display: none; }
+  html.story main.home .proof-band { background: transparent; }
+
+  /* The chapter indicator (motion-diag-0 §E): in the left gutter from
+     1280px, the chapters' numerals on a 1px line whose fill follows the
+     page; from 1440px the active chapter's eyebrow runs up beside it. */
+  html.story main.home .story-chapters { display: none; }
+}
+@media (min-width: 1280px) {
+  html.story main.home .story-chapters {
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: max(20px, calc((100% - var(--container-max)) / 2 - 56px));
+    height: 220px;
+    margin-top: -110px;
+    opacity: 0;
+    color: var(--periwinkle);
+  }
+  html.story main.home .sc-line {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(157, 178, 255, 0.22);
+  }
+  html.story main.home .sc-fill {
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    transform: scaleY(0);
+    transform-origin: 50% 0;
+  }
+  html.story main.home .sc-nums { margin: 0; padding: 0 0 0 14px; list-style: none; }
+  html.story main.home .sc-nums li {
+    height: 44px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: lining-nums;
+    opacity: 0.35;
+    transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html.story main.home .sc-nums li.is-on { opacity: 1; }
+  html.story main.home .sc-eyebrows { display: none; }
+  /* Over the proof's blue the indicator turns white (a class switch, no tween). */
+  html.story main.home .story-chapters.is-bloom { color: #FFFFFF; }
+  html.story main.home .story-chapters.is-bloom .sc-line { background: rgba(255, 255, 255, 0.35); }
+}
+@media (min-width: 1440px) {
+  html.story main.home .sc-eyebrows {
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: calc(100% + 10px);
+  }
+  html.story main.home .sc-eyebrows > span {
+    grid-area: 1 / 1;
+    writing-mode: vertical-rl;
+    writing-mode: sideways-lr;
+    white-space: nowrap;
+    font-family: var(--font-body);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--ink-3);
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+    transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* The next eyebrow waits for the last to leave: never two at once. */
+  html.story main.home .sc-eyebrows > .is-in { opacity: 1; transform: none; transition-delay: 0.3s; }
+  html.story main.home .sc-eyebrows > .is-out { transform: translate3d(0, -28px, 0); }
+  html.story main.home .story-chapters.is-bloom .sc-eyebrows > span { color: #FFFFFF; }
+}
+@media (min-width: 1024px) {
+  /* The rail's ticks fill with the scroll at STORY sizes (motion.js). */
+  main.home .tok-rail-ticks b { display: none; }
+  html.story main.home .tok-rail-ticks.is-scrub i { position: relative; overflow: hidden; background: rgba(157, 178, 255, 0.22); opacity: 1; }
+  html.story main.home .tok-rail-ticks.is-scrub b {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: var(--periwinkle);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
+}
+
+/* ---------- 6. What you get (#inside): a typographic grid ---------- */
+main.home .get-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+main.home .get-card {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  padding: var(--space-5) 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+main.home .get-card .get-num {
+  grid-row: 1 / span 2;
+  height: auto;
+  align-items: flex-start;
+  font-size: clamp(2.25rem, 1.6rem + 2.4vw, 4.5rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+main.home .get-card h3 { font-size: var(--fs-card-title); }
+main.home .get-card p:not(.get-num) { font-size: var(--fs-body); }
+main.home .get-icon svg { width: 2.6rem; height: 2.6rem; }
+@media (min-width: 720px) {
+  main.home .get-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); }
+}
+@media (min-width: 1024px) {
+  main.home .get-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-8); }
+  main.home .get-card {
+    grid-template-columns: none;
+    grid-template-rows: auto;
+    row-gap: var(--space-2);
+    padding: var(--space-6) 0 var(--space-7);
+  }
+  main.home .get-card .get-num { grid-row: auto; height: 4.75rem; align-items: flex-end; margin-bottom: var(--space-2); }
+  main.home .get-icon svg { width: 3.4rem; height: 3.4rem; }
+}
+
+/* ---------- 7. Proof, reels, more ---------- */
+main.home .proof-band { display: flex; align-items: center; }
+main.home .proof-band > .container { width: 100%; }
+@media (min-width: 900px) {
+  main.home .proof-band { min-height: min(70vh, 720px); }
+  main.home .proof-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: var(--space-9); }
+}
+main.home .proof-made .section-title { font-size: clamp(2.25rem, 1.4rem + 3.4vw, 4.25rem); line-height: 1.02; }
+main.home .proof-rating,
+main.home .proof-quote { padding: 0; background: none; border-radius: 0; }
+main.home .proof-rating:hover { background: none; }
+main.home .proof-rating:hover .proof-score { text-decoration: underline; text-underline-offset: 3px; }
+main.home .proof-side { gap: var(--space-7); }
+main.home .proof-quote { padding-left: var(--space-5); border-left: 2px solid rgba(255, 255, 255, 0.55); }
+main.home .proof-quote blockquote p { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.25rem); }
+
+/* Reels: less chrome, more air. From 900px one clipped strip that snaps. */
+main.home .reels-section { padding-block: var(--section-y); }
+main.home .reel-frame { border: 0; outline: 1px solid var(--line); outline-offset: -1px; box-shadow: 0 24px 60px rgba(3, 6, 25, 0.5); }
+@media (min-width: 900px) {
+  main.home .reels-section { overflow: hidden; overflow: clip; }
+  main.home .reel-row {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(280px, calc((100% - 2 * var(--space-6)) / 3.25));
+    gap: var(--space-6);
+    /* The strip runs out to the window's right edge (the section clips it),
+       so a cut card reads as "more this way", not as an overflow. */
+    margin: 0 calc((100vw - min(100vw, var(--container-max))) / -2 - var(--gutter)) 0 0;
+    padding: 0 var(--gutter) var(--space-5) 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 0;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--gutter)), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - var(--gutter)), transparent);
+  }
+  main.home .reel-tools { display: flex; align-items: center; gap: var(--space-4); margin-left: auto; }
+  main.home .reel-nav { display: flex; gap: var(--space-2); }
+  main.home .reel-nav button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    background: var(--panel-2);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  main.home .reel-nav button:hover:not([aria-disabled="true"]) { background: #222C63; }
+  main.home .reel-nav button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+  main.home .reel-nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  main.home .reel-row > li:last-child:nth-child(3n + 1) { grid-column: auto; }
+}
+
+/* Want more: plain text links. */
+main.home .more-strip { padding-block: var(--space-8); border-top: 1px solid var(--line-fainter); }
+main.home .more-links { gap: var(--space-2) var(--space-6); }
+main.home .more-links a {
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: rgba(157, 178, 255, 0.35);
+  text-underline-offset: 0.28em;
+}
+main.home .more-links a:hover { color: var(--link-hover); text-decoration-color: currentColor; }
+
+/* ---------- 8. End card (#cta) ---------- */
+main.home .endcard { display: flex; align-items: center; padding-block: var(--space-9); }
+@media (min-width: 900px) and (min-height: 600px) {
+  main.home .endcard { min-height: min(92vh, 900px); }
+}
+main.home .endcard > .container { width: 100%; }
+main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 3.25rem); }
+
+/* ---------- 9. Contrast, forced colours, reduced motion, print ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* Merc's idle bob, once, like the old hero (the wings, arm, blink and
+     sparkle come from styles.css). */
+  main.home .film-merc .merc-svg { animation: merc-bob 3.6s ease-in-out 0.4s 1; }
+  main.home .hero-device:hover .film-merc .merc-svg { animation-name: merc-bob-again; }
+}
+@media (prefers-contrast: more) {
+  main.home .ch-num { color: var(--periwinkle); }
+  main.home .hero-device-cap { color: var(--ink-2); }
+  html.motion main.home .tok.is-staged .tok-step.is-dim { opacity: 1; }
+  main.home .mc-bubble, main.home .mc-avatar { box-shadow: inset 0 0 0 1px var(--line-strong); }
+}
+@media (forced-colors: active) {
+  /* The phones are pictures of the app: keep their colours. */
+  main.home .phone { forced-color-adjust: none; }
+  /* The statement fades in word by word; forced colours' text backplates
+     would show its unrevealed words as blank boxes. Draw it in system
+     colours instead, with no backplate. */
+  main.home .hero-statement { forced-color-adjust: none; }
+  main.home .hs-line, main.home .hs-coda { color: CanvasText; }
+  main.home .hs-line em { color: LinkText; }
+  main.home .mc-student, main.home .mc-bubble { border: 1px solid CanvasText; }
+  main.home .phone-control { border-color: ButtonText; }
+  main.home .phone-control svg { fill: ButtonText; }
+  main.home .tok-rail-ticks i { background: CanvasText; }
+  html.motion main.home .tok.is-staged .tok-step.is-dim { opacity: 1; }
+  main.home .proof-quote { border-left-color: CanvasText; }
+}
+@media print {
+  main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc, main.home .reel-nav, main.home .story-stage { display: none !important; }
+  main.home .hero, main.home .hero-stage { height: auto !important; position: static !important; }
+  main.home .tg > *, main.home .tgl { opacity: 1 !important; transform: none !important; }
+}

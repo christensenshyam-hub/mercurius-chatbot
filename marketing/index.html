@@ -33,6 +33,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=20" />
+  <link rel="stylesheet" href="/home.css?v=3" />
 
   <!-- Without JS each reel is a native <video controls>; hide the JS poster + play button. -->
   <noscript><style>.reel-poster, .reel-play, .reel-duration { display: none !important; }</style></noscript>
@@ -85,81 +86,148 @@
     </div>
   </header>
 
-  <main id="main">
+  <main id="main" class="home">
     <!-- ─────────────────────────────────────────────────────────────
-         HERO — the ads' voice ("Learn how AI really works.", Ad 1's
-         exchange) with Merc as the ads draw him (assets/brand/merc.svg,
-         inlined so his layers can move). Motion runs once, never under
-         prefers-reduced-motion. The "Try it" interactive (#demo) must stay
-         the very next element (scripts/check-tokenizer.mjs checks it).
+         HOME — a scroll-driven "launch film" (docs/marketing-home-v2.md).
+         Without JS, or under reduced motion, it is a plain static page:
+         every word shows and nothing is hidden in CSS. motion.js (GSAP +
+         ScrollTrigger, self-hosted) adds html.motion and stages it from
+         600px up. home.css holds everything new, scoped to main.home.
          ───────────────────────────────────────────────────────────── -->
-    <section class="hero" aria-labelledby="hero-headline">
-      <div class="rings" aria-hidden="true">
-        <svg class="stars" viewBox="0 0 1600 900" width="1600" height="900" focusable="false">
-          <defs><path id="hero-spark" d="M0 -20 C3 -6 6 -3 20 0 C6 3 3 6 0 20 C-3 6 -6 3 -20 0 C-6 -3 -3 -6 0 -20 Z" /></defs>
-          <use class="s-top" href="#hero-spark" transform="translate(700 36) scale(.2)" opacity=".5" />
-          <use class="s-top" href="#hero-spark" transform="translate(962 26) scale(.28)" opacity=".6" />
-          <use href="#hero-spark" transform="translate(150 120) scale(.3)" opacity=".55" />
-          <use href="#hero-spark" transform="translate(196 520) scale(.2)" opacity=".4" />
-          <use href="#hero-spark" transform="translate(128 800) scale(.24)" opacity=".45" />
-          <use href="#hero-spark" transform="translate(1452 150) scale(.32)" opacity=".6" />
-          <use href="#hero-spark" transform="translate(1484 560) scale(.2)" opacity=".4" />
-          <use href="#hero-spark" transform="translate(1412 812) scale(.18)" opacity=".45" />
-          <use href="#hero-spark" transform="translate(560 806) scale(.16)" opacity=".35" />
-          <use href="#hero-spark" transform="translate(1040 790) scale(.22)" opacity=".5" />
-        </svg>
-      </div>
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <p class="pill-tag"><svg viewBox="-20 -20 40 40" aria-hidden="true" focusable="false"><path d="M0 -20 C3 -6 6 -3 20 0 C6 3 3 6 0 20 C-3 6 -6 3 -20 0 C-6 -3 -3 -6 0 -20 Z" /></svg>The AI literacy tutor for teens</p>
-          <h1 id="hero-headline" class="display">Learn how AI <em>really works.</em></h1>
-          <p class="deck">AI sounds sure. That doesn't mean it's right.</p>
-          <p class="lede">
-            A free tutor for iPhone. Merc asks instead of telling, so you learn
-            to check what AI says.
-          </p>
-          <div class="cta-row">
-            <a class="store-badge" href="https://apps.apple.com/app/id6773192313" target="_blank" rel="noopener noreferrer">
-              <img src="/assets/app-store-badge.svg" alt="Download on the App Store" width="144" height="48" fetchpriority="high" />
-            </a>
-            <a class="btn btn-secondary" href="#demo">Try part of a lesson</a>
+
+    <!-- ─────────────────────────────────────────────────────────────
+         HERO — the ads' voice ("Learn how AI really works.") beside the
+         app itself: a phone recreated in HTML that plays a real recorded
+         Unit 1, Lesson 1 session (excerpt; the block between the HOME-HERO
+         markers is written by scripts/build-home.mjs from the app's
+         source). On desktop the hero is a sticky stage: the copy drifts
+         away and the deck's line returns as the film's one statement beat.
+         The "Try it" interactive (#demo) must stay the very next element
+         (scripts/check-tokenizer.mjs checks it).
+         ───────────────────────────────────────────────────────────── -->
+    <section class="hero" aria-labelledby="hero-headline" data-hero>
+      <div class="hero-stage" data-hero-stage>
+        <div class="rings" aria-hidden="true">
+          <svg class="stars" viewBox="0 0 1600 900" width="1600" height="900" focusable="false">
+            <defs><path id="hero-spark" d="M0 -20 C3 -6 6 -3 20 0 C6 3 3 6 0 20 C-3 6 -6 3 -20 0 C-6 -3 -3 -6 0 -20 Z" /></defs>
+            <use class="s-top" href="#hero-spark" transform="translate(700 36) scale(.2)" opacity=".5" />
+            <use class="s-top" href="#hero-spark" transform="translate(962 26) scale(.28)" opacity=".6" />
+            <use href="#hero-spark" transform="translate(150 120) scale(.3)" opacity=".55" />
+            <use href="#hero-spark" transform="translate(196 520) scale(.2)" opacity=".4" />
+            <use href="#hero-spark" transform="translate(128 800) scale(.24)" opacity=".45" />
+            <use href="#hero-spark" transform="translate(1452 150) scale(.32)" opacity=".6" />
+            <use href="#hero-spark" transform="translate(1484 560) scale(.2)" opacity=".4" />
+            <use href="#hero-spark" transform="translate(1412 812) scale(.18)" opacity=".45" />
+            <g class="s-low"><use href="#hero-spark" transform="translate(560 806) scale(.16)" opacity=".35" /><use href="#hero-spark" transform="translate(1040 790) scale(.22)" opacity=".5" /></g>
+          </svg>
+        </div>
+        <div class="container hero-grid">
+          <div class="hero-copy" data-hero-copy>
+            <p class="pill-tag"><svg viewBox="-20 -20 40 40" aria-hidden="true" focusable="false"><path d="M0 -20 C3 -6 6 -3 20 0 C6 3 3 6 0 20 C-3 6 -6 3 -20 0 C-6 -3 -3 -6 0 -20 Z" /></svg>The AI literacy tutor for teens</p>
+            <h1 id="hero-headline" class="display">Learn how AI <em>really works.</em></h1>
+            <p class="deck">AI sounds sure. That doesn't mean it's right.</p>
+            <p class="lede">
+              A free tutor for iPhone. Merc asks instead of telling, so you learn
+              to check what AI says.
+            </p>
+            <div class="cta-row">
+              <a class="store-badge" href="https://apps.apple.com/app/id6773192313" target="_blank" rel="noopener noreferrer">
+                <img src="/assets/app-store-badge.svg" alt="Download on the App Store" width="144" height="48" fetchpriority="high" />
+              </a>
+              <a class="btn btn-secondary" href="#demo">Try part of a lesson</a>
+            </div>
+            <p class="fineprint">Free on the App Store. For iPhone and iPad, iOS 17 or later.</p>
           </div>
-          <p class="fineprint">Free on the App Store. For iPhone and iPad, iOS 17 or later.</p>
+
+          <figure class="hero-device" data-hero-device>
+            <div class="hero-phone-wrap" data-hero-move>
+              <!-- HOME-HERO:START -->
+              <!-- Generated by scripts/build-home.mjs from ios/Packages/ChatFeature/Sources/LessonReplay.swift (the recorded Unit 1, Lesson 1 session) and ios/Packages/CurriculumFeature/Sources/Curriculum.swift (sources sha256 4671aee88efe57df02270b47a7397d55c5d946c55666baa863b4b6cf2ffbf73d). Do not edit by hand. -->
+              <div class="phone phone--hero" aria-hidden="true" data-hero-phone>
+                <div class="phone-screen ph-lesson" data-ph-lesson>
+                  <div class="ph-status"><span class="ph-time">9:41</span><span class="ph-island"></span><span class="ph-sys"><svg class="ph-i-signal" viewBox="0 0 24 24" focusable="false"><rect x="1" y="14" width="4" height="6" rx="1.2"/><rect x="7" y="10.5" width="4" height="9.5" rx="1.2"/><rect x="13" y="7" width="4" height="13" rx="1.2"/><rect x="19" y="3.5" width="4" height="16.5" rx="1.2"/></svg><svg class="ph-i-wifi" viewBox="0 0 24 24" focusable="false"><path d="M12 19.6 15 16.3a4.4 4.4 0 0 0-6 0Z"/><path d="M5.6 12.9a9.2 9.2 0 0 1 12.8 0l-1.9 2.1a6.4 6.4 0 0 0-9 0Z"/><path d="M2 9.3a14.3 14.3 0 0 1 20 0l-1.9 2.1a11.5 11.5 0 0 0-16.2 0Z"/></svg><svg class="ph-i-battery" viewBox="0 0 24 24" focusable="false"><rect x="1" y="6.5" width="19" height="11" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".45"/><rect x="2.8" y="8.3" width="15.4" height="7.4" rx="1.8"/><path d="M21.4 10.2v3.6a1.9 1.9 0 0 0 0-3.6Z" opacity=".45"/></svg></span></div>
+                  <div class="ph-lesson-head"><div><p class="ph-eyebrow">UNIT 01 · LESSON 1 OF 4</p><p class="ph-title">What happens when you type a prompt</p></div><span class="ph-done">Done</span></div>
+                  <div class="ph-thread" data-ph-thread>
+                    <div class="ph-scroll" data-ph-scroll>
+                      <p class="ph-who" data-ph="who"><span class="ph-live"></span>Merc</p>
+                      <div class="ph-bubble" data-ph="bubble"><span class="ph-bubble-bg" data-ph="bg"></span>
+                        <p data-ph-stream>Here's a wild fact to kick us off:</p>
+                        <p data-ph-stream>The sentence "I went to the bank" contains one word that could mean a riverbank or a financial institution — and an LLM has to figure out which one <em>without</em> looking it up anywhere.</p>
+                        <p data-ph-stream>How does it do that? It starts by breaking your words into pieces.</p>
+                        <p class="ph-cut" data-ph="cut1">[…]</p>
+                        <div class="ph-key" data-ph="key"><p class="ph-card-label"><svg class="ph-i-card" viewBox="0 0 24 24" focusable="false"><path d="M12 2.5a6.6 6.6 0 0 0-3.9 11.9c.7.5 1.1 1.3 1.1 2.1v.7h5.6v-.7c0-.8.4-1.6 1.1-2.1A6.6 6.6 0 0 0 12 2.5Z"/><rect x="9.2" y="18.6" width="5.6" height="1.8" rx=".9"/><rect x="10" y="21" width="4" height="1.6" rx=".8"/></svg>KEY IDEA</p><p>Tokenization converts your text into a sequence of numbers — that's the only form an LLM can actually process.</p></div>
+                        <p class="ph-cut" data-ph="cut2">[…]</p>
+                        <div class="ph-quiz" data-ph="quiz">
+                          <p class="ph-stem"><svg class="ph-i-ask" viewBox="0 0 24 24" focusable="false"><path d="M5 3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-6l-5 4v-4H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"/><path d="M9.6 8.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.4v.4" fill="none" stroke="#121641" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="15.2" r="1.15" fill="#121641"/></svg><span>What is a token in the context of an LLM?</span></p>
+                          <p class="ph-opt" data-ph="opt"><b class="ph-letter"><span>A</span></b><span class="ph-opt-text">A full sentence the model reads at once</span></p>
+                          <p class="ph-opt ph-opt--right" data-ph="opt"><span class="ph-opt-graded" data-ph="graded"></span><span class="ph-tap" data-ph="tap"></span><b class="ph-letter"><span>B</span><span class="ph-letter-ok" data-ph="ok">B</span></b><span class="ph-opt-text">A chunk of text converted into a number the model can process</span><span class="ph-mark" data-ph="mark"><svg class="ph-i-check" viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="10"/><path d="m7.6 12.3 3 3 5.8-6.2" fill="none" stroke="#121641" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></p>
+                          <p class="ph-opt" data-ph="opt"><b class="ph-letter"><span>C</span></b><span class="ph-opt-text">A copy of a word stored in the model's memory</span></p>
+                        </div>
+                      </div>
+                      <p class="ph-student" data-ph="student">I picked B) A chunk of text converted into a number the model can process</p>
+                      <p class="ph-who" data-ph="who"><span class="ph-live"></span>Merc</p>
+                      <div class="ph-bubble" data-ph="bubble"><span class="ph-bubble-bg" data-ph="bg"></span>
+                        <p data-ph-stream>Exactly right — and you've already got the key insight that trips most people up: the model never "reads" words the way you do. It's all numbers from the start.</p>
+                        <p class="ph-cut" data-ph="cut3">[…]</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="ph-composer"><svg class="ph-i-photo" viewBox="0 0 24 24" focusable="false"><rect x="2.5" y="4.5" width="19" height="15" rx="2.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.6" cy="9.6" r="1.8"/><path d="M4 18.5 9.6 13l3.5 3.4 2.6-2.5 4.8 4.6Z"/></svg><span class="ph-field">Type your answer…</span><span class="ph-send"><svg class="ph-i-send" viewBox="0 0 24 24" focusable="false"><path d="M12 18.5V6m-5.5 5.4L12 5.9l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                </div>
+              </div>
+              <div class="sr-only">
+                <p>The lesson on the phone, as text (an excerpt; […] marks where the reply goes on):</p>
+                <ol>
+                  <li>Merc: Here's a wild fact to kick us off: The sentence "I went to the bank" contains one word that could mean a riverbank or a financial institution — and an LLM has to figure out which one <em>without</em> looking it up anywhere. How does it do that? It starts by breaking your words into pieces. […] Key idea: Tokenization converts your text into a sequence of numbers — that's the only form an LLM can actually process. […] Quick check: What is a token in the context of an LLM? A) A full sentence the model reads at once B) A chunk of text converted into a number the model can process C) A copy of a word stored in the model's memory</li>
+                  <li>Student: I picked B) A chunk of text converted into a number the model can process</li>
+                  <li>Merc: Exactly right — and you've already got the key insight that trips most people up: the model never "reads" words the way you do. It's all numbers from the start. […]</li>
+                </ol>
+              </div>
+              <!-- HOME-HERO:END -->
+              <div class="film-merc" data-hero-merc>
+                <svg class="merc-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300" width="240" height="300" role="img" aria-labelledby="merc-title" focusable="false"><title id="merc-title">Merc, the Mercurius mascot</title><desc>A small purple messenger with blue wings on his helmet, in a white tunic with a gold belt.</desc><g class="merc-wing-l"><defs><linearGradient id="mercs-wing-left-gw" x1="0.15" y1="0" x2="0.55" y2="1"><stop offset="0" stop-color="#C3D3FF"/><stop offset="0.45" stop-color="#7E98FB"/><stop offset="1" stop-color="#3E5CF1"/></linearGradient></defs><path d="M86 74 C82 56 74 38 64 26 C57 19 49 23 50 33 C42 35 39 45 44 53 C37 57 37 69 44 73 C38 79 40 91 49 93 C48 101 57 107 66 101 C74 97 81 95 88 92 Z" fill="url(#mercs-wing-left-gw)"/><path d="M57 31 C63 41 70 54 76 68" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/></g><g class="merc-wing-r"><defs><linearGradient id="mercs-wing-right-gw" x1="0.15" y1="0" x2="0.55" y2="1"><stop offset="0" stop-color="#C3D3FF"/><stop offset="0.45" stop-color="#7E98FB"/><stop offset="1" stop-color="#3E5CF1"/></linearGradient></defs><path d="M154 74 C158 56 166 38 176 26 C183 19 191 23 190 33 C198 35 201 45 196 53 C203 57 203 69 196 73 C202 79 200 91 191 93 C192 101 183 107 174 101 C166 97 159 95 152 92 Z" fill="url(#mercs-wing-right-gw)"/><path d="M183 31 C177 41 170 54 164 68" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/></g><g class="merc-body"><defs><linearGradient id="mercs-body-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5D5CF4"/><stop offset="1" stop-color="#7337E5"/></linearGradient><linearGradient id="mercs-body-gt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E3F5"/></linearGradient><linearGradient id="mercs-body-gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0CF6A"/><stop offset="1" stop-color="#C79D3C"/></linearGradient></defs><rect x="62" y="160" width="15" height="62" rx="7.5" fill="url(#mercs-body-gl)" transform="rotate(10 70 162)"/><rect x="99" y="240" width="16" height="28" rx="5" fill="#7335E4"/><rect x="125" y="240" width="16" height="28" rx="5" fill="#7335E4"/><rect x="87" y="262" width="32" height="17" rx="8.5" fill="#7A37E8"/><rect x="121" y="262" width="32" height="17" rx="8.5" fill="#7A37E8"/><rect x="110" y="138" width="20" height="22" rx="6" fill="#7438E6"/><rect x="77" y="142" width="86" height="104" rx="26" fill="url(#mercs-body-gt)"/><path d="M74 170 C70 152 84 141 104 141 C124 141 146 146 158 156 C166 164 164 176 154 180 C132 178 98 176 74 170 Z" fill="#FFFFFF" stroke="#DCDAF0" stroke-width="1.2"/><path d="M88 196 L152 207 M94 223 L142 231" fill="none" stroke="#D6D4EB" stroke-width="2" stroke-linecap="round"/><rect x="86" y="202" width="68" height="7" rx="3.5" fill="url(#mercs-body-gg)"/><circle cx="120" cy="205.5" r="6.5" fill="url(#mercs-body-gg)"/><circle cx="118" cy="203.5" r="2" fill="#F8E7A6"/></g><g class="merc-arm"><defs><linearGradient id="mercs-arm-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5D5CF4"/><stop offset="1" stop-color="#7337E5"/></linearGradient></defs><rect x="157" y="140" width="18" height="68" rx="9" fill="url(#mercs-arm-gl)"/></g><g class="merc-head"><defs><linearGradient id="mercs-head-gc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7B3DEF"/><stop offset="0.55" stop-color="#6A5BF7"/><stop offset="1" stop-color="#4F78FF"/></linearGradient><linearGradient id="mercs-head-gf" x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#5F40F1"/><stop offset="0.6" stop-color="#8A3CEA"/><stop offset="1" stop-color="#AE3CE2"/></linearGradient><linearGradient id="mercs-head-gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.6" stop-color="#F7F6FD"/><stop offset="1" stop-color="#D9D7F0"/></linearGradient></defs><path d="M80 86 L160 86 L160 116 C160 134 144 146 120 146 C96 146 80 134 80 116 Z" fill="url(#mercs-head-gf)"/><path d="M80 82 L80 56 C80 40 96 31 120 31 C144 31 160 40 160 56 L160 82 Z" fill="url(#mercs-head-gc)"/><rect x="68" y="73" width="104" height="21" rx="10.5" fill="url(#mercs-head-gb)"/><rect x="113" y="128" width="14" height="5" rx="2.5" fill="#24184F"/></g><g class="merc-eyes"><rect x="92" y="97" width="16" height="4" rx="2" fill="#24184F"/><rect x="132" y="97" width="16" height="4" rx="2" fill="#24184F"/><path d="M95 106 L106 106 M134 106 L145 106" fill="none" stroke="#24184F" stroke-opacity="0.75" stroke-width="1.6" stroke-linecap="round"/></g><g class="merc-sparkle"><path d="M0 -20 C3 -6 6 -3 20 0 C6 3 3 6 0 20 C-3 6 -6 3 -20 0 C-6 -3 -3 -6 0 -20 Z" fill="#C2AEFF" transform="translate(204 58) scale(0.45)"/></g></svg>
+              </div>
+            </div>
+            <button type="button" class="phone-control" data-phone-control hidden aria-label="Pause the lesson on the phone">
+              <svg class="pc-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6.5" y="5" width="4" height="14" rx="1.2" /><rect x="13.5" y="5" width="4" height="14" rx="1.2" /></svg>
+              <svg class="pc-play" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l10.6-6.8a1 1 0 0 0 0-1.72L9.5 4.34A1 1 0 0 0 8 5.2Z" /></svg>
+              <svg class="pc-replay" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /><path d="M4 3.8v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <figcaption class="hero-device-cap">A real Unit 1, Lesson 1 session (excerpt), recorded October 2026, recreated for the web.</figcaption>
+          </figure>
         </div>
 
-        <div class="hero-art">
-          <div class="hero-merc">
-            <svg class="merc-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300" width="240" height="300" role="img" aria-labelledby="merc-title" focusable="false"><title id="merc-title">Merc, the Mercurius mascot</title><desc>A small purple messenger with blue wings on his helmet, in a white tunic with a gold belt.</desc><g class="merc-wing-l"><defs><linearGradient id="mercs-wing-left-gw" x1="0.15" y1="0" x2="0.55" y2="1"><stop offset="0" stop-color="#C3D3FF"/><stop offset="0.45" stop-color="#7E98FB"/><stop offset="1" stop-color="#3E5CF1"/></linearGradient></defs><path d="M86 74 C82 56 74 38 64 26 C57 19 49 23 50 33 C42 35 39 45 44 53 C37 57 37 69 44 73 C38 79 40 91 49 93 C48 101 57 107 66 101 C74 97 81 95 88 92 Z" fill="url(#mercs-wing-left-gw)"/><path d="M57 31 C63 41 70 54 76 68" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/></g><g class="merc-wing-r"><defs><linearGradient id="mercs-wing-right-gw" x1="0.15" y1="0" x2="0.55" y2="1"><stop offset="0" stop-color="#C3D3FF"/><stop offset="0.45" stop-color="#7E98FB"/><stop offset="1" stop-color="#3E5CF1"/></linearGradient></defs><path d="M154 74 C158 56 166 38 176 26 C183 19 191 23 190 33 C198 35 201 45 196 53 C203 57 203 69 196 73 C202 79 200 91 191 93 C192 101 183 107 174 101 C166 97 159 95 152 92 Z" fill="url(#mercs-wing-right-gw)"/><path d="M183 31 C177 41 170 54 164 68" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/></g><g class="merc-body"><defs><linearGradient id="mercs-body-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5D5CF4"/><stop offset="1" stop-color="#7337E5"/></linearGradient><linearGradient id="mercs-body-gt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E3F5"/></linearGradient><linearGradient id="mercs-body-gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0CF6A"/><stop offset="1" stop-color="#C79D3C"/></linearGradient></defs><rect x="62" y="160" width="15" height="62" rx="7.5" fill="url(#mercs-body-gl)" transform="rotate(10 70 162)"/><rect x="99" y="240" width="16" height="28" rx="5" fill="#7335E4"/><rect x="125" y="240" width="16" height="28" rx="5" fill="#7335E4"/><rect x="87" y="262" width="32" height="17" rx="8.5" fill="#7A37E8"/><rect x="121" y="262" width="32" height="17" rx="8.5" fill="#7A37E8"/><rect x="110" y="138" width="20" height="22" rx="6" fill="#7438E6"/><rect x="77" y="142" width="86" height="104" rx="26" fill="url(#mercs-body-gt)"/><path d="M74 170 C70 152 84 141 104 141 C124 141 146 146 158 156 C166 164 164 176 154 180 C132 178 98 176 74 170 Z" fill="#FFFFFF" stroke="#DCDAF0" stroke-width="1.2"/><path d="M88 196 L152 207 M94 223 L142 231" fill="none" stroke="#D6D4EB" stroke-width="2" stroke-linecap="round"/><rect x="86" y="202" width="68" height="7" rx="3.5" fill="url(#mercs-body-gg)"/><circle cx="120" cy="205.5" r="6.5" fill="url(#mercs-body-gg)"/><circle cx="118" cy="203.5" r="2" fill="#F8E7A6"/></g><g class="merc-arm"><defs><linearGradient id="mercs-arm-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5D5CF4"/><stop offset="1" stop-color="#7337E5"/></linearGradient></defs><rect x="157" y="140" width="18" height="68" rx="9" fill="url(#mercs-arm-gl)"/></g><g class="merc-head"><defs><linearGradient id="mercs-head-gc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7B3DEF"/><stop offset="0.55" stop-color="#6A5BF7"/><stop offset="1" stop-color="#4F78FF"/></linearGradient><linearGradient id="mercs-head-gf" x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#5F40F1"/><stop offset="0.6" stop-color="#8A3CEA"/><stop offset="1" stop-color="#AE3CE2"/></linearGradient><linearGradient id="mercs-head-gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.6" stop-color="#F7F6FD"/><stop offset="1" stop-color="#D9D7F0"/></linearGradient></defs><path d="M80 86 L160 86 L160 116 C160 134 144 146 120 146 C96 146 80 134 80 116 Z" fill="url(#mercs-head-gf)"/><path d="M80 82 L80 56 C80 40 96 31 120 31 C144 31 160 40 160 56 L160 82 Z" fill="url(#mercs-head-gc)"/><rect x="68" y="73" width="104" height="21" rx="10.5" fill="url(#mercs-head-gb)"/><rect x="113" y="128" width="14" height="5" rx="2.5" fill="#24184F"/></g><g class="merc-eyes"><rect x="92" y="97" width="16" height="4" rx="2" fill="#24184F"/><rect x="132" y="97" width="16" height="4" rx="2" fill="#24184F"/><path d="M95 106 L106 106 M134 106 L145 106" fill="none" stroke="#24184F" stroke-opacity="0.75" stroke-width="1.6" stroke-linecap="round"/></g><g class="merc-sparkle"><path d="M0 -20 C3 -6 6 -3 20 0 C6 3 3 6 0 20 C-3 6 -6 3 -20 0 C-6 -3 -3 -6 0 -20 Z" fill="#C2AEFF" transform="translate(204 58) scale(0.45)"/></g></svg>
-          </div>
-          <div class="hero-chat">
-            <p class="speaker-tag"><img src="/assets/brand/merc-avatar.svg" alt="" width="28" height="23" />Merc, your Mercurius tutor</p>
-            <ol class="chat" aria-label="An exchange from the reel “AI Sounds Sure”">
-              <li class="bubble bubble--student"><span class="sr-only">Student: </span>Is this source real?</li>
-              <li class="bubble bubble--merc"><span class="sr-only">Merc: </span>Good instinct. How could you check?</li>
-              <li class="bubble bubble--student"><span class="sr-only">Student: </span>Search for the study itself?</li>
-              <li class="bubble bubble--merc"><span class="sr-only">Merc: </span>Exactly. So why would an AI invent one?</li>
-            </ol>
-            <p class="hero-motto">Merc asks. You think. <em>It sticks.</em></p>
-            <p class="chat-source">From our reel “AI Sounds Sure.” <a href="#reels">Watch it below</a>.</p>
-          </div>
+        <!-- The film's one statement beat (desktop, with motion on). It
+             repeats the deck above, so screen readers skip it. -->
+        <div class="hero-statement" aria-hidden="true" data-hero-statement>
+          <span class="hs-scrim" data-hs-scrim></span>
+          <p class="hs-line" data-hs-words>AI sounds sure.</p>
+          <p class="hs-line" data-hs-words>That doesn't mean it's <em>right.</em></p>
+          <p class="hs-coda" data-hs-coda>So Merc asks instead of telling. Here's a piece of a real lesson.</p>
         </div>
       </div>
     </section>
 
     <!-- ─────────────────────────────────────────────────────────────
-         TRY IT — the app's Unit 1, Lesson 1 interactive, "How a model
+         01 · TRY IT — the app's Unit 1, Lesson 1 interactive, "How a model
          reads “bank”", rebuilt for the web. The heading and intro are
          written here; the card between the TOKENIZER markers is generated
          from the app's source by scripts/build-tokenizer.mjs (re-run it,
-         never edit the card by hand). tokenizer.js moves "bank".
+         never edit the card by hand). tokenizer.js moves "bank". The card
+         stays in normal flow, unscaled and unpinned: motion.js only dims
+         and animates things inside it, and fills the rail beside it.
          ───────────────────────────────────────────────────────────── -->
     <section id="demo" class="section tok-section" aria-labelledby="demo-heading">
       <div class="container tok-grid">
-        <div class="tok-intro">
-          <p class="eyebrow">From the Deep dive, Lesson 1</p>
-          <h2 id="demo-heading" class="section-title">Try a piece of a <em>real lesson.</em></h2>
-          <p class="section-sub">This interactive is from Lesson 1 of the app&rsquo;s Deep dive course, &ldquo;What happens when you type a prompt.&rdquo; Start the sentence two ways and watch where the word &ldquo;bank&rdquo; lands.</p>
-          <p class="tok-honesty">It&rsquo;s the same card students try in the lesson, with the same words, rebuilt for the web. It runs right here on the page: nothing you tap is sent anywhere.</p>
+        <div class="tok-side">
+          <div class="tok-intro">
+            <p class="ch-num" aria-hidden="true">01</p>
+            <p class="eyebrow">From the Deep dive, Lesson 1</p>
+            <h2 id="demo-heading" class="section-title">Try a piece of a <em>real lesson.</em></h2>
+            <p class="section-sub">This interactive is from Lesson 1 of the app&rsquo;s Deep dive course, &ldquo;What happens when you type a prompt.&rdquo; Start the sentence two ways and watch where the word &ldquo;bank&rdquo; lands.</p>
+            <p class="tok-honesty">It&rsquo;s the same card students try in the lesson, with the same words, rebuilt for the web. It runs right here on the page: nothing you tap is sent anywhere.</p>
+          </div>
+          <div class="tok-rail" aria-hidden="true" data-tok-rail hidden></div>
         </div>
 
         <div class="tok-col">
@@ -257,37 +325,166 @@
     </section>
 
     <!-- ─────────────────────────────────────────────────────────────
-         INSIDE THE APP — real iPhone screenshots (Nov 2026 build): a
-         lesson, a check, Debate mode, a finished Basics lesson. No XP or
-         ranks (the app has none). Certificates show a real name, so none
-         is used here; recapture one with a sample name to add it.
+         02 + 03 · THE FILM — one sticky phone carried across two chapters.
+         02 (#modes): the same question in each chat mode, Merc's real,
+         unedited replies (written by scripts/build-home.mjs between the
+         HOME-MODES markers). 03 (#app): real iPhone screenshots of the
+         shipped app (marketing/assets/app/v2, captured December 2026);
+         with motion on, the phone's screen crossfades between them
+         (motion.js copies them in). No XP or ranks (the app has none). Certificates show a
+         real name, so none is used here.
          ───────────────────────────────────────────────────────────── -->
-    <section id="app" class="section shots-section" aria-labelledby="shots-heading">
-      <div class="container">
-        <header class="section-head">
-          <p class="eyebrow">Inside the app</p>
-          <h2 id="shots-heading" class="section-title">This is what you <em>actually get.</em></h2>
-        </header>
-        <ul class="shots" role="list" tabindex="0" aria-label="App screenshots">
-          <li class="shot">
-            <img src="/assets/app/app-lesson.jpg" alt="A Deep dive lesson: Merc explains that the word &ldquo;bank&rdquo; could mean a riverbank or a bank, and that an AI breaks your words into pieces called tokens." width="719" height="1560" loading="lazy" decoding="async" />
-            <p>Short lessons that start with a hook.</p>
-          </li>
-          <li class="shot">
-            <img src="/assets/app/app-check.jpg" alt="A lesson check: the student picked the right answer, and Merc says why it&rsquo;s right." width="719" height="1560" loading="lazy" decoding="async" />
-            <p>Quick checks, so you know it landed.</p>
-          </li>
-          <li class="shot">
-            <img src="/assets/app/app-debate.jpg" alt="Debate mode: Merc offers positions to argue, like &ldquo;Argue against the claim that AI will replace teachers.&rdquo;" width="719" height="1560" loading="lazy" decoding="async" />
-            <p>Debate mode: Merc takes a side. You argue back.</p>
-          </li>
-          <li class="shot">
-            <img src="/assets/app/app-complete.jpg" alt="A finished Basics lesson: &ldquo;Lesson complete&rdquo;, with one thing to try today." width="719" height="1560" loading="lazy" decoding="async" />
-            <p>Finish a lesson, get one thing to try today.</p>
-          </li>
-        </ul>
+    <div class="film" data-film>
+      <!-- HOME-MODES:START -->
+      <!-- Generated by scripts/build-home.mjs from docs/marketing-home/modes.json (real, unedited replies), ios/Packages/NetworkingKit/Sources/ChatMode.swift and ios/Packages/ChatFeature/Sources/ModeDescription.swift (sources sha256 85f0a3b2f3b6de92f12dd3782b665cd7088da22f3ab3d43ad7871b3888e7df92). Do not edit by hand. -->
+      <div class="film-phone" aria-hidden="true" data-film-phone>
+        <div class="film-phone-stick">
+          <div class="phone phone--film">
+            <div class="phone-screen ph-chat" data-ph-chat>
+              <div class="ph-status"><span class="ph-time">9:41</span><span class="ph-island"></span><span class="ph-sys"><svg class="ph-i-signal" viewBox="0 0 24 24" focusable="false"><rect x="1" y="14" width="4" height="6" rx="1.2"/><rect x="7" y="10.5" width="4" height="9.5" rx="1.2"/><rect x="13" y="7" width="4" height="13" rx="1.2"/><rect x="19" y="3.5" width="4" height="16.5" rx="1.2"/></svg><svg class="ph-i-wifi" viewBox="0 0 24 24" focusable="false"><path d="M12 19.6 15 16.3a4.4 4.4 0 0 0-6 0Z"/><path d="M5.6 12.9a9.2 9.2 0 0 1 12.8 0l-1.9 2.1a6.4 6.4 0 0 0-9 0Z"/><path d="M2 9.3a14.3 14.3 0 0 1 20 0l-1.9 2.1a11.5 11.5 0 0 0-16.2 0Z"/></svg><svg class="ph-i-battery" viewBox="0 0 24 24" focusable="false"><rect x="1" y="6.5" width="19" height="11" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".45"/><rect x="2.8" y="8.3" width="15.4" height="7.4" rx="1.8"/><path d="M21.4 10.2v3.6a1.9 1.9 0 0 0 0-3.6Z" opacity=".45"/></svg></span></div>
+              <div class="ph-top"><svg class="ph-i-top" viewBox="0 0 24 24" focusable="false"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10.3 2.8h3.4l.5 2.5 1.6.9 2.4-.9 1.7 2.9-1.9 1.7v1.9l1.9 1.7-1.7 2.9-2.4-.9-1.6.9-.5 2.5h-3.4l-.5-2.5-1.6-.9-2.4.9-1.7-2.9 1.9-1.7v-1.9L4 8.2l1.7-2.9 2.4.9 1.6-.9Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><svg class="ph-i-top" viewBox="0 0 24 24" focusable="false"><path d="M3.5 11 12 3.8l8.5 7.2M6 9v11h4.4v-6h3.2v6H18V9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></div>
+              <div class="ph-pills" data-ph-pills><span class="ph-pills-bg"><i></i><i></i><i></i></span><span class="ph-pill-on" data-ph-pill-on></span><span class="ph-pill is-on" data-ph-pill="socratic">Socratic</span><span class="ph-pill" data-ph-pill="debate">Debate</span><span class="ph-pill" data-ph-pill="discussion">Discussion</span></div>
+              <div class="ph-chat-thread">
+                <p class="ph-student ph-student--chat">Should students be allowed to use AI for their homework?</p>
+                <div class="ph-replies">
+                  <div class="ph-reply" data-ph-reply="socratic">
+                    <div class="ph-row"><img class="ph-avatar" src="/assets/brand/merc-avatar.svg" alt="" width="32" height="26" /><div class="ph-bubble ph-bubble--chat"><span class="ph-typing" data-ph-typing><i></i><i></i><i></i></span>
+                      <p>"Allowed" is doing a lot of work in that question. Using AI to explain a concept you're stuck on is a different act from using it to produce the thing your teacher will grade as yours.</p>
+                <p>Before we weigh whether it should be allowed, which kind of use do you have in mind, and what is homework actually for?</p>
+                    </div></div>
+                    <span class="ph-chip"><svg class="ph-i-more" viewBox="0 0 24 24" focusable="false"><path d="M4 6.5h16M4 10.5h10M4 14.5h16M4 18.5h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Explain more</span>
+                  </div>
+                  <div class="ph-reply" data-ph-reply="debate">
+                    <div class="ph-row"><img class="ph-avatar" src="/assets/brand/merc-avatar.svg" alt="" width="32" height="26" /><div class="ph-bubble ph-bubble--chat"><span class="ph-typing" data-ph-typing><i></i><i></i><i></i></span>
+                      <p>Pick a side and I'll argue the other. Here's the question sharpened:</p>
+                <ul><li>Schools should allow AI on homework.</li><li>Schools should ban AI on homework.</li><li>AI is fine for some homework but not for others.</li></ul>
+                <p>Which one is yours, and what's the single strongest reason you'd give for it?</p>
+                    </div></div>
+                    <span class="ph-chip"><svg class="ph-i-more" viewBox="0 0 24 24" focusable="false"><path d="M4 6.5h16M4 10.5h10M4 14.5h16M4 18.5h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Explain more</span>
+                  </div>
+                  <div class="ph-reply" data-ph-reply="discussion">
+                    <div class="ph-row"><img class="ph-avatar" src="/assets/brand/merc-avatar.svg" alt="" width="32" height="26" /><div class="ph-bubble ph-bubble--chat"><span class="ph-typing" data-ph-typing><i></i><i></i><i></i></span>
+                      <p>That depends on what "use AI for homework" means, and the difference matters more than the yes or no. An AI that explains a concept you're stuck on and an AI that writes your essay are doing very different things to your learning.</p>
+                <p>What do you think homework is actually for, and does AI help or undercut that purpose?</p>
+                    </div></div>
+                    <span class="ph-chip"><svg class="ph-i-more" viewBox="0 0 24 24" focusable="false"><path d="M4 6.5h16M4 10.5h10M4 14.5h16M4 18.5h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Explain more</span>
+                  </div>
+                </div>
+              </div>
+              <div class="ph-composer ph-composer--chat"><svg class="ph-i-photo" viewBox="0 0 24 24" focusable="false"><rect x="2.5" y="4.5" width="19" height="15" rx="2.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.6" cy="9.6" r="1.8"/><path d="M4 18.5 9.6 13l3.5 3.4 2.6-2.5 4.8 4.6Z"/></svg><span class="ph-field">Ask Mercurius…</span><span class="ph-send"><svg class="ph-i-send" viewBox="0 0 24 24" focusable="false"><path d="M12 18.5V6m-5.5 5.4L12 5.9l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+              <div class="ph-tabs"><span class="is-on"><svg class="ph-i-tab" viewBox="0 0 24 24" focusable="false"><path d="M3 4.5h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3.2v-3.2H3a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z"/><path d="M19 8.5h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-3.6-3H12a2 2 0 0 1-2-2" opacity=".75"/></svg>Chat</span><span><svg class="ph-i-tab" viewBox="0 0 24 24" focusable="false"><path d="M4.2 12a8 8 0 1 1 2.4 5.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M1.6 10.2 4.2 13l2.9-2.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>History</span><span><svg class="ph-i-tab" viewBox="0 0 24 24" focusable="false"><path d="M11 4.5H6a2.5 2.5 0 0 0-2.5 2.5v11A2.5 2.5 0 0 0 6 20.5h11a2.5 2.5 0 0 0 2.5-2.5v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m18.6 3.2 2.2 2.2-8.6 8.6-3 .8.8-3Z"/></svg>New Chat</span><span><svg class="ph-i-tab" viewBox="0 0 24 24" focusable="false"><path d="M2 5.5c3.4-1.3 6.6-1.1 9.2.7v14c-2.6-1.6-5.8-1.8-9.2-.6Z"/><path d="M22 5.5c-3.4-1.3-6.6-1.1-9.2.7v14c2.6-1.6 5.8-1.8 9.2-.6Z"/></svg>Curriculum</span></div>
+            </div>
+            <div class="phone-screen ph-shots" data-ph-shots></div>
+          </div>
+        </div>
       </div>
-    </section>
+
+      <section id="modes" class="section film-ch modes-ch" aria-labelledby="modes-heading">
+        <div class="container film-col">
+          <div class="ch-title">
+            <header class="ch-head">
+              <p class="ch-num" aria-hidden="true">02</p>
+              <p class="eyebrow">Three modes</p>
+              <h2 id="modes-heading" class="section-title">One question. Three <em>conversations.</em></h2>
+              <p class="section-sub">Real replies, unedited: the same question asked in each mode of the app, November 2026.</p>
+            </header>
+          </div>
+          <ol class="mode-list" role="list">
+            <li class="mode-block" data-mode-block="socratic">
+              <div class="mode-text">
+                <h3 class="mode-name">Socratic</h3>
+                <p class="mode-blurb">Questions that push your thinking.</p>
+                <p class="mode-purpose">Mercurius asks questions back <em>instead of handing you the answer.</em></p>
+              </div>
+              <div class="mode-chat">
+                <div class="mode-pills" aria-hidden="true"><span class="ph-pill is-on" data-ph-pill="socratic">Socratic</span><span class="ph-pill" data-ph-pill="debate">Debate</span><span class="ph-pill" data-ph-pill="discussion">Discussion</span></div>
+                <ol class="mode-thread" aria-label="Socratic mode: the question, and Merc’s real reply">
+                  <li class="mc-student"><span class="sr-only">Student: </span>Should students be allowed to use AI for their homework?</li>
+                  <li class="mc-merc"><img class="mc-avatar" src="/assets/brand/merc-avatar.svg" alt="" width="32" height="26" /><div class="mc-bubble"><span class="sr-only">Merc: </span>
+                    <p>"Allowed" is doing a lot of work in that question. Using AI to explain a concept you're stuck on is a different act from using it to produce the thing your teacher will grade as yours.</p>
+              <p>Before we weigh whether it should be allowed, which kind of use do you have in mind, and what is homework actually for?</p>
+                  </div></li>
+                </ol>
+              </div>
+            </li>
+            <li class="mode-block" data-mode-block="debate">
+              <div class="mode-text">
+                <h3 class="mode-name">Debate</h3>
+                <p class="mode-blurb">Mercurius argues a position. Your move.</p>
+                <p class="mode-purpose">Mercurius argues back. You take a side, <em>it pushes the other.</em></p>
+              </div>
+              <div class="mode-chat">
+                <div class="mode-pills" aria-hidden="true"><span class="ph-pill" data-ph-pill="socratic">Socratic</span><span class="ph-pill is-on" data-ph-pill="debate">Debate</span><span class="ph-pill" data-ph-pill="discussion">Discussion</span></div>
+                <ol class="mode-thread" aria-label="Debate mode: the question, and Merc’s real reply">
+                  <li class="mc-student"><span class="sr-only">Student: </span>Should students be allowed to use AI for their homework?</li>
+                  <li class="mc-merc"><img class="mc-avatar" src="/assets/brand/merc-avatar.svg" alt="" width="32" height="26" /><div class="mc-bubble"><span class="sr-only">Merc: </span>
+                    <p>Pick a side and I'll argue the other. Here's the question sharpened:</p>
+              <ul><li>Schools should allow AI on homework.</li><li>Schools should ban AI on homework.</li><li>AI is fine for some homework but not for others.</li></ul>
+              <p>Which one is yours, and what's the single strongest reason you'd give for it?</p>
+                  </div></li>
+                </ol>
+              </div>
+            </li>
+            <li class="mode-block" data-mode-block="discussion">
+              <div class="mode-text">
+                <h3 class="mode-name">Discussion</h3>
+                <p class="mode-blurb">Your reasoning, scored.</p>
+                <p class="mode-purpose">Mercurius treats you as an intellectual peer — exploring ideas together, <em>not teaching you.</em></p>
+              </div>
+              <div class="mode-chat">
+                <div class="mode-pills" aria-hidden="true"><span class="ph-pill" data-ph-pill="socratic">Socratic</span><span class="ph-pill" data-ph-pill="debate">Debate</span><span class="ph-pill is-on" data-ph-pill="discussion">Discussion</span></div>
+                <ol class="mode-thread" aria-label="Discussion mode: the question, and Merc’s real reply">
+                  <li class="mc-student"><span class="sr-only">Student: </span>Should students be allowed to use AI for their homework?</li>
+                  <li class="mc-merc"><img class="mc-avatar" src="/assets/brand/merc-avatar.svg" alt="" width="32" height="26" /><div class="mc-bubble"><span class="sr-only">Merc: </span>
+                    <p>That depends on what "use AI for homework" means, and the difference matters more than the yes or no. An AI that explains a concept you're stuck on and an AI that writes your essay are doing very different things to your learning.</p>
+              <p>What do you think homework is actually for, and does AI help or undercut that purpose?</p>
+                  </div></li>
+                </ol>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+      <!-- HOME-MODES:END -->
+
+      <section id="app" class="section film-ch app-ch" aria-labelledby="shots-heading">
+        <div class="container film-col">
+          <div class="ch-title">
+            <header class="ch-head">
+              <p class="ch-num" aria-hidden="true">03</p>
+              <p class="eyebrow">Inside the app</p>
+              <h2 id="shots-heading" class="section-title">This is what you <em>actually get.</em></h2>
+            </header>
+          </div>
+          <ul class="app-shots" role="list">
+            <li class="app-shot" data-shot>
+              <img src="/assets/app/v2/home.webp" alt="The app&rsquo;s Home screen: Merc says &ldquo;Good morning! Your next lesson is waiting.&rdquo; above a button to continue with Lesson 3, &ldquo;Why AI sounds confident but can be wrong,&rdquo; and one to chat with Merc." width="720" height="1560" loading="lazy" decoding="async" />
+              <div class="app-shot-text"><p class="app-shot-label">Home</p><p class="app-shot-cap">Merc greets you with your next <em>lesson.</em></p></div>
+            </li>
+            <li class="app-shot" data-shot>
+              <img src="/assets/app/v2/lesson.webp" alt="A Deep dive lesson: Merc explains that the word &ldquo;bank&rdquo; could mean a riverbank or a bank, and that an AI breaks your words into pieces called tokens." width="720" height="1560" loading="lazy" decoding="async" />
+              <div class="app-shot-text"><p class="app-shot-label">A lesson</p><p class="app-shot-cap">Short lessons that start with a <em>hook.</em></p></div>
+            </li>
+            <li class="app-shot" data-shot>
+              <img src="/assets/app/v2/check.webp" alt="A lesson check, &ldquo;What is a token in the context of an LLM?&rdquo;, with the right answer picked and marked correct." width="720" height="1560" loading="lazy" decoding="async" />
+              <div class="app-shot-text"><p class="app-shot-label">A quick check</p><p class="app-shot-cap">Quick checks, so you know it <em>landed.</em></p></div>
+            </li>
+            <li class="app-shot" data-shot>
+              <img src="/assets/app/v2/map.webp" alt="The &ldquo;bank&rdquo; interactive inside the lesson: with &ldquo;I got my paycheck, so&rdquo; picked, &ldquo;bank&rdquo; sits on the map of meaning near loan and deposit." width="720" height="1560" loading="lazy" decoding="async" />
+              <div class="app-shot-text"><p class="app-shot-label">The &ldquo;bank&rdquo; map</p><p class="app-shot-cap">The same &ldquo;bank&rdquo; map, inside the <em>lesson.</em></p></div>
+            </li>
+            <li class="app-shot" data-shot>
+              <img src="/assets/app/v2/path.webp" alt="The Learning Path for the Deep dive course: the first two lessons done, &ldquo;Why AI sounds confident but can be wrong&rdquo; up next, then the unit review and the Unit 01 test, still locked." width="720" height="1560" loading="lazy" decoding="async" />
+              <div class="app-shot-text"><p class="app-shot-label">Your path</p><p class="app-shot-cap">Two courses, one path at a <em>time.</em></p></div>
+            </li>
+            <li class="app-shot" data-shot>
+              <img src="/assets/app/v2/complete.webp" alt="A finished Basics lesson: &ldquo;Lesson complete&rdquo;, with one thing to try today." width="720" height="1560" loading="lazy" decoding="async" />
+              <div class="app-shot-text"><p class="app-shot-label">Lesson complete</p><p class="app-shot-cap">Finish a lesson, get one thing to try <em>today.</em></p></div>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </div>
 
     <!-- ─────────────────────────────────────────────────────────────
          WHAT YOU GET — the App Store listing's own numbers (Dec 2026):
@@ -297,10 +494,11 @@
     <section id="inside" class="section section-band" aria-labelledby="get-heading">
       <div class="container">
         <header class="section-head">
+          <p class="ch-num" aria-hidden="true">04</p>
           <p class="eyebrow">What you get</p>
           <h2 id="get-heading" class="section-title">Two courses. Three ways to <em>talk it out.</em></h2>
         </header>
-        <ul class="get-grid" role="list">
+        <ul class="get-grid" role="list" data-get-grid>
           <li class="get-card">
             <p class="get-num">18</p>
             <h3>Basics lessons</h3>
@@ -343,6 +541,7 @@
     <section class="section proof-band" aria-labelledby="proof-heading">
       <div class="container proof-grid">
         <div class="proof-made">
+          <p class="ch-num" aria-hidden="true">05</p>
           <p class="eyebrow">Made by students</p>
           <h2 id="proof-heading" class="section-title">Built by high schoolers, <em>for high schoolers.</em></h2>
           <p>Mercurius is made by the Mayo AI Literacy Club, students at Mayo High School in Rochester, Minnesota (we&rsquo;re not affiliated with Mayo Clinic). We built the tutor we wanted: one that makes you think instead of thinking for you.</p>
@@ -570,7 +769,9 @@
 
     <!-- ─────────────────────────────────────────────────────────────
          END CARD — every ad ends this way: logo, the tagline in italic,
-         badge, "Search 'Mercurius AI' on iPhone". (audience.html links #cta.)
+         badge, "Search 'Mercurius AI' on iPhone". The stacked logo's
+         question mark is Merc, so he isn't drawn again here (one Merc per
+         screen). (audience.html links #cta.)
          ───────────────────────────────────────────────────────────── -->
     <section id="cta" class="section endcard" aria-labelledby="cta-heading">
       <div class="rings" aria-hidden="true"></div>
@@ -618,5 +819,9 @@
   <script src="/script.js?v=12" defer></script>
   <script src="/tokenizer.js?v=1" defer></script>
   <script src="/ads.js?v=3" defer></script>
+  <script src="/gsap.js?v=3.15.1" defer></script>
+  <script src="/scrolltrigger.js?v=3.15.1" defer></script>
+  <script src="/lenis.js?v=1.3.31" defer></script>
+  <script src="/motion.js?v=3" defer></script>
 </body>
 </html>
