@@ -338,6 +338,37 @@ The v2 page read as three short films joined by plain scrolling. The diagnosis i
   - **Exit:** the phone dips over film `bottom bottom` → `bottom 70%` (30vh) as #inside's head comes up.
   - **Seams left for step 5:** about half a viewport of phone-only hold between Discussion's copy leaving and #app's title entering (9005 → 9451 at 1440×900); during Merc's dots the reply bubble is already full size (as in v2).
 - **Rest of the page.** #inside, proof, reels and #cta use the text grammar. Proof becomes a sky bloom. #cta gets the glow behind the logo.
+- *As built (step 5, sky, indicator, grammar everywhere):*
+  - **One sky.** `.story-sky` holds `.sky-deep`, `.sky-bloom`, the hero's `svg.stars` and `.sky-glow`, all under the phone. Everything moves with opacity and transform only, and nothing is fetched.
+    - **Stars.** The hero's stars move in (restored on cleanup) and drift up 40vh over the whole page (`documentElement` top top → bottom bottom). The two that sat low in the hero's middle (`g.s-low` in `index.html`) leave with the hero's copy, so no star ends up under a later chapter's text.
+    - **Deep.** As in step 3, #demo and #inside fade to deep.
+    - **Proof bloom.** The band's background is transparent under `html.story`. The bloom is a soft-edged layer that rides with the proof section: its top follows the section from the scene's progress, with no layout read per frame. It is the section's height plus 8vh above and below, with a `mask-image` that fades over 16vh at each end. It fades in over `top 100% → 55%` and out over `bottom 60% → 15%`. A full-window bloom would have put #inside's grey copy and the reels' periwinkle "*30 seconds.*" on blue. Riding with the section keeps every neighbour on navy and only the proof's white text on the blue.
+    - **End-card glow.** `.endcard::before` is hidden under `html.story`, and the sky's glow rides to the same place (34% down the end card) as the card comes up. It reaches 0.22, the card's own value, so the italic tagline keeps its contrast.
+    - **Merc's glow.** This is still the dock's own `::before` from step 3, so it follows the phone (DOCK, PEEK at about 0.33, dipped) without another layer.
+  - **Chapter indicator** (`div.story-chapters` in the stage, so it is `aria-hidden` and ignores the pointer):
+    - It is built from the chapters' own `.ch-num` and `.eyebrow` text, so there is no new copy.
+    - `home.css` shows it from 1280px, at `left: max(20px, (100% − container) / 2 − 56px)`, vertically centred.
+    - The five numerals (Fraunces 600, 13px; 0.35, the active one 1) sit beside a 1px line. Its fill is `scaleY((active + progress) / 5)`, and each chapter's progress runs `top 50% → bottom 50%`.
+    - From 1440px the active eyebrow runs up beside the line (`writing-mode: sideways-lr`, falling back to `vertical-rl`), because a horizontal eyebrow doesn't fit the 152px gutter. The eyebrow uses the text grammar: the next one waits 0.3s for the last to leave.
+    - It fades in over `#demo top 88% → 58%` and out over `#reels top 80% → 50%`. Over the proof's bloom it turns white (a class switch, not a tween).
+    - It never overlaps content: at 1280 the numerals end at 50px and the copy starts at 72px.
+  - **Text grammar everywhere.** These blocks get `.tg`: #demo's `.tok-intro`, #inside's head and each fact, `.proof-made`, `.proof-side`, the reels head, the "Want more?" strip and `.endcard-inner`.
+    - In-flow blocks come in as their top crosses 88% and leave as their bottom reaches the header plus 12vh, reversed going up. The end card only comes in.
+    - #inside's facts come in row by row, 80ms apart by column (`--tg-d`). The one-time GSAP rise of the facts still runs below `STORY`.
+    - `.tg:focus-within` shows a block whole, so a link in a block that hasn't come in yet (or has left) is never invisible when focused. Tested on "Meet the club", the rating, "Want more?" and the end card's badge.
+    - Nothing focusable sits in the stage. Every section sits above it at z-index 1, and the header (z-index 50) sits above the stage's top edge.
+  - **#demo by progress** (`storyDemo()`; below `STORY` the v2 toggles run unchanged, now sharing `railLines()`, `typedWords()` and `pulseOnce()`):
+    - **Rail.** Each step's window is `top 64% → top 52%`. Over the first half the previous line rises out; over the second half line *i* rises in. Two lines never share the frame, which is why this differs from the plan's overlapping 62 → 54.
+    - **Ticks.** Tick *i* fills (`scaleX` of a child `b`, from the left) across the step's whole window.
+    - **Rail exit.** The rail fades out over step 4's `bottom 70% → 55%`.
+    - **Dimming.** The 88% rest is reversible: it comes back if you scroll above step 4.
+    - **In-card.** Over each step's `top 80% → 50%`: step 1's typed line and its words rise in, step 2's tokens slide apart and then their IDs rise in, and step 3's bars grow from zero. These are descendants only, and the card and its ancestors are never touched.
+    - **Step-4 pulse.** It stays one-shot and time-based.
+  - **Checks after step 5.**
+    - `check-tokenizer` passes 144/144; its contrast probe still runs at the top of the page, where every scrubbed card value is 0.
+    - The live toggle 1440×900 → 700 → 900 puts the stars back in the hero, restores the proof's band and the end card's glow, and removes the `.tg` classes and the indicator.
+    - Under reduced motion there is no stage, no `.tg` and 0 triggers.
+    - At 1024×768 the sky and the grammar run without the indicator.
 - **No new copy.** Every bridge reuses existing words. If a spoken bridge line is ever wanted, it needs the founder's approval.
 
 ### Build order

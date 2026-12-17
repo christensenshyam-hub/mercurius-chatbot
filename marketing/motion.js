@@ -184,6 +184,47 @@
     return () => root.classList.remove('motion');
   });
 
+  // The chapter indicator (v3; motion-diag-0 §E): fixed in the left gutter
+  // on the story stage (aria-hidden; home.css shows it from 1280px), the
+  // chapters' own numerals on a 1px line whose fill follows each chapter's
+  // progress, and from 1440px the active chapter's own eyebrow beside it.
+  // No new words: both are read from the chapters. It shows from #demo's
+  // entrance and leaves as #reels comes up.
+  const indicator = () => {
+    const secs = ['#demo', '#modes', '#app', '#inside', '.proof-band'].map((q) => $(q));
+    const reels = $('#reels');
+    if (!reels || !secs.every((sec) => sec && $('.ch-num', sec) && $('.eyebrow', sec))) return null;
+    const words = (q) => secs.map((sec) => $(q, sec).textContent.trim());
+    const el = document.createElement('div');
+    el.className = 'story-chapters';
+    el.innerHTML = '<i class="sc-line"><i class="sc-fill"></i></i><ol class="sc-nums"></ol><div class="sc-eyebrows"></div>';
+    const fill = $('.sc-fill', el);
+    const nums = words('.ch-num').map((t) => Object.assign($('.sc-nums', el).appendChild(document.createElement('li')), { textContent: t }));
+    const brows = words('.eyebrow').map((t) => Object.assign($('.sc-eyebrows', el).appendChild(document.createElement('span')), { textContent: t }));
+    const cp = secs.map(() => 0);
+    const vis = { in: 0, out: 0 };
+    let on = -1;
+    const render = () => {
+      put(el, 'opacity', String(r(vis.in * (1 - vis.out), 1000)));
+      let at = 0;
+      cp.forEach((p, i) => { if (p > 0) at = i; });
+      put(fill, 'transform', `scaleY(${r((at + cp[at]) / cp.length, 1000)})`);
+      if (at === on) return;
+      on = at;
+      nums.forEach((n, i) => n.classList.toggle('is-on', i === at));
+      brows.forEach((b, i) => { b.classList.toggle('is-in', i === at); b.classList.toggle('is-out', i < at); });
+    };
+    return {
+      el,
+      bloom: (v) => el.classList.toggle('is-bloom', v),
+      scenes: () => {
+        scene({ trigger: secs[0], start: 'top 88%', end: 'top 58%', render: (p) => { vis.in = p; render(); } });
+        scene({ trigger: reels, start: 'top 80%', end: 'top 50%', render: (p) => { vis.out = p; render(); } });
+        secs.forEach((sec, i) => scene({ trigger: sec, start: 'top 50%', end: 'bottom 50%', render: (p) => { cp[i] = p; render(); } }));
+      },
+    };
+  };
+
   // html.story: the v3 story's layout (home.css), at STORY sizes only, and
   // its stage: div.story-stage, main's last child (so section.hero is still
   // followed by #demo), fixed under the header and behind every section.
@@ -198,6 +239,9 @@
   //   #modes    the lesson fades to the chat mid title card
   //   the film  DOCK; the film's scenes play its screens
   //   #inside   DIPPED as the film's track ends
+  // The stage also holds the page's one sky (the deep night, the proof's
+  // bloom, the end card's glow, the hero's stars drifting up) and the
+  // chapter indicator.
   add(STORY, () => {
     root.classList.add('story');
     const phone = $('[data-hero-phone]');
@@ -212,21 +256,31 @@
     const stage = document.createElement('div');
     stage.className = 'story-stage';
     stage.setAttribute('aria-hidden', 'true');
-    stage.innerHTML = '<div class="story-sky"><div class="sky-deep"></div></div><div class="story-dock"></div>';
+    stage.innerHTML = '<div class="story-sky"><div class="sky-deep"></div><div class="sky-bloom"></div><div class="sky-glow"></div></div><div class="story-dock"></div>';
+    const sky = $('.story-sky', stage);
     const deep = $('.sky-deep', stage);
+    const bloom = $('.sky-bloom', stage);
+    const glow = $('.sky-glow', stage);
     const el = $('.story-dock', stage);
-    const homes = [phone, chat, shots].map((n) => [n, n.parentNode, n.nextSibling]);
+    // The hero's stars become the whole page's (over the deep night and the
+    // proof's blue, under the phone).
+    const stars = $('[data-hero-stage] .stars');
+    const homes = [phone, chat, shots, stars].filter(Boolean).map((n) => [n, n.parentNode, n.nextSibling]);
     main.append(stage);
+    if (stars) sky.insertBefore(stars, glow);
     el.append(phone);
     phone.insertBefore(chat, lesson);
     phone.insertBefore(shots, lesson);
+    const chapters = indicator();
+    if (chapters) stage.append(chapters.el);
 
     // The film's dock, in the stage: the hidden film phone's place in its
     // sticky column (centred in the stage's height). Measured before every
     // refresh works out where the triggers start.
-    const g = { fx: 0, fy: 0, h: 0 };
+    const g = { fx: 0, fy: 0, h: 0, top: 0 };
     const measure = () => {
       g.h = stage.clientHeight;
+      g.top = stage.getBoundingClientRect().top;
       g.fx = shell.getBoundingClientRect().left;
       g.fy = (g.h - el.offsetHeight) / 2;
     };
@@ -282,8 +336,9 @@
       end: 'bottom 70%',
       render: (p) => { dock.exit = p; dock.render(); },
     });
-    // The sky: #demo and #inside fade to the deeper night over 40vh as they
-    // come in, and back as they leave.
+    // The sky (motion-diag-0 §D), one for the whole page, opacity and
+    // transform only. #demo and #inside fade to the deeper night over 40vh
+    // as they come in, and back as they leave.
     const depth = new Map();
     [$('#demo'), $('#inside')].filter(Boolean).forEach((sec) => scene({
       trigger: sec,
@@ -296,12 +351,54 @@
         put(deep, 'opacity', String(r(Math.max(...depth.values()), 1000)));
       },
     }));
+    // Layers that ride with a section (the stage is fixed, so they're moved
+    // to where it is): its top in the stage, from the scene's progress, with
+    // no layout read per frame. render(top, y, st, vh) poses the layer.
+    const ride = (sec, render, measure) => sec && scene({
+      trigger: sec,
+      start: 'top bottom',
+      end: 'bottom top',
+      measure,
+      render: (p, st) => {
+        const vh = window.innerHeight;
+        const y = st.start + p * (st.end - st.start);
+        render(st.start + vh - y - g.top, y, st, vh);
+      },
+    });
+    // The proof's blue is a bloom in the sky, not a band: soft-edged, riding
+    // with its section, in as the section comes up (top 100% → 55%) and out
+    // as it goes (bottom 60% → 15%). White text reads on both grounds.
+    const proof = $('.proof-band');
+    const fringe = () => Math.round(window.innerHeight * 0.08);
+    ride(proof, (top, y, st, vh) => {
+      const k = beat(y, st.start, vh * 0.45) * (1 - beat(y, st.end - vh * 0.6, vh * 0.45));
+      pose(bloom, { y: top - fringe(), o: k });
+      if (chapters) chapters.bloom(k > 0.5);
+    }, () => put(bloom, 'height', `${proof.offsetHeight + 2 * fringe()}px`));
+    // The glow comes back behind the end card's logo as the card comes up:
+    // where, and as strong as, the card's own glow without the story (0.22,
+    // so the tagline keeps its contrast).
+    const end = $('#cta');
+    let endH = 0;
+    ride(end, (top, y, st, vh) => {
+      pose(glow, { y: top + endH * 0.34, o: 0.22 * beat(y, st.start, vh * 0.5) });
+    }, () => { endH = end.offsetHeight; });
+    // The stars drift up 40vh over the whole page, slower than anything else.
+    if (stars) {
+      scene({
+        trigger: root,
+        start: 'top top',
+        end: 'bottom bottom',
+        render: (p) => put(stars, 'transform', `translate3d(-50%, ${r(-0.4 * window.innerHeight * p)}px, 0)`),
+      });
+    }
+    if (chapters) chapters.scenes();
     dock.render();
     return () => {
       ScrollTrigger.removeEventListener('refreshInit', measure);
       Object.assign(dock, { el: null, hero: null, surface: 0, exit: 0, render() {} });
       homes.reverse().forEach(([n, parent, next]) => parent.insertBefore(n, next && next.parentNode === parent ? next : null));
-      unpose([lesson, ...leaving]);
+      unpose([lesson, ...leaving].concat(stars ? [stars] : []));
       stage.remove();
       root.classList.remove('story');
     };
@@ -462,6 +559,7 @@
 
     if (c.story) {
       const stars = $('.stars', stage);
+      const low = $('.stars .s-low');
       const words = [parts[0][0], parts[1][0]];
       // Geometry, measured at every refresh: the centring shift, and the
       // PEEK and DIPPED offsets (the phone scales from its top centre).
@@ -507,6 +605,9 @@
         // Merc stays at the phone's corner as he goes (he was in its slot).
         if (merc) pose(merc, dock.el ? { x: phone.x, y: phone.y + 16 * out, o: 1 - out } : { y: 16 * out, o: 1 - out });
         if (stars) put(stars, 'transform', `translate3d(-50%, ${r(-60 * p)}px, 0)`);
+        // On the story stage the stars stay for the whole page; the two
+        // that sat low in the hero's middle leave with its copy.
+        if (low) put(low, 'opacity', String(r(1 - out, 1000)));
         enter(words[0], p, 0.34, 0.16);
         enter(words[1], p, 0.46, 0.16);
         const ck = beat(p, 0.72, 0.1);
@@ -534,6 +635,7 @@
         move.style.removeProperty('transform-origin');
         dock.hero = null;
         if (stars) { written.delete(stars); stars.style.removeProperty('transform'); }
+        if (low) unpose([low]);
         showLesson(true);
       });
       return run(undo);
@@ -564,13 +666,149 @@
     return run(undo);
   });
 
-  // 01 · #demo: staging inside the card (descendants only) and the rail.
-  // Other steps rest at 88% until step 4 (never dimmed) is reached.
-  // tokenizer.js keeps the openings, the map and "Try it".
-  add({ motion: MOTION, rail: RAIL }, ({ conditions: c }) => {
+  // The step-4 pulse: "bank" pulses once on the map when step 4 comes up,
+  // inviting a pick (if none yet). A pick moves the dot, so it stops the
+  // pulse first. One-shot and time-based in every version.
+  const pulseOnce = (card, step) => {
+    let pulse = null;
+    const stopPulse = () => {
+      if (!pulse) return;
+      const t = pulse.targets();
+      pulse.kill();
+      pulse = null;
+      gsap.set(t, { clearProps: 'transform' });
+    };
+    const opens = $$('[data-tok-open]', card);
+    opens.forEach((b) => { b.addEventListener('pointerdown', stopPulse); b.addEventListener('keydown', stopPulse); });
+    ScrollTrigger.create({
+      trigger: step, start: 'top 60%', once: true,
+      onEnter: () => {
+        const dot = $('[data-tok-map] > svg [data-role="bankdot-0"]', card);
+        if (dot && !$('[data-tok-open][aria-checked="true"]', card)) {
+          pulse = gsap.fromTo(dot, { scale: 1 }, { scale: 1.8, duration: 0.32, yoyo: true, repeat: 1, transformOrigin: '50% 50%', ease: 'sine.inOut', clearProps: 'transform', onComplete: () => { pulse = null; } });
+        }
+      },
+    });
+    return () => opens.forEach((b) => { b.removeEventListener('pointerdown', stopPulse); b.removeEventListener('keydown', stopPulse); });
+  };
+  // The rail's lines: the card's own step titles, "Step i of 4" over each.
+  const railLines = (rail, steps) => {
+    const ol = document.createElement('ol');
+    ol.className = 'tok-rail-lines';
+    const lis = steps.map((s, i) => {
+      const li = ol.appendChild(document.createElement('li'));
+      li.innerHTML = `<span class="tok-rail-n">Step ${i + 1} of 4</span>`;
+      li.append(`${[...$('h4', s).childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join('').trim()}.`);
+      return li;
+    });
+    rail.append(ol);
+    rail.insertAdjacentHTML('beforeend', '<div class="tok-rail-ticks"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div>');
+    rail.hidden = false;
+    return lis;
+  };
+  // Step 1's sentence, word by word: the words are an aria-hidden copy;
+  // screen readers get the sentence once, whole. Returns [typed, words, undo].
+  const typedWords = (card) => {
+    const typed = $('.tok-typed', card);
+    if (!typed) return [null, [], () => {}];
+    const saved = typed.innerHTML;
+    const shown = document.createElement('span');
+    shown.setAttribute('aria-hidden', 'true');
+    [...typed.childNodes].forEach((n) => { if (!(n.nodeType === 1 && n.classList.contains('sr-only'))) shown.append(n); });
+    const said = document.createElement('span');
+    said.className = 'sr-only';
+    said.textContent = shown.textContent.trim();
+    typed.append(said, shown);
+    const [w] = split([shown], 'tok-w');
+    return [typed, w, () => { typed.innerHTML = saved; }];
+  };
+
+  // 01 · #demo at STORY sizes (v3; motion-diag-0 §C·1): the rail and the
+  // staging inside the card follow scroll progress, so they reverse going
+  // up. Descendants of the card only, never the card or its ancestors. The
+  // intro uses the text grammar (the rest of the page, below).
+  //   rail     line i rises in as step i's top crosses 58% → 52%, after the
+  //            line before rises out over 64% → 58% (two never share the
+  //            frame); tick i fills across 64% → 52%; the rail leaves as
+  //            step 4's bottom crosses 70% → 55%
+  //   step 1   the sentence's words rise in   (each step: top 80% → 50%)
+  //   step 2   the tokens come apart, then their IDs
+  //   step 3   the bars grow from zero
+  //   step 4   the one-shot pulse
+  // The steps you aren't on rest at 88% until step 4 is reached (and again
+  // if you scroll back above it).
+  const storyDemo = (card, steps) => {
+    const undo = [() => { card.classList.remove('is-staged'); steps.forEach((s) => s.classList.remove('is-dim')); }];
+    card.classList.add('is-staged');
+    const posed = [];
+    const rail = $('[data-tok-rail]');
+    const lis = rail ? railLines(rail, steps) : [];
+    const ticks = rail ? $$('.tok-rail-ticks b', rail) : [];
+    if (rail) {
+      $('.tok-rail-ticks', rail).classList.add('is-scrub');
+      posed.push(rail, ...lis, ...ticks);
+      undo.push(() => { rail.hidden = true; rail.textContent = ''; });
+    }
+    const e = steps.map(() => 0);
+    let gone = 0;
+    let active = -1;
+    const renderRail = () => {
+      lis.forEach((li, i) => {
+        const inn = beat(e[i], 0.5, 0.5);
+        const out = i < 3 ? beat(e[i + 1], 0, 0.5) : 0;
+        pose(li, { y: 16 * (1 - inn) - 16 * out, o: inn * (1 - out) });
+      });
+      ticks.forEach((tk, i) => put(tk, 'transform', `scaleX(${r(e[i], 1000)})`));
+      if (rail) put(rail, 'opacity', String(r(1 - gone, 1000)));
+      let at = 0;
+      e.forEach((p, i) => { if (p >= 0.5) at = i; });
+      if (at === active) return;
+      active = at;
+      steps.forEach((s, j) => s.classList.toggle('is-dim', at < 3 && j !== at && j < 3));
+    };
+    steps.forEach((s, i) => scene({ trigger: s, start: 'top 64%', end: 'top 52%', render: (p) => { e[i] = p; renderRail(); } }));
+    scene({ trigger: steps[3], start: 'bottom 70%', end: 'bottom 55%', render: (p) => { gone = p; renderRail(); } });
+
+    // Inside the card: each step over its top 80% → 50%.
+    const [typed, w, restore] = typedWords(card);
+    undo.push(restore);
+    const tokens = $$('.tok-token', card);
+    const ids = $$('.tok-id', card);
+    const bars = $$('.tok-bar', card);
+    bars.forEach((bar) => { bar.style.transformOrigin = bar.classList.contains('tok-bar--down') ? '50% 0%' : '50% 100%'; });
+    posed.push(...w, ...tokens, ...ids, ...bars);
+    if (typed) posed.push(typed);
+    undo.push(() => bars.forEach((bar) => { bar.style.transformOrigin = ''; }));
+    // Item i of a list over [a, a + span], the starts spread across the
+    // span's first 55%: fn(el, k, i), k running 0 → 1.
+    const each = (list, p, a, span, fn) => list.forEach((el, i) => {
+      const at = a + (list.length > 1 ? (span * 0.55 * i) / (list.length - 1) : 0);
+      fn(el, beat(p, at, span * 0.45), i);
+    });
+    const inCard = [
+      (p) => {
+        if (typed) pose(typed, { y: 12 * (1 - beat(p, 0, 0.35)), o: beat(p, 0, 0.35) });
+        each(w, p, 0.15, 0.85, (el, k) => pose(el, { y: 14 * (1 - k), o: k }));
+      },
+      (p) => {
+        each(tokens, p, 0, 0.7, (el, k, i) => pose(el, { x: -i * 12 * (1 - k), o: k }));
+        each(ids, p, 0.3, 0.7, (el, k) => pose(el, { y: 6 * (1 - k), o: k }));
+      },
+      (p) => each(bars, p, 0, 1, (el, k) => put(el, 'transform', `scaleY(${r(k, 1000)})`)),
+    ];
+    inCard.forEach((fn, i) => scene({ trigger: steps[i], start: 'top 80%', end: 'top 50%', render: fn }));
+    undo.push(pulseOnce(card, steps[3]), () => unpose(posed));
+    return run(undo);
+  };
+
+  // 01 · #demo below STORY (v2): staging inside the card (descendants only)
+  // and the rail, toggled. Other steps rest at 88% until step 4 (never
+  // dimmed) is reached. tokenizer.js keeps the openings, the map and "Try it".
+  add({ motion: MOTION, rail: RAIL, story: STORY }, ({ conditions: c }) => {
     const card = c.motion && $('#demo [data-tok]');
     const steps = card ? $$('.tok-step', card) : [];
     if (steps.length !== 4) return;
+    if (c.story) return storyDemo(card, steps);
     const undo = [() => { card.classList.remove('is-staged'); steps.forEach((s) => s.classList.remove('is-dim')); }];
     card.classList.add('is-staged');
 
@@ -581,18 +819,8 @@
     const rail = $('[data-tok-rail]');
     const railOn = c.rail && rail;
     if (railOn) {
-      const ol = document.createElement('ol');
-      ol.className = 'tok-rail-lines';
-      steps.forEach((s, i) => {
-        const li = ol.appendChild(document.createElement('li'));
-        li.innerHTML = `<span class="tok-rail-n">Step ${i + 1} of 4</span>`;
-        li.append(`${[...$('h4', s).childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join('').trim()}.`);
-        lis.push(li);
-      });
-      rail.append(ol);
-      rail.insertAdjacentHTML('beforeend', '<div class="tok-rail-ticks"><i></i><i></i><i></i><i></i></div>');
-      ticks.push(...$$('i', rail));
-      rail.hidden = false;
+      lis.push(...railLines(rail, steps));
+      ticks.push(...$$('.tok-rail-ticks i', rail));
       gsap.set(lis.slice(1), { opacity: 0, y: 16 });
       undo.push(() => { rail.hidden = true; rail.textContent = ''; });
     }
@@ -619,20 +847,10 @@
       onLeave: i === 3 ? () => railTo(0) : null,
     }));
 
-    // Step 1: the sentence's words rise into place. They're an aria-hidden
-    // copy; screen readers get the sentence once, whole.
-    const typed = $('.tok-typed', card);
+    // Step 1: the sentence's words rise into place.
+    const [typed, w, restore] = typedWords(card);
+    undo.push(restore);
     if (typed) {
-      const saved = typed.innerHTML;
-      const shown = document.createElement('span');
-      shown.setAttribute('aria-hidden', 'true');
-      [...typed.childNodes].forEach((n) => { if (!(n.nodeType === 1 && n.classList.contains('sr-only'))) shown.append(n); });
-      const said = document.createElement('span');
-      said.className = 'sr-only';
-      said.textContent = shown.textContent.trim();
-      typed.append(said, shown);
-      const [w] = split([shown], 'tok-w');
-      undo.push(() => { typed.innerHTML = saved; });
       gsap.timeline({ scrollTrigger: { trigger: steps[0], start: 'top 85%' } })
         .from(typed, { opacity: 0, y: 12, duration: 0.4 })
         .from(w, { opacity: 0, y: 14, duration: 0.5, stagger: 0.07, ease: 'power3.out' }, 0.15);
@@ -646,28 +864,8 @@
     $$('.tok-bar', card).forEach((bar, i) => three.from(bar, {
       scaleY: 0, transformOrigin: bar.classList.contains('tok-bar--down') ? '50% 0%' : '50% 100%', duration: 0.55, ease: 'power3.out',
     }, i * 0.05));
-    // Step 4: "bank" pulses once on the map, inviting a pick (if none yet).
-    // A pick moves the dot, so it stops the pulse first.
-    let pulse = null;
-    const stopPulse = () => {
-      if (!pulse) return;
-      const t = pulse.targets();
-      pulse.kill();
-      pulse = null;
-      gsap.set(t, { clearProps: 'transform' });
-    };
-    const opens = $$('[data-tok-open]', card);
-    opens.forEach((b) => { b.addEventListener('pointerdown', stopPulse); b.addEventListener('keydown', stopPulse); });
-    undo.push(() => opens.forEach((b) => { b.removeEventListener('pointerdown', stopPulse); b.removeEventListener('keydown', stopPulse); }));
-    ScrollTrigger.create({
-      trigger: steps[3], start: 'top 60%', once: true,
-      onEnter: () => {
-        const dot = $('[data-tok-map] > svg [data-role="bankdot-0"]', card);
-        if (dot && !$('[data-tok-open][aria-checked="true"]', card)) {
-          pulse = gsap.fromTo(dot, { scale: 1 }, { scale: 1.8, duration: 0.32, yoyo: true, repeat: 1, transformOrigin: '50% 50%', ease: 'sine.inOut', clearProps: 'transform', onComplete: () => { pulse = null; } });
-        }
-      },
-    });
+    // Step 4: "bank" pulses once on the map.
+    undo.push(pulseOnce(card, steps[3]));
     return run(undo);
   });
 
@@ -913,10 +1111,39 @@
     return run(undo);
   });
 
-  // What you get: the six facts rise in, once.
-  add(MOTION, () => {
-    const grid = $('[data-get-grid]');
+  // What you get, below STORY: the six facts rise in, once.
+  add({ motion: MOTION, story: STORY }, ({ conditions: c }) => {
+    const grid = !c.story && $('[data-get-grid]');
     if (grid) gsap.from(grid.children, { opacity: 0, y: 28, duration: 0.7, stagger: 0.08, ease: 'power3.out', scrollTrigger: { trigger: grid, start: 'top 82%' } });
+  });
+
+  // The rest of the page at STORY sizes, in the story's one text grammar
+  // (home.css .tg): each block's lines rise in as its top crosses 88% of
+  // the window and rise out as its bottom nears the header, reversed going
+  // up. #inside's facts come in row by row, a beat apart by column; the end
+  // card only enters. Keyboard focus inside a block shows it whole.
+  add(STORY, () => {
+    const grammar = [];
+    const below = () => `bottom ${Math.round((header ? header.offsetHeight : 0) + window.innerHeight * 0.12)}px`;
+    const flow = (el, { exit = true, delay = 0 } = {}) => {
+      if (!el) return;
+      el.classList.add('tg');
+      if (delay) el.style.setProperty('--tg-d', `${delay}s`);
+      grammar.push(el);
+      scene({ trigger: el, start: 'top 88%', end: exit ? below : 'max', render: (p) => text(el, p, 1e-4, exit ? 1 : 2) });
+    };
+    flow($('#demo .tok-intro'));
+    flow($('#inside .section-head'));
+    $$('#inside .get-card').forEach((li, i) => flow(li, { delay: (i % 3) * 0.08 }));
+    flow($('.proof-made'));
+    flow($('.proof-side'));
+    flow($('#reels .reels-head .section-head'));
+    flow($('.more-strip > .container'));
+    flow($('#cta .endcard-inner'), { exit: false });
+    return () => grammar.forEach((el) => {
+      el.classList.remove('tg', 'is-in', 'is-out');
+      el.style.removeProperty('--tg-d');
+    });
   });
 
   // Reels (900px up, motion or not): the strip runs past the window's edge,

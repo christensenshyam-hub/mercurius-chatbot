@@ -1063,12 +1063,143 @@ main.home .story-stage { display: none; }
     opacity: 0;
     transform: translate3d(0, 28px, 0);
     transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: var(--tg-d, 0s);
   }
   html.story main.home .tg.is-in > * { opacity: 1; transform: none; }
   html.story main.home .tg.is-out > * { opacity: 0; transform: translate3d(0, -28px, 0); }
-  html.story main.home .tg > :nth-child(2) { transition-delay: 0.06s; }
-  html.story main.home .tg > :nth-child(3) { transition-delay: 0.12s; }
-  html.story main.home .tg > :nth-child(4) { transition-delay: 0.18s; }
+  /* Lines a beat apart; a block's own beat (--tg-d: #inside's facts, by
+     column) comes first. */
+  html.story main.home .tg > :nth-child(2) { transition-delay: calc(var(--tg-d, 0s) + 0.06s); }
+  html.story main.home .tg > :nth-child(3) { transition-delay: calc(var(--tg-d, 0s) + 0.12s); }
+  html.story main.home .tg > :nth-child(4) { transition-delay: calc(var(--tg-d, 0s) + 0.18s); }
+  html.story main.home .tg > :nth-child(5) { transition-delay: calc(var(--tg-d, 0s) + 0.24s); }
+  html.story main.home .tg > :nth-child(6) { transition-delay: calc(var(--tg-d, 0s) + 0.3s); }
+  /* Keyboard focus inside a block that hasn't come in (or has left) shows
+     it whole: nothing focusable is ever invisible. */
+  html.story main.home .tg:focus-within > * { opacity: 1; transform: none; transition-delay: 0s; }
+
+  /* One sky (motion-diag-0 §D): the night (main's own ground), the deeper
+     night under #demo and #inside, the proof's blue as a soft-edged bloom
+     that rides with its section, the glow behind the end card's logo, and
+     the hero's stars, drifting up over the whole page. motion.js moves
+     them with opacity and transform only; nothing here is fetched. */
+  html.story main.home .sky-bloom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 100vh;
+    background: linear-gradient(135deg, #2E4FE0 0%, #3B63F5 45%, #5B46E8 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16vh, #000 calc(100% - 16vh), transparent 100%);
+            mask-image: linear-gradient(to bottom, transparent 0, #000 16vh, #000 calc(100% - 16vh), transparent 100%);
+    opacity: 0;
+  }
+  html.story main.home .sky-glow {
+    position: absolute;
+    left: 50%;
+    top: -320px;
+    width: 640px;
+    height: 640px;
+    margin-left: -320px;
+    background: var(--glow-merc);
+    opacity: 0;
+  }
+  /* The end card's glow and the proof's band now come from the sky. The
+     proof's white text reads on the night and on the blue alike. */
+  html.story main.home .endcard::before { display: none; }
+  html.story main.home .proof-band { background: transparent; }
+
+  /* The chapter indicator (motion-diag-0 §E): in the left gutter from
+     1280px, the chapters' numerals on a 1px line whose fill follows the
+     page; from 1440px the active chapter's eyebrow runs up beside it. */
+  html.story main.home .story-chapters { display: none; }
+}
+@media (min-width: 1280px) {
+  html.story main.home .story-chapters {
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: max(20px, calc((100% - var(--container-max)) / 2 - 56px));
+    height: 220px;
+    margin-top: -110px;
+    opacity: 0;
+    color: var(--periwinkle);
+  }
+  html.story main.home .sc-line {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(157, 178, 255, 0.22);
+  }
+  html.story main.home .sc-fill {
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    transform: scaleY(0);
+    transform-origin: 50% 0;
+  }
+  html.story main.home .sc-nums { margin: 0; padding: 0 0 0 14px; list-style: none; }
+  html.story main.home .sc-nums li {
+    height: 44px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: lining-nums;
+    opacity: 0.35;
+    transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html.story main.home .sc-nums li.is-on { opacity: 1; }
+  html.story main.home .sc-eyebrows { display: none; }
+  /* Over the proof's blue the indicator turns white (a class switch, no tween). */
+  html.story main.home .story-chapters.is-bloom { color: #FFFFFF; }
+  html.story main.home .story-chapters.is-bloom .sc-line { background: rgba(255, 255, 255, 0.35); }
+}
+@media (min-width: 1440px) {
+  html.story main.home .sc-eyebrows {
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: calc(100% + 10px);
+  }
+  html.story main.home .sc-eyebrows > span {
+    grid-area: 1 / 1;
+    writing-mode: vertical-rl;
+    writing-mode: sideways-lr;
+    white-space: nowrap;
+    font-family: var(--font-body);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--ink-3);
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+    transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* The next eyebrow waits for the last to leave: never two at once. */
+  html.story main.home .sc-eyebrows > .is-in { opacity: 1; transform: none; transition-delay: 0.3s; }
+  html.story main.home .sc-eyebrows > .is-out { transform: translate3d(0, -28px, 0); }
+  html.story main.home .story-chapters.is-bloom .sc-eyebrows > span { color: #FFFFFF; }
+}
+@media (min-width: 1024px) {
+  /* The rail's ticks fill with the scroll at STORY sizes (motion.js). */
+  main.home .tok-rail-ticks b { display: none; }
+  html.story main.home .tok-rail-ticks.is-scrub i { position: relative; overflow: hidden; background: rgba(157, 178, 255, 0.22); opacity: 1; }
+  html.story main.home .tok-rail-ticks.is-scrub b {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: var(--periwinkle);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
 }
 
 /* ---------- 6. What you get (#inside): a typographic grid ---------- */
