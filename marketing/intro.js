@@ -573,7 +573,7 @@
       homeEl.insertBefore(svg, homeNext && homeNext.parentNode === homeEl ? homeNext : null);
       svg.classList.add('is-greeted');
       css(slot, 'aspect-ratio', '', true);
-      if (S.rig) S.rig.rest();
+      try { if (S.rig) S.rig.rest(); } catch (e) { /* the page's Merc is home either way */ }
     } else {
       homeNext = svg.nextSibling;
       css(slot, 'aspect-ratio', '240 / 300', true);
@@ -1101,9 +1101,11 @@
     S.running = false;
     cancelAnimationFrame(S.raf);
     const hadFocus = S.el && doc.activeElement === S.el.skip;
+    // Each step on its own: a failure in one never leaves the overlay up.
     try { render(END); } catch (e) { /* the teardown below still runs */ }
-    try { place(true); } catch (e) { slot.append(svg); }
-    if (S.rig) S.rig.rest();
+    try { place(true); } catch (e) { /* below */ }
+    if (svg.parentNode !== homeEl) homeEl.append(svg);
+    svg.classList.add('is-greeted');
     ledger.forEach((o, el) => Object.entries(o).forEach(([prop, v]) => { if (v) el.style.setProperty(prop, v); else el.style.removeProperty(prop); }));
     ledger.clear();
     const E = S.el;
