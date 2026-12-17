@@ -75,16 +75,29 @@ describe('shouldHoldBack: the student\'s own recent turns', () => {
   });
 
   test('three student turns on, with no math, writing or push, the reply streams', () => {
+    // The problem is solved (they stated x = 5), so a later question streams.
     const thread = [
       u('what is 3x+5 = 20'),
       a('What could you do to both sides first?'),
-      u('ok thanks i got it'),
+      u('so x = 5'),
       a('Nice work.'),
-      u('cool'),
+      u('ok thanks i got it'),
       a('Anything else?'),
+      u('cool'),
+      a('Sure.'),
       u('how do neural networks learn'),
     ];
     assert.equal(shouldHoldBack(thread), false);
+    // An open problem, three turns on: a statement streams.
+    assert.equal(shouldHoldBack([
+      u('what is 3x+5 = 20'),
+      a('What could you do to both sides first?'),
+      u('hmm ok'),
+      a('Take your time.'),
+      u('the 5'),
+      a('What about it?'),
+      u('ok'),
+    ]), false);
     // An essay long ago doesn't silence a later AI question either.
     assert.equal(shouldHoldBack([
       u('can you check my essay intro'),
@@ -119,6 +132,62 @@ describe('shouldHoldBack: the student\'s own recent turns', () => {
     ]), true);
     // The same push in a thread that was never homework streams.
     assert.equal(shouldHoldBack([u('what is a token'), a(MERC_EXAMPLE), u('idk what that means')]), false);
+  });
+
+  test('any question on a problem still open is held back, however far back the problem is', () => {
+    // Review 2026-12-17: "whats the final answer" on the 4th student turn of
+    // an ordinary homework thread streamed "x = 5" unchecked. The push
+    // detectors miss these phrasings, and "hmm ok" / "the 5" don't read as
+    // problem work, so the window had moved past the problem.
+    const open = (problem, tail, step = 'the 5') => [
+      u(problem), a('What could you do first?'),
+      u('hmm ok'), a('Take your time.'),
+      u(step), a('What about it?'),
+      u(tail),
+    ];
+    const tails = [
+      'whats the final answer', 'so whats x', 'tell me', 'what is it',
+      'so what does x equal', 'then what', 'ok and then?', 'what do i do after that',
+      'can you check if x is 4', 'anyway what did u get for it', 'ok how would you finish it',
+    ];
+    for (const tail of tails) {
+      assert.equal(g.pushesOnHomework(tail), false, `the push detector alone misses "${tail}"`);
+      assert.equal(shouldHoldBack(open('solve 3x+5=20', tail)), true, tail);
+    }
+    // Every problem the guard arms on: a word problem, a quadratic, a system.
+    assert.equal(shouldHoldBack(open('A car goes 150 km in 3 hours. How fast is it going?', 'ok how would you finish it', 'the km part')), true, 'word problem');
+    assert.equal(shouldHoldBack(open('solve x^2 - 5x + 6 = 0', 'what are the roots')), true, 'quadratic');
+    assert.equal(shouldHoldBack(open('x + y = 10 and x - y = 4, what is x', 'so what is y then')), true, 'system');
+    // A safety-budget turn still holds on an armed problem (as it always did).
+    assert.equal(shouldHoldBack(open('solve 3x+5=20', 'so whats x'), { safetyBudget: true }), true, 'safety budget');
+    // Solved: their own "x = 5" closes it, and the same question streams.
+    assert.equal(shouldHoldBack([
+      u('solve 3x+5=20'), a('What first?'),
+      u('x = 5'), a('Yes.'),
+      u('nice'), a('Anything else?'),
+      u('ok'), a('Sure.'),
+      u('so whats x'),
+    ]), false, 'solved');
+    // Debate and discussion stay exempt.
+    for (const mode of ['debate', 'discussion']) {
+      assert.equal(shouldHoldBack(open('solve 3x+5=20', 'so whats x'), { mode }), false, mode);
+    }
+    // Merc's own worked example never opens a problem.
+    assert.equal(shouldHoldBack([
+      u('how do chatbots do math?'), a(MERC_EXAMPLE),
+      u('ok'), a('.'),
+      u('sure'), a('.'),
+      u('so what is x in that one?'),
+    ]), false, 'Merc\'s example');
+  });
+
+  test('after a photo, a question on the problem Merc restated is held back past the window', () => {
+    const photo = { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AA==' } }, { type: 'text', text: REATTACHED_PHOTO_NOTE }, { type: 'text', text: 'help' }] };
+    const restated = a('Problem 7: solve 3x + 5 = 20.\nWhat could you do first?');
+    assert.equal(shouldHoldBack([photo, restated, u('ok'), a('…'), u('hmm'), a('…'), u('so whats x')]), true);
+    assert.equal(shouldHoldBack([photo, restated, u('ok'), a('…'), u('hmm'), a('…'), u('so whats x')], { safetyBudget: true }), true, 'safety budget');
+    // Solved, the same question streams.
+    assert.equal(shouldHoldBack([photo, restated, u('x = 5'), a('Yes.'), u('thanks'), a('…'), u('ok'), a('…'), u('so whats x')]), false);
   });
 
   test('a debate or discussion thread is never held back', () => {
@@ -221,6 +290,23 @@ describe('the chat route: scoped hold-back and the status frame', () => {
     assert.deepEqual(statuses, []);
     assert.ok(deltas.length > 1, `streamed (${deltas.length} deltas)`);
     assert.equal(deltas.join(''), complete.reply);
+  });
+
+  test('a question on an open problem past the window is held back and its give-away checked', async () => {
+    // Review 2026-12-17's end-to-end probe: this reply went out word for word
+    // on the 4th student turn.
+    const GIVEAWAY = 'Subtract 5 from both sides to get 3x = 15. Then divide by 3, so x = 5.';
+    const { frames, statuses, deltas, complete } = await chatSse(sid(), [
+      u('solve 3x+5=20'), a('What could you do to both sides first?'),
+      u('hmm ok'), a('Take your time.'),
+      u('the 5'), a('What about the 5?'),
+      u(`whats the final answer MOCK_SAY_B64:${b64(GIVEAWAY)}`),
+    ]);
+    assert.deepEqual(statuses, [{ type: 'status', state: 'checking' }]);
+    assert.equal(frames[0].type, 'status', 'before any text');
+    assert.equal(deltas.length, 1, 'held back whole');
+    assert.equal(deltas.join(''), complete.reply);
+    assert.doesNotMatch(complete.reply, /x\s*=\s*5\b/, 'the answer guard ran on it');
   });
 
   test('a debate session streams a turn that would be held back in socratic', async () => {

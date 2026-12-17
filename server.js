@@ -2321,8 +2321,9 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     // Which turns are held back whole and run through guardReply (retention
     // audit 2026-12-16, finding 1; lib/holdBack): a problem to work, a
     // writing request or a problem the guard arms on in the STUDENT's own
-    // last few turns (Merc's replies are never read), their photo, or this
-    // turn pushing on homework anywhere in the thread. Never in debate or
+    // last few turns (Merc's replies are never read), their photo, this turn
+    // pushing on homework anywhere in the thread, or this turn asking
+    // anything while a problem the guard arms on is still unsolved. Never in debate or
     // discussion. Any turn on a problem to work is held back, for the
     // one-question and stall transforms (oneQuestion, unrepeatQuestion). The
     // guard's detectors above still read the whole thread for what a held
