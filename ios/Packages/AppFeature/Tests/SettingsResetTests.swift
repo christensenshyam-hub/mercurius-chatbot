@@ -152,7 +152,8 @@ struct SettingsResetTests {
         #expect(!reloaded.streakOfferHandled)
         #expect(reloaded.lapseNoticeShownFor == nil)
         // The weekly card comes back after the new learner's first lesson.
-        #expect(ReminderCardStore.shows(weeklyEnabled: store.weeklyEnabled, handled: reloaded.isHandled,
+        #expect(ReminderCardStore.shows(weeklyEnabled: store.weeklyEnabled, dailyEnabled: store.enabled,
+                                        handled: reloaded.isHandled,
                                         onboardingComplete: true, hasFinishedLesson: true,
                                         permission: .allowed))
         #expect(ReminderCardStore.showsStreakOffer(streak: 2, dailyEnabled: store.enabled,

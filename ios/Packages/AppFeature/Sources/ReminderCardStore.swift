@@ -86,20 +86,23 @@ final class ReminderCardStore {
         case allowed
     }
 
-    /// Offered once to a student whose weekly nudges are off, after
-    /// onboarding and their first finished lesson (a moment that went well,
-    /// not the middle of a choice). An authorized install is asked too,
-    /// since nudges it never chose stay off. Not when iOS notifications are
-    /// off — Home shouldn't ask for what iOS Settings has refused — and not
-    /// before the permission is known (`nil`).
+    /// Offered once to a student whose reminders are all off (the weekly
+    /// nudges and the daily streak reminder: one who said yes to the daily
+    /// one isn't asked again for more), after onboarding and their first
+    /// finished lesson (a moment that went well, not the middle of a
+    /// choice). An authorized install is asked too, since nudges it never
+    /// chose stay off. Not when iOS notifications are off — Home shouldn't
+    /// ask for what iOS Settings has refused — and not before the
+    /// permission is known (`nil`).
     static func shows(
         weeklyEnabled: Bool,
+        dailyEnabled: Bool,
         handled: Bool,
         onboardingComplete: Bool,
         hasFinishedLesson: Bool,
         permission: Permission?
     ) -> Bool {
-        guard !weeklyEnabled, !handled, onboardingComplete, hasFinishedLesson,
+        guard !weeklyEnabled, !dailyEnabled, !handled, onboardingComplete, hasFinishedLesson,
               let permission else { return false }
         return permission != .denied
     }

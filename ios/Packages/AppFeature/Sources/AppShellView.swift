@@ -863,6 +863,15 @@ struct AppShellView: View {
         return ReminderPlanner.dailyHorizon(now: now, streakDay: streakDay, calendar: calendar) == 1
     }
 
+    /// What the Live Activity counts down to: the end of the local day, or,
+    /// while the streak is at risk, the server's cutoff if that comes first
+    /// (west of New York it does: 9 PM in Los Angeles). "Streak ends in"
+    /// then names the moment the streak really ends.
+    static func activityDeadline(endOfDay: Date, saveDeadline: Date?, atRisk: Bool) -> Date {
+        guard atRisk, let saveDeadline else { return endOfDay }
+        return min(endOfDay, saveDeadline)
+    }
+
     private func parentUnit(of lessonId: String) -> CurriculumFeature.Unit? {
         CurriculumTrack.unit(containingLesson: lessonId)
     }
@@ -957,6 +966,8 @@ struct AppShellView: View {
             confirmedToday: streakStore.confirmedToday,
             streakDay: streakStore.lastConfirmedDay
         )
+        let deadline = Self.activityDeadline(endOfDay: endOfDay, saveDeadline: streakStore.saveDeadline,
+                                             atRisk: atRisk)
         let fraction: Double = total > 0 ? Double(done) / Double(total) : 0
         let level: Int = (Int(unit.number) ?? 0) + 1
         var state = LearningActivityAttributes.ContentState(
@@ -967,7 +978,7 @@ struct AppShellView: View {
             streakCount: streak,
             level: level,
             lessonsToLevel: max(total - done, 0),
-            deadline: endOfDay,
+            deadline: deadline,
             lastUpdated: Date()
         )
         state.weekDone = week.done
