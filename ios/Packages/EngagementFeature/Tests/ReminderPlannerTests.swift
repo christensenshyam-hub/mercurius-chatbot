@@ -207,6 +207,83 @@ struct ReminderPlannerTests {
         }
     }
 
+    /// The plan a device in `zone` makes the morning after a chat at
+    /// `chatHour` local on Monday 6 July, with reminders at `hour:minute`.
+    private func zonedPlan(_ zone: String, chatDay: Int = 6, chatHour: Int, hour: Int, minute: Int = 0)
+        -> (plan: [ReminderPlanner.PlannedReminder], calendar: Calendar) {
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = TimeZone(identifier: zone)!
+        let chat = local.date(from: DateComponents(year: 2026, month: 7, day: chatDay, hour: chatHour))!
+        let now = local.date(byAdding: .hour, value: 1, to: chat)!
+        let p = ReminderPlanner.plan(now: now, calendar: local, hour: hour, minute: minute,
+                                     streak: 5, streakDay: StreakStore.confirmedDay(for: chat, calendar: local),
+                                     chattedToday: true,
+                                     saveDeadline: StreakStore.saveDeadline(stamp: chat))
+        return (p, local)
+    }
+
+    private func defenseDays(_ p: [ReminderPlanner.PlannedReminder]) -> [Int] {
+        p.filter { $0.body == ReminderPlanner.defenseLine(streak: 5) }.compactMap(\.fireDate.day)
+    }
+
+    @Test("A late reminder west of New York defends the day before, while a chat still saves the streak")
+    func lateWestReminderDefendsEarlier() {
+        // Pacific, 21:30: Wednesday's slot is 00:30 Thursday on the server,
+        // after the streak has lapsed. Tuesday's slot is still in time.
+        let pacific = zonedPlan("America/Los_Angeles", chatHour: 12, hour: 21, minute: 30)
+        #expect(pacific.plan.map(\.fireDate.day) == [7, 8])
+        #expect(defenseDays(pacific.plan) == [7])
+        #expect(pacific.plan[1].pose != .sleep)
+        // Hawaii, 19:00 is 01:00 in New York: the same.
+        let hawaii = zonedPlan("Pacific/Honolulu", chatHour: 12, hour: 19)
+        #expect(defenseDays(hawaii.plan) == [7])
+        // An earlier Pacific reminder (18:00 = 21:00 New York) stays on the last save day.
+        let early = zonedPlan("America/Los_Angeles", chatHour: 12, hour: 18)
+        #expect(defenseDays(early.plan) == [8])
+    }
+
+    @Test("A chat after local midnight east of New York counts on the server's day")
+    func eastAfterMidnightDefendsServerDay() {
+        // 03:00 Tuesday in Berlin is 21:00 Monday in New York. Locally the
+        // last save day is Thursday, but the server's is Wednesday: 18:00
+        // Thursday in Berlin is too late, 18:00 Wednesday is in time.
+        let berlin = zonedPlan("Europe/Berlin", chatDay: 7, chatHour: 3, hour: 18)
+        #expect(berlin.plan.map(\.fireDate.day) == [8, 9])
+        #expect(defenseDays(berlin.plan) == [8])
+    }
+
+    @Test("A slot in time keeps the last-save-day rule; no deadline keeps it too")
+    func deadlineInTimeKeepsLastDay() {
+        let ny = zonedPlan("America/New_York", chatHour: 12, hour: 23, minute: 30)
+        #expect(defenseDays(ny.plan) == [8])
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6))!
+        let noDeadline = ReminderPlanner.plan(now: morning, calendar: calendar, hour: 18, minute: 0,
+                                              streak: 5, streakDay: monday, chattedToday: true)
+        #expect(defenseDays(noDeadline) == [8])
+    }
+
+    @Test("When the defense moves a day earlier, that day's weekly nudge gives way to it")
+    func movedDefenseDropsWeekly() {
+        var pacific = Calendar(identifier: .gregorian)
+        pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        // Chat Tuesday 7 July: the last save day is Thursday, but its 21:30
+        // slot is past the server's cutoff, so the defense moves to
+        // Wednesday 8th, the day of the Wednesday weekly nudge.
+        let chat = pacific.date(from: DateComponents(year: 2026, month: 7, day: 7, hour: 12))!
+        let now = pacific.date(byAdding: .hour, value: 1, to: chat)!
+        let daily = ReminderPlanner.DailySettings(
+            hour: 21, minute: 30, streak: 5,
+            streakDay: StreakStore.confirmedDay(for: chat, calendar: pacific), chattedToday: true,
+            saveDeadline: StreakStore.saveDeadline(stamp: chat))
+        let week = ReminderPlanner.WeekProgress(
+            weekStart: pacific.date(from: DateComponents(year: 2026, month: 7, day: 2))!, done: 0, goal: 2)
+        let all = ReminderPlanner.schedule(now: now, calendar: pacific, daily: daily, week: week)
+        let onEighth = all.filter { $0.fireDate.month == 7 && $0.fireDate.day == 8 }
+        #expect(onEighth.count == 1)
+        #expect(onEighth.first?.body == ReminderPlanner.defenseLine(streak: 5))
+        #expect(defenseDays(all) == [8])
+    }
+
     @Test("A streak chatted 49h ago still gets today's defense reminder through the store's freshness")
     func lastSaveDayKeepsDefenseReminder() {
         var chicago = Calendar(identifier: .gregorian)

@@ -180,13 +180,18 @@ public enum ReminderPlanner {
         public let streak: Int
         public let streakDay: Date
         public let chattedToday: Bool
+        /// When the streak lapses on the server (`StreakStore.saveDeadline`),
+        /// or nil when unknown.
+        public let saveDeadline: Date?
 
-        public init(hour: Int, minute: Int, streak: Int, streakDay: Date, chattedToday: Bool) {
+        public init(hour: Int, minute: Int, streak: Int, streakDay: Date, chattedToday: Bool,
+                    saveDeadline: Date? = nil) {
             self.hour = hour
             self.minute = minute
             self.streak = streak
             self.streakDay = streakDay
             self.chattedToday = chattedToday
+            self.saveDeadline = saveDeadline
         }
     }
 
@@ -207,7 +212,7 @@ public enum ReminderPlanner {
         let dailyPlan = daily.map {
             plan(now: now, calendar: calendar, hour: $0.hour, minute: $0.minute,
                  streak: $0.streak, streakDay: $0.streakDay, chattedToday: $0.chattedToday,
-                 quietDays: quietDays)
+                 saveDeadline: $0.saveDeadline, quietDays: quietDays)
         } ?? []
         // Only the defense line dozes (`.sleep`); no rotation line uses it.
         let defenseDays = Set(dailyPlan.filter { $0.pose == .sleep }.map { dayKey($0.fireDate) })
@@ -277,6 +282,13 @@ public enum ReminderPlanner {
     ///     day D keeps the streak through D+2, so on D+1 nothing is lost yet.
     ///     Without `streakDay` the last save day is unknown and no slot
     ///     defends.
+    ///   - saveDeadline: the moment the streak lapses on the server, which
+    ///     counts days in its own zone (`StreakStore.saveDeadline`). When the
+    ///     last save day's slot fires at or after it (a late reminder west of
+    ///     the server's zone, or a chat after local midnight east of it), "a
+    ///     chat saves it" would be false by then, so the defense line moves to
+    ///     the day before's slot when that one is still in time. Nil keeps
+    ///     the local-day rule.
     ///   - chattedToday: today's slot is dropped when the user already chatted
     ///     (that day is saved — pinging them after the fact reads as noise).
     ///   - quietDays: days (`dayKey`, "2026-07-08") a weekly nudge already
@@ -290,6 +302,7 @@ public enum ReminderPlanner {
         streak: Int?,
         streakDay: Date? = nil,
         chattedToday: Bool,
+        saveDeadline: Date? = nil,
         horizonDays: Int = 14,
         quietDays: Set<String> = []
     ) -> [PlannedReminder] {
@@ -297,19 +310,21 @@ public enum ReminderPlanner {
         let days = streakDay.map {
             min(horizonDays, dailyHorizon(now: now, streakDay: $0, calendar: calendar))
         } ?? horizonDays
-        let defenseDay: Date? = streak == nil ? nil : streakDay.flatMap {
-            lastSaveDay(streakDay: $0, calendar: calendar)
-        }
 
-        for offset in 0..<max(days, 0) {
+        // Every slot the window holds. Today's slot only exists if its time
+        // hasn't passed and the user hasn't already saved the day.
+        let fires: [Date] = (0..<max(days, 0)).compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: offset, to: now),
                   let fire = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day)
-            else { continue }
+            else { return nil }
+            if offset == 0, (fire <= now || chattedToday) { return nil }
+            return fire
+        }
+        let defenseFire: Date? = streak == nil ? nil : streakDay.flatMap {
+            defenseSlot(in: fires, streakDay: $0, saveDeadline: saveDeadline, calendar: calendar)
+        }
 
-            // Today's slot only exists if its time hasn't passed and the user
-            // hasn't already saved the day.
-            if offset == 0, (fire <= now || chattedToday) { continue }
-
+        for fire in fires {
             var comps = calendar.dateComponents([.year, .month, .day], from: fire)
             comps.hour = hour
             comps.minute = minute
@@ -317,18 +332,34 @@ public enum ReminderPlanner {
 
             let body: String
             let pose: Pose
-            if let streak, let defenseDay, calendar.isDate(fire, inSameDayAs: defenseDay) {
+            if let streak, fire == defenseFire {
                 body = defenseLine(streak: streak)
                 pose = .sleep
             } else if quietDays.contains(key) {
                 continue
             } else {
-                let dayOfYear = calendar.ordinality(of: .day, in: .year, for: fire) ?? offset
+                let dayOfYear = calendar.ordinality(of: .day, in: .year, for: fire) ?? 0
                 (body, pose) = dailyLines[dayOfYear % dailyLines.count]
             }
 
             reminders.append(PlannedReminder(id: idPrefix + key, fireDate: comps, body: body, pose: pose))
         }
         return reminders
+    }
+
+    /// The slot that carries the defense line: the last save day's, or, when
+    /// that one fires at or after `saveDeadline`, the day before's if it is
+    /// still in time. Nil when neither qualifies (nothing true to say).
+    static func defenseSlot(in fires: [Date], streakDay: Date, saveDeadline: Date?,
+                            calendar: Calendar) -> Date? {
+        guard let lastDay = lastSaveDay(streakDay: streakDay, calendar: calendar),
+              let dayBefore = calendar.date(byAdding: .day, value: -1, to: lastDay)
+        else { return nil }
+        let inTime = { (fire: Date) in saveDeadline.map { fire < $0 } ?? true }
+        if let last = fires.first(where: { calendar.isDate($0, inSameDayAs: lastDay) }), inTime(last) {
+            return last
+        }
+        guard saveDeadline != nil else { return nil }
+        return fires.first { calendar.isDate($0, inSameDayAs: dayBefore) && inTime($0) }
     }
 }
