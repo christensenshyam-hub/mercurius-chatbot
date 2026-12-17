@@ -585,18 +585,23 @@ struct MessageBubbleView: View {
     /// neutral because the intro Merc is the live one — and that intro can be
     /// scrolled off-screen), the animated dots carry the motion. Either way a
     /// visible label + accessibility text is always present, so the state never
-    /// relies on animation alone (and reads under Reduce Motion).
+    /// relies on animation alone (and reads under Reduce Motion). A slow first
+    /// word moves the line on ("Still thinking…", then "Taking a little longer
+    /// than usual…") — `ReplyWait`, lessons and free chat alike.
     private var typingIndicator: some View {
-        HStack(spacing: BrandSpacing.sm) {
-            if !(shouldShowAvatar && avatarActivity == .aiThinking) {
-                TypingDots(animated: !reduceMotion)
+        ReplyWaitTimeline(since: message.createdAt) { wait in
+            HStack(spacing: BrandSpacing.sm) {
+                if !(shouldShowAvatar && avatarActivity == .aiThinking) {
+                    TypingDots(animated: !reduceMotion)
+                }
+                Text(wait.text)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Merc is thinking…")
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(wait.accessibilityLabel)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Merc is thinking")
     }
 
     private func failureLabel(_ reason: String) -> some View {

@@ -80,7 +80,7 @@ struct NightMessageRow: View {
                 NightMercLabel()
             }
             if isEmptyTyping {
-                NightTypingIndicator()
+                NightTypingIndicator(since: message.createdAt)
             } else if !bareFailure {
                 let pieces = pieces
                 ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
@@ -518,6 +518,9 @@ struct NightSourceChip: View {
 /// Merc at work: three lumen dots that pulse (still under Reduce Motion),
 /// always with the words, so the state never rests on motion alone.
 struct NightTypingIndicator: View {
+    /// When the student started waiting (the reply placeholder's
+    /// `createdAt`): a slow first word moves the line on (`ReplyWait`).
+    var since: Date = Date()
     @NightSettings private var night
     @State private var isOn = false
 
@@ -535,15 +538,17 @@ struct NightTypingIndicator: View {
                                    value: isOn)
                 }
             }
-            Text("Merc is thinking…")
-                .nightFont(.caption)
-                .foregroundStyle(Night.ink3)
+            ReplyWaitTimeline(since: since) { wait in
+                Text(wait.text)
+                    .nightFont(.caption)
+                    .foregroundStyle(Night.ink3)
+                    .accessibilityLabel(wait.accessibilityLabel)
+            }
         }
         .frame(minHeight: 24)
         .onAppear { if !night.reduceMotion { isOn = true } }
         .onDisappear { isOn = false }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Merc is thinking")
+        .accessibilityElement(children: .combine)
     }
 }
 
