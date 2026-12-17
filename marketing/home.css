@@ -976,6 +976,68 @@ main.home .app-shot-cap {
   html.motion main.home .app-ch { padding-bottom: 12vh; }
 }
 
+/* v3 story, one phone on one stage (html.story only). motion.js appends
+   div.story-stage to main: fixed under the header, behind every section.
+   It moves the hero's phone into the stage, and the film phone's chat and
+   screenshot screens become two more screens of that same phone. The
+   sections sit above the stage on transparent grounds, so the phone shows
+   through them. The stage's sky gives #demo and #inside their deeper
+   night. The hero keeps the phone's slot, and the film keeps its phone
+   column (hidden), so text never runs under the phone. Both docks share
+   one size, the hero's. Nothing here touches the "bank" card or anything
+   around it. */
+main.home .story-stage { display: none; }
+@media (min-width: 1024px) {
+  main.home { --stage-phone-w: max(220px, min(370px, calc((100vh - var(--header-h) - 116px) * 0.4736))); }
+  main.home { --stage-phone-w: max(220px, min(370px, calc((100svh - var(--header-h) - 116px) * 0.4736))); }
+  html.story main.home > :not(.story-stage),
+  html.story .site-footer { position: relative; z-index: 1; }
+  html.story main.home .tok-section,
+  html.story main.home #inside,
+  html.story main.home .film { background: transparent; }
+  html.story main.home .story-stage {
+    display: block;
+    position: fixed;
+    top: var(--header-h);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
+    overflow: hidden;
+    overflow: clip;
+    pointer-events: none;
+  }
+  html.story main.home .story-sky,
+  html.story main.home .sky-deep { position: absolute; inset: 0; }
+  html.story main.home .sky-deep { background: var(--night-deep); opacity: 0; }
+  html.story main.home .story-dock {
+    --phone-w: var(--stage-phone-w);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--phone-w);
+    transform-origin: 50% 0;
+  }
+  /* The phone's glow travels with it (it was the hero slot's). */
+  html.story main.home .story-dock::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    width: 190%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    background: var(--glow-merc);
+    opacity: 0.55;
+  }
+  html.story main.home .hero-phone-wrap { width: var(--stage-phone-w); aspect-ratio: 413 / 872; }
+  html.story main.home .hero-phone-wrap::before { display: none; }
+  html.story main.home .film { --phone-w: var(--stage-phone-w); }
+  html.story main.home .film-phone { visibility: hidden; }
+  /* Room under Merc's question for the phone to come up through. */
+  html.story main.home .tok-section { padding-bottom: calc(var(--section-y) + 12vh); }
+}
+
 /* ---------- 6. What you get (#inside): a typographic grid ---------- */
 main.home .get-grid {
   grid-template-columns: minmax(0, 1fr);
@@ -1130,6 +1192,6 @@ main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 
   main.home .proof-quote { border-left-color: CanvasText; }
 }
 @media print {
-  main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc, main.home .reel-nav { display: none !important; }
+  main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc, main.home .reel-nav, main.home .story-stage { display: none !important; }
   main.home .hero, main.home .hero-stage { height: auto !important; position: static !important; }
 }

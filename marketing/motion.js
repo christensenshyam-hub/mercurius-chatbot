@@ -65,8 +65,8 @@
   const smooth = (t) => t * t * (3 - 2 * t);
   const beat = (p, a, w) => smooth(clamp01((p - a) / w));
   // measure(st), if given, re-reads the scene's geometry before each refresh's render.
-  const scene = ({ trigger, start = 'top top', end = 'bottom bottom', measure, render }) => ScrollTrigger.create({
-    trigger, start, end,
+  const scene = ({ trigger, endTrigger, start = 'top top', end = 'bottom bottom', measure, render }) => ScrollTrigger.create({
+    trigger, start, end, ...(endTrigger ? { endTrigger } : {}),
     onUpdate: (st) => render(st.progress, st),
     onRefresh: (st) => { if (measure) measure(st); render(st.progress, st); },
   });
@@ -94,6 +94,14 @@
     lessonShown = v;
     lessonWatch.forEach((fn) => fn());
   };
+  // The story's stage phone (v3): one phone with three screens (the
+  // lesson, the chat, the screenshots) on a fixed stage behind the
+  // sections. Each scene that moves it writes its part here and calls
+  // dock.render(), which composes them (their scroll ranges never overlap):
+  // hero ({ x, y, s, o } in the stage), surface and exit (progress 0–1).
+  const dock = { el: null, hero: null, surface: 0, exit: 0, render() {} };
+  // Seeks the hero's lesson to its last frame (set by its replay).
+  let lessonEnd = null;
   const unpose = (els) => els.forEach((el) => {
     written.delete(el);
     el.style.removeProperty('transform');
@@ -163,6 +171,130 @@
   add(MOTION, () => {
     root.classList.add('motion');
     return () => root.classList.remove('motion');
+  });
+
+  // html.story: the v3 story's layout (home.css), at STORY sizes only, and
+  // its stage: div.story-stage, main's last child (so section.hero is still
+  // followed by #demo), fixed under the header and behind every section.
+  // The hero's phone moves into it, and the film phone's chat and
+  // screenshot screens become two more screens of that phone, under the
+  // lesson. This runs before the lesson's replay measures the phone, and
+  // its cleanup puts every piece back where it was.
+  //   hero      DOCK → PEEK → DIPPED (the hero scene's part)
+  //   #demo     DIPPED; it SURFACES as Merc's question (.tok-next) leaves,
+  //             carried up 1:1, 64px under it, showing the lesson's last
+  //             frame, until it docks in the film's column
+  //   #modes    the lesson fades to the chat under the chapter's title
+  //   the film  DOCK; the film scene changes its screens
+  //   #inside   DIPPED as the film's track ends
+  add(STORY, () => {
+    root.classList.add('story');
+    const phone = $('[data-hero-phone]');
+    const lesson = phone && $('[data-ph-lesson]', phone);
+    const chat = $('[data-ph-chat]');
+    const shots = $('[data-ph-shots]');
+    const shell = chat && chat.parentNode;   // the film's phone: its column stays, hidden
+    const tokNext = $('#demo .tok-next');
+    const film = $('[data-film]');
+    const first = $('[data-mode-block]');
+    if (![lesson, chat, shots, shell, tokNext, film, first].every(Boolean)) return () => root.classList.remove('story');
+    const stage = document.createElement('div');
+    stage.className = 'story-stage';
+    stage.setAttribute('aria-hidden', 'true');
+    stage.innerHTML = '<div class="story-sky"><div class="sky-deep"></div></div><div class="story-dock"></div>';
+    const deep = $('.sky-deep', stage);
+    const el = $('.story-dock', stage);
+    const homes = [phone, chat, shots].map((n) => [n, n.parentNode, n.nextSibling]);
+    main.append(stage);
+    el.append(phone);
+    phone.insertBefore(chat, lesson);
+    phone.insertBefore(shots, lesson);
+
+    // The film's dock, in the stage: the hidden film phone's place in its
+    // sticky column (centred in the stage's height). Measured before every
+    // refresh works out where the triggers start.
+    const g = { fx: 0, fy: 0, h: 0 };
+    const measure = () => {
+      g.h = stage.clientHeight;
+      g.fx = shell.getBoundingClientRect().left;
+      g.fy = (g.h - el.offsetHeight) / 2;
+    };
+    measure();
+    ScrollTrigger.addEventListener('refreshInit', measure);
+    const lerp = (a, b, k) => a + (b - a) * k;
+    dock.el = el;
+    dock.render = () => {
+      let x = g.fx;
+      let y = g.fy;
+      let s = 1;
+      let o = 1;
+      if (dock.exit > 0) y = lerp(g.fy, g.h * 1.1, smooth(dock.exit));
+      else if (dock.surface > 0) y = lerp(g.h + 64, g.fy, dock.surface);
+      else if (dock.hero) ({ x, y, s, o } = dock.hero);
+      else y = g.h * 1.1;
+      pose(el, { x, y, s, o });
+    };
+    // Where the phone has finished coming up: Merc's question 64px above
+    // the dock's top (in the viewport).
+    const docked = () => `bottom ${Math.round(stage.getBoundingClientRect().top + g.fy - 64)}px`;
+    // SURFACE: linear, so the phone rides up with the page.
+    scene({
+      trigger: tokNext,
+      start: 'bottom bottom',
+      end: docked,
+      render: (p) => {
+        dock.surface = p;
+        if (p > 0 && lessonEnd) lessonEnd();
+        dock.render();
+      },
+    });
+    // The lesson hands over to the chat while #modes's title passes, done
+    // before the first mode's reply starts writing (at its top 50%). Two
+    // beats, so two screens' words never show at once: the lesson's content
+    // goes (its status bar stays, the same on both screens), then the
+    // emptied screen fades off the chat.
+    const leaving = [...lesson.children].filter((n) => !n.classList.contains('ph-status'));
+    scene({
+      trigger: tokNext,
+      start: docked,
+      endTrigger: first,
+      end: 'top 55%',
+      render: (p) => {
+        const out = String(r(1 - beat(p, 0.1, 0.35), 1000));
+        leaving.forEach((n) => put(n, 'opacity', out));
+        put(lesson, 'opacity', String(r(1 - beat(p, 0.55, 0.35), 1000)));
+      },
+    });
+    // EXIT: the phone dips as the film's track ends and #inside comes up.
+    scene({
+      trigger: film,
+      start: 'bottom bottom',
+      end: 'bottom 60%',
+      render: (p) => { dock.exit = p; dock.render(); },
+    });
+    // The sky: #demo and #inside fade to the deeper night over 40vh as they
+    // come in, and back as they leave.
+    const depth = new Map();
+    [$('#demo'), $('#inside')].filter(Boolean).forEach((sec) => scene({
+      trigger: sec,
+      start: 'top bottom',
+      end: 'bottom top',
+      render: (p, st) => {
+        const vh = window.innerHeight;
+        const y = st.start + p * (st.end - st.start);
+        depth.set(sec, beat(y, st.start, vh * 0.4) * (1 - beat(y, st.end - vh, vh * 0.4)));
+        put(deep, 'opacity', String(r(Math.max(...depth.values()), 1000)));
+      },
+    }));
+    dock.render();
+    return () => {
+      ScrollTrigger.removeEventListener('refreshInit', measure);
+      Object.assign(dock, { el: null, hero: null, surface: 0, exit: 0, render() {} });
+      homes.reverse().forEach(([n, parent, next]) => parent.insertBefore(n, next && next.parentNode === parent ? next : null));
+      unpose([lesson, ...leaving]);
+      stage.remove();
+      root.classList.remove('story');
+    };
   });
 
   // Hero: the phone plays the recorded lesson (about 11s), with a
@@ -245,13 +377,23 @@
     };
     button.addEventListener('click', onClick);
     button.hidden = false;
-    // On screen: from the phone's top entering to the hero's bottom leaving
-    // (on desktop the phone rides the sticky stage to the end of the track).
-    const seen = ScrollTrigger.create({ trigger: phone, start: 'top bottom', endTrigger: $('[data-hero]') || phone, end: 'bottom top', onToggle: (self) => { onScreen = self.isActive; sync(); } });
+    // On screen: from the phone's slot entering to the hero's bottom leaving
+    // (on desktop the phone rides the sticky stage to the end of the track;
+    // at STORY sizes it lives on the fixed story stage, so its own box says
+    // nothing about the screen, and the slot it left in the hero is used).
+    const seen = ScrollTrigger.create({ trigger: $('[data-hero-move]') || phone, start: 'top bottom', endTrigger: $('[data-hero]') || phone, end: 'bottom top', onToggle: (self) => { onScreen = self.isActive; sync(); } });
     onScreen = seen.isActive;
     lessonWatch.add(sync);
     sync();
+    // The story brings the phone back after #demo on the lesson's last frame.
+    lessonEnd = () => {
+      if (tl.progress() === 1) return;
+      held = false;
+      tl.progress(1);
+      sync();
+    };
     return () => {
+      lessonEnd = null;
       lessonWatch.delete(sync);
       button.removeEventListener('click', onClick);
       button.hidden = true;
@@ -259,12 +401,6 @@
       button.setAttribute('aria-label', 'Pause the lesson on the phone');
       parts.forEach((p) => p[1]());
     };
-  });
-
-  // html.story: the v3 story's layout (home.css), at STORY sizes only.
-  add(STORY, () => {
-    root.classList.add('story');
-    return () => root.classList.remove('story');
   });
 
   // Hero + statement. At STORY sizes, one scene over a 320vh track (220vh of
@@ -319,9 +455,14 @@
       const words = [parts[0][0], parts[1][0]];
       // Geometry, measured at every refresh: the centring shift, and the
       // PEEK and DIPPED offsets (the phone scales from its top centre).
-      const g = { cx: 0, peek: 0, dip: 0 };
+      const g = { x: 0, y: 0, cx: 0, peek: 0, dip: 0 };
       const measure = () => {
         const b = inStage(move);
+        // The slot's exact place (offsets round to whole pixels at each step).
+        const sr = stage.getBoundingClientRect();
+        const wr = move.getBoundingClientRect();
+        g.x = wr.left - sr.left;
+        g.y = wr.top - sr.top;
         const s = inStage(statement);
         const codaBottom = s.y + coda.offsetTop + coda.offsetHeight;
         const h = stage.clientHeight;
@@ -340,13 +481,21 @@
         const dip = beat(p, 0.92, 0.08);       // PEEK → DIPPED, statement out
         pose(copy, { y: -12 * beat(p, 0, 0.14) - 32 * out, o: 1 - out });
         foot.forEach((el) => pose(el, { y: -32 * out, o: 1 - out }));
-        if (merc) pose(merc, { y: 16 * out, o: 1 - out });
-        pose(move, {
+
+        const phone = {
           x: g.cx * peek,
           y: g.peek * peek + (g.dip - g.peek) * dip,
           s: 1 - 0.08 * peek,
           o: 1 - 0.4 * peek,
-        });
+        };
+        // The phone is on the story stage (its slot here keeps its place):
+        // the same pose, moved into the stage.
+        if (dock.el) {
+          dock.hero = { ...phone, x: g.x + phone.x, y: g.y + phone.y };
+          dock.render();
+        } else pose(move, phone);
+        // Merc stays at the phone's corner as he goes (he was in its slot).
+        if (merc) pose(merc, dock.el ? { x: phone.x, y: phone.y + 16 * out, o: 1 - out } : { y: 16 * out, o: 1 - out });
         if (stars) put(stars, 'transform', `translate3d(-50%, ${r(-60 * p)}px, 0)`);
         enter(words[0], p, 0.34, 0.16);
         enter(words[1], p, 0.46, 0.16);
@@ -373,6 +522,7 @@
       undo.push(() => {
         unpose([copy, ...foot, move, coda, statement, ...words[0], ...words[1]].concat(merc ? [merc] : []));
         move.style.removeProperty('transform-origin');
+        dock.hero = null;
         if (stars) { written.delete(stars); stars.style.removeProperty('transform'); }
         showLesson(true);
       });
@@ -516,13 +666,14 @@
     if (!c.film) return undefined;
     root.classList.add('motion');
     const film = $('[data-film]');
-    const phone = $('[data-film-phone]');
-    const chat = phone && $('[data-ph-chat]', phone);
-    const layer = phone && $('[data-ph-shots]', phone);
+    // The chat and screenshot screens: in the film's phone, or (STORY) in
+    // the story stage's phone, under its lesson.
+    const chat = $('[data-ph-chat]');
+    const layer = $('[data-ph-shots]');
     const blocks = $$('[data-mode-block]');
     if (!film || !chat || !layer || !blocks.length) return;
-    const stick = $('.film-phone-stick', phone);
-    const frame = $('.phone', phone);
+    const stick = $('[data-film-phone] .film-phone-stick');
+    const frame = chat.parentNode;
     const replies = $$('[data-ph-reply]', chat);
     const pills = $$('.ph-pill', chat);
     const undo = [() => pills.forEach((p, j) => p.classList.toggle('is-on', !j)), () => { layer.textContent = ''; }];
@@ -606,12 +757,9 @@
     });
 
     // The phone leaves with the chapter: it settles back and fades as the
-    // film's track ends, instead of scrolling off mid-screen. (A scene under
-    // STORY; power1.in is p squared.)
-    if (c.story) {
-      scene({ trigger: film, start: 'bottom bottom', end: 'bottom 45%', render: (p) => { const e = p * p; pose(stick, { s: 1 - 0.1 * e, o: 1 - e }); } });
-      undo.push(() => unpose([stick]));
-    } else {
+    // film's track ends, instead of scrolling off mid-screen. (Under STORY
+    // the stage phone dips out of frame instead; see the story stage.)
+    if (!c.story && stick) {
       gsap.timeline({ scrollTrigger: { trigger: film, start: 'bottom bottom', end: 'bottom 45%', scrub: 0.4 } })
         .to(stick, { scale: 0.9, opacity: 0, ease: 'power1.in' });
     }
@@ -713,7 +861,7 @@
   const here = () => {
     const y = headerBottom();
     const kids = [...main.children];
-    const i = kids.findIndex((el) => { const b = el.getBoundingClientRect(); return b.height > 0 && b.top <= y && b.bottom > y; });
+    const i = kids.findIndex((el) => { const b = el.getBoundingClientRect(); return !el.classList.contains('story-stage') && b.height > 0 && b.top <= y && b.bottom > y; });
     if (i < 0) return null;
     const b = kids[i].getBoundingClientRect();
     return { i, f: Math.round(((y - b.top) / b.height) * 10000) / 10000 };
