@@ -34,8 +34,10 @@ function readUsage(dbPath) {
   const sqlite = new Database(dbPath, { readonly: true });
   try {
     // Model calls only: a session's first request also leaves the network's
-    // $0 new-session row (kind 'session').
-    return sqlite.prepare("SELECT status, error_kind, answered, input_tokens, output_tokens, cost_usd, duration_ms FROM usage WHERE kind <> 'session' ORDER BY id").all();
+    // $0 new-session row (kind 'session'). By time, not insert order: the
+    // draft's row waits for the turn to end (first_token_ms), so it is
+    // inserted after the rewrite's; a same-ms tie puts the answered call first.
+    return sqlite.prepare("SELECT status, error_kind, answered, input_tokens, output_tokens, cost_usd, duration_ms, first_token_ms, held_back FROM usage WHERE kind <> 'session' ORDER BY ts, answered DESC, id").all();
   } finally {
     sqlite.close();
   }
@@ -89,6 +91,9 @@ test('the rewrite stops when the student leaves during it, and is settled as a c
     assert.equal(rows.length, 2, JSON.stringify(rows));
     const [draft, rewrite] = rows;
     assert.deepEqual([draft.status, draft.answered], ['ok', 1], 'the draft answered the turn');
+    // A held-back turn: nothing reached the student before they left.
+    assert.deepEqual([draft.held_back, draft.first_token_ms], [1, null], 'held back, and no first token');
+    assert.equal(rewrite.held_back, null, 'the rewrite is not a streamed turn');
     // Before: ['ok', null, 0] after the full 600 ms, output billed.
     assert.deepEqual([rewrite.status, rewrite.error_kind, rewrite.answered], ['aborted', 'client_abort', 0], JSON.stringify(rewrite));
     assert.ok(rewrite.duration_ms < DELAY_MS, `stopped early (${rewrite.duration_ms} ms of the mock's ${DELAY_MS})`);
