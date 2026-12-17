@@ -6,7 +6,7 @@ import Observation
 /// The streak itself is **computed server-side** (`db.updateStreak`): it counts
 /// consecutive days with at least one chat, with a one-day grace gap. The server
 /// returns the authoritative value on every chat `complete` event and from
-/// `GET /api/session/:id`. This store just caches the latest value so the UI can
+/// `GET /api/session`. This store just caches the latest value so the UI can
 /// show it instantly (including before the first chat of a session) and tracks
 /// the personal best.
 ///
@@ -128,7 +128,7 @@ public final class StreakStore {
         }
     }
 
-    /// Seed the cache from the launch fetch of `GET /api/session/:id`. The
+    /// Seed the cache from the launch fetch of `GET /api/session`. The
     /// session row's stored streak is only recomputed when the user chats, so a
     /// lapsed user's row can carry a dead streak for weeks — stamping
     /// `lastUpdatedAt` with the fetch time would defeat `isCurrentFresh` and let

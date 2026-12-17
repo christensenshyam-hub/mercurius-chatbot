@@ -56,7 +56,7 @@ A single Express app. `server.js` holds the routes and the Claude streaming logi
 
 **Server↔client contract markers** — the server embeds control tags in the streamed reply which every client must strip and act on: `[LESSON_COMPLETE]` (server judged proficiency; iOS flips lesson state, widget advances) and per-turn `[CURRICULUM]` tagging. If you touch these, update **all three**: `server.js`, iOS `ChatViewModel`/`NetworkingKit`, and the web widget(s).
 
-**Progress sync** — `GET`/`PUT /api/progress/:sessionId` mirror the iOS `CurriculumProgressStore` in `curriculum_progress` (lesson `uN_lM` → `completed`, unit `unit_N` → `mastered`; in-progress lessons stay on-device) and merge **forward-only** (`PROGRESS_STATUS_RANK` in `lib/schemas.js`: `completed < mastered`, never a downgrade or delete), with the chat handler's own `[LESSON_COMPLETE]` judgement written server-side as belt and braces.
+**Progress sync** — `GET`/`PUT /api/progress` (session id in the `X-Session-Id` header; the `/:sessionId` path form stays for shipped apps) mirror the iOS `CurriculumProgressStore` in `curriculum_progress` (lesson `uN_lM` → `completed`, unit `unit_N` → `mastered`; in-progress lessons stay on-device) and merge **forward-only** (`PROGRESS_STATUS_RANK` in `lib/schemas.js`: `completed < mastered`, never a downgrade or delete), with the chat handler's own `[LESSON_COMPLETE]` judgement written server-side as belt and braces.
 
 **Club facts (`club_v1` only)**: `lib/clubKnowledge.js` restates what the live club site (mayoailiteracy.com) says — name, board titles, the June 2026 AACA *poster* "Teaching the Pause" (never a talk), chapters, the Mayo Clinic non-affiliation, topics, resources — and nothing it doesn't (no member or meeting counts). It is a constant in the cached prefix: keep it byte-stable. The schedule, upcoming/past meetings and blog posts are NOT hard-coded: they come from the site's `events-data.json` / `blog-content.json` feeds (or the admin events row) via `lib/clubContext.js` into the dynamic block. When the club site changes, update `lib/clubKnowledge.js` to match it.
 
@@ -72,7 +72,7 @@ Almost all code lives in local packages; the app target (`ios/Mercurius/`) is a 
 - **`MercuriusActivity`**: the Live Activity (attributes, Aurora theme, lock card, Dynamic Island) — shared by the app AND the `MercuriusWidgets` appex so both use the same types. All ActivityKit code is `#if os(iOS)` (NOT `canImport` — the types import on macOS but are unavailable, and the SPM test host compiles on macOS).
 - **App target**: `MercuriusApp.swift` only builds `AppEnvironment` and installs `NotificationRouter.shared` as the notification-center delegate in its `@UIApplicationDelegateAdaptor` (it must be set before launch finishes, or a cold-launch reminder tap is lost). A tap on a reminder opens `mercurius://lesson/<id>`.
 
-Identity is an anonymous session id in the Keychain (survives reinstalls); there are no user accounts.
+Identity is an anonymous session id in the Keychain (survives reinstalls); there are no user accounts. The id is a bearer capability: reads and erasures send it in the `X-Session-Id` header, never in a URL path or query (retention audit finding 16; the server keeps the old URL forms for shipped builds), and the server logs only a hash of it (`lib/logger.js` redacts `sessionId`).
 
 **Gamification is double-gated**: `NetworkingKit/GamificationFlag.clientEnabled` (compile-time) AND a server flag. UI must degrade gracefully when disabled — never render zeros.
 

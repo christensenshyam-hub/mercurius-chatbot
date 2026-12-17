@@ -80,9 +80,13 @@ public final class APIClient: Sendable {
     func send<Body: Encodable, Response: Decodable>(
         method: String,
         path: String,
-        body: Body?
+        body: Body?,
+        headers: [String: String] = [:]
     ) async throws -> Response {
         var request = try buildRequest(method: method, path: path)
+        for (field, value) in headers {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
 
         if let body {
             do {
@@ -94,6 +98,20 @@ public final class APIClient: Sendable {
         }
 
         return try await perform(request: request)
+    }
+
+    // MARK: - Session id header
+
+    /// The header that carries the session id on reads and erasures
+    /// (`/api/session`, `/api/progress`, `/api/progression/me`). Never put
+    /// the id in a URL: a path or query string can end up in an edge or
+    /// proxy access log next to the caller's IP (retention audit
+    /// 2026-12-16, finding 16). The server still takes the old URL forms
+    /// from shipped builds.
+    static let sessionIdHeader = "X-Session-Id"
+
+    static func sessionHeaders(_ sessionId: String) -> [String: String] {
+        [sessionIdHeader: sessionId]
     }
 
     // MARK: - Request construction

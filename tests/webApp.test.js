@@ -81,7 +81,10 @@ describe('web/app.html', () => {
 
   test('talks only to this server\'s own API', () => {
     const calls = [...PAGE.matchAll(/fetch\(`\$\{API\}(\/api\/[a-z/-]+)/g)].map((m) => m[1]);
-    assert.deepEqual([...new Set(calls)].sort(), ['/api/chat', '/api/mode', '/api/report', '/api/session/']);
+    assert.deepEqual([...new Set(calls)].sort(), ['/api/chat', '/api/mode', '/api/report', '/api/session']);
+    // The id rides in a header, never the URL (retention audit finding 16).
+    assert.ok(!/\/api\/session\/\$\{/.test(PAGE), 'no session id in a URL');
+    assert.ok(PAGE.includes('"X-Session-Id": id'));
     assert.ok(PAGE.includes('const API = location.origin;'));
   });
 
