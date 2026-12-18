@@ -217,6 +217,13 @@ public struct ChatView: View {
         // doesn't snap when `hasSeenChatInputHint` flips. Scoped to
         // just that state so other view churn isn't animated.
         .animation(.easeInOut(duration: 0.25), value: hasSeenChatInputHint)
+        // The hint retires on the first send or starter tap, not only on its
+        // X: once the chat has a message, the student has found the composer.
+        .onChange(of: model.messages.isEmpty) { wasEmpty, isEmpty in
+            if ChatInputHint.retires(wasEmpty: wasEmpty, isEmpty: isEmpty) {
+                hasSeenChatInputHint = true
+            }
+        }
         // A finished, substantive exchange earns a brief encouraging beat —
         // whether the reply streamed (.streaming→.idle) or arrived whole
         // (.sending→.idle, no deltas).
