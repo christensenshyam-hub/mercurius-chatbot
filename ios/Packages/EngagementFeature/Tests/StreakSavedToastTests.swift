@@ -46,6 +46,22 @@ struct StreakSavedToastTests {
         #expect(!AchievementToastPresenter.claimOnce(other))
     }
 
+    @Test("The save goes before a queued achievement, never over one on screen")
+    func toastOrder() throws {
+        let first = try #require(AchievementCatalog.achievement(id: AchievementCatalog.firstConversation))
+        let bump = StreakBump(days: 1)
+        typealias P = AchievementToastPresenter
+        // Queued (not yet shown) achievement: the save reads first.
+        #expect(P.toast(bump: bump, earned: first, onScreenAchievementId: nil) == .streak(bump))
+        // The first chat's badge is already up when the reply's save lands: it stays.
+        #expect(P.toast(bump: bump, earned: first, onScreenAchievementId: first.id) == .achievement(first))
+        // A stale on-screen id doesn't hold back the save.
+        #expect(P.toast(bump: bump, earned: first, onScreenAchievementId: "other") == .streak(bump))
+        #expect(P.toast(bump: nil, earned: first, onScreenAchievementId: nil) == .achievement(first))
+        #expect(P.toast(bump: bump, earned: nil, onScreenAchievementId: nil) == .streak(bump))
+        #expect(P.toast(bump: nil, earned: nil, onScreenAchievementId: first.id) == nil)
+    }
+
     @Test("Streak toasts show outside UI tests")
     func showsOutsideUITests() {
         #expect(AchievementToastPresenter.showsStreakToasts

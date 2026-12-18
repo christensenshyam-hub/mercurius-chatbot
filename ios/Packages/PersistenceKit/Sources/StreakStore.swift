@@ -91,6 +91,24 @@ public final class StreakStore {
         Self.isConfirmed(on: Date(), stamp: lastUpdatedAt, calendar: .current)
     }
 
+    /// Whether a chat right now would leave the streak where it is: today is
+    /// confirmed on the local calendar OR on the server's
+    /// (`serverStreakTimeZone`). What Home and the Progress hero read before
+    /// saying "today's saved" — and, when false, before promising that one
+    /// chat today grows the streak. Local alone isn't enough: a Pacific
+    /// learner whose 10 PM chat landed on the next New York day can't grow
+    /// the streak again until 9 PM the next local day, so a "one chat today
+    /// makes it a 2-day streak" line all that day would be false.
+    public var savedToday: Bool {
+        Self.isSavedToday(stamp: lastUpdatedAt, now: Date(), local: .current)
+    }
+
+    /// `savedToday` with the clock and local calendar explicit.
+    nonisolated public static func isSavedToday(stamp: Date?, now: Date, local: Calendar) -> Bool {
+        isConfirmed(on: now, stamp: stamp, calendar: local)
+            || isConfirmed(on: now, stamp: stamp, calendar: serverCalendar)
+    }
+
     /// The start (in the local calendar) of the day the streak was last
     /// confirmed on — the day the server counts its one-day grace gap from.
     /// Nil when nothing was ever confirmed.

@@ -394,6 +394,25 @@ struct StreakBumpTests {
         store.reset()
         #expect(store.pendingBump == nil)
     }
+
+    @Test("Saved today: the local day or the server's, so Home never promises a chat that can't grow the streak")
+    func savedTodayReadsBothDays() {
+        var pacific = Calendar(identifier: .gregorian)
+        pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        // 10 PM Pacific on the 15th is 1 AM New York on the 16th.
+        let lateChat = ny(16, 1)
+        // 8 AM Pacific on the 16th: a new local day, but still the server's
+        // 16th — a chat now wouldn't grow the streak, so today reads saved.
+        #expect(!StreakStore.isConfirmed(on: ny(16, 11), stamp: lateChat, calendar: pacific))
+        #expect(StreakStore.isSavedToday(stamp: lateChat, now: ny(16, 11), local: pacific))
+        // 9:30 PM Pacific on the 16th is the server's 17th: open again.
+        #expect(!StreakStore.isSavedToday(stamp: lateChat, now: ny(17, 0, 30), local: pacific))
+        // Saved on the local day alone also counts (8 PM Pacific, then 10 PM).
+        #expect(StreakStore.isSavedToday(stamp: ny(15, 23), now: ny(16, 1), local: pacific))
+        // Yesterday on both: not saved.
+        #expect(!StreakStore.isSavedToday(stamp: ny(15, 9), now: ny(16, 15), local: pacific))
+        #expect(!StreakStore.isSavedToday(stamp: nil, now: ny(16, 15), local: pacific))
+    }
 }
 
 @MainActor

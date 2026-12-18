@@ -444,8 +444,9 @@ struct AppEntryView: View {
             // Only a streak the server confirmed recently and hasn't yet
             // ended — a stale cache would make Merc claim a dead streak.
             streak: env.streakStore.isCurrentAlive ? env.streakStore.current : 0,
-            // Today already counted: Merc stops asking for it.
-            streakSavedToday: env.streakStore.confirmedToday && env.streakStore.isCurrentAlive,
+            // Today already counted (on this day or the server's): Merc
+            // stops asking for it, and never promises a chat would grow it.
+            streakSavedToday: env.streakStore.savedToday && env.streakStore.isCurrentAlive,
             progress: env.progressStore,
             track: env.trackStore.track,
             // The thread "Chat with Merc" reopens, read from this device only.

@@ -101,7 +101,9 @@ public struct StreakSavedToastView: View {
 /// It also shows the day's streak save (`StreakStore.pendingBump`, read from
 /// the environment; none there, as in previews and tests, means no streak
 /// toast), before any queued achievement — a save to a milestone awards its
-/// badge in the same turn, and the save reads first. Each toast is announced
+/// badge in the same turn, and the save reads first (but never over an
+/// achievement already on screen: `toast(bump:earned:onScreenAchievementId:)`).
+/// Each toast is announced
 /// to VoiceOver and plays the success haptic once, however many layers
 /// present it (`claimOnce`).
 public struct AchievementToastPresenter: ViewModifier {
@@ -111,6 +113,9 @@ public struct AchievementToastPresenter: ViewModifier {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     /// Bumped when this layer claims a toast, to play its haptic.
     @State private var successHaptics = 0
+    /// The achievement this layer is showing, so a save that arrives
+    /// meanwhile waits for it instead of replacing it.
+    @State private var onScreenAchievementId: String?
 
     public init(store: AchievementStore) {
         self.store = store
@@ -124,7 +129,8 @@ public struct AchievementToastPresenter: ViewModifier {
 
     public func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
-            if let bump {
+            switch Self.toast(bump: bump, earned: store.lastEarned, onScreenAchievementId: onScreenAchievementId) {
+            case .streak(let bump):
                 StreakSavedToastView(days: bump.days)
                     .padding(.top, BrandSpacing.sm)
                     .transition(transition)
@@ -134,21 +140,41 @@ public struct AchievementToastPresenter: ViewModifier {
                         try? await Task.sleep(for: Self.streakDisplayDuration(voiceOver: voiceOverEnabled))
                         streakStore?.clearBump(bump)
                     }
-            } else if let earned = store.lastEarned {
+            case .achievement(let earned):
                 AchievementToastView(achievement: earned)
                     .padding(.top, BrandSpacing.sm)
                     .transition(transition)
                     .task(id: earned.id) {
+                        onScreenAchievementId = earned.id
                         celebrate(id: "achievement.\(earned.id)",
                                   announcement: "Achievement unlocked: \(earned.title)")
                         try? await Task.sleep(for: Self.displayDuration(voiceOver: voiceOverEnabled))
                         store.clearLastEarned(earned)
+                        if onScreenAchievementId == earned.id { onScreenAchievementId = nil }
                     }
+            case nil:
+                EmptyView()
             }
         }
         .haptic(.success, trigger: successHaptics)
         .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85), value: store.lastEarned)
         .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85), value: bump)
+    }
+
+    /// Which toast a layer shows.
+    enum Toast: Equatable {
+        case streak(StreakBump)
+        case achievement(Achievement)
+    }
+
+    /// The day's save goes before a QUEUED achievement, but never cuts off
+    /// one already on screen (the first chat's "First conversation" toast
+    /// is still up when the reply's save arrives): replacing it would cancel
+    /// its timer, which clears it at once, and cut off its announcement.
+    static func toast(bump: StreakBump?, earned: Achievement?, onScreenAchievementId: String?) -> Toast? {
+        if let earned, earned.id == onScreenAchievementId { return .achievement(earned) }
+        if let bump { return .streak(bump) }
+        return earned.map(Toast.achievement)
     }
 
     /// Opacity only under Reduce Motion.
