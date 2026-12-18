@@ -135,7 +135,7 @@ struct APIClientValidationTests {
                 try APIClient.validate(statusCode: 429, data: body)
                 Issue.record("Expected throw")
             } catch let error as APIError {
-                #expect(error == .rateLimited)
+                #expect(error == .rateLimited())
             } catch {
                 Issue.record("Wrong error type")
             }
@@ -460,7 +460,7 @@ struct APIErrorTests {
         let errors: [APIError] = [
             .offline, .connectionLost, .unreachableOnThisNetwork, .messageTooLong,
             .timeout, .invalidRequest(reason: nil), .conversationTooShort, .unauthorized,
-            .rateLimited, .server(status: 500),
+            .rateLimited(), .server(status: 500),
             .quotaExceeded(message: "q", retryAfter: nil),
             .serviceUnavailable(code: "busy", message: "b", retryAfter: 60),
             .crisisSupport(message: "c"),
@@ -477,11 +477,11 @@ struct APIErrorTests {
         // The school's one address trips the photo limiter (60 a minute,
         // lib/rateLimiter.js ipLimiter) while this student sent one photo.
         let body = Data(#"{"error":"rate_limited","message":"Too many requests. Try again in a moment."}"#.utf8)
-        #expect(throws: APIError.rateLimited) { try APIClient.validate(statusCode: 429, data: body) }
-        let copy = APIError.rateLimited.userFacingMessage
+        #expect(throws: APIError.rateLimited()) { try APIClient.validate(statusCode: 429, data: body) }
+        let copy = APIError.rateLimited().userFacingMessage
         #expect(copy == "Too many requests at once. Wait a minute, then try again.")
         #expect(!copy.lowercased().contains("you"))
-        #expect(APIError.rateLimited.isRetryable)
+        #expect(APIError.rateLimited().isRetryable)
     }
 
     @Test("quotaExceeded shows the server's copy with its reset as a local time; serviceUnavailable shows it verbatim")
@@ -503,7 +503,7 @@ struct APIErrorTests {
         )
         #expect(paused.userFacingMessage == "Mercurius is temporarily paused — please try again soon.")
         // The generic copies must not leak through for refusals.
-        #expect(quota.userFacingMessage != APIError.rateLimited.userFacingMessage)
+        #expect(quota.userFacingMessage != APIError.rateLimited().userFacingMessage)
         #expect(paused.userFacingMessage != APIError.server(status: 503).userFacingMessage)
     }
 
@@ -525,7 +525,7 @@ struct APIErrorTests {
             APIError.serviceUnavailable(code: "busy", message: "m", retryAfter: 60)
                 != .serviceUnavailable(code: "restarting", message: "m", retryAfter: 60)
         )
-        #expect(APIError.quotaExceeded(message: "m", retryAfter: nil) != .rateLimited)
+        #expect(APIError.quotaExceeded(message: "m", retryAfter: nil) != .rateLimited())
         #expect(APIError.serviceUnavailable(code: "busy", message: "m", retryAfter: nil) != .server(status: 503))
     }
 
@@ -534,7 +534,7 @@ struct APIErrorTests {
         #expect(APIError.offline.isRetryable)
         #expect(APIError.timeout.isRetryable)
         #expect(APIError.server(status: 500).isRetryable)
-        #expect(APIError.rateLimited.isRetryable)
+        #expect(APIError.rateLimited().isRetryable)
         #expect(APIError.serviceUnavailable(code: "busy", message: "m", retryAfter: 60).isRetryable)
         #expect(APIError.serviceUnavailable(code: "restarting", message: "m", retryAfter: 5).isRetryable)
         // An unknown 503 that explained itself is treated as a moment.

@@ -17,7 +17,7 @@ struct ReportFeedbackTests {
     @Test("A failed report shows the reason it failed", arguments: [
         APIError.offline.userFacingMessage,
         APIError.timeout.userFacingMessage,
-        APIError.rateLimited.userFacingMessage,
+        APIError.rateLimited().userFacingMessage,
         APIError.server(status: 500).userFacingMessage,
         "Only Merc's replies can be reported.",
     ])
@@ -29,7 +29,7 @@ struct ReportFeedbackTests {
 
     @Test("A non-connection failure is never blamed on the connection")
     func rateLimitIsNotAConnectionProblem() {
-        let feedback = ReportFeedback(.failed(APIError.rateLimited.userFacingMessage))
+        let feedback = ReportFeedback(.failed(APIError.rateLimited().userFacingMessage))
         #expect(!feedback.message.lowercased().contains("connection"))
     }
 

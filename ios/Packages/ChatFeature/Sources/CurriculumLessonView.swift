@@ -239,7 +239,9 @@ public struct CurriculumLessonView: View {
                     // sizes), the thread opens with it, in full.
                     threadTitle: LessonHeaderBar.showsTitle(at: dynamicTypeSize) ? nil : title,
                     composerFocused: composerFocused,
-                    photoLimitNotice: model.photoLimitNotice
+                    photoLimitNotice: model.photoLimitNotice,
+                    retrySecondsLeft: model.retrySecondsLeft,
+                    replyWait: model.replyWait
                 )
                 // Lesson 1.1 holds the "How a model reads “bank”" interactive.
                 .lesson(id: lessonId)
@@ -592,7 +594,11 @@ public struct CurriculumLessonView: View {
     private var commandTarget: ChatCommandTarget {
         let covered = showIntro || showCelebration
         let canRetry: Bool
-        if case .failed(_, let isRetryable) = model.phase { canRetry = isRetryable && !covered } else { canRetry = false }
+        if case .failed(_, let isRetryable) = model.phase {
+            canRetry = isRetryable && !covered && model.retryAvailableAt == nil
+        } else {
+            canRetry = false
+        }
         return ChatCommandTarget(
             currentMode: nil,
             canRetry: canRetry,

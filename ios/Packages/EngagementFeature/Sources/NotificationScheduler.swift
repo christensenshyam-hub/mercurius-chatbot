@@ -61,6 +61,14 @@ public final class NotificationScheduler {
         }
     }
 
+    /// Whether the student has said no to notifications (or turned them off
+    /// in Settings). iOS never shows its permission alert again after that,
+    /// so the only way back is the Settings app.
+    public func notificationsDenied() async -> Bool {
+        guard let center = Self.center else { return false }
+        return await center.notificationSettings().authorizationStatus == .denied
+    }
+
     /// Re-plan every reminder from the current state. Safe to call often
     /// (launch, foreground, streak change, settings change): all Mercurius
     /// reminders are cleared, then re-added. No-ops without authorization —
@@ -72,6 +80,8 @@ public final class NotificationScheduler {
     ///     only scheduled while there's a live `streak` to protect, and only
     ///     through the last day a chat can still save it.
     ///   - streakDay: the day `streak` was last confirmed on.
+    ///   - saveDeadline: when `streak` lapses on the server
+    ///     (`StreakStore.saveDeadline`); keeps the defense line in time.
     ///   - weeklyEnabled: the weekly nudges (Sunday + Wednesday), skipped in a
     ///     week whose goal `weekProgress` reports as met.
     ///   - nextLessonId: when given, every reminder opens that lesson on tap.
@@ -81,6 +91,7 @@ public final class NotificationScheduler {
         minute: Int,
         streak: Int?,
         streakDay: Date?,
+        saveDeadline: Date? = nil,
         chattedToday: Bool,
         weeklyEnabled: Bool,
         nextLessonId: String? = nil
@@ -88,7 +99,8 @@ public final class NotificationScheduler {
         var daily: ReminderPlanner.DailySettings?
         if enabled, let streak, let streakDay {
             daily = ReminderPlanner.DailySettings(hour: hour, minute: minute, streak: streak,
-                                                  streakDay: streakDay, chattedToday: chattedToday)
+                                                  streakDay: streakDay, chattedToday: chattedToday,
+                                                  saveDeadline: saveDeadline)
         }
         let week = weeklyEnabled
             ? (weekProgress?() ?? ReminderPlanner.WeekProgress.unknown(now: Date()))
@@ -231,12 +243,14 @@ public final class NotificationScheduler {
     #else
     public func requestPermission() async -> Bool { false }
     public func notificationsAuthorized() async -> Bool { false }
+    public func notificationsDenied() async -> Bool { false }
     public func refresh(
         enabled: Bool,
         hour: Int,
         minute: Int,
         streak: Int?,
         streakDay: Date?,
+        saveDeadline: Date? = nil,
         chattedToday: Bool,
         weeklyEnabled: Bool,
         nextLessonId: String? = nil

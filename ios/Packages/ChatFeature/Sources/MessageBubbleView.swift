@@ -54,6 +54,12 @@ struct MessageBubbleView: View {
     /// placement's; the default is Lesson 1.1's, the one card there was
     /// before the registry.
     var interactiveCard: LessonInteractiveCardRef = .tokenizer
+    /// While this reply waits for its first word, how far its waiting line
+    /// has moved on (`ChatViewModel.replyWait`, via
+    /// `ReplyWait.stage(for:pending:)`). `.thinking` for every other bubble.
+    /// Part of the bubble's equality, so the line moves even though the list
+    /// skips unchanged bubbles.
+    var replyWait: ReplyWait = .thinking
 
     /// How a [Q] block behaves in THIS bubble.
     struct QuizInteraction {
@@ -214,7 +220,8 @@ struct MessageBubbleView: View {
         // streaming or one that never arrived) reads as one element (AUD-23).
         .accessibilityElement(children: Self.readsAsBlocks(message, lessonStyle: lessonStyle) ? .contain : .combine)
         .accessibilityLabel(Self.readsAsBlocks(message, lessonStyle: lessonStyle)
-                            ? Text(segment.isTail ? "Merc's reply, continued" : "Merc's reply") : accessibilityLabel)
+                            ? Text(segment.isTail ? "Merc's reply, continued" : "Merc's reply")
+                            : accessibilityLabel)
     }
 
     /// A half around Lesson 1.1's interactive with no blocks (the card
@@ -585,18 +592,23 @@ struct MessageBubbleView: View {
     /// neutral because the intro Merc is the live one — and that intro can be
     /// scrolled off-screen), the animated dots carry the motion. Either way a
     /// visible label + accessibility text is always present, so the state never
-    /// relies on animation alone (and reads under Reduce Motion).
+    /// relies on animation alone (and reads under Reduce Motion). A slow first
+    /// word moves the line on ("Still thinking…", then "Taking a little longer
+    /// than usual…") — `replyWait`, lessons and free chat alike — and a reply
+    /// the server holds back to check says "Merc is checking his work…".
     private var typingIndicator: some View {
         HStack(spacing: BrandSpacing.sm) {
             if !(shouldShowAvatar && avatarActivity == .aiThinking) {
                 TypingDots(animated: !reduceMotion)
             }
-            Text("Merc is thinking…")
+            Text(replyWait.text)
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Merc is thinking")
+        .accessibilityLabel(replyWait.accessibilityLabel)
+        .announcesReplyWait(replyWait)
     }
 
     private func failureLabel(_ reason: String) -> some View {
@@ -641,9 +653,9 @@ struct MessageBubbleView: View {
         let roleLabel = message.role == .user ? "You said" : "Mercurius replied"
         // A label growing with every delta is noise to VoiceOver, and parsing
         // the whole reply for it on every render is the costliest part of a
-        // stream.
+        // stream. Before the first word, the waiting line's stage.
         if case .streaming = message.status {
-            return Text("Mercurius is replying")
+            return Text(ReplyWait.streamingRowLabel(for: message, wait: replyWait, replying: "Mercurius is replying"))
         }
         if isEmptyFailure, case .failed(let reason) = message.status {
             return Text("Merc's reply didn't arrive. \(reason)")
@@ -676,6 +688,7 @@ extension MessageBubbleView: Equatable {
             && lhs.quizInteraction?.answeredIndex == rhs.quizInteraction?.answeredIndex
             && lhs.interactiveAfter == rhs.interactiveAfter
             && lhs.interactiveCard == rhs.interactiveCard
+            && lhs.replyWait == rhs.replyWait
     }
 }
 

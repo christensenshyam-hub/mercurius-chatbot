@@ -172,9 +172,17 @@
 
         <p class="lede">
           <strong>Usage rows.</strong> For each request we record which
-          feature was used, how many tokens it took, and what it cost; for a
-          photo you attach, its size. The rows are filed under your session ID
-          so we can apply daily limits. They contain no message content.
+          feature was used, how many tokens it took, what it cost, how long
+          the reply took to start, and whether Mercurius checked the whole
+          reply before showing it; for a photo you attach, its size. If a
+          message is turned away, for example because a daily limit was
+          reached, we record that too, with the reason. It doesn't count
+          against your limits. (If it is turned away before we have ever seen
+          your session, that record belongs to your network instead; see
+          Network counts below.) The rows are filed under your session ID so we
+          can apply daily limits and see how well Mercurius works, such as how
+          quickly replies start and how many students come back. They contain
+          no message content.
         </p>
 
         <p class="lede">
@@ -194,14 +202,16 @@
         </p>
 
         <p class="lede">
-          <strong>Network counts.</strong> When a new session starts, and when
-          a content report is saved, we also write a row that belongs to the
-          network rather than to you. It holds only the scrambled network
-          address, the date and which of the two it was: no session ID and no
-          time of day, although its place among our other records shows
-          roughly when it was written. These rows keep a school network's
-          daily limits on new sessions and reports in place if our server
-          restarts, and they are deleted after 2 days.
+          <strong>Network counts.</strong> When a new session starts, when
+          a content report is saved, and when a message is turned away before
+          we have ever seen its session, we also write a row that belongs to
+          the network rather than to you. It holds only the scrambled network
+          address, the date and which of these it was (for a message turned
+          away, the reason): no session ID and no time of day, although its
+          place among our other records shows roughly when it was written.
+          These rows keep a school network's daily limits on new sessions and
+          reports in place if our server restarts, and show us when students
+          are being turned away. They are deleted after 2 days.
         </p>
       </div>
     </section>
@@ -381,7 +391,7 @@
                 <td>Erased entirely, with everything above, after 365 days with no activity</td>
               </tr>
               <tr>
-                <td>Network counts (new sessions and reports per network, no session ID)</td>
+                <td>Network counts (new sessions, reports and turned-away messages per network, no session ID)</td>
                 <td>2 days</td>
               </tr>
             </tbody>

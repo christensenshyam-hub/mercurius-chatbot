@@ -48,6 +48,52 @@ public final class ChatViewModel {
     /// last move to idle wasn't a reply arriving.
     public private(set) var photoLimitNotice: String?
 
+    /// While a failed reply's Retry would be refused again — the per-minute
+    /// limit's `retryAfterSec` — when it can go. Set only with a retryable
+    /// failure that says how long to wait; cleared by the model itself when
+    /// the wait ends (so Retry comes back on its own) and by the next
+    /// failure. `retry()` does nothing before it. Hosts show a countdown on
+    /// Retry and keep it disabled until then.
+    public var retryAvailableAt: Date? {
+        guard case .failed(_, true) = phase else { return nil }
+        return retryHeldUntil
+    }
+    private var retryHeldUntil: Date?
+    @ObservationIgnored private var retryHoldTask: Task<Void, Never>?
+
+    /// While Retry is held (`retryAvailableAt`), the whole seconds left on
+    /// the hold, which the model counts down itself once a second; nil when
+    /// Retry can go. Hosts show it on Retry ("Retry in 42s").
+    var retrySecondsLeft: Int? {
+        guard case .failed(_, true) = phase else { return nil }
+        return retryCountdown
+    }
+    private var retryCountdown: Int?
+
+    /// The reply still waiting for its first word, and how far its waiting
+    /// line has moved on ("Merc is thinking…", "Still thinking…", "Taking a
+    /// little longer than usual…"). Starts again at `.thinking` with every
+    /// new placeholder (each send and each Retry), and the model moves it
+    /// on at `ReplyWait.startsAfter`, at most twice: rows draw the stage
+    /// they're given (`ReplyWait.stage(for:pending:)`), so only the waiting
+    /// row redraws, and only when the line changes. A `status: checking`
+    /// frame moves it to `.checking` ("Merc is checking his work…") and
+    /// stops the clock (`markReplyChecking`). Left as it was once the first
+    /// word arrives (the row stops drawing it).
+    private(set) var replyWait: PendingReplyWait?
+    @ObservationIgnored private var replyWaitTask: Task<Void, Never>?
+
+    /// How the model waits for a moment on its own timers (the waiting
+    /// line, the Retry countdown). Real time; tests speed it up.
+    @ObservationIgnored var sleepUntil: @Sendable (ContinuousClock.Instant) async throws -> Void = {
+        try await Task.sleep(until: $0, clock: .continuous)
+    }
+    /// The moment those timers count from. Real time; tests set it with
+    /// `sleepUntil` so both read the same clock (a real start against a
+    /// hand-moved sleep left the deadlines short by however long the test
+    /// took to get there).
+    @ObservationIgnored var timerNow: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
+
     /// Active teaching mode. Defaults to Socratic on first launch;
     /// updated from the server on each `complete` event and on
     /// successful `switchMode(to:)` calls.
@@ -273,6 +319,7 @@ public final class ChatViewModel {
     /// Retry instead of an unanswered question with no way forward.
     private func markInterruptedIfTrailingUserTurn() {
         guard messages.last?.role == .user else { return }
+        holdRetry(for: nil)
         phase = .failed(reason: "Merc's reply was interrupted.", isRetryable: true)
     }
 
@@ -427,6 +474,7 @@ public final class ChatViewModel {
         )
         messages.append(assistantPlaceholder)
         let assistantId = assistantPlaceholder.id
+        startReplyWait(for: assistantId)
 
         phase = .sending
         lastResponseMode = responseMode
@@ -507,7 +555,8 @@ public final class ChatViewModel {
                    returnPhotoTurnToComposer(assistantId: assistantId, image: image, refusal: refusal) {
                     return
                 }
-                markCurrentFailed(reason: error.userFacingMessage(clock: clock), isRetryable: error.isRetryable, assistantId: assistantId)
+                markCurrentFailed(reason: error.userFacingMessage(clock: clock), isRetryable: error.isRetryable,
+                                  assistantId: assistantId, retryWait: error.retryWait)
                 return
             } catch {
                 markCurrentFailed(reason: "Couldn't attach that photo. Try again.", isRetryable: true, assistantId: assistantId)
@@ -584,6 +633,7 @@ public final class ChatViewModel {
 
         let placeholder = ChatMessage(role: .assistant, content: "", status: .streaming)
         messages.append(placeholder)
+        startReplyWait(for: placeholder.id)
         let assistantId = placeholder.id
 
         phase = .sending
@@ -647,6 +697,7 @@ public final class ChatViewModel {
 
         let placeholder = ChatMessage(role: .assistant, content: "", status: .streaming)
         messages.append(placeholder)
+        startReplyWait(for: placeholder.id)
         phase = .sending
         photoLimitNotice = nil
         lastResponseMode = .balanced
@@ -705,6 +756,8 @@ public final class ChatViewModel {
     /// failed request is replayed exactly as it originally went out.
     public func retry() {
         guard case .failed = phase else { return }
+        // The server said when Retry can work; sooner, it says no again.
+        if let until = retryAvailableAt, until > clock.now() { return }
         // A switch in flight would swap the thread and cancel this reply.
         guard modeSwitchInFlight == nil else { return }
         // Remove the failed assistant bubble if present.
@@ -717,6 +770,7 @@ public final class ChatViewModel {
         }
         let placeholder = ChatMessage(role: .assistant, content: "", status: .streaming)
         messages.append(placeholder)
+        startReplyWait(for: placeholder.id)
         phase = .sending
         photoLimitNotice = nil
         lastResponseMode = request.responseMode
@@ -1320,6 +1374,10 @@ public final class ChatViewModel {
                 if Task.isCancelled { return }
 
                 switch event {
+                case .status(let status):
+                    // Before any text only: once words show, they say it.
+                    if status == .checking, !sawAnyDelta { markReplyChecking(assistantId) }
+
                 case .delta(let text):
                     sawAnyDelta = true
                     if phase == .sending { phase = .streaming }
@@ -1364,7 +1422,8 @@ public final class ChatViewModel {
                     markCurrentFailed(
                         reason: refusal.studentMessage(clock: clock),
                         isRetryable: refusal.isRetryable,
-                        assistantId: assistantId
+                        assistantId: assistantId,
+                        retryWait: refusal.retryWait
                     )
                     return
 
@@ -1412,7 +1471,8 @@ public final class ChatViewModel {
             markCurrentFailed(
                 reason: error.userFacingMessage(clock: clock),
                 isRetryable: error.isRetryable,
-                assistantId: assistantId
+                assistantId: assistantId,
+                retryWait: error.retryWait
             )
         } catch is CancellationError {
             markCurrentFailed(reason: "Cancelled.", isRetryable: true, assistantId: assistantId)
@@ -1616,12 +1676,91 @@ public final class ChatViewModel {
         return trimmed.isEmpty ? "Something went wrong. Try again." : trimmed
     }
 
-    private func markCurrentFailed(reason: String, isRetryable: Bool, assistantId: UUID?) {
+    /// `retryWait`: seconds before a Retry can work (`APIError.retryWait`,
+    /// `ServerRefusal.retryWait`), held on `retryAvailableAt`.
+    private func markCurrentFailed(reason: String, isRetryable: Bool, assistantId: UUID?,
+                                   retryWait: TimeInterval? = nil) {
         // Keep whatever had streamed: the failed bubble shows it.
         if let id = assistantId { flushPendingDelta(to: id) }
         if let id = assistantId, let idx = messages.firstIndex(where: { $0.id == id }) {
             messages[idx].status = .failed(reason: reason)
         }
+        holdRetry(for: isRetryable ? retryWait : nil)
         phase = .failed(reason: reason, isRetryable: isRetryable)
+    }
+
+    /// Hold Retry for `wait` seconds (none: release it now), counting the
+    /// seconds down (`retrySecondsLeft`), then let it go on its own so the
+    /// button comes back without a tap.
+    private func holdRetry(for wait: TimeInterval?) {
+        retryHoldTask?.cancel()
+        retryHoldTask = nil
+        let steps = RetryCountdown.steps(wait: wait ?? 0)
+        guard let wait, steps.initial != nil else {
+            retryHeldUntil = nil
+            retryCountdown = nil
+            return
+        }
+        retryHeldUntil = clock.now().addingTimeInterval(wait)
+        retryCountdown = steps.initial
+        let start = timerNow()
+        let sleepUntil = self.sleepUntil
+        retryHoldTask = Task { [weak self] in
+            for step in steps.changes {
+                do { try await sleepUntil(start.advanced(by: .seconds(step.after))) } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                self.retryCountdown = step.secondsLeft
+                if step.secondsLeft == nil {
+                    self.retryHeldUntil = nil
+                    self.retryHoldTask = nil
+                }
+            }
+        }
+    }
+
+    /// The waiting line for a new reply placeholder: "Merc is thinking…"
+    /// now, then moved on at each later stage's `startsAfter` for as long as
+    /// the placeholder is still the last message and has no word yet.
+    private func startReplyWait(for placeholderId: UUID) {
+        replyWaitTask?.cancel()
+        replyWait = PendingReplyWait(messageID: placeholderId, stage: .thinking)
+        let start = timerNow()
+        let sleepUntil = self.sleepUntil
+        replyWaitTask = Task { [weak self] in
+            for stage in ReplyWait.timed where stage.startsAfter > 0 {
+                do { try await sleepUntil(start.advanced(by: .seconds(stage.startsAfter))) } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                guard let last = self.messages.last, last.id == placeholderId,
+                      ReplyWait.isAwaitingFirstWord(last) else {
+                    self.replyWaitTask = nil
+                    return
+                }
+                // The server said it is checking the reply: that line stays
+                // until the first word (`markReplyChecking`).
+                guard self.replyWait?.stage != .checking else {
+                    self.replyWaitTask = nil
+                    return
+                }
+                self.replyWait = PendingReplyWait(messageID: placeholderId, stage: stage)
+            }
+            self?.replyWaitTask = nil
+        }
+    }
+
+    /// The server is holding this reply back to check it before sending it
+    /// (a `.status(.checking)` frame: a homework or writing turn, retention
+    /// audit 2026-12-16). Its waiting line says "Merc is checking his
+    /// work…" from now until the first word, in place of whichever
+    /// thinking line it had reached; the clock no longer moves it on (the
+    /// reply comes in one piece once it has been checked). Only for the
+    /// placeholder still waiting: a Stop-and-resend's newer reply owns the
+    /// line.
+    private func markReplyChecking(_ placeholderId: UUID) {
+        guard replyWait?.messageID == placeholderId,
+              let last = messages.last, last.id == placeholderId,
+              ReplyWait.isAwaitingFirstWord(last) else { return }
+        replyWaitTask?.cancel()
+        replyWaitTask = nil
+        replyWait = PendingReplyWait(messageID: placeholderId, stage: .checking)
     }
 }

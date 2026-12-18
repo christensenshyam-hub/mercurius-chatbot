@@ -45,6 +45,7 @@ const {
   MAX_CHARS,
   IMAGE_PURGE_EVERY_MS,
   DIGEST_RETRY_MS,
+  SNAPSHOT_RETRY_MS,
 } = require('../lib/scheduler');
 
 const DAY = 86_400_000;
@@ -76,7 +77,9 @@ const ADMIN_STATS = {
   retention: {
     d1: { cohortSize: 20, retained: 5, rate: 0.25 },
     d7: { cohortSize: 10, retained: 1, rate: 0.1 },
+    d30: { cohortSize: 8, retained: 1, rate: 0.125 },
   },
+  timeZone: 'America/New_York',
   topErrors: [
     { route: '/api/chat', error_kind: 'rate_limit', count: 4 },
     { route: '/api/chat', error_kind: 'overloaded', count: 2 },
@@ -135,6 +138,7 @@ function makeDeps({ inactiveIds = [], env = {}, stats = ADMIN_STATS, purge: purg
     usageBefore: async (ts) => { calls.purges.push(['usageBefore', ts]); return 0; },
     networkCountsBefore: async (ts) => { calls.purges.push(['networkCountsBefore', ts]); return 0; },
     lessonEventsBefore: async (ts) => { calls.purges.push(['lessonEventsBefore', ts]); return 0; },
+    dailyStatsBefore: async (ts) => { calls.purges.push(['dailyStatsBefore', ts]); return 0; },
     inactiveSessionIds: async (before, limit) => {
       calls.purges.push(['inactiveSessionIds', before, limit]);
       return inactiveIds.slice(0, limit);
@@ -194,7 +198,7 @@ describe('digest', () => {
     assert.equal(d[0].text, formatDigest(digestStatsFromAdminStats(ADMIN_STATS), { day: '2026-09-23' }));
     // At 13:00 UTC the current UTC day is 8 pm–9 am ET: the headline is the
     // last COMPLETE day, the partial one only rides along as "today so far".
-    assert.match(d[0].text, /— 2026-09-23 \(UTC, last full day\)/);
+    assert.match(d[0].text, /— 2026-09-23 \(America\/New_York day, last full day\)/);
     assert.match(d[0].text, /DAU 8 · user messages 200/, 'the full day');
     assert.match(d[0].text, /today so far \$0\.40 · today so far: DAU 12 · msgs 340/, 'the partial day');
     assert.match(d[0].text, /WAU 40 · cost\/WAU \$0\.31/, 'the window');
@@ -386,15 +390,15 @@ describe('retention', () => {
 
     now.advance(60_000);
     await s.tick();
-    assert.equal(calls.purges.length, 7, 'the sweep tick counted as the image purge too');
+    assert.equal(calls.purges.length, 8, 'the sweep tick counted as the image purge too');
     now.set(Date.UTC(2026, 8, 24, 23, 0, 0));
     await s.tick();
-    assert.equal(dailyPurges(calls).length, 6, 'no second sweep the same day');
+    assert.equal(dailyPurges(calls).length, 7, 'no second sweep the same day');
 
     const t2 = Date.UTC(2026, 8, 25, 8, 0, 0);
     now.set(t2);
     await s.tick();
-    assert.equal(dailyPurges(calls).length, 12, 'runs again the next day');
+    assert.equal(dailyPurges(calls).length, 14, 'runs again the next day');
     assert.deepEqual(purgeCalls(calls, 'messagesBefore')[1], ['messagesBefore', t2 - 90 * DAY]);
   });
 
@@ -546,7 +550,7 @@ describe('retention', () => {
     const sweep = logger.entries.find((e) => /retention sweep/.test(e.msg));
     assert.ok(sweep, 'counts are logged even when nothing was deleted');
     assert.equal(sweep.fields.total, 0);
-    assert.deepEqual(sweep.fields.counts, { messages: 0, images: 0, reports: 0, usage: 0, network_counts: 0, lesson_events: 0, sessions: 0 });
+    assert.deepEqual(sweep.fields.counts, { messages: 0, images: 0, reports: 0, usage: 0, network_counts: 0, lesson_events: 0, daily_stats: 0, sessions: 0 });
   });
 
   test('purge return shapes: number, { changes }, { rowCount }, array, undefined', async () => {
@@ -563,7 +567,7 @@ describe('retention', () => {
     const s = createScheduler(deps);
     await s.tick();
     const sweep = logger.entries.find((e) => /retention sweep/.test(e.msg));
-    assert.deepEqual(sweep.fields.counts, { messages: 3, images: 4, reports: 5, usage: 2, network_counts: 0, lesson_events: 0, sessions: 0 });
+    assert.deepEqual(sweep.fields.counts, { messages: 3, images: 4, reports: 5, usage: 2, network_counts: 0, lesson_events: 0, daily_stats: 0, sessions: 0 });
     assert.match(notifies(calls, 'retention')[0].text, /14 rows removed/);
   });
 
@@ -660,12 +664,104 @@ describe('retention', () => {
 });
 
 // ---------------------------------------------------------------------------
+// 2b. Daily snapshot (job (d)) — product days in STREAK_TZ (pinned here)
+// ---------------------------------------------------------------------------
+describe('daily snapshot', () => {
+  const savedTz = process.env.STREAK_TZ;
+  before(() => { process.env.STREAK_TZ = 'America/New_York'; });
+  after(() => { if (savedTz === undefined) delete process.env.STREAK_TZ; else process.env.STREAK_TZ = savedTz; });
+  // Midnight in New York (EDT, UTC-4) on 2026-09-DD.
+  const nyMidnight = (dd) => Date.UTC(2026, 8, dd, 4, 0, 0);
+
+  function snapDeps(extra = {}) {
+    const written = [];
+    const made = makeDeps({
+      writeDailySnapshot: async (dayMs) => { written.push(dayMs); return {}; },
+      ...extra,
+    });
+    // Isolate the snapshot job from the digest and the sweep.
+    made.settings.set('last_digest_day', '2099-01-01');
+    made.settings.set('last_retention_day', '2099-01-01');
+    return { ...made, written };
+  }
+
+  test('writes yesterday (product day) once, then the next day once it is an hour old', async () => {
+    const { deps, now, settings, written } = snapDeps();
+    const s = createScheduler(deps);
+    await s.tick(); // T0 = 10:00 EDT on 09-24
+    assert.deepEqual(written, [nyMidnight(23)], 'only yesterday on a first run');
+    assert.equal(settings.get('last_snapshot_day'), '2026-09-23');
+    assert.equal(s.state().lastSnapshotDay, '2026-09-23');
+
+    now.set(Date.UTC(2026, 8, 24, 23, 0, 0));
+    await s.tick();
+    assert.equal(written.length, 1, 'once per day');
+
+    now.set(nyMidnight(25) + 30 * 60_000); // 00:30 New York: too soon
+    await s.tick();
+    assert.equal(written.length, 1, 'waits an hour into the new day');
+    now.set(nyMidnight(25) + 60 * 60_000);
+    await s.tick();
+    assert.deepEqual(written, [nyMidnight(23), nyMidnight(24)]);
+    assert.equal(settings.get('last_snapshot_day'), '2026-09-24');
+  });
+
+  test('backfills the days missed since the setting, oldest first, at most 7', async () => {
+    const a = snapDeps();
+    a.settings.set('last_snapshot_day', '2026-09-20');
+    await createScheduler(a.deps).tick();
+    assert.deepEqual(a.written, [nyMidnight(21), nyMidnight(22), nyMidnight(23)]);
+    assert.equal(a.settings.get('last_snapshot_day'), '2026-09-23');
+
+    const b = snapDeps();
+    b.settings.set('last_snapshot_day', '2026-08-01');
+    await createScheduler(b.deps).tick();
+    assert.deepEqual(b.written, [17, 18, 19, 20, 21, 22, 23].map(nyMidnight));
+
+    const c = snapDeps();
+    c.settings.set('last_snapshot_day', '2026-09-23'); // a previous process did it
+    await createScheduler(c.deps).tick();
+    assert.deepEqual(c.written, []);
+  });
+
+  test('a failed write stops the run, keeps the days written, and retries 15 min later', async () => {
+    let fails = 1;
+    const written = [];
+    const made = snapDeps({
+      writeDailySnapshot: async (dayMs) => {
+        if (dayMs === nyMidnight(23) && fails > 0) { fails -= 1; throw new Error('statement timeout'); }
+        written.push(dayMs);
+      },
+    });
+    made.settings.set('last_snapshot_day', '2026-09-21');
+    const s = createScheduler(made.deps);
+    await s.tick();
+    assert.deepEqual(written, [nyMidnight(22)]);
+    assert.equal(made.settings.get('last_snapshot_day'), '2026-09-22');
+    assert.equal(s.state().lastError.stage, 'snapshot');
+    made.now.advance(SNAPSHOT_RETRY_MS - 60_000);
+    await s.tick();
+    assert.deepEqual(written, [nyMidnight(22)], 'not before the back-off');
+    made.now.advance(60_000);
+    await s.tick();
+    assert.deepEqual(written, [nyMidnight(22), nyMidnight(23)]);
+    assert.equal(made.settings.get('last_snapshot_day'), '2026-09-23');
+  });
+
+  test('without writeDailySnapshot the job is off', async () => {
+    const { deps, calls } = makeDeps();
+    await createScheduler(deps).tick();
+    assert.ok(!calls.setSetting.some(([k]) => k === 'last_snapshot_day'));
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 3. formatDigest
 // ---------------------------------------------------------------------------
 describe('formatDigest', () => {
   test('includes every headline number and the top 3 errors only', () => {
     const text = formatDigest(DIGEST_STATS, { day: '2026-09-24' });
-    assert.match(text, /— 2026-09-24 \(UTC, last full day\)/);
+    assert.match(text, /— 2026-09-24 \(last full day\)/, 'no zone in the stats: the day alone');
     assert.match(text, /DAU 12/);
     assert.match(text, /user messages 340/);
     assert.match(text, /9 started · 5 completed · 4 abandoned \(7d\)/);
@@ -677,6 +773,11 @@ describe('formatDigest', () => {
     assert.match(text, /Top errors: rate_limit 4, overloaded 2, timeout 1$/m);
     assert.ok(!text.includes('unknown 1'), 'a fourth error is not shown');
     assert.ok(text.length <= MAX_CHARS);
+  });
+
+  test('the header names the product day\'s zone when the stats carry one', () => {
+    assert.match(formatDigest({ ...DIGEST_STATS, timeZone: 'America/Chicago' }, { day: '2026-09-24' }), /^\*\*Mercurius daily digest — 2026-09-24 \(America\/Chicago day, last full day\)\*\*$/m);
+    assert.ok(formatDigest({ ...DIGEST_STATS, timeZone: 'Z'.repeat(5000) }, { day: '2026-09-24' }).length <= MAX_CHARS);
   });
 
   test('is ≤ 1,900 chars even with absurd inputs', () => {
@@ -730,7 +831,9 @@ describe('formatDigest', () => {
   });
 
   test('retention: an explicit null (no cohort yet) is —, a missing field is n/a, a rate object is unwrapped', () => {
-    assert.match(formatDigest({ retention: { d1: null, d7: 0.5 } }), /D1 — · D7 50%/);
+    assert.match(formatDigest({ retention: { d1: null, d7: 0.5 } }), /D1 — · D7 50% · D30 n\/a/);
+    assert.match(formatDigest({ retention: { d1: 0.5, d7: 0.25, d30: { cohortSize: 4, retained: 1, rate: 0.25 } } }), /D1 50% · D7 25% · D30 25%$/m);
+    assert.match(formatDigest({ retention: { d30: null } }), /D30 —/);
     assert.match(formatDigest({}), /D1 n\/a · D7 n\/a/);
     assert.match(formatDigest({ retention: { d1: { cohortSize: 0, retained: 0, rate: null }, d7: { cohortSize: 4, retained: 1, rate: 0.25 } } }), /D1 — · D7 25%/);
   });
@@ -752,15 +855,16 @@ describe('digestStatsFromAdminStats', () => {
       today: { dau: 12, userMessages: 340 },
       costPerWau: 0.31,
       openReports: 2,
-      retention: { d1: 0.25, d7: 0.1 },
+      retention: { d1: 0.25, d7: 0.1, d30: 0.125 },
       topErrors: ADMIN_STATS.topErrors,
+      timeZone: 'America/New_York',
     });
     const text = formatDigest(d, { day: d.day });
-    assert.match(text, /— 2026-09-23 \(UTC, last full day\)/);
+    assert.match(text, /— 2026-09-23 \(America\/New_York day, last full day\)/);
     assert.match(text, /DAU 8 · user messages 200/);
     assert.match(text, /Lessons: 8 started · 4 completed · 4 abandoned \(7d\)/);
     assert.match(text, /Cost: yesterday \$1\.23 · today so far \$0\.40 · today so far: DAU 12 · msgs 340/);
-    assert.match(text, /WAU 40 · cost\/WAU \$0\.31 · D1 25% · D7 10%/);
+    assert.match(text, /WAU 40 · cost\/WAU \$0\.31 · D1 25% · D7 10% · D30 13%$/m);
     assert.match(text, /Open reports: 2/);
     assert.match(text, /Top errors: rate_limit 4, overloaded 2, timeout 1$/m);
     assert.ok(!text.includes('n/a'));
@@ -770,16 +874,16 @@ describe('digestStatsFromAdminStats', () => {
     const d = digestStatsFromAdminStats({
       perDay: [{ day: '2026-09-24', dau: 0, userMessages: 0, lessonsStarted: 0, lessonsCompleted: 0, costUsd: 0, errors: 0 }],
       wau: 0, costUsdWindow: 0, costPerWau: null, lessonsAbandoned: 0, reportsOpen: 0, topErrors: [],
-      retention: { d1: { cohortSize: 0, retained: 0, rate: null }, d7: { cohortSize: 0, retained: 0, rate: null } },
+      retention: { d1: { cohortSize: 0, retained: 0, rate: null }, d7: { cohortSize: 0, retained: 0, rate: null }, d30: { cohortSize: 0, retained: 0, rate: null } },
     });
     assert.equal(d.day, '2026-09-24');
     assert.equal(d.cost.yesterday, 0, 'the only row is both the headline and "today so far"');
     assert.deepEqual(d.today, { dau: 0, userMessages: 0 });
-    assert.deepEqual(d.retention, { d1: null, d7: null });
+    assert.deepEqual(d.retention, { d1: null, d7: null, d30: null });
     const text = formatDigest(d);
     assert.match(text, /DAU 0 · user messages 0/);
     assert.match(text, /yesterday \$0\.00 · today so far \$0\.00 · today so far: DAU 0 · msgs 0/);
-    assert.match(text, /WAU 0 · cost\/WAU \$0\.00 · D1 — · D7 —/);
+    assert.match(text, /WAU 0 · cost\/WAU \$0\.00 · D1 — · D7 — · D30 —/);
     for (const bad of [undefined, null, {}, 'junk', 42, []]) {
       const junk = digestStatsFromAdminStats(bad);
       assert.equal(junk.day, undefined);
@@ -792,8 +896,13 @@ describe('digestStatsFromAdminStats', () => {
     const dbPath = path.join(os.tmpdir(), `merc-digest-${tag}.db`);
     const A = `digest_a_${tag}`;
     const B = `digest_b_${tag}`;
+    const productDay = require('../lib/productDay');
     const now = Date.now();
-    const yesterday = new Date(now - DAY).toISOString().slice(0, 10);
+    // Product days (STREAK_TZ), as the stats bucket them: yesterday's noon-ish
+    // is 12 h before today's start, whatever the day's length.
+    const todayStart = productDay.startOfDayMs(now);
+    const yMid = todayStart - 12 * HOUR;
+    const yesterday = productDay.dayKey(yMid);
     let db;
 
     before(async () => {
@@ -807,16 +916,22 @@ describe('digestStatsFromAdminStats', () => {
       );
       await db.getOrCreateSession(A);
       await db.getOrCreateSession(B);
-      await msg(A, now - DAY);            // yesterday (the headline): DAU 1, 1 message
-      await msg(A, now);                  // today so far: DAU 1, 1 message
-      await msg(B, now - 3 * DAY);        // WAU 2
-      await db.recordUsage({ ts: now - DAY, sessionId: A, route: '/api/chat', kind: 'chat', status: 'ok', costUsd: 0.10 });
+      const b3 = productDay.startOfDayMs(todayStart - 2 * DAY - 1) + HOUR; // 3 product days ago
+      await msg(A, yMid);                 // yesterday (the headline): 1 message
+      await msg(A, now);                  // today so far: 1 message
+      await msg(B, b3);
+      // Activity is the ledger ∪ lesson events: A yesterday and today, B
+      // three days ago and yesterday (a failed call is still the student
+      // asking) → DAU 2 yesterday, 1 today, WAU 2.
+      await db.recordUsage({ ts: yMid, sessionId: A, route: '/api/chat', kind: 'chat', status: 'ok', costUsd: 0.10 });
       await db.recordUsage({ ts: now, sessionId: A, route: '/api/chat', kind: 'chat', status: 'ok', costUsd: 0.05 });
-      await db.recordUsage({ ts: now - 3 * DAY, sessionId: B, route: '/api/chat', kind: 'chat', status: 'ok', costUsd: 0.25 });
-      await db.recordUsage({ ts: now - DAY, sessionId: B, route: '/api/chat', kind: 'chat', status: 'error', costUsd: 0, errorKind: 'overloaded' });
+      await db.recordUsage({ ts: b3, sessionId: B, route: '/api/chat', kind: 'chat', status: 'ok', costUsd: 0.25 });
+      await db.recordUsage({ ts: yMid, sessionId: B, route: '/api/chat', kind: 'chat', status: 'error', costUsd: 0, errorKind: 'overloaded' });
+      // A refused turn is neither activity nor an error.
+      await db.recordUsage({ ts: now, sessionId: B, route: '/api/chat', kind: 'chat', status: 'refused', costUsd: 0, errorKind: 'spend_cap', answered: false });
       await db.saveReport({ sessionId: A, content: 'bad reply', reason: 'wrong', createdAt: now });
-      await db.recordLessonEvent({ ts: now - DAY, sessionId: A, lessonId: 'u1_l1', event: 'start', turnIndex: 1 });
-      await db.recordLessonEvent({ ts: now - DAY, sessionId: A, lessonId: 'u1_l1', event: 'complete', turnIndex: 5 });
+      await db.recordLessonEvent({ ts: yMid, sessionId: A, lessonId: 'u1_l1', event: 'start', turnIndex: 1 });
+      await db.recordLessonEvent({ ts: yMid, sessionId: A, lessonId: 'u1_l1', event: 'complete', turnIndex: 5 });
     });
     after(() => {
       for (const suffix of ['', '-wal', '-shm']) {
@@ -828,9 +943,9 @@ describe('digestStatsFromAdminStats', () => {
       const stats = await db.getAdminStats({ days: 7 });
       const d = digestStatsFromAdminStats(stats);
       assert.equal(d.day, yesterday);
-      assert.equal(d.dau, 1);
+      assert.equal(d.dau, 2);
       assert.equal(d.userMessages, 1);
-      assert.deepEqual(d.today, { dau: 1, userMessages: 1 });
+      assert.deepEqual(d.today, { dau: 1, userMessages: 1 }, 'B\'s refused turn today is not activity');
       assert.equal(d.wau, 2);
       assert.ok(Math.abs(d.cost.today - 0.05) < 1e-9, `cost.today=${d.cost.today}`);
       assert.ok(Math.abs(d.cost.yesterday - 0.10) < 1e-9, `cost.yesterday=${d.cost.yesterday}`);
@@ -838,14 +953,17 @@ describe('digestStatsFromAdminStats', () => {
       assert.ok(Math.abs(d.costPerWau - 0.20) < 1e-9, `costPerWau=${d.costPerWau}`);
       assert.equal(d.openReports, 1);
       assert.deepEqual(d.lessons, { started: 1, completed: 1, abandoned: 0 });
-      assert.deepEqual(d.retention, { d1: null, d7: null }, 'sessions created today are in no cohort yet');
+      // B was first active three days ago and not the day after → D1 0/1.
+      // A was first active yesterday: its return day (today) isn't complete.
+      assert.deepEqual(d.retention, { d1: 0, d7: null, d30: null });
+      assert.equal(d.timeZone, productDay.timeZone());
 
       const text = formatDigest(d, { day: d.day });
-      assert.match(text, new RegExp(`— ${yesterday} \\(UTC, last full day\\)`));
-      assert.match(text, /^DAU 1 · user messages 1$/m);
+      assert.match(text, new RegExp(`— ${yesterday} \\(${productDay.timeZone()} day, last full day\\)`));
+      assert.match(text, /^DAU 2 · user messages 1$/m);
       assert.match(text, /^Lessons: 1 started · 1 completed · 0 abandoned \(7d\)$/m);
       assert.match(text, /^Cost: yesterday \$0\.10 · today so far \$0\.05 · today so far: DAU 1 · msgs 1$/m);
-      assert.match(text, /^WAU 2 · cost\/WAU \$0\.20 · D1 — · D7 —$/m, 'week cost over week actives');
+      assert.match(text, /^WAU 2 · cost\/WAU \$0\.20 · D1 0% · D7 — · D30 —$/m, 'week cost over week actives');
       assert.match(text, /^Open reports: 1$/m);
       assert.match(text, /^Top errors: overloaded 1$/m);
       assert.ok(!text.includes('n/a'), text);
@@ -868,9 +986,11 @@ describe('digestStatsFromAdminStats', () => {
           usageBefore: (ts) => db.purgeUsageBefore(ts),
           networkCountsBefore: (ts) => db.purgeNetworkCountsBefore(ts),
           lessonEventsBefore: (ts) => db.purgeLessonEventsBefore(ts),
+          dailyStatsBefore: (ts) => db.purgeDailyStatsBefore(ts),
           inactiveSessionIds: (before, limit) => db.inactiveSessionIds(before, limit),
           deleteSession: (id) => db.deleteSession(id),
         },
+        writeDailySnapshot: (dayMs) => db.writeDailySnapshot(dayMs),
         logger: fakeLogger(),
       });
       settings.set('last_digest_day', '2026-09-24');
@@ -933,10 +1053,10 @@ describe('lifecycle', () => {
   test('state() has the documented shape before and after a tick', async () => {
     const { deps } = makeDeps();
     const s = createScheduler(deps);
-    assert.deepEqual(s.state(), { lastDigestDay: null, lastRetentionDay: null, running: false, lastTickAt: null, lastError: null });
+    assert.deepEqual(s.state(), { lastDigestDay: null, lastRetentionDay: null, lastSnapshotDay: null, running: false, lastTickAt: null, lastError: null });
     await s.tick();
     const st = s.state();
-    assert.deepEqual(Object.keys(st).sort(), ['lastDigestDay', 'lastError', 'lastRetentionDay', 'lastTickAt', 'running']);
+    assert.deepEqual(Object.keys(st).sort(), ['lastDigestDay', 'lastError', 'lastRetentionDay', 'lastSnapshotDay', 'lastTickAt', 'running']);
     assert.equal(st.lastTickAt, T0);
     assert.equal(st.lastError, null);
     st.lastDigestDay = 'mutated';

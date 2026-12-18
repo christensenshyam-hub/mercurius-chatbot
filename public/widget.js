@@ -135,7 +135,7 @@
       return typeof id === 'string' && id.length >= 16 && id.length <= 64 && /^[A-Za-z0-9_-]+$/.test(id);
     }
 
-    // ── Erasure (DELETE /api/session/:id) ───────────────────────────────────
+    // ── Erasure (DELETE /api/session, id in X-Session-Id) ───────────────────
     // The server answers {ok:true} even for an unknown id, so anything else
     // (429, 5xx, a build without the route) means the data may still be there.
     function erasureOutcome(status, body) {
@@ -201,6 +201,15 @@
       'invalid_messages', 'invalid_request', 'payload_too_large', 'content_too_long', 'http_413'];
 
     // SSE error frame: { type:'error', code, error: <student-facing text> }.
+    // A 'status' frame: what the server is doing before any text comes.
+    // 'checking' is a homework or writing reply held back whole to be
+    // checked first (lib/holdBack.js). Any other state: no line.
+    var STATUS_LINES = { checking: 'Merc is checking his work\u2026' };
+    function statusLine(frame) {
+      if (!frame || frame.type !== 'status' || typeof frame.state !== 'string') return null;
+      return Object.prototype.hasOwnProperty.call(STATUS_LINES, frame.state) ? STATUS_LINES[frame.state] : null;
+    }
+
     function describeErrorFrame(frame) {
       frame = frame || {};
       return {
@@ -523,6 +532,7 @@
       escapeAttr: escapeAttr,
       createSseParser: createSseParser,
       describeErrorFrame: describeErrorFrame,
+      statusLine: statusLine,
       describeErrorBody: describeErrorBody,
       isRetryable: isRetryable,
       PROMPTS: PROMPTS,
@@ -569,7 +579,10 @@
   var CHALLENGE_ENDPOINT = API_ENDPOINT.replace('/chat', '/challenge');
   var PRE_BRIEFING_ENDPOINT = API_ENDPOINT.replace('/chat', '/pre-briefing');
   var REPORT_ENDPOINT = API_ENDPOINT.replace('/chat', '/report');
-  var SESSION_ENDPOINT = API_ENDPOINT.replace('/chat', '/session/');
+  // The id goes in the X-Session-Id header, never the URL (retention audit
+  // finding 16): a URL can end up in an access log next to an IP address.
+  var SESSION_ENDPOINT = API_ENDPOINT.replace('/chat', '/session');
+  var SESSION_ID_HEADER = 'X-Session-Id';
   var PRIVACY_URL = 'https://trymercurius.com/privacy';
   var PRIVACY_EMAIL = 'privacy@trymercurius.com';
   var CRISIS_LINE = 'If you\'re in crisis, call or text 988, or text HOME to 741741.';
@@ -1813,7 +1826,9 @@
             var resultEl = document.getElementById('merc-briefing-result');
             if (resultEl) resultEl.innerHTML = '<p class="merc-quiz-loading">Generating briefing\u2026</p>';
             briefBtn.disabled = true;
-            apiFetch(PRE_BRIEFING_ENDPOINT + '?sessionId=' + encodeURIComponent(sid() || ''))
+            var briefHeaders = {};
+            briefHeaders[SESSION_ID_HEADER] = sid() || '';
+            apiFetch(PRE_BRIEFING_ENDPOINT, { headers: briefHeaders })
               .then(function(r) { return r.json(); })
               .then(function(bdata) {
                 briefBtn.disabled = false;
@@ -2137,7 +2152,9 @@
   // One DELETE per id. The erasure is the one request that skips apiFetch's
   // consent guard: it only ever removes what this browser already sent.
   function eraseOnServer(id) {
-    return fetch(SESSION_ENDPOINT + encodeURIComponent(id), { method: 'DELETE' }).then(function(res) {
+    var headers = {};
+    headers[SESSION_ID_HEADER] = id;
+    return fetch(SESSION_ENDPOINT, { method: 'DELETE', headers: headers }).then(function(res) {
       return res.json().catch(function() { return null; }).then(function(body) {
         return { outcome: Core.erasureOutcome(res.status, body), retryAfter: res.headers.get('Retry-After') };
       });
@@ -2610,6 +2627,7 @@
       var parser = Core.createSseParser();
       var completeData = null;
       var lastStreamUpdate = 0;
+      var statusShown = false;
 
       // Returns 'error' | 'done' | undefined (keep reading).
       function handleFrames(frames) {
@@ -2621,6 +2639,14 @@
             if (now - lastStreamUpdate > 80) {
               updateStreamBubble(streamBubble, fullText);
               lastStreamUpdate = now;
+            }
+          } else if (f.type === 'status') {
+            // Before any text only, and said once to screen readers.
+            var line = Core.statusLine(f);
+            if (line && !fullText && !statusShown) {
+              statusShown = true;
+              showStreamStatus(streamBubble, line);
+              announce(line.replace(/\u2026$/, '.'));
             }
           } else if (f.type === 'complete') {
             completeData = f;
@@ -2769,6 +2795,17 @@
     container.appendChild(wrapper);
     scrollToBottom();
     return wrapper;
+  }
+
+  // The streaming bubble's line while no text has come (a held-back reply).
+  // The first text replaces it (updateStreamBubble rewrites the bubble).
+  function showStreamStatus(wrapper, line) {
+    if (!wrapper) return;
+    var bubble = wrapper.querySelector('.merc-bubble');
+    if (bubble) {
+      bubble.innerHTML = '<span class="merc-stream-status">' + escapeHtml(line) + '</span><span class="merc-stream-cursor"></span>';
+      scrollToBottom();
+    }
   }
 
   function updateStreamBubble(wrapper, text) {

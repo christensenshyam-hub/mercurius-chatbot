@@ -142,7 +142,7 @@ of students never looks like one abusive client.
 | `CHAT_IP_PER_MIN` | `/api/chat`, per client IP (300 = a 30-student room at 5 turns each with 2× headroom; see docs/LOAD_REHEARSAL.md) | `300` |
 | `UPLOAD_IP_PER_MIN` | `/api/images` uploads, per client IP (checked before the body is read) | `60` |
 | `IMAGE_UPLOAD_INFLIGHT_BYTES` | image upload bodies being read at once, whole process (over it → `503 busy`) | `67108864` (64 MB) |
-| `SESSION_DELETE_IP_PER_MIN` | `DELETE /api/session/:id` erasures, per client IP | `60` |
+| `SESSION_DELETE_IP_PER_MIN` | `DELETE /api/session` erasures (either form: `X-Session-Id` header or the shipped apps' `/:id`), per client IP | `60` |
 | `REPORT_IP_PER_MIN` | `/api/report` content reports, per client IP (a classroom behind one NAT; the client shows "reported" even on a 429) | `60` |
 | `SESSION_PER_MIN` | `/api/chat` turns, per session id | `10` |
 
@@ -168,9 +168,10 @@ try again tomorrow." These fields are additive: older clients key off
 **Day boundaries (AUD-30):** before this, the quotas and the budget
 rolled at UTC midnight (7 PM CDT / 8 PM EDT). Now they roll at midnight
 in `STREAK_TZ`. The Discord budget page says when ("refused until
-midnight America/Chicago"). The digest and `/api/admin/stats` still bucket
-by **UTC** day, so a digest's "yesterday's cost" (a UTC day) no longer
-lines up exactly with one budget day.
+midnight America/Chicago"). Since the retention-measurement change
+(2026-12) the digest, `/api/admin/stats` and the `daily_stats` snapshot
+rows bucket by the same `STREAK_TZ` product day, so a digest's
+"yesterday" is one budget day.
 
 Only a turn that got an answer uses a turn allowance (AUD-31). A call
 that was refused, failed upstream, hit the server's own stream timeout,

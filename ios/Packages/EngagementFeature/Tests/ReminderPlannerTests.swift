@@ -26,15 +26,33 @@ struct ReminderPlannerTests {
                              streak: streak, chattedToday: chattedToday)
     }
 
-    @Test("A live streak makes the FIRST slot the defense line, with the number")
-    func firstSlotIsDefense() {
+    @Test("The defense line fires on the last save day only, with the number")
+    func lastSaveDayIsDefense() {
+        // Confirmed Monday the 6th: Tuesday is the missed day the server
+        // forgives, Wednesday the 8th is the last day a chat saves it.
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6))!
+        let p = ReminderPlanner.plan(now: morning, calendar: calendar, hour: 18, minute: 0,
+                                     streak: 4, streakDay: monday, chattedToday: false)
+        #expect(p.map(\.fireDate.day) == [6, 7, 8])
+        #expect(p[2].body.contains("4-day streak is on the line"))
+        #expect(p[2].pose == .sleep)   // the streak is about to doze off
+        // Today and the forgiven day rotate: nothing is lost yet.
+        for early in p.prefix(2) {
+            #expect(!early.body.contains("streak is on the line"))
+            #expect(early.pose != .sleep)
+        }
+    }
+
+    @Test("Without a confirmed day there is no last save day, so nothing defends")
+    func noStreakDayNoDefense() {
         let p = plan(streak: 4)
         #expect(p.count == 14)
-        #expect(p[0].body.contains("4-day streak is on the line"))
-        #expect(p[0].pose == .sleep)   // the streak is about to doze off
-        // Only the first slot defends; the rest rotate.
-        #expect(!p[1].body.contains("streak is on the line"))
-        #expect(p[1].pose != .sleep)
+        #expect(p.allSatisfy { !$0.body.contains("streak is on the line") && $0.pose != .sleep })
+    }
+
+    @Test("Only the defense line dozes: no rotation line uses the sleep pose")
+    func sleepIsDefenseOnly() {
+        #expect(ReminderPlanner.dailyLines.allSatisfy { $0.pose != .sleep })
     }
 
     @Test("No rotation line lectures about scrolling or screen time (AUD-44)")
@@ -64,12 +82,14 @@ struct ReminderPlannerTests {
         }
     }
 
-    @Test("Chatting today drops today's slot and moves the defense to tomorrow")
+    @Test("Chatting today drops today's slot; the defense moves to the new last save day")
     func chattedTodayMovesDefense() {
-        let p = plan(streak: 5, chattedToday: true)
-        #expect(p.count == 13)                      // today's slot dropped
-        #expect(p[0].fireDate.day == 7)             // first slot is tomorrow
-        #expect(p[0].body.contains("5-day streak"))
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6))!
+        let p = ReminderPlanner.plan(now: morning, calendar: calendar, hour: 18, minute: 0,
+                                     streak: 5, streakDay: monday, chattedToday: true)
+        #expect(p.map(\.fireDate.day) == [7, 8])   // today's slot dropped
+        #expect(!p[0].body.contains("streak is on the line"))
+        #expect(p[1].body.contains("5-day streak"))
     }
 
     @Test("A reminder time already past drops today's slot")
@@ -141,13 +161,13 @@ struct ReminderPlannerTests {
         let p = ReminderPlanner.plan(now: day(6, hour: 12), calendar: calendar, hour: 18, minute: 0,
                                      streak: 4, streakDay: day(6), chattedToday: true)
         #expect(p.map(\.fireDate.day) == [7, 8])
-        #expect(p[0].body.contains("4-day streak"))
+        #expect(p[1].body.contains("4-day streak"))
 
         // A day a weekly nudge covers yields its rotation slot to the nudge.
         let quiet = ReminderPlanner.plan(now: day(6, hour: 12), calendar: calendar, hour: 18, minute: 0,
                                          streak: 4, streakDay: day(6), chattedToday: true,
-                                         quietDays: ["2026-07-08"])
-        #expect(quiet.map(\.fireDate.day) == [7])
+                                         quietDays: ["2026-07-07"])
+        #expect(quiet.map(\.fireDate.day) == [8])
 
         // Opened again on Thursday without chatting: the streak is gone.
         let lapsed = ReminderPlanner.plan(now: day(9, hour: 10), calendar: calendar, hour: 18, minute: 0,
@@ -185,6 +205,83 @@ struct ReminderPlannerTests {
                 #expect(fresh == (horizon > 0), "stamp \(stamp) now \(now)")
             }
         }
+    }
+
+    /// The plan a device in `zone` makes the morning after a chat at
+    /// `chatHour` local on Monday 6 July, with reminders at `hour:minute`.
+    private func zonedPlan(_ zone: String, chatDay: Int = 6, chatHour: Int, hour: Int, minute: Int = 0)
+        -> (plan: [ReminderPlanner.PlannedReminder], calendar: Calendar) {
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = TimeZone(identifier: zone)!
+        let chat = local.date(from: DateComponents(year: 2026, month: 7, day: chatDay, hour: chatHour))!
+        let now = local.date(byAdding: .hour, value: 1, to: chat)!
+        let p = ReminderPlanner.plan(now: now, calendar: local, hour: hour, minute: minute,
+                                     streak: 5, streakDay: StreakStore.confirmedDay(for: chat, calendar: local),
+                                     chattedToday: true,
+                                     saveDeadline: StreakStore.saveDeadline(stamp: chat))
+        return (p, local)
+    }
+
+    private func defenseDays(_ p: [ReminderPlanner.PlannedReminder]) -> [Int] {
+        p.filter { $0.body == ReminderPlanner.defenseLine(streak: 5) }.compactMap(\.fireDate.day)
+    }
+
+    @Test("A late reminder west of New York defends the day before, while a chat still saves the streak")
+    func lateWestReminderDefendsEarlier() {
+        // Pacific, 21:30: Wednesday's slot is 00:30 Thursday on the server,
+        // after the streak has lapsed. Tuesday's slot is still in time.
+        let pacific = zonedPlan("America/Los_Angeles", chatHour: 12, hour: 21, minute: 30)
+        #expect(pacific.plan.map(\.fireDate.day) == [7, 8])
+        #expect(defenseDays(pacific.plan) == [7])
+        #expect(pacific.plan[1].pose != .sleep)
+        // Hawaii, 19:00 is 01:00 in New York: the same.
+        let hawaii = zonedPlan("Pacific/Honolulu", chatHour: 12, hour: 19)
+        #expect(defenseDays(hawaii.plan) == [7])
+        // An earlier Pacific reminder (18:00 = 21:00 New York) stays on the last save day.
+        let early = zonedPlan("America/Los_Angeles", chatHour: 12, hour: 18)
+        #expect(defenseDays(early.plan) == [8])
+    }
+
+    @Test("A chat after local midnight east of New York counts on the server's day")
+    func eastAfterMidnightDefendsServerDay() {
+        // 03:00 Tuesday in Berlin is 21:00 Monday in New York. Locally the
+        // last save day is Thursday, but the server's is Wednesday: 18:00
+        // Thursday in Berlin is too late, 18:00 Wednesday is in time.
+        let berlin = zonedPlan("Europe/Berlin", chatDay: 7, chatHour: 3, hour: 18)
+        #expect(berlin.plan.map(\.fireDate.day) == [8, 9])
+        #expect(defenseDays(berlin.plan) == [8])
+    }
+
+    @Test("A slot in time keeps the last-save-day rule; no deadline keeps it too")
+    func deadlineInTimeKeepsLastDay() {
+        let ny = zonedPlan("America/New_York", chatHour: 12, hour: 23, minute: 30)
+        #expect(defenseDays(ny.plan) == [8])
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6))!
+        let noDeadline = ReminderPlanner.plan(now: morning, calendar: calendar, hour: 18, minute: 0,
+                                              streak: 5, streakDay: monday, chattedToday: true)
+        #expect(defenseDays(noDeadline) == [8])
+    }
+
+    @Test("When the defense moves a day earlier, that day's weekly nudge gives way to it")
+    func movedDefenseDropsWeekly() {
+        var pacific = Calendar(identifier: .gregorian)
+        pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        // Chat Tuesday 7 July: the last save day is Thursday, but its 21:30
+        // slot is past the server's cutoff, so the defense moves to
+        // Wednesday 8th, the day of the Wednesday weekly nudge.
+        let chat = pacific.date(from: DateComponents(year: 2026, month: 7, day: 7, hour: 12))!
+        let now = pacific.date(byAdding: .hour, value: 1, to: chat)!
+        let daily = ReminderPlanner.DailySettings(
+            hour: 21, minute: 30, streak: 5,
+            streakDay: StreakStore.confirmedDay(for: chat, calendar: pacific), chattedToday: true,
+            saveDeadline: StreakStore.saveDeadline(stamp: chat))
+        let week = ReminderPlanner.WeekProgress(
+            weekStart: pacific.date(from: DateComponents(year: 2026, month: 7, day: 2))!, done: 0, goal: 2)
+        let all = ReminderPlanner.schedule(now: now, calendar: pacific, daily: daily, week: week)
+        let onEighth = all.filter { $0.fireDate.month == 7 && $0.fireDate.day == 8 }
+        #expect(onEighth.count == 1)
+        #expect(onEighth.first?.body == ReminderPlanner.defenseLine(streak: 5))
+        #expect(defenseDays(all) == [8])
     }
 
     @Test("A streak chatted 49h ago still gets today's defense reminder through the store's freshness")
@@ -364,24 +461,41 @@ struct ReminderPlannerTests {
 
     @Test("A day with a weekly nudge drops its daily rotation slot")
     func scheduleQuietsNudgeDays() {
+        // Confirmed Saturday the 4th: Sunday's nudge day is a rotation day,
+        // Monday the 6th the last save day.
+        let daily = ReminderPlanner.DailySettings(hour: 18, minute: 0, streak: 4, streakDay: day(4),
+                                                  chattedToday: false)
+        let all = ReminderPlanner.schedule(now: day(4, hour: 12), calendar: calendar,
+                                           daily: daily, week: week(done: 0))
+        let dailyPlan = all.filter { $0.id.hasPrefix(ReminderPlanner.idPrefix) }
+        let weekly = all.filter { $0.id.hasPrefix(ReminderPlanner.weeklyIdPrefix) }
+        #expect(dailyPlan.map(\.fireDate.day) == [4, 6])
+        #expect(dailyPlan[1].body.contains("4-day streak"))
+        #expect(weekly.first.map(ymd) == "07-05 18:00")
+    }
+
+    @Test("On the last save day the defense line wins over that day's weekly nudge")
+    func defenseDayDropsWeeklyNudge() {
         let all = ReminderPlanner.schedule(now: day(6, hour: 12), calendar: calendar,
                                            daily: dailyOn, week: week(done: 0))
         let daily = all.filter { $0.id.hasPrefix(ReminderPlanner.idPrefix) }
-        let weekly = all.filter { $0.id.hasPrefix(ReminderPlanner.weeklyIdPrefix) }
-        #expect(daily.map(\.fireDate.day) == [7])
-        #expect(daily[0].body.contains("4-day streak"))
-        #expect(weekly.first.map(ymd) == "07-08 19:00")
+        #expect(daily.map(\.fireDate.day) == [7, 8])
+        #expect(daily[1].body.contains("4-day streak"))
+        #expect(daily[1].pose == .sleep)
+        // One notification on Wednesday the 8th: the defense, not the nudge.
+        #expect(!all.contains { $0.id == "mercurius.weekly.2026-07-08" })
+        #expect(all.filter { ReminderPlanner.dayKey($0.fireDate) == "2026-07-08" }.count == 1)
+        // Later weeks' nudges are untouched.
+        #expect(all.contains { $0.id == "mercurius.weekly.2026-07-12" })
     }
 
     @Test("The streak-defense slot is never dropped, even on a weekly-nudge day")
     func quietDayKeepsDefense() {
-        let p = ReminderPlanner.plan(now: day(8, hour: 10), calendar: calendar, hour: 18, minute: 0,
-                                     streak: 6, chattedToday: false,
-                                     quietDays: ["2026-07-08", "2026-07-12"])
-        #expect(p[0].fireDate.day == 8)
+        let p = ReminderPlanner.plan(now: day(6, hour: 10), calendar: calendar, hour: 18, minute: 0,
+                                     streak: 6, streakDay: day(6), chattedToday: true,
+                                     quietDays: ["2026-07-07", "2026-07-08"])
+        #expect(p.map(\.fireDate.day) == [8])
         #expect(p[0].body.contains("6-day streak"))
-        #expect(!p.dropFirst().contains { $0.fireDate.day == 12 })
-        #expect(p.dropFirst().contains { $0.fireDate.day == 9 })
     }
 
     @Test("A goal met this week brings Wednesday's daily slot back")

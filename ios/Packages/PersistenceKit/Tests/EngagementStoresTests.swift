@@ -198,6 +198,87 @@ struct StreakStoreTests {
     func noConfirmedDay() {
         #expect(StreakStore(defaults: freshDefaults("streak")).lastConfirmedDay == nil)
     }
+
+    @Test("The save deadline is the end of the server's last save day, in New York time")
+    func saveDeadlineInServerZone() {
+        var newYork = Calendar(identifier: .gregorian)
+        newYork.timeZone = TimeZone(identifier: "America/New_York")!
+        let endOfWed = newYork.date(from: DateComponents(year: 2026, month: 7, day: 9))!
+        // A chat moment: 12:00 Pacific Monday is Monday in New York too.
+        let monNoonPT = newYork.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 15))!
+        #expect(StreakStore.saveDeadline(stamp: monNoonPT) == endOfWed)
+        // 22:30 Pacific Monday is already Tuesday on the server.
+        let monLatePT = newYork.date(from: DateComponents(year: 2026, month: 7, day: 7, hour: 1, minute: 30))!
+        #expect(StreakStore.saveDeadline(stamp: monLatePT)
+                == newYork.date(from: DateComponents(year: 2026, month: 7, day: 10)))
+        // A launch seed stamps UTC midnight of the server's date: that date.
+        let store = StreakStore(defaults: freshDefaults("streak"))
+        store.seed(streak: 3, lastSessionDate: "2026-07-06")
+        #expect(store.saveDeadline == endOfWed)
+        #expect(StreakStore.saveDeadline(stamp: nil) == nil)
+    }
+
+    private var newYork: Calendar { calendar("America/New_York") }
+
+    @Test("A streak lapses at the server's cutoff, not in its forgiven grace day")
+    func lapsesAtServerCutoff() {
+        let ny = newYork
+        // A chat Monday 10:00 New York: Tuesday is the missed day the server
+        // forgives, Wednesday the last save day.
+        let monChat = ny.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 10))!
+        let tueEvening = ny.date(from: DateComponents(year: 2026, month: 7, day: 7, hour: 21))!
+        let wedLate = ny.date(from: DateComponents(year: 2026, month: 7, day: 8, hour: 23, minute: 59))!
+        let thuMidnight = ny.date(from: DateComponents(year: 2026, month: 7, day: 9))!
+        #expect(!StreakStore.isLapsed(current: 5, stamp: monChat, now: tueEvening))
+        #expect(!StreakStore.isLapsed(current: 5, stamp: monChat, now: wedLate))
+        #expect(StreakStore.isLapsed(current: 5, stamp: monChat, now: thuMidnight))
+        // Nothing to lapse at 0; no stamp, no claim either way.
+        #expect(!StreakStore.isLapsed(current: 0, stamp: monChat, now: thuMidnight))
+        #expect(!StreakStore.isLapsed(current: 5, stamp: nil, now: thuMidnight))
+        // West of New York the cutoff comes first: 21:30 Pacific on the last
+        // save day is already past it.
+        let la = calendar("America/Los_Angeles")
+        #expect(!StreakStore.isLapsed(current: 5, stamp: monChat,
+                                      now: la.date(from: DateComponents(year: 2026, month: 7, day: 8, hour: 20, minute: 30))!))
+        #expect(StreakStore.isLapsed(current: 5, stamp: monChat,
+                                     now: la.date(from: DateComponents(year: 2026, month: 7, day: 8, hour: 21, minute: 30))!))
+    }
+
+    @Test("A lapsed streak shows 0 at once, keeps its best, and agrees with the server's reset to 1")
+    func lapsedDisplaysReset() {
+        let ny = newYork
+        let store = StreakStore(defaults: freshDefaults("streak"))
+        // The launch seed of a row whose last chat was Monday 2026-07-06:
+        // the server row still says 5 until the next chat.
+        store.seed(streak: 5, lastSessionDate: "2026-07-06")
+        let wed = ny.date(from: DateComponents(year: 2026, month: 7, day: 8, hour: 12))!
+        let fri = ny.date(from: DateComponents(year: 2026, month: 7, day: 10, hour: 12))!
+        // Grace day: still alive, still 5, no "ended" line.
+        #expect(store.displayed(now: wed) == 5)
+        #expect(store.endedStreak(now: wed) == nil)
+        // Past the cutoff: no active streak, best kept.
+        #expect(store.displayed(now: fri) == 0)
+        #expect(store.best == 5)
+        #expect(store.endedStreak(now: fri)
+                == StreakStore.EndedStreak(days: 5, lapsedAt: ny.date(from: DateComponents(year: 2026, month: 7, day: 9))!))
+        // The next chat: the server starts over at 1, and so does the chip.
+        store.update(streak: 1)
+        #expect(store.displayed == 1)
+        #expect(!store.isLapsed())
+        #expect(store.endedStreak() == nil)
+        #expect(store.best == 5)
+        #expect(store.isCurrentAlive)
+    }
+
+    @Test("A one-day streak ending gets no line; a stale row is not alive")
+    func oneDayEndsQuietly() {
+        let store = StreakStore(defaults: freshDefaults("streak"))
+        store.seed(streak: 1, lastSessionDate: "2020-01-01")
+        #expect(store.isLapsed())
+        #expect(store.displayed == 0)
+        #expect(store.endedStreak() == nil)
+        #expect(!store.isCurrentAlive)
+    }
 }
 
 @MainActor

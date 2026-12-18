@@ -488,13 +488,54 @@ struct APIClientEndToEndTests {
         }
     }
 
+    // MARK: - Session id in a header (retention audit finding 16)
+
+    @Test("sessionStreak: GET /api/session with the id in X-Session-Id, never in the URL")
+    func sessionStreakSendsHeader() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.httpMethod == "GET")
+            #expect(request.url?.path == "/api/session")
+            #expect(request.url?.query == nil)
+            #expect(request.value(forHTTPHeaderField: "X-Session-Id") == testSessionId)
+            #expect(request.url?.absoluteString.contains(testSessionId) == false)
+            return .response(
+                status: 200,
+                headers: ["Content-Type": "application/json"],
+                data: Data(#"{"stats":{"session":{"streak":4,"last_session_date":"2026-12-16"}}}"#.utf8)
+            )
+        }
+        let client = makeTestAPIClient()
+        let snapshot = try await client.sessionStreak(sessionId: testSessionId)
+        #expect(snapshot == SessionStreakSnapshot(streak: 4, lastSessionDate: "2026-12-16"))
+    }
+
+    @Test("progression: GET /api/progression/me with the id in X-Session-Id, no query string")
+    func progressionSendsHeader() async throws {
+        StubURLProtocol.handler = { request in
+            #expect(request.httpMethod == "GET")
+            #expect(request.url?.path == "/api/progression/me")
+            #expect(request.url?.query == nil)
+            #expect(request.value(forHTTPHeaderField: "X-Session-Id") == testSessionId)
+            return .response(
+                status: 200,
+                headers: ["Content-Type": "application/json"],
+                data: Data(#"{"enabled":false}"#.utf8)
+            )
+        }
+        let client = makeTestAPIClient()
+        let state = try await client.progression(sessionId: testSessionId)
+        #expect(state.enabled == false)
+    }
+
     // MARK: - Session deletion (APIClient+Session)
 
-    @Test("deleteSession: DELETE /api/session/:id, 200 {ok:true,deleted:{…}} resolves")
+    @Test("deleteSession: DELETE /api/session, id in X-Session-Id, 200 {ok:true,deleted:{…}} resolves")
     func deleteSessionHappyPath() async throws {
         StubURLProtocol.handler = { request in
             #expect(request.httpMethod == "DELETE")
-            #expect(request.url?.path == "/api/session/\(testSessionId)")
+            #expect(request.url?.path == "/api/session")
+            #expect(request.url?.query == nil)
+            #expect(request.value(forHTTPHeaderField: "X-Session-Id") == testSessionId)
             #expect(request.bodyData().isEmpty)
             return .response(
                 status: 200,
@@ -741,11 +782,12 @@ struct APIClientEndToEndTests {
      "units":[{"id":"unit_1","status":"mastered","updatedAt":1751234567892}]}
     """#
 
-    @Test("fetchProgress: GET /api/progress/:id with no body decodes the merged snapshot")
+    @Test("fetchProgress: GET /api/progress, id in X-Session-Id, no body, decodes the merged snapshot")
     func fetchProgressHappyPath() async throws {
         StubURLProtocol.handler = { request in
             #expect(request.httpMethod == "GET")
-            #expect(request.url?.path == "/api/progress/\(testSessionId)")
+            #expect(request.url?.path == "/api/progress")
+            #expect(request.value(forHTTPHeaderField: "X-Session-Id") == testSessionId)
             #expect(request.url?.query == nil)
             #expect(request.bodyData().isEmpty)
             #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
@@ -836,12 +878,13 @@ struct APIClientEndToEndTests {
         }
     }
 
-    @Test("putProgress: PUT /api/progress/:id carries exactly {curriculumVersion, items[{id,type,status}]}")
+    @Test("putProgress: PUT /api/progress, id in X-Session-Id, carries exactly {curriculumVersion, items[{id,type,status}]}")
     func putProgressBodyShape() async throws {
         var capturedBody: Data?
         StubURLProtocol.handler = { request in
             #expect(request.httpMethod == "PUT")
-            #expect(request.url?.path == "/api/progress/\(testSessionId)")
+            #expect(request.url?.path == "/api/progress")
+            #expect(request.value(forHTTPHeaderField: "X-Session-Id") == testSessionId)
             #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
             capturedBody = request.bodyData()
             return .response(status: 200, data: Data(Self.progressSnapshotJSON.utf8))
@@ -881,7 +924,8 @@ struct APIClientEndToEndTests {
         var methods: [String] = []
         StubURLProtocol.handler = { request in
             methods.append(request.httpMethod ?? "?")
-            #expect(request.url?.path == "/api/progress/\(testSessionId)")
+            #expect(request.url?.path == "/api/progress")
+            #expect(request.value(forHTTPHeaderField: "X-Session-Id") == testSessionId)
             #expect(request.bodyData().isEmpty)
             return .response(status: 200, data: Data(Self.progressSnapshotJSON.utf8))
         }

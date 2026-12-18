@@ -320,3 +320,34 @@ struct SwiftDataChatStoreTests {
         #expect(store.loadConversation(conversationId: lesson) != nil)
     }
 }
+
+// Retention audit finding 9: Home names the chat it offers to pick up.
+@Suite("StoredConversation title and exchange")
+struct StoredConversationSummaryTests {
+    private func convo(_ turns: [(String, String)]) -> StoredConversation {
+        let now = Date()
+        return StoredConversation(
+            id: UUID(), mode: "socratic",
+            messages: turns.map { StoredMessage(id: UUID(), role: $0.0, content: $0.1, createdAt: now) },
+            createdAt: now, updatedAt: now)
+    }
+
+    @Test("The title is the student's first message, by Chat History's rule")
+    func title() {
+        let long = String(repeating: "a", count: 80)
+        #expect(convo([("assistant", "Hi!"), ("user", " Why is the sky blue?\nThanks ")]).title
+                == "Why is the sky blue? Thanks")
+        #expect(convo([("user", long)]).title == String(repeating: "a", count: 60) + "…")
+        #expect(convo([("user", "   ")]).title == nil)
+        #expect(convo([("assistant", "Hello")]).title == nil)
+        #expect(convo([]).title == nil)
+    }
+
+    @Test("An exchange needs words from both the student and Merc")
+    func exchange() {
+        #expect(convo([("user", "Hi"), ("assistant", "Hello!")]).hasExchange)
+        #expect(!convo([("user", "Hi")]).hasExchange)
+        #expect(!convo([("user", "Hi"), ("assistant", "  ")]).hasExchange)
+        #expect(!convo([("assistant", "Hello!")]).hasExchange)
+    }
+}

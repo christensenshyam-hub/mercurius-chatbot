@@ -1,7 +1,9 @@
 import Foundation
 import Testing
+import PersistenceKit
 @testable import AppFeature
 import CurriculumFeature
+import EngagementFeature
 
 @Suite("Lesson celebration's next stop")
 @MainActor
@@ -162,6 +164,21 @@ struct StreakEndsTonightTests {
         #expect(!endsTonight(streakDay: monday, now: day(9, hour: 9)))
     }
 
+    @Test("The countdown runs on the same day the defense reminder fires: the last save day")
+    func countdownMatchesDefenseDay() {
+        let monday = day(6)
+        let lastSaveDay = ReminderPlanner.lastSaveDay(streakDay: monday, calendar: calendar)
+        #expect(lastSaveDay == day(8))
+        for d in 6...10 {
+            let now = day(d, hour: 9)
+            let plan = ReminderPlanner.plan(now: now, calendar: calendar, hour: 18, minute: 0,
+                                            streak: 4, streakDay: monday, chattedToday: false)
+            let defends = plan.contains { $0.pose == .sleep && $0.fireDate.day == d }
+            #expect(endsTonight(streakDay: monday, now: now) == defends, "day \(d)")
+            #expect(defends == (d == 8), "day \(d)")
+        }
+    }
+
     @Test("No countdown once today is saved, without a streak, or on a stale cache")
     func noCountdown() {
         let monday = day(6)
@@ -170,5 +187,28 @@ struct StreakEndsTonightTests {
         #expect(!endsTonight(streak: 0, streakDay: monday, now: wednesday))
         #expect(!endsTonight(fresh: false, streakDay: monday, now: wednesday))
         #expect(!endsTonight(streakDay: nil, now: wednesday))
+    }
+
+    @Test("At risk, 'Streak ends in' counts to the server's cutoff when it comes before local midnight")
+    func countsToServerCutoff() {
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        // Confirmed Monday July 6 (a chat at noon in Los Angeles); Wednesday is the last save day.
+        let stamp = la.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 12))!
+        let cutoff = StreakStore.saveDeadline(stamp: stamp)!
+        let wednesdayMidnight = la.date(from: DateComponents(year: 2026, month: 7, day: 9))!
+        // New York midnight is 9 PM in Los Angeles.
+        #expect(la.component(.hour, from: cutoff) == 21)
+        #expect(AppShellView.activityDeadline(endOfDay: wednesdayMidnight, saveDeadline: cutoff, atRisk: true)
+                == cutoff)
+        // Not at risk: the day's end, as before.
+        #expect(AppShellView.activityDeadline(endOfDay: wednesdayMidnight, saveDeadline: cutoff, atRisk: false)
+                == wednesdayMidnight)
+        #expect(AppShellView.activityDeadline(endOfDay: wednesdayMidnight, saveDeadline: nil, atRisk: true)
+                == wednesdayMidnight)
+        // East of New York local midnight comes first, and stays the countdown's end.
+        let later = wednesdayMidnight.addingTimeInterval(6 * 3600)
+        #expect(AppShellView.activityDeadline(endOfDay: wednesdayMidnight, saveDeadline: later, atRisk: true)
+                == wednesdayMidnight)
     }
 }

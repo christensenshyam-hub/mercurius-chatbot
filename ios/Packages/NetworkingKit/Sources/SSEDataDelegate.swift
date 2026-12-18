@@ -11,9 +11,12 @@ import Foundation
 /// callbacks as soon as the network layer has them, regardless of
 /// HTTP version or chunk framing.
 ///
-/// Every callback arrives on the session's serial delegate queue (the
-/// session is made with `delegateQueue: nil`), so the state below needs no
-/// lock.
+/// One per stream. The client's one streaming session (`APIClient`) is
+/// shared by every chat turn so its connections are reused; its delegate,
+/// `SSEStreamRouter`, hands each task's callbacks to that task's own
+/// `SSEDataDelegate`. Every callback arrives on the session's serial
+/// delegate queue (the session is made with `delegateQueue: nil`), so the
+/// state below needs no lock.
 final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
     typealias Continuation = AsyncThrowingStream<ChatStreamEvent, Error>.Continuation
 
@@ -93,8 +96,8 @@ final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
         task: URLSessionTask,
         didCompleteWithError error: Error?
     ) {
-        defer { session.finishTasksAndInvalidate() }
-
+        // The session is shared and outlives this stream: never invalidate
+        // it here. `SSEStreamRouter` forgets this delegate after this call.
         if intercepted {
             continuation.finish(throwing: APIError.unreachableOnThisNetwork)
             return
@@ -169,5 +172,64 @@ final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
         } catch {
             continuation.finish(throwing: error)
         }
+    }
+}
+
+/// The delegate of the client's one streaming `URLSession`. A session has a
+/// single delegate, so this one routes each task's callbacks to the
+/// `SSEDataDelegate` registered for it, and forgets it once the task
+/// completes. Reusing the session is what lets a chat turn reuse the last
+/// turn's TCP + TLS connection instead of opening a new one (retention audit,
+/// finding 19).
+final class SSEStreamRouter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var handlers: [Int: SSEDataDelegate] = [:]
+
+    /// Route `task`'s callbacks to `handler`. Call before `task.resume()`.
+    func register(_ handler: SSEDataDelegate, for task: URLSessionTask) {
+        lock.lock(); defer { lock.unlock() }
+        handlers[task.taskIdentifier] = handler
+    }
+
+    /// Streams still in flight. Tests read it to prove a finished or
+    /// cancelled stream leaves nothing behind.
+    var activeCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return handlers.count
+    }
+
+    private func handler(for task: URLSessionTask) -> SSEDataDelegate? {
+        lock.lock(); defer { lock.unlock() }
+        return handlers[task.taskIdentifier]
+    }
+
+    private func removeHandler(for task: URLSessionTask) -> SSEDataDelegate? {
+        lock.lock(); defer { lock.unlock() }
+        return handlers.removeValue(forKey: task.taskIdentifier)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        guard let handler = handler(for: dataTask) else {
+            completionHandler(.cancel)
+            return
+        }
+        handler.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        handler(for: dataTask)?.urlSession(session, dataTask: dataTask, didReceive: data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        handler(for: task)?.urlSession(session, task: task, didFinishCollecting: metrics)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        removeHandler(for: task)?.urlSession(session, task: task, didCompleteWithError: error)
     }
 }

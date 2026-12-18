@@ -83,6 +83,8 @@ struct CertificateMasterySlot: ViewModifier {
 /// every toolbar.
 struct CertificateLessonSlot: ViewModifier {
     let center: CertificateCenter
+    /// The Basics card's "Take the Deep dive" (nil: no such button).
+    var onDeepDive: (() -> Void)?
     @State private var sheet: CertificateKind?
     /// The certificate this lesson's completion earned.
     @State private var earned: CertificateKind?
@@ -94,7 +96,7 @@ struct CertificateLessonSlot: ViewModifier {
                 // this today" under it.
                 AnyView(CertificateReadyCard(kind: kind, name: center.store.name ?? "",
                                              date: center.previewDate(kind), compact: true,
-                                             onOpen: { sheet = kind }))
+                                             onOpen: { sheet = kind }, onDeepDive: onDeepDive))
             })
             .onChange(of: center.justEarned) { _, kind in
                 if let kind { earned = kind }
@@ -113,8 +115,8 @@ extension View {
         modifier(CertificateMasterySlot(center: center))
     }
 
-    func certificateLessonSlot(_ center: CertificateCenter) -> some View {
-        modifier(CertificateLessonSlot(center: center))
+    func certificateLessonSlot(_ center: CertificateCenter, onDeepDive: (() -> Void)? = nil) -> some View {
+        modifier(CertificateLessonSlot(center: center, onDeepDive: onDeepDive))
     }
 }
 

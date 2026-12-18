@@ -12,6 +12,11 @@ import Foundation
 public final class APIClient: Sendable {
     let environment: APIEnvironment
     let urlSession: URLSession
+    /// The one session every chat stream runs on, so a turn reuses the last
+    /// turn's connection (TCP + TLS) instead of opening its own. Its
+    /// delegate routes each stream's callbacks (`SSEStreamRouter`).
+    let streamSession: URLSession
+    let streamRouter: SSEStreamRouter
     let sessionIdentity: SessionIdentity
     /// Whether the device's network path is up (`NetworkPathMonitor`); nil
     /// until known. Injectable so tests don't depend on the host's network.
@@ -45,9 +50,55 @@ public final class APIClient: Sendable {
         config.timeoutIntervalForResource = environment.requestTimeout * 2
         config.waitsForConnectivity = false
         self.urlSession = URLSession(configuration: config)
+        let router = SSEStreamRouter()
+        self.streamRouter = router
+        self.streamSession = URLSession(
+            configuration: Self.streamingConfiguration(
+                streamingTimeout: environment.streamingTimeout,
+                protocolClasses: config.protocolClasses,
+                proxy: config.connectionProxyDictionary
+            ),
+            delegate: router,
+            delegateQueue: nil
+        )
         // Start watching the path now, so the first failure already knows
         // whether the device is online.
         NetworkPathMonitor.shared.start()
+    }
+
+    deinit {
+        // A session keeps its delegate until it is invalidated. Streams still
+        // running finish first.
+        streamSession.finishTasksAndInvalidate()
+    }
+
+    /// The streaming session's configuration: each stream's idle timeout
+    /// (`streamingTimeout`, 60 s in production) and a whole-reply cap of four
+    /// times that (240 s). The server lets a stream run up to 150 s; the cap
+    /// must stay comfortably above that or a long, legitimate reply is cut
+    /// off as `.timeout`.
+    static func streamingConfiguration(
+        streamingTimeout: TimeInterval,
+        protocolClasses: [AnyClass]?,
+        proxy: [AnyHashable: Any]?
+    ) -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = streamingTimeout
+        config.timeoutIntervalForResource = streamingTimeout * 4
+        config.waitsForConnectivity = false
+        // Disable response caching — SSE responses should never be cached,
+        // and cache lookups can delay delivery.
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        // Carry over any custom URLProtocol classes from the main session
+        // configuration. This is how the test suite plumbs a
+        // `StubURLProtocol` into the streaming path — set it once on the
+        // APIClient's init and it reaches the streaming session too.
+        if let protocolClasses, !protocolClasses.isEmpty {
+            config.protocolClasses = protocolClasses + (config.protocolClasses ?? [])
+        }
+        if let proxy { config.connectionProxyDictionary = proxy }
+        return config
     }
 
     // Convenience accessors used by `APIClient+Chat`.
@@ -80,9 +131,13 @@ public final class APIClient: Sendable {
     func send<Body: Encodable, Response: Decodable>(
         method: String,
         path: String,
-        body: Body?
+        body: Body?,
+        headers: [String: String] = [:]
     ) async throws -> Response {
         var request = try buildRequest(method: method, path: path)
+        for (field, value) in headers {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
 
         if let body {
             do {
@@ -94,6 +149,20 @@ public final class APIClient: Sendable {
         }
 
         return try await perform(request: request)
+    }
+
+    // MARK: - Session id header
+
+    /// The header that carries the session id on reads and erasures
+    /// (`/api/session`, `/api/progress`, `/api/progression/me`). Never put
+    /// the id in a URL: a path or query string can end up in an edge or
+    /// proxy access log next to the caller's IP (retention audit
+    /// 2026-12-16, finding 16). The server still takes the old URL forms
+    /// from shipped builds.
+    static let sessionIdHeader = "X-Session-Id"
+
+    static func sessionHeaders(_ sessionId: String) -> [String: String] {
+        [sessionIdHeader: sessionId]
     }
 
     // MARK: - Request construction
@@ -195,7 +264,7 @@ public final class APIClient: Sendable {
                     scope: body?.scope
                 )
             }
-            throw APIError.rateLimited
+            throw APIError.rateLimited(retryAfter: body?.retryAfterSec)
         case 503:
             // A refusal (spend cap, paused, busy, restarting) or any 503 the
             // server bothered to explain. Bare/HTML 503s from the proxy fall

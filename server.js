@@ -91,6 +91,7 @@ const {
 } = require('./lib/responseQuality');
 const { UNIFIED_PROMPT, MODE_TOKENS, buildRuntimeContext, useUnifiedSystem } = require('./lib/unifiedPrompt');
 const homeworkGuard = require('./lib/homeworkGuard');
+const holdBackRule = require('./lib/holdBack');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -123,6 +124,22 @@ app.use(helmet({ contentSecurityPolicy: false }));
 // ---------------------------------------------------------------------------
 function isValidSessionId(id) {
   return id && typeof id === 'string' && id.length <= 64 && /^[a-zA-Z0-9_-]+$/.test(id);
+}
+
+// Where a read or an erasure finds the session id. Current clients send it in
+// the X-Session-Id header (retention audit 2026-12-16, finding 16): an id in a
+// URL path or query string can land in edge or proxy access logs next to the
+// caller's IP. Shipped clients (iOS 2.3.x and earlier, cached widgets) still
+// put it in the URL — /api/session/:id, /api/progress/:id, ?sessionId= — and
+// every route that took it there still does. The header wins when both are
+// present. Never log what this returns; log a hash (claudeCall.hashIp).
+const SESSION_ID_HEADER = 'x-session-id';
+function sessionIdFromRequest(req) {
+  const header = req.get(SESSION_ID_HEADER);
+  if (typeof header === 'string' && header.length > 0) return header;
+  if (req.params && typeof req.params.sessionId === 'string') return req.params.sessionId;
+  const query = req.query && req.query.sessionId;
+  return typeof query === 'string' ? query : undefined;
 }
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:3000';
 // The tutor model: chat and lesson turns, the unit-test grader, fact-check,
@@ -1484,7 +1501,7 @@ const corsOptions = {
     return callback(null, false);
   },
   methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-admin-password', 'x-trace-id'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-admin-password', 'x-trace-id', SESSION_ID_HEADER],
   credentials: true,
 };
 
@@ -1588,7 +1605,8 @@ function isRetryableRefusal(error, scope) {
 // request gets its refusal as a 200 event-stream carrying one error frame.
 // Everyone else (widgets, the JSON path, helper routes) gets the JSON
 // envelope with the real status code.
-function sendRefusal(req, res, { status, error, scope, message, reply, retryAfterSec }) {
+function sendRefusal(req, res, { status, error, scope, message, reply, retryAfterSec, reason }) {
+  noteRefusedTurn(req, res, error, reason);
   const wantsStream = req.path === '/api/chat' && (req.headers.accept || '').includes('text/event-stream');
   if (retryAfterSec) res.setHeader('Retry-After', String(retryAfterSec));
   if (wantsStream && !res.headersSent) {
@@ -1611,6 +1629,37 @@ function sendRefusal(req, res, { status, error, scope, message, reply, retryAfte
     retryable: isRetryableRefusal(error, scope),
   });
   return true;
+}
+
+// Refused chat and lesson turns go on the usage ledger as $0 'refused' rows
+// (lib/claudeCall.recordRefusal), so the founder can see who was turned away
+// and why. The chat handler marks its response with res.locals.refusalLedger
+// ({ route, kind, sessionId, sessionKnown }); every refusal it sends passes
+// through sendRefusal, which writes the row. Other routes don't mark theirs.
+// The code is the wire `error`, with the quota's reason for a daily limit or
+// busy ('daily_limit:chat_turns', 'daily_limit:new_sessions', 'busy:inflight_ip').
+//
+// The row carries the session id only when the server already knows the
+// session: a session refused before its row exists (a network's new-session
+// cap) gets none, so a refusal never records an id the server declined to
+// keep. When the handler hasn't checked yet (the per-minute limiter runs
+// first), it asks the database. Never throws; never delays the response.
+function refusalCode(error, reason) {
+  const e = String(error || 'unknown');
+  return (e === 'daily_limit' || e === 'busy') && reason ? `${e}:${reason}` : e;
+}
+function noteRefusedTurn(req, res, error, reason) {
+  const mark = res && res.locals && res.locals.refusalLedger;
+  if (!mark || mark.recorded) return;
+  mark.recorded = true;
+  const row = { route: mark.route, kind: mark.kind, ip: req.ip, traceId: req.traceId, code: refusalCode(error, reason) };
+  const write = (known) => claudeCall.recordRefusal({ ...row, sessionId: known ? mark.sessionId : null });
+  if (!mark.sessionId || mark.sessionKnown === false) return void write(false);
+  if (mark.sessionKnown === true) return void write(true);
+  Promise.resolve()
+    .then(() => db.sessionExists(mark.sessionId))
+    .then((known) => write(Boolean(known)), () => write(false))
+    .catch((e) => logger.warn({ err: e && e.message }, 'refused-turn ledger row failed'));
 }
 
 function gate(req, res, { kind = 'chat', sessionId = null } = {}) {
@@ -1667,6 +1716,7 @@ function refuseWithVerdict(req, res, verdict) {
     scope: verdict.scope,
     message: verdict.message,
     retryAfterSec: verdict.retryAfterSec,
+    reason: verdict.reason,
   });
 }
 
@@ -1679,8 +1729,11 @@ function refuseWithVerdict(req, res, verdict) {
 // chat frame's text as written, with a Retry button, and read no
 // retryAfterSec for this code (it is not one of their refusal codes); on
 // the JSON routes they show their own "give it a moment" copy for any 429
-// but daily_limit. The widget shows the text everywhere. `copy` gets the
-// wait in words ("42 seconds"). Returns true when the request was refused.
+// but daily_limit. Builds after 2.3.x read `rate_limited` as a refusal and
+// hold Retry, counting down, for `retryAfterSec` (the IP limiters in
+// lib/rateLimiter.js send it too). The widget shows the text everywhere.
+// `copy` gets the wait in words ("42 seconds"). Returns true when the
+// request was refused.
 async function refuseIfRateLimited(req, res, sessionId, copy) {
   if (!(await isRateLimited(sessionId))) return false;
   const retryAfterSec = Math.max(1, isRateLimited.retryAfterSec(sessionId));
@@ -1716,12 +1769,15 @@ async function refuseUnseenSession(req, res, sessionId) {
   const allowed = quotas.noteNewSession(req.ip);
   if (!allowed.ok) {
     metrics.quotaRejectionsTotal.inc({ scope: 'ip:new_sessions' });
+    // Refused before its row exists: the ledger row carries no session id.
+    if (res.locals && res.locals.refusalLedger) res.locals.refusalLedger.sessionKnown = false;
     return sendRefusal(req, res, {
       status: allowed.status || 429,
       error: allowed.error,
       scope: allowed.scope,
       message: allowed.message,
       retryAfterSec: allowed.retryAfterSec,
+      reason: allowed.reason,
     });
   }
   let created = false;
@@ -1912,6 +1968,9 @@ function readQuotasBack(req, sessionId) {
 }
 
 app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat' }), asyncRoute(async (req, res) => {
+  // When the server had the turn in hand: a streamed turn's first_token_ms
+  // on the usage ledger counts from here.
+  const turnStartedAt = Date.now();
   // Schema guarantees shape + types; handler-level validation removed.
   const { messages: clientMessages, sessionId, model: requestedModel, responseMode: rawResponseMode, imageId, capabilities } = req.validated;
   // blocks_v1: capable clients get block-markup instructions (native cards +
@@ -1937,9 +1996,6 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   }
   const chosenModel = picked.model;
 
-  // Rate limit (an SSE error frame for streaming clients, like every refusal)
-  if (await refuseIfRateLimited(req, res, sessionId, (wait) => `You're moving fast! Take a moment to think about what we've discussed so far. You can send again in ${wait}.`)) return;
-
   // Lessons stay in curriculum mode for the WHOLE conversation: the iOS client
   // re-sends the [CURRICULUM: …] opener as a hidden first wire message on every
   // turn, so detect the prefix on ANY user message, not just the last — that's
@@ -1962,9 +2018,17 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   // from the session's lesson_events (recordLessonTurn).
   const lessonMeta = isCurriculumMsg ? lessonMetaFor(clientMessages, lessonTrackName) : null;
 
+  // Every refusal below goes on the usage ledger as a $0 'refused' row
+  // (noteRefusedTurn). sessionKnown: null = not checked yet.
+  res.locals.refusalLedger = { route: '/api/chat', kind: callKind, sessionId, sessionKnown: null };
+
+  // Rate limit (an SSE error frame for streaming clients, like every refusal)
+  if (await refuseIfRateLimited(req, res, sessionId, (wait) => `You're moving fast! Take a moment to think about what we've discussed so far. You can send again in ${wait}.`)) return;
+
   // Kill switch, dollar budget, daily quotas, in-flight caps — covers both the
   // streaming and JSON model calls below (this handler is the only entry).
   if (await refuseUnseenSession(req, res, sessionId)) return;
+  res.locals.refusalLedger.sessionKnown = true;
   await readQuotasBack(req, sessionId);
   if (gate(req, res, { kind: callKind, sessionId })) return;
 
@@ -1996,13 +2060,17 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     : null;
   if (linkedFetch) linkedFetch.catch(() => {}); // observed in reattachPhotos
 
-  // Fetch streak and session state in parallel. The conversation itself comes
-  // from the client's thread (every shipped client sends it) — the server no
-  // longer replays a session's lifetime history from the database.
-  const [currentStreak, sessionState] = await Promise.all([
-    db.updateStreak(sessionId),
-    db.getSessionState(sessionId),
-  ]);
+  // Session state. The conversation itself comes from the client's thread
+  // (every shipped client sends it) — the server no longer replays a
+  // session's lifetime history from the database.
+  //
+  // The streak is NOT touched here: it advances only once the model call is
+  // admitted (claudeCall re-checks the quotas atomically at call time and
+  // can still refuse the turn after this point). A refused turn is not
+  // activity (db.js, retention measurement), so it must not count as a
+  // streak day either. An admitted call that then fails still advances it,
+  // as before: the student was there and asked.
+  const sessionState = await db.getSessionState(sessionId);
   const mode = sessionState?.mode || 'socratic';
   const msgCount = sessionState?.message_count || 0;
 
@@ -2317,10 +2385,21 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     const guardQuadratics = guardOn ? homeworkGuard.quadraticProblems(clientMessages) : [];
     const guardSystems = guardOn ? homeworkGuard.systemProblems(clientMessages) : [];
     const writingTurn = guardOn && homeworkGuard.writingThread(clientMessages);
-    // Any turn on a problem to work is held back too, for the one-question and
-    // stall transforms (oneQuestion, unrepeatQuestion).
-    const problemWork = guardOn && !needsSafetyBudget(latestText) && homeworkGuard.looksLikeProblemWork(problemThread, { hasImage: Boolean(attachedImage) });
-    const guardArmed = guardProblems.length > 0 || Boolean(guardNumbers) || guardCorrections.length > 0 || guardQuadratics.length > 0 || guardSystems.length > 0;
+    // Which turns are held back whole and run through guardReply (retention
+    // audit 2026-12-16, finding 1; lib/holdBack): a problem to work, a
+    // writing request or a problem the guard arms on in the STUDENT's own
+    // last few turns (Merc's replies are never read), their photo, this turn
+    // pushing on homework anywhere in the thread, or this turn asking
+    // anything while a problem the guard arms on is still unsolved. Never in debate or
+    // discussion. Any turn on a problem to work is held back, for the
+    // one-question and stall transforms (oneQuestion, unrepeatQuestion). The
+    // guard's detectors above still read the whole thread for what a held
+    // reply is checked against.
+    const holdBackTurn = guardOn && holdBackRule.shouldHoldBack(trimmed, {
+      mode,
+      hasImage: Boolean(attachedImage),
+      safetyBudget: needsSafetyBudget(latestText),
+    });
     // A writing turn whose move is to quote the student's own wording.
     const quoteTurn = writingTurn && homeworkGuard.needsQuote(clientMessages);
     const replyLimit = reflowLimit({ isCurriculum: isCurriculumMsg, responseMode, mode });
@@ -2532,6 +2611,12 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // refusal must be a proper response, not a frame inside an open stream.
       // Usage (including aborted/errored streams) is settled by claudeCall.
       const streamAbort = new AbortController();
+      // Time to first token, server-side, for the usage ledger (claudeCall
+      // writes it as first_token_ms / held_back): ms from turnStartedAt to
+      // the first reply text written to the socket. A held-back turn (the
+      // homework / writing hold-back below, holdBackTurn) writes its text
+      // only after the answer guard, so its first token is the guarded reply.
+      const turnTiming = { firstTokenMs: null, heldBack: holdBackTurn };
       let stream;
       try {
         stream = claudeCall.streamMessage({
@@ -2542,9 +2627,19 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           traceId: req.traceId,
           signal: streamAbort.signal,
           params: modelParams,
+          timing: turnTiming,
         });
       } catch (err) {
         if (quotaErrorHandled(err, req, res)) return;
+        throw err;
+      }
+      // Admitted: the turn counts toward the streak (the upstream request is
+      // already in flight, so this write overlaps the model's latency).
+      let currentStreak;
+      try {
+        currentStreak = await db.updateStreak(sessionId);
+      } catch (err) {
+        stream.abort();
         throw err;
       }
       // A client that gave up during the DB awaits above must not hold a
@@ -2566,6 +2661,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         if (!res.writableEnded) {
           try { res.write(data); } catch (e) { logger.warn({ err: e.message }, 'SSE write failed'); }
         }
+      };
+      // Every reply-text frame goes through here, so the first one stamps
+      // the turn's time to first token: only a frame that can still reach
+      // the student (a socket the client closed is destroyed, not ended).
+      const writeDelta = (text) => {
+        if (turnTiming.firstTokenMs == null && !res.writableEnded && !res.destroyed) turnTiming.firstTokenMs = Date.now() - turnStartedAt;
+        safeWrite(`data: ${JSON.stringify({ type: 'delta', text })}\n\n`);
       };
 
       // SSE comment frames: every shipped parser (iOS SSEParser, both widgets,
@@ -2629,7 +2731,14 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       const voice = isBasicsLesson ? createBasicsVoice() : null;
       // A guarded turn (see guardReply) is held back whole and checked first.
       // Never a lesson of either track: guardOn is off for them.
-      const holdBack = guardArmed || writingTurn || problemWork;
+      const holdBack = holdBackTurn;
+      // Never silent: a held-back turn streams no text until the reply is
+      // checked, so the client is told why at once ('status' frame, state
+      // 'checking'; the app shows "Merc is checking his work…" in place of
+      // its thinking line). Every shipped client ignores a frame type it
+      // doesn't know (iOS parseChatEvent's default, both widgets' frame
+      // loops), and the reply itself still arrives as deltas + 'complete'.
+      if (holdBack) safeWrite(`data: ${JSON.stringify({ type: 'status', state: 'checking' })}\n\n`);
 
       // Thinking streams no 'text' for a while: any upstream event is life.
       // The SDK drops the API's pings, so a think must stream deltas to count:
@@ -2652,7 +2761,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         const out = pipeline.push(voice ? voice.push(text) : text);
         if (!out) return; // held back: a sentence boundary, a [Q] block, a [SOURCE] tag or a Basics line start
         fullText += out;
-        if (!holdBack) safeWrite(`data: ${JSON.stringify({ type: 'delta', text: out })}\n\n`);
+        if (!holdBack) writeDelta(out);
       });
 
       // Run by the stream's 'end' (registered below, where a throw in it is
@@ -2681,7 +2790,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         const tail = (voice ? pipeline.push(voice.flush()) : '') + pipeline.flush();
         if (tail) {
           fullText += tail;
-          if (!holdBack) safeWrite(`data: ${JSON.stringify({ type: 'delta', text: tail })}\n\n`);
+          if (!holdBack) writeDelta(tail);
         }
         // Defense in depth: a prose client must never persist/receive block
         // markers even on a model slip (it was never instructed to emit
@@ -2696,7 +2805,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         const refused = isRefusedReply(stopReason, fullText);
         if (holdBack && !refused) {
           fullText = await guardReply(fullText);
-          if (fullText) safeWrite(`data: ${JSON.stringify({ type: 'delta', text: fullText })}\n\n`);
+          if (fullText) writeDelta(fullText);
         }
         if (refused) {
           noteRefusal(req, callKind, stopReason, (received.length && received[received.length - 1].stop_details) || stopDetails);
@@ -2704,7 +2813,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           // renders deltas rather than the complete frame's reply: on its own
           // after an outright refusal, after a blank line if words streamed.
           const streamed = holdBack ? '' : fullText;
-          safeWrite(`data: ${JSON.stringify({ type: 'delta', text: streamed ? '\n\n' + REFUSAL_COPY : REFUSAL_COPY })}\n\n`);
+          writeDelta(streamed ? '\n\n' + REFUSAL_COPY : REFUSAL_COPY);
         }
         const assembled = refused ? REFUSAL_COPY : fullText;
         const rawReply = wantsBlocks ? assembled : scrubBlockMarkers(assembled);
@@ -2745,6 +2854,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         })}\n\n`);
 
         safeWrite('data: [DONE]\n\n');
+        stream.releaseLedger();
         if (!res.writableEnded) {
           try { res.end(); } catch (e) { logger.warn({ err: e.message }, 'SSE end failed'); }
         }
@@ -2757,6 +2867,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       stream.on('end', () => {
         finishTurn().catch((err) => {
           stopTimers();
+          stream.releaseLedger();
           logger.forRequest(req).error({ err: err && err.message }, 'SSE end handler failed');
           if (!res.writableEnded) {
             safeWrite(`data: ${JSON.stringify({ type: 'error', code: 'upstream_error', error: 'Mercurius hit a snag. Try again in a moment.' })}\n\n`);
@@ -2811,14 +2922,23 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // -----------------------------------------------------------------------
       // Standard JSON path (widget — existing behavior, unchanged)
       // -----------------------------------------------------------------------
-      const response = await claudeCall.createMessage({
-        route: '/api/chat',
-        kind: callKind,
-        sessionId,
-        ip: req.ip,
-        traceId: req.traceId,
-        params: modelParams,
-      });
+      let response;
+      try {
+        response = await claudeCall.createMessage({
+          route: '/api/chat',
+          kind: callKind,
+          sessionId,
+          ip: req.ip,
+          traceId: req.traceId,
+          params: modelParams,
+        });
+      } catch (err) {
+        // A refusal at admission leaves the streak alone; an admitted call
+        // that failed still counts the day, as it always did.
+        if (!(err instanceof claudeCall.QuotaError)) await db.updateStreak(sessionId).catch(() => {});
+        throw err;
+      }
+      const currentStreak = await db.updateStreak(sessionId);
 
       // With thinking on, content[0] is the thinking block: read the text.
       const replyText = firstTextOf(response);
@@ -2831,7 +2951,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       let reflowed = refused
         ? REFUSAL_COPY
         : transformReply(isBasicsLesson ? basicsVoiceText(replyText) : replyText, replyTransforms);
-      if (!refused && (guardArmed || writingTurn || problemWork)) reflowed = await guardReply(reflowed);
+      if (!refused && holdBackTurn) reflowed = await guardReply(reflowed);
       // Same non-capable scrub as the streaming path (defense in depth).
       const rawReply = wantsBlocks ? reflowed : scrubBlockMarkers(reflowed);
       const lessonOutcome = isCurriculumMsg
@@ -2871,10 +2991,11 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
 }));
 
 // ---------------------------------------------------------------------------
-// GET /api/session/:sessionId
+// GET /api/session (id in X-Session-Id) and GET /api/session/:sessionId
+// (shipped clients)
 // ---------------------------------------------------------------------------
-app.get('/api/session/:sessionId', async (req, res) => {
-  const { sessionId } = req.params;
+async function getSessionSummary(req, res) {
+  const sessionId = sessionIdFromRequest(req);
   if (!isValidSessionId(sessionId)) {
     return res.status(400).json({ error: 'invalid_session', message: 'Session ID missing or invalid.' });
   }
@@ -2896,7 +3017,11 @@ app.get('/api/session/:sessionId', async (req, res) => {
     logger.forRequest(req).error({ err: e.message }, 'Session fetch error');
     res.status(500).json({ error: 'db_error' });
   }
-});
+}
+// Two registrations, not an array path, so the metrics route label tells the
+// header form from the legacy URL form (how many shipped clients remain).
+app.get('/api/session', getSessionSummary);
+app.get('/api/session/:sessionId', getSessionSummary);
 
 // ---------------------------------------------------------------------------
 // POST /api/mode — switch mode
@@ -3219,7 +3344,8 @@ app.get(['/app', '/app/'], (req, res, next) => {
 // ---------------------------------------------------------------------------
 app.get('/api/progression/me', async (req, res) => {
   if (!GAMIFICATION_ENABLED) return res.json({ enabled: false });
-  const sessionId = req.query.sessionId;
+  // X-Session-Id; ?sessionId= from shipped clients.
+  const sessionId = sessionIdFromRequest(req);
   if (!isValidSessionId(sessionId)) {
     return res.status(400).json({ error: 'invalid_session', message: 'Session ID missing or invalid.' });
   }
@@ -3447,8 +3573,10 @@ app.post('/api/admin/reports/:id/resolve', adminLimiter, requireAdmin, asyncRout
 }));
 
 // ---------------------------------------------------------------------------
-// Admin stats — the founder's weekly numbers. DAU/WAU, lessons, cost, D1/D7
-// retention from the usage ledger + lesson events; plus live rails state.
+// Admin stats — the founder's weekly numbers. DAU/WAU, lessons, cost,
+// D1/D7/D30 retention, refused turns and time to first token, by product day
+// (STREAK_TZ), from the usage ledger + lesson events (definitions in db.js,
+// "Retention measurement"); plus live rails state.
 // ---------------------------------------------------------------------------
 app.get('/api/admin/stats', adminLimiter, requireAdmin, asyncRoute(async (req, res) => {
   const days = Math.min(366, Math.max(1, Number(req.query.days) || 7));
@@ -3464,6 +3592,13 @@ app.get('/api/admin/stats', adminLimiter, requireAdmin, asyncRoute(async (req, r
     dbDriver: db.driver,
     commit: BUILD_COMMIT,
   });
+}));
+
+// The daily snapshot rows (one per product day, newest first), written by
+// the scheduler: the history that used to live only in Discord.
+app.get('/api/admin/daily-stats', adminLimiter, requireAdmin, asyncRoute(async (req, res) => {
+  const limit = Math.min(400, Math.max(1, Number(req.query.days) || 30));
+  return res.json({ ok: true, days: await db.listDailySnapshots({ limit }) });
 }));
 
 app.get('/api/admin/kill-switch', adminLimiter, requireAdmin, (_req, res) => {
@@ -3564,7 +3699,8 @@ app.post('/api/analyze', chatLimiter, asyncRoute(async (req, res) => {
 // GET /api/pre-briefing — generate a meeting prep briefing
 // ---------------------------------------------------------------------------
 app.get('/api/pre-briefing', chatLimiter, asyncRoute(async (req, res) => {
-  const { sessionId } = req.query;
+  // X-Session-Id; ?sessionId= from older widgets.
+  const sessionId = sessionIdFromRequest(req);
   if (!isValidSessionId(sessionId)) return res.status(400).json({ error: 'invalid_request', message: 'Session ID missing or invalid.' });
   // Per-session rate limit — this is an Anthropic-backed route, so it gets the
   // same session bucket as /api/chat (survives IP rotation on mobile).
@@ -3909,24 +4045,31 @@ app.post('/api/report', reportLimiter, validate(ReportRequest, { endpoint: '/api
 // per-IP new-session quota like every route that may introduce a session, so
 // the row it creates is always covered by the retention cascade.
 // ---------------------------------------------------------------------------
-function requireSessionParam(req, res, next) {
-  if (!isValidSessionId(req.params.sessionId)) {
+// The id comes in X-Session-Id (current clients, at /api/progress) or in the
+// path (shipped clients, at /api/progress/:sessionId); `req.sessionId` is it.
+function requireSessionId(req, res, next) {
+  const sessionId = sessionIdFromRequest(req);
+  if (!isValidSessionId(sessionId)) {
     return res.status(400).json({ error: 'invalid_session', message: 'Session ID missing or invalid.' });
   }
+  req.sessionId = sessionId;
   return next();
 }
 
-app.get('/api/progress/:sessionId', requireSessionParam, asyncRoute(async (req, res) => {
-  return res.json(await db.getProgress(req.params.sessionId));
-}));
-
-app.put('/api/progress/:sessionId', requireSessionParam, validate(ProgressSyncRequest, { endpoint: '/api/progress', hasMessages: false }), asyncRoute(async (req, res) => {
-  const { sessionId } = req.params;
+const getProgress = asyncRoute(async (req, res) => res.json(await db.getProgress(req.sessionId)));
+const putProgress = asyncRoute(async (req, res) => {
+  const { sessionId } = req;
   if (await refuseUnseenSession(req, res, sessionId)) return;
   const { curriculumVersion, items } = req.validated;
   const merged = await db.upsertProgress(sessionId, { curriculumVersion, items }, Date.now());
   return res.json(merged);
-}));
+});
+const validateProgressPut = validate(ProgressSyncRequest, { endpoint: '/api/progress', hasMessages: false });
+
+app.get('/api/progress', requireSessionId, getProgress);
+app.get('/api/progress/:sessionId', requireSessionId, getProgress);
+app.put('/api/progress', requireSessionId, validateProgressPut, putProgress);
+app.put('/api/progress/:sessionId', requireSessionId, validateProgressPut, putProgress);
 
 // ---------------------------------------------------------------------------
 // DELETE /api/session/:sessionId — right to erasure (audit P0-C)
@@ -3938,8 +4081,10 @@ app.put('/api/progress/:sessionId', requireSessionParam, validate(ProgressSyncRe
 // Idempotent: deleting an unknown/already-deleted session still returns 200,
 // so a client can safely retry and existence isn't probeable beyond the
 // unguessable id itself. Rate-limited by the global 60/min/IP limiter.
-app.delete('/api/session/:sessionId', sessionDeleteLimiter, asyncRoute(async (req, res) => {
-  const { sessionId } = req.params;
+// The id comes in X-Session-Id (DELETE /api/session) or, from shipped
+// clients, in the path (DELETE /api/session/:sessionId).
+const deleteSession = asyncRoute(async (req, res) => {
+  const sessionId = sessionIdFromRequest(req);
   // The 32-char Keychain id (192 bits) is the bearer capability. Refuse
   // short legacy-shaped ids outright so the route is never a cheap oracle.
   if (!isValidSessionId(sessionId) || sessionId.length < 16) {
@@ -3962,7 +4107,9 @@ app.delete('/api/session/:sessionId', sessionDeleteLimiter, asyncRoute(async (re
     logger.forRequest(req).error({ err: err.message }, 'session deletion failed');
     return res.status(500).json({ error: 'server_error', message: 'Could not delete this session. Please try again.' });
   }
-}));
+});
+app.delete('/api/session', sessionDeleteLimiter, deleteSession);
+app.delete('/api/session/:sessionId', sessionDeleteLimiter, deleteSession);
 
 // ---------------------------------------------------------------------------
 // GET /api/health
@@ -4136,6 +4283,7 @@ db.initSchema().then(async () => {
         getSetting: (k) => db.getSetting(k),
         setSetting: (k, v) => db.setSetting(k, v),
         getAdminStats: (o) => db.getAdminStats(o),
+        writeDailySnapshot: (dayMs) => db.writeDailySnapshot(dayMs),
         notify: alerts.notify,
         purge: {
           messagesBefore: (ts) => db.purgeMessagesBefore(ts),
@@ -4144,6 +4292,7 @@ db.initSchema().then(async () => {
           usageBefore: (ts) => db.purgeUsageBefore(ts),
           networkCountsBefore: (ts) => db.purgeNetworkCountsBefore(ts),
           lessonEventsBefore: (ts) => db.purgeLessonEventsBefore(ts),
+          dailyStatsBefore: (ts) => db.purgeDailyStatsBefore(ts),
           inactiveSessionIds: (before, limit) => db.inactiveSessionIds(before, limit),
           deleteSession: (id) => db.deleteSession(id),
         },

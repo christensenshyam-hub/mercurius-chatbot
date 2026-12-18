@@ -152,6 +152,15 @@ struct MacShellView: View {
         // it, not only its Done.
         .onChange(of: shell.activeUnitTest?.id) { _, _ in env.certificates.justEarned = nil }
         .onChange(of: shell.activeLesson?.id) { _, _ in env.certificates.justEarned = nil }
+        // No reminder banners while a lesson or unit check fills the detail
+        // column (retention audit finding 17): they go quietly to the list.
+        .onChange(of: shell.activeLesson != nil || shell.activeUnitTest != nil, initial: true) { _, covered in
+            NotificationRouter.shared.isInLesson = covered
+        }
+        // The window closed (the app can stay running without one): no
+        // lesson is on screen, so banners come back. Safe on the Mac, where
+        // nothing is presented full screen over this view.
+        .onDisappear { NotificationRouter.shared.isInLesson = false }
         // Completion, mastery and merges move `revision`; the sync debounces
         // them into one PUT.
         .onChange(of: env.progressStore.revision) { _, _ in
@@ -166,7 +175,7 @@ struct MacShellView: View {
                 reminderStore: env.reminderStore,
                 scheduler: scheduler,
                 gamificationStore: gamificationStore,
-                nextLessonId: env.progressStore.frontierLessonId(in: env.trackStore.track),
+                nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track),
                 certificates: env.certificates,
                 onDone: { shell.showsProgress = false }
             )
@@ -241,9 +250,11 @@ struct MacShellView: View {
         let state = HomeState.build(
             // Only a streak the server confirmed recently (as Home on iOS).
             streak: Self.debugTodayDemoStreak
-                ?? (env.streakStore.isCurrentFresh ? env.streakStore.current : 0),
+                ?? (env.streakStore.isCurrentAlive ? env.streakStore.current : 0),
             progress: env.progressStore,
             track: env.trackStore.track
+            // Not `movesPastPendingCheck`: Today has one hero for the next
+            // stop, so an open check stays in it.
         )
         return MacTodayView(
             state: state,
@@ -367,8 +378,17 @@ struct MacShellView: View {
         // weekly goal (BEGINNER_GUIDE §2.5).
         .environment(\.nightLessonWeek, isBasics ? nil : Self.lessonWeek(lessonId: lesson.id, progress: progress))
         // The completion that finished AI Basics: "You finished AI Basics"
-        // on the complete card, and the certificate's name sheet.
-        .certificateLessonSlot(env.certificates)
+        // on the complete card, and the certificate's name sheet. Its "Take
+        // the Deep dive" makes the Deep dive the course and opens its next
+        // stop as Today will show it (none once the Deep dive is done too).
+        .certificateLessonSlot(env.certificates, onDeepDive: HomeState.deepDiveLead(
+            progress: progress, movesPastPendingCheck: false
+        ).map { stop in
+            {
+                env.trackStore.choose(.deepDive)
+                shell.open(stop)
+            }
+        })
         // The lesson sets the window's title, subtitle and way back itself.
     }
 
@@ -852,7 +872,9 @@ func settingsSheet(
         // The certificate name goes with the rest.
         certificates: env.certificates,
         // The Mac doesn't run the lesson player, but the store is shared.
-        lessonAttempts: env.lessonAttempts
+        lessonAttempts: env.lessonAttempts,
+        // Today's reminder offer can come back after a reset.
+        homeOffers: env.reminderCardStore
     )
 }
 #endif

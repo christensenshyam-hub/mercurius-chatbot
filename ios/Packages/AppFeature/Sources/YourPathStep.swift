@@ -78,10 +78,13 @@ struct YourPathStep: View {
                     .accessibilityIdentifier(YourPathCopy.identifier(track))
             }
         }
-        .onAppear {
-            OnboardingTelemetry.pathShown()
-            // New installs answer the reminder question here; Home's one-time
-            // card is for installs that onboarded before it existed.
+        .onAppear { OnboardingTelemetry.pathShown() }
+        // Only a choice made here answers Home's weekly card: the switch
+        // turned on, or on and back off. Just seeing the step doesn't, so a
+        // student who skipped past it is offered the nudges again after
+        // their first lesson (retention audit finding 3).
+        // (YourPathStepHostTests drives the step to hold this.)
+        .onChange(of: reminderStore.weeklyEnabled) { _, _ in
             reminderCardStore.markHandled()
         }
     }

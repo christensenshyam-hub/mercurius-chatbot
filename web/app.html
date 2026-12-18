@@ -176,6 +176,7 @@ svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-widt
 .typing { display: inline-flex; gap: 5px; padding: 10px 0; }
 .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--grad); animation: blink 1.1s infinite; }
 .typing i:nth-child(2) { animation-delay: .15s } .typing i:nth-child(3) { animation-delay: .3s }
+.typingNote { margin-left: 10px; font-size: 13px; font-style: italic; color: var(--ink3); }
 @keyframes blink { 0%,100% { opacity: .25; transform: translateY(0) } 50% { opacity: 1; transform: translateY(-2px) } }
 
 /* Composer */
@@ -506,6 +507,12 @@ async function ask({ responseMode = "balanced" } = {}) {
           if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
           let f; try { f = JSON.parse(line.slice(6)); } catch { continue; }
           if (f.type === "delta" && typeof f.text === "string") { text += f.text; reply.innerHTML = renderReply(text, { live: true }) || reply.innerHTML; scrollDown(false); }
+          else if (f.type === "status" && f.state === "checking" && !text && !reply.querySelector(".typingNote")) {
+            // A homework or writing reply held back to be checked (lib/holdBack.js):
+            // say why it's taking longer; the thread's live region reads it once.
+            const dots = reply.querySelector(".typing");
+            if (dots) { dots.setAttribute("aria-label", "Merc is checking his work"); dots.insertAdjacentHTML("afterend", '<span class="typingNote">Merc is checking his work\u2026</span>'); }
+          }
           else if (f.type === "complete") final = f;
           else if (f.type === "error" || f.type === "refusal") { row.remove(); failReply(f.message || f.error || "Merc couldn't finish that reply. Try again."); return; }
         }
@@ -643,7 +650,7 @@ $("#eraseBtn").onclick = async () => {
   const btn = $("#eraseBtn");
   if (btn.dataset.confirm !== "1") { btn.dataset.confirm = "1"; btn.lastChild.textContent = "Tap again to delete everything"; setTimeout(() => { btn.dataset.confirm = ""; btn.lastChild.textContent = "Delete my data"; }, 4000); return; }
   const id = ls.get(K.session); let ok = true;
-  if (id) { try { const r = await fetch(`${API}/api/session/${encodeURIComponent(id)}`, { method: "DELETE" }); ok = r.ok; } catch { ok = false; } }
+  if (id) { try { const r = await fetch(`${API}/api/session`, { method: "DELETE", headers: { "X-Session-Id": id } }); ok = r.ok; } catch { ok = false; } }
   if (!ok) { toast("Couldn't reach the server, so nothing was deleted. Try again."); return; }
   [K.session, K.chats, K.progress, K.mode, K.consent].forEach(ls.del);
   chats = []; progress = {}; chat = null; modeSynced = null; btn.dataset.confirm = ""; btn.lastChild.textContent = "Delete my data";

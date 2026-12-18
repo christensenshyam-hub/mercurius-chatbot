@@ -382,12 +382,13 @@ curl -s -H "x-admin-password: $ADMIN" "$BASE/api/admin/stats?days=7" | jq '{
   wau, newSessions,
   lessonsStarted, lessonsCompleted, lessonsAbandoned,
   costUsdWindow, costPerWau,
-  d1: .retention.d1, d7: .retention.d7,
+  d1: .retention.d1, d7: .retention.d7, d30: .retention.d30,
+  refusals: .refusals, ttft: .ttft,
   reportsOpen,
   budget: {usd: .budget.usd, cap: .budget.budgetUsd},
   killSwitch: .killSwitch.disabled,
   topErrors,
-  perDay: [.perDay[] | {day, dau, lessonsStarted, lessonsCompleted, costUsd, errors}]
+  perDay: [.perDay[] | {day, dau, lessonsStarted, lessonsCompleted, costUsd, errors, refusals}]
 }'
 ```
 
@@ -395,21 +396,23 @@ Read off, in this order, and write them into the log (section 10):
 
 | Field | What it is | What I do with it |
 |---|---|---|
-| `wau` | distinct sessions that sent a user message in the last 7 days | The headline. **Subtract my own devices** (my session ids are in Settings). |
-| `perDay[]` | one row per UTC day, oldest first; the last row is today and partial | Thursday is `perDay[-2]`. Its `dau` should be about the number of people in the room; if it is far lower, the ritual did not happen on phones. |
+| `wau` | distinct sessions with activity in the last 7 days: a model call (answered or not) or a lesson event; a refused turn or a photo upload on its own is not activity | The headline. **Subtract my own devices** (my session ids are in Settings). |
+| `perDay[]` | one row per product day (`STREAK_TZ`), oldest first; the last row is today and partial | Thursday is `perDay[-2]`. Its `dau` should be about the number of people in the room; if it is far lower, the ritual did not happen on phones. |
 | `lessonsStarted` / `lessonsCompleted` | 7-day totals | `lessonsCompleted ÷ wau` is lessons per active student. Target ≥ 2.0; the W3 rule fires under 1.0. |
 | `lessonsAbandoned` | lessons opened whose student never answered a second turn within 24 h | `lessonsAbandoned ÷ lessonsStarted` is the "opened it in the room and walked away" rate. Over 30% means the opener is not landing. |
 | `costUsdWindow` / `costPerWau` | 7-day Anthropic spend and spend per active student | Target ≤ $1.00 per WAU per week. |
-| `retention.d1.rate` / `.d7.rate` (+ `cohortSize`) | fraction of a day's new sessions that came back exactly 1 / 7 days later | Ignore any rate whose `cohortSize` is under 5. The stats' d7 is a single-day return; the week-window version in 5.4 is the one the target uses. |
-| `newSessions` | sessions created in the window | Installs this week, plus every "Delete my data & start over", plus me. |
+| `retention.d1.rate` / `.d7.rate` / `.d30.rate` (+ `cohortSize`) | fraction of the students first active on a day who were active again exactly 1 / 7 / 30 days later (the cohort is the day of the first served turn, not the first contact) | Ignore any rate whose `cohortSize` is under 5. The stats' d7 is a single-day return; the week-window version in 5.4 is the one the target uses. |
+| `refusals` | refused chat/lesson turns by code (`spend_cap`, `service_disabled`, `daily_limit:…`, `rate_limited`, `busy:…`, `restarting`); `beforeFirstActivity` = refused before the student was ever served | Any `spend_cap` or `daily_limit:new_sessions` here means students were turned away. A turn refused before its session existed (`daily_limit:new_sessions`) is a network row, kept 2 days like the network counts, so a 7-day window shows only its last 2 days; `daily_stats` keeps every day's count. Refused turns never advance a streak. |
+| `ttft` | time to first token on streamed turns, p50 / p90 in ms, `streamed` vs `heldBack` (homework hold-back) | Server-side only (no network); watch `heldBack.p90`. |
+| `newSessions` | sessions created in the window (first contact, refused or not) | Installs this week, plus every "Delete my data & start over", plus me. `newStudents` counts only those first served in the window. |
 | `reportsOpen` | all-time count of unresolved reports | Must be 0 by the end of this checklist. |
 | `budget.usd` vs `budget.budgetUsd` | today's spend against `DAILY_BUDGET_USD` | If Thursday's `costUsd` was over 80% of the cap, raise the cap before next Thursday. |
 | `killSwitch.disabled` | must be `false` | If `true`, someone left it on: `POST /api/admin/kill-switch {"disabled":false}` (see REVIEW_REHEARSAL step 11). |
 | `topErrors` | the ten most common failures by route | If anything is here with a count over 5, it is a candidate for the one fix. |
 
-Numbers are bucketed by UTC day, not Central; a lesson done at 8 PM
-Thursday lands on Friday's row. That is fine for weekly totals — just do
-not read per-day rows as school days.
+Numbers are bucketed by the product day (`STREAK_TZ`, midnight to
+midnight), the same day the streaks and limits use. The per-day history
+is also kept in `daily_stats` (`GET /api/admin/daily-stats?days=30`).
 
 ### 5.2 Reports (5 min)
 

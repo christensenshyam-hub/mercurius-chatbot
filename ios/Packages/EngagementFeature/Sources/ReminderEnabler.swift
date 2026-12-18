@@ -62,6 +62,7 @@ public enum ReminderEnabler {
             minute: store.minute,
             streak: fresh ? streakStore?.current : nil,
             streakDay: fresh ? streakStore?.lastConfirmedDay : nil,
+            saveDeadline: fresh ? streakStore?.saveDeadline : nil,
             chattedToday: streakStore?.confirmedToday ?? false,
             weeklyEnabled: store.weeklyEnabled,
             nextLessonId: nextLessonId
