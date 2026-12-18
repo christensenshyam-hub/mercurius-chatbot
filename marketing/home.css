@@ -1410,18 +1410,18 @@ main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 
    The head's gate adds html.intro before the first paint on a first,
    motion-friendly homepage visit. The curtain is the page's own night with
    nothing on it, so the shot's frame 0 is the first paint; intro.js swaps it
-   for its overlay in the same frame (html.intro-run). If intro.js never takes
-   over, the curtain fades from 1.2s; if it comes late, at once (0.3s). */
-html.intro body::after,
-html.intro-late body::after {
+   for its overlay in the same frame (html.intro-run). The curtain only stays
+   while the shot can still start promptly: 0.3s after its first frame it
+   drops by itself, at once (no fade), and intro.js never takes over once it
+   has dropped. html.intro-late (no shot) has no curtain at all. */
+html.intro body::after {
   content: "";
   position: fixed;
   inset: 0;
   z-index: 70;
   background: var(--night);
-  animation: mi-failsafe 0.3s linear 1.2s forwards;
+  animation: mi-failsafe 0s linear 0.3s forwards;
 }
-html.intro-late body::after { animation-delay: 0s; pointer-events: none; }
 @keyframes mi-failsafe { to { opacity: 0; visibility: hidden; } }
 
 /* The overlay: fixed over everything but the skip link, clipped, never
@@ -1523,5 +1523,5 @@ main.home .film-merc .merc-replay {
 main.home .film-merc .merc-replay:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
 
 @media print {
-  html.intro body::after, html.intro-late body::after, .merc-intro, .mi-skip { display: none !important; }
+  html.intro body::after, .merc-intro, .mi-skip { display: none !important; }
 }

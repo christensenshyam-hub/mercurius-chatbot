@@ -25,21 +25,26 @@ const TOKENIZER_V = '1';
 // Homepage only: its scroll film (home.css, motion.js) and the self-hosted libraries it runs on
 // (gsap.js + scrolltrigger.js, and lenis.js for smooth wheel scrolling on desktop; all vendored by
 // scripts/vendor-gsap.mjs, and each version is its library's release).
-const HOME_CSS_V = '4';
+const HOME_CSS_V = '5';
 const MOTION_V = '4';
 // Homepage only: Merc's opening shot (docs/merc-intro.md). INTRO_GATE is its inline head script: it
-// decides before the first paint whether the shot plays (html.intro: home.css draws the curtain),
-// and when it decided (window.__mi0). No network, no layout. ?introdebug forces it, except under
-// reduced motion or forced colours.
-const INTRO_V = '1';
+// decides before the first paint whether the shot plays (html.intro: home.css draws the curtain).
+// It plays only where it can start promptly: no shot on a connection Chrome's Network Information
+// rates slower than a good 4G (effectiveType 2g/3g, round trip over 100 ms or under 3 Mbit/s), and
+// when it plays intro.js is preloaded, so the shot starts with the first paint instead of queueing
+// behind the page's images (home.css drops the curtain 0.3 s after its first frame if it hasn't).
+// No layout. ?introdebug forces it, except under reduced motion or forced colours.
+const INTRO_V = '2';
 const INTRO_GATE = "(function(d,w){try{var h=d.documentElement,m=w.matchMedia,n=navigator,c=n.connection,q=location.search,"
   + "e=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0],s;"
   + "if(!m||!m('(prefers-reduced-motion: no-preference)').matches||m('(forced-colors: active)').matches)return;"
   + "try{s=sessionStorage.getItem('mercurius-intro')}catch(x){}"
-  + "if(!/[?&]introdebug/.test(q)&&(location.hash||/[?&]tokenizer=/.test(q)||m('(prefers-reduced-data: reduce)').matches||(c&&c.saveData)"
+  + "if(!/[?&]introdebug/.test(q)&&(location.hash||/[?&]tokenizer=/.test(q)||m('(prefers-reduced-data: reduce)').matches"
+  + "||(c&&(c.saveData||/2g|3g/.test(c.effectiveType)||c.rtt>100||c.downlink<3))"
   + "||(e&&/reload|back_forward/.test(e.type))||innerWidth<320||innerHeight<480"
   + "||/bot|crawl|spider|slurp|facebookexternalhit|embedly|preview/i.test(n.userAgent)||s))return;"
-  + "w.__mi0=performance.now();h.classList.add('intro')}catch(x){}})(document,window)";
+  + "h.classList.add('intro');"
+  + `var l=d.createElement('link');l.rel='preload';l.as='script';l.href='/intro.js?v=${INTRO_V}';d.head.appendChild(l)}catch(x){}})(document,window)`;
 const GSAP_V = '3.15.1';
 const SCROLLTRIGGER_V = '3.15.1';
 const LENIS_V = '1.3.31';

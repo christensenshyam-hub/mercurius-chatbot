@@ -1185,10 +1185,19 @@
   }
 
   // ---- Go or no-go (§5.1, §5.2) ----
+  // Is home.css's curtain still up? It drops by itself 0.3 s after its first
+  // frame (mi-failsafe), so a late intro.js never covers a page the visitor
+  // already sees: once it has dropped, or if there is none (home.css
+  // failed), there is no shot.
+  const curtainUp = () => {
+    try {
+      const cs = getComputedStyle(doc.body, '::after');
+      return cs.content !== 'none' && cs.visibility !== 'hidden';
+    } catch (e) { return false; }
+  };
   let go = html.classList.contains('intro');
   if (go && !allowed()) go = false;
-  if (go && !DEBUG && (doc.hidden || window.scrollY !== 0 || location.hash
-    || !(typeof window.__mi0 === 'number' && performance.now() - window.__mi0 <= 900))) go = false;
+  if (go && !DEBUG && (doc.hidden || window.scrollY !== 0 || location.hash || !curtainUp())) go = false;
   if (html.classList.contains('intro')) store();
   try {
     if (go) start(false); else late();
