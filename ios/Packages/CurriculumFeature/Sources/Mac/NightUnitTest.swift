@@ -311,6 +311,13 @@ struct NightUnitTestContent: View {
                 }
             }
         }
+        // As on the iPhone: grading's start and a failed grade are spoken.
+        .onChange(of: model.isGrading) { old, new in
+            if let line = UnitTestViewModel.gradingAnnouncement(wasGrading: old, isGrading: new) { announce(line) }
+        }
+        .onChange(of: model.defenseError) { old, new in
+            if let line = UnitTestViewModel.defenseErrorAnnouncement(old: old, new: new) { announce(line) }
+        }
     }
 
     /// An error line under the written answer.

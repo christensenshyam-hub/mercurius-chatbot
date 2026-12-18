@@ -61,6 +61,9 @@ public struct AchievementsGalleryView: View {
         Text("Achievements")
             .font(BrandFont.subheading)
             .foregroundStyle(BrandColor.text)
+            // A stop on VoiceOver's Headings rotor (only one ViewThatFits
+            // branch renders, so it's never doubled).
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var count: some View {

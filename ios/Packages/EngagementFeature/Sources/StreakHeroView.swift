@@ -19,13 +19,19 @@ public struct StreakHeroView: View {
                 .foregroundStyle(display.isZero ? BrandColor.textSecondary : BrandColor.streakFlame)
                 .accessibilityHidden(true)
             if let countText = display.countText {
-                Text(countText)
-                    .font(.system(size: 52, weight: .bold, design: .rounded))
-                    .foregroundStyle(BrandColor.text)
-                    .monospacedDigit()
-                Text("day streak")
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
+                // The number and its caption read as one line to VoiceOver
+                // ("Current streak: 12 days."), not "12", then "day streak".
+                VStack(spacing: BrandSpacing.xs) {
+                    Text(countText)
+                        .font(.system(size: 52, weight: .bold, design: .rounded))
+                        .foregroundStyle(BrandColor.text)
+                        .monospacedDigit()
+                    Text("day streak")
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(display.spokenStreak)
             }
             // Kept after a streak ends: the count resets, the best stays.
             if let bestLine = display.bestLine(best: streakStore.best) {
