@@ -91,6 +91,31 @@ struct DeliveredReminderSweepTests {
         #expect(stale([weekly()], state(courseFinished: true)) == ["mercurius.weekly.2026-07-08"])
     }
 
+    @Test("Every lesson done: the open check's nudge stays until that check is passed")
+    func checkNudgeStaysWhileTheCheckIsOpen() {
+        // #136 + #143: once every lesson is done the planner's only weekly
+        // nudge is the next check's, whatever the week's lesson goal.
+        let check = DeliveredReminderSweep.Delivered(
+            id: "mercurius.weekly.2026-07-05", date: date(8, 19),
+            body: ReminderPlanner.checkLine(unit: "4"))
+        func finished(nextCheck: String?, done: Int = 0) -> DeliveredReminderSweep.State {
+            .init(chattedToday: false, streakSavable: true,
+                  week: .init(weekStart: weekStart, done: done, goal: 2,
+                              courseFinished: true, nextCheckUnit: nextCheck))
+        }
+        #expect(stale([check], finished(nextCheck: "4")).isEmpty)
+        #expect(stale([check], finished(nextCheck: "4", done: 2)).isEmpty)
+        // Unit 4 passed: Unit 5's check is next, or no check is left.
+        #expect(stale([check], finished(nextCheck: "5")) == ["mercurius.weekly.2026-07-05"])
+        #expect(stale([check], finished(nextCheck: nil)) == ["mercurius.weekly.2026-07-05"])
+        // A lesson nudge still goes once the course is finished.
+        #expect(stale([weekly()], finished(nextCheck: "4")) == ["mercurius.weekly.2026-07-08"])
+        // A lesson is left again (the student switched course): the check
+        // nudge was about the other course.
+        #expect(stale([check], state()) == ["mercurius.weekly.2026-07-05"])
+        #expect(DeliveredReminderSweep.checkLineEnding == "'s lessons are done. Ready for the check?")
+    }
+
     @Test("A nudge saying no lesson is done goes once one is; a true one stays")
     func nothingDoneCopy() {
         // "This week's lesson is waiting" after a lesson today: untrue.

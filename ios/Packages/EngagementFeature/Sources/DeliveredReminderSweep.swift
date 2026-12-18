@@ -140,6 +140,31 @@ public enum DeliveredReminderSweep {
         nothingDoneStems.contains { !$0.isEmpty && body.hasPrefix($0) }
     }
 
+    /// The end the planner's unit-check nudge always has
+    /// (`ReminderPlanner.checkLine`): "Unit 4's lessons are done. Ready for
+    /// the check?".
+    static let checkLineEnding: String = {
+        let line = ReminderPlanner.checkLine(unit: "")
+        return line.hasPrefix("Unit ") ? String(line.dropFirst("Unit ".count)) : line
+    }()
+
+    /// Whether today's weekly nudge stopped being true. Once every lesson is
+    /// done, the only weekly nudge the planner sends is the open check's
+    /// (`ReminderPlanner.checkPlan`), and no lesson goal applies to it: it
+    /// stays while that check is still the next one, and goes once it is
+    /// passed (another check, or none, is next). Before that, a check nudge
+    /// (from a course the student has since left) goes, and a lesson nudge
+    /// goes once the week's goal is met or when it says no lesson is done
+    /// and one is.
+    static func weeklyIsStale(_ body: String, week: ReminderPlanner.WeekProgress) -> Bool {
+        if week.courseFinished {
+            guard let unit = week.nextCheckUnit else { return true }
+            return body != ReminderPlanner.checkLine(unit: unit)
+        }
+        if body.hasSuffix(checkLineEnding) { return true }
+        return week.goalMet || (week.done > 0 && saysNothingDone(body))
+    }
+
     /// The delivered Mercurius reminders that are no longer true:
     ///
     /// - any reminder delivered before today: each one speaks about its own
@@ -148,7 +173,9 @@ public enum DeliveredReminderSweep {
     ///   save the streak any more (the defense line would be false, and the
     ///   daily family only exists to protect a streak);
     /// - today's weekly nudge once the week's goal is met or the course is
-    ///   finished, or once a lesson is done when it says none is;
+    ///   finished, or once a lesson is done when it says none is; with every
+    ///   lesson done, the open unit check's nudge stays until that check is
+    ///   passed (`weeklyIsStale`);
     /// - today's reminder that names a next lesson that is no longer the
     ///   next one (it was finished, or the student switched course).
     ///
@@ -175,8 +202,7 @@ public enum DeliveredReminderSweep {
                 stale.append(note.id)
             } else if daily, state.chattedToday || !state.streakSavable {
                 stale.append(note.id)
-            } else if weekly, let week = state.week,
-                      week.goalMet || week.courseFinished || (week.done > 0 && saysNothingDone(note.body)) {
+            } else if weekly, let week = state.week, weeklyIsStale(note.body, week: week) {
                 stale.append(note.id)
             }
         }
