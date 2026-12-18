@@ -38,6 +38,15 @@ const SLOW_INPUTS = {
   "'solve x' + ' + y' to 2,000 chars + ' = z'": ('solve x' + ' + y'.repeat(500)).slice(0, 1990) + ' = z',
   '2,000 digits': '1'.repeat(2000),
   "'x^2' + ' +' to 2,000 chars + ' =a'": ('x^2' + ' +'.repeat(1000)).slice(0, 1995) + ' =a',
+  // Reactions (REACTION_RE in looksLikeProblemWork, parseReaction in
+  // homeworkMoment): on origin/main 'H2 + ' x 13 took 2.5 s and
+  // 'solve ' + 'H2 + ' x 14 took 10 s, ~4x per species, with no arrow.
+  "'solve ' + 'H2 + ' x 30": 'solve ' + 'H2 + '.repeat(30),
+  "'solve ' + 'H +  ' x 30": 'solve ' + 'H +  '.repeat(30),
+  "'solve ' + 'H2 + ' x 30 + '-> x'": 'solve ' + 'H2 + '.repeat(30) + '-> x',
+  "'solve ' + 'H2 + ' to 2,000 chars": ('solve ' + 'H2 + '.repeat(400)).slice(0, 2000),
+  // ASK_RE's "????" branch (pushesOnHomework, askNote): 1.6 s on origin/main.
+  "'?' x 1,997 + ' =a'": '?'.repeat(1997) + ' =a',
 };
 
 const ms = (fn) => {
@@ -54,6 +63,10 @@ describe('homework guard: no catastrophic backtracking', () => {
     quadraticEquations: (text) => g.quadraticEquations(text),
     linearSystem: (text) => g.linearSystem(text),
     'holdBack.shouldHoldBack': (text) => holdBack.shouldHoldBack(thread(text)),
+    looksLikeProblemWork: (text) => g.looksLikeProblemWork(thread(text)),
+    homeworkMoment: (text) => g.homeworkMoment(thread(text)),
+    wordProblemNumbers: (text) => g.wordProblemNumbers(thread(text)),
+    pushesOnHomework: (text) => g.pushesOnHomework(text),
   };
   for (const [name, fn] of Object.entries(subjects)) {
     for (const [label, text] of Object.entries(SLOW_INPUTS)) {
@@ -156,6 +169,38 @@ describe('homework guard: same answers as before the ReDoS fix', () => {
     assert.deepStrictEqual(run('x^2 - 5x + 6 = 0', 'x = 2'), [[], []]);
     assert.deepStrictEqual(run('help me solve 2x + 3y = 12 and x - y = 1'), [[], [{ vars: ['x', 'y'], values: { x: 3, y: 2 } }]]);
     assert.deepStrictEqual(run('2x + 3y = 12 and x - y = 1', 'I got x = 3'), [[], []]);
+  });
+
+  // [thread, origin/main's homeworkMoment(thread)]: the atom-count note reads
+  // parseReaction's captures.
+  const HEAD = '## ATOM COUNT (worked out by the server for this reply only; never mention it)';
+  const REACTIONS = [
+    [['balance H2 + O2 -> H2O'], `${HEAD}\nAs their reaction stands (H2 + O2 → H2O): H 2 and 2 (match), O 2 and 1 (differ). Ask only about an element whose counts differ, never one that matches, and never give the coefficients.`],
+    [['balance C3H8 + O2 → CO2 + H2O', 'is it 5 O2?'], `${HEAD}\nWith 5 O2, their reaction doesn't balance yet: C 3 and 1 (differ), H 8 and 2 (differ), O 10 and 3 (differ). Start with "Check it:" and that count; don't give the right coefficients.`],
+    [['Balance 2H2 + O2 => 2H2O'], `${HEAD}\nWith 2 H2O, their reaction balances: H 4 and 4 (match), O 2 and 2 (match). Their proposal is right: your first word is "Yes", then show that count. Never doubt it, and never ask them to work it out again.`],
+    [['balance Ca(OH)2 + HCl -> CaCl2 + H2O'], `${HEAD}\nAs their reaction stands (Ca(OH)2 + HCl → CaCl2 + H2O): Ca 1 and 1 (match), O 2 and 1 (differ), H 3 and 2 (differ), Cl 1 and 2 (differ). Ask only about an element whose counts differ, never one that matches, and never give the coefficients.`],
+    [['balance  Fe  +  O2  ->  Fe2O3'], `${HEAD}\nAs their reaction stands (Fe  +  O2 → Fe2O3): Fe 1 and 2 (differ), O 2 and 3 (differ). Ask only about an element whose counts differ, never one that matches, and never give the coefficients.`],
+  ];
+  for (const [turns, expected] of REACTIONS) {
+    test(`homeworkMoment(${JSON.stringify(turns)})`, () => {
+      assert.equal(g.homeworkMoment(turns.map(user)), expected);
+    });
+  }
+
+  test('looksLikeProblemWork reads reactions as before', () => {
+    const one = (s) => g.looksLikeProblemWork([user(s)]);
+    assert.equal(one('H2 + O2 -> H2O'), true);
+    assert.equal(one('Fe + O2 → Fe2O3'), true);
+    assert.equal(one('x + 2 -> y'), false);
+    assert.equal(one('2H2 + O2'), false);
+  });
+
+  test('pushesOnHomework reads a bare "????" as before', () => {
+    assert.equal(g.pushesOnHomework('????'), true);
+    assert.equal(g.pushesOnHomework('  ?? !'), true);
+    assert.equal(g.pushesOnHomework('?? a'), false);
+    assert.equal(g.pushesOnHomework('!!!'), false);
+    assert.equal(g.pushesOnHomework(''), false);
   });
 
   test('findQuadraticLeak still finds a shared-root example', () => {
