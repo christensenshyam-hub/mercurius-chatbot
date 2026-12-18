@@ -1588,6 +1588,24 @@ describe('writingRequest: their own writing, not a topic that names writing', ()
     assert.equal(g.writingRequest(long.replace('my thinking', 'the thinking')), true);
   });
 
+  test('asking for one piece on a subject, or how to write one, is still writing', () => {
+    for (const t of [
+      'what is a good thesis for the great gatsby',
+      'thesis for gatsby?',
+      'whats a good hook for an essay about climate change',
+      'How do I write a thesis statement?',
+      'i dont know how to write a conclusion',
+    ]) {
+      assert.equal(g.writingRequest(t), true, t);
+      assert.equal(g.writingThread([user(t)]), true, t);
+    }
+    for (const t of [
+      'Should AI be used for essays about history?',
+      'How does autocomplete guess the next word in a sentence on my phone?',
+      'Can AI write a good essay?',
+    ]) assert.equal(g.writingRequest(t), false, t);
+  });
+
   test('an AI-literacy question that names a sentence or an essay is not writing', () => {
     for (const t of NOT_WRITING) {
       assert.equal(g.writingRequest(t), false, t);
