@@ -30,7 +30,8 @@ const MOTION_V = '4';
 // Homepage only: Merc's opening shot (docs/merc-intro.md). INTRO_GATE is its inline head script: it
 // decides before the first paint whether the shot plays (html.intro: home.css draws the curtain).
 // It plays only where it can start promptly: no shot on a connection Chrome's Network Information
-// rates slower than a good 4G (effectiveType 2g/3g, round trip over 100 ms or under 3 Mbit/s), and
+// rates slower than a good 4G (effectiveType 2g/3g, or a round trip over 120 ms; Lighthouse's slow 4G
+// reads 150). Not downlink: on a fresh profile Chrome reports about 1.5 Mbit/s whatever the line. And
 // when it plays intro.js is preloaded, so the shot starts with the first paint instead of queueing
 // behind the page's images (home.css drops the curtain 0.3 s after its first frame if it hasn't).
 // No layout. ?introdebug forces it, except under reduced motion or forced colours.
@@ -40,7 +41,7 @@ const INTRO_GATE = "(function(d,w){try{var h=d.documentElement,m=w.matchMedia,n=
   + "if(!m||!m('(prefers-reduced-motion: no-preference)').matches||m('(forced-colors: active)').matches)return;"
   + "try{s=sessionStorage.getItem('mercurius-intro')}catch(x){}"
   + "if(!/[?&]introdebug/.test(q)&&(location.hash||/[?&]tokenizer=/.test(q)||m('(prefers-reduced-data: reduce)').matches"
-  + "||(c&&(c.saveData||/2g|3g/.test(c.effectiveType)||c.rtt>100||c.downlink<3))"
+  + "||(c&&(c.saveData||/2g|3g/.test(c.effectiveType)||c.rtt>120))"
   + "||(e&&/reload|back_forward/.test(e.type))||innerWidth<320||innerHeight<480"
   + "||/bot|crawl|spider|slurp|facebookexternalhit|embedly|preview/i.test(n.userAgent)||s))return;"
   + "h.classList.add('intro');"

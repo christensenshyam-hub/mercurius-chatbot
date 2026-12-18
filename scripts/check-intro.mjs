@@ -99,6 +99,8 @@ async function connect() {
 const CONNECTION = {
   none: 'undefined',
   fast: "({ effectiveType: '4g', rtt: 50, downlink: 10, saveData: false })",
+  // What Chrome reports on a fresh profile, before it has measured anything (any line).
+  fresh: "({ effectiveType: '4g', rtt: 100, downlink: 1.45, saveData: false })",
   slow: "({ effectiveType: '4g', rtt: 150, downlink: 1.6, saveData: false })",
   '3g': "({ effectiveType: '3g', rtt: 300, downlink: 0.7, saveData: false })",
   save: "({ effectiveType: '4g', rtt: 50, downlink: 10, saveData: true })",
@@ -495,6 +497,13 @@ async function bypasses() {
     const s = await p.state();
     check('a fast connection (4G, 50 ms, 10 Mbit/s): the shot plays', playing(s), show(s));
     await done(p, 'fast');
+  }
+  {
+    const p = await openPage({ connection: 'fresh' });
+    await p.nav(PAGE);
+    const s = await p.state();
+    check('Chrome’s estimate on a fresh profile (4G, 100 ms, 1.45 Mbit/s): the shot plays', playing(s), show(s));
+    await done(p, 'fresh');
   }
   {
     const p = await openPage({ scripts: false });
