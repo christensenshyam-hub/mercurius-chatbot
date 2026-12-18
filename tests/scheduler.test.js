@@ -139,6 +139,10 @@ function makeDeps({ inactiveIds = [], env = {}, stats = ADMIN_STATS, purge: purg
     networkCountsBefore: async (ts) => { calls.purges.push(['networkCountsBefore', ts]); return 0; },
     lessonEventsBefore: async (ts) => { calls.purges.push(['lessonEventsBefore', ts]); return 0; },
     dailyStatsBefore: async (ts) => { calls.purges.push(['dailyStatsBefore', ts]); return 0; },
+    dailyDebateRoundsBefore: async (ts) => { calls.purges.push(['dailyDebateRoundsBefore', ts]); return 0; },
+    dailyDebateAttemptsBefore: async (ts) => { calls.purges.push(['dailyDebateAttemptsBefore', ts]); return 0; },
+    dailyDebateOutagesBefore: async (ts) => { calls.purges.push(['dailyDebateOutagesBefore', ts]); return 0; },
+    dailyDebateTalliesBefore: async (ts) => { calls.purges.push(['dailyDebateTalliesBefore', ts]); return 0; },
     inactiveSessionIds: async (before, limit) => {
       calls.purges.push(['inactiveSessionIds', before, limit]);
       return inactiveIds.slice(0, limit);
@@ -373,6 +377,11 @@ describe('retention', () => {
     // A network's sign-up and report counts: only today's read-back needs them.
     assert.deepEqual(purgeCalls(calls, 'networkCountsBefore'), [['networkCountsBefore', t - 2 * DAY]]);
     assert.deepEqual(purgeCalls(calls, 'lessonEventsBefore'), [['lessonEventsBefore', t - 400 * DAY]]);
+    // Daily Debate: the transcript like messages; the rest like the ledger.
+    assert.deepEqual(purgeCalls(calls, 'dailyDebateRoundsBefore'), [['dailyDebateRoundsBefore', t - 90 * DAY]]);
+    assert.deepEqual(purgeCalls(calls, 'dailyDebateAttemptsBefore'), [['dailyDebateAttemptsBefore', t - 400 * DAY]]);
+    assert.deepEqual(purgeCalls(calls, 'dailyDebateOutagesBefore'), [['dailyDebateOutagesBefore', t - 400 * DAY]]);
+    assert.deepEqual(purgeCalls(calls, 'dailyDebateTalliesBefore'), [['dailyDebateTalliesBefore', t - 400 * DAY]]);
     assert.deepEqual(purgeCalls(calls, 'inactiveSessionIds'), [['inactiveSessionIds', t - 365 * DAY, SESSION_BATCH]]);
     assert.deepEqual(calls.deleted, ['s1', 's2']);
     assert.equal(settings.get('last_retention_day'), '2026-09-24');
@@ -390,15 +399,15 @@ describe('retention', () => {
 
     now.advance(60_000);
     await s.tick();
-    assert.equal(calls.purges.length, 8, 'the sweep tick counted as the image purge too');
+    assert.equal(calls.purges.length, 12, 'the sweep tick counted as the image purge too');
     now.set(Date.UTC(2026, 8, 24, 23, 0, 0));
     await s.tick();
-    assert.equal(dailyPurges(calls).length, 7, 'no second sweep the same day');
+    assert.equal(dailyPurges(calls).length, 11, 'no second sweep the same day');
 
     const t2 = Date.UTC(2026, 8, 25, 8, 0, 0);
     now.set(t2);
     await s.tick();
-    assert.equal(dailyPurges(calls).length, 14, 'runs again the next day');
+    assert.equal(dailyPurges(calls).length, 22, 'runs again the next day');
     assert.deepEqual(purgeCalls(calls, 'messagesBefore')[1], ['messagesBefore', t2 - 90 * DAY]);
   });
 
@@ -550,7 +559,7 @@ describe('retention', () => {
     const sweep = logger.entries.find((e) => /retention sweep/.test(e.msg));
     assert.ok(sweep, 'counts are logged even when nothing was deleted');
     assert.equal(sweep.fields.total, 0);
-    assert.deepEqual(sweep.fields.counts, { messages: 0, images: 0, reports: 0, usage: 0, network_counts: 0, lesson_events: 0, daily_stats: 0, sessions: 0 });
+    assert.deepEqual(sweep.fields.counts, { messages: 0, images: 0, reports: 0, usage: 0, network_counts: 0, lesson_events: 0, daily_stats: 0, daily_debate_rounds: 0, daily_debate_attempts: 0, daily_debate_outages: 0, daily_debate_tallies: 0, sessions: 0 });
   });
 
   test('purge return shapes: number, { changes }, { rowCount }, array, undefined', async () => {
@@ -567,7 +576,7 @@ describe('retention', () => {
     const s = createScheduler(deps);
     await s.tick();
     const sweep = logger.entries.find((e) => /retention sweep/.test(e.msg));
-    assert.deepEqual(sweep.fields.counts, { messages: 3, images: 4, reports: 5, usage: 2, network_counts: 0, lesson_events: 0, daily_stats: 0, sessions: 0 });
+    assert.deepEqual(sweep.fields.counts, { messages: 3, images: 4, reports: 5, usage: 2, network_counts: 0, lesson_events: 0, daily_stats: 0, daily_debate_rounds: 0, daily_debate_attempts: 0, daily_debate_outages: 0, daily_debate_tallies: 0, sessions: 0 });
     assert.match(notifies(calls, 'retention')[0].text, /14 rows removed/);
   });
 
@@ -987,6 +996,10 @@ describe('digestStatsFromAdminStats', () => {
           networkCountsBefore: (ts) => db.purgeNetworkCountsBefore(ts),
           lessonEventsBefore: (ts) => db.purgeLessonEventsBefore(ts),
           dailyStatsBefore: (ts) => db.purgeDailyStatsBefore(ts),
+          dailyDebateRoundsBefore: (ts) => db.purgeDailyDebateRoundsBefore(ts),
+          dailyDebateAttemptsBefore: (ts) => db.purgeDailyDebateAttemptsBefore(ts),
+          dailyDebateOutagesBefore: (ts) => db.purgeDailyDebateOutagesBefore(ts),
+          dailyDebateTalliesBefore: (ts) => db.purgeDailyDebateTalliesBefore(ts),
           inactiveSessionIds: (before, limit) => db.inactiveSessionIds(before, limit),
           deleteSession: (id) => db.deleteSession(id),
         },
@@ -1125,5 +1138,29 @@ describe('lifecycle', () => {
     const s = createScheduler(deps);
     assert.doesNotThrow(() => { s.stop(); s.stop(); });
     assert.equal(s.state().running, false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Daily Debate topics running low (plan §7): from the scheduler, not traffic
+// ---------------------------------------------------------------------------
+describe('daily debate topics check', () => {
+  test('runs once per UTC day, again the next day; a throw is logged and never retried every minute', async () => {
+    const seen = [];
+    const { deps, now, logger } = makeDeps({ dailyDebateTopicsCheck: async (t) => { seen.push(t); if (seen.length === 1) throw new Error('boom'); } });
+    const s = createScheduler(deps);
+    await s.tick();
+    now.advance(60_000);
+    await s.tick();
+    assert.equal(seen.length, 1);
+    assert.ok(logger.entries.some((e) => e.level === 'error' && e.fields.stage === 'daily_debate_topics'));
+    now.advance(DAY);
+    await s.tick();
+    assert.equal(seen.length, 2);
+  });
+
+  test('absent dep: nothing runs (optional)', async () => {
+    const { deps } = makeDeps();
+    await createScheduler(deps).tick();
   });
 });

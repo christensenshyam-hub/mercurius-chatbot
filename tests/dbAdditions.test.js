@@ -135,7 +135,7 @@ describe('usage ledger', () => {
     const got = await db.networkUsageSince(net, t0);
     assert.ok(Math.abs(got.usd - 0.75) < 1e-9, `every call billed today (${got.usd})`);
     assert.deepEqual([got.images, got.imageBytes], [2, 1000]);
-    const none = { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0 };
+    const none = { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0, debateUsd: 0, webDebateStarts: 0 };
     assert.deepEqual(await db.networkUsageSince('net_never_seen', t0), none);
     assert.deepEqual(await db.networkUsageSince(null, t0), none, 'no hash, no query');
     const rows = await db.queryRaw('SELECT bytes FROM usage WHERE ip_hash = ? ORDER BY ts', [net]);
@@ -443,5 +443,21 @@ describe('production refuses to boot without DATABASE_URL', () => {
       assert.equal(r.status, 0, `NODE_ENV=${NODE_ENV || '(unset)'}: ${r.stderr}`);
       assert.match(r.stdout, /loaded/);
     }
+  });
+});
+
+describe('Daily Debate model-call slots', () => {
+  test('a slot is spent up to the cap, and a refund gives one back (never below 0)', async () => {
+    const s = sid();
+    await db.getOrCreateSession(s);
+    assert.equal(await db.ddInsertAttempt({ sessionId: s, puzzleNumber: 3, topicId: 'dogs-vs-cats', side: 'for', client: 'ios', productDay: '2026-12-18', startedAt: Date.now() }), true);
+    for (let i = 0; i < 3; i++) assert.equal(await db.ddUseModelCall(s, 3, 2), i < 2);
+    assert.equal(await db.ddRefundModelCall(s, 3), true);
+    assert.equal((await db.ddAttempt(s, 3)).modelCalls, 1);
+    assert.equal(await db.ddUseModelCall(s, 3, 2), true, 'the refunded slot is usable again');
+    assert.equal(await db.ddRefundModelCall(s, 3), true);
+    assert.equal(await db.ddRefundModelCall(s, 3), true);
+    assert.equal(await db.ddRefundModelCall(s, 3), false, 'never below zero');
+    assert.equal((await db.ddAttempt(s, 3)).modelCalls, 0);
   });
 });
