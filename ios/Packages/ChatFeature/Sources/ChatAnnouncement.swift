@@ -34,12 +34,15 @@ enum ChatAnnouncement {
         }
     }
 
-    /// After a [Q] option is picked and graded on the device.
-    static func quizPick(index: Int, quiz: QuizBlock) -> String {
+    /// After a [Q] option is picked and graded on the device. Without
+    /// `revealsAnswer` (Basics safety lessons, where the same check comes
+    /// back) a wrong pick doesn't name the answer.
+    static func quizPick(index: Int, quiz: QuizBlock, revealsAnswer: Bool = true) -> String {
         guard let answer = quiz.answerIndex, quiz.options.indices.contains(answer) else {
             return "Answer sent."
         }
         if index == answer { return "Correct." }
+        guard revealsAnswer else { return "Not quite." }
         return "Not quite. The answer is \(letter(answer)): \(InlineMarkdown.spoken(quiz.options[answer]))."
     }
 

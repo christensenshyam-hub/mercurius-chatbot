@@ -373,6 +373,8 @@ struct MacShellView: View {
                 ? BasicsLessonOptions(wrapUp: AppShellView.basicsWrapUp(for: lesson.id))
                 : nil
         )
+        // Safety lessons re-ask a missed check, so a wrong pick keeps the answer hidden.
+        .environment(\.quizRevealsAnswerOnWrongPick, !BasicsCurriculum.safetyLessonIds.contains(lesson.id))
         // The complete card's week row: this week's count, read again as the
         // completion lands (the progress store is observed). Basics has no
         // weekly goal (BEGINNER_GUIDE §2.5).
