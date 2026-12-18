@@ -324,6 +324,83 @@ struct MacShellModelTests {
         #expect(stops == 0, "no lesson open: nothing to stop")
     }
 
+    // MARK: Leaving a lesson stops its reply
+
+    private var lesson2: Lesson { MercuriusCurriculum.units[0].lessons[1] }
+
+    /// A shell with `lesson1` open and a stop that counts its calls.
+    private func shellWithOpenLesson() -> (MacShellModel, () -> Int) {
+        let shell = makeShell()
+        shell.openLesson(lesson1)
+        var stops = 0
+        shell.registerLessonStop { stops += 1 }
+        return (shell, { stops })
+    }
+
+    @Test("Clicking a row away from a lesson stops its reply in flight")
+    func showStopsTheLesson() {
+        let (shell, stops) = shellWithOpenLesson()
+        shell.show(.today)
+        #expect(stops() == 1)
+        #expect(shell.activeLesson == nil)
+    }
+
+    @Test("Reopening the lesson already showing leaves its reply running")
+    func reopeningSameLessonKeepsIt() {
+        let (shell, stops) = shellWithOpenLesson()
+        shell.openLesson(lesson1)
+        #expect(stops() == 0)
+        #expect(shell.activeLesson == lesson1)
+    }
+
+    @Test("Opening another lesson stops the one it replaces")
+    func anotherLessonStopsTheFirst() {
+        let (shell, stops) = shellWithOpenLesson()
+        shell.openLesson(lesson2)
+        #expect(stops() == 1)
+        #expect(shell.activeLesson == lesson2)
+    }
+
+    @Test("New Chat, Learning Path, a unit check and Today's done-path button each stop the lesson")
+    func everyOtherWayOutStopsTheLesson() {
+        let ways: [(String, (MacShellModel) -> Void)] = [
+            ("newChat", { $0.newChat() }),
+            ("showPath", { $0.showPath() }),
+            ("openUnitTest", { $0.openUnitTest(MercuriusCurriculum.units[0]) }),
+            ("open(nil)", { $0.open(nil) }),
+        ]
+        for (name, leave) in ways {
+            let (shell, stops) = shellWithOpenLesson()
+            leave(shell)
+            #expect(stops() == 1, "\(name)")
+            #expect(shell.activeLesson == nil, "\(name)")
+        }
+    }
+
+    @Test("With no lesson open, a click stops nothing")
+    func noLessonNothingToStop() {
+        let shell = makeShell()
+        var stops = 0
+        shell.registerLessonStop { stops += 1 }
+        shell.show(.today)
+        #expect(stops == 0)
+    }
+
+    @Test("Done (closeActivity) leaves the stop to the lesson, which already cancelled")
+    func closeActivityDoesNotStop() {
+        let (shell, stops) = shellWithOpenLesson()
+        shell.closeActivity()
+        #expect(stops() == 0)
+    }
+
+    @Test("A lesson left behind isn't stopped again by a later erase")
+    func leftLessonNotStoppedAgainOnErase() {
+        let (shell, stops) = shellWithOpenLesson()
+        shell.show(.today)
+        shell.beforeSettingsErase()
+        #expect(stops() == 1)
+    }
+
     @Test("A narrow window folds the sidebar away and a wide one brings it back — unless the student folded it")
     func sidebarFoldsWithWidth() {
         let fold = MacShellView.sidebarFoldWidth

@@ -182,6 +182,7 @@ public final class MacShellModel {
     /// View ▸ Learning Path (⌘2): the unit holding the next stop.
     public func showPath() {
         guard !isGated else { return }
+        leaveActiveLesson()
         activeLesson = nil
         activeUnitTest = nil
         selection = .unit(Self.pathUnitId(frontier: progress.frontier(in: track), track: track))
@@ -237,6 +238,7 @@ public final class MacShellModel {
     // MARK: - Routing
 
     private func route(to destination: Destination) {
+        leaveActiveLesson()
         activeLesson = nil
         activeUnitTest = nil
         selection = destination
@@ -296,6 +298,7 @@ public final class MacShellModel {
     /// progress" once its conversation exists and complete only when the
     /// server reports proficiency.
     func openLesson(_ lesson: Lesson) {
+        leaveActiveLesson(keeping: lesson.id)
         progress.markOpened(lesson.id)
         lastActivityStore.touch()
         activeUnitTest = nil
@@ -308,6 +311,7 @@ public final class MacShellModel {
 
     /// Open a unit's check in the detail column, under its unit's row.
     func openUnitTest(_ unit: CurriculumFeature.Unit) {
+        leaveActiveLesson()
         lastActivityStore.touch()
         activeLesson = nil
         selection = .unit(unit.id)
@@ -321,6 +325,7 @@ public final class MacShellModel {
         case .lesson(let lesson): openLesson(lesson)
         case .unitTest(let unit): openUnitTest(unit)
         case nil:
+            leaveActiveLesson()
             activeLesson = nil
             activeUnitTest = nil
             selection = .unit(Self.pathUnitId(frontier: nil, track: track))
@@ -331,6 +336,21 @@ public final class MacShellModel {
     func closeActivity() {
         activeLesson = nil
         activeUnitTest = nil
+    }
+
+    /// Leaving the open lesson any way but its Done (which cancels before
+    /// it closes): a sidebar click, a menu command, Learning Path, a unit
+    /// check, the certificate's Deep dive or another lesson (the
+    /// celebration's next one, a reminder's). Its reply still
+    /// coming in stops, so it doesn't keep spending, writing into the
+    /// lesson's thread or completing the lesson off screen — nor race the
+    /// lesson reopened over it. Reopening the lesson already showing
+    /// (`keeping` its id) leaves it as it is. The next lesson registers its
+    /// own stop as it appears.
+    private func leaveActiveLesson(keeping id: String? = nil) {
+        guard let lesson = activeLesson, lesson.id != id else { return }
+        lessonStop?()
+        lessonStop = nil
     }
 
     /// The open lesson hands over how to stop its reply in flight.
