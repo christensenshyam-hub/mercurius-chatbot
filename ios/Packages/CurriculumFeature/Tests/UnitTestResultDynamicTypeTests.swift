@@ -19,6 +19,12 @@ struct UnitTestResultDynamicTypeTests {
                 < UnitTestView.headerEyebrow(unitNumber: "01", at: .large).count)
     }
 
+    @Test("The fixed header stops growing at an accessibility size, short of AX5")
+    func headerCap() {
+        #expect(UnitTestView.headerSizeCap.isAccessibilitySize)
+        #expect(UnitTestView.headerSizeCap < .accessibility5)
+    }
+
     @Test("Score rows stack label over value at every accessibility size, and only there")
     func stackedRows() {
         for size in DynamicTypeSize.allCases {

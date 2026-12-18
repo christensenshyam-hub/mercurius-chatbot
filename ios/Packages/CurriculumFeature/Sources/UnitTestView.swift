@@ -202,6 +202,8 @@ public struct UnitTestView: View {
                 Text("Done")
                     .font(BrandFont.bodyEmphasized)
                     .foregroundStyle(BrandColor.accentText)
+                    // One word, never broken ("Don / e" at AX5).
+                    .fixedSize()
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -211,7 +213,14 @@ public struct UnitTestView: View {
         .padding(.horizontal, BrandSpacing.lg)
         .padding(.top, BrandSpacing.md)
         .padding(.bottom, BrandSpacing.sm)
+        // The header stays put above the scrolling result: uncapped, at AX5
+        // it took half an iPhone 16's height. Capped like the lesson header.
+        .dynamicTypeSize(...Self.headerSizeCap)
     }
+
+    /// The largest text size the fixed header grows to (the lesson
+    /// header's cap, `CurriculumLessonView`).
+    static let headerSizeCap = DynamicTypeSize.accessibility2
 
     @ViewBuilder private var content: some View {
         #if os(macOS)
