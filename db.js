@@ -1634,7 +1634,8 @@ module.exports = {
   //                    lesson rows that day. The three partition d1 (sizes
   //                    and retained sum to d1's). An aggregate of rows
   //                    already kept (usage, lesson_events): no new field or
-  //                    event.
+  //                    event. null (and logged) if its query fails, so the
+  //                    rest of the stats and the digest still go out.
   //   reportsOpen      all-time count of reports with resolved_at IS NULL
   //                    (the queue length, not a windowed figure).
   async getAdminStats({ days = 7, now = Date.now() } = {}) {
@@ -1713,10 +1714,18 @@ module.exports = {
       }
       retention[`d${n}`] = { cohortSize, retained, rate: cohortSize > 0 ? retained / cohortSize : null };
     }
-    // d1 split by day 0, over exactly retention.d1's cohort days.
-    const byDay0 = await act.d1BySession0();
-    retention.d1BySession0 = {};
-    for (const b of D1_SESSION0_BUCKETS) {
+    // d1 split by day 0, over exactly retention.d1's cohort days. Optional:
+    // if its query fails (e.g. a dialect slip on Postgres) the field is null
+    // and logged, rather than failing the whole admin view and the daily
+    // digest, which both read getAdminStats.
+    let byDay0 = null;
+    try {
+      byDay0 = await act.d1BySession0();
+    } catch (e) {
+      logger.error({ err: e }, 'getAdminStats: d1BySession0 failed (field left null)');
+    }
+    retention.d1BySession0 = byDay0 ? {} : null;
+    for (const b of byDay0 ? D1_SESSION0_BUCKETS : []) {
       let cohortSize = 0, retained = 0;
       for (let d = firstIdx - 1; d <= todayIdx - 2; d++) {
         const c = byDay0.get(d);
