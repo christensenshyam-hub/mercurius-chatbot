@@ -78,15 +78,8 @@ struct HomeState: Equatable {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> HomeState {
-        var (next, pendingCheck) = nextStop(in: track, progress: progress,
+        let (next, pendingCheck) = homeStop(in: track, progress: progress,
                                             movesPastPendingCheck: movesPastPendingCheck)
-        // The lesson the student left half-finished beats the path's order:
-        // units are independent, so it can sit past the frontier (see
-        // `lessonLeftMidway`). Only over a lesson: a check the Mac keeps as
-        // its one next stop stays put.
-        if case .lesson = next, let left = lessonLeftMidway(in: track, progress: progress) {
-            next = .lesson(left)
-        }
         let deepDiveNext = track == .basics && next == nil
             ? deepDiveLead(progress: progress, movesPastPendingCheck: movesPastPendingCheck) : nil
         let resumesNext: Bool
@@ -115,7 +108,8 @@ struct HomeState: Equatable {
     /// `movesPastPendingCheck`, the next open lesson when the frontier is an
     /// unpassed unit check (units are independent), with that check as
     /// `pendingCheck`. Home, its Deep dive lead and the certificate card's
-    /// "Take the Deep dive" all resolve it here, so they agree.
+    /// "Take the Deep dive" all build on it (through `homeStop`), so they
+    /// agree.
     @MainActor
     static func nextStop(
         in track: CurriculumTrack,
@@ -130,12 +124,31 @@ struct HomeState: Equatable {
         return (frontier, nil)
     }
 
+    /// What Home leads to in `track`: `nextStop`, except that the lesson the
+    /// student left half-finished beats the path's order (units are
+    /// independent, so it can sit past the frontier; see `lessonLeftMidway`).
+    /// Only over a lesson: a check the Mac keeps as its one next stop stays
+    /// put. Home and its Deep dive lead both resolve it here, so they agree.
+    @MainActor
+    static func homeStop(
+        in track: CurriculumTrack,
+        progress: CurriculumProgressStore,
+        movesPastPendingCheck: Bool
+    ) -> (stop: MercuriusCurriculum.PathStop?, pendingCheck: CurriculumFeature.Unit?) {
+        let (next, pendingCheck) = nextStop(in: track, progress: progress,
+                                            movesPastPendingCheck: movesPastPendingCheck)
+        if case .lesson = next, let left = lessonLeftMidway(in: track, progress: progress) {
+            return (.lesson(left), pendingCheck)
+        }
+        return (next, pendingCheck)
+    }
+
     /// The lesson the student last opened, when they had started it (its
     /// conversation exists) and left it unfinished: Home's Continue reopens
     /// it, even in a later unit than the frontier (every unit's first lesson
     /// is open). Opened isn't started: a lesson merely opened, or one
-    /// already complete (a review), doesn't count. Home only; reminders and
-    /// the Deep dive lead keep `nextStop`'s path order.
+    /// already complete (a review), doesn't count. Home (and its Deep dive
+    /// lead) only; reminders keep `nextStop`'s path order.
     @MainActor
     static func lessonLeftMidway(in track: CurriculumTrack,
                                  progress: CurriculumProgressStore) -> Lesson? {
@@ -154,7 +167,7 @@ struct HomeState: Equatable {
     @MainActor
     static func deepDiveLead(progress: CurriculumProgressStore,
                              movesPastPendingCheck: Bool) -> MercuriusCurriculum.PathStop? {
-        nextStop(in: .deepDive, progress: progress, movesPastPendingCheck: movesPastPendingCheck).stop
+        homeStop(in: .deepDive, progress: progress, movesPastPendingCheck: movesPastPendingCheck).stop
     }
 
     /// What the primary button opens: the Deep dive's next stop when it

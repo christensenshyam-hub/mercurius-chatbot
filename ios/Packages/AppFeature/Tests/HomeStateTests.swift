@@ -490,6 +490,22 @@ struct HomeStateTests {
         #expect(home.next == .lesson(unit3.lessons[0]))
         #expect(home.pendingCheck == unit1)
     }
+
+    @Test("A Basics graduate's Deep dive lesson left mid-way: Take the Deep dive reopens it, as that Home will")
+    func deepDiveLeadReopensTheLessonLeftMidway() {
+        let store = makeStore()
+        for lesson in BasicsCurriculum.allLessons { store.markCompleted(lesson.id) }
+        let left = unit3.lessons[0]
+        store.markOpened(left.id)
+        store.markInProgress(left.id, conversationId: UUID())
+        let state = build(store, track: .basics)
+        #expect(state.primarySwitchesToDeepDive)
+        #expect(state.primaryStop == .lesson(left))
+        #expect(state.primaryActionHint == "Opens the Deep dive where you left off")
+        // The certificate card's button, and the Deep dive Home it lands on, agree.
+        #expect(HomeState.deepDiveLead(progress: store, movesPastPendingCheck: true) == .lesson(left))
+        #expect(build(store).next == state.primaryStop)
+    }
 }
 
 // AUD-50: on an iPhone SE, Home's reminder card pushed "Chat with Merc"
