@@ -445,3 +445,19 @@ describe('production refuses to boot without DATABASE_URL', () => {
     }
   });
 });
+
+describe('Daily Debate model-call slots', () => {
+  test('a slot is spent up to the cap, and a refund gives one back (never below 0)', async () => {
+    const s = sid();
+    await db.getOrCreateSession(s);
+    assert.equal(await db.ddInsertAttempt({ sessionId: s, puzzleNumber: 3, topicId: 'dogs-vs-cats', side: 'for', client: 'ios', productDay: '2026-12-18', startedAt: Date.now() }), true);
+    for (let i = 0; i < 3; i++) assert.equal(await db.ddUseModelCall(s, 3, 2), i < 2);
+    assert.equal(await db.ddRefundModelCall(s, 3), true);
+    assert.equal((await db.ddAttempt(s, 3)).modelCalls, 1);
+    assert.equal(await db.ddUseModelCall(s, 3, 2), true, 'the refunded slot is usable again');
+    assert.equal(await db.ddRefundModelCall(s, 3), true);
+    assert.equal(await db.ddRefundModelCall(s, 3), true);
+    assert.equal(await db.ddRefundModelCall(s, 3), false, 'never below zero');
+    assert.equal((await db.ddAttempt(s, 3)).modelCalls, 0);
+  });
+});

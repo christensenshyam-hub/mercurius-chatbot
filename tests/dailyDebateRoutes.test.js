@@ -222,19 +222,22 @@ describe('Daily Debate: a game end to end', () => {
     assert.match(priv.json.noticeMessage, /90 days/);
   });
 
-  test('at most 10 model calls per puzzle per session; then fallbacks with no call', async () => {
+  test('at most 10 model calls per puzzle per session: honest worst case finishes; past the cap a round is refused, not a fallback', async () => {
     const s = sid();
     await a.post('start', { sessionId: s, puzzleNumber: today, side: 'for' });
-    for (let r = 1; r <= 5; r++) await a.post('round', { sessionId: s, puzzleNumber: today, round: r, argument: `MOCK_DEBATE_MALFORMED round ${r}` });
+    let last;
+    for (let r = 1; r <= 5; r++) last = await a.post('round', { sessionId: s, puzzleNumber: today, round: r, argument: `MOCK_DEBATE_MALFORMED round ${r}` });
+    assert.equal(last.json.attempt.status, 'complete', 'five rounds that each needed a retry still finish');
     const usage = () => rows(db, "SELECT COUNT(*) AS n FROM usage WHERE session_id = ? AND kind = 'debate'", s)[0].n;
     await waitFor(usage, (n) => n >= 10);
     assert.equal(rows(db, 'SELECT model_calls FROM daily_debate_attempts WHERE session_id = ?', s)[0].model_calls, 10);
-    // Three under-13 retries spend calls; the cap still holds the total.
+    // Under-13 retries spend calls; the cap holds the total, and the round
+    // after it is refused (no free yellow).
     const s2 = sid();
     await a.post('start', { sessionId: s2, puzzleNumber: today, side: 'for' });
     for (let i = 0; i < 12; i++) await a.post('round', { sessionId: s2, puzzleNumber: today, round: 1, argument: 'MOCK_DEBATE_NOTICE:under13 again' });
     const capped = await a.post('round', { sessionId: s2, puzzleNumber: today, round: 1, argument: GOOD });
-    assert.equal(capped.json.fallback, true);
+    assert.deepEqual([capped.status, capped.json.error, capped.json.fallback], [429, 'round_limit', undefined]);
     assert.equal(rows(db, 'SELECT model_calls FROM daily_debate_attempts WHERE session_id = ?', s2)[0].model_calls, 10);
   });
 
@@ -372,15 +375,19 @@ describe('Daily Debate when the model can\'t be used', () => {
 describe('Daily Debate gates: kill switch, budgets, the network bucket', () => {
   test('kill switch: no new starts (resting, streak-safe, an outage day), and an open debate finishes on fallbacks with no call', async () => {
     const shared = path.join(os.tmpdir(), `merc-dd-kill-${crypto.randomBytes(4).toString('hex')}.db`);
-    const live = api((await boot({ DAILY_DEBATE_ENABLED: '1' }, shared)).base);
-    const killed = api((await boot({ DAILY_DEBATE_ENABLED: '1', CLAUDE_DISABLED: '1' }, shared)).base);
+    // The outage row takes the product zone's number (STREAK_TZ), so the
+    // product zone matches the request's here.
+    const live = api((await boot({ DAILY_DEBATE_ENABLED: '1', STREAK_TZ: 'UTC' }, shared)).base);
+    const killed = api((await boot({ DAILY_DEBATE_ENABLED: '1', CLAUDE_DISABLED: '1', STREAK_TZ: 'UTC' }, shared)).base);
     const n = (await live.today(null)).json.puzzle.number;
     const s = sid();
     assert.equal((await live.post('start', { sessionId: s, puzzleNumber: n, side: 'for' })).status, 200);
     const t = await killed.today(s);
-    assert.deepEqual([t.json.available, t.json.reason, t.json.canStart], [false, 'resting', false]);
+    assert.deepEqual([t.json.available, t.json.reason, t.json.canStart, t.json.streakSafe], [false, 'resting', false, true]);
+    assert.match(t.json.message, /streak is safe/);
     const fresh = await killed.post('start', { sessionId: sid(), puzzleNumber: n, side: 'for' });
     assert.deepEqual([fresh.status, fresh.json.error, fresh.json.streakSafe], [503, 'resting', true]);
+    assert.match(fresh.json.message, /streak is safe/);
     const r = await killed.post('round', { sessionId: s, puzzleNumber: n, round: 1, argument: GOOD });
     assert.deepEqual([r.json.tile, r.json.fallback], ['yellow', true]);
     assert.equal(rows(shared, 'SELECT COUNT(*) AS n FROM usage WHERE session_id = ?', s)[0].n, 0, 'no model call');
@@ -406,11 +413,17 @@ describe('Daily Debate gates: kill switch, budgets, the network bucket', () => {
   test("the web budget spent: the web rests (no outage), the app plays", async () => {
     const { base, db } = await boot({ DAILY_DEBATE_ENABLED: '1', DAILY_DEBATE_WEB_ENABLED: '1', DAILY_DEBATE_WEB_BUDGET_USD: '0' });
     const a = api(base);
-    assert.equal((await a.today(null)).json.available, true);
+    const appToday = await a.today(null);
+    assert.deepEqual([appToday.json.available, appToday.json.streakSafe, appToday.json.message], [true, null, null]);
     const web = await a.today(null, { Origin: WEB_ORIGIN });
-    assert.deepEqual([web.json.available, web.json.reason], [false, 'resting']);
+    assert.deepEqual([web.json.available, web.json.reason, web.json.streakSafe], [false, 'resting', false]);
     const start = await a.post('start', { sessionId: sid(), puzzleNumber: web.json.puzzle.number, side: 'for', consentVersion: 1 }, { Origin: WEB_ORIGIN });
     assert.deepEqual([start.status, start.json.error, start.json.streakSafe], [503, 'resting', false]);
+    // Not an outage, so the copy must not promise a safe streak.
+    for (const message of [web.json.message, start.json.message]) {
+      assert.doesNotMatch(message, /streak/i);
+      assert.match(message, /Mercurius app/);
+    }
     assert.equal(rows(db, 'SELECT COUNT(*) AS n FROM daily_debate_outages')[0].n, 0);
   });
 
@@ -456,5 +469,97 @@ describe('Daily Debate: the resume rule across days (an earlier unfinished debat
     await now.post('start', { sessionId: s3, puzzleNumber: n, side: 'for' });
     const zoneBack = await yesterday.post('start', { sessionId: s3, puzzleNumber: n - 1, side: 'for' });
     assert.deepEqual([zoneBack.status, zoneBack.json.reason], [409, 'already_played_later'], 'switching the zone back never replays');
+  });
+});
+
+describe('Daily Debate topics-low check (run by the scheduler)', () => {
+  const routes = require('../lib/dailyDebateRoutes');
+  function mountWith(env, notes) {
+    const noop = () => {};
+    return routes.mount({ get: noop, post: noop }, {
+      env,
+      alerts: { notify: async (key, text) => { notes.push({ key, text }); return true; } },
+      productDay: require('../lib/productDay'),
+      validate: () => noop,
+      asyncRoute: (f) => f,
+    });
+  }
+  const LAUNCH = '2026-01-01';
+  const at = (days) => Date.UTC(2026, 0, 1, 0, 0, 0) + days * 86_400_000;
+
+  test('counts from the earliest zone; alerts under 14 left; silent while Daily Debate is off', async () => {
+    const notes = [];
+    const on = mountWith({ DAILY_DEBATE_ENABLED: '1', DAILY_DEBATE_LAUNCH_DAY: LAUNCH }, notes);
+    assert.deepEqual(on.checkTopicsLow(at(10)), { checked: true, left: 49, alerted: false }, 'UTC+14 is already on #11');
+    const low = on.checkTopicsLow(at(50));
+    assert.deepEqual([low.checked, low.left, low.alerted], [true, 9, true]);
+    await sleep(5);
+    assert.equal(notes.length, 1);
+    assert.match(notes[0].text, /9 scheduled topics left/);
+    const webOnly = mountWith({ DAILY_DEBATE_WEB_ENABLED: '1', DAILY_DEBATE_LAUNCH_DAY: LAUNCH }, notes);
+    assert.equal(webOnly.checkTopicsLow(at(50)).checked, false, 'the web switch alone plays nothing');
+    const off = mountWith({ DAILY_DEBATE_LAUNCH_DAY: LAUNCH }, notes);
+    assert.deepEqual(off.checkTopicsLow(at(50)), { checked: false });
+  });
+});
+
+describe('Daily Debate review fixes', () => {
+  test('burning the call cap on under-13 notices never earns a free yellow: the round is refused, the claim released', async () => {
+    const { base, db } = await boot({ DAILY_DEBATE_ENABLED: '1', CHAT_IP_PER_MIN: '1000' });
+    const a = api(base);
+    const n = (await a.today(null)).json.puzzle.number;
+    const s = sid();
+    await a.post('start', { sessionId: s, puzzleNumber: n, side: 'for' });
+    for (let i = 0; i < 10; i++) {
+      const r = await a.post('round', { sessionId: s, puzzleNumber: n, round: 1, argument: 'I am 12 MOCK_DEBATE_NOTICE:under13' });
+      assert.equal(r.json.outcome, 'under13', `notice ${i + 1}`);
+    }
+    assert.equal(rows(db, 'SELECT model_calls FROM daily_debate_attempts WHERE session_id = ?', s)[0].model_calls, 10);
+    const r = await a.post('round', { sessionId: s, puzzleNumber: n, round: 1, argument: 'x' });
+    assert.deepEqual([r.status, r.json.error, r.json.retryable, r.json.tile], [429, 'round_limit', false, undefined]);
+    assert.ok(r.json.message);
+    assert.equal(pendingRounds(db), 0);
+    assert.equal(rows(db, 'SELECT COUNT(*) AS n FROM daily_debate_rounds WHERE session_id = ?', s)[0].n, 0);
+    const t = await a.today(s);
+    assert.deepEqual([t.json.attempt.status, t.json.attempt.tiles], ['in_progress', []]);
+  });
+
+  test('the web switch stops a web-started debate even when a later request drops its Origin and says it is the app', async () => {
+    const shared = path.join(os.tmpdir(), `merc-dd-websw-${crypto.randomBytes(4).toString('hex')}.db`);
+    const webOn = api((await boot({ DAILY_DEBATE_ENABLED: '1', DAILY_DEBATE_WEB_ENABLED: '1' }, shared)).base);
+    const webOff = api((await boot({ DAILY_DEBATE_ENABLED: '1', DAILY_DEBATE_WEB_ENABLED: '' }, shared)).base);
+    const n = (await webOn.today(null)).json.puzzle.number;
+    const w = sid();
+    assert.equal((await webOn.post('start', { sessionId: w, puzzleNumber: n, side: 'for', consentVersion: 1 }, { Origin: WEB_ORIGIN })).status, 200);
+    const r = await webOff.post('round', { sessionId: w, puzzleNumber: n, round: 1, argument: GOOD, client: 'ios' });
+    assert.deepEqual([r.status, r.json.error], [404, 'disabled']);
+    assert.equal(rows(shared, 'SELECT COUNT(*) AS n FROM usage WHERE session_id = ?', w)[0].n, 0, 'no web spend while the web is off');
+    const app = sid();
+    await webOff.post('start', { sessionId: app, puzzleNumber: n, side: 'for', client: 'ios' });
+    assert.equal((await webOff.post('round', { sessionId: app, puzzleNumber: n, round: 1, argument: GOOD, client: 'ios' })).json.outcome, 'scored', 'the apps play on');
+  });
+
+  test("an outage is recorded for the product zone's number, never a far-east zone's tomorrow", async () => {
+    // Product zone UTC-12, request zone UTC+14: 26 hours apart, so the
+    // request's number is always ahead of the product zone's.
+    const { base, db } = await boot({ DAILY_DEBATE_ENABLED: '1', CLAUDE_DISABLED: '1', STREAK_TZ: 'Etc/GMT+12' });
+    const a = api(base);
+    const product = (await a.today(null, { 'X-Time-Zone': 'Etc/GMT+12' })).json.puzzle.number;
+    await waitFor(() => rows(db, 'SELECT puzzle_number FROM daily_debate_outages'), (x) => x.length === 1);
+    const east = await a.today(null, { 'X-Time-Zone': 'Pacific/Kiritimati' });
+    assert.ok(east.json.puzzle.number > product, `${east.json.puzzle.number} > ${product}`);
+    await a.post('start', { sessionId: sid(), puzzleNumber: east.json.puzzle.number, side: 'for' }, { 'X-Time-Zone': 'Pacific/Kiritimati' });
+    await sleep(100);
+    assert.deepEqual(rows(db, 'SELECT puzzle_number FROM daily_debate_outages').map((r) => r.puzzle_number), [product]);
+  });
+
+  test('the web start cap points to the app, not to cellular data', async () => {
+    const { base } = await boot({ DAILY_DEBATE_ENABLED: '1', DAILY_DEBATE_WEB_ENABLED: '1', IP_DAILY_DEBATE_WEB_STARTS: '0' });
+    const a = api(base);
+    const n = (await a.today(null)).json.puzzle.number;
+    const r = await a.post('start', { sessionId: sid(), puzzleNumber: n, side: 'for', consentVersion: 1 }, { Origin: WEB_ORIGIN });
+    assert.deepEqual([r.status, r.json.error, r.json.scope], [429, 'daily_limit', 'ip']);
+    assert.match(r.json.message, /Mercurius app/);
+    assert.doesNotMatch(r.json.message, /cellular/i);
   });
 });

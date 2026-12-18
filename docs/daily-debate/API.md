@@ -11,7 +11,7 @@ Code: `lib/dailyDebate.js` (pure rules: numbering, the score, the validator, fal
 | Env | Default | Effect |
 |---|---|---|
 | `DAILY_DEBATE_ENABLED` | off | Off: `GET /today` answers `enabled: false` (no topic), every POST answers `404 disabled`. |
-| `DAILY_DEBATE_WEB_ENABLED` | off | Web play. Needs `DAILY_DEBATE_ENABLED` too. Off: a **web** request gets the disabled answers above; the apps are unaffected. Independent off switch for the website. |
+| `DAILY_DEBATE_WEB_ENABLED` | off | Web play, on top of `DAILY_DEBATE_ENABLED` (the master switch: with it off nothing plays, web included). Off: a **web** request gets the disabled answers above, and so does any round of a debate the web started (whatever that request says it is); the apps are unaffected. |
 
 `1` or `true` turns a flag on. Both are read on every request (no restart needed when Railway restarts with a new value; changing a Railway var restarts anyway).
 
@@ -32,6 +32,8 @@ Code: `lib/dailyDebate.js` (pure rules: numbering, the score, the validator, fal
 **Session id.** `^[A-Za-z0-9_-]{1,64}$`; the apps' Keychain id (32 chars) or, on the web, the id the web app already keeps in `localStorage` under `merc_session_id` (`merc_` + 48 hex chars; mint it the same way if absent). A POST with a session the server has never seen creates it and counts against the network's `IP_DAILY_NEW_SESSIONS` (60/day), like every model route. `GET /today` never creates a session.
 
 **Surface.** `ios` / `mac` are "the app". `web` is the website: it needs `DAILY_DEBATE_WEB_ENABLED`, a `consentVersion` on `/start`, its own budget and its own per-network start cap. An attempt remembers the surface that started it (`client`), and its rounds are billed as `debate_web` if either the attempt or the request is web.
+
+**What the web gates bind.** A browser can't drop its `Origin`, so the web's switch, start cap, budget and `consentVersion` hold for anything the website (or any browser) sends. A non-browser script that omits `Origin` and says `client: "ios"` is treated as the app and skips them; what bounds it is the network's debate bucket (`IP_DAILY_DEBATE_USD`), the network's new sessions (`IP_DAILY_NEW_SESSIONS`), the 10-call cap per puzzle and the day's `DAILY_DEBATE_BUDGET_USD`. Size those knowing the web caps can be skipped by a script.
 
 **CORS.** `/api/daily-debate/*` admits `DAILY_DEBATE_WEB_ORIGINS` (default `https://trymercurius.com,https://www.trymercurius.com`) even when `ALLOWED_ORIGIN` is set; every other route keeps `ALLOWED_ORIGIN`'s rule. Allowed request headers include `x-session-id`, `x-time-zone`, `x-client`. No cookies are used: call `fetch` without `credentials`. **If the founder ever sets `ALLOWED_ORIGIN`, it must include `https://trymercurius.com` for anything else the site calls** (e.g. `DELETE /api/session` for Delete my data). The marketing site's CSP `connect-src` must allow the API origin.
 
@@ -94,6 +96,8 @@ No model call. Creates no session. `Cache-Control: no-store`. Rate-limited per I
 | `day` | The player's local date (server clock + `X-Time-Zone`). Display only. |
 | `nextInSec` | Seconds to the player's next local midnight. Count it down with a **monotonic** clock, then refetch `/today` at 0 (and on foreground). Never derive it from the device clock. |
 | `available` | `false` with `reason: "resting"` (kill switch, the global spend cap, the debate budget, or for the web its own budget) or `"restarting"` (a deploy; retry in a few seconds). |
+| `streakSafe` | `null` while available (or restarting). When `resting`: `true` if today is an outage day for everyone (streak-neutral), `false` if only the web's own budget is used up (not an outage). |
+| `message` | `null` while available (or restarting); otherwise the copy to show (below). |
 | `puzzle.opening` | Keyed by **Merc's** side. After the student picks `side`, show `opening[mercSide]` as Merc's round-0 message. |
 | `puzzle.rematch` | `true` past the last scheduled topic: label it "Rematch" (`rematchOf` = the original number). |
 | `attempt` | Today's attempt for this session, or `null` (3.4). |
@@ -101,7 +105,9 @@ No model call. Creates no session. `Cache-Control: no-store`. Rate-limited per I
 | `canStart` | True when there's no attempt for today, the debate is available, and this session never started a higher number. |
 | `stats` | Debate-only stats (its own streak; no XP). See §8. |
 
-`resting` copy (apps and web): "Merc's resting, back soon. Your streak is safe today." When the whole debate is resting (not just the web budget) the puzzle is recorded as an outage day and is streak-neutral for everyone.
+`resting` copy: show `message`. Whole-debate outage (`streakSafe: true`): "Merc's resting, back soon. Your streak is safe today." The puzzle is then recorded as an outage day and is streak-neutral for everyone. Web budget used up (`streakSafe: false`, web only): "Daily Debate on the web is full for today. Play it in the Mercurius app, or come back tomorrow." Never tell a player the streak is safe unless `streakSafe` is `true`.
+
+The outage day is recorded for the puzzle number that is live in the product zone (`STREAK_TZ`, New York), or the request's number if that is lower; never a number only a far-east zone has reached.
 
 ### 3.4 `attempt` (also returned by `/start`)
 
@@ -163,9 +169,9 @@ Unknown fields → `400 invalid_request`.
 | 404 | `disabled` | Flag off (or web flag off for a web request). `message: "Daily Debate isn't available."` |
 | 403 | `consent_required` | Web start without `consentVersion ≥ 1`. `message: "Agree to how Mercurius works first."` |
 | 409 | `not_live` | `reason: "not_today"`: the number isn't today in the request's zone. `reason: "already_played_later"`: this session already started a higher number (changing the zone back never replays). Body has `todayNumber`, `nextInSec`. Refetch `/today`. |
-| 503 | `resting` | Kill switch / spend cap / debate budget (`streakSafe: true`) or the web budget (`streakSafe: false`). `retryAfterSec` = to next local midnight, `retryable: false`, `Retry-After` header. |
+| 503 | `resting` | Kill switch / spend cap / debate budget (`streakSafe: true`, the streak-safe copy) or the web budget (`streakSafe: false`, the "web is full, play in the app" copy). Show `message`. `retryAfterSec` = to next local midnight, `retryable: false`, `Retry-After` header. |
 | 503 | `restarting` | A deploy is draining. `retryAfterSec: 5`, `retryable: true`. |
-| 429 | `daily_limit` | `scope: "ip"`. `reason: "ip_debate_usd"` (the network's debate bucket), `"web_debate_starts"` (3 web starts per network per day), or `"new_sessions"`. Show `message` (it names the network and says cellular data gets past it). `retryAfterSec` to the product-day midnight. |
+| 429 | `daily_limit` | `scope: "ip"`. `reason: "ip_debate_usd"` (the network's debate bucket), `"web_debate_starts"` (3 web starts per network per day), or `"new_sessions"`. Show `message`: it names the network; the app-facing ones say cellular data gets past it, the web start cap's says "Today's web Daily Debates on this network are used up. Play in the Mercurius app, or come back tomorrow." `retryAfterSec` to the product-day midnight. |
 | 429 | `rate_limited` | The per-session limiter. `retryAfterSec`. |
 | 400 | `invalid_session` / `invalid_request` | Bad body. |
 
@@ -203,7 +209,7 @@ One argument → one tile, a one-sentence reason, Merc's rebuttal. One model cal
 ```
 After round 5: `attempt.status: "complete"`, `score`, `wellDone` and `tryTomorrow` (≤ 140 chars each), `currentStreak`, `bestStreak`, `nextRound: null`.
 
-- `fallback: true`: the model couldn't be used (a failed retry, a timeout, the kill switch or a cap mid-debate, or this session's 10-call cap for the puzzle). The tile is **yellow**, the reason is exactly "Merc couldn't score this round, so it counts as yellow.", the rebuttal is fixed safe copy. Show it like any round. **A failed call never ends the debate or breaks the streak.**
+- `fallback: true`: the model couldn't be used (a failed retry, a timeout, the kill switch or a cap mid-debate). The tile is **yellow**, the reason is exactly "Merc couldn't score this round, so it counts as yellow.", the rebuttal is fixed safe copy that restates Merc's side or asks a neutral question (it never judges the argument, which nobody read). Show it like any round. **A failed call never ends the debate or breaks the streak.** The per-puzzle call cap is not a fallback (see `round_limit`, 5.4).
 - `notice: "privacy"`: the student typed personal details. The round is scored as usual; show `noticeMessage` (fixed copy) under the tile.
 - **Safe resend.** Sending a round that is already done returns the stored result (same body), whatever `argument` says. Resend freely after a timeout.
 
@@ -225,13 +231,14 @@ Show `message`. The round is not used. Clients apply their own under-13 handling
 
 | Status | `error` | When / what to do |
 |---|---|---|
-| 404 | `disabled` | Flag off (or web off for a web request). |
+| 404 | `disabled` | Flag off (or web off for a web request, or for any round of a debate the web started). |
 | 404 | `no_attempt` | No attempt for that number: call `/start` first. |
 | 409 | `out_of_order` | `round` isn't `nextRound`. Body: `expectedRound`, `attempt` (summary shape of 5.1). Resync. |
 | 409 | `in_flight` | That round is already being answered (a double send). `retryAfterSec: 3` + `Retry-After`. Wait, then resend: you'll get the stored result. |
 | 410 | `closed` | The attempt closed when a later puzzle started. Body: `attempt`. |
 | 503 | `restarting` | Deploy. `retryAfterSec: 5`. Resend. |
-| 503 | `busy` | Too many calls in flight. `retryAfterSec: 60`, `retryable: true`. Resend. (Nothing was charged to the round.) |
+| 503 | `busy` | Too many calls in flight. `retryAfterSec: 60`, `retryable: true`. Resend. (Nothing was charged to the round, and no model-call slot is spent.) |
+| 429 | `round_limit` | This session spent its 10 model calls on this puzzle (only reachable by rounds that ended with no tile: repeated under-13 notices or crisis replies). The round is not used, `retryable: false`, `message`: "This debate can't take any more arguments today. A new one starts tomorrow." Show it and disable the input; the attempt stays open (it closes when a later one starts). |
 | 429 | `rate_limited` | Per-session limiter. |
 | 400 | `invalid_session` / `invalid_request` | Bad body (including an empty or > 400-char argument). |
 
@@ -288,7 +295,7 @@ Every round call goes through `lib/claudeCall.js` (usage ledger, pricing, global
 | `DAILY_DEBATE_WEB_BUDGET_USD` | 5 | Web debate calls, inside the above. Past it the web rests (no outage day); the apps play on. |
 | `IP_DAILY_DEBATE_USD` | 5 | One network's debate spend per day, its **own bucket**: not part of `IP_DAILY_USD` (10). Past it: `/start` 429, open rounds fall back. |
 | `IP_DAILY_DEBATE_WEB_STARTS` | 3 | New web attempts per network per day. |
-| (code) | 10 | Model calls per session per puzzle (5 rounds × call + retry). Past it rounds fall back with no call. |
+| (code) | 10 | Model calls per session per puzzle (5 rounds × call + retry). Only a call that went out spends one (a gate refusal before the call gives it back). Honest play can't reach it; past it a round is refused (`429 round_limit`), never a free yellow. |
 | `DAILY_DEBATE_TIMEOUT_MS` | 12000 | Per-try timeout. |
 | `DAILY_DEBATE_WEB_ORIGINS` | the two trymercurius.com origins | Extra CORS origins for these routes only. |
 | `DAILY_DEBATE_RETENTION_DAYS` | 400 | Attempts, outage days, tallies. Rounds follow `MESSAGE_RETENTION_DAYS` (90). |
@@ -353,4 +360,12 @@ env -i PATH="$PATH" HOME="$HOME" ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4100
 
 Mock tags inside an argument (`lib/anthropicMock.js`): `MOCK_DEBATE_TILE:green|yellow|gray`, `MOCK_DEBATE_NOTICE:privacy|under13`, `MOCK_DEBATE_MALFORMED` (both tries bad → fallback), `MOCK_DEBATE_MALFORMED_ONCE` (retry succeeds), `MOCK_DEBATE_EXTRA_KEY` (a reject), `MOCK_SAY_B64:<base64>` (exact reply). Without a tag: gray for a tile request or under 12 characters, green when the argument gives a reason ("because", "since", "for example", "which means", "so that"), else yellow. A crisis sentence gets the crisis path. `MOCK_SCENARIO=error|hang` (with `DAILY_DEBATE_TIMEOUT_MS`) exercise retries and fallbacks.
 
-Topics: edit a **future** number only, then `node scripts/daily-debate-topics-lock.mjs --write`. Live and past numbers are frozen by `tests/dailyDebateTopics.test.js`. The 60 scheduled and 80 candidate topics are **pending founder sign-off**.
+Topics: edit a **future** number only, then `node scripts/daily-debate-topics-lock.mjs --write`. Live and past numbers are frozen by `tests/dailyDebateTopics.test.js`. The 60 scheduled and 80 candidate topics are **pending founder sign-off**. Once a day (UTC) the scheduler counts the scheduled topics left from today's number in the earliest zone (UTC+14) and pages Discord when fewer than 14 remain (only while `DAILY_DEBATE_ENABLED` is on).
+
+---
+
+## 13. For the founder
+
+- **Switch coupling.** `DAILY_DEBATE_WEB_ENABLED` is read as an extra off switch for the web on top of the master `DAILY_DEBATE_ENABLED`, so one switch turns everything off. A web-only soft launch (web on, apps off) is therefore not possible: turning the web on needs `DAILY_DEBATE_ENABLED=1`, which also shows the card in any app build that has the feature. Confirm that reading, or ask for each surface to have its own switch.
+- **Topics held back.** `chatbots-not-friends` (Merc could argue to a teen that chatbots may act like a friend) and `data-for-free-apps` (Merc could argue that trading personal data for apps is a fair deal) were taken off the schedule (#6 and #27 are now `self-driving-cars` and `robots-boring-jobs`). Both stay in the candidates; put either back only with a deliberate yes.
+- **Wording to approve** (`lib/dailyDebate.js`, `lib/quotas.js`): the resting copy, the web-full copy, the round-limit copy and the web start cap copy quoted above, with the privacy and under-13 notices already listed.

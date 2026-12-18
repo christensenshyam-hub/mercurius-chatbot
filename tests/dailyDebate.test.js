@@ -193,6 +193,15 @@ describe('the fallback round', () => {
     assert.match(dd.coachingFallback(row('GGGGG')).tryTomorrow, /everyday example/);
   });
 
+  test("a fallback never judges the argument nobody read (generic and every topic's line)", () => {
+    const { CANDIDATES } = require('../lib/dailyDebateTopicCandidates');
+    const judging = /\byou(?: still)? (?:haven't|have not|didn't|did not)\b|\byou've (?:told|only|just)\b|\byour (?:point|argument|claim|reason)\b|\bpart of that\b|\bthat (?:lands|misses)\b|not why it's true/i;
+    const lines = [...dd.GENERIC_FALLBACK_REBUTTALS];
+    for (const c of CANDIDATES) lines.push(c.fallbackRebuttal.for, c.fallbackRebuttal.against);
+    assert.ok(lines.length >= 4 + 160);
+    for (const line of lines) assert.doesNotMatch(line, judging, line);
+  });
+
   test('every fixed line fits the same limits as a model reply', () => {
     for (const line of dd.GENERIC_FALLBACK_REBUTTALS) assert.ok(line.length <= dd.MAX_REBUTTAL_CHARS);
     assert.ok(dd.FALLBACK_REASON.length <= dd.MAX_REASON_CHARS);

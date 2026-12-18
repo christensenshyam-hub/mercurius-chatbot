@@ -3345,7 +3345,7 @@ app.get('/api/lesson-player/config', (_req, res) => {
 // contract is docs/daily-debate/API.md). Dark unless DAILY_DEBATE_ENABLED;
 // the web also needs DAILY_DEBATE_WEB_ENABLED.
 // ---------------------------------------------------------------------------
-dailyDebateRoutes.mount(app, {
+const dailyDebate = dailyDebateRoutes.mount(app, {
   db, claudeCall, quotas, spendCap, killSwitch, productDay, alerts, logger, metrics,
   chatLimiter, validate, asyncRoute,
   refuseIfRateLimited, refuseUnseenSession, readQuotasBack, sendRefusal,
@@ -4322,6 +4322,7 @@ db.initSchema().then(async () => {
         getAdminStats: (o) => db.getAdminStats(o),
         writeDailySnapshot: (dayMs) => db.writeDailySnapshot(dayMs),
         notify: alerts.notify,
+        dailyDebateTopicsCheck: (t) => dailyDebate.checkTopicsLow(t),
         purge: {
           messagesBefore: (ts) => db.purgeMessagesBefore(ts),
           imagesBefore: (ts) => db.purgeImagesBefore(ts),

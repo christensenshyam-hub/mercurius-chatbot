@@ -1995,6 +1995,7 @@ module.exports = {
   //   ddUpdateAttempt(sessionId, n, expectedTiles, fields) → true when the
   //     attempt still had expectedTiles (compare-and-set) and was updated
   //   ddUseModelCall(sessionId, n, max) → true when a call was allowed
+  //   ddRefundModelCall(sessionId, n) → gives back a slot no call used
   //   ddRecordOutage(n, reason, now) → true when newly recorded
   //   ddOutageNumbers(fromN, toN) → [n]
   //   ddTally(day, event, client) → +1 on the day's anonymous total
@@ -2080,6 +2081,16 @@ module.exports = {
     const k = await execCount(
       'UPDATE daily_debate_attempts SET model_calls = model_calls + 1 WHERE session_id = ? AND puzzle_number = ? AND model_calls < ?',
       [sessionId, num(n), num(max)],
+    );
+    return k > 0;
+  },
+
+  // A gate refused before any request went out (lib/claudeCall's beginCall
+  // threw a QuotaError): the slot bought nothing, so it is given back.
+  async ddRefundModelCall(sessionId, n) {
+    const k = await execCount(
+      'UPDATE daily_debate_attempts SET model_calls = model_calls - 1 WHERE session_id = ? AND puzzle_number = ? AND model_calls > 0',
+      [sessionId, num(n)],
     );
     return k > 0;
   },

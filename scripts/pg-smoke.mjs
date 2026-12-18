@@ -567,6 +567,9 @@ await step('C8b Daily Debate: attempt, round claim / take-over / done / release,
   const rounds = await db.ddRounds(D, 7);
   assert.equal(rounds.length, 1); assertNum(rounds[0].round, 'round.round'); assertNum(rounds[0].claimedAt, 'round.claimedAt');
   for (let i = 0; i < 3; i++) assert.equal(await db.ddUseModelCall(D, 7, 2), i < 2);
+  assert.equal(await db.ddRefundModelCall(D, 7), true);
+  assert.equal(await db.ddUseModelCall(D, 7, 2), true, 'a refunded slot can be used again');
+  assert.equal(await db.ddRefundModelCall(D, 99), false, 'no attempt, nothing to refund');
   assert.deepEqual((await db.ddAttempts(D)).map((x) => x.puzzleNumber), [6, 7]);
   assert.equal(await db.ddRecordOutage(7, 'kill_switch', now), true);
   assert.equal(await db.ddRecordOutage(7, 'spend_cap', now), false);

@@ -1140,3 +1140,27 @@ describe('lifecycle', () => {
     assert.equal(s.state().running, false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Daily Debate topics running low (plan §7): from the scheduler, not traffic
+// ---------------------------------------------------------------------------
+describe('daily debate topics check', () => {
+  test('runs once per UTC day, again the next day; a throw is logged and never retried every minute', async () => {
+    const seen = [];
+    const { deps, now, logger } = makeDeps({ dailyDebateTopicsCheck: async (t) => { seen.push(t); if (seen.length === 1) throw new Error('boom'); } });
+    const s = createScheduler(deps);
+    await s.tick();
+    now.advance(60_000);
+    await s.tick();
+    assert.equal(seen.length, 1);
+    assert.ok(logger.entries.some((e) => e.level === 'error' && e.fields.stage === 'daily_debate_topics'));
+    now.advance(DAY);
+    await s.tick();
+    assert.equal(seen.length, 2);
+  });
+
+  test('absent dep: nothing runs (optional)', async () => {
+    const { deps } = makeDeps();
+    await createScheduler(deps).tick();
+  });
+});

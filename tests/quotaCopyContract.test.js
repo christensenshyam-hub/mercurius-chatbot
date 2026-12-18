@@ -91,11 +91,16 @@ describe('daily-limit copy contract (AUD-30, PR #43)', () => {
     }
   });
 
-  test('every network allowance says cellular data works now, and only those do', () => {
+  // web_debate_starts is web-only (no app ever receives it) and caps an
+  // anti-abuse limit, so it points to the app, not to cellular data.
+  const WEB_ONLY = new Set(['web_debate_starts']);
+
+  test('every network allowance says cellular data works now, and only those do (except the web-only cap)', () => {
     for (const c of calls) {
       const copy = messages[c.reason];
-      assert.equal(/cellular/i.test(copy), c.scope === 'ip', `${c.reason}: ${copy}`);
+      assert.equal(/cellular/i.test(copy), c.scope === 'ip' && !WEB_ONLY.has(c.reason), `${c.reason}: ${copy}`);
     }
+    assert.match(messages.web_debate_starts, /Mercurius app/);
   });
 
   test('every message says "tomorrow", and in a sentence the clock time can replace', () => {
