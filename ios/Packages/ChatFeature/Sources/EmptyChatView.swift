@@ -134,8 +134,10 @@ struct EmptyChatView: View {
                     Spacer(minLength: compact ? BrandSpacing.md : BrandSpacing.xl)
                 }
                 .padding(.horizontal, BrandSpacing.lg)
-                // The Mac's reading column, centred in a wide window.
+                // The Mac's reading column, centred in a wide window; the
+                // iPad's, in a regular-width one (over the composer's).
                 .macReadableColumn()
+                .padReadingColumn()
                 .frame(maxWidth: .infinity)
             }
             // The prompts fade out into the composer, as the thread does,

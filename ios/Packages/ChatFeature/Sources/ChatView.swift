@@ -300,7 +300,8 @@ public struct ChatView: View {
             .nightPlaceholder(NightModeCopy.chatPlaceholder(messages: model.messages, mode: model.currentMode))
             .macReadableColumn()
         #else
-        return bar
+        // iPad: under the thread's column, not across the whole screen.
+        return bar.padReadingColumn()
         #endif
     }
 
@@ -941,8 +942,10 @@ struct MessageListView: View {
                             .id(Self.bottomID)
                             .accessibilityHidden(true)
                     }
-                    // The Mac's reading column, centred in a wide window.
+                    // The Mac's reading column, centred in a wide window;
+                    // the iPad's, in a regular-width one.
                     .macReadableColumn()
+                    .padReadingColumn()
                     .padding(.vertical, BrandSpacing.md)
                     #if os(macOS)
                     // Clear of the bottom fade below (and, under a lesson's
