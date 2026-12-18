@@ -311,9 +311,11 @@ struct HomeStateTests {
     func dayOneStake() {
         #expect(build(makeStore(), streak: 1).greeting(hour: 9)
                 == "Good morning! Your first lesson is ready when you are. One chat or lesson today makes it a 2-day streak.")
-        // Resuming: the welcome-back line first, the stake after it.
+        // Resuming a started lesson: the welcome-back line first, the stake
+        // after it.
         let store = makeStore()
         store.markOpened(unit1.lessons[0].id)
+        store.markInProgress(unit1.lessons[0].id, conversationId: UUID())
         #expect(build(store, streak: 1).greeting(hour: 15)
                 == "Welcome back! Let's pick up “\(unit1.lessons[0].title)”. One chat or lesson today makes it a 2-day streak.")
     }
