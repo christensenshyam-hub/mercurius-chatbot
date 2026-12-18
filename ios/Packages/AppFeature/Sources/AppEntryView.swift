@@ -213,6 +213,12 @@ struct AppEntryView: View {
                                                    isNotServed: LessonPlayerFlag.isNotServed)
             }
             .onAppear {
+                // Every re-plan asks whether a tapped daily reminder may open
+                // the next lesson: not for a student who never started the
+                // path (they chat; the banner invites a chat).
+                scheduler.dailyOpensLesson = { [progress = env.progressStore, tracks = env.trackStore] in
+                    ReminderTapRule.dailyOpensLesson(progress: progress, track: tracks.track)
+                }
                 // Every re-plan reads this week's lessons, so the weekly
                 // nudges skip a week whose goal is met (AUD-36). It counts
                 // the course the learner follows, read at each re-plan, so

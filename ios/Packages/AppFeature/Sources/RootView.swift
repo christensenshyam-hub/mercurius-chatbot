@@ -254,11 +254,15 @@ public struct RootView: View {
             #if DEBUG
             // `-NotifPreview`: fire one of each reminder banner flavor (defense
             // / weekly / celebrate) seconds from now so the Merc pose art can
-            // be seen without waiting for a real reminder time; tapping one
-            // opens the next lesson. Fires from the always-mounted root.
+            // be seen without waiting for a real reminder time; tapping the
+            // weekly one opens the next lesson, and the daily ones do too once
+            // the path is started (`ReminderTapRule`). Fires from the
+            // always-mounted root.
             if ProcessInfo.processInfo.arguments.contains("-NotifPreview") {
                 EngagementFeature.NotificationScheduler().scheduleDemo(
-                    nextLessonId: env.progressStore.frontierLessonId
+                    nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track),
+                    dailyOpensLesson: ReminderTapRule.dailyOpensLesson(
+                        progress: env.progressStore, track: env.trackStore.track)
                 )
             }
             // `-LiveActivityPreview`: start the learning Live Activity with
