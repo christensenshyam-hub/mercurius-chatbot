@@ -340,7 +340,8 @@ public final class MacShellModel {
 
     /// Leaving the open lesson any way but its Done (which cancels before
     /// it closes): a sidebar click, a menu command, Learning Path, a unit
-    /// check, Today's primary button or another lesson. Its reply still
+    /// check, the certificate's Deep dive or another lesson (the
+    /// celebration's next one, a reminder's). Its reply still
     /// coming in stops, so it doesn't keep spending, writing into the
     /// lesson's thread or completing the lesson off screen — nor race the
     /// lesson reopened over it. Reopening the lesson already showing
