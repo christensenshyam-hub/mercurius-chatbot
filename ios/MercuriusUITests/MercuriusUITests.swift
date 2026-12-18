@@ -21,7 +21,7 @@ import XCTest
 /// 7. Dynamic Type — at an accessibility text size the main header is still
 ///    readable and the starter prompts remain reachable (no off-screen
 ///    content, no clipped controls).
-/// 8. Home — the primary CTA is the next stop on the path ("Start Lesson 1"
+/// 8. Home — the primary CTA is the next stop on the path ("Start Lesson 1.1"
 ///    on a fresh path), with "Chat with Merc" still beside it.
 /// 9. First-run gate (2.3.0) — Meet Merc → age picker → disclosure →
 ///    limits → path lands in Lesson 1; under-13 is a dead end; "Not now"
