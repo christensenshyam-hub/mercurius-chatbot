@@ -162,10 +162,15 @@ public struct CourseProgressSummary: Equatable, Sendable {
     }
 
     /// VoiceOver reads the row as one: "Deep dive: 12 of 37 lessons done.
-    /// Next: Unit 3 check, 2 lessons to go."
+    /// Next: Unit 3 check, 2 lessons to go." The detail follows a comma, so
+    /// it starts lower-case ("ready when you are"); a fresh learner hears
+    /// the start note too, as sighted learners read it.
     public var accessibilityLabel: String {
-        let detail = milestoneDetail.replacingOccurrences(of: " · ", with: ", ")
-        return "\(courseName): \(countText) done. \(milestoneTitle), \(detail)."
+        var detail = milestoneDetail.replacingOccurrences(of: " · ", with: ", ")
+        if let first = detail.first { detail = first.lowercased() + detail.dropFirst() }
+        var label = "\(courseName): \(countText) done. \(milestoneTitle), \(detail)."
+        if let startNote { label += " \(startNote)" }
+        return label
     }
 
     private static func lessonsToGo(_ count: Int) -> String {

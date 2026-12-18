@@ -145,6 +145,11 @@ struct CourseProgressTests {
         #expect(row.accessibilityLabel == "Deep dive: 1 of 7 lessons done. Next: Unit 1 check, 1 lesson to go.")
         let last = try #require(summary(deepDive, done: ["u3_l1", "u3_l2"], mastered: ["unit_1", "unit_2"]))
         #expect(last.accessibilityLabel
-            == "Deep dive: 2 of 7 lessons done. Next: Unit 3 check, Ready when you are, earns your certificate.")
+            == "Deep dive: 2 of 7 lessons done. Next: Unit 3 check, ready when you are, earns your certificate.")
+        let earned = try #require(summary(basics, done: ["b1_l1", "b1_l2", "b2_l1"]))
+        #expect(earned.accessibilityLabel == "Basics: 3 of 3 lessons done. Certificate earned, every lesson finished.")
+        let fresh = try #require(summary(basics))
+        #expect(fresh.accessibilityLabel == "Basics: 0 of 3 lessons done. Next: your AI Basics certificate, "
+            + "3 lessons to go. Your first lesson is ready when you are.")
     }
 }
