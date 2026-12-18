@@ -86,12 +86,14 @@ enum MacNightCopy {
         "\(weekLabel) \(lessonDaysSentence(dayNames))"
     }
 
-    /// Whether the next lesson is one to continue rather than start: opened
-    /// last, or in progress. `HomeState.resumesNext`'s rule, for any lesson,
-    /// so Today and the unit page say the same word for the same lesson.
+    /// Whether the next lesson is one to continue rather than start: in
+    /// progress, its conversation exists (opening it alone isn't starting
+    /// it). `HomeState.resumesNext`'s rule, for any lesson (the Mac has no
+    /// lesson-player attempts), so Today and the unit page say the same word
+    /// for the same lesson.
     @MainActor
     static func resumes(lessonId: String, progress: CurriculumProgressStore) -> Bool {
-        lessonId == progress.lastOpenedLessonId || progress.state(of: lessonId) == .inProgress
+        progress.state(of: lessonId) == .inProgress
     }
 
     /// "1.3": a lesson's code, as the path, Today and the complete card say it.

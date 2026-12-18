@@ -21,8 +21,12 @@ struct HomeState: Equatable {
     let week: WeeklyPlan
     /// The path's frontier. Nil once every lesson and unit check is done.
     let next: MercuriusCurriculum.PathStop?
-    /// The next stop is a lesson the student has already opened or started,
-    /// so Home offers to continue it rather than to start something new.
+    /// The next stop is a lesson the student has started (a conversation
+    /// exists, or a pilot-player attempt), so Home offers to continue it
+    /// rather than to start something new. Opening a lesson isn't starting
+    /// it: a fresh lesson opens on its intro, whose way out leaves it
+    /// unstarted (AUD-33), so "Continue" and "Welcome back" there would
+    /// claim a lesson the student never began.
     let resumesNext: Bool
     /// At least one lesson of `track` is complete.
     let hasProgress: Bool
@@ -72,12 +76,18 @@ struct HomeState: Equatable {
     ///   and the check moves to `pendingCheck`. The iPhone's Home passes
     ///   true; the Mac's Today, which has no second slot for the check,
     ///   keeps the check as its next stop.
+    /// - Parameter hasStartedAttempt: whether a lesson has a saved
+    ///   lesson-player (pilot) attempt, which starts it without a
+    ///   conversation. With `progress`'s in-progress state, the only thing
+    ///   that makes the next lesson resume (`resumesNext`); having opened it
+    ///   doesn't.
     @MainActor
     static func build(
         streak: Int,
         streakSavedToday: Bool = false,
         progress: CurriculumProgressStore,
         track: CurriculumTrack = .deepDive,
+        hasStartedAttempt: (String) -> Bool = { _ in false },
         lastChat: LastChat? = nil,
         movesPastPendingCheck: Bool = false,
         now: Date = Date(),
@@ -89,7 +99,8 @@ struct HomeState: Equatable {
             ? deepDiveLead(progress: progress, movesPastPendingCheck: movesPastPendingCheck) : nil
         let resumesNext: Bool
         if case .lesson(let lesson) = next {
-            resumesNext = lesson.id == progress.lastOpenedLessonId || progress.state(of: lesson.id) == .inProgress
+            // Started, not merely opened (see `resumesNext`).
+            resumesNext = progress.state(of: lesson.id) == .inProgress || hasStartedAttempt(lesson.id)
         } else {
             resumesNext = false
         }

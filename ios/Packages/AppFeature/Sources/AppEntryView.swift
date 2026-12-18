@@ -459,6 +459,9 @@ struct AppEntryView: View {
             streakSavedToday: env.streakStore.savedToday && env.streakStore.isCurrentAlive,
             progress: env.progressStore,
             track: env.trackStore.track,
+            // A pilot-player lesson (default-off flag) starts without a
+            // conversation: its saved attempt counts as started.
+            hasStartedAttempt: { [attempts = env.lessonAttempts] in attempts.attempt(for: $0) != nil },
             // The thread "Chat with Merc" reopens, read from this device only.
             lastChat: lastChat,
             // An unpassed check doesn't hold Home once the next unit is open.
