@@ -36,6 +36,8 @@ struct NightCheckCard: View {
     @Environment(\.nightCheckRouter) private var router
     @Environment(\.nightComposerFocused) private var composerFocused
     @Environment(\.isBasicsLesson) private var isBasicsLesson
+    /// Off in the Basics safety lessons: a wrong pick doesn't show the answer.
+    @Environment(\.quizRevealsAnswerOnWrongPick) private var revealsAnswer
 
     /// The lesson's keys come here: this is the waiting check and the
     /// composer hasn't the keyboard.
@@ -154,7 +156,8 @@ struct NightCheckCard: View {
     private func lockIn() {
         guard answerable, let pick else { return }
         locked = pick
-        AccessibilityNotification.Announcement(ChatAnnouncement.quizPick(index: pick, quiz: quiz)).post()
+        AccessibilityNotification.Announcement(ChatAnnouncement.quizPick(index: pick, quiz: quiz,
+                                                                              revealsAnswer: revealsAnswer)).post()
         onSelect(pick)
     }
 
@@ -184,7 +187,11 @@ struct NightCheckCard: View {
     /// The shared answer row's state for option `index` (`NightAnswerRow`).
     private func mark(of index: Int) -> NightAnswerRow.Mark {
         if let gradedPick {
-            if index == quiz.answerIndex { return .correct(picked: index == gradedPick) }
+            if index == quiz.answerIndex {
+                // Safety lessons re-ask a missed check: keep the answer plain.
+                guard revealsAnswer || index == gradedPick else { return .other }
+                return .correct(picked: index == gradedPick)
+            }
             if index == gradedPick { return .wrong }
             return .other
         }
@@ -194,7 +201,8 @@ struct NightCheckCard: View {
     private func row(index: Int, option: String) -> some View {
         let mark = mark(of: index)
         let spoken = CheckQuizCard.optionAccessibility(index: index, option: option, pick: gradedPick,
-                                                       answerIndex: quiz.answerIndex)
+                                                       answerIndex: quiz.answerIndex,
+                                                       revealsAnswer: revealsAnswer)
         return NightAnswerRow(letter: ChatAnnouncement.letter(index), text: NightTypography.curlQuotes(option), mark: mark,
                               isInteractive: answerable) {
             choose(index)
