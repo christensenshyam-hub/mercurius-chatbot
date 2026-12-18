@@ -233,8 +233,13 @@ struct AppEntryView: View {
                                       frontier: progress.frontier(in: tracks.track))
                 }
                 // ...and the student's next lesson, so they name it.
-                scheduler.nextUp = { [progress = env.progressStore, tracks = env.trackStore] in
-                    ReminderPlanner.NextUp.resolve(progress: progress, track: tracks.track)
+                scheduler.nextUp = { [progress = env.progressStore, tracks = env.trackStore,
+                                      attempts = env.lessonAttempts] in
+                    ReminderPlanner.NextUp.resolve(
+                        progress: progress, track: tracks.track,
+                        // Home's rule: a pilot-player attempt starts a lesson.
+                        hasStartedAttempt: { attempts.attempt(for: $0) != nil }
+                    )
                 }
                 #if os(iOS) || os(macOS)
                 // Before this, a reminder tapped at cold launch is held by

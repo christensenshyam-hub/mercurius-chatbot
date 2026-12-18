@@ -12,17 +12,23 @@ extension ReminderPlanner.NextUp {
     /// - the course is finished (no next stop),
     /// - the next stop is a unit check rather than a lesson,
     /// - the student hasn't started the path (nothing completed and that
-    ///   lesson never opened — Home's "Start Lesson 1"): a student who chose
+    ///   lesson not started — Home's "Start Lesson 1.1"): a student who chose
     ///   "Just chat" is never told which lesson is "next up".
+    ///
+    /// Started is Home's rule (`HomeState.resumesNext`): a conversation
+    /// exists, or a pilot-player attempt (`hasStartedAttempt`). Opening a
+    /// lesson isn't starting it: a fresh lesson opens on its intro, whose
+    /// way out leaves it unstarted (AUD-33).
     @MainActor
     static func resolve(progress: CurriculumProgressStore,
-                        track: CurriculumTrack) -> ReminderPlanner.NextUp? {
+                        track: CurriculumTrack,
+                        hasStartedAttempt: (String) -> Bool = { _ in false }) -> ReminderPlanner.NextUp? {
         guard case .lesson(let lesson) = HomeState.nextStop(
             in: track, progress: progress, movesPastPendingCheck: true
         ).stop else { return nil }
         let started = progress.totalCompleted(in: track) > 0
-            || progress.lastOpenedLessonId == lesson.id
             || progress.state(of: lesson.id) == .inProgress
+            || hasStartedAttempt(lesson.id)
         guard started else { return nil }
         return ReminderPlanner.NextUp(lessonId: lesson.id, name: name(of: lesson, in: track))
     }

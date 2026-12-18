@@ -24,14 +24,35 @@ struct ReminderNextUpTests {
         #expect(ReminderPlanner.NextUp.resolve(progress: store, track: .basics) == nil)
     }
 
-    @Test("Lesson 1 opened: the reminder names it, and it is the lesson a tap opens")
-    func openedLessonIsNamed() {
+    @Test("Lesson 1 only opened (intro, not started): still the generic copy, as Home says Start")
+    func openedOnlyIsGeneric() {
+        let store = makeStore()
+        store.markOpened(deepUnits[0].lessons[0].id)
+        #expect(ReminderPlanner.NextUp.resolve(progress: store, track: .deepDive) == nil)
+    }
+
+    @Test("Lesson 1 started: the reminder names it, and it is the lesson a tap opens")
+    func startedLessonIsNamed() {
         let store = makeStore()
         let first = deepUnits[0].lessons[0]
         store.markOpened(first.id)
+        store.markInProgress(first.id, conversationId: UUID())
         let next = ReminderPlanner.NextUp.resolve(progress: store, track: .deepDive)
         #expect(next == ReminderPlanner.NextUp(lessonId: first.id, name: "Lesson 1.1 — \(first.title)"))
         #expect(next?.lessonId == store.nextLessonId(in: .deepDive))
+    }
+
+    @Test("A lesson-player attempt counts as started, as on Home")
+    func playerAttemptIsNamed() {
+        let store = makeStore()
+        let first = deepUnits[0].lessons[0]
+        store.markOpened(first.id)
+        let next = ReminderPlanner.NextUp.resolve(progress: store, track: .deepDive,
+                                                  hasStartedAttempt: { $0 == first.id })
+        #expect(next?.lessonId == first.id)
+        // Another lesson's attempt doesn't start this one.
+        #expect(ReminderPlanner.NextUp.resolve(progress: store, track: .deepDive,
+                                               hasStartedAttempt: { $0 == "u2_l1" }) == nil)
     }
 
     @Test("After finishing lessons, the next one is named with its unit code")
