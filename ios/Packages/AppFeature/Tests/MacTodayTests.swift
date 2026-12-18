@@ -32,10 +32,13 @@ struct MacTodayTests {
         #expect(next.unitProgress?.label == "0 of \(unit1.lessons.count) lessons done in Unit 1")
     }
 
-    @Test("An opened lesson is continued; the next one after a finished lesson is started")
+    @Test("A started lesson is continued; an opened one, or the next after a finished lesson, is started")
     func continueOrStart() {
         let progress = store()
         progress.markOpened(unit1.lessons[0].id)
+        let opened = MacTodayView.upNext(state: HomeState.build(streak: 0, progress: progress), progress: progress)
+        #expect(opened.buttonTitle == "Start Lesson 1.1")
+        progress.markInProgress(unit1.lessons[0].id, conversationId: UUID())
         let resumed = MacTodayView.upNext(state: HomeState.build(streak: 0, progress: progress), progress: progress)
         #expect(resumed.buttonTitle == "Continue Lesson 1.1")
         #expect(resumed.eyebrow == "Continue · Lesson 1.1")
@@ -114,6 +117,9 @@ struct MacTodayTests {
         #expect(MacNightCopy.subline(HomeState.build(streak: 9, progress: progress))
             == "Your first lesson is ready when you are.")
         progress.markOpened(unit1.lessons[0].id)
+        #expect(MacNightCopy.subline(HomeState.build(streak: 9, progress: progress))
+            == "Your first lesson is ready when you are.")
+        progress.markInProgress(unit1.lessons[0].id, conversationId: UUID())
         #expect(MacNightCopy.subline(HomeState.build(streak: 9, progress: progress)) == "Your next lesson is waiting.")
         progress.markCompleted(unit1.lessons[0].id)
         progress.markCompleted(unit1.lessons[1].id)

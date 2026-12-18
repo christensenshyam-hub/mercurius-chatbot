@@ -67,11 +67,12 @@ struct MacUnitPageTests {
 
     @Test("Today and the unit page say the same word and label for the same lesson")
     func sameWordEverywhere() {
-        // The seeded week: 1.1 and 1.2 done, 1.3 opened (not yet started).
+        // 1.1 and 1.2 done, 1.3 started (its conversation exists).
         let progress = store()
         progress.markCompleted(unit1.lessons[0].id)
         progress.markCompleted(unit1.lessons[1].id)
         progress.markOpened(unit1.lessons[2].id)
+        progress.markInProgress(unit1.lessons[2].id, conversationId: UUID())
         let today = MacTodayView.upNext(state: HomeState.build(streak: 4, progress: progress), progress: progress)
         let page = MacUnitPage.page(unit: unit1, progress: progress)
         guard case .current(_, let resumes) = page.lessons[2].state else {
@@ -84,6 +85,14 @@ struct MacUnitPageTests {
         // The predicate is HomeState's own.
         #expect(MacNightCopy.resumes(lessonId: unit1.lessons[2].id, progress: progress)
             == HomeState.build(streak: 0, progress: progress).resumesNext)
+
+        // Opened only (its intro, then away): both say Start.
+        let opened = store()
+        opened.markOpened(unit1.lessons[0].id)
+        #expect(!MacNightCopy.resumes(lessonId: unit1.lessons[0].id, progress: opened))
+        #expect(!HomeState.build(streak: 0, progress: opened).resumesNext)
+        #expect(MacTodayView.upNext(state: HomeState.build(streak: 0, progress: opened), progress: opened)
+            .buttonTitle == "Start Lesson 1.1")
     }
 
     @Test("Every lesson done: the check is open and is the page's prominent action; mastered once passed")

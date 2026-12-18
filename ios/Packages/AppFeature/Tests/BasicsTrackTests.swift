@@ -53,14 +53,25 @@ struct BasicsTrackTests {
         #expect(deep.showsWeek)
     }
 
-    @Test("A Basics lesson opened or started is offered as a resume")
+    @Test("A Basics lesson started is offered as a resume")
     func homeResumesBasics() {
         let store = makeStore()
         store.markOpened("b1_l1")
+        store.markInProgress("b1_l1", conversationId: UUID())
         let state = HomeState.build(streak: 0, progress: store, track: .basics)
         #expect(state.resumesNext)
         #expect(state.primaryActionTitle == "Continue Basics: What is an AI chatbot?")
         #expect(state.greeting(hour: 9) == "Welcome back. Let's pick up “What is an AI chatbot?”.")
+    }
+
+    @Test("A Basics lesson only opened (its intro, then away) is still a start")
+    func homeOpenedBasicsIsNotResumed() {
+        let store = makeStore()
+        store.markOpened("b1_l1")
+        let state = HomeState.build(streak: 0, progress: store, track: .basics)
+        #expect(!state.resumesNext)
+        #expect(state.primaryActionTitle == "Start the Basics")
+        #expect(!state.greeting(hour: 9).contains("Welcome back"))
     }
 
     @Test("Every Basics lesson done: Home leads into the Deep dive")
