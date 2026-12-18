@@ -225,6 +225,9 @@ const HOLD_LESSON = `(() => { window.mercIntro.onEnd(() => {
   const b = document.querySelector('[data-phone-control]');
   if (b && !b.hidden && b.dataset.state === 'playing') b.click();
 }); return true; })()`;
+// Both pages wait as long after the end before the freeze: the web fonts
+// arrive (from Google Fonts) and the film re-measures after them.
+const SETTLE = 2000;
 const FREEZE = `(async () => {
   await document.fonts.ready;
   document.getAnimations().forEach((a) => {
@@ -403,6 +406,7 @@ async function endFrames() {
     await a.nav(PAGE);
     await a.js(HOLD_LESSON);
     await untilEnded(a);
+    await sleep(SETTLE);
     await a.js(FREEZE);
     const A = await a.shot();
     const sa = await a.state();
@@ -411,6 +415,7 @@ async function endFrames() {
     await b.js(HOLD_LESSON);
     await sleep(600);
     await press(b, 'Escape');
+    await sleep(SETTLE);
     await b.js(FREEZE);
     const B = await b.shot();
     const d = await pixelDiff(A, B);
@@ -431,6 +436,7 @@ async function endFrames() {
     await untilEnded(b);
     await b.js("(document.activeElement && document.activeElement.blur && document.activeElement.blur(), true)");
     await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await sleep(SETTLE);
     await b.js(FREEZE);
     const C = await b.shot();
     const s = await b.state();
