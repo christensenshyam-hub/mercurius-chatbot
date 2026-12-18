@@ -33,7 +33,14 @@ final class ComposerTapTargetUITests: XCTestCase {
         XCTAssertTrue(chatCTA.waitForExistence(timeout: 30), "App never reached Home")
         chatCTA.tap()
 
-        let field = app.textFields["Message"].exists ? app.textFields["Message"] : app.textViews["Message"]
+        // A vertical-axis TextField can surface as a text field or a text
+        // view; wait for either (deciding before the chat screen is up
+        // would lock in the wrong query).
+        let field = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label == 'Message' AND (elementType == %lu OR elementType == %lu)",
+            XCUIElement.ElementType.textField.rawValue,
+            XCUIElement.ElementType.textView.rawValue
+        )).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 15), "No composer in free chat")
         field.tap()
         field.typeText("hi")
