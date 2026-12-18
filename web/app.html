@@ -462,6 +462,8 @@ function completeHTML() {
   return `<div class="cheer done"><img src="${IMG.happy}" alt=""><span>Lesson complete. The next lesson is unlocked in the Learning Path.</span></div>`;
 }
 function scrollDown(smooth = true) { thread.scrollTo({ top: thread.scrollHeight, behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" }); }
+/** True while the reader is at (or near) the end of the thread, so a growing reply keeps it in view; scrolled up to reread, it stays put. */
+function nearBottom() { return thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80; }
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3200); }
 function save() { if (!consented()) return; chats = chats.slice(0, 40); ls.put(K.chats, chats); }
 
@@ -484,19 +486,28 @@ function wireMessages() {
   });
 }
 async function ask({ responseMode = "balanced" } = {}) {
+  const asked = chat;  // the chat this reply belongs to, even if another is opened while it streams
   if (!chat.lessonId && !(await syncMode())) { failReply("Merc couldn't switch modes just now. Check your connection and try again."); return; }
   const row = document.createElement("div"); row.className = "msg merc";
   row.innerHTML = `<span class="mark"><img src="${IMG.mark}" alt=""></span><div class="reply"><span class="typing" role="status" aria-label="Merc is writing"><i></i><i></i><i></i></span></div>`;
   col.append(row); scrollDown();
   const reply = row.querySelector(".reply");
-  let text = "", final = null;
+  let text = "", final = null, raf = 0;
+  // Deltas arrive near token size, so the live reply is painted at most once a
+  // frame (as the club widget and the iPhone app batch theirs), not once a delta.
+  const paint = () => {
+    raf = 0; const follow = nearBottom();
+    reply.innerHTML = renderReply(text, { live: true }) || reply.innerHTML;
+    if (follow) scrollDown(false);
+  };
+  const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
   try {
     const res = await fetch(`${API}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify({ messages: wireMessages(), sessionId: sessionId(), responseMode, capabilities: ["blocks_v1"] }) });
     if (!res.ok) {
       let msg = "Merc couldn't answer just now. Try again in a moment.";
       try { const j = await res.json(); if (j.message) msg = j.message; } catch {}
-      row.remove(); failReply(msg); return;
+      stop(); row.remove(); failReply(msg); return;
     }
     const dec = new TextDecoder(); let buf = "";
     for await (const chunk of streamOf(res.body)) {
@@ -506,7 +517,7 @@ async function ask({ responseMode = "balanced" } = {}) {
         for (const line of frame.split("\n")) {
           if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
           let f; try { f = JSON.parse(line.slice(6)); } catch { continue; }
-          if (f.type === "delta" && typeof f.text === "string") { text += f.text; reply.innerHTML = renderReply(text, { live: true }) || reply.innerHTML; scrollDown(false); }
+          if (f.type === "delta" && typeof f.text === "string") { text += f.text; if (!raf) raf = requestAnimationFrame(paint); }
           else if (f.type === "status" && f.state === "checking" && !text && !reply.querySelector(".typingNote")) {
             // A homework or writing reply held back to be checked (lib/holdBack.js):
             // say why it's taking longer; the thread's live region reads it once.
@@ -514,16 +525,27 @@ async function ask({ responseMode = "balanced" } = {}) {
             if (dots) { dots.setAttribute("aria-label", "Merc is checking his work"); dots.insertAdjacentHTML("afterend", '<span class="typingNote">Merc is checking his work\u2026</span>'); }
           }
           else if (f.type === "complete") final = f;
-          else if (f.type === "error" || f.type === "refusal") { row.remove(); failReply(f.message || f.error || "Merc couldn't finish that reply. Try again."); return; }
+          else if (f.type === "error" || f.type === "refusal") { stop(); row.remove(); failReply(f.message || f.error || "Merc couldn't finish that reply. Try again."); return; }
         }
       }
     }
-  } catch { row.remove(); failReply("You seem to be offline. Check your connection and try again."); return; }
+  } catch { stop(); row.remove(); failReply("You seem to be offline. Check your connection and try again."); return; }
+  stop();
   const content = (final?.reply ?? text).trim();
   if (!content) { row.remove(); failReply("Merc didn't send a reply. Try again."); return; }
-  chat.messages.push({ role: "assistant", content });
-  if (final?.lessonComplete && chat.lessonId) { chat.completed = true; progress[chat.lessonId] = "done"; ls.put(K.progress, progress); }
-  chat.updated = Date.now(); save(); renderThread();
+  if (!chats.includes(asked)) return;  // "Delete my data" ran while it streamed
+  asked.messages.push({ role: "assistant", content });
+  const finished = !!(final?.lessonComplete && asked.lessonId);
+  if (finished) { asked.completed = true; progress[asked.lessonId] = "done"; ls.put(K.progress, progress); }
+  asked.updated = Date.now(); save();
+  // A finished lesson changes the header, the path and the cheer row, and a
+  // switched or rebuilt thread needs drawing again; otherwise only this row
+  // changes, so it gets the same HTML renderThread would give it.
+  if (finished || chat !== asked || !row.isConnected) { renderThread(); return; }
+  const i = asked.messages.length - 1;
+  const follow = nearBottom();
+  reply.innerHTML = renderReply(content, { msgIndex: i }) + actionsHTML(i);
+  if (follow) scrollDown(false);
 }
 async function* streamOf(body) { const r = body.getReader(); for (;;) { const { done, value } = await r.read(); if (done) return; yield value; } }
 function failReply(msg) {
