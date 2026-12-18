@@ -18,6 +18,16 @@ import UserNotifications
 public final class NotificationScheduler {
     public init() {}
 
+    /// Whether a tapped DAILY reminder opens the next lesson, read at every
+    /// re-plan. The daily family is a chat invitation ("Curious about
+    /// anything today?", "A two-minute chat with Merc saves it") and a
+    /// streak is earned by chatting, so a student who never started the path
+    /// ("Just chat") must not be dropped into Lesson 1 by it: the composition
+    /// root answers false for them and the banner just opens the app. The
+    /// weekly nudges always keep the lesson link (their copy is about
+    /// lessons). Unset → true.
+    public var dailyOpensLesson: (@MainActor () -> Bool)?
+
     /// This week's lessons against the weekly goal, read at every re-plan so
     /// the weekly nudges skip a week whose goal is met (AUD-36). Set by the
     /// composition root, which can see the curriculum; until it is, a week
@@ -94,7 +104,9 @@ public final class NotificationScheduler {
     ///     (`StreakStore.saveDeadline`); keeps the defense line in time.
     ///   - weeklyEnabled: the weekly nudges (Sunday + Wednesday), skipped in a
     ///     week whose goal `weekProgress` reports as met.
-    ///   - nextLessonId: when given, every reminder opens that lesson on tap.
+    ///   - nextLessonId: when given, a tapped reminder opens that lesson —
+    ///     every weekly nudge, and the daily ones while `dailyOpensLesson`
+    ///     allows (`tapLessonId`).
     public func refresh(
         enabled: Bool,
         hour: Int,
@@ -134,6 +146,7 @@ public final class NotificationScheduler {
         nextLessonId: String?
     ) {
         guard let center = Self.center else { return }
+        let dailyOpensLesson = self.dailyOpensLesson?() ?? true
         enqueue { [legacyReminderId] in
             let pending = await center.pendingNotificationRequests()
                 .map(\.identifier)
@@ -156,7 +169,12 @@ public final class NotificationScheduler {
                 try? await center.add(
                     UNNotificationRequest(
                         identifier: reminder.id,
-                        content: self.content(for: reminder, tiles: &tiles, nextLessonId: nextLessonId),
+                        content: self.content(
+                            for: reminder, tiles: &tiles,
+                            lessonId: Self.tapLessonId(family: Self.family(ofReminderId: reminder.id),
+                                                       nextLessonId: nextLessonId,
+                                                       dailyOpensLesson: dailyOpensLesson)
+                        ),
                         trigger: trigger
                     )
                 )
@@ -187,20 +205,22 @@ public final class NotificationScheduler {
     }
 
     /// Build the notification content: title, Merc-voiced body, the lesson
-    /// link, and the rendered Merc pose tile as an image attachment (banner +
-    /// expanded view). Attachment failures degrade to a text-only notification.
+    /// link (`lessonId`, already chosen by `tapLessonId`; nil → a tap just
+    /// opens the app), and the rendered Merc pose tile as an image attachment
+    /// (banner + expanded view). Attachment failures degrade to a text-only
+    /// notification.
     private func content(
         for reminder: ReminderPlanner.PlannedReminder,
         tiles: inout [ReminderPlanner.Pose: Data],
-        nextLessonId: String?
+        lessonId: String?
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = "Mercurius"
         content.body = reminder.body
         if let subtitle = reminder.subtitle { content.subtitle = subtitle }
         content.sound = .default
-        if let nextLessonId {
-            content.userInfo = [LessonDeepLink.userInfoKey: LessonDeepLink.urlString(forLesson: nextLessonId)]
+        if let lessonId {
+            content.userInfo = [LessonDeepLink.userInfoKey: LessonDeepLink.urlString(forLesson: lessonId)]
         }
 
         let data: Data?
@@ -229,8 +249,9 @@ public final class NotificationScheduler {
     /// Foreground banners come from `NotificationRouter` (the app installs it
     /// as the center's delegate at launch), so this never touches the
     /// delegate. With `nextLessonId`, tapping a banner exercises the lesson
-    /// link end to end.
-    public func scheduleDemo(nextLessonId: String? = nil) {
+    /// link end to end, under the same daily/weekly rule as the real plan
+    /// (`dailyOpensLesson` false → the two daily flavors carry no link).
+    public func scheduleDemo(nextLessonId: String? = nil, dailyOpensLesson: Bool = true) {
         Task {
             guard let center = Self.center else { return }
             // Full authorization so the banners actually interrupt (provisional
@@ -239,17 +260,21 @@ public final class NotificationScheduler {
             _ = try? await center.requestAuthorization(options: [.alert, .sound])
             var tiles: [ReminderPlanner.Pose: Data] = [:]
             let wednesday = ReminderPlanner.wednesdaySlot
-            let flavors: [(TimeInterval, String, ReminderPlanner.Pose)] = [
-                (4, ReminderPlanner.defenseLine(streak: 2), .sleep),
-                (10, ReminderPlanner.weeklyLine(weekday: wednesday.weekday, done: 0), wednesday.pose),
-                (16, ReminderPlanner.dailyLines[4].body, ReminderPlanner.dailyLines[4].pose),
+            let flavors: [(TimeInterval, String, ReminderPlanner.Pose, ReminderFamily)] = [
+                (4, ReminderPlanner.defenseLine(streak: 2), .sleep, .daily),
+                (10, ReminderPlanner.weeklyLine(weekday: wednesday.weekday, done: 0), wednesday.pose, .weekly),
+                (16, ReminderPlanner.dailyLines[4].body, ReminderPlanner.dailyLines[4].pose, .daily),
             ]
-            for (delay, body, pose) in flavors {
+            for (delay, body, pose, family) in flavors {
                 let reminder = ReminderPlanner.PlannedReminder(
                     id: "mercurius.demo.\(pose.rawValue)",
                     fireDate: DateComponents(), body: body, pose: pose
                 )
-                let content = content(for: reminder, tiles: &tiles, nextLessonId: nextLessonId)
+                let content = content(
+                    for: reminder, tiles: &tiles,
+                    lessonId: Self.tapLessonId(family: family, nextLessonId: nextLessonId,
+                                               dailyOpensLesson: dailyOpensLesson)
+                )
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
                 try? await center.add(UNNotificationRequest(
                     identifier: reminder.id, content: content, trigger: trigger))
@@ -289,7 +314,7 @@ public final class NotificationScheduler {
     ) {}
     public func cancel() {}
     #if DEBUG
-    public func scheduleDemo(nextLessonId: String? = nil) {}
+    public func scheduleDemo(nextLessonId: String? = nil, dailyOpensLesson: Bool = true) {}
     #endif
     #endif
 }
