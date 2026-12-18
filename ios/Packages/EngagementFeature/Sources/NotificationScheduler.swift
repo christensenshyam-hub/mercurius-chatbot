@@ -112,6 +112,12 @@ public final class NotificationScheduler {
                                                   streakDay: streakDay, chattedToday: chattedToday,
                                                   saveDeadline: saveDeadline)
         }
+        // Delivered reminders first: a fired one whose claim stopped being
+        // true (a saved streak "on the line", a met week) leaves now.
+        sweepDelivered(DeliveredReminderSweep.State(
+            now: Date(), streak: streak, streakDay: streakDay, saveDeadline: saveDeadline,
+            chattedToday: chattedToday, week: weekProgress?()
+        ))
         let week = weeklyEnabled
             ? (weekProgress?() ?? ReminderPlanner.WeekProgress.unknown(now: Date()))
             : nil
@@ -160,6 +166,16 @@ public final class NotificationScheduler {
 
     private static func isPlannedReminder(_ id: String) -> Bool {
         id.hasPrefix(ReminderPlanner.idPrefix) || id.hasPrefix(ReminderPlanner.weeklyIdPrefix)
+    }
+
+    /// Remove the delivered Mercurius reminders that are no longer true
+    /// (`DeliveredReminderSweep`), queued with the other center operations.
+    /// `state == nil` clears only reminders from before today.
+    private func sweepDelivered(_ state: DeliveredReminderSweep.State?) {
+        guard let center = Self.center else { return }
+        enqueue {
+            _ = await DeliveredReminderSweep.clear(from: center, now: Date(), state: state)
+        }
     }
 
     private func enqueue(_ operation: @escaping @MainActor () async -> Void) {
@@ -242,8 +258,11 @@ public final class NotificationScheduler {
     }
     #endif
 
-    /// Cancel every scheduled Mercurius reminder, daily and weekly.
+    /// Cancel every scheduled Mercurius reminder, daily and weekly. Delivered
+    /// ones from before today go too: nothing re-plans while reminders are
+    /// off, so nothing else would clear them.
     public func cancel() {
+        sweepDelivered(nil)
         guard let center = Self.center else { return }
         enqueue { [legacyReminderId] in
             let pending = await center.pendingNotificationRequests()
