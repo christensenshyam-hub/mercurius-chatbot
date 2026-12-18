@@ -313,7 +313,7 @@
   // ---- State ----
   const S = {
     running: false, replay: false, paused: false, t: 0, t0: 0, raf: 0, home: true, painted: false,
-    L: null, Z: null, el: null, rig: null, frames: DEBUG ? [] : null, listeners: [],
+    L: null, Z: null, el: null, rig: null, frames: DEBUG ? [] : null, clock: DEBUG ? [] : null, listeners: [],
   };
   const api = {
     running: false,
@@ -328,6 +328,16 @@
   const ends = new Set();
   const frameFns = new Set();
   window.mercIntro = api;
+
+  // The page's other deferred scripts: done once DOMContentLoaded has fired.
+  let pageReady = true;
+  try {
+    const nav = performance.getEntriesByType('navigation')[0];
+    if (nav && !(nav.domContentLoadedEventEnd > 0)) {
+      pageReady = false;
+      doc.addEventListener('DOMContentLoaded', () => { pageReady = true; }, { once: true });
+    }
+  } catch (e) { /* no Navigation Timing: no hold */ }
 
   // Paint timing: no from-state on the hero copy or phone before the first
   // contentful paint (and a double frame after it): the h1 stays the LCP (§5.6).
@@ -1024,9 +1034,25 @@
   // ---- Running it ----
   function loop(now) {
     if (!S.running || S.paused) return;
-    if (!S.t0) S.t0 = now;
+    // The clock starts on the second frame: the first shows frame 0 and
+    // carries intro.js's own set-up (its timestamp can be older than that
+    // work). On a first load frame 0 also holds, for at most 250 ms, until
+    // the page's other deferred scripts have run (DOMContentLoaded), so
+    // their start-up lands before the clock instead of in it. A later
+    // stall is absorbed by the dark opening, before the shooting star:
+    // there the clock moves on by at most one frame per frame, so it never
+    // skips ahead.
+    if (!S.t0) {
+      if (!S.armed) {
+        S.armed = pageReady || now - S.hold > 250;
+        S.raf = requestAnimationFrame(loop);
+        return;
+      }
+      S.t0 = now;
+    } else if (now - S.last > 34 && now - S.t0 < 300) S.t0 += now - S.last - 1000 / 60;
+    S.last = now;
     const t = (now - S.t0) / 1000;
-    if (S.frames) S.frames.push(now);
+    if (S.frames) { S.frames.push(now); S.clock.push(t); }
     S.t = t;
     if (S.replay && S.jump && t >= 0.3) {
       S.jump = false;
@@ -1082,7 +1108,12 @@
     keys = KEYS(S.L.mobile);
     S.replay = replaying;
     S.jump = replaying && window.scrollY > 0;
+    if (S.frames) { S.frames = []; S.clock = []; }
     const ov = build();
+    // Before the clock starts: the ? lookup table (161 getPointAtLength
+    // calls, about 45 ms on a 4x-throttled phone) would otherwise cost a
+    // frame in the hover.
+    buildMark();
     S.rig = MercRig(svg);
     if (hero.stars && !S.jump) S.sky = rect(hero.stars);
     placeSky();
@@ -1100,9 +1131,19 @@
     api.running = true;
     api.veil = 0;
     S.home = true;
+    // Warm-up, also before the clock: the first frames of each beat would
+    // otherwise compile render()'s paths (flight, poses, sky, greeting)
+    // mid-shot. Nothing is painted in between: render(0) rewrites every
+    // value they wrote, in the same task, except the burst's (hidden)
+    // transforms, which are taken off.
+    [0.35, 0.7, 1.05, 1.5, 2.2, 2.6].forEach(render);
+    S.el.sparks.forEach((s) => at(s.el, 'transform', null));
     render(0);
     if (HOLD) { S.paused = true; attach(); return; }
     S.t0 = 0;
+    S.last = 0;
+    S.armed = false;
+    S.hold = performance.now();
     S.paused = false;
     if (replaying) requestAnimationFrame(() => { if (S.running) attach(); });
     else attach();
@@ -1220,6 +1261,7 @@
       duration: END,
       beats: BEATS,
       get frames() { return S.frames; },
+      get clock() { return S.clock; },
       get rig() { return S.rig; },
       get running() { return S.running; },
       seek(t) {
@@ -1234,6 +1276,7 @@
         if (!S.running) return;
         S.paused = false;
         S.t0 = performance.now() - S.t * 1000;
+        S.last = performance.now();
         S.raf = requestAnimationFrame(loop);
       },
       pause() { S.paused = true; cancelAnimationFrame(S.raf); },
