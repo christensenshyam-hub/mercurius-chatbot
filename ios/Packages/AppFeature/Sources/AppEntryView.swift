@@ -252,6 +252,8 @@ struct AppEntryView: View {
                 }
             }
             .onChange(of: env.streakStore.lastUpdatedAt) { _, _ in refreshReminders() }
+            // The achievement toasts read it for the day's streak save.
+            .environment(env.streakStore)
             .onChange(of: env.progressStore.revision) { _, _ in refreshReminders() }
             // Withdrawing consent cancels at once; agreeing re-plans.
             .onChange(of: consentVersion) { _, _ in refreshReminders() }
@@ -442,6 +444,8 @@ struct AppEntryView: View {
             // Only a streak the server confirmed recently and hasn't yet
             // ended — a stale cache would make Merc claim a dead streak.
             streak: env.streakStore.isCurrentAlive ? env.streakStore.current : 0,
+            // Today already counted: Merc stops asking for it.
+            streakSavedToday: env.streakStore.confirmedToday && env.streakStore.isCurrentAlive,
             progress: env.progressStore,
             track: env.trackStore.track,
             // The thread "Chat with Merc" reopens, read from this device only.
