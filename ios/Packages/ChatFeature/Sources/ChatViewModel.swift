@@ -228,6 +228,18 @@ public final class ChatViewModel {
     /// concise one-off. Defaults to `.concise` (the mobile default).
     private var lastResponseMode: ResponseMode = .concise
 
+    /// How long a free-chat thread is picked up where it left off. A thread
+    /// whose last turn is older than this (and that has a full exchange)
+    /// stays in Chat History, but launch and the mode pills open a fresh
+    /// chat in its mode instead, with the starters. Matches Home's "Pick up
+    /// your last chat" window (`HomeState.LastChat.window`), so the button
+    /// and the chat it opens agree.
+    public static let resumeWindow: TimeInterval = 7 * 86_400
+
+    /// The wall clock a thread's age is read on (`resumeWindow`). Real time;
+    /// tests move it.
+    @ObservationIgnored private let now: () -> Date
+
     // MARK: - Init
 
     /// Production initializer — takes the real `APIClient`, a
@@ -266,7 +278,8 @@ public final class ChatViewModel {
         streakStore: StreakStore? = nil,
         achievementStore: AchievementStore? = nil,
         serverModes: ServerSessionModes? = nil,
-        hydrateOnInit: Bool = true
+        hydrateOnInit: Bool = true,
+        now: @escaping () -> Date = Date.init
     ) {
         self.chatClient = chatClient
         self.modeClient = modeClient
@@ -278,6 +291,7 @@ public final class ChatViewModel {
         self.streakStore = streakStore
         self.achievementStore = achievementStore
         self.serverModes = serverModes ?? ServerSessionModes()
+        self.now = now
         if hydrateOnInit { hydrateFromStore() }
     }
 
@@ -292,16 +306,27 @@ public final class ChatViewModel {
     /// mode (the one the student last switched to, maybe in a thread that
     /// isn't the latest), so the first free-chat turn moves it to this
     /// thread's first (`alignServerMode`).
+    ///
+    /// A latest thread older than `resumeWindow` isn't reopened: the mode
+    /// is still adopted, but the chat starts fresh in it and the old thread
+    /// stays in Chat History. The fresh record is then the latest one, with
+    /// no exchange, so the next launch reopens it rather than minting
+    /// another empty "New chat".
     private func hydrateFromStore() {
         guard let store else { return }
         modeAdoptedFromStore = true
         if let existingId = store.latestConversationId(),
            let convo = store.loadConversation(conversationId: existingId),
            let parsed = ChatMode(rawValue: convo.mode) {
-            conversationId = existingId
             currentMode = parsed
-            messages = convo.messages.compactMap(Self.hydratedMessage)
-            markInterruptedIfTrailingUserTurn()
+            if isStale(convo) {
+                conversationId = store.createConversation(mode: parsed)
+                messages = []
+            } else {
+                conversationId = existingId
+                messages = convo.messages.compactMap(Self.hydratedMessage)
+                markInterruptedIfTrailingUserTurn()
+            }
         } else {
             // Fresh install, cleared store — or the latest record carries a
             // mode this build no longer knows (e.g. the retired "direct"
@@ -311,6 +336,15 @@ public final class ChatViewModel {
             // mode-locked invariant. The legacy thread stays in History.
             conversationId = store.createConversation(mode: currentMode)
         }
+    }
+
+    /// A thread with a full exchange whose last turn is older than
+    /// `resumeWindow`: launch and the mode pills start fresh instead of
+    /// reopening it. A thread with no exchange is never stale: there is
+    /// nothing to lose by reopening it, so an empty "New chat" made on an
+    /// earlier return is reused rather than joined by another.
+    private func isStale(_ convo: StoredConversation) -> Bool {
+        convo.hasExchange && now().timeIntervalSince(convo.updatedAt) > Self.resumeWindow
     }
 
     /// A loaded thread that ends on the student's turn lost its reply — the
@@ -1152,13 +1186,23 @@ public final class ChatViewModel {
 
     /// Swap the visible thread to the latest conversation in `mode`,
     /// creating a fresh one if no prior conversation exists for that
-    /// mode. Used by the public `switchMode` and by tests.
+    /// mode, or if the latest one is older than `resumeWindow` (it stays
+    /// in Chat History, where `openConversation` still opens it). Used by
+    /// the public `switchMode` and by tests.
     private func swapActiveConversation(forMode mode: ChatMode) {
         guard let store else { return }
         lastRequest = nil   // a failed request must not replay into this thread
         if let id = store.latestConversationId(in: mode),
            let convo = store.loadConversation(conversationId: id) {
-            applyLoadedConversation(convo)
+            // The thread already on screen stays, however old: tapping the
+            // active pill after opening an old thread from History must not
+            // swap it for an empty chat.
+            if isStale(convo), id != conversationId {
+                conversationId = store.createConversation(mode: mode)
+                messages = []
+            } else {
+                applyLoadedConversation(convo)
+            }
         } else {
             let newId = store.createConversation(mode: mode)
             conversationId = newId
