@@ -132,6 +132,9 @@ public struct LessonCompleteOverlay: View {
                     // A button, read after the sheet: VoiceOver lands on the
                     // celebration and its next step first, not "Dismiss".
                     .accessibilityAddTraits(.isButton)
+                    // Activated directly, not by a synthesized tap at the
+                    // scrim's centre, which the sheet may cover.
+                    .accessibilityAction { dismissWithoutButton() }
                     .accessibilitySortPriority(-1)
                     .accessibilityHidden(!Self.dismissesWithoutButton(hasAccessory: accessory != nil))
 
