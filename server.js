@@ -1514,9 +1514,17 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 
-// Request tracing — assign correlation ID to every request
+// Request tracing — assign correlation ID to every request. A client's
+// x-trace-id is kept only when it looks like an id (1-64 of [A-Za-z0-9._:-]):
+// it is echoed back, put on every log line and written to the usage ledger,
+// so anything else (a 16 KB header, markup, a repeated header) gets a fresh
+// UUID instead.
+const CLIENT_TRACE_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 app.use((req, res, next) => {
-  req.traceId = req.headers['x-trace-id'] || crypto.randomUUID();
+  const clientTraceId = req.headers['x-trace-id'];
+  req.traceId = typeof clientTraceId === 'string' && CLIENT_TRACE_ID_RE.test(clientTraceId)
+    ? clientTraceId
+    : crypto.randomUUID();
   res.setHeader('x-trace-id', req.traceId);
   next();
 });
@@ -3734,6 +3742,7 @@ app.post('/api/analyze', chatLimiter, asyncRoute(async (req, res) => {
   if (!isValidSessionId(sessionId) || !aiOutput || typeof aiOutput !== 'string' || aiOutput.length > 3000) {
     return res.status(400).json({ error: 'invalid_request', message: 'Provide valid sessionId and aiOutput (max 3000 chars).' });
   }
+  if (crisisSignal(aiOutput)) return sendCrisisResult(res);
   if (await refuseIfRateLimited(req, res, sessionId, (wait) => `Slow down — try again in ${wait}.`)) return;
   if (await refuseUnseenSession(req, res, sessionId)) return;
   await readQuotasBack(req, sessionId);

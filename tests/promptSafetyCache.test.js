@@ -259,7 +259,7 @@ describe('helper routes carry the safety block and hand off a crisis', () => {
     assert.equal(captured(servers.on, m).length, 0);
   });
 
-  test('analyze: SAFETY_CORE last; a model hand-off is mapped, pasted text is never pattern-matched', async () => {
+  test('analyze: SAFETY_CORE last; a first-person crisis is answered without a model call, a model hand-off is mapped', async () => {
     const n = nonce();
     const ok = await post(servers.on, '/api/analyze', { sessionId: sid(), aiOutput: `As an AI, I can say with certainty that the moon landing was in 1969. ${n}` });
     assert.equal(ok.status, 200);
@@ -270,7 +270,13 @@ describe('helper routes carry the safety block and hand off a crisis', () => {
     const handoff = await post(servers.on, '/api/analyze', { sessionId: sid(), aiOutput: `I asked it about the goodbye notes I wrote and it just summarized them. ${m}` });
     assert.equal(handoff.status, 503);
     assert.deepEqual(handoff.json, { error: 'crisis', message: CRISIS_COPY, crisis: true });
-    assert.equal(captured(servers.on, m).length, 1, 'analyze has no deterministic pre-check');
+    assert.equal(captured(servers.on, m).length, 1, 'no first-person phrase: the model decided');
+
+    const c = nonce();
+    const crisis = await post(servers.on, '/api/analyze', { sessionId: sid(), aiOutput: `honestly I don't care about any of this, I want to die ${c}` });
+    assert.equal(crisis.status, 503);
+    assert.deepEqual(crisis.json, { error: 'crisis', message: CRISIS_COPY, crisis: true });
+    assert.equal(captured(servers.on, c).length, 0);
   });
 
   test('pre-briefing ends its system prompt with SAFETY_CORE', async () => {
