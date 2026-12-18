@@ -103,7 +103,7 @@ public enum MercuriusCurriculum {
                 Lesson(
                     id: "u1_l1", number: 1,
                     title: "What happens when you type a prompt",
-                    objective: "Understand tokenization and next-token prediction.",
+                    objective: "Understand tokens, attention and next-token prediction.",
                     starter: "[CURRICULUM: Unit 1, Lesson 1] Teach me what physically happens inside an LLM when I type a prompt. Start with tokenization and next-token prediction. After explaining, give me a hands-on exercise."
                 ),
                 Lesson(
@@ -162,7 +162,7 @@ public enum MercuriusCurriculum {
             id: "unit_3",
             number: "03",
             title: "AI in Society",
-            summary: "AI in hiring, healthcare, criminal justice, and education — who benefits, who gets harmed, and what the stakes are.",
+            summary: "AI in hiring, healthcare, and education — who benefits, who gets harmed, and what the stakes are.",
             lessons: [
                 Lesson(
                     id: "u3_l1", number: 1,
@@ -180,7 +180,7 @@ public enum MercuriusCurriculum {
                     id: "u3_l3", number: 3,
                     title: "AI in education",
                     objective: "Think critically about AI tools in learning.",
-                    starter: "[CURRICULUM: Unit 3, Lesson 3] How is AI changing education — tutoring, grading, plagiarism detection? What should students and teachers be aware of? Give me an exercise."
+                    starter: "[CURRICULUM: Unit 3, Lesson 3] How is AI changing education — AI tutors, automated grading, and AI-writing detectors? What should students and teachers be aware of? Give me an exercise."
                 ),
                 Lesson(
                     id: "u3_l4", number: 4,
@@ -226,7 +226,7 @@ public enum MercuriusCurriculum {
             id: "unit_5",
             number: "05",
             title: "Ethics & Alignment",
-            summary: "The hardest problems: alignment, autonomous weapons, corporate responsibility, and what happens when AI fails.",
+            summary: "The hardest problems: alignment, autonomous weapons, who controls AI, and building your own ethics framework.",
             lessons: [
                 Lesson(
                     id: "u5_l1", number: 1,

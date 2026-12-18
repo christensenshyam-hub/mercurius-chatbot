@@ -7,7 +7,7 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
     title: 'How AI Actually Works',
     description: 'LLMs, training data, next-token prediction, and why AI sounds confident but can be wrong.',
     lessons: [
-      { id: 'u1_l1', title: 'What happens when you type a prompt', objective: 'Understand tokenization and next-token prediction.', starter: '[CURRICULUM: Unit 1, Lesson 1] Teach me what physically happens inside an LLM when I type a prompt. Start with tokenization and next-token prediction. After explaining, give me a hands-on exercise.' },
+      { id: 'u1_l1', title: 'What happens when you type a prompt', objective: 'Understand tokens, attention and next-token prediction.', starter: '[CURRICULUM: Unit 1, Lesson 1] Teach me what physically happens inside an LLM when I type a prompt. Start with tokenization and next-token prediction. After explaining, give me a hands-on exercise.' },
       { id: 'u1_l2', title: 'Training data and where knowledge comes from', objective: 'Understand how LLMs are trained and what their knowledge actually is.', starter: "[CURRICULUM: Unit 1, Lesson 2] Explain where an LLM's knowledge comes from — training data, RLHF, and fine-tuning. After the explanation, give me an exercise to test my understanding." },
       { id: 'u1_l3', title: 'Why AI sounds confident but can be wrong', objective: 'Understand hallucination and the confidence-accuracy gap.', starter: '[CURRICULUM: Unit 1, Lesson 3] Teach me about AI hallucination and why LLMs can sound confident even when wrong. Give a concrete example, then an exercise where I have to identify a potential hallucination.' },
       { id: 'u1_l4', title: 'Unit review and application', objective: 'Apply everything from Unit 1 to a real scenario.', starter: '[CURRICULUM: Unit 1, Lesson 4 - Review] Give me a comprehensive exercise that tests everything from Unit 1: tokenization, training data, and hallucination. Then grade my performance and tell me what to revisit.' },
@@ -29,11 +29,11 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
     id: 'unit_3',
     number: '03',
     title: 'AI in Society',
-    description: 'AI in hiring, healthcare, criminal justice, and education — who benefits, who gets harmed, and what the stakes are.',
+    description: 'AI in hiring, healthcare, and education — who benefits, who gets harmed, and what the stakes are.',
     lessons: [
       { id: 'u3_l1', title: 'AI in hiring and employment', objective: 'Understand automated hiring tools and their consequences.', starter: '[CURRICULUM: Unit 3, Lesson 1] Teach me how AI is used in hiring — resume screening, video interviews, personality analysis. What are the benefits and what can go wrong? Then give me an exercise.' },
       { id: 'u3_l2', title: 'AI in healthcare', objective: 'Evaluate AI applications in medical contexts.', starter: '[CURRICULUM: Unit 3, Lesson 2] Walk me through how AI is used in healthcare — diagnostics, drug discovery, triage. What are the stakes when it fails? Give me an exercise after.' },
-      { id: 'u3_l3', title: 'AI in education', objective: 'Think critically about AI tools in learning.', starter: '[CURRICULUM: Unit 3, Lesson 3] How is AI changing education — tutoring, grading, plagiarism detection? What should students and teachers be aware of? Give me an exercise.' },
+      { id: 'u3_l3', title: 'AI in education', objective: 'Think critically about AI tools in learning.', starter: '[CURRICULUM: Unit 3, Lesson 3] How is AI changing education — AI tutors, automated grading, and AI-writing detectors? What should students and teachers be aware of? Give me an exercise.' },
       { id: 'u3_l4', title: 'Unit review: stakeholder analysis', objective: 'Map who benefits and who is harmed by an AI system.', starter: '[CURRICULUM: Unit 3, Lesson 4 - Review] Present me with a realistic AI deployment scenario and have me do a full stakeholder analysis: who benefits, who is harmed, what are the power dynamics. Grade my work.' },
     ],
   },
@@ -53,12 +53,12 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
     id: 'unit_5',
     number: '05',
     title: 'Ethics & Alignment',
-    description: 'The hardest problems: alignment, autonomous weapons, corporate responsibility, and what happens when AI fails.',
+    description: 'The hardest problems: alignment, autonomous weapons, who controls AI, and building your own ethics framework.',
     lessons: [
       { id: 'u5_l1', title: 'The alignment problem', objective: 'Understand why aligning AI with human values is hard.', starter: '[CURRICULUM: Unit 5, Lesson 1] Explain the alignment problem in AI — what it is, why it is hard, and what the stakes are. Use concrete examples. Then give me an exercise.' },
       { id: 'u5_l2', title: 'Autonomous weapons and lethal AI', objective: 'Grapple with the ethics of autonomous weapons systems.', starter: '[CURRICULUM: Unit 5, Lesson 2] Teach me about autonomous weapons and the debate around lethal AI decision-making. Present both sides, then give me a scenario-based exercise.' },
       { id: 'u5_l3', title: 'Corporate responsibility and open vs. closed AI', objective: 'Understand who controls AI and why it matters.', starter: '[CURRICULUM: Unit 5, Lesson 3] Walk me through the debate about open vs. closed AI models and corporate responsibility. Who should control AI development? Exercise after.' },
-      { id: 'u5_l4', title: 'Final review: your AI ethics framework', objective: 'Build a personal ethical framework for AI.', starter: '[CURRICULUM: Unit 5, Lesson 4 - Final Review] Have me build my own AI ethics framework from everything I have learned across all 5 units. Ask me hard questions, challenge my reasoning, and grade the result.' },
+      { id: 'u5_l4', title: 'Build your AI ethics framework', objective: 'Build a personal ethical framework for AI.', starter: '[CURRICULUM: Unit 5, Lesson 4 - Final Review] Have me build my own AI ethics framework from everything I have learned across Units 1–5. Ask me hard questions, challenge my reasoning, and grade the result.' },
     ],
   },
 ];
