@@ -758,7 +758,8 @@ struct AppShellView: View {
         guard reviewPrompt.startIfClear(covered: isShellCovered) else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(600))
-            if reviewPrompt.askAfterSettling(covered: isShellCovered) {
+            if reviewPrompt.askAfterSettling(covered: isShellCovered),
+               reviewPromptStore.claimAsk(inLesson: isShellCovered) {
                 requestReview()
             }
         }
@@ -795,8 +796,8 @@ struct AppShellView: View {
         // so every completion goes through it.
         env.certificates.recordingNewlyEarned { progress.markCompleted(lessonId) }
         lastActivityStore.touch()
-        // Only a first completion counts toward the review prompt (the 3rd
-        // and 10th); UI tests never ask.
+        // Only a first completion counts toward the review prompt
+        // (`ReviewPromptPolicy`); UI tests never ask.
         if isFirstCompletion, reviewPromptStore.recordCompletion(), !Self.isUITesting {
             reviewPrompt.earn()
         }

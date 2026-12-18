@@ -2,6 +2,7 @@ import SwiftUI
 import DesignSystem
 import CurriculumFeature
 import SettingsFeature
+import PersistenceKit
 
 /// The first screen a user sees after the app finishes bootstrapping —
 /// reimagined as a **Merc welcome moment** (the Duolingo pattern: the mascot
@@ -396,6 +397,9 @@ struct HomeView: View {
         .padding(BrandSpacing.md)
         .frame(maxWidth: 420, alignment: .leading)
         .background(noticeBackground)
+        // A reminder offer is this launch's ask: no review prompt on top of
+        // it (`ReviewPromptPolicy`).
+        .onAppear { ReviewPromptLaunch.noteReminderAsk() }
     }
 
     /// One gentle line and a close button: no button to press on, Home's
