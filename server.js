@@ -1518,6 +1518,10 @@ const dailyDebateCorsOptions = {
   ...corsOptions,
   origin: (origin, callback) => {
     if (origin && DAILY_DEBATE_WEB_ORIGINS.includes(origin)) return callback(null, true);
+    // An opaque browser context (sandboxed iframe, file://, data:) sends
+    // `Origin: null`; no real Daily Debate page is one, so it never gets
+    // CORS headers here, even with ALLOWED_ORIGIN unset.
+    if (origin === 'null') return callback(null, false);
     return corsOptions.origin(origin, callback);
   },
 };

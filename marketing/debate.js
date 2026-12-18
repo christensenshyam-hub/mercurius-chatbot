@@ -38,13 +38,14 @@
   const TILE_EMOJI = { green: '\u{1F7E9}', yellow: '\u{1F7E8}', gray: '⬜' };
   const TILE_NAME = { green: 'Green', yellow: 'Yellow', gray: 'Gray' };
   // Fixed tile colours (API.md §10.6): the same on every surface and in the image.
-  const TILE_HEX = { green: '#22C55E', yellow: '#F2B53C', gray: '#6B7280' };
+  const TILE_HEX = { green: '#22C55E', yellow: '#F2B53C', gray: '#8A8FA8' };
   const SIDE_NAME = { for: 'For', against: 'Against' };
 
   // ── Pure helpers (also loaded by tests/marketingDebate.test.js) ──────────
 
-  const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])$/;
-  const LOCAL_API = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/;
+  // The same two hosts scripts/serve-debate-local.mjs adds to the page's CSP for testing.
+  const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1)$/;
+  const LOCAL_API = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/;
 
   /** The API origin: production, or a local server named by ?api= when the page itself is local. */
   function apiBase(loc) {
@@ -87,11 +88,17 @@
     return `PT${Math.floor(s / 3600)}H${Math.floor((s % 3600) / 60)}M${s % 60}S`;
   }
 
+  /** "You picked For. Merc argues Against." (the side buttons' words). */
+  function sideLine(side, mercSide) {
+    const name = (x) => SIDE_NAME[x] || '';
+    return `You picked ${name(side)}. Merc argues ${name(mercSide)}.`;
+  }
+
   function streakLine(n) {
     return n > 0 ? `${n} day debate streak` : 'Your debate streak starts with your next one.';
   }
 
-  const helpers = { apiBase, shareText, formatCountdown, isoDuration, streakLine, cleanTiles, PROD_API, GET_URL, TILE_HEX };
+  const helpers = { apiBase, shareText, formatCountdown, isoDuration, streakLine, sideLine, cleanTiles, PROD_API, GET_URL, TILE_HEX };
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     if (typeof module === 'object' && module.exports) module.exports = helpers;
     return;
@@ -225,13 +232,17 @@
   const offline = () => typeof navigator.onLine === 'boolean' && !navigator.onLine;
 
   // ── Notes: off, resting, not started, couldn't load ─────────────────────
-  function note(title, text, { retry = false, app = true } = {}) {
+  function note(title, text, { retry = false, app = true, finish = null } = {}) {
     stopCountdown(); thinking(false);
     $('dd-note-title').textContent = title;
     $('dd-note-text').textContent = text;
+    $('dd-note-status').textContent = '';
+    // An earlier unfinished debate can still be finished while today's can't start (plan §5).
+    $('dd-note-finish').hidden = !finish;
+    if (finish) $('dd-note-finish').textContent = `Finish #${finish.puzzleNumber}`;
     $('dd-note-retry').hidden = !retry;
     $('dd-note-app').hidden = !app;
-    $('dd-note-app').className = retry ? 'btn btn-secondary' : 'btn btn-primary';
+    $('dd-note-app').className = retry || finish ? 'btn btn-secondary' : 'btn btn-primary';
     show('dd-note');
   }
   function noteOff() {
@@ -245,6 +256,7 @@
 
   // ── Load ─────────────────────────────────────────────────────────────────
   async function load({ focus = false } = {}) {
+    stopCountdown();
     clearTimeout(S.loadingTimer); clearTimeout(S.slowTimer);
     $('dd-loading-text').textContent = "Loading today's debate…";
     S.loadingTimer = setTimeout(() => show('dd-loading'), LOADING_DELAY_MS);
@@ -261,7 +273,6 @@
 
     const t = r.data;
     S.today = t;
-    if (!S.viewedSent) { S.viewedSent = true; tally('viewed'); }
 
     if (t.reason === 'not_started') {
       setMeta('One topic a day. Five rounds against Merc.');
@@ -272,8 +283,8 @@
     if (ageBlocked()) { showUnderThirteen(); return; }
 
     // Today's attempt first (resume or result), whatever the availability.
+    // (An attempt only comes back when the session id was sent, so after consent.)
     if (t.attempt && t.puzzle) {
-      if (!consented()) { openGate(() => load({ focus: true })); return; }
       S.puzzle = t.puzzle; S.attempt = t.attempt; setMeta(metaFor(t.puzzle));
       if (t.attempt.status === 'complete') { showDone(); return; }
       if (t.attempt.status === 'in_progress') { showPlay({ focus }); return; }
@@ -286,17 +297,19 @@
         return;
       }
       // The server's own copy: it only says the streak is safe when it is.
-      note(t.streakSafe ? "Merc's resting" : 'Full for today', t.message || 'Daily Debate is resting. Come back soon.');
+      note(t.streakSafe ? "Merc's resting" : 'Full for today', t.message || 'Daily Debate is resting. Come back soon.', { finish: t.openAttempt });
       return;
     }
     if (!t.puzzle) { noteOff(); return; }
     S.puzzle = t.puzzle; setMeta(metaFor(t.puzzle));
     if (!t.canStart) {
-      note('Come back tomorrow', 'There\'s nothing to play here today. A new debate starts at midnight.');
+      note('Come back tomorrow', 'There\'s nothing to play here today. A new debate starts at midnight.', { finish: t.openAttempt });
       startCountdown(t.nextInSec, null);
       return;
     }
-    if (!consented()) { openGate(() => showPick({ focus: true })); return; }
+    // Without consent the session id wasn't sent, so ask again once the gate
+    // passes: today's attempt, an unfinished earlier one and the stats.
+    if (!consented()) { openGate(() => load({ focus: true })); return; }
     showPick({ focus });
   }
 
@@ -344,6 +357,7 @@
     const t = $('dd-gate-title'); if (t) t.focus();
   }
   function openGate(then) {
+    stopCountdown();
     S.afterGate = then || null;
     thinking(false);
     showGate(ageBlocked() ? 'underThirteen' : (existingSession() ? 'age' : 'meet'));
@@ -371,8 +385,16 @@
     }
   });
 
+  // One anonymous `viewed` tally a page load, once the debate itself is shown
+  // (after the gate, so nothing but the /today read goes out before consent).
+  function markViewed() {
+    if (S.viewedSent || !consented()) return;
+    S.viewedSent = true; tally('viewed');
+  }
+
   // ── Pick a side ──────────────────────────────────────────────────────────
   function showPick({ focus = false } = {}) {
+    stopCountdown();
     const p = S.puzzle;
     $('dd-pick-eyebrow').textContent = p.rematch && p.rematchOf ? `Rematch of Daily Debate #${p.rematchOf}` : "Today's topic";
     $('dd-topic').textContent = p.title;
@@ -389,6 +411,7 @@
       $('dd-open-finish').textContent = `Finish #${open.puzzleNumber}`;
     }
     show('dd-pick');
+    markViewed();
     if (focus) $('dd-topic').focus();
   }
   document.querySelector('.dd-side-row').addEventListener('click', (e) => {
@@ -398,15 +421,17 @@
     $('dd-start').disabled = false;
   });
   $('dd-start').addEventListener('click', () => { if (S.side && S.puzzle) start(S.puzzle.number, S.side); });
-  $('dd-open-finish').addEventListener('click', () => {
-    const o = S.today && S.today.openAttempt; if (o) start(o.puzzleNumber, o.side);
-  });
+  const finishOpen = () => { const o = S.today && S.today.openAttempt; if (o) start(o.puzzleNumber, o.side); };
+  $('dd-open-finish').addEventListener('click', finishOpen);
+  $('dd-note-finish').addEventListener('click', finishOpen);
 
   async function start(number, side) {
     if (!consented()) { openGate(() => start(number, side)); return; }
-    const btns = [$('dd-start'), $('dd-open-finish')];
+    const btns = [$('dd-start'), $('dd-open-finish'), $('dd-note-finish')];
+    // The status line of the card the button is on (the pick card, or a note offering Finish #N).
+    const status = $('dd-note').hidden ? $('dd-pick-status') : $('dd-note-status');
     btns.forEach((b) => { b.disabled = true; });
-    $('dd-pick-status').textContent = 'Starting…';
+    status.textContent = 'Starting…';
     let r;
     for (let tries = 0; ; tries++) {
       r = await api('/api/daily-debate/start', {
@@ -419,7 +444,7 @@
     }
     btns.forEach((b) => { b.disabled = false; });
     $('dd-start').disabled = !S.side;
-    $('dd-pick-status').textContent = '';
+    status.textContent = '';
     if (r.ok && r.data && r.data.attempt) {
       S.attempt = r.data.attempt; S.puzzle = r.data.puzzle || S.puzzle; setMeta(metaFor(S.puzzle));
       if (S.today && S.today.openAttempt && S.today.openAttempt.puzzleNumber !== number) S.today.openAttempt = null;
@@ -429,7 +454,7 @@
       return;
     }
     const d = r.data || {};
-    if (r.network) { $('dd-pick-status').textContent = offline() ? "You're offline. Connect, then press Start again." : "Couldn't reach Merc. Check your connection and try again."; return; }
+    if (r.network) { status.textContent = offline() ? "You're offline. Connect, then press Start again." : "Couldn't reach Merc. Check your connection and try again."; return; }
     if (d.error === 'disabled') { noteOff(); return; }
     if (d.error === 'consent_required') { ls.del(K.consent); openGate(() => start(number, side)); return; }
     if (d.error === 'not_live') { load({ focus: true }); return; }
@@ -438,7 +463,7 @@
       $('dd-note-title').focus();
       return;
     }
-    $('dd-pick-status').textContent = d.message || 'Something went wrong. Try again.';
+    status.textContent = d.message || 'Something went wrong. Try again.';
   }
 
   // ── Play ─────────────────────────────────────────────────────────────────
@@ -466,7 +491,8 @@
     }
     if (pending) {
       nodes.push(bubble('student', pending.text));
-      nodes.push(h('li', { class: 'bubble bubble--merc dd-bubble dd-typing', role: 'status' },
+      // A plain list item: #dd-live announces "Merc is thinking." once (sendRound).
+      nodes.push(h('li', { class: 'bubble bubble--merc dd-bubble dd-typing' },
         h('span', { class: 'dd-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
         h('span', { class: 'sr-only', text: 'Merc is thinking.' }),
         h('span', { class: 'dd-slow', hidden: true, text: 'Still thinking. Your connection might be slow.' })));
@@ -483,7 +509,7 @@
     stopCountdown(); thinking(false);
     const a = S.attempt, p = S.puzzle;
     $('dd-play-topic').textContent = p ? p.title : '';
-    $('dd-play-side').textContent = `You're arguing ${SIDE_NAME[a.side] ? SIDE_NAME[a.side].toLowerCase() : a.side}. Merc argues ${mercSideOf(a)}.`;
+    $('dd-play-side').textContent = sideLine(a.side, mercSideOf(a));
     renderTiles($('dd-play-tiles'), a.tiles, { popLast });
     $('dd-thread').replaceChildren(...threadNodes(a, p));
     $('dd-alert').hidden = true;
@@ -499,6 +525,7 @@
       updateCount();
     }
     show('dd-play');
+    markViewed();
     if (focus) { if (finished) $('dd-see-result').focus(); else $('dd-input').focus({ preventScroll: true }); }
   }
   let lastAnnounced = null;
@@ -539,9 +566,13 @@
     $('dd-form').hidden = true;
     $('dd-thread').replaceChildren(...threadNodes(a, S.puzzle, { pending: S.pending }));
     thinking(true);
+    $('dd-live').textContent = 'Merc is thinking.';
     const typing = $('dd-thread').querySelector('.dd-typing');
     if (typing && typing.scrollIntoView) typing.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
-    const slow = setTimeout(() => { const s = $('dd-thread').querySelector('.dd-slow'); if (s) s.hidden = false; }, SLOW_MS);
+    const slow = setTimeout(() => {
+      const s = $('dd-thread').querySelector('.dd-slow');
+      if (s) { s.hidden = false; $('dd-live').textContent = s.textContent; }
+    }, SLOW_MS);
 
     let r;
     for (let tries = 0; ; tries++) {
@@ -643,6 +674,7 @@
     $('dd-play-today').hidden = isToday || !t.canStart;
     if (isToday) startCountdown(t.nextInSec, $('dd-countdown')); else stopCountdown();
     show('dd-done');
+    markViewed();
     if (focus) $('dd-score-heading').focus();
   }
   function renderStats(stats) {
@@ -738,7 +770,7 @@
       ctx.fillStyle = t ? TILE_HEX[t] : '#121A42'; ctx.fill();
       if (!t) continue;
       ctx.save(); ctx.translate(x + size / 2, y0 + size / 2); ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = t === 'gray' ? '#F5F7FF' : '#0A1130'; ctx.beginPath();
+      ctx.strokeStyle = '#0A1130'; ctx.beginPath(); // the night ink on every fill, as the app's tiles
       if (t === 'green') { ctx.moveTo(-36, 3); ctx.lineTo(-11, 28); ctx.lineTo(40, -26); }
       else if (t === 'yellow') { ctx.moveTo(-34, 0); ctx.lineTo(34, 0); }
       else { ctx.moveTo(-24, -24); ctx.lineTo(24, 24); ctx.moveTo(24, -24); ctx.lineTo(-24, 24); }

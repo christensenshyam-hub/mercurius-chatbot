@@ -8,7 +8,7 @@
 main.dd {
   --dd-green: #22C55E;
   --dd-yellow: #F2B53C;
-  --dd-gray: #6B7280;
+  --dd-gray: #8A8FA8;
   --dd-tile: 44px;
 }
 
@@ -162,7 +162,6 @@ main.dd .dd-tile--empty { border-color: var(--line-tile); }
 main.dd .dd-tile--green { background: var(--dd-green); }
 main.dd .dd-tile--yellow { background: var(--dd-yellow); }
 main.dd .dd-tile--gray { background: var(--dd-gray); }
-main.dd .dd-tile--gray svg { stroke: var(--ink); }
 main.dd .dd-tile--sm { --dd-tile: 28px; border-radius: var(--radius-xs); }
 main.dd .dd-tiles--big { --dd-tile: 52px; justify-content: center; }
 @media (prefers-reduced-motion: no-preference) {
