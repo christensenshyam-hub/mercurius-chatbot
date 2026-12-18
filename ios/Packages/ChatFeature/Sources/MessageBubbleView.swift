@@ -101,6 +101,10 @@ struct MessageBubbleView: View {
     /// the list markers.
     @ScaledMetric(relativeTo: .body) private var bodyFontSize: CGFloat = MessageBubbleView.replyBaseSize
 
+    /// The lesson bubble's "Merc" sender line: an eyebrow like the cards',
+    /// so it scales with Dynamic Type under the same cap.
+    @ScaledMetric(relativeTo: .caption2) private var presenceNameSize: CGFloat = 11.5
+
     /// Cap on the assistant text measure. Uncapped lines run ~60+ characters
     /// on wider phones, which reads slower than the ~45-55 character measure
     /// typography guidance targets for the 17pt reading face.
@@ -312,7 +316,8 @@ struct MessageBubbleView: View {
                 .frame(width: 7, height: 7)
                 .background(Circle().fill(BrandColor.success.opacity(0.18)).frame(width: 13, height: 13))
             Text("Merc")
-                .font(.system(size: 11.5, weight: .heavy, design: .rounded))
+                .font(.system(size: BlockCardEyebrow.size(scaled: presenceNameSize),
+                              weight: .heavy, design: .rounded))
                 .foregroundStyle(BrandColor.textSecondary)
         }
         .padding(.leading, 4)
