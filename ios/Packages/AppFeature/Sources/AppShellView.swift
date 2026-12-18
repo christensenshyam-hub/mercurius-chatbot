@@ -1114,6 +1114,8 @@ struct AppShellView: View {
             nextStop: next.map(Self.celebrationStop),
             basics: isBasics ? Self.basicsOptions(for: lesson.id, tracks: trackStore) : nil
         )
+        // Safety lessons re-ask a missed check, so a wrong pick keeps the answer hidden.
+        .environment(\.quizRevealsAnswerOnWrongPick, !BasicsCurriculum.safetyLessonIds.contains(lesson.id))
         // The completion that finished AI Basics: "You finished AI Basics"
         // on the complete screen, and the certificate's name sheet over the
         // lesson. Inside the `.id`, so the next lesson starts without it.

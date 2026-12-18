@@ -92,6 +92,8 @@ struct CheckQuizCard: View {
     let onSelect: (Int) -> Void
 
     @State private var localPick: Int?
+    /// Off in the Basics safety lessons: a wrong pick doesn't show the answer.
+    @Environment(\.quizRevealsAnswerOnWrongPick) private var revealsAnswer
 
     private var effectivePick: Int? { localPick ?? answeredIndex }
     private var graded: Bool { effectivePick != nil }
@@ -129,16 +131,18 @@ struct CheckQuizCard: View {
     }
 
     /// How VoiceOver reads one option: "Option B: …", then once graded which
-    /// was right and what became of the pick (AUD-23).
+    /// was right and what became of the pick (AUD-23). Without
+    /// `revealsAnswer`, an unpicked answer row says nothing after a wrong pick.
     static func optionAccessibility(index: Int, option: String, pick: Int?,
-                                    answerIndex: Int?) -> (label: String, value: String?) {
+                                    answerIndex: Int?,
+                                    revealsAnswer: Bool = true) -> (label: String, value: String?) {
         let label = "Option \(ChatAnnouncement.letter(index)): \(InlineMarkdown.spoken(option))"
         guard let pick else { return (label, nil) }
         let isAnswer = answerIndex == index
         let isPick = pick == index
         switch (isAnswer, isPick) {
         case (true, true):   return (label, "Correct answer, your answer")
-        case (true, false):  return (label, "Correct answer")
+        case (true, false):  return (label, revealsAnswer ? "Correct answer" : nil)
         case (false, true):  return (label, "Your answer, incorrect")
         case (false, false): return (label, nil)
         }
@@ -158,22 +162,25 @@ struct CheckQuizCard: View {
     /// the option text, which rewrapped mid-animation with overlapping glyphs
     /// while the lesson auto-scrolled. VoiceOver gets the grade from
     /// `optionAccessibility`.
-    private func gradeMark(isAnswer: Bool, isPick: Bool) -> some View {
+    private func gradeMark(isAnswer: Bool, isPick: Bool, marksAnswer: Bool) -> some View {
         Image(systemName: isAnswer ? "checkmark.circle.fill" : "xmark.circle.fill")
             .font(.caption)
             .foregroundStyle(isAnswer ? BrandColor.successText : BrandColor.errorText)
-            .opacity(graded && (isAnswer || isPick) ? 1 : 0)
+            .opacity(graded && (marksAnswer || isPick) ? 1 : 0)
             .accessibilityHidden(true)
     }
 
     private func optionRow(index: Int, option: String) -> some View {
         let isPick = effectivePick == index
         let isAnswer = quiz.answerIndex == index
+        // The answer row turns green unless a wrong pick must not reveal it
+        // (Basics safety lessons: Merc re-asks this same check).
+        let marksAnswer = isAnswer && (revealsAnswer || effectivePick == index)
 
         let bg: Color
         let stroke: Color
         if graded {
-            if isAnswer { bg = BrandColor.success.opacity(0.15); stroke = BrandColor.success }
+            if marksAnswer { bg = BrandColor.success.opacity(0.15); stroke = BrandColor.success }
             else if isPick { bg = BrandColor.error.opacity(0.15); stroke = BrandColor.error }
             else { bg = BrandColor.surface; stroke = BrandColor.border }
         } else {
@@ -181,24 +188,25 @@ struct CheckQuizCard: View {
         }
 
         let spoken = Self.optionAccessibility(index: index, option: option, pick: effectivePick,
-                                              answerIndex: quiz.answerIndex)
+                                              answerIndex: quiz.answerIndex, revealsAnswer: revealsAnswer)
         return Button {
             guard isEnabled, localPick == nil, answeredIndex == nil else { return }
             localPick = index
-            AccessibilityNotification.Announcement(ChatAnnouncement.quizPick(index: index, quiz: quiz)).post()
+            AccessibilityNotification.Announcement(ChatAnnouncement.quizPick(index: index, quiz: quiz,
+                                                                              revealsAnswer: revealsAnswer)).post()
             onSelect(index)
         } label: {
             HStack(alignment: .top, spacing: BrandSpacing.sm) {
                 Text(String(UnicodeScalar(65 + index)!))
                     .font(.system(size: bodySize * 0.8, weight: .bold, design: .rounded))
-                    .foregroundStyle(letterColor(isAnswer: isAnswer, isPick: isPick))
+                    .foregroundStyle(letterColor(isAnswer: marksAnswer, isPick: isPick))
                 Text(InlineMarkdown.attributed(option))
                     .font(.system(size: bodySize * 0.85))
                     .foregroundStyle(BrandColor.text)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                gradeMark(isAnswer: isAnswer, isPick: isPick)
+                gradeMark(isAnswer: isAnswer, isPick: isPick, marksAnswer: marksAnswer)
             }
             .padding(.vertical, 10)
             .padding(.horizontal, BrandSpacing.sm)

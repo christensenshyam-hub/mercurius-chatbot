@@ -176,6 +176,10 @@ private struct IsBasicsLessonKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct QuizRevealsAnswerOnWrongPickKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 extension EnvironmentValues {
     /// Merc's replies offer Copy in their press-and-hold menu (Basics: its
     /// lessons write notes and emails meant to leave the app, and b4_l1
@@ -190,6 +194,14 @@ extension EnvironmentValues {
     var isBasicsLesson: Bool {
         get { self[IsBasicsLessonKey.self] }
         set { self[IsBasicsLessonKey.self] = newValue }
+    }
+
+    /// A wrong [Q] pick shows (and says) the right answer. Off in the Basics
+    /// safety lessons, where Merc explains again and re-asks the same check:
+    /// there the wrong pick turns red and the answer row stays plain.
+    public var quizRevealsAnswerOnWrongPick: Bool {
+        get { self[QuizRevealsAnswerOnWrongPickKey.self] }
+        set { self[QuizRevealsAnswerOnWrongPickKey.self] = newValue }
     }
 }
 
