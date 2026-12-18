@@ -145,8 +145,7 @@ public enum ReminderPlanner {
     /// with `week`'s, as one-off dated reminders. The current week's count
     /// picks its copy, and a met goal drops its nudges; later weeks start at
     /// zero. Slots already past are dropped. A finished course gets none:
-    /// there is no lesson left for a nudge to point at. Only unit checks
-    /// left: one nudge a week, about the next check (`checkPlan`).
+    /// there is no lesson left for a nudge to point at.
     public static func weeklyPlan(
         now: Date,
         calendar: Calendar = .current,
@@ -154,6 +153,7 @@ public enum ReminderPlanner {
         weeks: Int = weeklyHorizonWeeks
     ) -> [PlannedReminder] {
         if week.courseFinished {
+            // Only unit checks left: one nudge a week, about the next check.
             return checkPlan(now: now, calendar: calendar, week: week, weeks: weeks)
         }
         var reminders: [PlannedReminder] = []
