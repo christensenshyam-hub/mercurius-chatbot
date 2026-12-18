@@ -161,6 +161,36 @@ describe('getAdminStats: activity, cohorts, refusals, TTFT', () => {
     assert.equal(stats.newSessions, 4, 'sessions rows created in the window (first contact): A B G and H, refused or not');
   });
 
+  test('D1 split by day 0 partitions the d1 cohort; d1 / d7 / d30 are unchanged', async () => {
+    const stats = await db.getAdminStats({ days: 7, now: NOW });
+    // Day 0: A T-6 start + complete (+ chat) → completed ✓; I T-7 start only
+    // → started ✓; B T-5 failed chat + start → started ✗; H T-2 chat → chat
+    // only ✓ (its refused T-3 is no day 0).
+    assert.deepEqual(stats.retention.d1BySession0, {
+      completed: { cohortSize: 1, retained: 1, rate: 1 },
+      started: { cohortSize: 2, retained: 1, rate: 1 / 2 },
+      chatOnly: { cohortSize: 1, retained: 1, rate: 1 },
+    });
+    assert.deepEqual(stats.retention.d1, { cohortSize: 4, retained: 3, rate: 3 / 4 });
+    assert.deepEqual(stats.retention.d7, { cohortSize: 3, retained: 1, rate: 1 / 3 });
+    assert.deepEqual(stats.retention.d30, { cohortSize: 2, retained: 1, rate: 1 / 2 });
+    assert.deepEqual(Object.keys(stats.retention), ['d1', 'd7', 'd30', 'd1BySession0']);
+
+    // 14 days: F (T-14), D (T-10), E (T-9), C (T-8) join as chat only, none
+    // back the next day.
+    const two = await db.getAdminStats({ days: 14, now: NOW });
+    assert.deepEqual(two.retention.d1BySession0, {
+      completed: { cohortSize: 1, retained: 1, rate: 1 },
+      started: { cohortSize: 2, retained: 1, rate: 1 / 2 },
+      chatOnly: { cohortSize: 5, retained: 1, rate: 1 / 5 },
+    });
+    assert.deepEqual(two.retention.d1, { cohortSize: 8, retained: 3, rate: 3 / 8 });
+
+    const one = await db.getAdminStats({ days: 1, now: at(-6, 23) });
+    const empty = { cohortSize: 0, retained: 0, rate: null };
+    assert.deepEqual(one.retention.d1BySession0, { completed: empty, started: empty, chatOnly: empty }, 'no complete return day');
+  });
+
   test('refusals by code; the ones before a first served turn', async () => {
     const stats = await db.getAdminStats({ days: 7, now: NOW });
     assert.deepEqual(stats.refusals.byCode, [
@@ -312,6 +342,145 @@ describe('day bucketing is exact across DST changes (America/New_York)', () => {
     const fall = stats.perDay.find((d) => d.day === '2019-11-03');
     assert.equal(spring.dau, 4, 'the 23 h day');
     assert.equal(fall.dau, 4, 'the 25 h day');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 1b. D1 split by day 0 (era 2012-02, UTC): one session per day-0 pattern,
+// each with and without a D+1 return.
+// ---------------------------------------------------------------------------
+describe('retention.d1BySession0: D1 by what the student did on day 0', () => {
+  const T = 15400; // 2012-02-29
+  const NOW = T * DAY + 12 * HOUR;
+  const at = (dayOffset, hours = 0) => (T + dayOffset) * DAY + Math.round(hours * HOUR);
+  const S = {};
+  for (const k of ['chatBack', 'chatGone', 'startBack', 'startGone', 'doneBack', 'doneGone', 'mixBack', 'mixGone', 'refused', 'refusedThenChat', 'chatThenLesson', 'old']) S[k] = sid(`d0${k}`);
+  const use = (ts, sessionId, extra = {}) => db.recordUsage({ ts, sessionId, route: '/api/chat', kind: 'chat', status: 'ok', costUsd: 0, ...extra });
+  const lessonTurn = (ts, sessionId) => use(ts, sessionId, { route: '/api/lesson', kind: 'lesson' });
+  const refuse = (ts, sessionId) => db.recordUsage({ ts, sessionId, route: '/api/chat', kind: 'chat', status: 'refused', costUsd: 0, errorKind: 'spend_cap', answered: false });
+  const ev = (ts, sessionId, event, lessonId = 'u1_l1') => db.recordLessonEvent({ ts, sessionId, lessonId, event, turnIndex: 0 });
+
+  before(async () => {
+    setTz('UTC');
+    // Chat only on day 0.
+    await use(at(-5, 1), S.chatBack); await use(at(-4, 1), S.chatBack);
+    await use(at(-5, 2), S.chatGone);
+    // A lesson started (the opener turn), not finished.
+    await lessonTurn(at(-5, 3), S.startBack); await ev(at(-5, 3), S.startBack, 'start');
+    await use(at(-4, 3), S.startBack);
+    await lessonTurn(at(-4, 4), S.startGone); await ev(at(-4, 4), S.startGone, 'start');
+    await ev(at(-4, 4.2), S.startGone, 'turn');
+    // A lesson finished.
+    await ev(at(-5, 5), S.doneBack, 'start'); await ev(at(-5, 5.5), S.doneBack, 'complete');
+    await ev(at(-4, 5), S.doneBack, 'start', 'u1_l2');
+    await ev(at(-3, 5), S.doneGone, 'start'); await ev(at(-3, 5.5), S.doneGone, 'complete');
+    // A chat and a lesson start the same day: in a lesson.
+    await use(at(-3, 6), S.mixBack); await ev(at(-3, 7), S.mixBack, 'start');
+    await ev(at(-2, 7), S.mixBack, 'turn');
+    await ev(at(-2, 8), S.mixGone, 'start'); await use(at(-2, 9), S.mixGone);
+    // Refused every turn: never served, so in no bucket.
+    await refuse(at(-5, 9), S.refused); await refuse(at(-4, 9), S.refused);
+    // Refused T-5, first served T-4 (chat only), back T-3.
+    await refuse(at(-5, 10), S.refusedThenChat);
+    await use(at(-4, 10), S.refusedThenChat); await use(at(-3, 10), S.refusedThenChat);
+    // Chat only on day 0, finishes a lesson on day 1: still "chat only".
+    await use(at(-5, 11), S.chatThenLesson);
+    await ev(at(-4, 11), S.chatThenLesson, 'start'); await ev(at(-4, 11.5), S.chatThenLesson, 'complete');
+    // Active before the lookback: not new, in no bucket.
+    await use(at(-40, 1), S.old);
+    await ev(at(-5, 12), S.old, 'start'); await ev(at(-5, 12.5), S.old, 'complete');
+    await use(at(-4, 12), S.old);
+  });
+  after(() => setTz(savedTz));
+
+  const sum = (split, k) => Object.values(split).reduce((a, b) => a + b[k], 0);
+
+  test('bucket sizes, retained counts and rates; refused-only and returning students in none', async () => {
+    const stats = await db.getAdminStats({ days: 7, now: NOW });
+    // d1 cohort days [T-7, T-2].
+    assert.deepEqual(stats.retention.d1BySession0, {
+      completed: { cohortSize: 2, retained: 1, rate: 1 / 2 },  // doneBack ✓, doneGone ✗
+      started: { cohortSize: 4, retained: 2, rate: 2 / 4 },    // startBack ✓, startGone ✗, mixBack ✓, mixGone ✗
+      chatOnly: { cohortSize: 4, retained: 3, rate: 3 / 4 },   // chatBack ✓, chatGone ✗, refusedThenChat ✓, chatThenLesson ✓
+    });
+    assert.deepEqual(stats.retention.d1, { cohortSize: 10, retained: 6, rate: 6 / 10 });
+    assert.equal(sum(stats.retention.d1BySession0, 'cohortSize'), stats.retention.d1.cohortSize);
+    assert.equal(sum(stats.retention.d1BySession0, 'retained'), stats.retention.d1.retained);
+  });
+
+  test('an empty bucket has rate null; the window anchors on the return day like d1', async () => {
+    // days 2 ending T-1: the only complete return day is T-2, cohort day T-3.
+    const stats = await db.getAdminStats({ days: 2, now: at(-1, 12) });
+    assert.deepEqual(stats.retention.d1BySession0, {
+      completed: { cohortSize: 1, retained: 0, rate: 0 },     // doneGone
+      started: { cohortSize: 1, retained: 1, rate: 1 },       // mixBack
+      chatOnly: { cohortSize: 0, retained: 0, rate: null },
+    });
+    assert.deepEqual(stats.retention.d1, { cohortSize: 2, retained: 1, rate: 1 / 2 });
+  });
+
+  test('the digest line from real stats', async () => {
+    const { digestStatsFromAdminStats, formatDigest } = require('../lib/scheduler');
+    const stats = await db.getAdminStats({ days: 7, now: NOW });
+    const text = formatDigest(digestStatsFromAdminStats(stats));
+    assert.match(text, /^D1 by day 0: finished a lesson 50% \(n=2\) · started a lesson 50% \(n=4\) · chat only 75% \(n=4\)$/m);
+    const partial = await db.getAdminStats({ days: 2, now: at(-1, 12) });
+    assert.match(formatDigest(digestStatsFromAdminStats(partial)), /^D1 by day 0: finished a lesson 0% \(n=1\) · started a lesson 100% \(n=1\)$/m);
+  });
+});
+
+describe('retention.d1BySession0 buckets day 0 by the product day across DST (America/New_York)', () => {
+  // 2011-03-13 springs forward (a 23 h day), 2011-11-06 falls back (25 h).
+  const productDay = require('../lib/productDay');
+  const NOW = Date.UTC(2011, 10, 20, 17, 0, 0);
+  const X = sid('dstSpring');
+  const W = sid('dstSpringEdge');
+  const Y = sid('dstFall');
+  const Z = sid('dstLate');
+  before(async () => {
+    setTz('America/New_York');
+    // X: a lesson finished 2011-03-13 23:30 EDT (03-14 03:30 UTC); a chat
+    // 03-14 00:30 EDT. In UTC both are 03-14 (one day, no D1); in New York
+    // day 0 is 03-13 (completed) and 03-14 is the return.
+    await db.recordLessonEvent({ ts: Date.UTC(2011, 2, 14, 3, 30), sessionId: X, lessonId: 'u1_l1', event: 'start' });
+    await db.recordLessonEvent({ ts: Date.UTC(2011, 2, 14, 3, 40), sessionId: X, lessonId: 'u1_l1', event: 'complete' });
+    await db.recordUsage({ ts: Date.UTC(2011, 2, 14, 4, 30), sessionId: X, route: '/api/chat', kind: 'chat', status: 'ok' });
+    // W: a chat 2011-03-13 20:00 EDT (03-14 00:00 UTC), then a lesson
+    // finished 03-14 00:30 EDT (04:30 UTC) — the first hour of 03-14, which
+    // a uniform 24 h grid from the window's EST start still gives to 03-13.
+    // Day 0 is 03-13 with no lesson: "chat only", back 03-14.
+    await db.recordUsage({ ts: Date.UTC(2011, 2, 14, 0, 0), sessionId: W, route: '/api/chat', kind: 'chat', status: 'ok' });
+    await db.recordLessonEvent({ ts: Date.UTC(2011, 2, 14, 4, 30), sessionId: W, lessonId: 'u1_l1', event: 'start' });
+    await db.recordLessonEvent({ ts: Date.UTC(2011, 2, 14, 4, 40), sessionId: W, lessonId: 'u1_l1', event: 'complete' });
+    // Y: a lesson started 2011-11-05 23:45 EDT (11-06 03:45 UTC); a chat
+    // 11-06 23:30 EST (11-07 04:30 UTC), the 25 h day. Day 0 is 11-05
+    // (started), back 11-06.
+    await db.recordLessonEvent({ ts: Date.UTC(2011, 10, 6, 3, 45), sessionId: Y, lessonId: 'u1_l1', event: 'start' });
+    await db.recordUsage({ ts: Date.UTC(2011, 10, 7, 4, 30), sessionId: Y, route: '/api/chat', kind: 'chat', status: 'ok' });
+    // Z: a chat 2011-11-06 00:30 EDT (04:30 UTC) and a lesson finished
+    // 11-06 23:59 EST (11-07 04:59 UTC): both on the 25 h day 11-06, so
+    // "finished a lesson", and nothing on 11-07.
+    await db.recordUsage({ ts: Date.UTC(2011, 10, 6, 4, 30), sessionId: Z, route: '/api/chat', kind: 'chat', status: 'ok' });
+    await db.recordLessonEvent({ ts: Date.UTC(2011, 10, 7, 4, 50), sessionId: Z, lessonId: 'b1_l1', event: 'start' });
+    await db.recordLessonEvent({ ts: Date.UTC(2011, 10, 7, 4, 59), sessionId: Z, lessonId: 'b1_l1', event: 'complete' });
+  });
+  after(() => setTz(savedTz));
+
+  test('the rows land on the product days JS computes for them', async () => {
+    assert.equal(productDay.dayKey(Date.UTC(2011, 2, 14, 3, 30)), '2011-03-13');
+    assert.equal(productDay.dayKey(Date.UTC(2011, 2, 14, 4, 30)), '2011-03-14');
+    assert.equal(productDay.dayKey(Date.UTC(2011, 2, 14, 0, 0)), '2011-03-13');
+    assert.equal(productDay.dayKey(Date.UTC(2011, 10, 6, 3, 45)), '2011-11-05');
+    assert.equal(productDay.dayKey(Date.UTC(2011, 10, 7, 4, 30)), '2011-11-06');
+    assert.equal(productDay.dayKey(Date.UTC(2011, 10, 7, 4, 59)), '2011-11-06');
+
+    const stats = await db.getAdminStats({ days: 260, now: NOW });
+    assert.deepEqual(stats.retention.d1BySession0, {
+      completed: { cohortSize: 2, retained: 1, rate: 1 / 2 },  // X ✓, Z ✗
+      started: { cohortSize: 1, retained: 1, rate: 1 },        // Y ✓
+      chatOnly: { cohortSize: 1, retained: 1, rate: 1 },       // W ✓
+    });
+    assert.deepEqual(stats.retention.d1, { cohortSize: 4, retained: 3, rate: 3 / 4 });
   });
 });
 
