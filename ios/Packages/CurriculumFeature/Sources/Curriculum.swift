@@ -186,7 +186,7 @@ public enum MercuriusCurriculum {
                     id: "u3_l4", number: 4,
                     title: "Stakeholder analysis",
                     objective: "Map who benefits and who is harmed by an AI system.",
-                    starter: "[CURRICULUM: Unit 3, Lesson 4 - Review] Present me with a real AI deployment scenario and have me do a full stakeholder analysis: who benefits, who is harmed, what are the power dynamics. Grade my work."
+                    starter: "[CURRICULUM: Unit 3, Lesson 4 - Review] Present me with a realistic AI deployment scenario and have me do a full stakeholder analysis: who benefits, who is harmed, what are the power dynamics. Grade my work."
                 ),
             ]
         ),
@@ -200,7 +200,7 @@ public enum MercuriusCurriculum {
                     id: "u4_l1", number: 1,
                     title: "How framing changes everything",
                     objective: "Learn how different phrasings produce different outputs.",
-                    starter: "[CURRICULUM: Unit 4, Lesson 1] Show me how the way I phrase a prompt completely changes the output. Give me examples of the same question asked 3 different ways with different results. Then give me a practice exercise."
+                    starter: "[CURRICULUM: Unit 4, Lesson 1] Show me how the way I phrase a prompt completely changes the output. Show me the same question asked 3 different ways and how the answers would likely differ. Then give me a practice exercise."
                 ),
                 Lesson(
                     id: "u4_l2", number: 2,
@@ -314,7 +314,7 @@ public enum MercuriusCurriculum {
                     id: "u7_l3", number: 3,
                     title: "Writing with AI honestly",
                     objective: "Use AI in your writing with integrity and your own voice.",
-                    starter: "[CURRICULUM: Unit 7, Lesson 3] Teach me how to use AI in my writing honestly — disclosure, keeping my own voice, and where the line sits between help and cheating. Use real school-policy examples, then give me an exercise."
+                    starter: "[CURRICULUM: Unit 7, Lesson 3] Teach me how to use AI in my writing honestly — disclosure, keeping my own voice, and where the line sits between help and cheating. Use example school policies, then give me an exercise."
                 ),
                 Lesson(
                     id: "u7_l4", number: 4,
@@ -364,7 +364,7 @@ public enum MercuriusCurriculum {
                     id: "u8_l5", number: 5,
                     title: "Unit review: evaluate a real AI product",
                     objective: "Apply critical evaluation to a real AI tool.",
-                    starter: "[CURRICULUM: Unit 8, Lesson 5 - Review] Give me a real AI product or agent and have me evaluate it — capabilities, limits, risks, and whether I'd trust it and why. Then grade me A–D."
+                    starter: "[CURRICULUM: Unit 8, Lesson 5 - Review] Have me pick a real AI product or agent I've used and evaluate it — capabilities, limits, risks, and whether I'd trust it and why. Then grade me A–D."
                 ),
             ]
         ),
