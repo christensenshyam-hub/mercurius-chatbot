@@ -25,4 +25,10 @@ struct AppStoreLinksTests {
         #expect(AppStoreLinks.rateRowTitle == "Rate Mercurius")
         #expect(AppStoreLinks.shareMessage.count <= 60)
     }
+
+    @Test("the share message reads on either side of the link (Copy puts the link first)")
+    func shareMessageStandsAlone() {
+        #expect(!AppStoreLinks.shareMessage.hasSuffix(":"))
+        #expect(AppStoreLinks.shareMessage.hasSuffix("."))
+    }
 }

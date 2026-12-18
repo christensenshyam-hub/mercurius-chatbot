@@ -17,8 +17,11 @@ public enum AppStoreLinks {
     /// The share sheet's preview title.
     public static let shareTitle = "Mercurius"
 
-    /// The words sent alongside the link. Plain, no claims.
-    public static let shareMessage = "Mercurius is an AI literacy tutor. Try it:"
+    /// The words sent alongside the link. Plain, no claims. A whole
+    /// sentence, not a lead-in ending in ":": the share sheet's Copy puts
+    /// the link first and this text after it, so it has to read on either
+    /// side of the link.
+    public static let shareMessage = "Mercurius is an AI literacy tutor. Try it on the App Store."
 
     // MARK: - Row copy (iPhone and Mac)
 
