@@ -58,7 +58,7 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
       { id: 'u5_l1', title: 'The alignment problem', objective: 'Understand why aligning AI with human values is hard.', starter: '[CURRICULUM: Unit 5, Lesson 1] Explain the alignment problem in AI — what it is, why it is hard, and what the stakes are. Use concrete examples. Then give me an exercise.' },
       { id: 'u5_l2', title: 'Autonomous weapons and lethal AI', objective: 'Grapple with the ethics of autonomous weapons systems.', starter: '[CURRICULUM: Unit 5, Lesson 2] Teach me about autonomous weapons and the debate around lethal AI decision-making. Present both sides, then give me a scenario-based exercise.' },
       { id: 'u5_l3', title: 'Corporate responsibility and open vs. closed AI', objective: 'Understand who controls AI and why it matters.', starter: '[CURRICULUM: Unit 5, Lesson 3] Walk me through the debate about open vs. closed AI models and corporate responsibility. Who should control AI development? Exercise after.' },
-      { id: 'u5_l4', title: 'Build your AI ethics framework', objective: 'Build a personal ethical framework for AI.', starter: '[CURRICULUM: Unit 5, Lesson 4 - Final Review] Have me build my own AI ethics framework from everything I have learned across Units 1–5. Ask me hard questions, challenge my reasoning, and grade the result.' },
+      { id: 'u5_l4', title: 'Unit 5 review: your AI ethics framework', objective: 'Build a personal ethical framework for AI.', starter: '[CURRICULUM: Unit 5, Lesson 4 - Review] Have me build my own AI ethics framework from everything I have learned across Units 1–5. Ask me hard questions, challenge my reasoning, and grade the result.' },
     ],
   },
 ];
