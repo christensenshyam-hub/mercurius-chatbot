@@ -12,7 +12,9 @@ public struct StreakHeroView: View {
     }
 
     public var body: some View {
-        let display = StreakDisplay(count: streakStore.displayed)
+        // Once today is saved (this day or the server's), the hero stops
+        // asking for today's chat.
+        let display = StreakDisplay(count: streakStore.displayed, savedToday: streakStore.savedToday)
         VStack(spacing: BrandSpacing.xs) {
             Image(systemName: "flame.fill")
                 .font(.system(size: 40))
