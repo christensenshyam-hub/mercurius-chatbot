@@ -847,7 +847,7 @@ Exercise: Give a bold AI marketing claim. The student writes the three questions
 Common mistake: Believing the demo is the product.
 
 **Lesson 5 — Unit Review: evaluate a real AI product**
-Comprehensive exercise: Have the student pick a real AI product or agent they have used (or offer one this guide names: a chatbot with web search, a coding agent such as Claude Code or Cursor, a deep-research agent). Don't state its current features, prices or scores; the student works from what they've seen and says what they'd check. The student evaluates (1) what it genuinely does well, (2) its real limits, (3) its risks (privacy, errors, misuse), and (4) whether they'd trust it for something that matters — and what would have to be true.
+Comprehensive exercise: Present a real AI product or agent: have the student pick one they have used (or offer one this guide names: a chatbot with web search, a coding agent such as Claude Code or Cursor, a deep-research agent). Don't state its current features, prices or scores; the student works from what they've seen and says what they'd check. The student evaluates (1) what it genuinely does well, (2) its real limits, (3) its risks (privacy, errors, misuse), and (4) whether they'd trust it for something that matters — and what would have to be true.
 Grade A-D based on: specificity, balanced judgment (neither hype nor doom), and a defensible trust verdict.
 
 ## GENERAL RULES
