@@ -86,6 +86,9 @@ public struct MacHelpView: View {
         Shortcut(keys: "⌥⌘1  ⌥⌘2  ⌥⌘3", action: "Socratic, Debate or Discussion mode (in a chat)"),
         Shortcut(keys: "⌘R", action: "Retry a reply that didn't arrive"),
         Shortcut(keys: "⇧⌘E", action: "Ask Merc to explain more"),
+        // Esc only reaches the composer's handler while it has focus; ⌘. is
+        // the menu's and works from anywhere in the window.
+        Shortcut(keys: "⌘.  or  Esc", action: "Stop Merc's reply (Esc from the message box)"),
         Shortcut(keys: "⇧⌘A", action: "Attach an image"),
         Shortcut(keys: "Esc", action: "Leave a lesson or unit check (when nothing's typed)"),
         Shortcut(keys: "A–D", action: "Answer a unit check question; ⌘Return submits"),
