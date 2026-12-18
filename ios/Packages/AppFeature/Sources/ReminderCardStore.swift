@@ -120,6 +120,45 @@ final class ReminderCardStore {
         return permission != .denied
     }
 
+    /// The reminder offered on the lesson-complete sheet of the student's
+    /// very first finished lesson (both tracks counted): the moment that
+    /// went well, a day before Home would next be opened. The Deep dive is
+    /// offered the daily streak reminder (Home's `.streakReminder`), Basics
+    /// the weekly nudges (`.weeklyReminders`: Basics has no streak). The
+    /// same once-only flags as Home's cards, so an offer answered here is
+    /// never asked again there, and the other way round.
+    ///
+    /// Nil unless this completion is the first one ever
+    /// (`isFirstCompletion` and one lesson finished in all); with any
+    /// reminder already on; once that offer was answered; for UI tests
+    /// (`isQuiet`); and while iOS notifications are off or not yet known.
+    static func firstFinishOffer(
+        totalCompletedAfter: Int,
+        isFirstCompletion: Bool,
+        isBasics: Bool,
+        weeklyEnabled: Bool,
+        dailyEnabled: Bool,
+        handled: Bool,
+        streakOfferHandled: Bool,
+        isQuiet: Bool,
+        permission: Permission?
+    ) -> HomeNotice? {
+        guard isFirstCompletion, totalCompletedAfter == 1, !weeklyEnabled, !dailyEnabled, !isQuiet,
+              let permission, permission != .denied else { return nil }
+        if isBasics { return handled ? nil : .weeklyReminders }
+        return streakOfferHandled ? nil : .streakReminder
+    }
+
+    /// Records the answer to a first-finish offer in the flag Home's card
+    /// for the same reminder reads.
+    func markFirstFinishOfferHandled(_ offer: HomeNotice) {
+        switch offer {
+        case .streakReminder: markStreakOfferHandled()
+        case .weeklyReminders: markHandled()
+        case .streakEnded: break
+        }
+    }
+
     static func notificationPermission() async -> Permission {
         #if os(iOS) || os(macOS)
         // No center outside an app bundle (the Mac's `swift test` host).
