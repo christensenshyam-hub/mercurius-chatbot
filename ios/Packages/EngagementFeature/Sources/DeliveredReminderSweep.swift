@@ -29,11 +29,15 @@ public enum DeliveredReminderSweep {
         /// When it was delivered.
         public let date: Date
         public let body: String
+        /// The line under the title ("Next up: Lesson 2.3 — …"); empty when
+        /// there is none.
+        public let subtitle: String
 
-        public init(id: String, date: Date, body: String) {
+        public init(id: String, date: Date, body: String, subtitle: String = "") {
             self.id = id
             self.date = date
             self.body = body
+            self.subtitle = subtitle
         }
     }
 
@@ -47,11 +51,27 @@ public enum DeliveredReminderSweep {
         /// This week's lessons against the goal, when the composition root
         /// provides it.
         public let week: ReminderPlanner.WeekProgress?
+        /// Whether `nextUpName` was read at this re-plan. Only then is a
+        /// delivered reminder's named lesson checked against it.
+        public private(set) var checksNextUp = false
+        /// The lesson the reminders name now (`ReminderPlanner.NextUp.name`);
+        /// nil when they name none (generic copy).
+        public private(set) var nextUpName: String?
 
         public init(chattedToday: Bool, streakSavable: Bool, week: ReminderPlanner.WeekProgress?) {
             self.chattedToday = chattedToday
             self.streakSavable = streakSavable
             self.week = week
+        }
+
+        /// This state, also knowing which lesson the reminders name now
+        /// (nil: none). A delivered reminder that names a different lesson
+        /// ("Next up: Lesson 2.3 — …" after 2.3 is done) is then stale.
+        public func checkingNextUp(_ name: String?) -> State {
+            var copy = self
+            copy.checksNextUp = true
+            copy.nextUpName = name
+            return copy
         }
 
         /// The state from the scheduler's refresh inputs. The streak is
@@ -98,6 +118,23 @@ public enum DeliveredReminderSweep {
         return line.components(separatedBy: " — ").first ?? line
     }
 
+    /// Whether a reminder's text names a lesson: the planner's named lines
+    /// ("Lesson 2.3 — How models learn", "Basics Lesson 1.2 — …") always
+    /// carry a lesson code followed by " — ".
+    static func namesALesson(_ text: String) -> Bool {
+        text.range(of: #"Lesson \d+(\.\d+)? — "#, options: .regularExpression) != nil
+    }
+
+    /// Whether a delivered reminder names a lesson other than the one the
+    /// reminders name now (or names one while they now name none).
+    static func namesAnotherLesson(_ note: Delivered, state: State) -> Bool {
+        guard state.checksNextUp else { return false }
+        let text = note.body + "\n" + note.subtitle
+        guard namesALesson(text) else { return false }
+        guard let current = state.nextUpName, !current.isEmpty else { return true }
+        return !text.contains(current)
+    }
+
     /// Whether a weekly nudge's copy says nothing is done this week.
     static func saysNothingDone(_ body: String) -> Bool {
         nothingDoneStems.contains { !$0.isEmpty && body.hasPrefix($0) }
@@ -111,7 +148,9 @@ public enum DeliveredReminderSweep {
     ///   save the streak any more (the defense line would be false, and the
     ///   daily family only exists to protect a streak);
     /// - today's weekly nudge once the week's goal is met or the course is
-    ///   finished, or once a lesson is done when it says none is.
+    ///   finished, or once a lesson is done when it says none is;
+    /// - today's reminder that names a next lesson that is no longer the
+    ///   next one (it was finished, or the student switched course).
     ///
     /// Identifiers that aren't Mercurius reminders are never returned.
     public static func staleIdentifiers(
@@ -132,7 +171,9 @@ public enum DeliveredReminderSweep {
                 continue
             }
             guard let state else { continue }
-            if daily, state.chattedToday || !state.streakSavable {
+            if namesAnotherLesson(note, state: state) {
+                stale.append(note.id)
+            } else if daily, state.chattedToday || !state.streakSavable {
                 stale.append(note.id)
             } else if weekly, let week = state.week,
                       week.goalMet || week.courseFinished || (week.done > 0 && saysNothingDone(note.body)) {
@@ -174,7 +215,8 @@ extension UNUserNotificationCenter: DeliveredReminderCenter {
     func deliveredReminders() async -> [DeliveredReminderSweep.Delivered] {
         await deliveredNotifications().map {
             DeliveredReminderSweep.Delivered(id: $0.request.identifier, date: $0.date,
-                                             body: $0.request.content.body)
+                                             body: $0.request.content.body,
+                                             subtitle: $0.request.content.subtitle)
         }
     }
 

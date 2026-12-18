@@ -124,16 +124,17 @@ public final class NotificationScheduler {
                                                   streakDay: streakDay, chattedToday: chattedToday,
                                                   saveDeadline: saveDeadline)
         }
+        let named = Self.namedNextUp(nextUp?(), nextLessonId: nextLessonId)
         // Delivered reminders first: a fired one whose claim stopped being
-        // true (a saved streak "on the line", a met week) leaves now.
+        // true (a saved streak "on the line", a met week, a "Next up"
+        // lesson already done) leaves now.
         sweepDelivered(DeliveredReminderSweep.State(
             now: Date(), streak: streak, streakDay: streakDay, saveDeadline: saveDeadline,
             chattedToday: chattedToday, week: weekProgress?()
-        ))
+        ).checkingNextUp(named?.name))
         let week = weeklyEnabled
             ? (weekProgress?() ?? ReminderPlanner.WeekProgress.unknown(now: Date()))
             : nil
-        let named = Self.namedNextUp(nextUp?(), nextLessonId: nextLessonId)
         apply(daily: daily, week: week, nextUp: named, nextLessonId: nextLessonId)
     }
 

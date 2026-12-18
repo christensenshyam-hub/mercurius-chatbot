@@ -110,6 +110,44 @@ struct DeliveredReminderSweepTests {
         #expect(stale([named], state(done: 0)).isEmpty)
     }
 
+    @Test("A reminder naming a lesson that is no longer next goes; the current one stays")
+    func namedNextUpGoesStale() {
+        let current = "Lesson 2.4 — Training data"
+        let finished = ReminderPlanner.NextUp(lessonId: "u2_l3", name: "Lesson 2.3 — How models learn")
+        // Sunday's "One lesson down" nudge naming 2.3, with the week's goal
+        // not yet met: only the named lesson makes it untrue.
+        let weeklyNamed = DeliveredReminderSweep.Delivered(
+            id: "mercurius.weekly.2026-07-08", date: date(8, 19),
+            body: ReminderPlanner.weeklyLine(weekday: 1, done: 1, nextUp: finished))
+        // A daily rotation line names it in its subtitle.
+        let dailyNamed = DeliveredReminderSweep.Delivered(
+            id: "mercurius.reminder.2026-07-08", date: date(8, 18),
+            body: "Merc has a question for you.", subtitle: finished.subtitle)
+        let goal3 = state(done: 1, goal: 3)
+        // Without the next-up check (the cancel path, older callers): stays.
+        #expect(stale([weeklyNamed, dailyNamed], goal3).isEmpty)
+        // 2.3 done, 2.4 next: both go.
+        #expect(Set(stale([weeklyNamed, dailyNamed], goal3.checkingNextUp(current)))
+                == ["mercurius.weekly.2026-07-08", "mercurius.reminder.2026-07-08"])
+        // Reminders now name nothing (generic copy): a named one goes too.
+        #expect(stale([weeklyNamed], goal3.checkingNextUp(nil)) == ["mercurius.weekly.2026-07-08"])
+        // Still the next lesson: stays.
+        #expect(stale([weeklyNamed, dailyNamed], goal3.checkingNextUp(finished.name)).isEmpty)
+        // Generic copy never names a lesson, so the check leaves it alone.
+        #expect(stale([weekly(done: 1)], goal3.checkingNextUp(current)).isEmpty)
+        #expect(stale([defense()], goal3.checkingNextUp(current)).isEmpty)
+    }
+
+    @Test("Basics names are read as lesson names too")
+    func basicsNamedNextUp() {
+        let note = DeliveredReminderSweep.Delivered(
+            id: "mercurius.weekly.2026-07-08", date: date(8, 19),
+            body: "One lesson down this week. Next up: Basics Lesson 1.2 — What a chatbot is.")
+        #expect(DeliveredReminderSweep.namesALesson(note.body))
+        #expect(stale([note], state(done: 1, goal: 3).checkingNextUp("Basics Lesson 1.3 — Prompts")).count == 1)
+        #expect(stale([note], state(done: 1, goal: 3).checkingNextUp("Basics Lesson 1.2 — What a chatbot is")).isEmpty)
+    }
+
     @Test("The 'nothing done' openings come from the planner's own copy")
     func stems() {
         #expect(Set(DeliveredReminderSweep.nothingDoneStems) == [
