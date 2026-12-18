@@ -10,7 +10,8 @@ import NetworkingKit
 // Copy on a message. iOS has none of this; every file here is macOS-only.
 
 /// What the menu bar can do to the chat or lesson in the key window: Retry
-/// (⌘R), Explain More (⇧⌘E), Attach Image… (⇧⌘A). The screen publishes it
+/// (⌘R), Explain More (⇧⌘E), Stop Reply (⌘.), Attach Image… (⇧⌘A), and
+/// whether the modes can switch. The screen publishes it
 /// with `focusedSceneValue`, so the commands follow whichever is showing and
 /// are off when neither is.
 public struct ChatCommandTarget {
@@ -29,6 +30,14 @@ public struct ChatCommandTarget {
     /// Chat ▸ Write a Reply (⌘L): the composer takes the keyboard.
     public var canWriteReply = false
     public var writeReply: () -> Void = {}
+    /// Chat ▸ Stop Reply (⌘.): Merc's reply is coming in and can be cut
+    /// off, as the composer's stop button does.
+    public var canStop = false
+    public var stop: () -> Void = {}
+    /// The free chat's mode can change now: the toolbar picker's own rule
+    /// (no switch in flight, no reply coming in). A lesson has no mode, so
+    /// it leaves this alone.
+    public var canSwitchMode = true
 }
 
 private struct ChatCommandTargetKey: FocusedValueKey {

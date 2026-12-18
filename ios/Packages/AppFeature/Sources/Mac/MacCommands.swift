@@ -8,8 +8,10 @@ import NetworkingKit
 /// - File: New Chat (⌘N) in place of New Window — the app is one window —
 ///   and Attach Image… (⇧⌘A).
 /// - Chat: Socratic / Debate / Discussion (⌥⌘1 / ⌥⌘2 / ⌥⌘3), Retry (⌘R),
-///   Explain More (⇧⌘E), Write a Reply (⌘L: the composer takes the keyboard). The modes are on only while the free chat shows:
-///   a lesson has no mode, and switching from one would close it.
+///   Explain More (⇧⌘E), Stop Reply (⌘.; Esc in the composer too), Write a
+///   Reply (⌘L: the composer takes the keyboard). The modes are on only
+///   while the free chat shows (a lesson has no mode, and switching from one
+///   would close it), and off mid-reply or mid-switch, as the toolbar's are.
 /// - View: Today / Learning Path / Chat (⌘1 / ⌘2 / ⌘3, the sidebar's
 ///   destinations, as in Mail or Finder) and Progress (⌘4, the Progress
 ///   sheet) above the sidebar commands.
@@ -20,8 +22,8 @@ import NetworkingKit
 ///
 /// Every item that touches the shell is off while the consent gate shows or
 /// Settings is erasing the student's data (`MacShellModel.commandsBlocked`;
-/// the model ignores the gate's anyway). Retry, Explain More and Attach
-/// Image act on whichever chat or lesson the key window shows
+/// the model ignores the gate's anyway). Retry, Explain More, Stop Reply and
+/// Attach Image act on whichever chat or lesson the key window shows
 /// (`ChatCommandTarget`), and are off when there is none.
 public struct MacCommands: Commands {
     private let shell: MacShellModel
@@ -53,7 +55,8 @@ public struct MacCommands: Commands {
                     set: { _ in shell.requestMode(mode) }
                 ))
                 .keyboardShortcut(Self.modeKey(mode), modifiers: Self.modeModifiers)
-                .disabled(!Self.modesEnabled(blocked: shell.commandsBlocked, chatMode: target?.currentMode))
+                .disabled(!Self.modesEnabled(blocked: shell.commandsBlocked, chatMode: target?.currentMode,
+                                              canSwitch: target?.canSwitchMode ?? false))
             }
             Divider()
             Button("Retry") { target?.retry() }
@@ -62,6 +65,10 @@ public struct MacCommands: Commands {
             Button("Explain More") { target?.explainMore() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(shell.commandsBlocked || target?.canExplainMore != true)
+            // Cuts Merc's reply off, as the composer's stop button does.
+            Button("Stop Reply") { target?.stop() }
+                .keyboardShortcut(Self.stopKey)
+                .disabled(shell.commandsBlocked || target?.canStop != true)
             Divider()
             // The composer takes the keyboard (a lesson leaves it unfocused
             // while you read, or while a check waits for Lock it in).
@@ -103,6 +110,9 @@ public struct MacCommands: Commands {
     /// ⌘L: Chat ▸ Write a Reply.
     static let writeReplyKey = KeyboardShortcut("l", modifiers: .command)
 
+    /// ⌘.: Chat ▸ Stop Reply (the Mac's usual stop key).
+    static let stopKey = KeyboardShortcut(".", modifiers: .command)
+
     /// ⌥⌘1 Socratic, ⌥⌘2 Debate, ⌥⌘3 Discussion — the toolbar's order.
     static func modeKey(_ mode: ChatMode) -> KeyEquivalent {
         let index = ChatMode.allCases.firstIndex(of: mode) ?? 0
@@ -126,9 +136,11 @@ public struct MacCommands: Commands {
     static let progressKey = KeyboardShortcut("4", modifiers: .command)
 
     /// The mode items work only on the free chat in front (a lesson's
-    /// command target has no mode), and never behind the gate or mid-erase.
-    nonisolated static func modesEnabled(blocked: Bool, chatMode: ChatMode?) -> Bool {
-        !blocked && chatMode != nil
+    /// command target has no mode), only when it can switch (not mid-reply
+    /// or mid-switch, the toolbar picker's rule), and never behind the gate
+    /// or mid-erase.
+    nonisolated static func modesEnabled(blocked: Bool, chatMode: ChatMode?, canSwitch: Bool = true) -> Bool {
+        !blocked && chatMode != nil && canSwitch
     }
 }
 

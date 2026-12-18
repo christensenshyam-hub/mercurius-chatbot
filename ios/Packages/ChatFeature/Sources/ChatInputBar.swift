@@ -313,6 +313,18 @@ struct ChatInputBar: View {
             .onKeyPress(.return, phases: .down) { press in
                 MacComposerKeys.handleReturn(modifiers: press.modifiers) ? .handled : .ignored
             }
+            #if os(macOS)
+            // Esc stops Merc's reply while one is coming in (the stop
+            // button's job). Otherwise it passes on, so a lesson's Esc to
+            // leave (bound only when nothing is sending) still works.
+            .onKeyPress(.escape, phases: .down) { _ in
+                if isSending {
+                    onCancel()
+                    return .handled
+                }
+                return .ignored
+            }
+            #endif
             .accessibilityLabel("Message")
             .accessibilityHint(prompt)
             .onChange(of: focusTrigger) { _, _ in focused = true }

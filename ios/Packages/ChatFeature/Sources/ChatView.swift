@@ -391,7 +391,10 @@ public struct ChatView: View {
             canAttach: !isSending,
             attachImage: { attachTrigger += 1 },
             canWriteReply: true,
-            writeReply: { composerFocusTrigger += 1 }
+            writeReply: { composerFocusTrigger += 1 },
+            canStop: isSending,
+            stop: { [model] in model.cancel() },
+            canSwitchMode: model.modeSwitchInFlight == nil && !isSending
         )
     }
 

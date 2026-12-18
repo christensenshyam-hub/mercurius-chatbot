@@ -612,7 +612,9 @@ public struct CurriculumLessonView: View {
             canAttach: !covered && !isSending,
             attachImage: { attachTrigger += 1 },
             canWriteReply: !covered,
-            writeReply: { inputFocusTrigger += 1 }
+            writeReply: { inputFocusTrigger += 1 },
+            canStop: isSending,
+            stop: { [model] in model.cancel() }
         )
     }
     #endif
