@@ -42,6 +42,25 @@
 	</dict>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>book</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Continue my lesson</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.mayoailiteracy.mercurius.native.shortcut.continueLesson</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>bubble.left.and.bubble.right</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Chat with Merc</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.mayoailiteracy.mercurius.native.shortcut.chatWithMerc</string>
+		</dict>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
