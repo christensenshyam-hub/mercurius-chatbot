@@ -467,6 +467,10 @@ struct AppEntryView: View {
             .sheet(item: $homeCertificate) { kind in
                 CertificateSheet(center: env.certificates, kind: kind, onClose: { homeCertificate = nil })
             }
+            // Leaving Home with the certificate open (an App Shortcut, a
+            // tapped reminder or the Live Activity) takes the sheet with it,
+            // so it doesn't come back by itself on the next Home visit.
+            .onDisappear { homeCertificate = nil }
             .transition(.opacity)
         }
         #endif
