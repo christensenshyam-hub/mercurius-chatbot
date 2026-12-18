@@ -226,14 +226,16 @@ struct StreamingLifecycleTests {
         #expect(model.messages.last?.content == "Hello, world!")
     }
 
-    @Test("Stream closes cleanly after deltas without a .complete event")
+    @Test("A reply cut off mid-stream (deltas, no .complete) fails retryably and is not saved")
     func streamClosedWithoutCompleteKeepsDeltaContent() async {
-        // Edge case: server stream drops the connection mid-response after
-        // emitting some deltas but never sending `.complete`. The view model
-        // should commit whatever was streamed rather than treating it as
-        // a failure — the user has visible content already.
+        // The server always ends a finished reply with `.complete`, so a
+        // stream that closes after some deltas without one was cut off. The
+        // half-sentence stays visible on a failed bubble with Retry — it is
+        // never saved as a finished reply.
+        let store = InMemoryChatStore()
         let client = ControllableChatClient()
-        let model = makeModel(chat: client)
+        let model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(),
+                                  sessionIdProvider: { "test-session" }, store: store)
         model.draft = "Hi"
         model.send()
 
@@ -244,9 +246,57 @@ struct StreamingLifecycleTests {
         }
 
         await client.finish()
-        await waitFor("finalized after close") { model.phase == .idle }
-        #expect(model.messages.last?.content == "Partial response")
+        await waitFor("failed after close") {
+            if case .failed = model.phase { return true }
+            return false
+        }
+        let reason = "The connection dropped. Try again."
+        #expect(model.phase == .failed(reason: reason, isRetryable: true))
+        #expect(model.messages.last?.content == "Partial response",
+                "the streamed text stays on the failed bubble")
+        #expect(model.messages.last?.status == .failed(reason: reason))
+
+        // Only the student's turn was saved; the cut-off reply was not.
+        let convoId = try? #require(store.latestConversationId())
+        let saved = convoId.map { store.loadMessages(conversationId: $0) } ?? []
+        #expect(saved.map(\.role) == ["user"])
+        #expect(saved.map(\.content) == ["Hi"])
+    }
+
+    @Test("Retry after a cut-off reply replays the same turn and completes normally")
+    func retryAfterCutOffReplyCompletes() async {
+        let store = InMemoryChatStore()
+        let client = ControllableChatClient()
+        let model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(),
+                                  sessionIdProvider: { "test-session" }, store: store)
+        model.draft = "Hi"
+        model.send()
+
+        await client.emit(.delta(text: "Partial"))
+        await waitFor("delta rendered") { model.messages.last?.content == "Partial" }
+        await client.finish()
+        await waitFor("failed after close") {
+            if case .failed = model.phase { return true }
+            return false
+        }
+
+        model.retry()
+        await waitFor("second stream starts") { client.callCount == 2 }
+        #expect(client.receivedMessages.last == client.receivedMessages.first,
+                "Retry sends the same request again")
+
+        await client.emit(.delta(text: "Full"))
+        await client.emit(sampleComplete(reply: "Full answer."))
+        await waitFor("retry completes") { model.phase == .idle }
+
+        #expect(model.messages.map(\.role) == [.user, .assistant],
+                "the failed bubble is replaced, not stacked")
+        #expect(model.messages.last?.content == "Full answer.")
         #expect(model.messages.last?.status == .idle)
+        let convoId = try? #require(store.latestConversationId())
+        let saved = convoId.map { store.loadMessages(conversationId: $0) } ?? []
+        #expect(saved.map(\.content) == ["Hi", "Full answer."],
+                "only the finished reply is saved")
     }
 
     @Test("Stream closes with no deltas and no complete → retryable error")
@@ -856,8 +906,35 @@ struct LessonCompletionTests {
         await client.finish()   // stream closes WITHOUT a .complete event
         await waitFor("finalized") { model.phase == .idle }
 
+        // The pass marker proves the outcome: unlike any other cut-off
+        // reply, this one finishes (no Retry) and the lesson completes.
         #expect(fired == 1)
         #expect(model.lessonCompletionEvents == 1)
+        #expect(model.phase == .idle)
+        #expect(model.messages.last?.status == .idle)
+        #expect(model.messages.last?.content == "Great work.")
         #expect(model.messages.last?.content.contains("[TEST_PASSED]") == false)
+    }
+
+    @Test("A lesson reply cut off without a pass marker fails retryably and does not complete")
+    func truncatedLessonStreamWithoutMarkerFails() async {
+        let client = ControllableChatClient()
+        let model = makeModel(chat: client)
+        var fired = 0
+        model.onLessonComplete = { fired += 1 }
+        model.draft = "answer"
+        model.send()
+        await client.emit(.delta(text: "Good start, but"))
+        await waitFor("delta rendered") { model.messages.last?.content == "Good start, but" }
+        await client.finish()   // stream closes WITHOUT a .complete event
+        await waitFor("failed") {
+            if case .failed = model.phase { return true }
+            return false
+        }
+
+        #expect(fired == 0)
+        #expect(model.lessonCompletionEvents == 0)
+        #expect(model.phase == .failed(reason: "The connection dropped. Try again.", isRetryable: true))
+        #expect(model.messages.last?.content == "Good start, but")
     }
 }
