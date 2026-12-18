@@ -245,6 +245,35 @@
       overflow-y: auto;
       margin-top: 10px;
     }
+
+    /* Daily Debate numbers (read-only) */
+    .dd-controls { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .dd-controls select {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(201,146,42,0.2);
+      border-radius: 8px;
+      color: #faf8f4;
+      font-family: 'Josefin Sans', sans-serif;
+      font-size: 13px;
+      padding: 9px 12px;
+    }
+    .dd-flags { font-family: 'Space Mono', monospace; font-size: 10.5px; color: rgba(250,248,244,0.6); margin-bottom: 14px; }
+    .dd-totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
+    .dd-stat {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .dd-stat-label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(250,248,244,0.5); }
+    .dd-stat-value { font-size: 17px; font-weight: 700; margin-top: 4px; }
+    .dd-stat-sub { font-family: 'Space Mono', monospace; font-size: 10px; color: rgba(250,248,244,0.4); margin-top: 2px; }
+    .dd-table-wrap { overflow-x: auto; }
+    .dd-table { width: 100%; border-collapse: collapse; font-family: 'Space Mono', monospace; font-size: 10.5px; }
+    .dd-table th, .dd-table td { padding: 6px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .dd-table th { color: #C9922A; font-weight: 400; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.06em; }
+    .dd-table th:first-child, .dd-table td:first-child { text-align: left; }
+    .dd-muted { color: rgba(250,248,244,0.35); }
   </style>
 </head>
 <body>
@@ -380,6 +409,33 @@
     <div class="preview-box" id="json-preview" style="display:none"></div>
   </div>
 
+  <!-- DAILY DEBATE (read-only numbers) -->
+  <div class="card" id="dd-card">
+    <div class="card-title">&#128202; Daily Debate</div>
+    <div class="dd-controls">
+      <div>
+        <label for="dd-days">Window</label>
+        <select id="dd-days" onchange="loadDebateStats()">
+          <option value="7">Last 7 days</option>
+          <option value="14" selected>Last 14 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="60">Last 60 days</option>
+          <option value="90">Last 90 days</option>
+        </select>
+      </div>
+      <button class="btn btn-secondary" onclick="loadDebateStats()">Refresh</button>
+    </div>
+    <div class="dd-flags" id="dd-flags"></div>
+    <div class="dd-totals" id="dd-totals"></div>
+    <div class="dd-table-wrap" id="dd-table"></div>
+    <p class="field-hint" style="margin-top:12px;">
+      Counts only, no IDs. Players = sessions (an iPhone and a Mac are two). Day 2 / day 7 = share of a puzzle's new players
+      who started puzzle N+1 / N+7; "pending" until that puzzle has closed in every time zone. Debate-only = active that
+      day with nothing but debate calls. Days are New York product days.
+    </p>
+    <div class="status-bar" id="dd-status"></div>
+  </div>
+
 </div>
 
 <script>
@@ -412,6 +468,7 @@
         document.getElementById('last-updated-label').textContent =
           'Last saved: ' + new Date(res.updatedAt).toLocaleString();
       }
+      loadDebateStats();
     })
     .catch(function(e) {
       showStatus('login-status', 'error', e.message || 'Login failed.');
@@ -549,6 +606,110 @@
     if (visible) { box.style.display = 'none'; return; }
     box.textContent = JSON.stringify(buildData(), null, 2);
     box.style.display = 'block';
+  }
+
+  // ── Daily Debate numbers (GET /api/admin/daily-debate/stats) ───────────────
+  function loadDebateStats() {
+    var days = document.getElementById('dd-days').value;
+    showStatus('dd-status', 'loading', 'Loading Daily Debate numbers…');
+    fetch('/api/admin/daily-debate/stats?days=' + encodeURIComponent(days), {
+      headers: { 'x-admin-password': adminPassword }
+    })
+    .then(function(r) {
+      if (r.status === 401) throw new Error('Wrong password.');
+      if (!r.ok) throw new Error('Could not load the Daily Debate numbers (HTTP ' + r.status + ').');
+      return r.json();
+    })
+    .then(function(s) {
+      document.getElementById('dd-status').style.display = 'none';
+      renderDebateStats(s);
+    })
+    .catch(function(e) {
+      showStatus('dd-status', 'error', e.message || 'Could not load the Daily Debate numbers.');
+    });
+  }
+
+  function ddPct(v) { return (v === null || v === undefined) ? '—' : Math.round(v * 100) + '%'; }
+  function ddNum(v) { return (v === null || v === undefined) ? '—' : String(v); }
+  function ddUsd(v) { return '$' + (Number(v) || 0).toFixed(2); }
+  function ddReturn(r) {
+    if (!r || !r.cohort) return '<span class="dd-muted">—</span>';
+    if (r.pending) return '<span class="dd-muted">pending (' + escHtml(r.returned) + '/' + escHtml(r.cohort) + ')</span>';
+    return escHtml(ddPct(r.rate)) + ' <span class="dd-muted">(' + escHtml(r.returned) + '/' + escHtml(r.cohort) + ')</span>';
+  }
+  function ddTotalReturn(r) { return (r && r.cohort) ? ddPct(r.rate) + ' (' + r.returned + '/' + r.cohort + ')' : '—'; }
+  function ddMix(m) { return m ? ddPct(m.green) + ' / ' + ddPct(m.yellow) + ' / ' + ddPct(m.gray) : '—'; }
+  function ddStat(label, value, sub) {
+    return '<div class="dd-stat"><div class="dd-stat-label">' + escHtml(label) + '</div>' +
+      '<div class="dd-stat-value">' + escHtml(value) + '</div>' +
+      (sub ? '<div class="dd-stat-sub">' + escHtml(sub) + '</div>' : '') + '</div>';
+  }
+
+  function renderDebateStats(s) {
+    var flags = 'App: ' + (s.enabled ? 'ON' : 'off (DAILY_DEBATE_ENABLED)') +
+      ' · Web: ' + (s.webEnabled ? 'ON' : 'off (DAILY_DEBATE_WEB_ENABLED)') +
+      ' · Launch day ' + s.launchDay +
+      (s.notStarted ? ' (not started yet)' : ' · Today #' + s.todayPuzzle) +
+      ' · ' + s.window.fromDay + ' to ' + s.window.toDay + ' (' + s.timeZone + ')';
+    document.getElementById('dd-flags').textContent = flags;
+
+    var t = s.totals;
+    var tl = t.tallies || {};
+    var tally = function(e) { var x = tl[e] || { app: 0, web: 0 }; return x.app + x.web; };
+    var tallySub = function(e) { var x = tl[e] || { app: 0, web: 0 }; return 'app ' + x.app + ' · web ' + x.web; };
+    document.getElementById('dd-totals').innerHTML = [
+      ddStat('Players', ddNum(t.distinctPlayers), t.players + ' plays · app ' + t.bySurface.app.players + ' (iOS ' + t.bySurface.ios + ', Mac ' + t.bySurface.mac + ') · web ' + t.bySurface.web.players),
+      ddStat('Completion', ddPct(t.completionRate), 'app ' + ddPct(t.bySurface.app.completionRate) + ' · web ' + ddPct(t.bySurface.web.completionRate)),
+      ddStat('Average score', ddNum(t.averageScore), 'app ' + ddNum(t.bySurface.app.averageScore) + ' · web ' + ddNum(t.bySurface.web.averageScore)),
+      ddStat('Day 2 return', ddTotalReturn(t.dayTwo), 'app ' + ddPct(t.dayTwoBySurface.app.rate) + ' · web ' + ddPct(t.dayTwoBySurface.web.rate)),
+      ddStat('Day 7 return', ddTotalReturn(t.daySeven), 'app ' + ddPct(t.daySevenBySurface.app.rate) + ' · web ' + ddPct(t.daySevenBySurface.web.rate)),
+      ddStat('Tile mix G / Y / X', ddMix(t.tileMix), t.rounds + ' rounds'),
+      ddStat('Fallback rate', ddPct(t.fallbackRate), t.fallbackRounds + ' of ' + t.rounds + ' rounds'),
+      ddStat('Spend', ddUsd(t.spendUsd), 'web ' + ddUsd(t.webSpendUsd) + ' · ' + t.modelCalls + ' calls'),
+      ddStat('Viewed', String(tally('viewed')), tallySub('viewed')),
+      ddStat('Shared', String(tally('shared')), tallySub('shared')),
+      ddStat('Reminder opt-ins', String(tally('notification_opted_in')), tallySub('notification_opted_in')),
+      ddStat('Outage days', String(t.outageDays), 'streak-neutral')
+    ].join('');
+
+    var head = '<tr><th>Day</th><th>#</th><th>Players</th><th>iOS / Mac / Web</th><th>Done</th><th>Avg</th>' +
+      '<th>G / Y / X</th><th>Fallback</th><th>Reached r1-r5</th><th>New</th><th>Day 2</th><th>Day 7</th>' +
+      '<th>Debate DAU</th><th>Debate only</th><th>Viewed</th><th>Shared</th><th>Opt-in</th><th>Spend</th><th>Outage</th></tr>';
+    var rows = s.perDay.slice().reverse();
+    if (s.earlyPuzzle) rows.unshift(Object.assign({ day: 'early zones' }, s.earlyPuzzle));
+    var body = rows.map(function(d) {
+      var tl2 = d.tallies || {};
+      var tsum = function(e) { var x = tl2[e]; return x ? (x.app + x.web) : '—'; };
+      if (d.puzzle === null || d.puzzle === undefined) {
+        return '<tr><td>' + escHtml(d.day) + '</td><td class="dd-muted" colspan="11">before launch</td>' +
+          '<td>' + escHtml(d.debateActive) + '</td><td>' + escHtml(d.debateOnly) + '</td>' +
+          '<td>' + escHtml(tsum('viewed')) + '</td><td>' + escHtml(tsum('shared')) + '</td><td>' + escHtml(tsum('notification_opted_in')) + '</td>' +
+          '<td>' + escHtml(ddUsd(d.spendUsd)) + '</td><td></td></tr>';
+      }
+      var sf = d.bySurface || { ios: 0, mac: 0, web: 0 };
+      return '<tr>' +
+        '<td>' + escHtml(d.day) + '</td>' +
+        '<td>' + escHtml(d.puzzle) + '</td>' +
+        '<td>' + escHtml(d.players) + '</td>' +
+        '<td>' + escHtml(sf.ios + ' / ' + sf.mac + ' / ' + sf.web) + '</td>' +
+        '<td>' + escHtml(ddPct(d.completionRate)) + '</td>' +
+        '<td>' + escHtml(ddNum(d.averageScore)) + '</td>' +
+        '<td>' + escHtml(ddMix(d.tileMix)) + '</td>' +
+        '<td>' + escHtml(ddPct(d.fallbackRate)) + '</td>' +
+        '<td>' + escHtml((d.reached || []).join(' / ')) + '</td>' +
+        '<td>' + escHtml(d.newPlayers) + '</td>' +
+        '<td>' + ddReturn(d.dayTwo) + '</td>' +
+        '<td>' + ddReturn(d.daySeven) + '</td>' +
+        '<td>' + escHtml(d.debateActive === undefined ? '—' : d.debateActive) + '</td>' +
+        '<td>' + escHtml(d.debateOnly === undefined ? '—' : d.debateOnly) + '</td>' +
+        '<td>' + escHtml(tsum('viewed')) + '</td>' +
+        '<td>' + escHtml(tsum('shared')) + '</td>' +
+        '<td>' + escHtml(tsum('notification_opted_in')) + '</td>' +
+        '<td>' + escHtml(d.spendUsd === undefined ? '—' : ddUsd(d.spendUsd)) + '</td>' +
+        '<td>' + escHtml(d.outage || '') + '</td>' +
+      '</tr>';
+    }).join('');
+    document.getElementById('dd-table').innerHTML = '<table class="dd-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────

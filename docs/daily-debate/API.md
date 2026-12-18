@@ -369,3 +369,14 @@ Topics: edit a **future** number only, then `node scripts/daily-debate-topics-lo
 - **Switch coupling.** `DAILY_DEBATE_WEB_ENABLED` is read as an extra off switch for the web on top of the master `DAILY_DEBATE_ENABLED`, so one switch turns everything off. A web-only soft launch (web on, apps off) is therefore not possible: turning the web on needs `DAILY_DEBATE_ENABLED=1`, which also shows the card in any app build that has the feature. Confirm that reading, or ask for each surface to have its own switch.
 - **Topics held back.** `chatbots-not-friends` (Merc could argue to a teen that chatbots may act like a friend) and `data-for-free-apps` (Merc could argue that trading personal data for apps is a fair deal) were taken off the schedule (#6 and #27 are now `self-driving-cars` and `robots-boring-jobs`). Both stay in the candidates; put either back only with a deliberate yes.
 - **Wording to approve** (`lib/dailyDebate.js`, `lib/quotas.js`): the resting copy, the web-full copy, the round-limit copy and the web start cap copy quoted above, with the privacy and under-13 notices already listed.
+
+---
+
+## 14. Admin numbers (PR F)
+
+`GET /api/admin/daily-debate/stats?days=N` (`x-admin-password`, like every admin route; `days` 1-90, default 14; `Cache-Control: no-store`). Also shown on `/admin.html` under "Daily Debate". Readable while the game is off. Counts and sums only: no session id, side, topic or text. Definitions live in `lib/dailyDebateAdmin.js`; the queries are `db.ddAdminRaw`.
+
+- `perDay[]` (newest last): one New York product day and the puzzle live on that date: `players` (attempts), `bySurface` (`ios` / `mac` / `web`), `completed`, `completionRate`, `averageScore`, `tiles` + `tileMix`, `fallbackRounds` + `fallbackRate` (fallback rounds ÷ rounds played), `reached` (attempts with ≥ k rounds, k = 1..5), `newPlayers` (sessions whose first attempt is this puzzle), `dayTwo` / `daySeven` (`{ cohort, returned, rate, pending }`: an attempt on N+1 / N+7; `rate` is null and `pending` true until that puzzle can't be started in any zone, UTC−12), `outage`, and the day-keyed `debateActive` (sessions with a debate call that day), `debateOnly` (nothing but debate calls that day), `modelCalls`, `spendUsd`, `webSpendUsd`, `tallies` (`viewed` / `shared` / `notification_opted_in` × `app` / `web`).
+- `earlyPuzzle`: tomorrow's puzzle when far-east zones already played it, else null.
+- `totals`: the same over the window plus `distinctPlayers`, `bySurface.app` / `.web` summaries, and `dayTwo` / `daySeven` (and `…BySurface`) over the cohorts whose return puzzle is in the window and final (anchored on the return day, as `/api/admin/stats` does).
+- `enabled`, `webEnabled`, `launchDay`, `notStarted`, `todayPuzzle`, `window`, `timeZone`, `outages[]`.
