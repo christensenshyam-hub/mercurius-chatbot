@@ -162,6 +162,19 @@ struct ReminderCardStoreTests {
         ) == row.shows)
     }
 
+    @Test("No lesson left in the followed course: no twice-a-week offer the planner wouldn't keep")
+    func noOfferOnceCourseFinished() {
+        #expect(ReminderCardStore.shows(weeklyEnabled: false, dailyEnabled: false, handled: false,
+                                        onboardingComplete: true, hasFinishedLesson: true,
+                                        courseFinished: false, permission: .allowed))
+        #expect(!ReminderCardStore.shows(weeklyEnabled: false, dailyEnabled: false, handled: false,
+                                         onboardingComplete: true, hasFinishedLesson: true,
+                                         courseFinished: true, permission: .allowed))
+        #expect(!ReminderCardStore.shows(weeklyEnabled: false, dailyEnabled: false, handled: false,
+                                         onboardingComplete: true, hasFinishedLesson: true,
+                                         courseFinished: true, permission: .notDetermined))
+    }
+
     @Test("'Not now' persists as handled, so the card never comes back")
     func notNowPersists() {
         let defaults = freshDefaults("card.notNow")

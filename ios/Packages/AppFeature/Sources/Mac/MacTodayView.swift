@@ -317,6 +317,9 @@ struct MacTodayView: View {
     private func cards(sideBySide: Bool, now: Date) -> some View {
         if !Self.showsCards(track: state.track) {
             EmptyView()
+        } else if !HomeState.showsWeekGoal(state.week) {
+            // Every lesson done: no "0 of 2 lessons" goal nothing can meet.
+            thinkCard(now: now)
         } else if sideBySide {
             // Each card its own height, top-aligned: Think it through has
             // less to say than the week, and no empty room to say it in.

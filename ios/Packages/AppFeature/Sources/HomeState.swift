@@ -142,8 +142,18 @@ struct HomeState: Equatable {
     /// The primary button makes the Deep dive the followed course.
     var primarySwitchesToDeepDive: Bool { offersDeepDive }
 
-    /// The week ring shows: the Deep dive, with somewhere to go.
-    var showsWeek: Bool { track == .deepDive && next != nil }
+    /// The week ring shows: the Deep dive, with somewhere to go, and a goal
+    /// that can still be met or already was (`showsWeekGoal`).
+    var showsWeek: Bool { track == .deepDive && next != nil && Self.showsWeekGoal(week) }
+
+    /// Whether "This week · N of 2 lessons" is worth showing: while a lesson
+    /// is left to count toward it, or once this week's goal is met. With
+    /// every lesson done and only a unit check left (checks aren't
+    /// lessons), "0 of 2 lessons" is a goal nothing can meet. Home's ring
+    /// and the Mac's Today week card both follow it.
+    static func showsWeekGoal(_ week: WeeklyPlan) -> Bool {
+        week.projectedFinish != nil || week.done >= week.goal
+    }
 
     /// Basics' line in place of the week: lessons finished, in words.
     var basicsProgressLine: String? {
@@ -329,7 +339,7 @@ struct HomeState: Equatable {
     }
 
     /// "01" reads as "1" in a sentence.
-    private static func unitNumber(_ unit: CurriculumFeature.Unit) -> String {
+    static func unitNumber(_ unit: CurriculumFeature.Unit) -> String {
         Int(unit.number).map(String.init) ?? unit.number
     }
 }
