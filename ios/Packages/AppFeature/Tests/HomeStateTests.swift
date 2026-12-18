@@ -50,13 +50,13 @@ struct HomeStateTests {
     // whose way out ("Not now") leaves it unstarted (AUD-33). Only a started
     // lesson (a conversation, or a pilot-player attempt) is "continued".
 
-    @Test("Lesson 1 opened but not started (intro only): still Start Lesson 1")
+    @Test("Lesson 1 opened but not started (intro only): still Start Lesson 1.1")
     func openedOnlyIsNotResumed() {
         let store = makeStore()
         store.markOpened(unit1.lessons[0].id)
         let state = build(store)
         #expect(!state.resumesNext)
-        #expect(state.primaryActionTitle == "Start Lesson 1")
+        #expect(state.primaryActionTitle == "Start Lesson 1.1")
         #expect(state.greeting(hour: 15) == "Good afternoon! Your first lesson is ready when you are.")
     }
 
@@ -79,7 +79,7 @@ struct HomeStateTests {
         let state = HomeState.build(streak: 0, progress: store, hasStartedAttempt: { $0 == lessonId },
                                     movesPastPendingCheck: true, now: now, calendar: calendar)
         #expect(state.resumesNext)
-        #expect(state.primaryActionTitle == "Continue · Lesson 1: \(unit1.lessons[0].title)")
+        #expect(state.primaryActionTitle == "Continue · Lesson 1.1: \(unit1.lessons[0].title)")
         #expect(state.greeting(hour: 15) == "Welcome back! Let's pick up “\(unit1.lessons[0].title)”.")
         // Another lesson's attempt doesn't.
         let other = HomeState.build(streak: 0, progress: store, hasStartedAttempt: { $0 == "u2_l1" },
@@ -99,7 +99,7 @@ struct HomeStateTests {
         #expect(state.next == .lesson(third))
         #expect(state.hasProgress)
         #expect(!state.resumesNext)
-        #expect(state.primaryActionTitle == "Continue · Lesson 3: \(third.title)")
+        #expect(state.primaryActionTitle == "Continue · Lesson 1.3: \(third.title)")
         #expect(state.greeting(hour: 15) == "Good afternoon! Your next lesson is waiting.")
     }
 
