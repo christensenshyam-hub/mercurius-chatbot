@@ -76,6 +76,7 @@ public struct RemindersSection: View {
             Text("Reminders")
                 .font(BrandFont.subheading)
                 .foregroundStyle(BrandColor.text)
+                .accessibilityAddTraits(.isHeader)
 
             if plain {
                 toggle(.weekly, title: Copy.plainTitle, detail: Copy.plainDetail)

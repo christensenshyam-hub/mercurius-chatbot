@@ -378,20 +378,22 @@ public struct UnitTestView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if model.isGrading {
-                HStack(spacing: BrandSpacing.sm) {
-                    ProgressView()
-                    Text("Grading your answer…")
-                        .font(BrandFont.caption)
-                        .foregroundStyle(BrandColor.textSecondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, BrandSpacing.xs)
-            } else {
-                primaryButton("Submit for grading", enabled: model.canSubmitDefense, submitsWithCommandReturn: true) {
-                    Task { await model.submitDefense() }
-                }
+            // One button throughout: while grading it holds the spinner and
+            // the status, dimmed, so VoiceOver focus has somewhere to stay
+            // instead of being dropped with a removed button.
+            primaryButton(model.isGrading ? UnitTestViewModel.gradingStatus : "Submit for grading",
+                          enabled: model.canSubmitDefense, busy: model.isGrading,
+                          submitsWithCommandReturn: true) {
+                Task { await model.submitDefense() }
             }
+        }
+        // Grading's start and a failed grade are spoken; a grade speaks on
+        // the result screen, crisis support on its own.
+        .onChange(of: model.isGrading) { old, new in
+            if let line = UnitTestViewModel.gradingAnnouncement(wasGrading: old, isGrading: new) { announce(line) }
+        }
+        .onChange(of: model.defenseError) { old, new in
+            if let line = UnitTestViewModel.defenseErrorAnnouncement(old: old, new: new) { announce(line) }
         }
     }
 
@@ -574,22 +576,30 @@ public struct UnitTestView: View {
     /// on a quiet card, not the whole button faded to half (AUD-22).
     /// `submitsWithCommandReturn`: on the Mac, ⌘Return presses it (the
     /// quiz's submit, the written answer's submit).
-    private func primaryButton(_ title: String, enabled: Bool = true, submitsWithCommandReturn: Bool = false,
+    /// `busy`: a spinner before the title (the written answer being graded).
+    private func primaryButton(_ title: String, enabled: Bool = true, busy: Bool = false,
+                               submitsWithCommandReturn: Bool = false,
                                action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(BrandFont.bodyEmphasized)
-                .foregroundStyle(enabled ? Color.white : BrandColor.textSecondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, BrandSpacing.md)
-                .padding(.vertical, BrandSpacing.sm)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(enabled ? BrandColor.accent : BrandColor.surfaceElevated)
-                .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
-                .overlay(
-                    RoundedRectangle(cornerRadius: BrandRadius.md)
-                        .stroke(enabled ? Color.clear : BrandColor.border, lineWidth: 1)
-                )
+            HStack(spacing: BrandSpacing.sm) {
+                if busy {
+                    ProgressView()
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(BrandFont.bodyEmphasized)
+                    .foregroundStyle(enabled ? Color.white : BrandColor.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, BrandSpacing.md)
+            .padding(.vertical, BrandSpacing.sm)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(enabled ? BrandColor.accent : BrandColor.surfaceElevated)
+            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.md)
+                    .stroke(enabled ? Color.clear : BrandColor.border, lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

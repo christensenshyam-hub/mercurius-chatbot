@@ -108,6 +108,8 @@ public struct ProgressHubView: View {
                 .font(BrandFont.roundedHeadline)
                 .foregroundStyle(BrandColor.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // A stop on VoiceOver's Headings rotor.
+                .accessibilityAddTraits(.isHeader)
             content()
         }
     }

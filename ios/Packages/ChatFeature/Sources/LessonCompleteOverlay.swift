@@ -113,6 +113,13 @@ public struct LessonCompleteOverlay: View {
         #endif
     }
 
+    /// Whether a tap on the scrim or VoiceOver's escape (two-finger Z) closes
+    /// the sheet: not while it holds what this completion unlocked (AI
+    /// Basics' certificate), which wouldn't come back. Its buttons still do.
+    static func dismissesWithoutButton(hasAccessory: Bool) -> Bool {
+        !hasAccessory
+    }
+
     private var phoneBody: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
@@ -124,10 +131,17 @@ public struct LessonCompleteOverlay: View {
                 Color.black.opacity(0.38)
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
-                    .onTapGesture { if accessory == nil { exit(.dismiss) } }
+                    .onTapGesture { dismissWithoutButton() }
                     .accessibilityLabel("Dismiss")
                     .accessibilityHint("Keep reading the lesson")
-                    .accessibilityHidden(accessory != nil)
+                    // A button, read after the sheet: VoiceOver lands on the
+                    // celebration and its next step first, not "Dismiss".
+                    .accessibilityAddTraits(.isButton)
+                    // Activated directly, not by a synthesized tap at the
+                    // scrim's centre, which the sheet may cover.
+                    .accessibilityAction { dismissWithoutButton() }
+                    .accessibilitySortPriority(-1)
+                    .accessibilityHidden(!Self.dismissesWithoutButton(hasAccessory: accessory != nil))
 
                 sheet
                     // Cap the sheet so a long title at large Dynamic Type scrolls
@@ -137,6 +151,11 @@ public struct LessonCompleteOverlay: View {
                     .frame(maxHeight: geo.size.height * 0.86, alignment: .bottom)
                     .offset(y: sheetOffset)
             }
+            // One container, so the scrim's sort priority orders it after
+            // the sheet; VoiceOver's escape (two-finger Z) closes the sheet
+            // as a tap on the scrim would.
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape) { dismissWithoutButton() }
         }
         .onAppear(perform: animateIn)
         .task { if basics == nil { await renderShareCard() } }
@@ -555,6 +574,13 @@ public struct LessonCompleteOverlay: View {
         // tap can arrive; the host hears about the dismissal once.
         exits.take(path, reportDismissal: !dismissalReported)
         dismissalReported = true
+    }
+
+    /// A tap on the scrim, or VoiceOver's escape: closes the sheet unless it
+    /// holds what this completion unlocked.
+    private func dismissWithoutButton() {
+        guard Self.dismissesWithoutButton(hasAccessory: accessory != nil) else { return }
+        exit(.dismiss)
     }
 
     private func animateIn() {
