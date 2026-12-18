@@ -1189,6 +1189,12 @@ struct AppShellView: View {
         .id(lesson.id)
         // Basics: the learner's text size (a floor; a bigger system size wins).
         .readingSizeFloor(isBasics ? trackStore.basicsReadingSize : .standard)
+        // The complete sheet's week row: this week's count, read again as
+        // the completion lands (the progress store is observed). Basics has
+        // no weekly goal (BEGINNER_GUIDE §2.5). The pilot player has no
+        // complete sheet, so only this cover sets it.
+        .environment(\.nightLessonWeek,
+                     isBasics ? nil : LessonWeekWiring.lessonWeek(lessonId: lesson.id, progress: progress))
         // Toasts need a presenter in THIS layer too: the cover renders
         // above the shell's presenter, so awards fired while the lesson
         // window is up (Explorer, streak milestones) would otherwise
