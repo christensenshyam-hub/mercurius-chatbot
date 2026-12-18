@@ -127,11 +127,20 @@ describe('guide: fabrication invitations closed', () => {
 
   test('FACT RULES: no-facts topics are taught conceptually', () => {
     assert.ok(FACT_RULES.includes("- When a lesson opener asks about a topic this lesson's entry gives no facts for, teach it conceptually — no names, numbers, products or institutions — and say so if the student asks for specifics."));
+    // The rule must not strip guide-named products/cases from lessons that
+    // need them: Review lessons (draw on the unit) and u8_l5, whose entry
+    // says "Present a real AI product or agent".
+    assert.ok(FACT_RULES.includes('This never stops you using a product or case this guide names elsewhere'));
+    assert.ok(FACT_RULES.includes('a Review lesson draws on its unit'));
+    assert.ok(GUIDE.includes('Present a real AI product or agent'));
   });
 
   test('u3_l2: drug discovery and triage are concept-only', () => {
     assert.ok(U3_L2.startsWith('**Lesson 2 — AI in healthcare**'));
-    assert.ok(U3_L2.includes('Drug discovery and triage: concept only (AI can help screen candidates / sort cases; humans decide). No named tools, companies, studies or numbers.'));
+    assert.ok(U3_L2.includes('Drug discovery and triage: concept only (AI can help screen candidates / sort cases; humans decide). No named drug-discovery or triage tools, companies, studies or numbers (the cases above are still yours to teach).'));
+    // The entry's own named cases (IDx-DR, Epic, Obermeyer) must stay teachable.
+    assert.ok(U3_L2.includes('Epic Sepsis Model:'));
+    assert.ok(U3_L2.includes('Obermeyer et al., Science, 2019'));
     // The existing triage warning stays.
     assert.ok(U3_L2.includes('never claim a specific AI triage tool used those readings.'));
   });
