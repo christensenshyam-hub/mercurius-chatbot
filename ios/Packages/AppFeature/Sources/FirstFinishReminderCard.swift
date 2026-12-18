@@ -1,5 +1,6 @@
 import SwiftUI
 import DesignSystem
+import PersistenceKit
 
 /// The reminder offer on the student's very first lesson-complete sheet
 /// (`ReminderCardStore.firstFinishOffer`), in the sheet's accessory slot
@@ -83,6 +84,9 @@ struct FirstFinishReminderCard: View {
         .frame(maxWidth: 420, alignment: .leading)
         .background(background)
         .accessibilityIdentifier("lessonComplete.reminderOffer")
+        // A reminder offer is this launch's ask, like Home's card: no review
+        // prompt on top of it later in the launch (`ReviewPromptPolicy`).
+        .onAppear { ReviewPromptLaunch.noteReminderAsk() }
     }
 
     private var dayOneRow: some View {
