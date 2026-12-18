@@ -165,11 +165,14 @@ public enum ReminderPlanner {
     /// lesson"; without it, the generic lines stay.
     static func weeklyLine(weekday: Int, done: Int, nextUp: NextUp? = nil) -> String {
         if let name = nextUp?.name {
+            // A title can end a sentence itself ("What is an AI chatbot?"):
+            // never follow it with a second full stop.
+            let ended = name.last.map { ".?!".contains($0) } == true ? name : name + "."
             switch (weekday == wednesdaySlot.weekday, done > 0) {
-            case (true, false):  return "This week's lesson is waiting: \(name). Six minutes with Merc?"
-            case (true, true):   return "One more lesson rounds out your week. Next up: \(name)."
-            case (false, false): return "This week's first lesson is ready: \(name). Six minutes with Merc?"
-            case (false, true):  return "One lesson down this week. Next up: \(name)."
+            case (true, false):  return "This week's lesson is waiting: \(ended) Six minutes with Merc?"
+            case (true, true):   return "One more lesson rounds out your week. Next up: \(ended)"
+            case (false, false): return "This week's first lesson is ready: \(ended) Six minutes with Merc?"
+            case (false, true):  return "One lesson down this week. Next up: \(ended)"
             }
         }
         switch (weekday == wednesdaySlot.weekday, done > 0) {

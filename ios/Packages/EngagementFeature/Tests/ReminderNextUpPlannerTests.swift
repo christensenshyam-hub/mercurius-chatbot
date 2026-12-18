@@ -64,6 +64,24 @@ struct ReminderNextUpPlannerTests {
         }
     }
 
+    @Test("A title that ends in a question mark gets no second full stop")
+    func questionTitlePunctuation() {
+        let question = ReminderPlanner.NextUp(lessonId: "b1_l1",
+                                              name: "Basics Lesson 1.1 — What is an AI chatbot?")
+        let wed = ReminderPlanner.wednesdaySlot.weekday
+        let sun = ReminderPlanner.sundaySlot.weekday
+        #expect(ReminderPlanner.weeklyLine(weekday: sun, done: 0, nextUp: question)
+                == "This week's first lesson is ready: Basics Lesson 1.1 — What is an AI chatbot? Six minutes with Merc?")
+        #expect(ReminderPlanner.weeklyLine(weekday: wed, done: 1, nextUp: question)
+                == "One more lesson rounds out your week. Next up: Basics Lesson 1.1 — What is an AI chatbot?")
+        for weekday in [wed, sun] {
+            for done in [0, 1] {
+                let line = ReminderPlanner.weeklyLine(weekday: weekday, done: done, nextUp: question)
+                #expect(!line.contains("?."), "\(line)")
+            }
+        }
+    }
+
     @Test("Without a next lesson the weekly copy is exactly the generic copy")
     func weeklyFallback() {
         let generic = ReminderPlanner.weeklyPlan(now: morning, calendar: calendar, week: week(done: 1))
