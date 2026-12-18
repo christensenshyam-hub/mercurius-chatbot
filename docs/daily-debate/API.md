@@ -35,7 +35,7 @@ Code: `lib/dailyDebate.js` (pure rules: numbering, the score, the validator, fal
 
 **What the web gates bind.** A browser can't drop its `Origin`, so the web's switch, start cap, budget and `consentVersion` hold for anything the website (or any browser) sends. A non-browser script that omits `Origin` and says `client: "ios"` is treated as the app and skips them; what bounds it is the network's debate bucket (`IP_DAILY_DEBATE_USD`), the network's new sessions (`IP_DAILY_NEW_SESSIONS`), the 10-call cap per puzzle and the day's `DAILY_DEBATE_BUDGET_USD`. Size those knowing the web caps can be skipped by a script.
 
-**CORS.** `/api/daily-debate/*` admits `DAILY_DEBATE_WEB_ORIGINS` (default `https://trymercurius.com,https://www.trymercurius.com`) even when `ALLOWED_ORIGIN` is set; every other route keeps `ALLOWED_ORIGIN`'s rule. Allowed request headers include `x-session-id`, `x-time-zone`, `x-client`. No cookies are used: call `fetch` without `credentials`. **If the founder ever sets `ALLOWED_ORIGIN`, it must include `https://trymercurius.com` for anything else the site calls** (e.g. `DELETE /api/session` for Delete my data). The marketing site's CSP `connect-src` must allow the API origin.
+**CORS.** `/api/daily-debate/*`, and `DELETE /api/session` (Delete my data on `/debate`, with its preflight), admit `DAILY_DEBATE_WEB_ORIGINS` (default `https://trymercurius.com,https://www.trymercurius.com`) even when `ALLOWED_ORIGIN` is set; every other route (`GET /api/session` included) keeps `ALLOWED_ORIGIN`'s rule. Allowed request headers include `x-session-id`, `x-time-zone`, `x-client`. No cookies are used: call `fetch` without `credentials`. The debate page's CSP (a meta tag written by `scripts/build-site-chrome.mjs`; the site has no `_headers`) allows `connect-src` to the production API, and to `localhost` / `127.0.0.1` for local testing only.
 
 ---
 
@@ -333,6 +333,7 @@ Debate calls use **no** chat or lesson turn and are **not** in `SESSION_DAILY_US
 - Before any POST, pass the **same consent + 13+ gate as `web/app.html`**: same `localStorage` keys (`merc_consent_version` ≥ 1, `merc_age_blocked_at` 7-day under-13 block, `merc_session_id`), same consent wording. Under 13 cannot play. Send `consentVersion: 1` on `/start`.
 - No cookies, no third-party scripts, no analytics SDKs, nothing that identifies a person. `fetch` without credentials.
 - Delete my data on the web: `DELETE /api/session` with `X-Session-Id`, then clear the same keys the web app clears.
+- Built in `marketing/debate.html` + `debate.js` + `debate.css` (PR W); how it behaves and how to run it against a local server: `docs/marketing-site.md`, "Daily Debate".
 
 ---
 

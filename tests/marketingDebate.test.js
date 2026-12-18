@@ -1,0 +1,148 @@
+'use strict';
+
+// trymercurius.com/debate: Daily Debate on the web (marketing/debate.html,
+// debate.js, debate.css; the wire contract is docs/daily-debate/API.md).
+// It ships dark and stays out of search, runs no third-party code, writes no
+// server text as HTML, shares only the spoiler-free line, and passes the web
+// app's own age + consent gate (web/app.html) before any POST.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const SITE = path.join(ROOT, 'marketing');
+const read = (f) => fs.readFileSync(path.join(SITE, f), 'utf8');
+const page = read('debate.html');
+const js = read('debate.js');
+const webApp = fs.readFileSync(path.join(ROOT, 'web', 'app.html'), 'utf8');
+const helpers = require(path.join(SITE, 'debate.js'));
+
+test('the page is noindex, has no canonical, and is not in the sitemap or any nav', () => {
+  assert.match(page, /<meta name="robots" content="noindex" \/>/);
+  assert.doesNotMatch(page, /rel="canonical"/);
+  assert.doesNotMatch(read('sitemap.xml'), /debate/i);
+  for (const f of fs.readdirSync(SITE).filter((n) => n.endsWith('.html'))) {
+    assert.doesNotMatch(read(f), /href="\/debate(?:\.html)?"/, `${f} links to /debate`);
+  }
+});
+
+test('/debate is a clean-URL rewrite to debate.html', () => {
+  assert.match(read('_redirects'), /^\/debate\s+\/debate\.html\s+200$/m);
+});
+
+test('only first-party scripts, no inline script, and a CSP that names the API', () => {
+  const scripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts.length >= 2);
+  for (const [, attrs, body] of scripts) {
+    assert.match(attrs, /\ssrc="\/[a-z]+\.js\?v=\d+"/, `script ${attrs} is first-party`);
+    assert.equal(body.trim(), '', 'no inline script');
+  }
+  assert.match(page, /<script src="\/debate\.js\?v=\d+" defer><\/script>/);
+  const csp = (/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(page) || [])[1] || '';
+  assert.match(csp, /script-src 'self'(;|$)/);
+  assert.match(csp, /connect-src 'self' https:\/\/mercurius-chatbot-production\.up\.railway\.app /);
+  assert.match(csp, /object-src 'none'/);
+});
+
+test('debate.js never writes HTML from a string, sets no cookies and sends no credentials', () => {
+  assert.doesNotMatch(js, /\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
+  assert.doesNotMatch(js, /document\.cookie/);
+  const fetches = [...js.matchAll(/\bfetch\(/g)].length;
+  const omits = [...js.matchAll(/credentials: 'omit'/g)].length;
+  assert.ok(fetches >= 3);
+  assert.equal(omits, fetches, 'every fetch omits credentials');
+  // Only the web app's keys, plus the unsent draft.
+  const keys = (/const K = \{([^}]+)\}/.exec(js) || [])[1];
+  assert.deepEqual([...keys.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort(),
+    ['merc_age_blocked_at', 'merc_consent_version', 'merc_dd_draft', 'merc_session_id']);
+});
+
+test('the gate is the web app\'s: same constants and every line of its wording', () => {
+  for (const c of ['CONSENT_VERSION = 1', 'MIN_AGE = 13', 'AGE_CHOICES = [12, 13, 14, 15, 16, 17, 18]', 'AGE_BLOCK_DAYS = 7']) {
+    assert.ok(webApp.includes(c), `web/app.html has ${c}`);
+    assert.ok(js.includes(c), `debate.js has ${c}`);
+  }
+  const lines = [
+    'Welcome to Mercurius',
+    'Your AI literacy tutor. Mercurius asks questions back instead of handing you answers, so you learn how AI works, and when not to trust it.',
+    'How old are you?',
+    "Checked in this browser only. Your age isn't saved or sent anywhere.",
+    'Mercurius is for ages 13 and up',
+    "Come back when you're 13. This browser stays blocked for ${AGE_BLOCK_DAYS} days. Your age itself isn't saved. If it's a mistake, ask a teacher or parent.",
+    'Before you start',
+    "Here's exactly what happens with what you type.",
+    "Your messages, and anything you paste into the tools, are sent through our server to Anthropic's Claude to generate replies. Our server keeps your chat messages for 90 days.",
+    "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together.",
+    "Your chats are saved in this browser. On a shared computer, choose Delete my data in the sidebar when you're done.",
+    'Read the privacy policy',
+    "I understand my messages are sent to Anthropic's Claude to generate replies",
+    'Agree and continue',
+    'Mercurius is paused',
+    'You can agree any time. Nothing is sent until you do.',
+    'Review the agreement',
+    "What Mercurius can't do",
+    'Three things to keep in mind every time you chat.',
+    'It can be wrong. Check important claims against a real source.',
+    "It isn't a counselor, doctor or lawyer.",
+    "If you're in crisis, call or text 988, or text HOME to 741741.",
+  ];
+  for (const l of lines) {
+    assert.ok(webApp.includes(l), `web/app.html still says: ${l}`);
+    assert.ok(js.includes(l), `debate.js says: ${l}`);
+  }
+  // Nothing is POSTed before the gate: /start sends consentVersion and checks consent first.
+  assert.match(js, /async function start\(number, side\) \{\n\s+if \(!consented\(\)\) \{ openGate/);
+  assert.match(js, /consentVersion: CONSENT_VERSION/);
+});
+
+test('share text: the exact format, and never the topic, the side or anything typed', () => {
+  const r = {
+    number: 14, tiles: ['green', 'yellow', 'green', 'gray', 'green'], score: 73, streak: 6,
+    // Fields a careless caller might pass: none may leak.
+    side: 'against', topic: 'Homework should be optional.', argument: 'my secret argument', title: 'Homework should be optional.',
+  };
+  const text = helpers.shareText(r);
+  assert.equal(text, 'Mercurius Daily Debate #14\n🟩🟨🟩⬜🟩  73/100\n🔥 6 day streak\nhttps://trymercurius.com/get');
+  for (const leak of ['against', 'Homework', 'secret', 'For', 'optional']) assert.ok(!text.includes(leak), leak);
+  assert.equal(helpers.shareText({ ...r, streak: 0 }), 'Mercurius Daily Debate #14\n🟩🟨🟩⬜🟩  73/100\nhttps://trymercurius.com/get');
+  assert.match(helpers.shareText({ ...r, streak: 1 }), /\n🔥 1 day streak\n/);
+  assert.doesNotMatch(helpers.shareText(r), /\?/, 'the link has no query string');
+  // Junk never reaches the line.
+  assert.equal(helpers.shareText({ number: '14<b>', tiles: ['green', '<img>', 'blue'], score: '99', streak: 'x' }),
+    'Mercurius Daily Debate #0\n🟩  0/100\nhttps://trymercurius.com/get');
+});
+
+test('the API is production unless the page itself is local and ?api= names a local server', () => {
+  const loc = (href) => { const u = new URL(href); return { hostname: u.hostname, search: u.search }; };
+  assert.equal(helpers.apiBase(loc('https://trymercurius.com/debate')), helpers.PROD_API);
+  assert.equal(helpers.apiBase(loc('https://trymercurius.com/debate?api=http://localhost:4100')), helpers.PROD_API);
+  assert.equal(helpers.apiBase(loc('https://trymercurius.com/debate?api=https://evil.example')), helpers.PROD_API);
+  assert.equal(helpers.apiBase(loc('http://localhost:8160/debate.html?api=http://localhost:4100')), 'http://localhost:4100');
+  assert.equal(helpers.apiBase(loc('http://127.0.0.1:8160/debate.html?api=http://127.0.0.1:4100')), 'http://127.0.0.1:4100');
+  assert.equal(helpers.apiBase(loc('http://localhost:8160/debate.html?api=https://evil.example')), helpers.PROD_API);
+  assert.equal(helpers.apiBase(loc('http://localhost:8160/debate.html?api=http://localhost:4100/path')), helpers.PROD_API);
+  assert.equal(helpers.apiBase(loc('http://localhost:8160/debate.html')), helpers.PROD_API);
+});
+
+test('countdown and tiles', () => {
+  assert.equal(helpers.formatCountdown(51751), '14:22:31');
+  assert.equal(helpers.formatCountdown(-5), '00:00:00');
+  assert.equal(helpers.isoDuration(3661), 'PT1H1M1S');
+  assert.deepEqual(helpers.cleanTiles(['green', 'nope', 'gray', 'yellow', 'green', 'green', 'gray']), ['green', 'gray', 'yellow', 'green', 'green']);
+  // API.md §10.6: the fixed tile colours.
+  assert.equal(helpers.TILE_HEX.green, '#22C55E');
+  assert.equal(helpers.TILE_HEX.yellow, '#F2B53C');
+  const css = read('debate.css');
+  assert.match(css, /--dd-green: #22C55E;/);
+  assert.match(css, /--dd-yellow: #F2B53C;/);
+  assert.match(css, new RegExp(`--dd-gray: ${helpers.TILE_HEX.gray};`));
+});
+
+test('the off state: coming soon, with the /get link, and no POST while off', () => {
+  assert.match(js, /'Daily Debate is coming soon'/);
+  assert.match(page, /id="dd-note-app" href="\/get"/);
+  // The disabled branch shows the note before anything else runs.
+  assert.match(js, /r\.status === 404 \|\| \(r\.ok && r\.data && r\.data\.enabled === false\)\) \{ noteOff\(\); return; \}/);
+});
