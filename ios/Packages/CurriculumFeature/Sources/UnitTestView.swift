@@ -19,16 +19,25 @@ public struct UnitTestView: View {
     @Environment(\.unitMasteryAccessory) private var masteryAccessory
     private let onMastered: (String) -> Void
     private let onExit: () -> Void
+    /// Where a pass leads (the next unit's lesson), and opening it. Shown on
+    /// a passed result in place of "Done" as the main button, unless the
+    /// host's mastery accessory (the certificate) is showing.
+    private let nextStep: UnitTestNextStep?
+    private let onNext: (() -> Void)?
 
     public init(
         unit: Unit,
         test: UnitTest,
         gradeDefense: @escaping (String) async throws -> UnitTestViewModel.DefenseResult,
+        nextStep: UnitTestNextStep? = nil,
         onMastered: @escaping (String) -> Void,
+        onNext: (() -> Void)? = nil,
         onExit: @escaping () -> Void
     ) {
         _model = State(initialValue: UnitTestViewModel(unit: unit, test: test, gradeDefense: gradeDefense))
+        self.nextStep = nextStep
         self.onMastered = onMastered
+        self.onNext = onNext
         self.onExit = onExit
     }
 
@@ -36,12 +45,42 @@ public struct UnitTestView: View {
     /// given phase).
     public init(
         model: UnitTestViewModel,
+        nextStep: UnitTestNextStep? = nil,
         onMastered: @escaping (String) -> Void,
+        onNext: (() -> Void)? = nil,
         onExit: @escaping () -> Void
     ) {
         _model = State(initialValue: model)
+        self.nextStep = nextStep
         self.onMastered = onMastered
+        self.onNext = onNext
         self.onExit = onExit
+    }
+
+    /// When the result screen opens on a pass (`passed`) or not: the
+    /// condition for its haptic.
+    private func resultHaptic(passed: Bool) -> (UnitTestViewModel.Phase, UnitTestViewModel.Phase) -> Bool {
+        let model = model
+        return { old, new in
+            Self.resultOpened(from: old, to: new) && model.overallPassed == passed
+        }
+    }
+
+    /// The phase just became the result screen.
+    static func resultOpened(from old: UnitTestViewModel.Phase, to new: UnitTestViewModel.Phase) -> Bool {
+        old != .result && new == .result
+    }
+
+    /// The step a passed result offers: only with somewhere to go, a way to
+    /// get there, and no mastery accessory (the certificate keeps "Done").
+    static func offeredNextStep(_ step: UnitTestNextStep?, hasOnNext: Bool,
+                                hasMasteryAccessory: Bool) -> UnitTestNextStep? {
+        guard hasOnNext, !hasMasteryAccessory else { return nil }
+        return step
+    }
+
+    private var passNextStep: UnitTestNextStep? {
+        Self.offeredNextStep(nextStep, hasOnNext: onNext != nil, hasMasteryAccessory: masteryAccessory != nil)
     }
 
     public var body: some View {
@@ -92,6 +131,10 @@ public struct UnitTestView: View {
                 .id(model.phase)
             }
         }
+        // The result lands with a feel: success on a pass, a gentle warning
+        // otherwise (no-ops on the Mac and the iPad).
+        .haptic(.success, trigger: model.phase, condition: resultHaptic(passed: true))
+        .haptic(.warning, trigger: model.phase, condition: resultHaptic(passed: false))
         #if os(macOS)
         // The window's toolbar carries what the iPhone's header row shows:
         // the title, the unit (subtitle) and the way back.
@@ -154,7 +197,8 @@ public struct UnitTestView: View {
         #if os(macOS)
         // Night Studio (SPEC.md §5.5): the same model, phases and keys.
         NightUnitTestContent(model: model, focusedQuestion: $focusedQuestion,
-                             reportedMastery: $reportedMastery, onMastered: onMastered, onExit: onExit)
+                             reportedMastery: $reportedMastery, nextStep: passNextStep,
+                             onMastered: onMastered, onNext: onNext, onExit: onExit)
         #else
         switch model.phase {
         case .quiz: quizPhase
@@ -376,11 +420,22 @@ public struct UnitTestView: View {
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                primaryButton("Done") { onExit() }
+                if let step = passNextStep, let onNext {
+                    // The pass leads on: the next unit's lesson, named.
+                    Text(step.caption)
+                        .font(BrandFont.bodyEmphasized)
+                        .foregroundStyle(BrandColor.text)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    primaryButton(step.label) { onNext() }
+                    textButton("Done") { onExit() }
+                } else {
+                    primaryButton("Done") { onExit() }
+                }
             } else {
                 Text(model.mcqPassed
                      ? "Your written answer needs more depth. Revisit the unit and try the test again."
-                     : "Review the unit's lessons, then retake the test when you're ready.")
+                     : model.quizFailedLine)
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
@@ -388,14 +443,7 @@ public struct UnitTestView: View {
                 if model.offersRetake {
                     primaryButton("Retake test") { model.retake() }
                 }
-                Button { onExit() } label: {
-                    Text("Done")
-                        .font(BrandFont.bodyEmphasized)
-                        .foregroundStyle(BrandColor.accentText)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                textButton("Done") { onExit() }
             }
         }
         .frame(maxWidth: .infinity)
@@ -451,6 +499,18 @@ public struct UnitTestView: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+    }
+
+    /// The quiet way out under a primary button.
+    private func textButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.accentText)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func announce(_ line: String) {

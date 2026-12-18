@@ -34,10 +34,12 @@ enum NightUnitTestCopy {
     static func masteredLine(unitTitle: String) -> String {
         "You've shown real command of \(unitTitle). This unit is now marked mastered."
     }
-    static func notPassedLine(quizPassed: Bool) -> String {
-        quizPassed
-            ? "Your written answer needs more depth. Revisit the unit and try the test again."
-            : "Review the unit's lessons, then retake the test when you're ready."
+    /// After a failed quiz, names the lessons the missed questions test
+    /// (`lessonsToRevisit`), as on the iPhone; the general line otherwise.
+    static func notPassedLine(quizPassed: Bool, lessonsToRevisit: [Lesson] = []) -> String {
+        if quizPassed { return "Your written answer needs more depth. Revisit the unit and try the test again." }
+        return UnitTestLessonMap.revisitLine(for: lessonsToRevisit)
+            ?? "Review the unit's lessons, then retake the test when you're ready."
     }
     static let retake = "Retake test"
     static let done = "Done"
@@ -63,7 +65,10 @@ struct NightUnitTestContent: View {
     let model: UnitTestViewModel
     var focusedQuestion: FocusState<String?>.Binding
     @Binding var reportedMastery: Bool
+    /// Where a pass leads, already nil when the certificate card shows.
+    var nextStep: UnitTestNextStep? = nil
     let onMastered: (String) -> Void
+    var onNext: (() -> Void)? = nil
     let onExit: () -> Void
 
     @NightSettings private var night
@@ -371,7 +376,8 @@ struct NightUnitTestContent: View {
                     .foregroundStyle(Night.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(passed ? NightUnitTestCopy.masteredLine(unitTitle: model.unit.title)
-                            : NightUnitTestCopy.notPassedLine(quizPassed: model.mcqPassed))
+                            : NightUnitTestCopy.notPassedLine(quizPassed: model.mcqPassed,
+                                                              lessonsToRevisit: model.lessonsToRevisit))
                     .nightFont(.body)
                     .foregroundStyle(Night.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -408,8 +414,20 @@ struct NightUnitTestContent: View {
                 masteryAccessory
             }
 
+            if passed, let step = nextStep, onNext != nil {
+                // The pass leads on: the next unit's lesson, named.
+                Text(step.caption)
+                    .nightFont(.title2)
+                    .foregroundStyle(Night.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             HStack(spacing: 16) {
-                if passed {
+                if passed, let step = nextStep, let onNext {
+                    primary(step.label, defaultAction: true) { onNext() }
+                    NightTextButton(NightUnitTestCopy.done) { onExit() }
+                        .accessibilityLabel("Done. Exit unit test.")
+                } else if passed {
                     primary(NightUnitTestCopy.done, defaultAction: true) { onExit() }
                 } else {
                     if model.offersRetake {

@@ -200,6 +200,26 @@ public final class UnitTestViewModel {
         Int((mcqPassFraction * Double(mcqTotal)).rounded(.up))
     }
 
+    /// After a failed quiz: the lessons the missed questions test
+    /// (`UnitTestLessonMap`), each once, in path order. Empty until the quiz
+    /// is submitted, when it passed, or when no missed question maps to a
+    /// lesson of this unit.
+    public var lessonsToRevisit: [Lesson] {
+        guard quizSubmitted, !mcqPassed else { return [] }
+        let missed = Set(questions.compactMap { question -> String? in
+            guard selections[question.id]?.uppercased() != question.answer.uppercased() else { return nil }
+            return UnitTestLessonMap.lessonForQuestion[question.id]
+        })
+        return unit.lessons.filter { missed.contains($0.id) }
+    }
+
+    /// The result's line after a failed quiz: the lessons to revisit when the
+    /// missed questions name some, else the general line.
+    public var quizFailedLine: String {
+        UnitTestLessonMap.revisitLine(for: lessonsToRevisit)
+            ?? "Review the unit's lessons, then retake the test when you're ready."
+    }
+
     public func submitQuiz() {
         guard !quizSubmitted, allAnswered else { return }
         quizSubmitted = true

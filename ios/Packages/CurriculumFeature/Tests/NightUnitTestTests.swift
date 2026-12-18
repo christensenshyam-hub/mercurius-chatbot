@@ -30,6 +30,13 @@ struct NightUnitTestTests {
         #expect(NightUnitTestCopy.score(4, of: 5) == "You got 4 of 5 correct.")
         #expect(NightUnitTestCopy.instructions(total: 5, needed: 4)
                 == "Answer all 5 questions, then submit. You need 4 of 5 correct to move on.")
+        let unitOne = MercuriusCurriculum.units[0].lessons
+        #expect(NightUnitTestCopy.notPassedLine(quizPassed: false, lessonsToRevisit: [unitOne[2]])
+                == "Revisit Lesson 3: Why AI sounds confident but can be wrong, then retake the check.")
+        #expect(NightUnitTestCopy.notPassedLine(quizPassed: false)
+                == "Review the unit's lessons, then retake the test when you're ready.")
+        #expect(NightUnitTestCopy.notPassedLine(quizPassed: true, lessonsToRevisit: [unitOne[2]])
+                == "Your written answer needs more depth. Revisit the unit and try the test again.")
         let lines = [NightUnitTestCopy.eyebrow(unitNumber: "01"), NightUnitTestCopy.question(1),
                      NightUnitTestCopy.instructionsKeyboard, NightUnitTestCopy.instructions(total: 5, needed: 4),
                      NightUnitTestCopy.continueToWritten, NightUnitTestCopy.seeResults, NightUnitTestCopy.writtenAnswer,
@@ -38,6 +45,7 @@ struct NightUnitTestTests {
                      NightUnitTestCopy.almost, NightUnitTestCopy.notReached, NightUnitTestCopy.grade("A"),
                      NightUnitTestCopy.masteredLine(unitTitle: "How AI Actually Works"),
                      NightUnitTestCopy.notPassedLine(quizPassed: true), NightUnitTestCopy.notPassedLine(quizPassed: false),
+                     NightUnitTestCopy.notPassedLine(quizPassed: false, lessonsToRevisit: Array(unitOne.prefix(2))),
                      NightUnitTestCopy.retake, NightUnitTestCopy.done]
         for pattern in ["notebook", "saved", #"\b\d+\s?min\b"#, "defense", "streak", "previewable"] {
             let regex = try NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
