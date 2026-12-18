@@ -3,8 +3,9 @@ import DesignSystem
 
 /// One-time nudge at the foot of the empty chat's starter prompts
 /// (inside its scroll content since AUD-50), pointing the user at where
-/// to actually type their question. Mirrors the `ModeDescriptionSheet` pattern: shown once,
-/// then suppressed forever via `@AppStorage`.
+/// to actually type their question. Mirrors the `ModeDescriptionSheet` pattern: shown until
+/// the student has used the chat once, then suppressed forever via
+/// `@AppStorage`.
 ///
 /// Why it exists: first-launch users land on EmptyChatView with four
 /// starter prompts AND a text field. It's not always obvious that
@@ -12,11 +13,12 @@ import DesignSystem
 /// to dominate the visual hierarchy. This hint makes the second
 /// path explicit without requiring a full onboarding step.
 ///
-/// Dismissal is implicit: if the user does anything — taps a starter
-/// prompt, types a character, or taps the X — the hint goes away.
-/// The `@AppStorage` flag on the calling view handles "goes away on
-/// first send" automatically because `model.messages.isEmpty` flips
-/// the moment a message exists.
+/// It retires for good (the `@AppStorage` flag on `ChatView`) the first
+/// time either happens: the student taps its X, or the chat stops being
+/// empty — their first send or starter-prompt tap (`retires`). Opening a
+/// thread that already has messages, from History or a mode pill, counts
+/// too: by then the student has found the composer. Typing alone doesn't
+/// retire it. Until then every new or empty chat shows it.
 struct ChatInputHint: View {
     let onDismiss: () -> Void
 
@@ -31,6 +33,14 @@ struct ChatInputHint: View {
     /// hidden (AUD-48).
     static func isShown(chatIsEmpty: Bool, hasSeen: Bool, dynamicTypeSize: DynamicTypeSize) -> Bool {
         chatIsEmpty && !hasSeen && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// Whether a change in the chat's emptiness retires the hint for good:
+    /// the chat was empty and now has a message (the first send or starter
+    /// tap). Clearing a chat (New Chat) or a change that leaves it as it
+    /// was doesn't.
+    static func retires(wasEmpty: Bool, isEmpty: Bool) -> Bool {
+        wasEmpty && !isEmpty
     }
 
     var body: some View {
