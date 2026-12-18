@@ -477,16 +477,17 @@ struct AppEntryView: View {
         hasEnteredApp = true
     }
 
-    /// The weekly nudges (after the first finished lesson) on the
-    /// iPhone's Home and the Mac's Today, decided the same way.
+    /// The weekly nudges (once the student has engaged: a finished lesson,
+    /// a lesson in progress, or the recent chat Home offers to pick up) on
+    /// the iPhone's Home and the Mac's Today, decided the same way.
     private var showsWeeklyCard: Bool {
         ReminderCardStore.shows(
             weeklyEnabled: env.reminderStore.weeklyEnabled,
             dailyEnabled: env.reminderStore.enabled,
             handled: env.reminderCardStore.isHandled,
             onboardingComplete: hasSeenOnboarding,
-            hasFinishedLesson: env.progressStore.totalCompleted(in: .deepDive)
-                + env.progressStore.totalCompleted(in: .basics) > 0,
+            // `lastChat` is Home's "Pick up your last chat", read as Home appears.
+            hasEngaged: ReminderCardStore.hasEngaged(progress: env.progressStore, hasRecentChat: lastChat != nil),
             permission: notificationPermission
         )
     }

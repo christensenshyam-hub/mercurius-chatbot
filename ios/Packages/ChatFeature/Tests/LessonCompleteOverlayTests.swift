@@ -181,3 +181,91 @@ struct LessonCompleteExitsTests {
         #expect(log.events == ["next", "back", "dismiss"])
     }
 }
+
+// MARK: - The week row (iPhone) and its words (both platforms)
+
+@Suite("Lesson-complete week row")
+@MainActor
+struct LessonCompleteWeekTests {
+    @Test("Under the goal: 'N of G this week' and how many more meet it")
+    func underGoal() {
+        #expect(LessonWeekCopy.weekHeadline(done: 1, goal: 3) == "1 of 3 this week")
+        #expect(LessonWeekCopy.weekDetail(done: 1, goal: 3) == "2 more meet this week's goal. Or stop here for today.")
+        #expect(LessonWeekCopy.weekDetail(done: 2, goal: 3) == "One more meets this week's goal. Or stop here for today.")
+    }
+
+    @Test("At the goal: met, anything more a bonus")
+    func atGoal() {
+        #expect(LessonWeekCopy.weekHeadline(done: 3, goal: 3) == "3 of 3 this week")
+        #expect(LessonWeekCopy.weekDetail(done: 3, goal: 3) == "Weekly goal met. Anything more is a bonus.")
+    }
+
+    @Test("Past the goal: the count alone, still met")
+    func pastGoal() {
+        #expect(LessonWeekCopy.weekHeadline(done: 5, goal: 3) == "5 this week")
+        #expect(LessonWeekCopy.weekDetail(done: 5, goal: 3) == "Weekly goal met. Anything more is a bonus.")
+    }
+
+    @Test("The Mac's card says the same words")
+    func macForwards() {
+        #if os(macOS)
+        for (done, goal) in [(0, 2), (1, 3), (3, 3), (4, 2)] {
+            #expect(NightCompleteCopy.weekHeadline(done: done, goal: goal)
+                    == LessonWeekCopy.weekHeadline(done: done, goal: goal))
+            #expect(NightCompleteCopy.weekDetail(done: done, goal: goal)
+                    == LessonWeekCopy.weekDetail(done: done, goal: goal))
+        }
+        #endif
+    }
+
+    @Test("The ring starts one arc back when this lesson is one of the week's")
+    func before() {
+        #expect(NightLessonWeek(done: 2, goal: 3, includesThisLesson: true).before == 1)
+        #expect(NightLessonWeek(done: 2, goal: 3, includesThisLesson: false).before == 2)
+        #expect(NightLessonWeek(done: 0, goal: 3, includesThisLesson: true).before == 0)
+    }
+
+    @Test("The ring's fraction is capped at a full circle and safe with no goal")
+    func fraction() {
+        #expect(LessonCompleteOverlay.weekFraction(done: 1, goal: 2) == 0.5)
+        #expect(LessonCompleteOverlay.weekFraction(done: 4, goal: 2) == 1)
+        #expect(LessonCompleteOverlay.weekFraction(done: 1, goal: 0) == 0)
+    }
+
+    @Test("No week from the host, no row; nor beside an accessory")
+    func rowPresence() {
+        let week = NightLessonWeek(done: 1, goal: 3, includesThisLesson: true)
+        #expect(!LessonCompleteOverlay.showsWeekRow(week: nil, hasAccessory: false))
+        #expect(!LessonCompleteOverlay.showsWeekRow(week: nil, hasAccessory: true))
+        #expect(LessonCompleteOverlay.showsWeekRow(week: week, hasAccessory: false))
+        #expect(!LessonCompleteOverlay.showsWeekRow(week: week, hasAccessory: true))
+    }
+
+    @Test("VoiceOver reads both lines as one")
+    func accessibility() {
+        let week = NightLessonWeek(done: 1, goal: 3, includesThisLesson: true)
+        #expect(LessonWeekCopy.accessibilityLabel(week)
+                == "1 of 3 this week. 2 more meet this week's goal. Or stop here for today.")
+    }
+}
+
+// MARK: - The share message
+
+@Suite("Lesson share message")
+struct LessonShareMessageTests {
+    @Test("Names the lesson and carries the exact, tappable get link, with no query string")
+    func message() {
+        let message = LessonShareCard.shareMessage(lessonTitle: "Reward hacking & specification gaming")
+        #expect(message == "I just finished “Reward hacking & specification gaming” in Mercurius, "
+                + "an AI literacy tutor. https://trymercurius.com/get")
+        #expect(message.contains("Reward hacking & specification gaming"))
+        #expect(message.hasSuffix("https://trymercurius.com/get"))
+        #expect(!message.contains("?"))
+        #expect(LessonShareCard.getURL == "https://trymercurius.com/get")
+    }
+
+    @Test("The subject is the sheet's own 'Lesson complete' line")
+    func subject() {
+        #expect(LessonShareCard.shareSubject(lessonTitle: "Tokens") == "Lesson complete · Tokens")
+    }
+}
