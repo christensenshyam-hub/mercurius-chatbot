@@ -172,7 +172,9 @@ let package = Package(
         ),
         .testTarget(
             name: "MercuriusActivityTests",
-            dependencies: ["MercuriusActivity"],
+            // EngagementFeature: test-only, to keep the card's lesson link in
+            // step with `LessonDeepLink`.
+            dependencies: ["MercuriusActivity", "EngagementFeature"],
             path: "MercuriusActivity/Tests"
         ),
 

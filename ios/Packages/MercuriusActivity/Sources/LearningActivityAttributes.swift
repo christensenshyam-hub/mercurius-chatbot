@@ -49,6 +49,13 @@ public struct LearningActivityAttributes: ActivityAttributes {
         public var weekGoal: Int?
         public var streakAtRisk: Bool?
 
+        /// The lesson the card stands for while the student is mid-way
+        /// through it, so a tap reopens that lesson (`tapURL`). In the state,
+        /// not the attributes, so it can clear once the lesson is complete.
+        /// Optional: cards started by earlier builds decode without it and
+        /// tap through to the path as before.
+        public var lessonId: String?
+
         public init(
             phase: Phase,
             lessonsDone: Int,
@@ -61,7 +68,8 @@ public struct LearningActivityAttributes: ActivityAttributes {
             lastUpdated: Date,
             weekDone: Int? = nil,
             weekGoal: Int? = nil,
-            streakAtRisk: Bool? = nil
+            streakAtRisk: Bool? = nil,
+            lessonId: String? = nil
         ) {
             self.phase = phase
             self.lessonsDone = lessonsDone
@@ -75,6 +83,14 @@ public struct LearningActivityAttributes: ActivityAttributes {
             self.weekDone = weekDone
             self.weekGoal = weekGoal
             self.streakAtRisk = streakAtRisk
+            self.lessonId = lessonId
+        }
+
+        /// Where a tap on the card or the Dynamic Island goes: the lesson
+        /// left mid-way while the card is live or gone stale, otherwise the
+        /// path (a finished unit's win shouldn't reopen a done lesson).
+        public var tapURL: URL {
+            ActivityTapLink.url(lessonId: lessonId, resumesLesson: phase == .active || phase == .stale)
         }
     }
 

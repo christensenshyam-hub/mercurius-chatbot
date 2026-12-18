@@ -181,8 +181,9 @@ struct AppEntryView: View {
             .animation(.easeInOut(duration: 0.25), value: consentVersion)
             .animation(.easeInOut(duration: 0.25), value: gateClearedThisLaunch)
             .animation(.easeInOut(duration: 0.25), value: hasEnteredApp)
-            // `mercurius://lesson/<id>` (a reminder's link) opens that lesson;
-            // `mercurius://session` (the Live Activity's tap target) skips the
+            // `mercurius://lesson/<id>` (a reminder's link, or the Live
+            // Activity's while its lesson is unfinished) opens that lesson;
+            // `mercurius://session` (the Live Activity's otherwise) skips the
             // Home doorman and lands on the learning path, where the
             // in-progress lesson is the highlighted node. Neither shortcuts
             // the gate: the `content` order below checks it first.

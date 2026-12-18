@@ -927,7 +927,7 @@ struct AppShellView: View {
         activityLessonId = lessonId
         LearningActivityController.shared.startSession(
             title: "Unit \(unit.number) · \(unit.title)",
-            state: learningState(in: unit)
+            state: learningState(in: unit, lessonId: lessonId)
         )
 #endif
     }
@@ -938,7 +938,7 @@ struct AppShellView: View {
     private func refreshLearningActivity(afterCompleting lessonId: String) {
 #if os(iOS)
         guard !BasicsCurriculum.isBasicsId(lessonId), let unit = parentUnit(of: lessonId) else { return }
-        let state = learningState(in: unit)
+        let state = learningState(in: unit, lessonId: lessonId)
         if state.lessonsDone >= state.lessonsTotal {
             LearningActivityController.shared.complete(state: state)
             activityShowsWin = true
@@ -955,7 +955,7 @@ struct AppShellView: View {
 #if os(iOS)
         guard let lessonId = activityLessonId, !activityShowsWin,
               let unit = parentUnit(of: lessonId) else { return }
-        LearningActivityController.shared.update(state: learningState(in: unit))
+        LearningActivityController.shared.update(state: learningState(in: unit, lessonId: lessonId))
 #endif
     }
 
@@ -1062,7 +1062,10 @@ struct AppShellView: View {
     /// Snapshot the unit's progress into the activity's content state.
     /// `level` carries the unit number + 1 (the activity's copy reads it back
     /// as the unit), so `lessonsToLevel` is simply the lessons left in it.
-    private func learningState(in unit: CurriculumFeature.Unit) -> LearningActivityAttributes.ContentState {
+    /// `lessonId` is the lesson the card is running for: a tap reopens it
+    /// while it is unfinished; once complete the card leads to the path.
+    private func learningState(in unit: CurriculumFeature.Unit,
+                               lessonId: String) -> LearningActivityAttributes.ContentState {
         let total = unit.lessons.count
         let done = progress.completedCount(in: unit)
         let endOfDay = Calendar.current.date(
@@ -1096,6 +1099,7 @@ struct AppShellView: View {
         state.weekDone = week.done
         state.weekGoal = week.goal
         state.streakAtRisk = atRisk
+        state.lessonId = progress.isCompleted(lessonId) ? nil : lessonId
         return state
     }
 #endif
