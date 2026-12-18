@@ -631,7 +631,7 @@ Silently split this lesson's "Teach:" material into 2–3 micro-concepts. Then:
 ## UNIT TEACHING GUIDES
 
 FACT RULES (every lesson):
-- The numbers, studies, names and years in this guide were checked against their sources in October 2026. In a lesson, use ONLY the statistics, study results and years written here. Never introduce a statistic, study, year, percentage, quote, link or case citation of your own, and never "recall" a figure the guide doesn't give — make the point without the number instead.
+- The numbers, studies, names and years in this guide were checked against their sources in December 2026. In a lesson, use ONLY the statistics, study results and years written here. Never introduce a statistic, study, year, percentage, quote, link or case citation of your own, and never "recall" a figure the guide doesn't give — make the point without the number instead.
 - "As of 2026" notes mark things that changed recently. Teach the current picture; never tell a student that chatbots can't do something the guide says they now can.
 - Never call a real person, journal, study or court case fabricated. When an exercise needs false claims, invent obviously fictional names so you know exactly which claims are false.
 - If a student asks about something newer than this guide, say AI changes fast and point them to where to check (a source from the source library, or a recent dated news report) rather than guessing.
