@@ -362,7 +362,10 @@ struct ReminderPlannerTests {
     @Test("Nothing done: the nudges ask, with their poses")
     func weeklyCopyNothingDone() {
         let w = weekly(done: 0)
-        #expect(w[0].body == "This week's lesson is waiting — six minutes with Merc?")
+        // The copy rotates by week (the week of 2 July is variant 3, of
+        // 9 July variant 0); the rotation itself is pinned in
+        // ReminderPlannerWeeklyVarietyTests.
+        #expect(w[0].body == "Up for some learning with Merc? Your next lesson is ready.")
         #expect(w[0].pose == .wave)
         #expect(w[1].body == "This week's first lesson is ready — six minutes with Merc?")
         #expect(w[1].pose == .happy)
@@ -372,7 +375,7 @@ struct ReminderPlannerTests {
     func weeklyOneDone() {
         let w = weekly(done: 1)
         #expect(w[0].fireDate.day == 8)
-        #expect(w[0].body == "One more lesson rounds out your week — six minutes with Merc?")
+        #expect(w[0].body == "Good momentum this week. Merc's ready for your next lesson.")
         #expect(w[1].body == "This week's first lesson is ready — six minutes with Merc?")
         #expect(w[2].body == "This week's lesson is waiting — six minutes with Merc?")
 
@@ -380,7 +383,7 @@ struct ReminderPlannerTests {
         let thursday = calendar.date(from: DateComponents(year: 2026, month: 7, day: 2, hour: 9))!
         let fromThursday = weekly(done: 1, now: thursday)
         #expect(fromThursday.prefix(2).map(ymd) == ["07-05 18:00", "07-08 19:00"])
-        #expect(fromThursday[0].body == "One lesson down this week. Ready for the next one with Merc?")
+        #expect(fromThursday[0].body == "Keep the week going? Merc has your next lesson ready.")
     }
 
     @Test("Goal met: no nudge this week — not \"This week's lesson is waiting\"")

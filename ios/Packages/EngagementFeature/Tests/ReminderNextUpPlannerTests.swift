@@ -39,9 +39,10 @@ struct ReminderNextUpPlannerTests {
             #expect(!nudge.body.contains("This week's lesson is waiting —"))
             #expect(nudge.subtitle == nil)   // the body already names it
         }
-        // This week's Wednesday (the 8th), nothing done yet.
+        // This week's Wednesday (the 8th), nothing done yet (the week of
+        // 2 July rotates to variant 3).
         #expect(named.first?.body
-                == "This week's lesson is waiting: Lesson 2.3 — How models learn. Six minutes with Merc?")
+                == "Up for some learning with Merc? Next up: Lesson 2.3 — How models learn.")
         // Next week's Sunday (the 12th) starts that week at zero.
         #expect(named.first { $0.fireDate.day == 12 }?.body
                 == "This week's first lesson is ready: Lesson 2.3 — How models learn. Six minutes with Merc?")
@@ -88,7 +89,7 @@ struct ReminderNextUpPlannerTests {
         let explicitNil = ReminderPlanner.weeklyPlan(now: morning, calendar: calendar,
                                                      week: week(done: 1), nextUp: nil)
         #expect(generic == explicitNil)
-        #expect(generic.first?.body == "One more lesson rounds out your week — six minutes with Merc?")
+        #expect(generic.first?.body == "Good momentum this week. Merc's ready for your next lesson.")
         #expect(generic.allSatisfy { $0.subtitle == nil })
     }
 
