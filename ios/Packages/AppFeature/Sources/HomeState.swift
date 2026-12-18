@@ -78,8 +78,15 @@ struct HomeState: Equatable {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> HomeState {
-        let (next, pendingCheck) = nextStop(in: track, progress: progress,
+        var (next, pendingCheck) = nextStop(in: track, progress: progress,
                                             movesPastPendingCheck: movesPastPendingCheck)
+        // The lesson the student left half-finished beats the path's order:
+        // units are independent, so it can sit past the frontier (see
+        // `lessonLeftMidway`). Only over a lesson: a check the Mac keeps as
+        // its one next stop stays put.
+        if case .lesson = next, let left = lessonLeftMidway(in: track, progress: progress) {
+            next = .lesson(left)
+        }
         let deepDiveNext = track == .basics && next == nil
             ? deepDiveLead(progress: progress, movesPastPendingCheck: movesPastPendingCheck) : nil
         let resumesNext: Bool
@@ -121,6 +128,24 @@ struct HomeState: Equatable {
             return (.lesson(lesson), unit)
         }
         return (frontier, nil)
+    }
+
+    /// The lesson the student last opened, when they had started it (its
+    /// conversation exists) and left it unfinished: Home's Continue reopens
+    /// it, even in a later unit than the frontier (every unit's first lesson
+    /// is open). Opened isn't started: a lesson merely opened, or one
+    /// already complete (a review), doesn't count. Home only; reminders and
+    /// the Deep dive lead keep `nextStop`'s path order.
+    @MainActor
+    static func lessonLeftMidway(in track: CurriculumTrack,
+                                 progress: CurriculumProgressStore) -> Lesson? {
+        guard let id = progress.lastOpenedLessonId,
+              progress.state(of: id) == .inProgress,
+              let unit = track.unit(containingLesson: id),
+              let lesson = unit.lessons.first(where: { $0.id == id }),
+              progress.isLessonUnlocked(lesson, in: unit)
+        else { return nil }
+        return lesson
     }
 
     /// Where "Take the Deep dive" goes for a Basics graduate: the Deep
