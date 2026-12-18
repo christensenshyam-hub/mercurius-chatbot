@@ -157,7 +157,7 @@ struct ReminderCardStoreTests {
             dailyEnabled: row.dailyEnabled,
             handled: row.handled,
             onboardingComplete: row.onboardingComplete,
-            hasFinishedLesson: row.finishedLesson,
+            hasEngaged: row.finishedLesson,
             permission: row.permission
         ) == row.shows)
     }
@@ -168,7 +168,7 @@ struct ReminderCardStoreTests {
         ReminderCardStore(defaults: defaults).markHandled()
         let reloaded = ReminderCardStore(defaults: defaults)
         #expect(!ReminderCardStore.shows(weeklyEnabled: false, dailyEnabled: false, handled: reloaded.isHandled,
-                                         onboardingComplete: true, hasFinishedLesson: true,
+                                         onboardingComplete: true, hasEngaged: true,
                                          permission: .notDetermined))
     }
 
@@ -272,7 +272,7 @@ struct HomeNoticeTests {
         // And after "Remind me" turned the daily reminder on, the weekly card
         // isn't offered on any visit.
         #expect(!ReminderCardStore.shows(weeklyEnabled: false, dailyEnabled: true, handled: false,
-                                         onboardingComplete: true, hasFinishedLesson: true, permission: .allowed))
+                                         onboardingComplete: true, hasEngaged: true, permission: .allowed))
     }
 
     private func lapse(
