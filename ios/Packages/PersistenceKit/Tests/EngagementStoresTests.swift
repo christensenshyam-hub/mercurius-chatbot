@@ -281,6 +281,121 @@ struct StreakStoreTests {
     }
 }
 
+/// The day's streak save (`pendingBump`): the first served turn of a server
+/// day publishes it, nothing else does.
+@MainActor
+@Suite("StreakStore day save")
+struct StreakBumpTests {
+    private var newYork: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/New_York")!
+        return c
+    }
+
+    private func ny(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        newYork.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    @Test("The first update of a new day publishes the save; a second one that day doesn't")
+    func firstUpdateOfTheDay() throws {
+        let store = StreakStore(defaults: freshDefaults("bump"))
+        store.update(streak: 1, now: ny(15, 18))
+        let first = try #require(store.pendingBump)
+        #expect(first.days == 1)
+        store.clearBump(first)
+        #expect(store.pendingBump == nil)
+
+        // Yesterday's stamp, today's first turn: Day 2 is saved.
+        store.update(streak: 2, now: ny(16, 9))
+        let bump = try #require(store.pendingBump)
+        #expect(bump.days == 2)
+        store.clearBump(bump)
+
+        // The same day again: already saved, nothing to celebrate.
+        store.update(streak: 2, now: ny(16, 21))
+        #expect(store.pendingBump == nil)
+    }
+
+    @Test("A second update the same day leaves an uncleared save as it was")
+    func sameDayKeepsTheSave() throws {
+        let store = StreakStore(defaults: freshDefaults("bump"))
+        store.update(streak: 1, now: ny(15, 18))
+        let bump = try #require(store.pendingBump)
+        store.update(streak: 1, now: ny(15, 18, 5))
+        #expect(store.pendingBump == bump)
+    }
+
+    @Test("Days are the server's: 11 PM Pacific is already tomorrow in New York")
+    func serverDays() throws {
+        let store = StreakStore(defaults: freshDefaults("bump"))
+        store.update(streak: 3, now: ny(16, 10))
+        store.clearBump(try #require(store.pendingBump))
+        // 23:30 New York on the 16th: still the 16th, no new save.
+        store.update(streak: 3, now: ny(16, 23, 30))
+        #expect(store.pendingBump == nil)
+        // 00:30 New York on the 17th (21:30 the 16th in Los Angeles): a new day.
+        store.update(streak: 4, now: ny(17, 0, 30))
+        #expect(store.pendingBump?.days == 4)
+    }
+
+    @Test("A seed never publishes a save, and a seeded today stops the next update's")
+    func seedNeverBumps() {
+        let store = StreakStore(defaults: freshDefaults("bump"))
+        store.seed(streak: 5, lastSessionDate: "2026-12-15")
+        #expect(store.pendingBump == nil)
+        store.seed(streak: 6, lastSessionDate: "2026-12-16")
+        #expect(store.pendingBump == nil)
+        // The server already counted the 16th (another device, say): a turn
+        // on this device the same day isn't a new save.
+        store.update(streak: 6, now: ny(16, 15))
+        #expect(store.pendingBump == nil)
+        // The next day is.
+        store.update(streak: 7, now: ny(17, 8))
+        #expect(store.pendingBump?.days == 7)
+    }
+
+    @Test("clearBump with a stale id leaves the newer save in place")
+    func staleClearIsIgnored() throws {
+        let store = StreakStore(defaults: freshDefaults("bump"))
+        store.update(streak: 1, now: ny(15, 18))
+        let old = try #require(store.pendingBump)
+        // Not cleared before the next day's save replaces it.
+        store.update(streak: 2, now: ny(16, 9))
+        let current = try #require(store.pendingBump)
+        #expect(current.id != old.id)
+        store.clearBump(old)
+        #expect(store.pendingBump == current)
+        store.clearBump(StreakBump(days: 2))
+        #expect(store.pendingBump == current)
+        store.clearBump(current)
+        #expect(store.pendingBump == nil)
+    }
+
+    @Test("The host can hold a save back (Basics), and the day still counts as saved")
+    func celebrationGate() {
+        let store = StreakStore(defaults: freshDefaults("bump"))
+        store.celebratesSaves = { false }
+        store.update(streak: 2, now: ny(16, 9))
+        #expect(store.pendingBump == nil)
+        #expect(store.current == 2)
+        // Back on the Deep dive the same day: that day was already saved.
+        store.celebratesSaves = { true }
+        store.update(streak: 2, now: ny(16, 12))
+        #expect(store.pendingBump == nil)
+    }
+
+    @Test("The save isn't persisted, and Start Over clears it")
+    func notPersisted() {
+        let d = freshDefaults("bump")
+        let store = StreakStore(defaults: d)
+        store.update(streak: 1, now: ny(15, 18))
+        #expect(store.pendingBump != nil)
+        #expect(StreakStore(defaults: d).pendingBump == nil)
+        store.reset()
+        #expect(store.pendingBump == nil)
+    }
+}
+
 @MainActor
 @Suite("AchievementStore")
 struct AchievementStoreTests {
