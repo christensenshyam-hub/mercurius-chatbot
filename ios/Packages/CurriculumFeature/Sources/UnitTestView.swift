@@ -17,18 +17,28 @@ public struct UnitTestView: View {
     #endif
     /// What the host shows under a passed result (the certificate card).
     @Environment(\.unitMasteryAccessory) private var masteryAccessory
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let onMastered: (String) -> Void
     private let onExit: () -> Void
+    /// Where a pass leads (the next unit's lesson), and opening it. Shown on
+    /// a passed result in place of "Done" as the main button, unless the
+    /// host's mastery accessory (the certificate) is showing.
+    private let nextStep: UnitTestNextStep?
+    private let onNext: (() -> Void)?
 
     public init(
         unit: Unit,
         test: UnitTest,
         gradeDefense: @escaping (String) async throws -> UnitTestViewModel.DefenseResult,
+        nextStep: UnitTestNextStep? = nil,
         onMastered: @escaping (String) -> Void,
+        onNext: (() -> Void)? = nil,
         onExit: @escaping () -> Void
     ) {
         _model = State(initialValue: UnitTestViewModel(unit: unit, test: test, gradeDefense: gradeDefense))
+        self.nextStep = nextStep
         self.onMastered = onMastered
+        self.onNext = onNext
         self.onExit = onExit
     }
 
@@ -36,12 +46,57 @@ public struct UnitTestView: View {
     /// given phase).
     public init(
         model: UnitTestViewModel,
+        nextStep: UnitTestNextStep? = nil,
         onMastered: @escaping (String) -> Void,
+        onNext: (() -> Void)? = nil,
         onExit: @escaping () -> Void
     ) {
         _model = State(initialValue: model)
+        self.nextStep = nextStep
         self.onMastered = onMastered
+        self.onNext = onNext
         self.onExit = onExit
+    }
+
+    /// When the result screen opens on a pass (`passed`) or not: the
+    /// condition for its haptic.
+    private func resultHaptic(passed: Bool) -> (UnitTestViewModel.Phase, UnitTestViewModel.Phase) -> Bool {
+        let model = model
+        return { old, new in
+            Self.resultOpened(from: old, to: new) && model.overallPassed == passed
+        }
+    }
+
+    /// The phase just became the result screen.
+    static func resultOpened(from old: UnitTestViewModel.Phase, to new: UnitTestViewModel.Phase) -> Bool {
+        old != .result && new == .result
+    }
+
+    /// The step a passed result offers: only with somewhere to go, a way to
+    /// get there, and no mastery accessory (the certificate keeps "Done").
+    static func offeredNextStep(_ step: UnitTestNextStep?, hasOnNext: Bool,
+                                hasMasteryAccessory: Bool) -> UnitTestNextStep? {
+        guard hasOnNext, !hasMasteryAccessory else { return nil }
+        return step
+    }
+
+    /// The header's eyebrow: "UNIT 01 · UNIT TEST", or the shorter
+    /// "UNIT 1 CHECK" at accessibility sizes, where the long one ran out of
+    /// room beside Done ("UNIT 01 · UNIT TE…").
+    static func headerEyebrow(unitNumber: String, at size: DynamicTypeSize) -> String {
+        guard size.isAccessibilitySize else { return "UNIT \(unitNumber) · UNIT TEST" }
+        return "UNIT \(UnitTestNextStep.displayUnit(unitNumber)) CHECK"
+    }
+
+    /// At accessibility sizes the score card's rows stack the value under
+    /// the label: side by side, "Written defense" and "Not reached" broke
+    /// mid-word ("Writ-ten de-fense", "Not reac / hed").
+    static func stacksResultRows(at size: DynamicTypeSize) -> Bool {
+        size.isAccessibilitySize
+    }
+
+    private var passNextStep: UnitTestNextStep? {
+        Self.offeredNextStep(nextStep, hasOnNext: onNext != nil, hasMasteryAccessory: masteryAccessory != nil)
     }
 
     public var body: some View {
@@ -92,6 +147,10 @@ public struct UnitTestView: View {
                 .id(model.phase)
             }
         }
+        // The result lands with a feel: success on a pass, a gentle warning
+        // otherwise (no-ops on the Mac and the iPad).
+        .haptic(.success, trigger: model.phase, condition: resultHaptic(passed: true))
+        .haptic(.warning, trigger: model.phase, condition: resultHaptic(passed: false))
         #if os(macOS)
         // The window's toolbar carries what the iPhone's header row shows:
         // the title, the unit (subtitle) and the way back.
@@ -122,14 +181,18 @@ public struct UnitTestView: View {
             // title, just the way out, so the hotlines sit higher.
             if model.phase != .support {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("UNIT \(model.unit.number) · UNIT TEST")
+                    Text(Self.headerEyebrow(unitNumber: model.unit.number, at: dynamicTypeSize))
                         .font(BrandFont.caption)
                         .tracking(1.2)
                         .foregroundStyle(BrandColor.accentText)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(model.unit.title)
                         .font(BrandFont.subheading)
                         .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                // The title column gets the room; Done keeps its own width.
+                .layoutPriority(1)
                 // One heading for VoiceOver's rotor (AUD-49).
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -139,6 +202,8 @@ public struct UnitTestView: View {
                 Text("Done")
                     .font(BrandFont.bodyEmphasized)
                     .foregroundStyle(BrandColor.accentText)
+                    // One word, never broken ("Don / e" at AX5).
+                    .fixedSize()
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -148,13 +213,21 @@ public struct UnitTestView: View {
         .padding(.horizontal, BrandSpacing.lg)
         .padding(.top, BrandSpacing.md)
         .padding(.bottom, BrandSpacing.sm)
+        // The header stays put above the scrolling result: uncapped, at AX5
+        // it took half an iPhone 16's height. Capped like the lesson header.
+        .dynamicTypeSize(...Self.headerSizeCap)
     }
+
+    /// The largest text size the fixed header grows to (the lesson
+    /// header's cap, `CurriculumLessonView`).
+    static let headerSizeCap = DynamicTypeSize.accessibility2
 
     @ViewBuilder private var content: some View {
         #if os(macOS)
         // Night Studio (SPEC.md §5.5): the same model, phases and keys.
         NightUnitTestContent(model: model, focusedQuestion: $focusedQuestion,
-                             reportedMastery: $reportedMastery, onMastered: onMastered, onExit: onExit)
+                             reportedMastery: $reportedMastery, nextStep: passNextStep,
+                             onMastered: onMastered, onNext: onNext, onExit: onExit)
         #else
         switch model.phase {
         case .quiz: quizPhase
@@ -340,9 +413,15 @@ public struct UnitTestView: View {
                     .accessibilityHidden(true)
             }
 
+            // Centred line by line: at the largest sizes the title wraps
+            // ("Unit / mastered"), and a wrapped Text otherwise lines up on
+            // its leading edge under the centred mascot.
             Text(passed ? "Unit mastered" : "Almost there")
                 .font(BrandFont.title)
                 .foregroundStyle(BrandColor.text)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
 
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
@@ -376,26 +455,33 @@ public struct UnitTestView: View {
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                primaryButton("Done") { onExit() }
+                if let step = passNextStep, let onNext {
+                    // The pass leads on: the next unit's lesson, named.
+                    Text(step.caption)
+                        .font(BrandFont.bodyEmphasized)
+                        .foregroundStyle(BrandColor.text)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    primaryButton(step.label) { onNext() }
+                    textButton("Done") { onExit() }
+                } else {
+                    primaryButton("Done") { onExit() }
+                }
             } else {
                 Text(model.mcqPassed
                      ? "Your written answer needs more depth. Revisit the unit and try the test again."
-                     : "Review the unit's lessons, then retake the test when you're ready.")
+                     : model.quizFailedLine)
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                if !model.mcqPassed, !model.quizFailedLessons.isEmpty {
+                    revisitList(model.quizFailedLessons)
+                }
                 if model.offersRetake {
                     primaryButton("Retake test") { model.retake() }
                 }
-                Button { onExit() } label: {
-                    Text("Done")
-                        .font(BrandFont.bodyEmphasized)
-                        .foregroundStyle(BrandColor.accentText)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                textButton("Done") { onExit() }
             }
         }
         .frame(maxWidth: .infinity)
@@ -409,21 +495,77 @@ public struct UnitTestView: View {
         }
     }
 
+    /// The lessons a failed quiz points back to, one per row, under the
+    /// lead line ("Revisit these lessons, then retake the check:").
+    private func revisitList(_ lessons: [String]) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            ForEach(lessons, id: \.self) { lesson in
+                HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+                    Image(systemName: "book.closed")
+                        .foregroundStyle(BrandColor.accentText)
+                        .accessibilityHidden(true)
+                    Text(lesson)
+                        .font(BrandFont.bodyEmphasized)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(BrandSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BrandColor.surface)
+        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+    }
+
     private func resultRow(label: String, detail: String, ok: Bool) -> some View {
-        HStack(spacing: BrandSpacing.sm) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(ok ? BrandColor.successText : BrandColor.errorText)
-            Text(label)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.text)
-            Spacer()
-            Text(detail)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.textSecondary)
+        Group {
+            if Self.stacksResultRows(at: dynamicTypeSize) {
+                stackedResultRow(label: label, detail: detail, ok: ok)
+            } else {
+                // Side by side while it fits; stacked once it doesn't.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: BrandSpacing.sm) {
+                        resultMark(ok)
+                        Text(label)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.text)
+                        Spacer(minLength: BrandSpacing.sm)
+                        Text(detail)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.textSecondary)
+                    }
+                    stackedResultRow(label: label, detail: detail, ok: ok)
+                }
+            }
         }
         // "Quiz, 4/5, passed": the mark's meaning in words, not colour.
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label), \(detail), \(ok ? "passed" : "not passed")")
+    }
+
+    /// The mark and label on one line, the value on its own line under
+    /// them, every line left to wrap between words.
+    private func stackedResultRow(label: String, detail: String, ok: Bool) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+                resultMark(ok)
+                Text(label)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(detail)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func resultMark(_ ok: Bool) -> some View {
+        Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+            .foregroundStyle(ok ? BrandColor.successText : BrandColor.errorText)
     }
 
     // MARK: - Shared
@@ -451,6 +593,18 @@ public struct UnitTestView: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+    }
+
+    /// The quiet way out under a primary button.
+    private func textButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.accentText)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func announce(_ line: String) {
