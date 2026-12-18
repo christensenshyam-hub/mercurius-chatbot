@@ -246,6 +246,8 @@ The heading was first "One question. Three ways to *talk it out.*", but that end
 
 ## v3 motion: one continuous shot (2026-12-16)
 
+*Before the film (2026-12-17):* Merc's opening shot plays over the hero on a first visit and ends on this page's scroll-0 frame exactly; it adds no ScrollTrigger, leaves Lenis alone and touches the hero scene only through two hooks (the lesson holds under it; the foot fades in through its veil). See `docs/merc-intro.md`.
+
 The v2 page read as three short films joined by plain scrolling. The diagnosis is in the scratchpad reports `motion-diag-0.md` (story) and `motion-diag-1.md` (how the reference site is built). This revision makes the page smoother, gives every beat a longer track, and tells one story. Everything in "Rules that do not bend" above still holds, the bank card most of all: it stays in normal flow, unscaled, never pinned, with no transformed, filtered or will-change ancestor. `scripts/check-tokenizer.mjs` must pass after every step.
 
 ### Where it runs
