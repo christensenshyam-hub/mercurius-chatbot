@@ -135,7 +135,7 @@ describe('usage ledger', () => {
     const got = await db.networkUsageSince(net, t0);
     assert.ok(Math.abs(got.usd - 0.75) < 1e-9, `every call billed today (${got.usd})`);
     assert.deepEqual([got.images, got.imageBytes], [2, 1000]);
-    const none = { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0 };
+    const none = { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0, debateUsd: 0, webDebateStarts: 0 };
     assert.deepEqual(await db.networkUsageSince('net_never_seen', t0), none);
     assert.deepEqual(await db.networkUsageSince(null, t0), none, 'no hash, no query');
     const rows = await db.queryRaw('SELECT bytes FROM usage WHERE ip_hash = ? ORDER BY ts', [net]);

@@ -172,12 +172,14 @@ await step('A1 load the 2026-07-25 production schema + July-era rows', async () 
   await db.queryRaw('INSERT INTO images (id, session_id, content_type, file_name, size_bytes, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['julyimg' + hex(8), JULY.sid, 'image/png', null, 3, Buffer.from([1, 2, 3]), t]);
 });
 
-const EXPECTED_TABLES = ['sessions', 'messages', 'events', 'images', 'reports', 'lesson_events', 'settings', 'usage', 'curriculum_progress', 'daily_stats'];
+const EXPECTED_TABLES = ['sessions', 'messages', 'events', 'images', 'reports', 'lesson_events', 'settings', 'usage', 'curriculum_progress', 'daily_stats',
+  'daily_debate_attempts', 'daily_debate_rounds', 'daily_debate_outages', 'daily_debate_tallies'];
 const EXPECTED_INDEXES = [
   'idx_messages_session', 'idx_messages_session_kind', 'idx_sessions_leaderboard', 'idx_images_session',
   'idx_reports_created', 'idx_lesson_events_ts', 'idx_lesson_events_session', 'idx_usage_ts', 'idx_usage_session',
   'idx_sessions_last_active', 'idx_reports_session', 'idx_messages_timestamp', 'idx_curriculum_progress_session',
   'idx_images_created', 'idx_daily_stats_start',
+  'idx_daily_debate_attempts_puzzle', 'idx_daily_debate_attempts_started', 'idx_daily_debate_rounds_claimed',
 ];
 
 async function assertCurrentSchema() {
@@ -537,6 +539,57 @@ await step('C8 lesson_events: start / turn / complete, complete deduped per atte
     assertNum(r.turn_index, 'turn_index');
   }
   await db.deleteSession(L);
+});
+
+await step('C8b Daily Debate: attempt, round claim / take-over / done / release, CAS update, call cap, outages, tallies, ledger readers, purges, erasure', async () => {
+  const D = newSid('debate');
+  await db.ensureSession(D);
+  const row = { sessionId: D, puzzleNumber: 7, topicId: 'homework-optional', side: 'for', client: 'web', productDay: '2026-12-18', startedAt: now - 1000 };
+  assert.equal(await db.ddInsertAttempt(row), true);
+  assert.equal(await db.ddInsertAttempt(row), false, 'one attempt per (session, puzzle)');
+  assert.equal(await db.ddInsertAttempt({ ...row, puzzleNumber: 6 }), true);
+  assert.equal(await db.ddCloseEarlier(D, 7), 1);
+  const a = await db.ddAttempt(D, 7);
+  assert.equal(a.status, 'in_progress'); assertNum(a.startedAt, 'attempt.startedAt'); assertNum(a.puzzleNumber, 'attempt.puzzleNumber');
+  assert.equal((await db.ddAttempt(D, 6)).status, 'closed');
+  const c = await db.ddClaimRound(D, 7, 1, 'arg one', { now: now - 900 });
+  assert.equal(c.claimed, true);
+  assert.equal((await db.ddClaimRound(D, 7, 1, 'again', { now: now - 800 })).inFlight, true);
+  const taken = await db.ddClaimRound(D, 7, 1, 'arg one', { now: now, staleMs: 50 });
+  assert.equal(taken.claimed, true, 'a stale claim is taken over');
+  assert.equal(await db.ddCompleteRound(D, 7, 1, c.claimedAt, { tile: 'green', reason: 'r', rebuttal: 'b' }), false, 'the old claim lost it');
+  assert.equal(await db.ddCompleteRound(D, 7, 1, taken.claimedAt, { tile: 'green', reason: 'r', rebuttal: 'b', fallback: false, completedAt: now }), true);
+  assert.equal((await db.ddClaimRound(D, 7, 1, 'x', { now })).done.tile, 'green');
+  const c2 = await db.ddClaimRound(D, 7, 2, 'arg two', { now });
+  assert.equal(await db.ddReleaseRound(D, 7, 2, c2.claimedAt), true);
+  assert.equal(await db.ddUpdateAttempt(D, 7, '', { tiles: 'G', fallbackRounds: 0, status: 'in_progress', score: null, completedAt: null }), true);
+  assert.equal(await db.ddUpdateAttempt(D, 7, '', { tiles: 'GG', fallbackRounds: 0, status: 'in_progress', score: null, completedAt: null }), false, 'compare-and-set');
+  const rounds = await db.ddRounds(D, 7);
+  assert.equal(rounds.length, 1); assertNum(rounds[0].round, 'round.round'); assertNum(rounds[0].claimedAt, 'round.claimedAt');
+  for (let i = 0; i < 3; i++) assert.equal(await db.ddUseModelCall(D, 7, 2), i < 2);
+  assert.deepEqual((await db.ddAttempts(D)).map((x) => x.puzzleNumber), [6, 7]);
+  assert.equal(await db.ddRecordOutage(7, 'kill_switch', now), true);
+  assert.equal(await db.ddRecordOutage(7, 'spend_cap', now), false);
+  assert.deepEqual(await db.ddOutageNumbers(1, 10), [7]);
+  await db.ddTally('2026-12-18', 'viewed', 'web');
+  await db.ddTally('2026-12-18', 'viewed', 'web');
+  const tal = await db.queryRaw("SELECT count FROM daily_debate_tallies WHERE day = '2026-12-18' AND event = 'viewed' AND client = 'web'");
+  assert.equal(Number(tal[0].count), 2);
+  await db.recordUsage({ ts: now, sessionId: D, ipHash: 'ddnet', route: '/api/daily-debate/round', kind: 'debate_web', costUsd: 0.02, status: 'ok' });
+  await db.recordUsage({ ts: now, ipHash: 'ddnet', route: '/api/daily-debate/start', kind: 'debate_web_start', costUsd: 0, status: 'ok', answered: false });
+  await db.recordUsage({ ts: now, ipHash: 'ddnet', route: '/api/chat', kind: 'chat', costUsd: 0.01, status: 'ok' });
+  const net = await db.networkUsageSince('ddnet', now - 1);
+  assert.ok(Math.abs(net.usd - 0.01) < 1e-9 && Math.abs(net.debateUsd - 0.02) < 1e-9 && net.webDebateStarts === 1, JSON.stringify(net));
+  const day = await db.debateCostSince(now - 1);
+  assert.ok(day.usd >= 0.02 && day.webUsd >= 0.02);
+  assertNum(await db.purgeDailyDebateRoundsBefore(0), 'purge rounds');
+  assertNum(await db.purgeDailyDebateAttemptsBefore(0), 'purge attempts');
+  assertNum(await db.purgeDailyDebateOutagesBefore(0), 'purge outages');
+  assertNum(await db.purgeDailyDebateTalliesBefore(0), 'purge tallies');
+  const erased = await db.deleteSession(D);
+  assert.equal(erased.deleted.daily_debate_attempts, 2);
+  assert.equal(erased.deleted.daily_debate_rounds, 1);
+  assert.deepEqual(await db.ddAttempts(D), []);
 });
 
 await step('C9 getAdminStats({ days: 7 }) + daily snapshot: product days, activity cohorts, refusals, TTFT, abandoned, types', async () => {

@@ -31,6 +31,7 @@ const db = require('./db');
 const logger = require('./lib/logger');
 const lessonPlayer = require('./lib/lessonPlayer');
 const webApp = require('./lib/webApp');
+const dailyDebateRoutes = require('./lib/dailyDebateRoutes');
 const {
   validate,
   ChatRequest,
@@ -1191,6 +1192,9 @@ const REPORT_CARD_SYSTEM = helperSystem(REPORT_CARD_PROMPT);
 const CONCEPT_MAP_SYSTEM = helperSystem(CONCEPT_MAP_PROMPT);
 const UNIT_TEST_GRADER_SYSTEM = helperSystem(UNIT_TEST_GRADER_PROMPT);
 const LESSON_PLAYER_EVALUATOR_SYSTEM = helperSystem(lessonPlayerRubrics.EVALUATOR_PROMPT);
+// Daily Debate's per-round prompt (prompts/daily-debate.md): the v2 debate
+// rules for one JSON round, then the crisis rule and the SAFETY CORE last.
+const DAILY_DEBATE_SYSTEM = helperSystem(require('fs').readFileSync(require('path').join(__dirname, 'prompts', 'daily-debate.md'), 'utf8').trim());
 const FACTCHECK_SYSTEM = helperSystem(FACTCHECK_PROMPT);
 const ANALYZE_SYSTEM = helperSystem(ANALYZE_PROMPT);
 // What a JSON helper route (quiz, report card, concept map, fact-check,
@@ -1471,6 +1475,12 @@ function containsInjectionAttempt(text) {
 // ---------------------------------------------------------------------------
 // CORS — only allow the configured origin (or all origins in dev if not set)
 // ---------------------------------------------------------------------------
+// Daily Debate on trymercurius.com (a different origin from this API):
+// /api/daily-debate/* also admits DAILY_DEBATE_WEB_ORIGINS (default the two
+// marketing-site origins), whatever ALLOWED_ORIGIN says. Every other route
+// is unchanged. No cookies are used, so `credentials` changes nothing.
+const DAILY_DEBATE_WEB_ORIGINS = String(process.env.DAILY_DEBATE_WEB_ORIGINS || 'https://trymercurius.com,https://www.trymercurius.com')
+  .split(',').map((o) => o.trim()).filter(Boolean);
 const corsOptions = {
   origin: (origin, callback) => {
     // Allow requests with no origin (curl, Postman, same-origin server calls)
@@ -1501,11 +1511,20 @@ const corsOptions = {
     return callback(null, false);
   },
   methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-admin-password', 'x-trace-id', SESSION_ID_HEADER],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-admin-password', 'x-trace-id', SESSION_ID_HEADER, 'x-time-zone', 'x-client'],
   credentials: true,
 };
+const dailyDebateCorsOptions = {
+  ...corsOptions,
+  origin: (origin, callback) => {
+    if (origin && DAILY_DEBATE_WEB_ORIGINS.includes(origin)) return callback(null, true);
+    return corsOptions.origin(origin, callback);
+  },
+};
 
-app.use(cors(corsOptions));
+const defaultCors = cors(corsOptions);
+const dailyDebateCors = cors(dailyDebateCorsOptions);
+app.use((req, res, next) => (req.path.startsWith('/api/daily-debate/') ? dailyDebateCors : defaultCors)(req, res, next));
 
 // Request tracing — assign correlation ID to every request
 app.use((req, res, next) => {
@@ -3322,6 +3341,24 @@ app.get('/api/lesson-player/config', (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Daily Debate — /api/daily-debate/* (lib/dailyDebateRoutes.js; the wire
+// contract is docs/daily-debate/API.md). Dark unless DAILY_DEBATE_ENABLED;
+// the web also needs DAILY_DEBATE_WEB_ENABLED.
+// ---------------------------------------------------------------------------
+dailyDebateRoutes.mount(app, {
+  db, claudeCall, quotas, spendCap, killSwitch, productDay, alerts, logger, metrics,
+  chatLimiter, validate, asyncRoute,
+  refuseIfRateLimited, refuseUnseenSession, readQuotasBack, sendRefusal,
+  isDraining: () => draining,
+  isValidSessionId,
+  model: MODEL,
+  tutorEffort: TUTOR_EFFORT,
+  modelRequest,
+  system: DAILY_DEBATE_SYSTEM,
+  firstTextOf, isCrisisReply, crisisSignal, CRISIS_COPY,
+});
+
+// ---------------------------------------------------------------------------
 // Mercurius on the web — GET /app (lib/webApp.js). Off unless WEB_APP_ENABLED
 // is set: while off, /app falls through to the 404 like any unknown path. The
 // page lives in web/, outside the static public/ folder, so it can't be
@@ -4293,6 +4330,10 @@ db.initSchema().then(async () => {
           networkCountsBefore: (ts) => db.purgeNetworkCountsBefore(ts),
           lessonEventsBefore: (ts) => db.purgeLessonEventsBefore(ts),
           dailyStatsBefore: (ts) => db.purgeDailyStatsBefore(ts),
+          dailyDebateRoundsBefore: (ts) => db.purgeDailyDebateRoundsBefore(ts),
+          dailyDebateAttemptsBefore: (ts) => db.purgeDailyDebateAttemptsBefore(ts),
+          dailyDebateOutagesBefore: (ts) => db.purgeDailyDebateOutagesBefore(ts),
+          dailyDebateTalliesBefore: (ts) => db.purgeDailyDebateTalliesBefore(ts),
           inactiveSessionIds: (before, limit) => db.inactiveSessionIds(before, limit),
           deleteSession: (id) => db.deleteSession(id),
         },
@@ -4307,6 +4348,8 @@ db.initSchema().then(async () => {
     // Today's spend so far, from the start of the product day the cap keys on.
     const spentToday = await db.sumCostSince(productDay.startOfDayMs());
     if (spentToday > 0) spendCap.hydrate(spentToday);
+    // The day's Daily Debate dollars, for its own budgets (lib/quotas).
+    quotas.hydrateDebate(await db.debateCostSince(productDay.startOfDayMs()), { day: productDay.dayKey() });
   } catch (e) {
     logger.warn({ err: e.message }, 'spend hydrate failed — starting today at $0');
   }
