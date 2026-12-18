@@ -435,6 +435,8 @@ struct MacShellView: View {
     @ViewBuilder
     private func unitTestView(_ unit: CurriculumFeature.Unit) -> some View {
         if let test = MercuriusCurriculum.unitTest(for: unit.id), !Self.debugUnitTestUnavailable {
+            // Read at render time, so it reflects this pass.
+            let nextStep = UnitTestNextStep.nextStep(afterUnitTest: unit.id, progress: env.progressStore)
             UnitTestView(
                 unit: unit,
                 test: test,
@@ -452,7 +454,14 @@ struct MacShellView: View {
                         )
                     }
                 },
+                nextStep: nextStep,
                 onMastered: { handleUnitMastered($0) },
+                onNext: nextStep?.lesson.map { lesson in
+                    {
+                        env.certificates.justEarned = nil
+                        shell.openLesson(lesson)
+                    }
+                },
                 onExit: {
                     // The course-complete card goes with the check (the
                     // certificate stays in Progress ▸ Certificates).
