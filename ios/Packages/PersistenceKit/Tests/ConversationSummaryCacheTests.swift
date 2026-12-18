@@ -135,6 +135,23 @@ struct ConversationSummaryCacheTests {
         #expect(store.summaryRebuildCount == 0)
     }
 
+    @Test("Re-appending a saved message id keeps the cached count equal to the saved messages")
+    func reappendedIdDoesNotDriftCount() throws {
+        let store = try SwiftDataChatStore.inMemory()
+        let id = store.createConversation(mode: .socratic)
+        store.append(message("user", "What is a token?", at: 1), to: id)
+        let reply = message("assistant", "A small", at: 2)
+        store.append(reply, to: id)
+        // Same id again: the unique id makes SwiftData update the saved row.
+        store.append(StoredMessage(id: reply.id, role: "assistant", content: "A small chunk of text.",
+                                   createdAt: reply.createdAt), to: id)
+        let saved = store.loadMessages(conversationId: id)
+        let summary = try #require(store.listConversations().first)
+        #expect(summary.messageCount == saved.count)
+        #expect(summary.preview == saved.last?.content)
+        #expect(summary.title == "What is a token?")
+    }
+
     @Test("A store written by the build before the cache opens, keeps its chats, and lists them")
     func opensStoreFromOlderSchema() throws {
         let dir = FileManager.default.temporaryDirectory

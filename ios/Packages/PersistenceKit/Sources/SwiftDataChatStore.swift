@@ -143,6 +143,10 @@ public final class SwiftDataChatStore: ChatStore {
 
     public func append(_ message: StoredMessage, to conversationId: UUID) {
         guard let convo = fetchConversation(id: conversationId) else { return }
+        // `MessageRecord.id` is unique, so re-appending a saved id updates
+        // that row at save time instead of adding one. Counting it as a new
+        // message would drift the cached count, so recount after the save.
+        let replacesSaved = convo.messages.contains { $0.id == message.id }
         let record = MessageRecord(
             id: message.id,
             role: message.role,
@@ -152,7 +156,13 @@ public final class SwiftDataChatStore: ChatStore {
         record.conversation = convo
         convo.messages.append(record)
         convo.updatedAt = Date()
-        noteAppended(message, to: convo)
+        guard replacesSaved else {
+            noteAppended(message, to: convo)
+            try? context.save()
+            return
+        }
+        try? context.save()
+        rebuildSummary(of: convo)
         try? context.save()
     }
 
