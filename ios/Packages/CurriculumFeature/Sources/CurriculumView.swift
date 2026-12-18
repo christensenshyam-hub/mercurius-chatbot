@@ -29,6 +29,9 @@ public struct CurriculumView<TopBar: View>: View {
     /// never reaches its bar.
     let leadingBarItem: AnyView?
     let trailingBarItem: AnyView?
+    /// Opens the AI Basics certificate from the finished Basics path (the
+    /// iPhone host); nil shows no button there.
+    let onOpenBasicsCertificate: (() -> Void)?
 
     public init(
         progress: CurriculumProgressStore,
@@ -38,8 +41,10 @@ public struct CurriculumView<TopBar: View>: View {
         onStartUnitTest: @escaping (Unit) -> Void,
         leadingBarItem: AnyView? = nil,
         trailingBarItem: AnyView? = nil,
+        onOpenBasicsCertificate: (() -> Void)? = nil,
         @ViewBuilder topBar: () -> TopBar
     ) {
+        self.onOpenBasicsCertificate = onOpenBasicsCertificate
         self.leadingBarItem = leadingBarItem
         self.trailingBarItem = trailingBarItem
         self.progress = progress
@@ -83,7 +88,8 @@ public struct CurriculumView<TopBar: View>: View {
             track: track,
             tracks: tracks,
             onStartLesson: onStartLesson,
-            onStartUnitTest: onStartUnitTest
+            onStartUnitTest: onStartUnitTest,
+            onOpenBasicsCertificate: onOpenBasicsCertificate
         )
         // A new track is a new path: it opens scrolled to its own frontier.
         .id(track)
