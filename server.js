@@ -3672,6 +3672,7 @@ app.post('/api/analyze', chatLimiter, asyncRoute(async (req, res) => {
   if (!isValidSessionId(sessionId) || !aiOutput || typeof aiOutput !== 'string' || aiOutput.length > 3000) {
     return res.status(400).json({ error: 'invalid_request', message: 'Provide valid sessionId and aiOutput (max 3000 chars).' });
   }
+  if (crisisSignal(aiOutput)) return sendCrisisResult(res);
   if (await refuseIfRateLimited(req, res, sessionId, (wait) => `Slow down — try again in ${wait}.`)) return;
   if (await refuseUnseenSession(req, res, sessionId)) return;
   await readQuotasBack(req, sessionId);
