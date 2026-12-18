@@ -13,7 +13,7 @@ import SettingsFeature
 /// every few seconds, a poke reaction on tap — while two chunky CTAs guide
 /// the user into the two halves of the app:
 ///
-/// - **The next stop** ("Start Lesson 1", "Continue · Lesson 3: …", "Take the
+/// - **The next stop** ("Start Lesson 1.1", "Continue · Lesson 1.3: …", "Take the
 ///   Unit 1 check") — opens it directly, over the learning path.
 /// - **Chat with Merc** — opens the free Discussion chat (Chat tab), where
 ///   the last thread reopens. When that thread is recent and has a full

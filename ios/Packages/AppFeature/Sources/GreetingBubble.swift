@@ -6,7 +6,7 @@ import Foundation
 /// The line can change after Home is up. The launch screen waits at most
 /// 2.5 s for the progress pull and the streak seed; a slower reply lands
 /// while Merc is already talking, and the button under him moves on (say
-/// to "Continue · Lesson 3"). `follow(_:bubbleShown:)` moves the bubble to
+/// to "Continue · Lesson 1.3"). `follow(_:bubbleShown:)` moves the bubble to
 /// the new line without replaying the entrance: no pop, no restart from an
 /// empty bubble when the two lines share their opening words.
 struct GreetingBubble: Equatable {
