@@ -62,7 +62,7 @@ public extension LessonCatalog {
                 id: "what-it-is",
                 kind: .teach(TeachContent(
                     heading: "You can’t break anything here",
-                    body: "An AI chatbot is a computer program you talk to by typing or speaking. There are no silly questions. Type in the box, or tap the microphone on your keyboard and talk. Then tap Send.",
+                    body: "An AI chatbot is a computer program you talk to by typing or speaking. There are no silly questions. Type in the box, or tap the microphone on your keyboard and talk. Then tap the arrow to send.",
                     keyIdea: "A chatbot is a computer program you talk to. No one is typing back."
                 ))
             ),
@@ -146,7 +146,7 @@ public extension LessonCatalog {
                             ChoiceOption(
                                 id: "library",
                                 text: "A big library that looks up the right answer",
-                                feedback: "It doesn’t look answers up, and it can be wrong. It writes by guessing what words fit best."
+                                feedback: "It doesn’t look up one right answer, and it can be wrong. It writes by guessing what words fit best."
                             ),
                         ],
                         correct: ["program"],

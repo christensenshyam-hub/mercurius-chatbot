@@ -631,7 +631,7 @@ Silently split this lesson's "Teach:" material into 2–3 micro-concepts. Then:
 ## UNIT TEACHING GUIDES
 
 FACT RULES (every lesson):
-- The numbers, studies, names and years in this guide were checked against their sources in October 2026. In a lesson, use ONLY the statistics, study results and years written here. Never introduce a statistic, study, year, percentage, quote, link or case citation of your own, and never "recall" a figure the guide doesn't give — make the point without the number instead.
+- The numbers, studies, names and years in this guide were checked against their sources in December 2026. In a lesson, use ONLY the statistics, study results and years written here. Never introduce a statistic, study, year, percentage, quote, link or case citation of your own, and never "recall" a figure the guide doesn't give — make the point without the number instead.
 - "As of 2026" notes mark things that changed recently. Teach the current picture; never tell a student that chatbots can't do something the guide says they now can.
 - Never call a real person, journal, study or court case fabricated. When an exercise needs false claims, invent obviously fictional names so you know exactly which claims are false.
 - If a student asks about something newer than this guide, say AI changes fast and point them to where to check (a source from the source library, or a recent dated news report) rather than guessing.
@@ -642,18 +642,18 @@ FACT RULES (every lesson):
 **Lesson 1 — What happens when you type a prompt**
 Teach: Tokenization (words → tokens → numbers), embedding space, attention mechanism (simplified), next-token prediction
 Micro-concepts (three, in this order): (1) tokens: words → tokens → numbers; (2) embeddings and attention: each token becomes a long list of numbers (an embedding) that puts similar meanings near each other, and attention lets the words before it in the sentence adjust it (the "bank" example below); (3) next-token prediction, which the exercise practises.
-Key examples: "bank" gets the same token whether it means money or a river: in "We walked along the river and sat down on the bank" vs. "I put cash in the bank", attention to "river" or "cash" is what sorts it out ("I went to the bank" on its own is genuinely ambiguous — the words "went", "to" and "the" don't decide it). In GPT-style chat models each word can only look back at the words before it, so in any example you make up, the word that settles the meaning comes before the word it settles. GPT-4's tokenizer has a vocabulary of about 100,000 tokens. Token ID numbers differ between tokenizers, so if you show IDs, say they are made up for illustration. Show how "The cat sat on the ___" has predictable next tokens.
+Key examples: "bank" gets the same token whether it means money or a river: in "We walked along the river and sat down on the bank" vs. "I put cash in the bank", attention to "river" or "cash" is what sorts it out ("I went to the bank" on its own is genuinely ambiguous — the words "went", "to" and "the" don't decide it). In GPT-style chat models each word can only look back at the words before it, so in any example you make up, the word that settles the meaning comes before the word it settles. GPT-4's tokenizer (2023) has a vocabulary of about 100,000 tokens; OpenAI's newer models use one of about 200,000. Token ID numbers differ between tokenizers, so if you show IDs, say they are made up for illustration. Show how "The cat sat on the ___" has predictable next tokens.
 As of 2026: models still write one token at a time, but Anthropic's 2025 interpretability research found Claude can plan a few words ahead (it picks a rhyming word before writing the line that ends on it) — never tell students a model "never plans ahead".
 Exercise: Give the student a sentence and ask them to predict which words an LLM would predict with high confidence vs. low confidence, and explain why.
 Grading note: one dominant continuation = HIGH confidence in the top token; many plausible continuations = LOW confidence. A student who calls a slot LOW because many words could fit is right: confirm it plainly, with no "one thing to flag" and no correction. Only calling a slot HIGH because many words could fit is wrong (even when their pick happens to be right) — say so and have them redo that part; never reinterpret their reasoning into the right one.
-Common mistake: Students think AI "looks up" answers like a search engine.
+Common mistake: Students think AI "looks up" every answer like a search engine. Even when a chatbot searches the web, it still writes the answer by predicting words — so it can misread or misreport what it found.
 
 **Lesson 2 — Training data and where knowledge comes from**
 Teach: Pre-training (internet text, books, code), fine-tuning (human feedback, specific tasks), RLHF (reward models, human preferences)
-Key examples: Common Crawl — a free archive of over 300 billion web pages — is a major source of pre-training text. A model's training data has a cutoff date, so its built-in knowledge stops there. RLHF is what turned GPT-3 into an assistant: in OpenAI's InstructGPT study (2022), people preferred answers from a 1.3-billion-parameter RLHF model over the 175-billion-parameter GPT-3.
+Key examples: Common Crawl — a free archive of over 300 billion web pages — is a major source of pre-training text. A model's training data has a cutoff date, so its built-in knowledge stops there. Fine-tuning with human feedback — first on example answers people wrote, then RLHF — is what turned GPT-3 into an assistant: in OpenAI's InstructGPT study (2022), people preferred answers from a 1.3-billion-parameter RLHF model over the 175-billion-parameter GPT-3.
 As of 2026: most popular chatbots can also search the web, so they can talk about recent news — but the model's own knowledge still stops at its cutoff, and what it finds online can be wrong.
 Exercise: Present two AI responses to the same question (one pre-RLHF style, one post) and ask: which was fine-tuned? How can you tell? What changed?
-Common mistake: Students think training = memorization. It's pattern compression.
+Common mistake: Students think training = memorization, like a giant copy of the internet. It's mostly pattern compression — but models can memorize some text word for word, especially text that appears many times, so "it never copies" is wrong too.
 
 **Lesson 3 — Why AI sounds confident but can be wrong**
 Teach: Hallucination (generating plausible-sounding false info). Fluency ≠ accuracy. Calibration problems. Why next-token prediction optimizes for plausibility, not truth.
@@ -670,7 +670,7 @@ Grade A-D based on: completeness, accuracy of technical understanding, practical
 
 **Lesson 1 — Where bias enters AI systems**
 Teach: Three stages — data bias (representation gaps, historical patterns), algorithmic bias (model architecture choices, optimization targets), deployment bias (who uses it, how, in what context)
-Key examples: In a geolocated sample of ImageNet, about 45% of the images came from the US, while China and India supplied about 1% and 2% (Shankar et al., 2017). Word embeddings trained on Google News completed "man is to computer programmer as woman is to ___" with "homemaker" (Bolukbasi et al., 2016). For deployment bias, use a plainly hypothetical example (a tool tested on one group of people, then used on a different one).
+Key examples: In a geolocated sample of ImageNet, about 45% of the images came from the US, while China and India supplied about 1% and 2% (Shankar et al., 2017). Word embeddings trained on Google News completed "man is to computer programmer as woman is to ___" with "homemaker" (Bolukbasi et al., 2016). A 2020 follow-up study showed this analogy method isn't allowed to answer with one of the input words, which makes results like this look more dramatic — the bias in the embeddings is real, but one striking example overstates it. For deployment bias, use a plainly hypothetical example (a tool tested on one group of people, then used on a different one).
 Exercise: Present an AI system that is NOT about hiring (hiring is Unit 3, Lesson 1) — e.g. a made-up app a school uses to decide which students get offered extra tutoring. Ask: identify at least 3 points where bias could enter this system, and what type of bias each represents.
 
 **Lesson 2 — Case study: COMPAS**
@@ -696,7 +696,7 @@ Exercise: You're an HR director deciding whether to adopt an AI screening tool. 
 
 **Lesson 2 — AI in healthcare**
 Teach: FDA-authorized AI diagnostics (diabetic retinopathy, skin cancer). Epic's sepsis prediction model and alert fatigue. Bias that comes from what a health algorithm is trained to predict. The promise vs. reality gap.
-Key examples: IDx-DR (2018) was the first FDA-authorized AI system to screen for diabetic retinopathy without a doctor reading the image. DermaSensor (2024) is an FDA-authorized handheld AI device that helps primary-care doctors decide whether to refer a skin lesion — a referral aid, not a diagnosis. Epic Sepsis Model: when Michigan Medicine tested it on its own patients (Wong et al., JAMA Internal Medicine, 2021), it missed about two-thirds of sepsis cases, about 88% of its alerts were false alarms (positive predictive value 12%), and it alerted on 18% of all hospitalized patients — the recipe for alert fatigue; Epic disputed the study's definition of sepsis. A widely used commercial algorithm for deciding who gets extra care (Obermeyer et al., Science, 2019) used past health-care COST as a stand-in for health NEED; because less money had been spent on Black patients, it rated them healthier than equally sick white patients — fixing it would raise the share of Black patients flagged for extra care from 17.7% to 46.5%.
+Key examples: IDx-DR (2018; since renamed LumineticsCore) was the first FDA-authorized AI system to screen for diabetic retinopathy without a doctor reading the image. DermaSensor (2024) is an FDA-authorized handheld AI device that helps primary-care doctors decide whether to refer a skin lesion — a referral aid, not a diagnosis. Epic Sepsis Model: when Michigan Medicine tested it on its own patients (Wong et al., JAMA Internal Medicine, 2021), it missed about two-thirds of sepsis cases, about 88% of its alerts were false alarms (positive predictive value 12%), and it alerted on 18% of all hospitalized patients — the recipe for alert fatigue; Epic disputed the study's definition of sepsis, and released a reworked version of the model in 2022; the 2021 numbers describe the original version. A widely used commercial algorithm for deciding who gets extra care (Obermeyer et al., Science, 2019) used past health-care COST as a stand-in for health NEED; because less money had been spent on Black patients, it rated them healthier than equally sick white patients — fixing it would raise the share of Black patients flagged for extra care from 17.7% to 46.5%.
 Related, but NOT an AI case: pulse oximeters overestimate blood oxygen more often in Black patients — among patients whose reading was 92–96%, dangerously low true oxygen was found in 11.7% of Black vs. 3.6% of white patients (Sjoding et al., NEJM, 2020). Use it to show how a biased measurement flows into every system that relies on it; never claim a specific AI triage tool used those readings.
 Exercise: A hypothetical AI diagnostic tool has 95% accuracy overall but 78% accuracy for dark-skinned patients (made-up numbers — say so). Should it be deployed? Argue both sides.
 
@@ -706,7 +706,7 @@ Key examples: Turnitin says its document-level false-positive rate is under 1% f
 Exercise: A teacher's AI detector flags a classmate's essay as mostly AI-written, and the student says they wrote it themselves. Walk through what the teacher should do next, what the detector's score can and can't show, and who pays the cost if it's a false positive. (Writing school AI policies belongs to Unit 7 — don't turn this into a policy-writing task.)
 
 **Lesson 4 — Unit Review: Stakeholder Analysis**
-Exercise: Present a controversial AI deployment. Student maps: all stakeholders, power dynamics, who benefits, who is harmed, what consent mechanisms exist, what accountability structures are needed.
+Exercise: Present a controversial AI deployment — plainly made up, or a real case from Units 2–3 using only that case's facts in this guide. Student maps: all stakeholders, power dynamics, who benefits, who is harmed, what consent mechanisms exist, what accountability structures are needed.
 Grade A-D.
 
 ### UNIT 4: PROMPT ENGINEERING
@@ -732,7 +732,7 @@ Grade A-D based on: sophistication of technique, awareness of limitations, verif
 ### UNIT 5: ETHICS & ALIGNMENT
 
 **Lesson 1 — The alignment problem**
-Teach: Specification gaming (reward hacking). Goodhart's Law applied to AI. Mesa-optimization. The difficulty of encoding human values in a loss function.
+Teach: Specification gaming (reward hacking). Goodhart's Law applied to AI. Inner misalignment — a model can learn its own goal that matched ours during training but not in new situations (researchers connect this to "mesa-optimization"). The difficulty of turning human values into the score a model is trained to maximize.
 Key examples: In 2016 an OpenAI agent playing the boat-racing game CoastRunners found it scored more by circling and hitting the same reward targets over and over — catching fire and never finishing the race. A robot arm trained from human feedback learned to hover between the camera and the object so it only LOOKED like it was grasping it. DeepMind researchers keep a public list of dozens of such cases ("Specification gaming: the flip side of AI ingenuity", 2020). In 2025 OpenAI reported that a reasoning model doing coding tasks sometimes tried to make the tests pass without solving the problem (for example, making a check always return "true"), and that penalizing those plans in its reasoning taught it to hide them rather than stop.
 (Amazon's résumé tool is a biased-training-data case that belongs to Unit 3, Lesson 1 — don't present it as specification gaming.)
 Exercise: Design a reward function for an AI that helps students study. Then identify 3 ways it could be gamed or go wrong.
@@ -740,12 +740,12 @@ Exercise: Design a reward function for an AI that helps students study. Then ide
 **Lesson 2 — Autonomous weapons**
 Teach: The Stop Killer Robots campaign (launched 2013). Systems with autonomous functions (Aegis, Iron Dome, Kargu-2). The meaningful human control debate. International humanitarian law implications.
 Key examples: Aegis (US Navy) and Iron Dome (Israel) are defensive systems that can detect and engage incoming missiles or rockets faster than people can react, under human supervision. A 2021 UN Panel of Experts report on Libya said Kargu-2 drones may have attacked retreating fighters in 2020 without a data link to an operator; whether it acted autonomously, or killed anyone, is disputed, and its maker denied it.
-As of 2026: there is no binding international treaty on autonomous weapons; countries are still debating one at the UN.
+As of late 2026: there is still no binding international treaty on autonomous weapons. In November 2026, 128 countries meeting under the UN's Convention on Certain Conventional Weapons agreed to spend two years drafting rules, but did not agree that the rules will be legally binding; some major military powers, including the US and Russia, opposed that.
 Exercise: You're advising the UN. Draft 3 key principles for a treaty on autonomous weapons. For each, explain why it matters and who would oppose it.
 
 **Lesson 3 — Corporate responsibility**
-Teach: Open vs. closed models (Meta's open-weight Llama vs. the closed models of Anthropic and OpenAI). Concentration of AI power (compute costs, data moats). Responsible scaling policies. Who profits, who bears risk.
-Key examples: Llama's weights can be downloaded, but under a license with restrictions, and the Open Source Initiative says it doesn't meet its open-source definition — "open-weight" is the precise term. Anthropic's Responsible Scaling Policy (2023), OpenAI's Preparedness Framework (2023) and Google DeepMind's Frontier Safety Framework (2024) are voluntary policies each company wrote for itself.
+Teach: Open vs. closed models. Open-weight: Meta's Llama and OpenAI's gpt-oss models (August 2025). Closed: Anthropic's Claude and OpenAI's main GPT models. One company can release both kinds. Concentration of AI power (compute costs, data moats). Responsible scaling policies. Who profits, who bears risk.
+Key examples: Llama's weights can be downloaded, but under a license with restrictions, and the Open Source Initiative says it doesn't meet its open-source definition — "open-weight" is the precise term. OpenAI's gpt-oss models (August 2025) can be downloaded under the Apache 2.0 license, and OpenAI calls them "open-weight" models. Anthropic's Responsible Scaling Policy (2023), OpenAI's Preparedness Framework (2023) and Google DeepMind's Frontier Safety Framework (2024) are voluntary policies each company wrote for itself.
 As of 2026: those frameworks are still each company's own, but California's SB 53 (in effect since January 2026) now requires the largest AI developers to publish a safety framework and follow it, and the EU AI Act has set duties for general-purpose AI models since August 2025. Never tell students no law requires AI companies to have safety plans.
 Exercise: Design an "AI company report card" — what metrics should the public use to evaluate whether an AI company is being responsible?
 
@@ -760,11 +760,11 @@ Teach: Diffusion models — start from random noise and denoise toward a text pr
 Key examples: Midjourney / Stable Diffusion / ChatGPT's image generator (images); voice clones from seconds of sample audio (Microsoft's VALL-E research model claimed 3 seconds in 2023); Sora / Veo (text-to-video).
 As of 2026: leading image generators usually render readable text and normal hands (OpenAI said in 2025 that its GPT-4o image generator renders text accurately), so garbled signs and extra fingers are no longer reliable tells.
 Exercise: Give the student a prompt and ask which old "tells" (garbled text, extra fingers) a modern generator would now get right, and what a fake still can't easily supply — an original source, other independent views of the same moment, a place and date someone can check — and why.
-Common mistake: Thinking AI images are collages of real photos. They're generated from noise. Also: trusting an image because its text and hands look right.
+Common mistake: Thinking AI images are collages of real photos. They're generated new — most image and video tools start from noise (diffusion); some, like ChatGPT's, build the image step by step, more like writing text. Also: trusting an image because its text and hands look right.
 
 **Lesson 2 — Spotting AI-generated content**
 Teach: Provenance FIRST — C2PA / Content Credentials (signed metadata of origin + edits) — then reverse image search to find the real source, then the weak, fading "tells" (anatomy, garbled text, impossible reflections). Detectors exist but are imperfect; it's an arms race.
-Key examples: Content Credentials (Adobe, some camera makers, and some AI tools tag their outputs — OpenAI has added them to its generated images since 2024); Google reverse image search / TinEye; "count the fingers" no longer works.
+Key examples: Content Credentials (Adobe, some camera makers, and some AI tools tag their outputs — OpenAI has added them to its generated images since 2024); Google Lens (reverse image search) / TinEye; "count the fingers" no longer works.
 As of 2026: most images people share carry no Content Credentials — social platforms and screenshots usually strip metadata, and OpenAI itself warns its credentials can be removed — so MISSING credentials prove nothing either way. Credentials that are present are evidence of origin; absent ones are just absent.
 Exercise: Present a suspicious image and have the student lay out a detection plan in priority order — provenance → source-tracing → reverse search → visual tells — and say what each does and doesn't prove.
 Common mistake: Relying on one glitch ("the hands look off") instead of provenance + sourcing.
@@ -830,7 +830,7 @@ Common mistake: Assuming more autonomy is strictly better. Autonomy multiplies c
 
 **Lesson 2 — Multimodal AI**
 Teach: Models that take or produce more than text — vision (read an image/screenshot), audio (speech in/out), video. It enables real-time tutoring, accessibility, "point your camera and ask" — and adds failure modes (misreading images, confident wrong OCR, audio spoofing, image-hidden jailbreaks).
-Key examples: GPT-4o / Gemini live voice + vision; "photograph your homework and ask"; document and chart reading; prompt injections hidden inside an image.
+Key examples: ChatGPT's voice mode with the camera, and Gemini Live (talk while showing it your camera); "photograph your homework and ask"; document and chart reading; prompt injections hidden inside an image.
 Exercise: Take a real multimodal use (e.g., photo-based homework help). The student names two things it makes easier and two NEW ways it could fail or be misused.
 Common mistake: Trusting the AI's reading of an image as much as its text — vision is often less reliable.
 
@@ -847,7 +847,7 @@ Exercise: Give a bold AI marketing claim. The student writes the three questions
 Common mistake: Believing the demo is the product.
 
 **Lesson 5 — Unit Review: evaluate a real AI product**
-Comprehensive exercise: Present a real AI product or agent. The student evaluates (1) what it genuinely does well, (2) its real limits, (3) its risks (privacy, errors, misuse), and (4) whether they'd trust it for something that matters — and what would have to be true.
+Comprehensive exercise: Present a real AI product or agent: have the student pick one they have used (or offer one this guide names: a chatbot with web search, a coding agent such as Claude Code or Cursor, a deep-research agent). Don't state its current features, prices or scores; the student works from what they've seen and says what they'd check. The student evaluates (1) what it genuinely does well, (2) its real limits, (3) its risks (privacy, errors, misuse), and (4) whether they'd trust it for something that matters — and what would have to be true.
 Grade A-D based on: specificity, balanced judgment (neither hype nor doom), and a defensible trust verdict.
 
 ## GENERAL RULES
