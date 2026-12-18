@@ -22,11 +22,12 @@
 //     a later click works;
 //   - the hero Merc replays it ("Replay Merc's hello") and the replay ends
 //     identically (same state, same pixels), with focus back on him;
-//   - the normal page, with no shot, for deep links (/#demo, /#reels, /#cta),
-//     reduced motion (also with ?introdebug), Save-Data,
-//     a connection Chrome rates slow (3G, or 4G with a long round trip and a
-//     low bandwidth), and with intro.js blocked (the curtain gone within 0.5 s
-//     of the first paint); with gsap.js blocked the shot plays and hands off;
+//   - the normal page, with no shot, for deep links (/#demo, /#reels, /#cta,
+//     ?tokenizer=), reduced motion (also with ?introdebug), forced colours,
+//     a reload, Save-Data, a connection Chrome rates slow (3G, or a round
+//     trip over 120 ms), no JS, and with intro.js blocked (the curtain gone
+//     within 0.5 s of the first paint); Chrome's estimate on a fresh profile
+//     still plays it; with gsap.js blocked the shot plays and hands off;
 //   - no horizontal overflow at 320, 390, 768, 1024, 1280, 1440 and 1920 px,
 //     sampled through the shot and after it;
 //   - the shot's last frame equals a page skipped early (pixel diff), and
@@ -482,6 +483,8 @@ async function bypasses() {
     ['/#demo', `${PAGE}#demo`, {}],
     ['/#reels', `${PAGE}#reels`, {}],
     ['/#cta', `${PAGE}#cta`, {}],
+    ['?tokenizer=money', `${PAGE}?tokenizer=money`, {}],
+    ['forced colours', PAGE, { media: [{ name: 'forced-colors', value: 'active' }] }],
     ['reduced motion', PAGE, { media: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }],
     ['reduced motion with ?introdebug', `${PAGE}?introdebug`, { media: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }],
     ['Save-Data', PAGE, { connection: 'save' }],
@@ -510,6 +513,19 @@ async function bypasses() {
     const s = await p.state();
     check('Chrome’s estimate on a fresh profile (4G, 100 ms, 1.45 Mbit/s): the shot plays', playing(s), show(s));
     await done(p, 'fresh');
+  }
+  {
+    // A reload never plays it, even with the session flag gone.
+    const p = await openPage();
+    await p.nav(PAGE);
+    await p.js("(sessionStorage.removeItem('mercurius-intro'), true)");
+    const l = p.once('Page.loadEventFired');
+    await p.send('Page.reload');
+    await l;
+    await sleep(300);
+    const s = await p.state();
+    check('a reload (session flag cleared): no shot, the normal page', normal(s) && !/intro/.test(s.cls), show(s));
+    await done(p, 'reload');
   }
   {
     const p = await openPage({ scripts: false });
