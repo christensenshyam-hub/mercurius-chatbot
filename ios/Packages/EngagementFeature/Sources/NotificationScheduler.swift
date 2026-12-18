@@ -23,6 +23,12 @@ public final class NotificationScheduler {
     /// counts as nothing done.
     public var weekProgress: (@MainActor () -> ReminderPlanner.WeekProgress?)?
 
+    /// The student's next lesson, read at every re-plan so the reminders name
+    /// it ("Next up: Lesson 2.3 — How models learn"). Set by the composition
+    /// root from Home's next-stop logic; nil (or unset) keeps the generic
+    /// copy. Only named when it is the lesson a tap opens (`nextLessonId`).
+    public var nextUp: (@MainActor () -> ReminderPlanner.NextUp?)?
+
     /// The pre-plan era's repeating-reminder id — cleared on every refresh so
     /// upgrading users don't get the old static notification alongside the
     /// planned ones.
@@ -105,7 +111,8 @@ public final class NotificationScheduler {
         let week = weeklyEnabled
             ? (weekProgress?() ?? ReminderPlanner.WeekProgress.unknown(now: Date()))
             : nil
-        apply(daily: daily, week: week, nextLessonId: nextLessonId)
+        let named = Self.namedNextUp(nextUp?(), nextLessonId: nextLessonId)
+        apply(daily: daily, week: week, nextUp: named, nextLessonId: nextLessonId)
     }
 
     /// Clear and re-add the daily family (`daily == nil` → none planned) and
@@ -113,6 +120,7 @@ public final class NotificationScheduler {
     private func apply(
         daily: ReminderPlanner.DailySettings?,
         week: ReminderPlanner.WeekProgress?,
+        nextUp: ReminderPlanner.NextUp?,
         nextLessonId: String?
     ) {
         guard let center = Self.center else { return }
@@ -122,7 +130,7 @@ public final class NotificationScheduler {
                 .filter(Self.isPlannedReminder)
             center.removePendingNotificationRequests(withIdentifiers: pending + [legacyReminderId])
 
-            let planned = ReminderPlanner.schedule(now: Date(), daily: daily, week: week)
+            let planned = ReminderPlanner.schedule(now: Date(), daily: daily, week: week, nextUp: nextUp)
             guard !planned.isEmpty, await self.notificationsAuthorized() else { return }
 
             // Render each pose tile once per refresh; every request needs its
@@ -169,6 +177,7 @@ public final class NotificationScheduler {
         let content = UNMutableNotificationContent()
         content.title = "Mercurius"
         content.body = reminder.body
+        if let subtitle = reminder.subtitle { content.subtitle = subtitle }
         content.sound = .default
         if let nextLessonId {
             content.userInfo = [LessonDeepLink.userInfoKey: LessonDeepLink.urlString(forLesson: nextLessonId)]
@@ -260,4 +269,17 @@ public final class NotificationScheduler {
     public func scheduleDemo(nextLessonId: String? = nil) {}
     #endif
     #endif
+}
+
+extension NotificationScheduler {
+    /// The next lesson the reminders may name: only the one a tap opens, so
+    /// the copy and the destination never disagree. Nil without a lesson
+    /// link, or when the two differ.
+    nonisolated static func namedNextUp(_ nextUp: ReminderPlanner.NextUp?,
+                                        nextLessonId: String?) -> ReminderPlanner.NextUp? {
+        guard let nextUp, let nextLessonId, nextUp.lessonId == nextLessonId,
+              !nextUp.name.isEmpty
+        else { return nil }
+        return nextUp
+    }
 }

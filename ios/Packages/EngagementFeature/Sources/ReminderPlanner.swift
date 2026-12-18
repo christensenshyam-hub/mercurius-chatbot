@@ -40,6 +40,44 @@ public enum ReminderPlanner {
         public let fireDate: DateComponents
         public let body: String
         public let pose: Pose
+        /// The line under the title naming the next lesson ("Next up:
+        /// Lesson 2.3 — How models learn"), on daily reminders that have
+        /// one. Nil leaves the notification without a subtitle.
+        public let subtitle: String?
+
+        public init(id: String, fireDate: DateComponents, body: String, pose: Pose,
+                    subtitle: String? = nil) {
+            self.id = id
+            self.fireDate = fireDate
+            self.body = body
+            self.pose = pose
+            self.subtitle = subtitle
+        }
+    }
+
+    // MARK: - The next lesson
+
+    /// The student's real next lesson, so a reminder can name it rather than
+    /// say "this week's lesson". Built by the composition root from the same
+    /// next-stop logic Home uses (EngagementFeature can't see the
+    /// curriculum); nil when there is nothing true to name — a finished
+    /// course, a unit check as the next stop, or a student who has only
+    /// chatted and never started the path — and the reminders keep their
+    /// generic copy.
+    public struct NextUp: Equatable, Sendable {
+        /// The lesson a tapped reminder opens.
+        public let lessonId: String
+        /// How the reminder names it: "Lesson 2.3 — How models learn",
+        /// "Basics Lesson 1.2 — What a chatbot is".
+        public let name: String
+
+        public init(lessonId: String, name: String) {
+            self.lessonId = lessonId
+            self.name = name
+        }
+
+        /// The daily reminders' subtitle.
+        public var subtitle: String { "Next up: \(name)" }
     }
 
     /// Identifier prefix for every planned daily reminder — the scheduler
@@ -123,7 +161,17 @@ public enum ReminderPlanner {
     /// What a weekly nudge says, given how many of the week's lessons are
     /// done. Sunday is the middle of the Thursday week, never "a new week".
     /// Only used while the week's goal isn't met.
-    static func weeklyLine(weekday: Int, done: Int) -> String {
+    /// With `nextUp`, the nudge names that lesson instead of "this week's
+    /// lesson"; without it, the generic lines stay.
+    static func weeklyLine(weekday: Int, done: Int, nextUp: NextUp? = nil) -> String {
+        if let name = nextUp?.name {
+            switch (weekday == wednesdaySlot.weekday, done > 0) {
+            case (true, false):  return "This week's lesson is waiting: \(name). Six minutes with Merc?"
+            case (true, true):   return "One more lesson rounds out your week. Next up: \(name)."
+            case (false, false): return "This week's first lesson is ready: \(name). Six minutes with Merc?"
+            case (false, true):  return "One lesson down this week. Next up: \(name)."
+            }
+        }
         switch (weekday == wednesdaySlot.weekday, done > 0) {
         case (true, false):  return "This week's lesson is waiting — six minutes with Merc?"
         case (true, true):   return "One more lesson rounds out your week — six minutes with Merc?"
@@ -136,12 +184,15 @@ public enum ReminderPlanner {
     /// with `week`'s, as one-off dated reminders. The current week's count
     /// picks its copy, and a met goal drops its nudges; later weeks start at
     /// zero. Slots already past are dropped. A finished course gets none:
-    /// there is no lesson left for a nudge to point at.
+    /// there is no lesson left for a nudge to point at. With `nextUp`, every
+    /// nudge names that lesson (it stays the next one until the student
+    /// finishes it, and finishing it re-plans).
     public static func weeklyPlan(
         now: Date,
         calendar: Calendar = .current,
         week: WeekProgress,
-        weeks: Int = weeklyHorizonWeeks
+        weeks: Int = weeklyHorizonWeeks,
+        nextUp: NextUp? = nil
     ) -> [PlannedReminder] {
         guard !week.courseFinished else { return [] }
         var reminders: [PlannedReminder] = []
@@ -162,7 +213,7 @@ public enum ReminderPlanner {
                 reminders.append(PlannedReminder(
                     id: weeklyIdPrefix + dayKey(comps),
                     fireDate: comps,
-                    body: weeklyLine(weekday: slot.weekday, done: done),
+                    body: weeklyLine(weekday: slot.weekday, done: done, nextUp: nextUp),
                     pose: slot.pose
                 ))
             }
@@ -201,18 +252,23 @@ public enum ReminderPlanner {
     /// carries one notification, not two; a weekly nudge skipped because the
     /// goal is met leaves that day's daily slot alone. On the streak's last
     /// save day the defense line wins and that day's weekly nudge is dropped.
+    ///
+    /// `nextUp` names the student's next lesson: in the weekly nudges' copy,
+    /// and as the daily rotation's subtitle. The defense line keeps its one
+    /// message (a chat saves the streak). Nil keeps the generic copy.
     public static func schedule(
         now: Date,
         calendar: Calendar = .current,
         daily: DailySettings?,
-        week: WeekProgress?
+        week: WeekProgress?,
+        nextUp: NextUp? = nil
     ) -> [PlannedReminder] {
-        let weekly = week.map { weeklyPlan(now: now, calendar: calendar, week: $0) } ?? []
+        let weekly = week.map { weeklyPlan(now: now, calendar: calendar, week: $0, nextUp: nextUp) } ?? []
         let quietDays = Set(weekly.map { dayKey($0.fireDate) })
         let dailyPlan = daily.map {
             plan(now: now, calendar: calendar, hour: $0.hour, minute: $0.minute,
                  streak: $0.streak, streakDay: $0.streakDay, chattedToday: $0.chattedToday,
-                 saveDeadline: $0.saveDeadline, quietDays: quietDays)
+                 saveDeadline: $0.saveDeadline, quietDays: quietDays, nextUp: nextUp)
         } ?? []
         // Only the defense line dozes (`.sleep`); no rotation line uses it.
         let defenseDays = Set(dailyPlan.filter { $0.pose == .sleep }.map { dayKey($0.fireDate) })
@@ -294,6 +350,8 @@ public enum ReminderPlanner {
     ///   - quietDays: days (`dayKey`, "2026-07-08") a weekly nudge already
     ///     covers; their rotation slots are dropped so the day gets one
     ///     notification, not two. The defense slot is never dropped.
+    ///   - nextUp: the student's next lesson, named in each rotation slot's
+    ///     subtitle (a tap opens it). The defense slot gets none.
     public static func plan(
         now: Date,
         calendar: Calendar = .current,
@@ -304,7 +362,8 @@ public enum ReminderPlanner {
         chattedToday: Bool,
         saveDeadline: Date? = nil,
         horizonDays: Int = 14,
-        quietDays: Set<String> = []
+        quietDays: Set<String> = [],
+        nextUp: NextUp? = nil
     ) -> [PlannedReminder] {
         var reminders: [PlannedReminder] = []
         let days = streakDay.map {
@@ -332,6 +391,7 @@ public enum ReminderPlanner {
 
             let body: String
             let pose: Pose
+            var subtitle: String?
             if let streak, fire == defenseFire {
                 body = defenseLine(streak: streak)
                 pose = .sleep
@@ -340,9 +400,11 @@ public enum ReminderPlanner {
             } else {
                 let dayOfYear = calendar.ordinality(of: .day, in: .year, for: fire) ?? 0
                 (body, pose) = dailyLines[dayOfYear % dailyLines.count]
+                subtitle = nextUp?.subtitle
             }
 
-            reminders.append(PlannedReminder(id: idPrefix + key, fireDate: comps, body: body, pose: pose))
+            reminders.append(PlannedReminder(id: idPrefix + key, fireDate: comps, body: body, pose: pose,
+                                             subtitle: subtitle))
         }
         return reminders
     }
