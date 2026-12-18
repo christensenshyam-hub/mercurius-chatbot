@@ -157,9 +157,12 @@ public final class AppEnvironment: ObservableObject {
         #if DEBUG
         // `-SeedCompleted b1_l1,b1_l2` (screenshots, with -UITests, whose
         // progress suite is emptied at every launch and never synced): those
-        // lessons count as done.
+        // lessons count as done. With `-SeedMastered unit_1,unit_2`, those
+        // unit checks count as passed (a finished Deep dive's Home).
         if isUITesting, let raw = UserDefaults.standard.string(forKey: "SeedCompleted") {
-            progress.merge(completed: raw.split(separator: ",").map(String.init), mastered: [],
+            let mastered = UserDefaults.standard.string(forKey: "SeedMastered")?
+                .split(separator: ",").map(String.init) ?? []
+            progress.merge(completed: raw.split(separator: ",").map(String.init), mastered: mastered,
                            remoteVersion: MercuriusCurriculum.version)
         }
         #endif
