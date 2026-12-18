@@ -1418,6 +1418,7 @@ module.exports = {
       const optInt = (v) => { const n = Number(v); return v != null && Number.isFinite(n) ? Math.round(n) : null; };
       const optNonNegInt = (v) => { const n = optInt(v); return n != null && n >= 0 ? Math.min(n, INT4_MAX) : null; };
       const str = (v, fallback = null) => (v == null || v === '' ? fallback : String(v));
+      const traceIdCol = (v) => { const t = str(v); return t == null ? null : t.slice(0, 64); };
       // true/1 → 1, false/0 → 0, anything else → NULL (unknown = counted).
       const flag = (v) => (v === true || v === 1 ? 1 : v === false || v === 0 ? 0 : null);
       const tsRaw = Number(row.ts);
@@ -1441,7 +1442,9 @@ module.exports = {
           str(row.status, 'unknown'),
           str(pick('errorKind', 'error_kind')),
           optInt(pick('durationMs', 'duration_ms')),
-          str(pick('traceId', 'trace_id')),
+          // Capped like server.js's x-trace-id check, in case a caller
+          // passes an id that did not come through it.
+          traceIdCol(pick('traceId', 'trace_id')),
           flag(row.answered),
           optInt(row.bytes),
           optNonNegInt(pick('firstTokenMs', 'first_token_ms')),
