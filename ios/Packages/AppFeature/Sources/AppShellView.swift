@@ -588,6 +588,8 @@ struct AppShellView: View {
     @ViewBuilder
     private func unitTestCover(for unit: CurriculumFeature.Unit) -> some View {
         if let test = MercuriusCurriculum.unitTest(for: unit.id) {
+            // Read at render time from `progress`, so it reflects this pass.
+            let nextStep = UnitTestNextStep.nextStep(afterUnitTest: unit.id, progress: progress)
             UnitTestView(
                 unit: unit,
                 test: test,
@@ -605,7 +607,10 @@ struct AppShellView: View {
                         )
                     }
                 },
+                nextStep: nextStep,
                 onMastered: { unitId in handleUnitMastered(unitId) },
+                // `presentPendingLesson` closes this cover, then opens it.
+                onNext: nextStep.map { step in { pendingLessonId = step.lessonId } },
                 onExit: { activeUnitTest = nil }
             )
         } else {
