@@ -420,6 +420,7 @@ struct AppShellView: View {
         guard let tab = AppShortcutRouter.shared.takeRequestedTab() else { return }
         showChatHistory = false
         showProgress = false
+        pathCertificate = nil
         chatSheetsDismissToken += 1
         selectedTab = tab
     }
