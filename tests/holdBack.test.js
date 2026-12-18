@@ -227,6 +227,34 @@ describe('shouldHoldBack: the student\'s own recent turns', () => {
   });
 });
 
+// Writing scope (2026-12-18): a question that names a sentence or an essay
+// is not writing homework, so its reply streams (no 'checking' hold-back).
+describe('shouldHoldBack: a writing noun is not a writing request', () => {
+  test('AI-literacy questions that name writing stream, in every mode', () => {
+    for (const t of [
+      'How does an LLM predict the next word in a sentence?',
+      'Is it cheating to use AI on essays?',
+      'Can teachers detect AI written essays?',
+    ]) {
+      assert.equal(shouldHoldBack([u(t)], { mode: 'socratic' }), false, t);
+      assert.equal(shouldHoldBack([u(t), a('What do you think?'), u('it guesses from patterns it saw a lot')], { mode: 'socratic' }), false, t);
+    }
+    assert.equal(shouldHoldBack([u('Defend the view that students should never use AI for essays.')], { mode: 'debate' }), false);
+    assert.equal(shouldHoldBack([u('Defend the view that students should never use AI for essays.')], { mode: 'socratic' }), false);
+    assert.equal(shouldHoldBack([u('Would an AI grader be harsher on C student essays than a person would?')], { mode: 'discussion' }), false);
+  });
+
+  test('a writing request is still held back', () => {
+    for (const t of [
+      'write me a paragraph on gatsby',
+      'my essay is due tomorrow',
+      'can you check my intro: AI is changing how students learn. It can help but it can also replace thinking.',
+    ]) {
+      assert.equal(shouldHoldBack([u(t)], { mode: 'socratic' }), true, t);
+    }
+  });
+});
+
 describe('the chat route: scoped hold-back and the status frame', () => {
   const spawned = [];
   let base;
