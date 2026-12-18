@@ -173,10 +173,13 @@ struct HomeState: Equatable {
         }
         switch next {
         case .lesson(let lesson):
+            // Lesson numbers restart in each unit, so name the unit too
+            // ("Lesson 2.1"), as the Mac's Today and unit page do.
+            let code = Self.lessonCode(lesson, in: track)
             if !hasProgress && !resumesNext {
-                return "Start Lesson \(lesson.number)"
+                return "Start Lesson \(code)"
             }
-            return "Continue · Lesson \(lesson.number): \(lesson.title)"
+            return "Continue · Lesson \(code): \(lesson.title)"
         case .unitTest(let unit):
             return "Take the Unit \(Self.unitNumber(unit)) check"
         case nil:
@@ -344,6 +347,14 @@ struct HomeState: Equatable {
         case 17..<22: return "Good evening!"
         default:      return "Hi there!"
         }
+    }
+
+    /// The path's code for a lesson, unit then lesson ("1.3"), in the form
+    /// the Mac writes (`MacNightCopy.lessonCode`). Just the lesson's number
+    /// if no unit of `track` holds it.
+    static func lessonCode(_ lesson: Lesson, in track: CurriculumTrack) -> String {
+        guard let unit = track.unit(containingLesson: lesson.id) else { return "\(lesson.number)" }
+        return "\(unitNumber(unit)).\(lesson.number)"
     }
 
     /// "01" reads as "1" in a sentence.

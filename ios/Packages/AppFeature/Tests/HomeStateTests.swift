@@ -40,7 +40,7 @@ struct HomeStateTests {
         #expect(state.next == .lesson(unit1.lessons[0]))
         #expect(!state.hasProgress)
         #expect(!state.resumesNext)
-        #expect(state.primaryActionTitle == "Start Lesson 1")
+        #expect(state.primaryActionTitle == "Start Lesson 1.1")
         #expect(state.week.done == 0)
         #expect(state.weekLabel == "This week · 0\u{00A0}of\u{00A0}2\u{00A0}lessons")
         #expect(state.greeting(hour: 9) == "Good morning! Your first lesson is ready when you are.")
@@ -52,7 +52,7 @@ struct HomeStateTests {
         store.markOpened(unit1.lessons[0].id)
         let state = build(store)
         #expect(state.resumesNext)
-        #expect(state.primaryActionTitle == "Continue · Lesson 1: \(unit1.lessons[0].title)")
+        #expect(state.primaryActionTitle == "Continue · Lesson 1.1: \(unit1.lessons[0].title)")
         #expect(state.greeting(hour: 15) == "Welcome back! Let's pick up “\(unit1.lessons[0].title)”.")
     }
 
@@ -68,7 +68,7 @@ struct HomeStateTests {
         let third = unit1.lessons[2]
         let state = build(store)
         #expect(state.next == .lesson(third))
-        #expect(state.primaryActionTitle == "Continue · Lesson 3: \(third.title)")
+        #expect(state.primaryActionTitle == "Continue · Lesson 1.3: \(third.title)")
         #expect(state.greeting(hour: 15) == "Welcome back! Let's pick up “\(third.title)”.")
 
         // Opening another unit's first lesson doesn't move it either.
@@ -84,7 +84,7 @@ struct HomeStateTests {
         let state = build(store)
         #expect(state.next == .lesson(unit1.lessons[2]))
         #expect(state.hasProgress)
-        #expect(state.primaryActionTitle == "Continue · Lesson 3: \(unit1.lessons[2].title)")
+        #expect(state.primaryActionTitle == "Continue · Lesson 1.3: \(unit1.lessons[2].title)")
         #expect(state.week.done == 2)
         #expect(state.weekLabel == "This week · 2\u{00A0}of\u{00A0}2\u{00A0}lessons")
         #expect(state.weekProgress == 1)
@@ -119,7 +119,7 @@ struct HomeStateTests {
         let state = build(store)
         #expect(state.next == .lesson(unit2.lessons[0]))
         #expect(state.pendingCheck == unit1)
-        #expect(state.primaryActionTitle == "Continue · Lesson 1: \(unit2.lessons[0].title)")
+        #expect(state.primaryActionTitle == "Continue · Lesson 2.1: \(unit2.lessons[0].title)")
         #expect(state.primaryActionHint == "Opens the lesson")
         #expect(state.pendingCheckTitle == "Take the Unit 1 check")
         #expect(HomeState.pendingCheckHint == "Opens the unit check")
@@ -135,6 +135,43 @@ struct HomeStateTests {
         store.markUnitMastered(unit1.id)
         #expect(build(store).pendingCheck == nil)
     }
+
+    @Test("Lesson numbers restart in each unit, so the button names the unit: Unit 2's first lesson is Lesson 2.1")
+    func lessonCodeNamesTheUnit() {
+        let store = makeStore()
+        for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        store.markUnitMastered(unit1.id)
+        let unit2 = MercuriusCurriculum.units[1]
+        let state = build(store)
+        #expect(state.next == .lesson(unit2.lessons[0]))
+        #expect(unit2.lessons[0].number == 1)
+        #expect(HomeState.lessonCode(unit2.lessons[0], in: .deepDive) == "2.1")
+        #expect(state.primaryActionTitle == "Continue · Lesson 2.1: \(unit2.lessons[0].title)")
+        #expect(!state.primaryActionTitle.contains("Lesson 1:"))
+
+        // A lesson no unit of the track holds keeps its bare number.
+        #expect(HomeState.lessonCode(unit2.lessons[0], in: .basics) == "1")
+    }
+
+    #if os(macOS)
+    @Test("The iPhone's lesson code is the one the Mac's Today shows for the same lesson")
+    func lessonCodeMatchesMac() {
+        for unit in MercuriusCurriculum.units {
+            for lesson in unit.lessons {
+                let mac = MacNightCopy.lessonCode(unitNumber: Int(unit.number) ?? 0, lessonNumber: lesson.number)
+                #expect(HomeState.lessonCode(lesson, in: .deepDive) == mac, "\(lesson.id)")
+            }
+        }
+        // And through Today itself, past Unit 1.
+        let store = makeStore()
+        for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        store.markUnitMastered(unit1.id)
+        let state = build(store)
+        let today = MacTodayView.upNext(state: state, progress: store)
+        #expect(today.buttonTitle == "Start Lesson 2.1")
+        #expect(state.primaryActionTitle.hasPrefix("Continue · Lesson 2.1: "))
+    }
+    #endif
 
     @Test("With no lesson left anywhere, the open check is the next stop again")
     func lastCheckLeads() {

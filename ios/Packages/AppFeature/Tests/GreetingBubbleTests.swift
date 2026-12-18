@@ -119,7 +119,7 @@ struct GreetingBubbleTests {
         store.markCompleted(unit1.lessons[0].id)
         store.markCompleted(unit1.lessons[1].id)
         let landed = HomeState.build(streak: 0, progress: store)
-        #expect(landed.primaryActionTitle == "Continue · Lesson 3: \(unit1.lessons[2].title)")
+        #expect(landed.primaryActionTitle == "Continue · Lesson 1.3: \(unit1.lessons[2].title)")
 
         #expect(bubble.follow(landed.greeting(hour: 9), bubbleShown: true) == .crossfade)
         #expect(bubble.line == landed.greeting(hour: 9))
