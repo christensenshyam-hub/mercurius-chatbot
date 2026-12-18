@@ -22,6 +22,9 @@ struct LearningPathView: View {
     var tracks: CurriculumTrackStore? = nil
     let onStartLesson: (Lesson) -> Void
     let onStartUnitTest: (Unit) -> Void
+    /// Opens the AI Basics certificate from the finished Basics path; nil
+    /// (the Mac, which has Progress in its toolbar) shows no button.
+    var onOpenBasicsCertificate: (() -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -145,8 +148,9 @@ struct LearningPathView: View {
     }
 
     /// Basics' header: lessons finished in words (the switch above names the
-    /// course; check marks, not a bar: BEGINNER_GUIDE §2.5), the text-size
-    /// offer the first time, and a Text size button after that.
+    /// course; check marks, not a bar: BEGINNER_GUIDE §2.5), a way to the
+    /// certificate once every lesson is done, the text-size offer the first
+    /// time, and a Text size button after that.
     private var basicsHeader: some View {
         let done = progress.totalCompleted(in: .basics)
         let total = progress.totalLessons(in: .basics)
@@ -161,6 +165,13 @@ struct LearningPathView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, BrandSpacing.xl)
+            if BasicsPathCopy.showsCertificate(done: done, total: total,
+                                               hasAction: onOpenBasicsCertificate != nil),
+               let onOpenBasicsCertificate {
+                BasicsCertificateButton(action: onOpenBasicsCertificate)
+                    .padding(.top, BrandSpacing.xs)
+                    .padding(.horizontal, BrandSpacing.lg)
+            }
             if let tracks {
                 BasicsReadingSizeControl(tracks: tracks)
                     .padding(.top, BrandSpacing.xs)
