@@ -1541,6 +1541,24 @@ metrics.mount(app, '/metrics', metricsLimiter, requireAdmin);
 // Serve static files from the public directory
 app.use(express.static(require('path').join(__dirname, 'public')));
 
+// Count every open request for the graceful drain (see shutdown()), from
+// before its body is read until its response closes. The drain waits for
+// this to reach zero, so a reply that is being saved, a progress sync or an
+// erasure is not cut off by the exit on a deploy. /api/health is left out:
+// the platform polls it during the drain. 'close' fires for a finished
+// response and for an aborted one, so the guard decrements exactly once.
+app.use((req, res, next) => {
+  if (req.method === 'GET' && req.path === '/api/health') return next();
+  inflightHttp += 1;
+  let counted = true;
+  res.once('close', () => {
+    if (!counted) return;
+    counted = false;
+    inflightHttp -= 1;
+  });
+  return next();
+});
+
 // Apply global rate limiter to all API routes — BEFORE any body is read, so a
 // malformed or oversized body still counts against it.
 app.use('/api/', globalLimiter);
@@ -1568,6 +1586,9 @@ app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/images'
 // deploy used to cut lessons mid-sentence after a 10s hard exit.
 let draining = false;
 let inflightSse = 0;
+// Open HTTP requests of any kind (the counting middleware sits before the
+// body parsers, above). Declared here with the rest of the drain state.
+let inflightHttp = 0;
 const DRAIN_TIMEOUT_MS = envInt('DRAIN_TIMEOUT_MS', 30000);
 const SSE_KEEPALIVE_MS = envInt('SSE_KEEPALIVE_MS', 15000);
 const STREAM_IDLE_MS = envInt('STREAM_IDLE_MS', 30000);
@@ -4464,29 +4485,31 @@ process.on('unhandledRejection', (err) => {
 
 // Graceful drain. Railway sends SIGTERM on every deploy: stop taking model
 // work (gate → 503 restarting, health → 503 so traffic shifts), stop
-// accepting new connections, let the streams already open finish, then
-// exit. The hard deadline is DRAIN_TIMEOUT_MS; Railway's SIGTERM→SIGKILL
+// accepting new connections, let the streams and requests already open
+// finish, then exit. The hard deadline is DRAIN_TIMEOUT_MS; Railway's SIGTERM→SIGKILL
 // window (`drainingSeconds` in railway.toml) must stay above it.
 function shutdown(signal, hardMs) {
   if (draining) return;
   draining = true;
   if (scheduler) scheduler.stop();
-  logger.info({ signal, inflightSse }, 'graceful shutdown: draining');
+  logger.info({ signal, inflightSse, inflightHttp }, 'graceful shutdown: draining');
   if (server) {
     server.close(() => logger.info('all connections closed'));
     if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
   }
   // Wait for every open model call (streaming or not), for open SSE responses
-  // still writing their final frames, and for ledger rows still being written.
+  // still writing their final frames, for ledger rows still being written,
+  // and for every other open HTTP request (a reply still being saved after
+  // its model call, a helper route, a progress sync, an erasure).
   const poll = setInterval(() => {
-    if (inflightSse <= 0 && claudeCall.inflight() === 0 && claudeCall.pendingLedgerWrites() === 0) {
+    if (inflightSse <= 0 && claudeCall.inflight() === 0 && claudeCall.pendingLedgerWrites() === 0 && inflightHttp === 0) {
       clearInterval(poll);
       logger.info('drain complete');
       process.exit(0);
     }
   }, 250);
   const deadline = setTimeout(() => {
-    logger.warn({ inflightSse }, 'drain timeout — exiting with streams open');
+    logger.warn({ inflightSse, inflightHttp }, 'drain timeout — exiting with streams open');
     process.exit(1);
   }, hardMs);
   poll.unref();
