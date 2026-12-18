@@ -1219,7 +1219,9 @@ function firstTextOf(response) {
 // (lib/claudeCall: it uses no daily turn of its own), and an ask that gave
 // an answer counts it. An ask that was refused or came back empty used no
 // turn, so the next one is not a follow-up and counts it if it answers.
-async function generateFromHistory(sessionId, { historyLimit, minMessages, systemPrompt, userMessage, maxTokens, errorLabel, route, req, turn = null }) {
+// `signal` (optional AbortSignal, the quiz's helperDeadline) is handed to the
+// model call; callers that pass none (report card, concept map) are unchanged.
+async function generateFromHistory(sessionId, { historyLimit, minMessages, systemPrompt, userMessage, maxTokens, errorLabel, route, req, turn = null, signal }) {
   // Prefer free-chat turns (lesson turns are their own threads); when the
   // session has no chat yet — a widget student who went straight into a
   // lesson and hit "Quiz me" — fall back to everything, which is what the
@@ -1241,6 +1243,7 @@ async function generateFromHistory(sessionId, { historyLimit, minMessages, syste
     ip: req && req.ip,
     traceId: req && req.traceId,
     followUp: Boolean(turn && turn.counted),
+    signal,
     params: {
       model: HELPER_MODEL,
       max_tokens: maxTokens,
@@ -3037,10 +3040,51 @@ app.post('/api/mode', validate(ModeRequest, { endpoint: '/api/mode' }), asyncRou
 }));
 
 // ---------------------------------------------------------------------------
+// helperDeadline — one AbortSignal for a non-streaming helper route. It aborts
+// when `ms` runs out (reason: a TimeoutError, which lib/claudeCall settles as
+// error_kind 'timeout') or when the client goes away before the response is
+// finished (reason: an Error named 'ClientGone', settled as 'client_abort').
+// Either way the model call stops instead of running and billing for nobody.
+// The 'close' listener is removed once the response finishes.
+// ---------------------------------------------------------------------------
+function helperDeadline(req, res, ms) {
+  const clientGone = new AbortController();
+  const timeout = AbortSignal.timeout(ms);
+  const signal = AbortSignal.any([clientGone.signal, timeout]);
+  const onClose = () => {
+    if (res.writableFinished) return;
+    const reason = new Error('The client went away before the response was sent.');
+    reason.name = 'ClientGone';
+    clientGone.abort(reason);
+  };
+  const onFinish = () => res.removeListener('close', onClose);
+  // A client gone during the awaits before this point has already closed it.
+  if (res.destroyed || (req && req.socket && req.socket.destroyed)) {
+    onClose();
+  } else {
+    res.once('close', onClose);
+    res.once('finish', onFinish);
+  }
+  return {
+    signal,
+    timedOut: () => signal.aborted && Boolean(signal.reason) && signal.reason.name === 'TimeoutError',
+  };
+}
+
+// The catch of a route whose helperDeadline fired: a 504 when it ran out of
+// time, nothing when the client has gone (its socket is closed).
+function sendDeadlineTimeout(res, deadline, message) {
+  if (!deadline.timedOut() || res.headersSent || res.writableEnded || res.destroyed) return undefined;
+  return res.status(504).json({ error: 'timeout', message });
+}
+
+// ---------------------------------------------------------------------------
 // POST /api/quiz — generate a comprehension quiz from conversation history
 // ---------------------------------------------------------------------------
 app.post('/api/quiz', chatLimiter, validate(QuizRequest, { endpoint: '/api/quiz' }), asyncRoute(async (req, res) => {
   const { sessionId } = req.validated;
+  // One deadline for the whole tap: the first ask and both retries share it.
+  const deadline = helperDeadline(req, res, QUIZ_TIMEOUT_MS);
   // Per-session rate limit — this is an Anthropic-backed route, so it gets the
   // same session bucket as /api/chat (survives IP rotation on mobile).
   if (await refuseIfRateLimited(req, res, sessionId, (wait) => `Slow down a moment, then try again in ${wait}.`)) return;
@@ -3052,17 +3096,22 @@ app.post('/api/quiz', chatLimiter, validate(QuizRequest, { endpoint: '/api/quiz'
     // it, and every ask after that is a follow-up. (Marking every second ask
     // a follow-up let a quiz whose first ask was refused cost no turn.)
     const turn = { counted: false };
-    const quizOnce = (userMessage) => generateFromHistory(sessionId, {
-      route: '/api/quiz',
-      req,
-      turn,
-      historyLimit: HISTORY_LIMITS.QUIZ,
-      minMessages: 4,
-      systemPrompt: QUIZ_SYSTEM,
-      userMessage,
-      maxTokens: 900,
-      errorLabel: 'quiz',
-    });
+    const quizOnce = async (userMessage) => {
+      // Out of time, or the student has gone: no further ask.
+      if (deadline.signal.aborted) throw deadline.signal.reason;
+      return generateFromHistory(sessionId, {
+        route: '/api/quiz',
+        req,
+        turn,
+        signal: deadline.signal,
+        historyLimit: HISTORY_LIMITS.QUIZ,
+        minMessages: 4,
+        systemPrompt: QUIZ_SYSTEM,
+        userMessage,
+        maxTokens: 900,
+        errorLabel: 'quiz',
+      });
+    };
     let result = await quizOnce('Generate a comprehension quiz based on our conversation.');
     // The helper model now and then wraps or cuts its JSON, or answers a
     // homework thread with a note instead of questions: one more try.
@@ -3089,13 +3138,17 @@ app.post('/api/quiz', chatLimiter, validate(QuizRequest, { endpoint: '/api/quiz'
       let kept = clean(result);
       if (kept.length < Math.min(2, result.questions.length)) {
         const avoid = problems.map((p) => `${p.text} (answer ${p.variable} = ${p.value})`).join('; ');
-        const retry = await quizOnce(`Generate a comprehension quiz based on our conversation. Do not use the student's own problem ${avoid} in any question, option or explanation, and no question may have ${problems.map((p) => p.value).join(' or ')} as its answer: quiz the method on new problems.`);
+        // Out of time for this retry: the questions already kept still go
+        // out (a student who has gone gets nothing, below).
+        const retry = await quizOnce(`Generate a comprehension quiz based on our conversation. Do not use the student's own problem ${avoid} in any question, option or explanation, and no question may have ${problems.map((p) => p.value).join(' or ')} as its answer: quiz the method on new problems.`)
+          .catch((err) => { if (deadline.timedOut()) return { error: 'timeout' }; throw err; });
         if (!retry.error && clean(retry).length > kept.length) {
           result = retry;
           kept = clean(retry);
         }
       }
       if (kept.length === 0) {
+        if (deadline.timedOut()) return sendDeadlineTimeout(res, deadline, 'Could not generate quiz right now.');
         return res.status(500).json({ error: 'parse_error', message: 'Could not generate quiz — try after a longer conversation.' });
       }
       result = { ...result, questions: kept };
@@ -3103,6 +3156,9 @@ app.post('/api/quiz', chatLimiter, validate(QuizRequest, { endpoint: '/api/quiz'
     return res.json(result);
   } catch (err) {
     if (quotaErrorHandled(err, req, res)) return;
+    if (deadline.signal.aborted) {
+      return sendDeadlineTimeout(res, deadline, 'Could not generate quiz right now.');
+    }
     logger.forRequest(req).error({ err: err.message }, 'Quiz error');
     return res.status(500).json({ error: 'api_error', message: 'Could not generate quiz right now.' });
   }
@@ -3156,6 +3212,7 @@ const CRISIS_GRADE = Object.freeze({ grade: '—', pass: false, feedback: CRISIS
 app.post('/api/unit-test/grade', chatLimiter, validate(UnitTestGradeRequest, { endpoint: '/api/unit-test/grade' }), asyncRoute(async (req, res) => {
   const { sessionId, unitTitle, defensePrompt, answer } = req.validated;
   if (crisisSignal(answer)) return res.json({ ...CRISIS_GRADE });
+  const deadline = helperDeadline(req, res, UNIT_TEST_GRADE_TIMEOUT_MS);
   // Per-session rate limit — this is an Anthropic-backed route, so it gets the
   // same session bucket as /api/chat (survives IP rotation on mobile).
   if (await refuseIfRateLimited(req, res, sessionId, (wait) => `Slow down a moment, then try grading again in ${wait}.`)) return;
@@ -3169,6 +3226,7 @@ app.post('/api/unit-test/grade', chatLimiter, validate(UnitTestGradeRequest, { e
       sessionId,
       ip: req.ip,
       traceId: req.traceId,
+      signal: deadline.signal,
       params: {
         model: MODEL,
         max_tokens: modelRequest.maxTokensFor(MODEL, 'grader', 400),
@@ -3189,6 +3247,9 @@ app.post('/api/unit-test/grade', chatLimiter, validate(UnitTestGradeRequest, { e
     return res.json(result);
   } catch (err) {
     if (quotaErrorHandled(err, req, res)) return;
+    if (deadline.signal.aborted) {
+      return sendDeadlineTimeout(res, deadline, 'Grading took too long. Try again.');
+    }
     logger.forRequest(req).error({ err: err.message }, 'Unit test grade error');
     return res.status(500).json({ error: 'api_error', message: 'Could not grade your answer right now.' });
   }
@@ -3225,6 +3286,11 @@ app.post('/api/lesson-player/activity', chatLimiter, validate(LessonPlayerActivi
 }));
 
 const LESSON_PLAYER_EVALUATE_TIMEOUT_MS = Number(process.env.LESSON_PLAYER_EVALUATE_TIMEOUT_MS) || 15000;
+// Quiz me and the unit-test grader: both under the app's 30 s request
+// timeout (APIEnvironment.requestTimeout), so the server gives up first and
+// answers 504 rather than working (and billing) for a student who has gone.
+const UNIT_TEST_GRADE_TIMEOUT_MS = Number(process.env.UNIT_TEST_GRADE_TIMEOUT_MS) || 25000;
+const QUIZ_TIMEOUT_MS = Number(process.env.QUIZ_TIMEOUT_MS) || 27000;
 
 app.post('/api/lesson-player/evaluate', chatLimiter, validate(LessonPlayerEvaluateRequest, { endpoint: '/api/lesson-player/evaluate' }), asyncRoute(async (req, res) => {
   const { sessionId, lessonId, contentVersion, stepId, rubricId, answer } = req.validated;
