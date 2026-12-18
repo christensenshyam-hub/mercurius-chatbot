@@ -3647,7 +3647,11 @@ app.get('/api/admin/daily-debate/stats', adminLimiter, requireAdmin, asyncRoute(
   const stats = await dailyDebateAdmin.getStats({
     db,
     days: req.query.days,
-    flags: { enabled: dailyDebateRoutes.debateEnabled(), webEnabled: dailyDebateRoutes.webEnabled() },
+    flags: {
+      enabled: dailyDebateRoutes.debateEnabled(),
+      webEnabled: dailyDebateRoutes.webEnabled(),
+      webSwitch: dailyDebateRoutes.webSwitchOn(),
+    },
   });
   res.set('Cache-Control', 'no-store');
   return res.json({ ok: true, ...stats });

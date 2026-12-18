@@ -638,6 +638,13 @@
     return escHtml(ddPct(r.rate)) + ' <span class="dd-muted">(' + escHtml(r.returned) + '/' + escHtml(r.cohort) + ')</span>';
   }
   function ddTotalReturn(r) { return (r && r.cohort) ? ddPct(r.rate) + ' (' + r.returned + '/' + r.cohort + ')' : '—'; }
+  // A day-keyed count with its app · web split (web = sessions with a
+  // website debate call; the early-zones row has no day counts).
+  function ddSplit(total, web) {
+    if (total === undefined || total === null) return '—';
+    var w = Number(web) || 0;
+    return escHtml(total) + ' <span class="dd-muted">(app ' + escHtml(total - w) + ' · web ' + escHtml(w) + ')</span>';
+  }
   function ddMix(m) { return m ? ddPct(m.green) + ' / ' + ddPct(m.yellow) + ' / ' + ddPct(m.gray) : '—'; }
   function ddStat(label, value, sub) {
     return '<div class="dd-stat"><div class="dd-stat-label">' + escHtml(label) + '</div>' +
@@ -646,8 +653,13 @@
   }
 
   function renderDebateStats(s) {
-    var flags = 'App: ' + (s.enabled ? 'ON' : 'off (DAILY_DEBATE_ENABLED)') +
-      ' · Web: ' + (s.webEnabled ? 'ON' : 'off (DAILY_DEBATE_WEB_ENABLED)') +
+    // DAILY_DEBATE_ENABLED is the master for app AND web; the web also
+    // needs its own DAILY_DEBATE_WEB_ENABLED.
+    var web = s.webEnabled ? 'ON'
+      : !s.enabled ? (s.webSwitch ? 'off (web switch set, master off)' : 'off (master off)')
+      : 'off (DAILY_DEBATE_WEB_ENABLED)';
+    var flags = 'Master, app + web: ' + (s.enabled ? 'ON' : 'off (DAILY_DEBATE_ENABLED)') +
+      ' · Web: ' + web +
       ' · Launch day ' + s.launchDay +
       (s.notStarted ? ' (not started yet)' : ' · Today #' + s.todayPuzzle) +
       ' · ' + s.window.fromDay + ' to ' + s.window.toDay + ' (' + s.timeZone + ')';
@@ -682,7 +694,7 @@
       var tsum = function(e) { var x = tl2[e]; return x ? (x.app + x.web) : '—'; };
       if (d.puzzle === null || d.puzzle === undefined) {
         return '<tr><td>' + escHtml(d.day) + '</td><td class="dd-muted" colspan="11">before launch</td>' +
-          '<td>' + escHtml(d.debateActive) + '</td><td>' + escHtml(d.debateOnly) + '</td>' +
+          '<td>' + ddSplit(d.debateActive, d.debateActiveWeb) + '</td><td>' + ddSplit(d.debateOnly, d.debateOnlyWeb) + '</td>' +
           '<td>' + escHtml(tsum('viewed')) + '</td><td>' + escHtml(tsum('shared')) + '</td><td>' + escHtml(tsum('notification_opted_in')) + '</td>' +
           '<td>' + escHtml(ddUsd(d.spendUsd)) + '</td><td></td></tr>';
       }
@@ -700,8 +712,8 @@
         '<td>' + escHtml(d.newPlayers) + '</td>' +
         '<td>' + ddReturn(d.dayTwo) + '</td>' +
         '<td>' + ddReturn(d.daySeven) + '</td>' +
-        '<td>' + escHtml(d.debateActive === undefined ? '—' : d.debateActive) + '</td>' +
-        '<td>' + escHtml(d.debateOnly === undefined ? '—' : d.debateOnly) + '</td>' +
+        '<td>' + ddSplit(d.debateActive, d.debateActiveWeb) + '</td>' +
+        '<td>' + ddSplit(d.debateOnly, d.debateOnlyWeb) + '</td>' +
         '<td>' + escHtml(tsum('viewed')) + '</td>' +
         '<td>' + escHtml(tsum('shared')) + '</td>' +
         '<td>' + escHtml(tsum('notification_opted_in')) + '</td>' +

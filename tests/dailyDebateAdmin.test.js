@@ -104,7 +104,19 @@ describe('Daily Debate admin numbers on a fixture', () => {
     assert.deepEqual(s.perDay.map((d) => d.puzzle), [47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60]);
     assert.equal(s.perDay[3].day, '2026-02-19');
     assert.equal(s.perDay[3].puzzleDay, '2026-02-19');
-    assert.deepEqual([s.enabled, s.webEnabled, s.launchDay], [false, false, '2026-01-01']);
+    assert.deepEqual([s.enabled, s.webEnabled, s.webSwitch, s.launchDay], [false, false, false, '2026-01-01']);
+  });
+
+  test('a web session that also had a lesson is debate-active on the web, not debate-only', async () => {
+    const W = sid('W');
+    await db.ensureSession(W);
+    await db.recordUsage({ ts: NY_MAR1, sessionId: W, route: '/x', kind: 'debate_web', costUsd: 0.01, status: 'ok' });
+    await db.recordLessonEvent({ ts: NY_MAR1, sessionId: W, lessonId: 'u1_l1', event: 'start' });
+    const s2 = await admin.getStats({ db, days: 1, now: NOW, env: ENV, flags: { enabled: false, webEnabled: false, webSwitch: true } });
+    const d = s2.perDay[0];
+    assert.deepEqual([d.debateActive, d.debateActiveWeb, d.debateOnly, d.debateOnlyWeb], [4, 2, 1, 1]);
+    // The raw web switch is reported apart from the effective (master-gated) flag.
+    assert.deepEqual([s2.enabled, s2.webEnabled, s2.webSwitch], [false, false, true]);
   });
 
   test('puzzle #50: players, surfaces, completion, score, tiles, fallbacks, reach', () => {
@@ -174,11 +186,15 @@ describe('Daily Debate admin numbers on a fixture', () => {
     const mar1 = s.perDay.find((d) => d.day === '2026-03-01');
     assert.equal(mar1.debateActive, 3); // A, E, F
     assert.equal(mar1.debateOnly, 1);   // E: A chatted, F had a lesson
+    // The web split: E is the only website ('debate_web') player.
+    assert.equal(mar1.debateActiveWeb, 1);
+    assert.equal(mar1.debateOnlyWeb, 1);
     assert.equal(mar1.modelCalls, 3);
     close(mar1.spendUsd, 0.04, 'spend');
     close(mar1.webSpendUsd, 0.02, 'web spend');
     close(s.totals.spendUsd, 0.04, 'window spend');
     assert.equal(s.perDay[0].debateActive, 0);
+    assert.deepEqual([s.perDay[0].debateActiveWeb, s.perDay[0].debateOnlyWeb], [0, 0]);
   });
 
   test('counts only: no session id, side, topic or text anywhere in the answer', () => {
@@ -200,6 +216,15 @@ describe('Daily Debate admin numbers on a fixture', () => {
     assert.deepEqual(pre.perDay.map((d) => d.puzzle), [null, null, null]);
     assert.equal(pre.totals.players, 0);
     assert.equal(pre.earlyPuzzle, null);
+  });
+
+  test('flag helpers: the web needs the master; webSwitchOn reads the web switch alone', () => {
+    const routes = require('../lib/dailyDebateRoutes');
+    const on = { DAILY_DEBATE_ENABLED: '0', DAILY_DEBATE_WEB_ENABLED: '1' };
+    assert.deepEqual([routes.debateEnabled(on), routes.webEnabled(on), routes.webSwitchOn(on)], [false, false, true]);
+    const both = { DAILY_DEBATE_ENABLED: '1', DAILY_DEBATE_WEB_ENABLED: 'true' };
+    assert.deepEqual([routes.webEnabled(both), routes.webSwitchOn(both)], [true, true]);
+    assert.equal(routes.webSwitchOn({}), false);
   });
 
   test('days clamps to 1-90, default 14', () => {
@@ -252,7 +277,7 @@ describe('GET /api/admin/daily-debate/stats', () => {
     assert.equal(res.headers.get('cache-control'), 'no-store');
     const s = await res.json();
     assert.equal(s.ok, true);
-    assert.deepEqual([s.enabled, s.webEnabled, s.days], [true, false, 2]);
+    assert.deepEqual([s.enabled, s.webEnabled, s.webSwitch, s.days], [true, false, false, 2]);
     assert.equal(s.totals.players, 1);
     assert.equal(s.totals.completed, 1);
     assert.equal(s.totals.bySurface.mac, 1);

@@ -2150,11 +2150,12 @@ module.exports = {
   //                    by the surface of that first attempt; back2 = an
   //                    attempt on n + 1, back7 = an attempt on n + 7
   //       players:  number   distinct sessions with an attempt in [fromN, toN]
-  //       activity: [{ idx, debateActive, debateOnly, usd, webUsd, calls }]
+  //       activity: [{ idx, debateActive, debateOnly, debateActiveWeb, debateOnlyWeb, usd, webUsd, calls }]
   //                    per product day of `days` (STREAK_TZ, oldest first):
   //                    sessions with a debate model call, those whose only
   //                    activity that day was debate calls (no other ledger
-  //                    activity, no lesson events), and the debate spend
+  //                    activity, no lesson events), the …Web counts of those
+  //                    with a website ('debate_web') call, and the debate spend
   //       tallies:  [{ day, event, client, count }]   fromDay..toDay
   //       outages:  [{ n, reason, firstSeenAt }] }
   async ddAdminRaw({ fromN, toN, cohortFromN, days, fromDay, toDay }) {
@@ -2218,18 +2219,22 @@ module.exports = {
       const dhi = days[days.length - 1].end;
       const cte = `WITH ${daysCte(days)}`;
       // One row per (session, product day): dd is 1 for a debate call, 0
-      // for any other activity (the same activity rule as DAU).
+      // for any other activity (the same activity rule as DAU); web is 1
+      // for a website debate call (kind 'debate_web'), so the web share of
+      // debate DAU can be read apart from the apps'.
       const actRows = await query(
         `${cte},
          act AS (
-           SELECT session_id, ts, CASE WHEN kind IN ('debate', 'debate_web') THEN 1 ELSE 0 END AS dd
+           SELECT session_id, ts, CASE WHEN kind IN ('debate', 'debate_web') THEN 1 ELSE 0 END AS dd,
+                  CASE WHEN kind = 'debate_web' THEN 1 ELSE 0 END AS web
              FROM usage WHERE ${ACTIVITY_USAGE_WHERE} AND ts >= ? AND ts < ?
            UNION ALL
-           SELECT session_id, ts, 0 AS dd FROM lesson_events WHERE ts >= ? AND ts < ?
+           SELECT session_id, ts, 0 AS dd, 0 AS web FROM lesson_events WHERE ts >= ? AND ts < ?
          )
-         SELECT y.idx AS idx, SUM(y.any_dd) AS debate_active, SUM(y.all_dd) AS debate_only
-           FROM (SELECT x.session_id AS session_id, x.idx AS idx, MAX(x.dd) AS any_dd, MIN(x.dd) AS all_dd
-                   FROM (SELECT a.session_id AS session_id, ${dayIdxSql('a.ts')} AS idx, a.dd AS dd
+         SELECT y.idx AS idx, SUM(y.any_dd) AS debate_active, SUM(y.all_dd) AS debate_only,
+                SUM(y.any_web) AS debate_active_web, SUM(y.all_dd * y.any_web) AS debate_only_web
+           FROM (SELECT x.session_id AS session_id, x.idx AS idx, MAX(x.dd) AS any_dd, MIN(x.dd) AS all_dd, MAX(x.web) AS any_web
+                   FROM (SELECT a.session_id AS session_id, ${dayIdxSql('a.ts')} AS idx, a.dd AS dd, a.web AS web
                            FROM act a ${dayJoinSql(days, 'a.ts')}) x
                   GROUP BY x.session_id, x.idx) y
           GROUP BY y.idx`,
@@ -2248,10 +2253,16 @@ module.exports = {
       const byIdx = new Map();
       const slot = (idx) => {
         const i = num(idx);
-        if (!byIdx.has(i)) byIdx.set(i, { idx: i, debateActive: 0, debateOnly: 0, usd: 0, webUsd: 0, calls: 0 });
+        if (!byIdx.has(i)) byIdx.set(i, { idx: i, debateActive: 0, debateOnly: 0, debateActiveWeb: 0, debateOnlyWeb: 0, usd: 0, webUsd: 0, calls: 0 });
         return byIdx.get(i);
       };
-      for (const r of actRows) { const s = slot(r.idx); s.debateActive = num(r.debate_active); s.debateOnly = num(r.debate_only); }
+      for (const r of actRows) {
+        const s = slot(r.idx);
+        s.debateActive = num(r.debate_active);
+        s.debateOnly = num(r.debate_only);
+        s.debateActiveWeb = num(r.debate_active_web);
+        s.debateOnlyWeb = num(r.debate_only_web);
+      }
       for (const r of spendRows) { const s = slot(r.idx); s.calls = num(r.calls); s.usd = num(r.usd); s.webUsd = num(r.web_usd); }
       activity = [...byIdx.values()].filter((s) => s.idx >= 0 && s.idx < days.length).sort((a, b) => a.idx - b.idx);
     }
