@@ -105,6 +105,18 @@ public final class AppShortcutRouter: ObservableObject {
         return true
     }
 
+    /// Fires when a tab is asked for (and once on subscribe), for the shell
+    /// to call `takeRequestedTab()`. Delivered on the next main-queue turn:
+    /// `$requestedTab` itself emits in `willSet`, before the new value is
+    /// stored, so a take inside that callback found nothing — "Chat with
+    /// Merc" did nothing while the shell was already up.
+    var requestedTabChanges: AnyPublisher<Void, Never> {
+        $requestedTab
+            .map { _ in () }
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
+    }
+
     /// The requested tab, cleared — nil if none is waiting.
     func takeRequestedTab() -> AppShellView.Tab? {
         guard let tab = requestedTab else { return nil }

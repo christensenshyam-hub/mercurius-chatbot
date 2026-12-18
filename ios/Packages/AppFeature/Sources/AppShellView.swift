@@ -249,7 +249,7 @@ struct AppShellView: View {
         .onChange(of: pendingLessonId) { _, _ in presentPendingLesson() }
         // An App Shortcut or quick action asking for a tab (also read on
         // appear: onReceive delivers the current value first).
-        .onReceive(AppShortcutRouter.shared.$requestedTab) { _ in presentRequestedTab() }
+        .onReceive(AppShortcutRouter.shared.requestedTabChanges) { _ in presentRequestedTab() }
         #if os(iOS) || os(macOS)
         // No reminder banners while a lesson or unit check is on screen
         // (retention audit finding 17): they go quietly to the list. Only

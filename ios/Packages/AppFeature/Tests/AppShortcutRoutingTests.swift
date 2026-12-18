@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import Testing
 @testable import AppFeature
 import CurriculumFeature
@@ -161,5 +162,26 @@ struct AppShortcutRoutingTests {
         #expect(router.takeRequestedTab() == .chat)
         #expect(router.takeRequestedTab() == nil)
         #expect(router.requestedTab == nil)
+    }
+
+    @Test("A tab asked for while the shell is up can be taken when the change arrives")
+    @MainActor
+    func requestedTabChangeDeliversAfterStore() async {
+        // The shell takes the tab in its onReceive callback. With the raw
+        // `$requestedTab` (willSet) that take found nil, so a quick action
+        // chosen while the shell was up never switched tabs.
+        let router = AppShortcutRouter()
+        var taken: [AppShellView.Tab] = []
+        let subscription = router.requestedTabChanges.sink { _ in
+            if let tab = router.takeRequestedTab() { taken.append(tab) }
+        }
+        router.requestedTab = .chat
+        for _ in 0..<50 where taken.isEmpty {
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(taken == [.chat])
+        #expect(router.requestedTab == nil)
+        subscription.cancel()
     }
 }
