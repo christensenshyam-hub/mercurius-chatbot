@@ -153,7 +153,7 @@ At AX3 the text-size offer is absent. That is by design: the system size is alre
 - **The printable completion and "Who to call" cards** (curriculum §6) are the certificate work's.
 - **The web widgets** don't offer Basics.
 - **Reminders** keep their existing notification text (opt-in, as before). A Basics learner who turns on "Remind me to practice" gets the weekly nudges with a lesson link into Basics, and the nudge skips a week whose goal is met by Basics lessons. The daily streak reminder is off the first-run screen; it is still in the Progress hub for Deep-dive learners.
-- **The App Store review prompt** still counts Basics completions toward its 3rd and 10th.
+- **The App Store review prompt** still counts Basics completions toward its count (`ReviewPromptPolicy`: from the 3rd finished lesson, at most once per app version).
 - **The recorded replay is the phone's.** The chip's hint says "Click" on a Mac, but the replayed session was recorded with `platform_ios`, so the Mac shots show "tap the microphone" in Merc's first reply. Live, the server words it for a Mac.
 - **Return on the Mac's "Your path".** Return used to start Lesson 1. With two equal choices neither is the default, so Return now does nothing there and the learner clicks one. Founder question 1 below would settle it.
 - **The recorded replay predates the server's clean-up.** The recorded reply in the shots has "just like this one" and "just by asking". The server now removes "just" and "simply" from Basics replies (`lib/basicsVoice.js` on `feat/basics-server`), so a live lesson won't show them; the replay is the old recording.
