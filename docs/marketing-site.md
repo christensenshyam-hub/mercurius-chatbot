@@ -177,16 +177,24 @@ rig and what was measured: `docs/merc-intro.md`.
 
 - **How it starts.** An inline gate in the head (written by
   `build-site-chrome.mjs`, `index.html` only) decides before the first paint
-  and adds `html.intro`; `home.css` then draws a curtain of the page's own
-  night. `intro.js` is the first deferred script and takes over in the same
-  frame. If it arrives more than 0.9 s after the gate, the curtain fades over
-  0.3 s and nothing plays (`html.intro-late`); if it never runs, a CSS
-  failsafe fades the curtain from 1.2 s. It doesn't use GSAP, so it plays
-  (and hands off) even if `gsap.js` fails.
+  and adds `html.intro`, and preloads `intro.js`; `home.css` then draws a
+  curtain of the page's own night. `intro.js` is the first deferred script
+  and takes over in the same frame, usually before the first paint. The
+  curtain drops by itself, at once (no fade), 0.3 s after its first frame,
+  and `intro.js` only takes over while it is still up: if it comes later,
+  or never runs, the page is simply there (`html.intro-late` when it came
+  late). So a slow load never hides the page more than 0.3 s longer than
+  it would without the shot. The shot's clock starts once the page's other
+  deferred scripts have run (at most 0.25 s of frame 0), on the frame after.
+  It doesn't use GSAP, so it plays (and hands off) even if `gsap.js` fails.
 - **Who never sees it:** a URL with a `#hash` (deep links such as `/#demo`,
   `/#cta`, `/#reels`) or `?tokenizer=`; `prefers-reduced-motion`, forced
   colours, Data Saver (`navigator.connection.saveData`) or
-  `prefers-reduced-data`; a reload or Back/Forward; a second homepage view in
+  `prefers-reduced-data`; a connection Chrome's Network Information rates
+  slower than a good 4G (`effectiveType` 2g/3g, or `rtt` over 120 ms;
+  not `downlink`, which a fresh Chrome profile reports as about 1.5 Mbit/s
+  on any line; Safari exposes none of it, so there the 0.3 s curtain is the
+  guard); a reload or Back/Forward; a second homepage view in
   the same session (`sessionStorage['mercurius-intro']`, set when it
   starts); windows under 320 × 480; a hidden tab; crawler and link-preview
   user agents; no JS. They all get the page exactly as before.
@@ -211,15 +219,35 @@ rig and what was measured: `docs/merc-intro.md`.
   motion, forced colours and Data Saver) and exposes `window.__mercIntro`:
   `seek(t)` (pause and render exactly at `t`, 0–5 s), `play()`, `pause()`,
   `finish()`, `replay()`, `layout()` (the measured composition), `frames`
-  (rAF timestamps while playing), `rig` (the pose API) and `last` (why it
-  ended). `/?introdebug=hold` builds the overlay and holds at 0 s for
-  stepped capture. To see it again as a visitor would, open the homepage
+  (rAF timestamps while playing) and `clock` (the shot's time on each of
+  those frames), `rig` (the pose API) and `last` (why it ended).
+  `/?introdebug=hold` builds the overlay and holds at 0 s for stepped
+  capture. To see it again as a visitor would, open the homepage
   in a new tab or window (or clear the session flag:
   `sessionStorage.removeItem('mercurius-intro')`, then navigate, not reload).
-- **Checks.** `check-tokenizer.mjs` runs its loads as a second page view
-  (the shot already seen), then plays the shot at 1280 × 900 and 390 × 844,
-  ends it with Escape and re-checks the card. There is no dedicated
-  `check-intro` script yet (see `docs/merc-intro.md`, "As built").
+- **Checks.** With the site served on 8160
+  (`cd marketing && python3 -m http.server 8160`):
+
+  ```bash
+  node scripts/check-intro.mjs   # or pass another URL; needs Google Chrome
+  ```
+
+  It drives headless Chrome over the DevTools protocol, a new tab per
+  scenario, and fails (exit 1) unless: a first visit plays the shot and ends
+  in the normal page (no overlay or curtain, one Merc, back in `.film-merc`,
+  his markup exactly as generated) and a second visit in the session
+  doesn't play it; there is one Merc in every frame; Skip (click and
+  keyboard), Escape, a wheel, a scroll and a tap end it at once, the tap
+  clicking nothing under it; the replay through Merc (click, tap, Enter)
+  ends identically, with focus back on him; deep links, reduced motion,
+  Save-Data, slow connections, no JS and a blocked `intro.js` give the
+  normal page (the curtain gone within 0.5 s of the first paint), and a
+  blocked `gsap.js` still plays and hands off; nothing overflows at 320 to
+  1920 px through the shot; the last frame equals a page skipped early
+  (pixel diff); and nothing logs a console error. `CHECK_INTRO_OUT=<dir>`
+  keeps the screenshots it compares. `check-tokenizer.mjs` also runs its
+  loads as a second page view (the shot already seen), then plays the shot
+  at 1280 × 900 and 390 × 844, ends it with Escape and re-checks the card.
 
 ### The scroll film
 
@@ -546,16 +574,17 @@ width, so paragraphs keep their line count when Inter swaps in.
   play button is pressed. The hero phone is HTML and CSS, not an image; the
   six `#app` screenshots (WebP, 30 to 70 KB, 286 KB in all) and the QR load
   lazily, only on scroll.
-- Merc's opening shot adds `intro.js` (56 KB, about 19 KB gzipped) and
+- Merc's opening shot adds `intro.js` (58 KB, about 20 KB gzipped) and
   grows `index.html` by 5 KB (the rigged Merc and the head gate) and
-  `home.css` by 4 KB: about 66 KB uncompressed on a first load, 21 KB
+  `home.css` by 4 KB: about 68 KB uncompressed on a first load, 22 KB
   gzipped. It fetches nothing else (no fonts, images or data), draws its
-  stars on one canvas freed at the end, and doesn't use GSAP. Measured
-  numbers (LCP, CLS, blocking time) are in `docs/merc-intro.md`, "As built".
-  One known cost before deploy: on a slow connection (Lighthouse's slow 4G)
-  `intro.js` arrives too late, so the shot doesn't play, but the curtain
-  still hides the painted page until its failsafe (gone at about 3.3 s,
-  where main shows the h1 at about 1.8 s). Open question 9 there.
+  stars on one canvas freed at the end, and doesn't use GSAP. When the shot
+  will play, the gate preloads `intro.js`, so it shares the line with the
+  first paint (+48 ms median on fast 4G, uncompressed); on a connection
+  Chrome rates slow the shot is skipped and the page paints as on main, and
+  wherever `intro.js` is late the curtain drops 0.3 s after its first frame.
+  Measured numbers (LCP, CLS, blocking time, slow connections, smoothness)
+  are in `docs/merc-intro.md`, "As built".
 - Merc is inline SVG; logos are cacheable SVG files. Every `<img>`
   carries width and height so nothing shifts while it loads.
 - No third-party scripts: GSAP and Lenis are vendored and served as first-party files

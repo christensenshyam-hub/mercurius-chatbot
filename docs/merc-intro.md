@@ -2,7 +2,7 @@
 
 Production design for the homepage's opening shot. A 5.0-second, full-viewport scene: a shooting star in a layered starfield turns out to be Merc flying at the camera. He loops once in the air, brakes, settles, blinks, tilts his head and waves while "Hey, I’m Merc." and "Let’s figure out AI together." appear. Then he notices the right side of the frame, dips and launches. His trail draws the Mercurius question mark and holds it for a moment. The intro type dissolves, the hero copy comes up, the phone rises, and Merc lands in the spot he already has beside the phone. It is **one continuous shot**: no cut, no flash, and only one Merc.
 
-Status: **built** (2026-12-17) on branch `site/merc-intro`, based on main `a235990`; not deployed, waiting for the founder's review and the open questions (§9). Sections 0–10 are the design (revision 2, after a design review); **"As built" just below records where the build differs, how to run and debug it, and what was measured.** The rules in `docs/marketing-site.md` and `docs/marketing-home-v2.md` (both "Rules that do not bend" and "v3 motion") still apply. Where this document seems to conflict with them, they win.
+Status: **built** (2026-12-17) on branch `site/merc-intro`, based on main `a235990`; not deployed. The founder approved the look as built (§9 records the decisions); an engineering pass followed the same day ("As built", "Engineering pass"), with every stepped frame unchanged. Sections 0–10 are the design (revision 2, after a design review); **"As built" just below records where the build differs, how to run and debug it, and what was measured.** The rules in `docs/marketing-site.md` and `docs/marketing-home-v2.md` (both "Rules that do not bend" and "v3 motion") still apply. Where this document seems to conflict with them, they win.
 
 Source note: revision 1 was written from the task's summary because the founder's full brief wasn't at its path yet. Revision 2 is checked against the full brief (scratchpad `merc-intro-brief.md`, 2026-12-17); §0 now follows it.
 
@@ -38,13 +38,14 @@ Source note: revision 1 was written from the task's summary because the founder'
 
 | File | What it is |
 |---|---|
-| `marketing/intro.js` (new) | The rig API (`MercRig`, §3.3) and the shot: gate re-check, overlay, `render(t)`, `finish()`, replay, debug hook. 56 KB raw, about 19 KB gzipped. No dependencies, no GSAP. |
+| `marketing/intro.js` (new) | The rig API (`MercRig`, §3.3) and the shot: gate re-check, overlay, `render(t)`, `finish()`, replay, debug hook. 58 KB raw, about 20 KB gzipped. No dependencies, no GSAP. |
 | `scripts/build-merc-rig.mjs` (new, `--check`) | Writes the jointed Merc into `index.html` (`MERC-RIG` markers) from `assets/brand/merc.svg`. |
-| `marketing/index.html` | Only through generators: the rigged Merc (build-merc-rig), the head gate and `intro.js` as the first deferred script (build-site-chrome). |
+| `marketing/index.html` | Only through generators: the rigged Merc (build-merc-rig), the head gate (which also preloads `intro.js` when it covers) and `intro.js` as the first deferred script (build-site-chrome). |
 | `marketing/home.css` | "Opening shot" section: curtain and failsafe, overlay layers, Skip and the Merc replay button, `.is-greeted`, print and forced-colours rules. |
 | `marketing/motion.js` | The two hooks of §5.5 (lesson hold, foot veil) and the faded-Merc `visibility` rule. No new ScrollTrigger. |
-| `scripts/build-site-chrome.mjs` | `INTRO_GATE`, `INTRO_V = '1'`, `HOME_CSS_V`/`MOTION_V` → 4. |
+| `scripts/build-site-chrome.mjs` | `INTRO_GATE`, `INTRO_V = '2'`, `HOME_CSS_V` → 5, `MOTION_V` → 4. |
 | `scripts/check-tokenizer.mjs` | §8.2: every load runs as a second page view; a first-visit block plays the shot, ends it with Escape and re-checks the card. |
+| `scripts/check-intro.mjs` (new) | §8.1, the shot's own check (59 assertions; what it covers and what it doesn't is under "Engineering pass"). |
 
 ### Where the build differs from §2–§8
 
@@ -53,17 +54,18 @@ Source note: revision 1 was written from the task's summary because the founder'
 - **The trail's glow** is six stacked strokes (widths 1, 1.45, 2, 2.7, 3.6, 4.6 × w; opacities 0.95 down to 0.03) plus the hot head, instead of four, so there are no visible bands.
 - **Greeting layout.** The greeting block (Merc at S0, a gap, the two lines) is centred at 0.49 H (mobile 0.47 H), and S0 is also capped so the block fits with a `max(24 px, 0.06 H)` margin. The mobile display line is `min(0.93 × h1 size, 0.105 W)`.
 - **The greeting is unpainted** (`visibility: hidden` on `.mi-type`) whenever no word shows, so a font swap under the curtain adds no layout shift (it added about 0.006 CLS at 1440 × 900 before this).
-- **The ? lookup table** is built during the hover (from 2.0 s), not in the late reads.
-- **`scripts/check-intro.mjs` (§8.1) was not built.** Its checks were run during the build with throwaway CDP scripts (end-frame identity, one Merc per frame, skips, bypasses, mobile clipping, screencast smoothness); none is in the repo. Until it exists, `check-tokenizer.mjs` (§8.2) is the only automated guard on the shot.
-- **Budget.** `intro.js` is 56 KB raw / 19 KB gzipped against §4.1's ≤ 32 KB / ≤ 11 KB.
+- **The ? lookup table** is built before the clock starts (it was built during the hover, from 2.0 s, until the engineering pass), not in the late reads.
+- **`scripts/check-intro.mjs` (§8.1)** was built in the engineering pass; it covers most of §8.1, not all of it (below).
+- **The curtain and the go/no-go** changed in the engineering pass (§5.2 has a note): the gate also skips slow connections and preloads `intro.js`, the curtain drops at once 0.3 s after its first frame, and `intro.js` takes over only while it is up.
+- **Budget.** `intro.js` is 58 KB raw / 20 KB gzipped against §4.1's ≤ 32 KB / ≤ 11 KB.
 
 ### Running, replaying, debugging
 
 - **As a visitor:** open `/` in a new tab or window (a reload or Back never plays it; the session flag is `sessionStorage['mercurius-intro']`). Skip with the button, Escape, a scroll, a tap or Tab-Tab. Replay by clicking (or Enter/Space on) the hero Merc, "Replay Merc’s hello".
-- **`/?introdebug`** forces it on, ignoring the session flag, hash, navigation type and user agent (reduced motion, forced colours and Data Saver still win). It exposes `window.__mercIntro`: `duration`, `beats`, `seek(t)`, `play()`, `pause()`, `finish()`, `replay()`, `layout()`, `frames` (rAF timestamps while playing), `rig`, `running`, `last` (why it ended); and `window.__mercRig` (the rig constructor).
+- **`/?introdebug`** forces it on, ignoring the session flag, hash, navigation type and user agent (reduced motion, forced colours and Data Saver still win). It exposes `window.__mercIntro`: `duration`, `beats`, `seek(t)`, `play()`, `pause()`, `finish()`, `replay()`, `layout()`, `frames` (rAF timestamps while playing, reset per play) and `clock` (the shot's time on each of those frames), `rig`, `running`, `last` (why it ended); and `window.__mercRig` (the rig constructor).
 - **`/?introdebug=hold`** builds the overlay and holds at 0 s: step `seek(t)` and screenshot for exact frames (this is how the previews below were made).
 
-### Checks (final pass, 2026-12-17)
+### Checks (the build's final pass, 2026-12-17; the engineering pass's are below)
 
 | Check | Result |
 |---|---|
@@ -72,7 +74,7 @@ Source note: revision 1 was written from the task's summary because the founder'
 | `npm test` | 2098 tests, 2098 pass (one earlier run of four had 1 failure that didn't reproduce) |
 | `check-tokenizer.mjs` (local server) | 157 passed, 0 failed (twice: before and after the greeting fix). One run in between had 156/1: "the announcement is cleared once read" (the card's live region, on a load where the shot doesn't play) found the text not yet cleared; it passed on the next run. |
 
-### Measured (headless Chrome, cold cache, local static server, no compression)
+### Measured (the build, before the engineering pass; headless Chrome, cold cache, local static server, no compression)
 
 Desktop is 1440 × 900 @2x with no throttling (5 runs, medians). Mobile is 390 × 844 @3x with touch, an iPhone user agent and 4× CPU throttling, on two networks: "fast 4G" (60 ms RTT, 9 Mbps) and Lighthouse's "slow 4G" (150 ms RTT, 1.6 Mbps), 3 runs each. LCP and CLS are the browser's own entries (CLS without recent input); TBT is the sum of long-task time over 50 ms from FCP to 10 s (desktop) or 20 s (mobile); bytes are every response's transfer size in that window.
 
@@ -89,11 +91,62 @@ Desktop is 1440 × 900 @2x with no throttling (5 runs, medians). Mobile is 390 �
 
 - The desktop CLS is the page's own (statement lines and the hero device moving as STORY sets up and fonts swap, the same sources on main); its run-to-run range is wider than any difference between the columns. Desktop LCP is the statement line, as on main.
 - On fast 4G with 4× CPU, `intro.js` took over 0.60–0.79 s after the gate in 11 of 12 runs (shot and Escape runs, before and after the last fix); in one it ran 0.90 s after the gate, just past the window, and the curtain faded with no shot (`html.intro-late`). So the margin is thin: any slower connection loses the shot. Three of the six earlier runs showed one long task (TBT 6, 15 and 16 ms); the six final runs show none.
-- **Slow 4G is a real cost.** `intro.js` can only run once the whole 105 KB `index.html` has arrived and parsed, which on slow 4G is about 4.7 s after navigation, far past the 0.9 s window, so the shot never plays (6 of 6 runs). Meanwhile the curtain hides the already-painted page until the CSS failsafe: it starts fading at 2.95–3.00 s and is gone at 3.25–3.30 s, against the h1 visible at about 1.8 s on main. LCP doesn't show this (it ignores occlusion). See open question 9.
+- **Slow 4G is a real cost.** `intro.js` can only run once the whole 105 KB `index.html` has arrived and parsed, which on slow 4G is about 4.7 s after navigation, far past the 0.9 s window, so the shot never plays (6 of 6 runs). Meanwhile the curtain hides the already-painted page until the CSS failsafe: it starts fading at 2.95–3.00 s and is gone at 3.25–3.30 s, against the h1 visible at about 1.8 s on main. LCP doesn't show this (it ignores occlusion). See open question 9; fixed in the engineering pass.
 - Bytes added on a first load: `intro.js` 55.9 KB, `index.html` +5.1 KB, `home.css` +4.4 KB, `motion.js` +0.9 KB (uncompressed). Gzipped (`gzip -9`) the four files grow by about 21 KB.
 - No console errors in any run.
-- **Smoothness** (real-time `Page.startScreencast`, frame times from `__mercIntro.frames`, `?introdebug` playing). 1440 × 900 @2x, 4 runs: median frame 16.7 ms, p95 16.8 ms; every frame over 34 ms fell in the first 0.2 s of the clock (the black opening, while the page's other scripts and fonts load), from 67 ms up to one 850 ms stall in one run, which ate into the shooting star's start. 390 × 844 @3x: unthrottled p95 16.8 ms, max 50 ms; at a 4× CPU throttle (3 runs) p95 16.8 ms, but one run had a 383 ms and a 150 ms stall at 3.15–3.68 s (the notice, dip and launch). Neither stall showed as a long task, and its cause isn't found yet.
+- **Smoothness** (real-time `Page.startScreencast`, frame times from `__mercIntro.frames`, `?introdebug` playing). 1440 × 900 @2x, 4 runs: median frame 16.7 ms, p95 16.8 ms; every frame over 34 ms fell in the first 0.2 s of the clock (the black opening, while the page's other scripts and fonts load), from 67 ms up to one 850 ms stall in one run, which ate into the shooting star's start. 390 × 844 @3x: unthrottled p95 16.8 ms, max 50 ms; at a 4× CPU throttle (3 runs) p95 16.8 ms, but one run had a 383 ms and a 150 ms stall at 3.15–3.68 s (the notice, dip and launch). Neither stall showed as a long task, and its cause wasn't found then (see "Engineering pass").
 - **End frame and one Merc** in the final captures: after `finish()` there is exactly one `svg.merc-svg`, back in `.film-merc`, no overlay, and no horizontal overflow (scroll width = client width at 1440, 1280 and 390).
+
+### Engineering pass (2026-12-17, evening)
+
+The founder approved the look as built, so this pass changed engineering only: no choreography, timing, pose, size, colour, type or composition. Commits `28695cb`…`28bfcb4` on `site/merc-intro`, plus this documentation.
+
+**What changed**
+
+1. **Slow loads never hold the page behind the curtain.** The gate skips the shot on a connection Chrome's Network Information rates slower than a good 4G (`effectiveType` 2g/3g, or `rtt` over 120 ms; Lighthouse's slow 4G reads 150, the "fast 4G" profile below reads 50). It doesn't use `downlink`: a fresh Chrome profile reports about 1.5 Mbit/s whatever the line, which skipped the shot on every first visit until check-tokenizer caught it. When the gate covers, it also preloads `intro.js`, so `intro.js` is there when the document finishes parsing instead of queueing behind the page's images; on fast 4G the shot now starts with the first paint. The curtain drops by itself, at once (no fade), 0.3 s after its first frame (it was a 1.2 s failsafe plus a 0.3 s fade), `html.intro-late` has no curtain, and `intro.js` takes over only while the curtain is still up (it reads `body::after`'s computed style) instead of within 0.9 s of the gate. Safari exposes no connection hints, so there the 0.3 s curtain is the only guard.
+2. **No start-up stalls in the clock.** Traced with CDP (`devtools.timeline`, `gpu`, `viz` and more): at 4× CPU, `intro.js`'s own evaluation takes 50–150 ms (mostly the page's first forced style and layout, which the page pays anyway), the first frame 45–105 ms, then `motion.js` and the libraries about 100 ms, all landing in the clock's first frames; and the first rAF timestamp predates `intro.js`'s set-up, so the clock started with a jump. In the build's traces the ? lookup table cost a 42–47 ms frame at 2.0 s (161 `getPointAtLength` calls). Now, before the clock starts: the lookup table is built; `render()` runs once per beat to compile its paths, then frame 0 is rendered again in the same task, so none of it is painted (the burst's hidden transforms are taken off too); frame 0 holds until `DOMContentLoaded` (at most 250 ms); and the clock starts on the frame after. A later stall in the dark opening (clock under 0.3 s, before the shooting star) moves the clock by at most one frame. The 383 ms + 150 ms stall at 3.15–3.68 s on a throttled phone didn't reproduce in more than 20 throttled runs (with and without a screencast and network throttling); traces after the change show no main-thread task over 40 ms after the clock's first 0.4 s. One trace in five on fast 4G had a 137 ms GPU-process raster flush (Dawn) near the start: headless Chrome's GPU stack, not the page.
+3. **`scripts/check-intro.mjs`** (below).
+4. **Versions:** `INTRO_V` 1 → 2 and `HOME_CSS_V` 4 → 5 in `build-site-chrome.mjs` (the gate's preload URL follows `INTRO_V`).
+5. **Size:** the only dead code was the hover-time lookup-table build (now done before the clock), removed. `intro.js` is 58,383 bytes, 19,900 gzipped (`gzip -9`), up from 55,999 / 18,971 at `4966c9b`, for the new start-up logic and its comments. There were no duplicated tables; `POSES` keeps two poses the shot doesn't use (`blink`, `waveOut`) because the documented rig API exposes them.
+
+**Frames.** Stepped frames (`?introdebug=hold`, `seek(t)` every 0.1 s from 0 to 5.0, then `finish()`), 52 per size, at 1440 × 900 @2x, 1280 × 800 @2x and 390 × 844 @3x (touch, iPhone user agent), before (`4966c9b`, captured from a clean worktree; two captures were identical) and after: **every frame is pixel-identical** at all three sizes (max channel delta 0, mean 0). One intermediate version (the `render()` warm-up without taking the burst's transforms off) changed 7 frames between 0.3 and 0.9 s by up to 74 levels on a few dozen pixels; it was fixed before it was committed.
+
+**Slow connections** (390 × 844 @3x, touch, iPhone UA, 4× CPU, cold cache, uncompressed local server; "headline visible" is the first frame in which `#hero-headline` is unoccluded and opaque; times from navigation, medians):
+
+| | main `a235990` | `4966c9b` | this pass |
+|---|---|---|---|
+| Fast 4G (60 ms, 9 Mbit/s): the shot plays | — | 11 of 12 (the build's runs) | **8 of 8** (and 4 of 4 with no connection hints, as in Safari) |
+| Fast 4G: first paint | 500 ms | about 520 ms | 548 ms (the preloaded `intro.js` shares the line) |
+| Fast 4G: take-over after the curtain's first frame | — | 160–490 ms (limit: 0.9 s from the gate) | 0–180 ms (limit: 300 ms) |
+| Slow 4G (150 ms, 1.6 Mbit/s): headline visible | 1,674 ms (FCP 1,780) | 3,240 ms: no shot, curtain until the failsafe | **1,650 ms (FCP 1,756): no shot, no curtain** |
+| Slow 4G with no connection hints (as in Safari) | — | 3,240 ms (as above) | the shot plays: first paint 2,124 ms (+344 ms on main), headline after the shot at 7.39 s |
+
+- When `intro.js` comes late anyway (measured with the preload taken out, slow 4G, no hints), the headline shows about 0.3 s after FCP (+297 to +313 ms), against +1.48 to +1.50 s at `4966c9b`. check-intro holds it under 0.5 s after the first paint with `intro.js` blocked.
+- The preload fetches nothing new; it only moves `intro.js` earlier. Its cost is first paint, on visits where the shot will play: +48 ms median on fast 4G, +344 ms on slow 4G with no hints, both uncompressed (Netlify serves `intro.js` gzipped, about 20 KB instead of 58 KB, so the real cost should be about a third).
+
+**Smoothness** (real time, `?introdebug`, cold cache, no tracing or screencast, 5 runs each; "clock step" is the largest jump of the shot's time between two painted frames, the skip a visitor would see):
+
+| | `4966c9b`: worst gap / runs with a gap over 34 ms / clock step | this pass |
+|---|---|---|
+| 1440 × 900 @2x | 50 ms / 1 of 5 / 50 ms | 17 ms / 0 of 5 / 17 ms |
+| 390 × 844 @3x, 4× CPU | 133 ms / 3 of 5 / 133 ms | 50 ms / 1 of 5 / **17 ms** (absorbed in the opening) |
+| 390 × 844 @3x, 4× CPU, fast 4G | 67 ms / 1 of 5 / 67 ms | 33 ms / 0 of 5 / 33 ms |
+
+p95 frame time is 16.7–16.8 ms everywhere. On fast 4G the clock now starts 0.84–0.87 s after navigation (0.76–0.87 s at `4966c9b`), so the hold doesn't start the shot later than before.
+
+**`scripts/check-intro.mjs`** (59 assertions, about 75 s; `node scripts/check-intro.mjs [url]`, default `http://127.0.0.1:8160/index.html`; `CHECK_INTRO_OUT=<dir>` keeps the screenshots it compares). One headless Chrome, a new tab per scenario, so each is a first visit in a fresh session; `navigator.connection` is set per scenario so the gate is deterministic. It covers §8.1 items 2 (the end frame: played against skipped early, pixel diff, and the swap at `END`), 3 (one Merc, every 1/60 s), most of 4 (Skip by click and by keyboard, Escape, a wheel, a scroll, a tap with its click swallowed and a later tap not; a scroll event at 0 and a toolbar resize don't end it), most of 5 (`#demo`, `#reels`, `#cta`, `?tokenizer=`, reduced motion also with `?introdebug`, forced colours, Save-Data, a reload, the session flag, no JS, and slow connections), 6 (`intro.js` and `gsap.js` blocked), 9 (no overflow at 320, 390, 768, 1024, 1280, 1440 and 1920 through the shot), the replay through Merc (click, tap, Enter; it ends identically, focus back on him), §3.4's markup at rest, and no console errors. Not covered yet (manual or throwaway scripts): Back/Forward, the resize and `visibilitychange` skips, Escape at several times, an exception injected into `render()`, §3.4's pixel diffs at DPR 2 and 4, CLS and LCP (item 8; check-tokenizer measures the shot's CLS), the AX tree (10), smoothness (11), the arrival curve (12), the sparkle handoff (13), mobile clipping (14), sharpness (16), and `prefers-reduced-data` (Chrome can't emulate it without a flag). "Equal" in its pixel comparisons allows 1–2 levels on at most 0.01% of the frame: the hero's pause control is its own composited layer, and after the shot has faded it in, its raster differs from a skipped page's by up to 2 levels on 46 pixels at 1440 × 900 (the same at `4966c9b`). Both pages wait 2 s after the end, for the web fonts and the film's re-measure, before they are compared.
+
+**Checks (engineering pass, final):**
+
+| Check | Result |
+|---|---|
+| `build-site-chrome`, `build-home`, `build-tokenizer`, `build-reels`, `build-merc-rig` `--check` | all up to date (exit 0) |
+| `vendor-gsap.mjs --check` | gsap.js, scrolltrigger.js, lenis.js match their pins (npm integrity verified) |
+| `npm test` | 2098 tests, 2098 pass |
+| `check-tokenizer.mjs` | 157 passed, 0 failed (it caught the `downlink` rule first: 155/2, its first-visit block found no shot) |
+| `check-intro.mjs` | 59 passed, 0 failed (the 56-assertion version passed 3 runs in a row) |
+
+**Still open (engineering).** Safari on a slow line gets the shot, with a later first paint (the table's last row): it has no connection hints, so the gate can't tell a slow line from a fast one before the first paint. The `rtt` threshold (120 ms) is a judgment between Lighthouse's fast and slow 4G; Chrome's estimate on real phones wasn't measured. Everything above is headless Chrome on a Mac; no real iPhone or Android was used.
 
 ### Previews
 
@@ -604,6 +657,8 @@ The intro runs only if **all** of these hold. The head snippet checks them befor
 
 ### 5.2 First paint: the gate and the curtain (no flash, no delay, h1 painted)
 
+> **Revised in the engineering pass (see "As built").** The gate no longer records `__mi0`; it also skips the shot on a connection Chrome rates slower than a good 4G (`effectiveType` 2g/3g, or `rtt` > 120 ms; not `downlink`, which a fresh Chrome profile reports as about 1.5 Mbit/s on any line) and, when it covers, preloads `intro.js`. The curtain is now `animation: mi-failsafe 0s linear 0.3s forwards` (it drops at once, 0.3 s after its first frame), `html.intro-late` has no curtain, and `intro.js` takes over only while the curtain is still up (`getComputedStyle(document.body, '::after')`), instead of the 0.9 s window from the gate. The text below is the original design.
+
 A deferred script runs after the first paint. Starting the intro from `intro.js` alone would show the page and then cover it: a flash. So the **decision** moves into a tiny inline script in `<head>`. `build-site-chrome.mjs` writes it for `index.html` only; it is about 500 bytes, inline, synchronous, and touches no network or layout. It also records **when** it decided, `window.__mi0 = performance.now()`, which is the clock for the go/no-go below (not navigation start, which includes redirects, TTFB and in-app-browser cold starts):
 
 ```html
@@ -847,6 +902,8 @@ window.__mercIntro = {
 
 ### 8.1 `scripts/check-intro.mjs` (new)
 
+> Built in the engineering pass; "As built" lists which of the items below it covers.
+
 Headless Chrome over CDP, the same driver as `check-tokenizer.mjs`. Usage:
 
 ```bash
@@ -936,19 +993,21 @@ Sizes: 1440×900, 1280×800, 1920×1080, 1024×768, 1440×700, 768×1024 @2x tou
 
 ## 9. Open questions for the founder
 
+**Decided (founder, 2026-12-17):** the look is approved as built: choreography, timing, poses, sizes, colours, type and composition stay as they are. Questions 2, 3, 4, 5 and 8 are decided as marked below, and question 9 was an engineering problem, solved in the engineering pass ("As built"). Questions 1, 6 and 7 are still open.
+
 1. **GSAP.** The brief says to use the existing GSAP infrastructure (and to consider MotionPathPlugin). This design deliberately doesn't (§1.5): the intro must start before GSAP has downloaded and must work if it fails, so it runs on its own clock with hand-written eases and hand-sampled curves. The scroll film still runs on GSAP, untouched. OK?
-2. **Which Merc.** The site's art and the app's Nov 2026 Merc differ clearly (§3.5). This design keeps the site's, the logo's Merc. The blink is a squeeze of his dash eyes. Adopting the app's open eyes would be a site-wide brand change.
-3. **The colour of "Merc."** The brief says lavender. This design uses `var(--sparkle)` (`#C2AEFF`, Merc's sparkle, 9.5:1). The site's headline rule uses `var(--periwinkle)` (`#9DB2FF`, 9.0:1). Which one?
-4. **Mobile ending.** On phones his existing spot is below the fold, so he dives out of frame toward it (§2.4). The alternative is a new, visible perch on the phone's top edge at scroll 0. That would change the static mobile page for everyone, reduced motion and no-JS included.
+2. **Which Merc.** The site's art and the app's Nov 2026 Merc differ clearly (§3.5). This design keeps the site's, the logo's Merc. The blink is a squeeze of his dash eyes. Adopting the app's open eyes would be a site-wide brand change. **Decided: keep the site's Merc art.**
+3. **The colour of "Merc."** The brief says lavender. This design uses `var(--sparkle)` (`#C2AEFF`, Merc's sparkle, 9.5:1). The site's headline rule uses `var(--periwinkle)` (`#9DB2FF`, 9.0:1). Which one? **Decided: keep the lavender "Merc." as built (`var(--sparkle)`).**
+4. **Mobile ending.** On phones his existing spot is below the fold, so he dives out of frame toward it (§2.4). The alternative is a new, visible perch on the phone's top edge at scroll 0. That would change the static mobile page for everyone, reduced motion and no-JS included. **Decided: keep the dive-out ending.**
 5. **New UI text.**
    - "Skip intro";
    - the Merc button's accessible name, "Replay Merc's hello";
    - the intro's two lines, which come from the brief and are on screen only (`aria-hidden`).
-   The v3 rule is no new copy without the founder's OK.
+   The v3 rule is no new copy without the founder's OK. **Decided: keep "Skip intro" and "Replay Merc’s hello".**
 6. **First-visit cost.** First-time visitors see the headline at about 4.0 s, not at first paint, unless they skip, scroll or tap. The metrics (LCP and CLS) are unaffected (§5.6). Is that the trade the founder wants?
 7. **Replay scrolls to the top.** A replay from a scrolled position jumps to the top under the curtain, because the shot ends on the hero (§5.7). Fine?
-8. **Length.** The shot is 5.0 s, the top of the brief's 4–5 s, to give the tagline about a second of reading time and the finished ? a 0.3 s hold. Shorter is possible only by cutting one of those.
-9. **Slow connections (from the final measurements, "As built").** On Lighthouse's slow 4G the shot never plays, yet the curtain hides the painted page for about 1.45 s longer than main (gone at about 3.3 s instead of the h1 showing at about 1.8 s). Options: start the CSS failsafe earlier (it also bounds the fast-4G case, where take-over is 0.6–0.8 s after the gate); have the gate skip the curtain when `navigator.connection.effectiveType` is slower than 4G (Chrome and Android only; Safari doesn't expose it); or make the shot's start not depend on the whole HTML arriving (an inline bootstrap). Each needs a decision before deploy.
+8. **Length.** The shot is 5.0 s, the top of the brief's 4–5 s, to give the tagline about a second of reading time and the finished ? a 0.3 s hold. Shorter is possible only by cutting one of those. **Decided: keep the current length (5.0 s).**
+9. **Slow connections (from the final measurements, "As built").** On Lighthouse's slow 4G the shot never plays, yet the curtain hides the painted page for about 1.45 s longer than main (gone at about 3.3 s instead of the h1 showing at about 1.8 s). Options: start the CSS failsafe earlier (it also bounds the fast-4G case, where take-over is 0.6–0.8 s after the gate); have the gate skip the curtain when `navigator.connection.effectiveType` is slower than 4G (Chrome and Android only; Safari doesn't expose it); or make the shot's start not depend on the whole HTML arriving (an inline bootstrap). Each needs a decision before deploy. **Resolved in the engineering pass (no change to the look): the gate skips the shot on connections Chrome rates slow and preloads `intro.js` when it plays; the curtain drops by itself, at once, 0.3 s after its first frame, and `intro.js` never takes over once it has dropped. Measurements in "As built".**
 
 ## 10. Build order (each step committed, all checks re-run)
 
