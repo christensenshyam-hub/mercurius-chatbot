@@ -15,7 +15,8 @@
 //     no curtain, exactly one Merc, back in .film-merc; a second visit in the
 //     same session doesn't play;
 //   - one Merc per frame: stepping seek() every 1/60 s, there is exactly one
-//     svg.merc-svg, in the overlay while the shot runs, and .film-merc is empty;
+//     svg.merc-svg, in the overlay or (once he has landed) in .film-merc;
+//     after the shot his markup is the generated markup (the rig at rest);
 //   - Skip (keyboard and click), Escape, a wheel, a scroll and a tap end it at
 //     once; a tap on the App Store badge mid-shot clicks nothing under it, and
 //     a later click works;
@@ -314,6 +315,17 @@ async function oneMerc() {
     await p.js('(window.__mercIntro.finish(), true)');
     const s = await p.state();
     check(`${v.label} after finish(): one Merc, back in .film-merc, no overlay`, normal(s), show(s));
+    // §3.4: after a whole shot the rig leaves Merc exactly as generated (the
+    // page's own markers aside: .is-greeted, and aria-hidden inside his button).
+    const rest = await p.js(`fetch(location.pathname).then((r) => r.text()).then((src) => {
+      const svgOf = (root) => root.querySelector('[data-hero-merc] svg.merc-svg');
+      const want = svgOf(new DOMParser().parseFromString(src, 'text/html')).outerHTML;
+      const live = svgOf(document).cloneNode(true);
+      live.classList.remove('is-greeted');
+      live.removeAttribute('aria-hidden');
+      return live.outerHTML === want;
+    })`);
+    check(`${v.label} after the shot the rig is at rest: Merc's markup is the generated markup`, rest === true);
     await done(p, `${v.label} one Merc`);
   }
 }
