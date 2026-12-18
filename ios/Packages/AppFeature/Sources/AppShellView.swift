@@ -130,6 +130,12 @@ struct AppShellView: View {
     /// mid-lesson can take the "Streak ends in" countdown off the card.
     @State private var activityLessonId: String?
 
+    /// The reminder offered on the student's very first lesson-complete
+    /// sheet (`ReminderCardStore.firstFinishOffer`): decided once, as the
+    /// completion lands, for that lesson only, and dropped when its window
+    /// closes or gives way to the next lesson.
+    @State private var firstFinishOffer: FirstFinishOffer?
+
     enum Tab: String, Hashable {
         case chat
         case history       // action: present chat-history sheet
@@ -794,6 +800,7 @@ struct AppShellView: View {
         // lesson earns nothing here (its certificate is the unit checks'),
         // so every completion goes through it.
         env.certificates.recordingNewlyEarned { progress.markCompleted(lessonId) }
+        offerFirstFinishReminder(lessonId: lessonId, isFirstCompletion: isFirstCompletion)
         lastActivityStore.touch()
         // Only a first completion counts toward the review prompt (the 3rd
         // and 10th); UI tests never ask.
@@ -818,6 +825,56 @@ struct AppShellView: View {
                 )
             }
         }
+    }
+
+    /// The student's very first finished lesson: offer the reminder that
+    /// fits its track on the complete sheet (`ReminderCardStore
+    /// .firstFinishOffer`). Latched once here, never re-derived as the
+    /// sheet re-renders. iPhone and iPad only: the Mac's card has no slot
+    /// for it.
+    private func offerFirstFinishReminder(lessonId: String, isFirstCompletion: Bool) {
+#if os(iOS)
+        let total = progress.totalCompleted(in: .deepDive) + progress.totalCompleted(in: .basics)
+        let isBasics = BasicsCurriculum.isBasicsId(lessonId)
+        let cards = env.reminderCardStore
+        let reminders = env.reminderStore
+        func decide(_ permission: ReminderCardStore.Permission?) -> HomeNotice? {
+            ReminderCardStore.firstFinishOffer(
+                totalCompletedAfter: total, isFirstCompletion: isFirstCompletion, isBasics: isBasics,
+                weeklyEnabled: reminders.weeklyEnabled, dailyEnabled: reminders.enabled,
+                handled: cards.isHandled, streakOfferHandled: cards.streakOfferHandled,
+                isQuiet: cards.isQuiet, permission: permission)
+        }
+        // Everything but the permission first, so a later lesson never asks iOS.
+        // The pilot player has no complete sheet to hold the offer.
+        guard decide(.allowed) != nil, activePlayer?.lessonId != lessonId else { return }
+        let showsDayOne = !isBasics && streakStore.isCurrentAlive && streakStore.current == 1
+        Task { @MainActor in
+            let permission = await ReminderCardStore.notificationPermission()
+            // Only while that lesson's window is still up: a window closed (or
+            // swapped for the next lesson) before iOS answered keeps no stale
+            // offer to show if the lesson is opened again.
+            guard firstFinishOffer == nil, activeLesson?.id == lessonId,
+                  let notice = decide(permission) else { return }
+            firstFinishOffer = FirstFinishOffer(lessonId: lessonId, notice: notice, showsDayOne: showsDayOne)
+        }
+#endif
+    }
+
+    /// The first-finish offer answered: "Remind me" turns on that one
+    /// reminder (asking iOS first, as Home's card does); either answer
+    /// marks the offer handled, in the flag Home's card for it reads.
+    /// Returns whether the reminder is on.
+    private func answerFirstFinishReminder(_ offer: HomeNotice, accepted: Bool) async -> Bool {
+        env.reminderCardStore.markFirstFinishOfferHandled(offer)
+        guard accepted else { return false }
+        return await ReminderEnabler.enable(
+            offer == .weeklyReminders ? .weekly : .daily,
+            store: env.reminderStore,
+            scheduler: scheduler,
+            streakStore: env.streakStore,
+            nextLessonId: progress.nextLessonId(in: trackStore.track)
+        )
     }
 
     // MARK: - Live Activity
@@ -1047,7 +1104,9 @@ struct AppShellView: View {
         LessonPlayerView(model: launch.model)
             .id(launch.model.machine.attempt.attemptId)
             .readingSizeFloor(isBasics ? trackStore.basicsReadingSize : .standard)
-            .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics)
+            .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics,
+                                   firstFinishOffer: firstFinishOffer(for: lesson.id),
+                                   onAnswer: answerFirstFinish)
             .achievementToasts(achievementStore)
             .sheet(isPresented: $showAskMerc) {
                 AskMercSheet(onClose: { showAskMerc = false }) {
@@ -1117,18 +1176,40 @@ struct AppShellView: View {
         // The completion that finished AI Basics: "You finished AI Basics"
         // on the complete screen, and the certificate's name sheet over the
         // lesson. Inside the `.id`, so the next lesson starts without it.
-        .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics)
+        // The very first finished lesson's reminder offer shares the slot
+        // (the certificate wins).
+        .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics,
+                               firstFinishOffer: firstFinishOffer(for: lesson.id),
+                               onAnswer: answerFirstFinish)
+        // The offer goes with its lesson's window, closed or swapped.
+        .onDisappear { if firstFinishOffer?.lessonId == lesson.id { firstFinishOffer = nil } }
         // Swapping `activeLesson` to the next lesson must give a FRESH view
         // (new ChatViewModel + re-run of `beginOrResume`), not reuse this
         // one's @State. Keying on the lesson id forces that re-identity.
         .id(lesson.id)
         // Basics: the learner's text size (a floor; a bigger system size wins).
         .readingSizeFloor(isBasics ? trackStore.basicsReadingSize : .standard)
+        // The complete sheet's week row: this week's count, read again as
+        // the completion lands (the progress store is observed). Basics has
+        // no weekly goal (BEGINNER_GUIDE §2.5). The pilot player has no
+        // complete sheet, so only this cover sets it.
+        .environment(\.nightLessonWeek,
+                     isBasics ? nil : LessonWeekWiring.lessonWeek(lessonId: lesson.id, progress: progress))
         // Toasts need a presenter in THIS layer too: the cover renders
         // above the shell's presenter, so awards fired while the lesson
         // window is up (Explorer, streak milestones) would otherwise
         // auto-clear unseen behind it.
         .achievementToasts(achievementStore)
+    }
+
+    /// The latched first-finish offer, for the lesson that earned it only.
+    private func firstFinishOffer(for lessonId: String) -> FirstFinishOffer? {
+        firstFinishOffer?.lessonId == lessonId ? firstFinishOffer : nil
+    }
+
+    private func answerFirstFinish(_ accepted: Bool) async -> Bool {
+        guard let offer = firstFinishOffer else { return false }
+        return await answerFirstFinishReminder(offer.notice, accepted: accepted)
     }
 
     /// The Basics certificate card's "Take the Deep dive": the Deep dive

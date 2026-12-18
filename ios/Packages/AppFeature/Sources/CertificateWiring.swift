@@ -85,19 +85,40 @@ struct CertificateLessonSlot: ViewModifier {
     let center: CertificateCenter
     /// The Basics card's "Take the Deep dive" (nil: no such button).
     var onDeepDive: (() -> Void)?
+    /// The reminder offered on the student's first finished lesson
+    /// (`ReminderCardStore.firstFinishOffer`), latched by the host; nil on
+    /// the Mac and for every later lesson.
+    var firstFinishOffer: FirstFinishOffer?
+    /// The student's answer to that offer: true for "Remind me". Returns
+    /// whether the reminder is on afterwards (iOS can still say no), so the
+    /// card says "Reminder set" only when it is.
+    var onAnswer: (Bool) async -> Bool = { _ in false }
     @State private var sheet: CertificateKind?
     /// The certificate this lesson's completion earned.
     @State private var earned: CertificateKind?
+    /// Where the first-finish offer stands. Here, outside the complete
+    /// sheet's fits-or-scrolls layout, so a re-layout never resets it.
+    @State private var offerPhase: FirstFinishReminderCard.Phase = .offered
+
+    /// What the complete screen's one accessory slot holds. The certificate
+    /// wins: on AI Basics' last lesson the course is the news, not a
+    /// reminder. A closed offer leaves the slot empty, so the sheet's scrim
+    /// closes it again.
+    enum Accessory: Equatable {
+        case certificate(CertificateKind)
+        case reminder(FirstFinishOffer)
+    }
+
+    static func accessory(earned: CertificateKind?, offer: FirstFinishOffer?,
+                          offerPhase: FirstFinishReminderCard.Phase) -> Accessory? {
+        if let earned { return .certificate(earned) }
+        guard let offer, offerPhase != .closed else { return nil }
+        return .reminder(offer)
+    }
 
     func body(content: Content) -> some View {
         content
-            .environment(\.lessonCompleteAccessory, earned.map { kind in
-                // Compact on the iPhone, so the sheet keeps room for "Try
-                // this today" under it.
-                AnyView(CertificateReadyCard(kind: kind, name: center.store.name ?? "",
-                                             date: center.previewDate(kind), compact: true,
-                                             onOpen: { sheet = kind }, onDeepDive: onDeepDive))
-            })
+            .environment(\.lessonCompleteAccessory, accessoryView)
             .onChange(of: center.justEarned) { _, kind in
                 if let kind { earned = kind }
             }
@@ -108,6 +129,50 @@ struct CertificateLessonSlot: ViewModifier {
                 CertificateSheet(center: center, kind: kind, onClose: { sheet = nil })
             }
     }
+
+    private var accessoryView: AnyView? {
+        switch Self.accessory(earned: earned, offer: firstFinishOffer, offerPhase: offerPhase) {
+        case .certificate(let kind):
+            // Compact on the iPhone, so the sheet keeps room for "Try
+            // this today" under it.
+            return AnyView(CertificateReadyCard(kind: kind, name: center.store.name ?? "",
+                                                date: center.previewDate(kind), compact: true,
+                                                onOpen: { sheet = kind }, onDeepDive: onDeepDive))
+        case .reminder(let offer):
+            #if os(iOS)
+            return AnyView(FirstFinishReminderCard(
+                offer: offer.notice,
+                showsDayOne: offer.showsDayOne,
+                phase: offerPhase,
+                onAccept: {
+                    offerPhase = .asking
+                    Task { @MainActor in
+                        let isOn = await onAnswer(true)
+                        offerPhase = isOn ? .set : .closed
+                    }
+                },
+                onDecline: {
+                    offerPhase = .closed
+                    Task { @MainActor in _ = await onAnswer(false) }
+                }
+            ))
+            #else
+            // The Mac's card has its own week row and no offer.
+            return nil
+            #endif
+        case nil:
+            return nil
+        }
+    }
+}
+
+/// The first-finish reminder offer, latched for the lesson whose completion
+/// earned it (`AppShellView.handleLessonComplete`).
+struct FirstFinishOffer: Equatable {
+    let lessonId: String
+    let notice: HomeNotice
+    /// The Deep dive's "Day 1" flame row: the live streak is one day.
+    let showsDayOne: Bool
 }
 
 extension View {
@@ -115,8 +180,11 @@ extension View {
         modifier(CertificateMasterySlot(center: center))
     }
 
-    func certificateLessonSlot(_ center: CertificateCenter, onDeepDive: (() -> Void)? = nil) -> some View {
-        modifier(CertificateLessonSlot(center: center, onDeepDive: onDeepDive))
+    func certificateLessonSlot(_ center: CertificateCenter, onDeepDive: (() -> Void)? = nil,
+                               firstFinishOffer: FirstFinishOffer? = nil,
+                               onAnswer: @escaping (Bool) async -> Bool = { _ in false }) -> some View {
+        modifier(CertificateLessonSlot(center: center, onDeepDive: onDeepDive,
+                                       firstFinishOffer: firstFinishOffer, onAnswer: onAnswer))
     }
 }
 
