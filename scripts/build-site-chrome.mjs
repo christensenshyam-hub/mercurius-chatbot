@@ -66,13 +66,14 @@ const REEL_PAGES = new Set(['index.html', 'reels.html']);
 const NOT_FOUND = '404.html';
 // Daily Debate (/debate) ships dark and stays out of search: noindex, no canonical, not in the nav
 // or sitemap.xml. Its own CSP (a meta tag, as the site has no _headers file) limits it to this
-// site, the fonts and the API (debate.js; a local API only on a local host, for testing).
+// site, the fonts and the production API. No loopback entries: for local testing,
+// scripts/serve-debate-local.mjs serves marketing/ and adds them to this page's CSP on the fly.
 const DEBATE = 'debate.html';
 const NOINDEX = new Set([NOT_FOUND, DEBATE]);
 const DEBATE_API = 'https://mercurius-chatbot-production.up.railway.app';
 const DEBATE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
   + "font-src https://fonts.gstatic.com; img-src 'self' blob: data:; "
-  + `connect-src 'self' ${DEBATE_API} http://localhost:* http://127.0.0.1:*; `
+  + `connect-src 'self' ${DEBATE_API}; `
   + "object-src 'none'; base-uri 'none'; form-action 'none'";
 
 const NAV = [

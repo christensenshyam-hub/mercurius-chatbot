@@ -42,8 +42,18 @@ test('only first-party scripts, no inline script, and a CSP that names the API',
   assert.match(page, /<script src="\/debate\.js\?v=\d+" defer><\/script>/);
   const csp = (/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(page) || [])[1] || '';
   assert.match(csp, /script-src 'self'(;|$)/);
-  assert.match(csp, /connect-src 'self' https:\/\/mercurius-chatbot-production\.up\.railway\.app /);
+  // Production only: no loopback hosts on the live page (scripts/serve-debate-local.mjs adds them locally).
+  assert.match(csp, /connect-src 'self' https:\/\/mercurius-chatbot-production\.up\.railway\.app;/);
+  assert.doesNotMatch(csp, /localhost|127\.0\.0\.1|\[::1\]/);
   assert.match(csp, /object-src 'none'/);
+});
+
+test('the local test server adds exactly the hosts ?api= accepts to the CSP, on its copy only', async () => {
+  const { withLoopbackCsp } = await import(path.join(ROOT, 'scripts', 'serve-debate-local.mjs'));
+  const csp = (/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(withLoopbackCsp(page)) || [])[1] || '';
+  assert.match(csp, /connect-src 'self' https:\/\/mercurius-chatbot-production\.up\.railway\.app http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*;/);
+  const loc = (href) => { const u = new URL(href); return { hostname: u.hostname, search: u.search }; };
+  assert.equal(helpers.apiBase(loc('http://[::1]:8160/debate.html?api=http://[::1]:4100')), helpers.PROD_API, 'no [::1]: the CSP has no entry for it');
 });
 
 test('debate.js never writes HTML from a string, sets no cookies and sends no credentials', () => {
@@ -134,10 +144,42 @@ test('countdown and tiles', () => {
   // API.md §10.6: the fixed tile colours.
   assert.equal(helpers.TILE_HEX.green, '#22C55E');
   assert.equal(helpers.TILE_HEX.yellow, '#F2B53C');
+  // The app's DebateTilePalette.grayHex (DesignSystem/DebateTileTokens.swift), so web and app images match.
+  assert.equal(helpers.TILE_HEX.gray, '#8A8FA8');
   const css = read('debate.css');
   assert.match(css, /--dd-green: #22C55E;/);
   assert.match(css, /--dd-yellow: #F2B53C;/);
   assert.match(css, new RegExp(`--dd-gray: ${helpers.TILE_HEX.gray};`));
+});
+
+test('the side line uses the side buttons\' words', () => {
+  assert.equal(helpers.sideLine('for', 'against'), 'You picked For. Merc argues Against.');
+  assert.equal(helpers.sideLine('against', 'for'), 'You picked Against. Merc argues For.');
+});
+
+test('consent first: no viewed tally, no session id and no side picker before the gate passes', () => {
+  // The viewed tally goes out only once the debate itself is shown, after consent.
+  assert.match(js, /function markViewed\(\) \{\n\s+if \(S\.viewedSent \|\| !consented\(\)\) return;/);
+  assert.equal((js.match(/tally\('viewed'\)/g) || []).length, 1);
+  // /today goes without the id until consent, so the gate reloads it rather than jumping to the picker.
+  assert.match(js, /if \(!consented\(\)\) \{ openGate\(\(\) => load\(\{ focus: true \}\)\); return; \}\n\s+showPick\(\{ focus \}\);/);
+  assert.doesNotMatch(js, /openGate\(\(\) => showPick/);
+});
+
+test('an unfinished earlier debate can be finished from the resting / full / come-back notes', () => {
+  assert.match(page, /<button type="button" class="btn btn-primary" id="dd-note-finish" hidden><\/button>/);
+  assert.equal((js.match(/\{ finish: t\.openAttempt \}/g) || []).length, 2);
+});
+
+test('the countdown stops whenever the gate or the picker takes over, and on every load', () => {
+  for (const fn of ['async function load', 'function openGate', 'function showPick']) {
+    assert.match(js, new RegExp(`${fn}\\([^)]*\\) \\{\\n(?:\\s+[^\\n]*\\n){0,1}\\s+stopCountdown\\(\\);`), fn);
+  }
+});
+
+test('Merc thinking is one announcement through #dd-live, not a status role on a list item', () => {
+  assert.doesNotMatch(js, /dd-typing', role:/);
+  assert.match(js, /\$\('dd-live'\)\.textContent = 'Merc is thinking\.';/);
 });
 
 test('the off state: coming soon, with the /get link, and no POST while off', () => {

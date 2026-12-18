@@ -474,23 +474,28 @@ never computes the puzzle number, the score or the streak.
   "Copy result" always copies; "Share image" draws a 1080×1350 PNG on a canvas
   (the night ground, the violet glow, Merc, the tiles, the score, the streak,
   `trymercurius.com/get`) and shares it as a file or saves it. Each tap is one
-  anonymous `shared` tally; the page load is one `viewed` tally (only while the
-  debate is on).
+  anonymous `shared` tally; a page load is at most one `viewed` tally, sent
+  when the debate itself (picker, play or result) is shown, so only after the
+  gate. Before consent the only request is the anonymous `GET /today`.
 - **Delete my data:** shown whenever this browser holds an id. Two taps, then
   `DELETE /api/session` (the server admits trymercurius.com for that one call),
   then the id, consent and draft are cleared here, as `web/app.html` does.
 - **Safety:** every server string is set with `textContent`; `debate.js` never
   writes HTML from a string (the test fails on `innerHTML` and friends). The
-  page's own CSP meta tag allows only this site, Google Fonts and the API. No
+  page's own CSP meta tag allows only this site, Google Fonts and the production
+  API (no loopback hosts). No
   cookies (`credentials: 'omit'`), no third-party scripts, no analytics.
 - **Motion:** Merc bobs and the dots pulse only while Merc is answering, a new
   tile flips in; all off under `prefers-reduced-motion` (the site-wide rule).
 - **Local testing (no model spend):** run the API with the mock model (the
   command in API.md §12, a free port, `DAILY_DEBATE_WEB_ENABLED=1`), serve the
-  site (`cd marketing && python3 -m http.server 8160`) and open
+  site with `node scripts/serve-debate-local.mjs 8160` (it adds
+  `http://localhost:*` and `http://127.0.0.1:*` to the page's CSP on the copy it
+  serves; a plain static server would serve the production CSP, which blocks a
+  local API) and open
   `http://localhost:8160/debate.html?api=http://localhost:4100`. `?api=` is
   honoured only when the page itself is on `localhost` / `127.0.0.1` and only for a
-  local `http://` origin; on trymercurius.com the page always talks to the
+  local `http://` origin on one of those two hosts; on trymercurius.com the page always talks to the
   production API. The mock's tags (`MOCK_DEBATE_TILE:gray`,
   `MOCK_DEBATE_NOTICE:privacy|under13`, `MOCK_DEBATE_MALFORMED`, a crisis
   sentence) drive every state.

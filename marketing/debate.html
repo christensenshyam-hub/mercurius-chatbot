@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://mercurius-chatbot-production.up.railway.app http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://mercurius-chatbot-production.up.railway.app; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="theme-color" content="#0A1130" />
   <meta name="color-scheme" content="dark" />
@@ -113,9 +113,11 @@
               <h2 class="dd-h2" id="dd-note-title" tabindex="-1"></h2>
               <p id="dd-note-text"></p>
               <div class="cta-row">
+                <button type="button" class="btn btn-primary" id="dd-note-finish" hidden></button>
                 <button type="button" class="btn btn-primary" id="dd-note-retry" hidden>Try again</button>
                 <a class="btn btn-secondary" id="dd-note-app" href="/get">Get the app</a>
               </div>
+              <p class="dd-status" id="dd-note-status" role="status"></p>
             </div>
           </div>
 

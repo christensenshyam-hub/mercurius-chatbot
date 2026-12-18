@@ -330,6 +330,12 @@ describe('Daily Debate on the web: the same gates, plus its own', () => {
     assert.deepEqual([r.status, r.json.error], [403, 'consent_required']);
   });
 
+  test('an opaque browser context (Origin: null) is web, whatever it declares', async () => {
+    const r = await a.post('start', { sessionId: sid(), puzzleNumber: today, side: 'for', client: 'ios' }, { Origin: 'null' });
+    assert.deepEqual([r.status, r.json.error], [403, 'consent_required']);
+    assert.equal(r.headers.get('access-control-allow-origin'), null, 'no CORS headers for Origin: null');
+  });
+
   test('at most 3 web starts per network a day (a browser can mint ids); an existing attempt still resumes', async () => {
     const ids = [sid(), sid(), sid(), sid()];
     const res = [];
