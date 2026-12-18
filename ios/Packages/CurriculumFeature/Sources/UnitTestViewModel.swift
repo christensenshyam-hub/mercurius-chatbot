@@ -332,6 +332,27 @@ public final class UnitTestViewModel {
         return "Almost there. Quiz \(mcqScore) of \(mcqTotal)."
     }
 
+    /// Shown in place of "Submit for grading" while the written answer is
+    /// graded, and spoken when grading starts.
+    nonisolated public static let gradingStatus = "Grading your answer…"
+
+    /// Spoken when `isGrading` goes from `wasGrading` to `isGrading`: the
+    /// status line when grading starts, so a VoiceOver student knows the
+    /// answer went. Nothing when it stops: the result screen or the error
+    /// line speaks then.
+    nonisolated public static func gradingAnnouncement(wasGrading: Bool, isGrading: Bool) -> String? {
+        !wasGrading && isGrading ? gradingStatus : nil
+    }
+
+    /// Spoken when the written answer's error line (`defenseError`) changes
+    /// from `old` to `new`: the new line, word for word, so a VoiceOver
+    /// student hears that the answer wasn't graded and why. Nothing when it
+    /// clears (a new submit, a refusal's wait ending) or doesn't change.
+    nonisolated public static func defenseErrorAnnouncement(old: String?, new: String?) -> String? {
+        guard let new, new != old, !new.isEmpty else { return nil }
+        return new
+    }
+
     // MARK: - Result
 
     /// Overall pass requires BOTH halves: the MCQ score and the defense grade.
