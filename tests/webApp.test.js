@@ -94,6 +94,26 @@ describe('web/app.html', () => {
     assert.ok(WIDGET.includes("checking: 'Merc is checking his work\\u2026'"));
   });
 
+  test('paints a streamed reply at most once a frame, not once a delta', () => {
+    // Deltas arrive near token size (lib/airyReflow.js); re-rendering the
+    // whole reply and forcing a layout on each one made the work quadratic.
+    // scripts/check-web-stream.mjs checks the behaviour in headless Chrome.
+    const delta = PAGE.split('\n').find((l) => l.includes('f.type === "delta"'));
+    assert.ok(delta, 'the delta handler');
+    assert.ok(delta.includes('requestAnimationFrame(paint)'), delta);
+    assert.ok(!/renderReply|innerHTML|scrollDown/.test(delta), 'no render or scroll per delta');
+    const ask = PAGE.slice(PAGE.indexOf('async function ask('), PAGE.indexOf('async function* streamOf'));
+    // A frame still queued when the reply finishes (or fails) must not paint
+    // the live text over the finished row.
+    assert.ok(/\n  stop\(\);\n  const content = \(final\?\.reply \?\? text\)\.trim\(\);/.test(ask), 'stop() before the final render');
+    assert.equal((ask.match(/stop\(\); row\.remove\(\)/g) || []).length, 3, 'stop() on every failure path');
+    // The reply is filed under the chat it was asked in, and only a finished
+    // lesson (or a switched / rebuilt thread) redraws the whole thread.
+    assert.ok(ask.includes('asked.messages.push({ role: "assistant", content });'));
+    assert.ok(ask.includes('if (finished || chat !== asked || !row.isConnected) { renderThread(); return; }'));
+    assert.ok(ask.includes('reply.innerHTML = renderReply(content, { msgIndex: i }) + actionsHTML(i);'));
+  });
+
   test('lists every lesson the widget offers, with the same openers', () => {
     const ids = [...WIDGET.matchAll(/\{ id: '(u\d_l\d)'/g)].map((m) => m[1]);
     assert.ok(ids.length >= 30);
