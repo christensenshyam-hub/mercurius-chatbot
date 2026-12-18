@@ -172,9 +172,11 @@ public struct RemindersSection: View {
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let url = Self.notificationSettingsURL {
+                // Text, so the text indigo: `accent` here was 3.86:1 on the
+                // card's surface (4.04:1 under Increase Contrast).
                 Button(Self.openSettingsTitle) { openURL(url) }
                     .font(BrandFont.caption.weight(.semibold))
-                    .foregroundStyle(BrandColor.accent)
+                    .foregroundStyle(BrandColor.accentText)
                     .buttonStyle(.borderless)
                     .accessibilityHint(Self.openSettingsHint)
             }
