@@ -158,29 +158,105 @@ public enum ReminderPlanner {
     static let wednesdaySlot = WeeklySlot(weekday: 4, hour: 19, minute: 0, pose: .wave)
     static let weeklySlots = [sundaySlot, wednesdaySlot]
 
+    /// One way of saying a weekly nudge: the generic line, and the line that
+    /// names the next lesson (`named` gets the lesson's name already ended
+    /// as a sentence, "Lesson 2.3 — How models learn.").
+    struct WeeklyVariant: Sendable {
+        let generic: String
+        let named: @Sendable (String) -> String
+    }
+
+    /// The weekly nudge copy, by slot and by whether a lesson is done this
+    /// week. A student who drifts away gets two of these a week for
+    /// `weeklyHorizonWeeks` weeks, so each case rotates (see
+    /// `weeklyVariantIndex`) rather than repeating one sentence sixteen
+    /// times. The first variant of each is the original line (the
+    /// `-NotifPreview` demo shows it).
+    ///
+    /// Copy rules, as for `dailyLines`: warm, no guilt, no streak talk, no
+    /// lecturing. Every line has to be true whenever it can fire: the course
+    /// isn't finished (no nudges then) but nothing more is known — so no
+    /// lesson counts beyond "this week", no claims about what a lesson
+    /// contains or how long it takes, no "new week" on Sunday (the middle of
+    /// the Thursday week), and no time of day (a banner can be read later).
+    static func weeklyVariants(weekday: Int, done: Int) -> [WeeklyVariant] {
+        switch (weekday == wednesdaySlot.weekday, done > 0) {
+        case (true, false):
+            return [
+                WeeklyVariant(generic: "This week's lesson is waiting — six minutes with Merc?",
+                              named: { "This week's lesson is waiting: \($0) Six minutes with Merc?" }),
+                WeeklyVariant(generic: "Merc's got your next lesson ready. Want to dive in?",
+                              named: { "Merc's got your next lesson ready: \($0)" }),
+                WeeklyVariant(generic: "Room for one lesson this week? Merc's ready when you are.",
+                              named: { "Room for one lesson this week? Next up: \($0)" }),
+                WeeklyVariant(generic: "Up for some learning with Merc? Your next lesson is ready.",
+                              named: { "Up for some learning with Merc? Next up: \($0)" }),
+            ]
+        case (true, true):
+            return [
+                WeeklyVariant(generic: "One more lesson rounds out your week — six minutes with Merc?",
+                              named: { "One more lesson rounds out your week. Next up: \($0)" }),
+                WeeklyVariant(generic: "Nice work this week. Up for another lesson with Merc?",
+                              named: { "Nice work this week. Up for another? Next up: \($0)" }),
+                WeeklyVariant(generic: "You've already learned something this week. Keep it going with Merc?",
+                              named: { "You've already learned something this week. Next up: \($0)" }),
+                WeeklyVariant(generic: "Good momentum this week. Merc's ready for your next lesson.",
+                              named: { "Good momentum this week. Next up: \($0)" }),
+            ]
+        case (false, false):
+            return [
+                WeeklyVariant(generic: "This week's first lesson is ready — six minutes with Merc?",
+                              named: { "This week's first lesson is ready: \($0) Six minutes with Merc?" }),
+                WeeklyVariant(generic: "Your next lesson with Merc is ready whenever you are.",
+                              named: { "Ready whenever you are. Next up: \($0)" }),
+                WeeklyVariant(generic: "Got a quiet moment? Your next lesson with Merc is ready.",
+                              named: { "Got a quiet moment? Next up with Merc: \($0)" }),
+                WeeklyVariant(generic: "Curious what's next? Merc has your next lesson ready.",
+                              named: { "Curious what's next? Merc has it ready: \($0)" }),
+            ]
+        case (false, true):
+            return [
+                WeeklyVariant(generic: "One lesson down this week. Ready for the next one with Merc?",
+                              named: { "One lesson down this week. Next up: \($0)" }),
+                WeeklyVariant(generic: "Nice start this week. Your next lesson with Merc is ready.",
+                              named: { "Nice start this week. Next up: \($0)" }),
+                WeeklyVariant(generic: "You're making progress this week. Another lesson with Merc?",
+                              named: { "You're making progress this week. Next up with Merc: \($0)" }),
+                WeeklyVariant(generic: "Keep the week going? Merc has your next lesson ready.",
+                              named: { "Keep the week going? Next up: \($0)" }),
+            ]
+        }
+    }
+
     /// What a weekly nudge says, given how many of the week's lessons are
     /// done. Sunday is the middle of the Thursday week, never "a new week".
     /// Only used while the week's goal isn't met.
     /// With `nextUp`, the nudge names that lesson instead of "this week's
-    /// lesson"; without it, the generic lines stay.
-    static func weeklyLine(weekday: Int, done: Int, nextUp: NextUp? = nil) -> String {
-        if let name = nextUp?.name {
-            // A title can end a sentence itself ("What is an AI chatbot?"):
-            // never follow it with a second full stop.
-            let ended = name.last.map { ".?!".contains($0) } == true ? name : name + "."
-            switch (weekday == wednesdaySlot.weekday, done > 0) {
-            case (true, false):  return "This week's lesson is waiting: \(ended) Six minutes with Merc?"
-            case (true, true):   return "One more lesson rounds out your week. Next up: \(ended)"
-            case (false, false): return "This week's first lesson is ready: \(ended) Six minutes with Merc?"
-            case (false, true):  return "One lesson down this week. Next up: \(ended)"
-            }
-        }
-        switch (weekday == wednesdaySlot.weekday, done > 0) {
-        case (true, false):  return "This week's lesson is waiting — six minutes with Merc?"
-        case (true, true):   return "One more lesson rounds out your week — six minutes with Merc?"
-        case (false, false): return "This week's first lesson is ready — six minutes with Merc?"
-        case (false, true):  return "One lesson down this week. Ready for the next one with Merc?"
-        }
+    /// lesson"; without it, the generic lines stay. `variant` picks one of
+    /// `weeklyVariants` (wrapping); the plan passes `weeklyVariantIndex`.
+    static func weeklyLine(weekday: Int, done: Int, nextUp: NextUp? = nil, variant: Int = 0) -> String {
+        let variants = weeklyVariants(weekday: weekday, done: done)
+        let chosen = variants[((variant % variants.count) + variants.count) % variants.count]
+        guard let name = nextUp?.name else { return chosen.generic }
+        // A title can end a sentence itself ("What is an AI chatbot?"):
+        // never follow it with a second full stop.
+        let ended = name.last.map { ".?!".contains($0) } == true ? name : name + "."
+        return chosen.named(ended)
+    }
+
+    /// Which variant a weekly nudge firing on `fire` uses: the number of
+    /// app weeks (Thursday to Wednesday) since a fixed one. It depends on the
+    /// fire date alone, so the constant re-plans (launch, foreground, a
+    /// finished lesson) never reshuffle a planned nudge, and consecutive
+    /// weeks always differ. Both of one week's nudges share the index (they
+    /// draw from different lists). Calendar-agnostic: it counts whole local
+    /// days between Thursdays, so it holds across DST and the year's end.
+    static func weeklyVariantIndex(fire: Date, calendar: Calendar) -> Int {
+        let reference = weekStart(containing: Date(timeIntervalSinceReferenceDate: 0), calendar: calendar)
+        let thisWeek = weekStart(containing: fire, calendar: calendar)
+        let days = calendar.dateComponents([.day], from: reference, to: thisWeek).day ?? 0
+        // Floor division, so dates before the reference still step weekly.
+        return days >= 0 ? days / 7 : -((-days + 6) / 7)
     }
 
     /// The weekly nudges from `now` on: two a week for `weeks` weeks starting
@@ -189,7 +265,9 @@ public enum ReminderPlanner {
     /// zero. Slots already past are dropped. A finished course gets none:
     /// there is no lesson left for a nudge to point at. With `nextUp`, every
     /// nudge names that lesson (it stays the next one until the student
-    /// finishes it, and finishing it re-plans).
+    /// finishes it, and finishing it re-plans). The wording rotates week by
+    /// week (`weeklyVariantIndex`), so a student who is away doesn't get the
+    /// same two sentences for the whole horizon.
     public static func weeklyPlan(
         now: Date,
         calendar: Calendar = .current,
@@ -216,7 +294,8 @@ public enum ReminderPlanner {
                 reminders.append(PlannedReminder(
                     id: weeklyIdPrefix + dayKey(comps),
                     fireDate: comps,
-                    body: weeklyLine(weekday: slot.weekday, done: done, nextUp: nextUp),
+                    body: weeklyLine(weekday: slot.weekday, done: done, nextUp: nextUp,
+                                      variant: weeklyVariantIndex(fire: fire, calendar: calendar)),
                     pose: slot.pose
                 ))
             }
