@@ -589,6 +589,17 @@ await step('C8b Daily Debate: attempt, round claim / take-over / done / release,
   assertNum(await db.purgeDailyDebateAttemptsBefore(0), 'purge attempts');
   assertNum(await db.purgeDailyDebateOutagesBefore(0), 'purge outages');
   assertNum(await db.purgeDailyDebateTalliesBefore(0), 'purge tallies');
+  // Admin numbers (PR F): every aggregate query on this driver, typed numbers back.
+  const days = require(path.join(ROOT, 'lib', 'productDay.js')).daysEndingAt(now, 3);
+  const adm = await db.ddAdminRaw({ fromN: 1, toN: 10, cohortFromN: 1, days, fromDay: '2026-12-01', toDay: '2026-12-31' });
+  const p7 = adm.puzzles.find((x) => x.n === 7);
+  assert.ok(p7 && p7.client === 'web' && p7.started === 1 && p7.green === 1 && p7.rounds === 1 && p7.reached[0] === 1, JSON.stringify(adm.puzzles));
+  assert.ok(adm.cohorts.some((x) => x.n === 6 && x.cohort === 1 && x.back2 === 1 && x.back7 === 0), JSON.stringify(adm.cohorts));
+  assert.equal(adm.players, 1);
+  assert.ok(adm.activity.some((x) => x.debateActive === 1 && Math.abs(x.webUsd - 0.02) < 1e-9), JSON.stringify(adm.activity));
+  assert.ok(adm.tallies.some((x) => x.event === 'viewed' && x.count === 2));
+  assert.deepEqual(adm.outages.map((x) => x.n), [7]);
+  assertNum(adm.outages[0].firstSeenAt, 'outage.firstSeenAt');
   const erased = await db.deleteSession(D);
   assert.equal(erased.deleted.daily_debate_attempts, 2);
   assert.equal(erased.deleted.daily_debate_rounds, 1);
