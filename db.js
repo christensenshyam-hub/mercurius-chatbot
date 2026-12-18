@@ -756,6 +756,8 @@ const NON_ACTIVITY_KINDS = "('session', 'report', 'image')";
 const ACTIVITY_USAGE_WHERE = `session_id IS NOT NULL AND status <> 'refused' AND kind NOT IN ${NON_ACTIVITY_KINDS}`;
 const RETENTION_DAYS_N = [1, 7, 30];
 const COHORT_LOOKBACK_DAYS = 30;
+// retention.d1BySession0's buckets (activityByDay's d1BySession0), in digest order.
+const D1_SESSION0_BUCKETS = ['completed', 'started', 'chatOnly'];
 
 // `days` = [{ start, end }] (contiguous, oldest first) → a VALUES CTE
 // `days(idx, s, e)`. Every value is an integer computed here (never request
@@ -785,7 +787,23 @@ function dayIdxSql(ts) {
 
 // Activity per product day over `days` (contiguous, oldest first).
 //   → { dau: Map idx → n, cohorts: Map idx → { cohort, r1, r7, r30 },
-//       distinct(fromIdx, toIdx) → Promise<n> }
+//       distinct(fromIdx, toIdx) → Promise<n>,
+//       d1BySession0() → Promise<Map idx → { completed, started, chatOnly:
+//                                             { cohort, r1 } }> }
+//
+// d1BySession0 splits each install cohort by what the student did on their
+// cohort day (day 0), from that day's lesson_events (bucketed exactly like
+// sd: same days CTE, same equi-join):
+//   completed  any 'complete' row on day 0;
+//   started    lesson rows on day 0 but no 'complete' (a 'start' row is the
+//              opener turn; a lone 'turn' — its start purged or a day
+//              earlier, which would have made that the cohort day — also
+//              lands here: the student was in a lesson);
+//   chatOnly   no lesson rows on day 0: the cohort day came from the usage
+//              ledger alone (chat, homework, helpers).
+// r1 = activity on day 0 + 1, as cohorts' r1. The three buckets partition
+// the cohort, so per idx they sum to cohorts' { cohort, r1 }. Its own query
+// (run only when asked: the daily snapshot doesn't need it).
 async function activityByDay(days) {
   const lo = days[0].start;
   const hi = days[days.length - 1].end;
@@ -806,14 +824,16 @@ async function activityByDay(days) {
   // stays linear (sd holds one row per session and day, so each return day
   // matches at most once).
   const returned = (n) => `SUM(CASE WHEN r.idx = c.cidx + ${n} THEN 1 ELSE 0 END) AS r${n}`;
-  const cohortRows = await query(
-    `${base},
-    firsts AS (SELECT session_id, MIN(idx) AS cidx FROM sd GROUP BY session_id),
+  // One cohort definition for both cohort queries (params: lo, lo).
+  const cohortCte = `firsts AS (SELECT session_id, MIN(idx) AS cidx FROM sd GROUP BY session_id),
     cohort AS (
       SELECT f.session_id, f.cidx FROM firsts f
        WHERE NOT EXISTS (SELECT 1 FROM usage u WHERE u.session_id = f.session_id AND u.ts < ? AND u.status <> 'refused' AND u.kind NOT IN ${NON_ACTIVITY_KINDS})
          AND NOT EXISTS (SELECT 1 FROM lesson_events e WHERE e.session_id = f.session_id AND e.ts < ?)
-    )
+    )`;
+  const cohortRows = await query(
+    `${base},
+    ${cohortCte}
     SELECT c.cidx AS cidx, COUNT(DISTINCT c.session_id) AS cohort, ${RETENTION_DAYS_N.map(returned).join(', ')}
       FROM cohort c
       LEFT JOIN sd r ON r.session_id = c.session_id AND r.idx IN (${RETENTION_DAYS_N.map((n) => `c.cidx + ${n}`).join(', ')})
@@ -829,7 +849,42 @@ async function activityByDay(days) {
     const r = await queryOne(`${base} SELECT COUNT(DISTINCT session_id) AS n FROM sd WHERE idx >= ? AND idx <= ?`, [...params, fromIdx, toIdx]);
     return r ? num(r.n) : 0;
   }
-  return { dau, cohorts, distinct };
+
+  // Day-0 lesson flags per (session, day) — one row each, so both LEFT
+  // JOINs below are equi-joins matching at most one row per cohort member.
+  // The inner select names its day `idx`, and the GROUP BY reads it from
+  // the derived table (x.idx): a bare `idx` there would be d.idx in Postgres.
+  async function d1BySession0() {
+    const rows = await query(
+      `${base},
+      ${cohortCte},
+      lev AS (
+        SELECT x.session_id AS session_id, x.idx AS idx,
+               MAX(CASE WHEN x.event = 'complete' THEN 1 ELSE 0 END) AS done
+          FROM (SELECT e.session_id AS session_id, ${dayIdxSql('e.ts')} AS idx, e.event AS event
+                  FROM lesson_events e ${dayJoinSql(days, 'e.ts')} WHERE e.ts >= ? AND e.ts < ?) x
+         GROUP BY x.session_id, x.idx
+      )
+      SELECT y.cidx AS cidx, y.label AS label, COUNT(*) AS cohort, SUM(y.back) AS r1
+        FROM (SELECT c.cidx AS cidx,
+                     CASE WHEN l.session_id IS NULL THEN 'chatOnly' WHEN l.done = 1 THEN 'completed' ELSE 'started' END AS label,
+                     CASE WHEN r.session_id IS NULL THEN 0 ELSE 1 END AS back
+                FROM cohort c
+                LEFT JOIN lev l ON l.session_id = c.session_id AND l.idx = c.cidx
+                LEFT JOIN sd r ON r.session_id = c.session_id AND r.idx = c.cidx + 1) y
+       GROUP BY y.cidx, y.label`,
+      [...params, lo, lo, lo, hi],
+    );
+    const out = new Map();
+    for (const r of rows) {
+      const idx = num(r.cidx);
+      if (!out.has(idx)) out.set(idx, Object.fromEntries(D1_SESSION0_BUCKETS.map((b) => [b, { cohort: 0, r1: 0 }])));
+      const b = out.get(idx)[r.label];
+      if (b) { b.cohort = num(r.cohort); b.r1 = num(r.r1); }
+    }
+    return out;
+  }
+  return { dau, cohorts, distinct, d1BySession0 };
 }
 
 // Nearest-rank percentiles of usage.first_token_ms in [startMs, endMs),
@@ -1528,8 +1583,10 @@ module.exports = {
   //       wau, costUsdWindow, costPerWau,           — costPerWau null when wau = 0
   //       lessonsStarted, lessonsCompleted, lessonsAbandoned,
   //       newSessions, newStudents,
-  //       retention: { d1, d7, d30: { cohortSize, retained, rate } },  — rate
+  //       retention: { d1, d7, d30: { cohortSize, retained, rate },  — rate
   //                  null when the cohort is empty
+  //                  d1BySession0: { completed, started, chatOnly:
+  //                              { cohortSize, retained, rate } } },
   //       refusals: { total, byCode: [{ code, count }], beforeFirstActivity },
   //       ttft: { all, streamed, heldBack: { n, p50, p90 } },  — ms, null when n = 0
   //       topErrors: [{ route, error_kind, count }] (≤10),
@@ -1569,6 +1626,16 @@ module.exports = {
   //                    Anchoring on the return day (rather than requiring D
   //                    itself to be inside the window) is what keeps d7 and
   //                    d30 populated for the default 7-day window.
+  //   retention.d1BySession0
+  //                    retention.d1's cohort split by what the student did
+  //                    on their cohort day, day 0 (activityByDay's
+  //                    d1BySession0): completed = finished a lesson that day;
+  //                    started = in a lesson but finished none; chatOnly = no
+  //                    lesson rows that day. The three partition d1 (sizes
+  //                    and retained sum to d1's). An aggregate of rows
+  //                    already kept (usage, lesson_events): no new field or
+  //                    event. null (and logged) if its query fails, so the
+  //                    rest of the stats and the digest still go out.
   //   reportsOpen      all-time count of reports with resolved_at IS NULL
   //                    (the queue length, not a windowed figure).
   async getAdminStats({ days = 7, now = Date.now() } = {}) {
@@ -1646,6 +1713,25 @@ module.exports = {
         if (c) { cohortSize += c.cohort; retained += c[`r${n}`]; }
       }
       retention[`d${n}`] = { cohortSize, retained, rate: cohortSize > 0 ? retained / cohortSize : null };
+    }
+    // d1 split by day 0, over exactly retention.d1's cohort days. Optional:
+    // if its query fails (e.g. a dialect slip on Postgres) the field is null
+    // and logged, rather than failing the whole admin view and the daily
+    // digest, which both read getAdminStats.
+    let byDay0 = null;
+    try {
+      byDay0 = await act.d1BySession0();
+    } catch (e) {
+      logger.error({ err: e }, 'getAdminStats: d1BySession0 failed (field left null)');
+    }
+    retention.d1BySession0 = byDay0 ? {} : null;
+    for (const b of byDay0 ? D1_SESSION0_BUCKETS : []) {
+      let cohortSize = 0, retained = 0;
+      for (let d = firstIdx - 1; d <= todayIdx - 2; d++) {
+        const c = byDay0.get(d);
+        if (c) { cohortSize += c[b].cohort; retained += c[b].r1; }
+      }
+      retention.d1BySession0[b] = { cohortSize, retained, rate: cohortSize > 0 ? retained / cohortSize : null };
     }
     let newStudents = 0;
     for (let d = firstIdx; d <= todayIdx; d++) newStudents += (act.cohorts.get(d) || { cohort: 0 }).cohort;
