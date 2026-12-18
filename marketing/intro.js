@@ -903,7 +903,6 @@
     const E = S.el;
     const mobile = L.mobile;
     // Late reads at 3.00, 3.70 and 4.15 s (§5.3).
-    if (t >= 2 && !LUT) buildMark();   // in the hover, well before it's needed
     const due = t >= 4.15 ? 3 : t >= 3.7 ? 2 : t >= 3 ? 1 : 0;
     if (due > S.reads) { S.reads = due; measure(); }
     const Z = S.Z;
