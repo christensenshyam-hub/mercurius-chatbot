@@ -17,7 +17,9 @@ import PersistenceKit
 ///   lesson goal is already met gets none: a student who is on pace isn't
 ///   nagged (AUD-36). They keep going for a while when the student is away —
 ///   that's their job — capped at two a week for `weeklyHorizonWeeks` weeks
-///   past the last re-plan, and turned off with one switch.
+///   past the last re-plan, and turned off with one switch. Once every
+///   lesson is done they stop, except for one a week about the next unit
+///   check while one is still open.
 ///
 /// Pure — every input is explicit — so rotation and defense selection are
 /// unit-testable without touching `UNUserNotificationCenter`.
@@ -66,12 +68,19 @@ public enum ReminderPlanner {
         /// The followed course has no lesson left to finish, so no weekly
         /// nudge ("This week's first lesson is ready") can be true.
         public let courseFinished: Bool
+        /// With every lesson done, the unit ("4") whose check is the next
+        /// stop on the path, while one is still open; nil otherwise. The
+        /// weekly nudge points at it instead of going silent: the Deep
+        /// dive's certificate needs every check (`checkPlan`).
+        public let nextCheckUnit: String?
 
-        public init(weekStart: Date, done: Int, goal: Int, courseFinished: Bool = false) {
+        public init(weekStart: Date, done: Int, goal: Int, courseFinished: Bool = false,
+                    nextCheckUnit: String? = nil) {
             self.weekStart = weekStart
             self.done = max(done, 0)
             self.goal = max(goal, 1)
             self.courseFinished = courseFinished
+            self.nextCheckUnit = courseFinished ? nextCheckUnit : nil
         }
 
         public var goalMet: Bool { done >= goal }
@@ -143,7 +152,10 @@ public enum ReminderPlanner {
         week: WeekProgress,
         weeks: Int = weeklyHorizonWeeks
     ) -> [PlannedReminder] {
-        guard !week.courseFinished else { return [] }
+        if week.courseFinished {
+            // Only unit checks left: one nudge a week, about the next check.
+            return checkPlan(now: now, calendar: calendar, week: week, weeks: weeks)
+        }
         var reminders: [PlannedReminder] = []
         let startWeekday = calendar.component(.weekday, from: week.weekStart)
         for offset in 0..<max(weeks, 0) {
@@ -168,6 +180,42 @@ public enum ReminderPlanner {
             }
         }
         return reminders.sorted { dayKey($0.fireDate) < dayKey($1.fireDate) }
+    }
+
+    /// The weekly nudge once every lesson is done but a unit check is still
+    /// open: the same sentence Home greets that student with
+    /// (`HomeState.pathLine`), so the banner and the screen it opens on agree.
+    static func checkLine(unit: String) -> String {
+        "Unit \(unit)'s lessons are done. Ready for the check?"
+    }
+
+    /// Every lesson done, a unit check still open: one nudge a week (the
+    /// Sunday slot, inside what the Reminders switch describes) for `weeks`
+    /// weeks, naming the next check. No goal applies, since a check isn't a
+    /// lesson. None once no check is open (`nextCheckUnit == nil`): the
+    /// course is finished for good. Passing a check re-plans on the next
+    /// foreground change, which names the next one or ends the nudges.
+    static func checkPlan(
+        now: Date,
+        calendar: Calendar,
+        week: WeekProgress,
+        weeks: Int
+    ) -> [PlannedReminder] {
+        guard let unit = week.nextCheckUnit else { return [] }
+        let slot = sundaySlot
+        let startWeekday = calendar.component(.weekday, from: week.weekStart)
+        let daysIn = (slot.weekday - startWeekday + 7) % 7
+        return (0..<max(weeks, 0)).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: 7 * offset + daysIn, to: week.weekStart),
+                  let fire = calendar.date(bySettingHour: slot.hour, minute: slot.minute, second: 0, of: day),
+                  fire > now
+            else { return nil }
+            var comps = calendar.dateComponents([.year, .month, .day], from: fire)
+            comps.hour = slot.hour
+            comps.minute = slot.minute
+            return PlannedReminder(id: weeklyIdPrefix + dayKey(comps), fireDate: comps,
+                                   body: checkLine(unit: unit), pose: .thinking)
+        }
     }
 
     // MARK: - Both families

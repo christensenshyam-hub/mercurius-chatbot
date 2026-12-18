@@ -117,13 +117,51 @@ struct WeeklyNudgeWiringTests {
         let later = calendar.date(byAdding: .day, value: 14, to: finishedOn)!
         let progress = CurriculumProgressStore(preferences: InMemoryPreferenceStore(), now: { finishedOn })
         for lesson in track.allLessons { progress.markCompleted(lesson.id) }
+        // Every unit check passed too (the Deep dive's certificate).
+        for unit in track.units where track.hasUnitTests { progress.markUnitMastered(unit.id) }
         #expect(progress.frontierLessonId(in: track) == nil)
+        #expect(progress.frontier(in: track) == nil)
 
         let week = AppEntryView.weekProgress(WeeklyPlan.compute(progress: progress, track: track,
-                                                                now: later, calendar: calendar))
+                                                                now: later, calendar: calendar),
+                                             frontier: progress.frontier(in: track))
         #expect(week.done == 0)
+        #expect(week.nextCheckUnit == nil)
         #expect(ReminderPlanner.weeklyPlan(now: later, calendar: calendar, week: week).isEmpty)
         #expect(ReminderPlanner.schedule(now: later, calendar: calendar, daily: nil, week: week).isEmpty)
+    }
+
+    @Test("Every Deep-dive lesson done with checks still open: one nudge a week, about the next check")
+    @MainActor
+    func onlyChecksLeftNudgesTheCheck() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let finishedOn = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6, hour: 10))!
+        let later = calendar.date(byAdding: .day, value: 14, to: finishedOn)!
+        let progress = CurriculumProgressStore(preferences: InMemoryPreferenceStore(), now: { finishedOn })
+        for lesson in CurriculumTrack.deepDive.allLessons { progress.markCompleted(lesson.id) }
+        // Units 1–3 passed; Unit 4's check is the path's next stop.
+        let units = MercuriusCurriculum.units
+        for unit in units.prefix(3) { progress.markUnitMastered(unit.id) }
+        #expect(progress.frontier(in: .deepDive) == .unitTest(units[3]))
+
+        let plan = WeeklyPlan.compute(progress: progress, track: .deepDive, now: later, calendar: calendar)
+        let week = AppEntryView.weekProgress(plan, frontier: progress.frontier(in: .deepDive))
+        #expect(week.courseFinished)
+        #expect(week.nextCheckUnit == "4")
+        let nudges = ReminderPlanner.weeklyPlan(now: later, calendar: calendar, week: week)
+        #expect(nudges.count == ReminderPlanner.weeklyHorizonWeeks - 1)
+        #expect(nudges.allSatisfy { $0.body == "Unit 4's lessons are done. Ready for the check?" })
+        #expect(nudges.allSatisfy { $0.fireDate.hour == 18 })
+
+        // Passing it moves the nudge on to Unit 5's check.
+        progress.markUnitMastered(units[3].id)
+        let after = AppEntryView.weekProgress(plan, frontier: progress.frontier(in: .deepDive))
+        #expect(after.nextCheckUnit == "5")
+
+        // Without the frontier (an older caller), the old silence holds.
+        #expect(ReminderPlanner.weeklyPlan(now: later, calendar: calendar,
+                                           week: AppEntryView.weekProgress(plan)).isEmpty)
     }
 
     @Test("A course with a lesson left still gets its weekly nudges", arguments: [CurriculumTrack.basics, .deepDive])

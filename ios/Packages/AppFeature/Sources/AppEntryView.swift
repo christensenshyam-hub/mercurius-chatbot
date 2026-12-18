@@ -219,7 +219,8 @@ struct AppEntryView: View {
                 // a Basics learner's lessons count (and the Deep dive's
                 // don't count for them).
                 scheduler.weekProgress = { [progress = env.progressStore, tracks = env.trackStore] in
-                    Self.weekProgress(WeeklyPlan.compute(progress: progress, track: tracks.track))
+                    Self.weekProgress(WeeklyPlan.compute(progress: progress, track: tracks.track),
+                                      frontier: progress.frontier(in: tracks.track))
                 }
                 #if os(iOS) || os(macOS)
                 // Before this, a reminder tapped at cold launch is held by
@@ -477,6 +478,10 @@ struct AppEntryView: View {
             onboardingComplete: hasSeenOnboarding,
             hasFinishedLesson: env.progressStore.totalCompleted(in: .deepDive)
                 + env.progressStore.totalCompleted(in: .basics) > 0,
+            // The planner's rule (`weekProgress`), so the offer and the
+            // nudges it turns on always agree.
+            courseFinished: WeeklyPlan.compute(progress: env.progressStore,
+                                               track: env.trackStore.track).projectedFinish == nil,
             permission: notificationPermission
         )
     }
@@ -572,10 +577,17 @@ struct AppEntryView: View {
 
     /// The weekly plan in the reminder planner's terms. A course with no
     /// lesson left (`projectedFinish == nil`) is finished: its weekly nudges
-    /// would announce a lesson that isn't there.
-    static func weekProgress(_ plan: WeeklyPlan) -> ReminderPlanner.WeekProgress {
-        ReminderPlanner.WeekProgress(weekStart: plan.weekStart, done: plan.done, goal: plan.goal,
-                                     courseFinished: plan.projectedFinish == nil)
+    /// would announce a lesson that isn't there. When `frontier` (the
+    /// course's path frontier) is then a unit check, the nudge names it.
+    static func weekProgress(_ plan: WeeklyPlan,
+                             frontier: MercuriusCurriculum.PathStop? = nil) -> ReminderPlanner.WeekProgress {
+        let finished = plan.projectedFinish == nil
+        var nextCheck: String?
+        if finished, case .unitTest(let unit) = frontier {
+            nextCheck = HomeState.unitNumber(unit)
+        }
+        return ReminderPlanner.WeekProgress(weekStart: plan.weekStart, done: plan.done, goal: plan.goal,
+                                            courseFinished: finished, nextCheckUnit: nextCheck)
     }
 
     private func refreshNotificationPermission() async {
