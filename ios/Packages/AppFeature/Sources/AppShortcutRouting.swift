@@ -34,9 +34,9 @@ public enum ShortcutAction: String, CaseIterable, Sendable {
     }
 
     /// "Continue my lesson" opens the next lesson in the course the learner
-    /// follows (`nextLessonId(in:)`): the lesson a tapped reminder and
-    /// Home's main button open, stepping past an unpassed unit check
-    /// (retention audit finding 10). With no lesson left it lands on the
+    /// follows: the lesson Home's main button opens, stepping past an
+    /// unpassed unit check (retention audit finding 10), or the lesson left
+    /// half-finished (`route(progress:track:)`). With no lesson left it lands on the
     /// learning path. "Chat with Merc" shows the Chat tab.
     func route(nextLessonId: String?) -> Route {
         switch self {
@@ -48,10 +48,17 @@ public enum ShortcutAction: String, CaseIterable, Sendable {
         }
     }
 
-    /// `route(nextLessonId:)` for the learner's progress in `track`.
+    /// `route(nextLessonId:)` for the learner's progress in `track`: the
+    /// lesson Home's Continue opens (`HomeState.homeStop`), so a lesson
+    /// left half-finished in a later unit comes back here too; otherwise
+    /// the path's next lesson.
     @MainActor
     func route(progress: CurriculumProgressStore, track: CurriculumTrack) -> Route {
-        route(nextLessonId: progress.nextLessonId(in: track))
+        if case .lesson(let lesson) = HomeState.homeStop(in: track, progress: progress,
+                                                          movesPastPendingCheck: true).stop {
+            return route(nextLessonId: lesson.id)
+        }
+        return route(nextLessonId: progress.nextLessonId(in: track))
     }
 
     /// Whether a shortcut is ignored: during the full first-run flow, which

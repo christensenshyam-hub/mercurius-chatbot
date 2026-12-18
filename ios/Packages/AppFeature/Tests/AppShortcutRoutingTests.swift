@@ -51,6 +51,27 @@ struct AppShortcutRoutingTests {
         #expect(ShortcutAction.continueLesson.route(progress: store, track: .deepDive) == .tab(.curriculum))
     }
 
+    @Test("Continue my lesson reopens a lesson left half-finished, as Home's Continue does")
+    @MainActor
+    func continueReopensTheLessonLeftMidway() {
+        // #123 + #144: Home's Continue reopens a lesson started in a later
+        // unit and left mid-way; the shortcut named for it does the same.
+        let store = CurriculumProgressStore(preferences: InMemoryPreferenceStore())
+        let unit1 = MercuriusCurriculum.units[0]
+        store.markCompleted(unit1.lessons[0].id)
+        let left = MercuriusCurriculum.units[2].lessons[0]
+        store.markOpened(left.id)
+        store.markInProgress(left.id, conversationId: UUID())
+        #expect(store.nextLessonId(in: .deepDive) == unit1.lessons[1].id)
+        #expect(ShortcutAction.continueLesson.route(progress: store, track: .deepDive) == .lesson(left.id))
+        // Only opened, not started: the path's next lesson, as on Home.
+        let other = CurriculumProgressStore(preferences: InMemoryPreferenceStore())
+        other.markCompleted(unit1.lessons[0].id)
+        other.markOpened(left.id)
+        #expect(ShortcutAction.continueLesson.route(progress: other, track: .deepDive)
+                == .lesson(unit1.lessons[1].id))
+    }
+
     @Test("Chat with Merc shows the Chat tab, whatever the next lesson")
     func chatShowsChatTab() {
         #expect(ShortcutAction.chatWithMerc.route(nextLessonId: nil) == .tab(.chat))
