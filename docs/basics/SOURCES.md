@@ -1,0 +1,29 @@
+# Basics guide: sources for its real-world facts
+
+Every real case, number and quote the Basics tutor guide (`BASICS_PROMPT` in `lib/basicsGuide.js`) tells a learner, with where it was checked. The Deep dive keeps its record in `docs/prompt-batch/review-facts/sources.json`; this is the Basics equivalent (lesson content audit 2026-12-18, row 11). It lives in a doc, not the prompt, so it costs nothing per request.
+
+**Rule:** a new real-world fact goes into the guide only with a row here, and the guide line and this row change together.
+
+How each fact was checked:
+
+- **Primary, read** means someone read the source itself.
+- **Secondary** means the primary source blocked automated reading, so the check used news or legal reporting of it. Someone should open the primary source before the next release.
+- **Open** means not checked yet. Check it before anyone says every Basics fact is sourced.
+
+| Lesson | Guide line (short) | Source | Status | Checked |
+|---|---|---|---|---|
+| b1_l2 | Be My AI, in the Be My Eyes app, used by blind and low-vision people "since 2023" to describe photos | Be My Eyes, "Announcing 'Be My AI'" (company blog): <https://bemyeyes.com/blog/announcing-be-my-ai>. Announced March 2023 as "Virtual Volunteer" on GPT-4; open beta for all iOS users on September 25, 2023. | Secondary (search results; company source) | 2026-12-18 |
+| b1_l2 | "Even its makers say to double-check medicine labels with a person." | Be My Eyes help page "Using Be My AI": <https://support.bemyeyes.com/hc/en-us/articles/18133134809105-Using-Be-My-AI>. The page blocked automated reading, and a search did not find the wording. Audit row 25 proposes stronger wording ("not to rely on it for medicine labels or doses"), but that row was left out because its source is unconfirmed. | **Open** | not checked |
+| b1_l3 | An airline's website chatbot told a customer the wrong refund rule, and the airline was ordered to pay him the difference | BC Civil Resolution Tribunal, 2024 BCCRT 149 (February 14, 2024): <https://decisions.civilresolutionbc.ca/crt/crtd/en/525448/1/document.do>. Reported by ABA Business Law Today: <https://www.americanbar.org/groups/business_law/resources/business-law-today/2024-february/bc-tribunal-confirms-companies-remain-liable-information-provided-ai-chatbot/>. The bereavement-fare refund claim was upheld as negligent misrepresentation. The award was the difference between the fare paid and the bereavement fare. | Secondary (the decision page blocked automated reading) | 2026-12-18 |
+| b2_l4 | In 2023, an Arizona mother got a call in which a cloned voice sounded like her daughter, and a man demanded money. Her daughter was safe the whole time. She later told the U.S. Senate about it. | U.S. Senate Judiciary Subcommittee on Human Rights and the Law, hearing of June 13, 2023 (written testimony on judiciary.senate.gov); news coverage of the hearing. | Secondary. The daughter's age ("15-year-old") is **open**: it was not re-checked. | 2026-12-18 |
+| b5_l1 | In 2023, two New York lawyers used ChatGPT to find court cases, and it made some up. A judge fined the lawyers and their firm $5,000. | Mata v. Avianca, S.D.N.Y. 22-cv-1461, Opinion and Order on Sanctions, Doc 54 (June 22, 2023). Read for the Deep dive and the citation card (`docs/interactives/citation-that-wasnt/CONTENT.md`, row C5). | Primary, read (October 2026). The line "When one lawyer asked if the cases were real, it said yes" is **open**: it was not re-read for Basics. | 2026-10-22 |
+| b5_l2 | In 2025, doctors wrote about a 60-year-old man who replaced table salt with sodium bromide after reading chatbot answers, and he was hospitalized. The doctors couldn't see his chats. | Case report in *Annals of Internal Medicine: Clinical Cases* (August 2025). Reported by NBC News: <https://www.nbcnews.com/tech/tech-news/man-asked-chatgpt-cutting-salt-diet-was-hospitalized-hallucinations-rcna225055> and Live Science: <https://www.livescience.com/health/food-diet/man-sought-diet-advice-from-chatgpt-and-ended-up-with-bromide-intoxication>. | Secondary (the journal page blocked automated reading) | 2026-12-18 |
+| b5_l3 | FTC: "Legitimate tech companies won't contact you by phone, email, or text message to tell you there's a problem with your computer." | FTC Consumer Advice, "How To Spot, Avoid, and Report Tech Support Scams": <https://consumer.ftc.gov/articles/how-spot-avoid-and-report-tech-support-scams>. Word for word (the page uses curly apostrophes). | Primary, read | 2026-12-18 |
+| b5_l3 | FTC: "No real business or government agency will ever tell you to buy a gift card to pay them." | FTC Consumer Advice, "Avoiding and Reporting Gift Card Scams": <https://consumer.ftc.gov/articles/avoiding-and-reporting-gift-card-scams>. Word for word. (The listing page `consumer.ftc.gov/gift-card-scams` does not carry the sentence.) | Primary, read | 2026-12-18 |
+| b5_l3 | People 60 and older reported about $7.7 billion in scam losses in 2025 (FBI) | FBI Internet Crime Complaint Center, 2025 report: $7.75 billion in reported losses for people 60 and older. Reported by HousingWire: <https://www.housingwire.com/articles/fbi-seniors-cybercrime-2025/>. | Secondary (the ic3.gov PDF was not opened) | 2026-12-18 |
+
+The contacts in the guide's WHO TO CALL list (911, ReportFraud.ftc.gov, ic3.gov, shiphelp.org) are addresses, not facts taught as cases. They were not re-checked in this pass.
+
+## Before the guide can say "checked against their sources"
+
+The Deep-dive guide tells the tutor its facts "were checked against their sources" in a given month. The Basics guide does not say that yet, because three items above are open and four are secondary only. When every row reads "Primary, read", add this line to the guide's HONESTY section: "The facts in this guide were checked against their sources in <month year> (docs/basics/SOURCES.md)." That is a prompt change, so it needs a real-model eval.
