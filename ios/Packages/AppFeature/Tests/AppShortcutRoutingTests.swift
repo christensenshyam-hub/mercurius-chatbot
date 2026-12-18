@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 @testable import AppFeature
+import CurriculumFeature
+import PersistenceKit
 
 /// App Shortcuts and Home Screen quick actions: "Continue my lesson" and
 /// "Chat with Merc" map onto the app's existing routes.
@@ -15,32 +17,63 @@ struct AppShortcutRoutingTests {
 
     // MARK: - Route mapping
 
-    @Test("Continue my lesson opens the frontier lesson through the reminder route")
-    func continueOpensFrontierLesson() {
-        #expect(ShortcutAction.continueLesson.route(frontierLessonId: "u1_l3") == .lesson("u1_l3"))
-        #expect(ShortcutAction.continueLesson.route(frontierLessonId: "b1_l1") == .lesson("b1_l1"))
+    @Test("Continue my lesson opens the next lesson through the reminder route")
+    func continueOpensNextLesson() {
+        #expect(ShortcutAction.continueLesson.route(nextLessonId: "u1_l3") == .lesson("u1_l3"))
+        #expect(ShortcutAction.continueLesson.route(nextLessonId: "b1_l1") == .lesson("b1_l1"))
     }
 
-    @Test("Continue my lesson with no frontier lesson (a unit check, or done) lands on the path")
+    @Test("Continue my lesson with no lesson left lands on the path")
     func continueWithoutLessonLandsOnPath() {
-        #expect(ShortcutAction.continueLesson.route(frontierLessonId: nil) == .tab(.curriculum))
+        #expect(ShortcutAction.continueLesson.route(nextLessonId: nil) == .tab(.curriculum))
     }
 
-    @Test("Chat with Merc shows the Chat tab, whatever the frontier")
+    @Test("Continue my lesson follows the reminders and Home: past an unpassed check, in the learner's course")
+    @MainActor
+    func continueFollowsProgress() {
+        let store = CurriculumProgressStore(preferences: InMemoryPreferenceStore())
+        let unit1 = MercuriusCurriculum.units[0]
+        #expect(ShortcutAction.continueLesson.route(progress: store, track: .deepDive)
+                == .lesson(unit1.lessons[0].id))
+        #expect(ShortcutAction.continueLesson.route(progress: store, track: .basics)
+                == .lesson(BasicsCurriculum.allLessons[0].id))
+        // Unit 1's lessons done, its check not taken: the next unit's first
+        // lesson, as a tapped reminder and Home's main button open.
+        for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        let unit2Lesson1 = MercuriusCurriculum.units[1].lessons[0].id
+        #expect(store.nextLessonId(in: .deepDive) == unit2Lesson1)
+        #expect(ShortcutAction.continueLesson.route(progress: store, track: .deepDive) == .lesson(unit2Lesson1))
+        // Every lesson done: the path.
+        for unit in MercuriusCurriculum.units {
+            for lesson in unit.lessons { store.markCompleted(lesson.id) }
+        }
+        #expect(ShortcutAction.continueLesson.route(progress: store, track: .deepDive) == .tab(.curriculum))
+    }
+
+    @Test("Chat with Merc shows the Chat tab, whatever the next lesson")
     func chatShowsChatTab() {
-        #expect(ShortcutAction.chatWithMerc.route(frontierLessonId: nil) == .tab(.chat))
-        #expect(ShortcutAction.chatWithMerc.route(frontierLessonId: "u1_l3") == .tab(.chat))
+        #expect(ShortcutAction.chatWithMerc.route(nextLessonId: nil) == .tab(.chat))
+        #expect(ShortcutAction.chatWithMerc.route(nextLessonId: "u1_l3") == .tab(.chat))
     }
 
     @Test("Every route is a real destination tab, never an action tab")
     func routesAreDestinations() {
         for action in ShortcutAction.allCases {
-            for frontier in [nil, "u2_l1"] as [String?] {
-                if case .tab(let tab) = action.route(frontierLessonId: frontier) {
+            for next in [nil, "u2_l1"] as [String?] {
+                if case .tab(let tab) = action.route(nextLessonId: next) {
                     #expect(tab.isDestination)
                 }
             }
         }
+    }
+
+    @Test("The first-run flow ignores shortcuts; the gate-only flow and the app keep them")
+    func firstRunIgnoresShortcuts() {
+        #expect(ShortcutAction.isIgnored(showsGate: true, hasSeenOnboarding: false))
+        #expect(!ShortcutAction.isIgnored(showsGate: true, hasSeenOnboarding: true))
+        #expect(!ShortcutAction.isIgnored(showsGate: false, hasSeenOnboarding: true))
+        // Finished in this launch (the flag pinned by a launch argument).
+        #expect(!ShortcutAction.isIgnored(showsGate: false, hasSeenOnboarding: false))
     }
 
     // MARK: - Quick-action types

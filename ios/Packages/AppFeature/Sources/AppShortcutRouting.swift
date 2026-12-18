@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import CurriculumFeature
 
 /// The two App Shortcuts (Spotlight, Siri, the Shortcuts app) and Home
 /// Screen quick actions (long-press the icon): "Continue my lesson" and
@@ -32,18 +33,35 @@ public enum ShortcutAction: String, CaseIterable, Sendable {
         case tab(AppShellView.Tab)
     }
 
-    /// "Continue my lesson" opens the lesson at the learner's frontier in
-    /// the course they follow; when the frontier is a unit check, or the
-    /// course is finished, it lands on the learning path, where the next
-    /// stop is the highlighted node. "Chat with Merc" shows the Chat tab.
-    func route(frontierLessonId: String?) -> Route {
+    /// "Continue my lesson" opens the next lesson in the course the learner
+    /// follows (`nextLessonId(in:)`): the lesson a tapped reminder and
+    /// Home's main button open, stepping past an unpassed unit check
+    /// (retention audit finding 10). With no lesson left it lands on the
+    /// learning path. "Chat with Merc" shows the Chat tab.
+    func route(nextLessonId: String?) -> Route {
         switch self {
         case .continueLesson:
-            if let frontierLessonId { return .lesson(frontierLessonId) }
+            if let nextLessonId { return .lesson(nextLessonId) }
             return .tab(.curriculum)
         case .chatWithMerc:
             return .tab(.chat)
         }
+    }
+
+    /// `route(nextLessonId:)` for the learner's progress in `track`.
+    @MainActor
+    func route(progress: CurriculumProgressStore, track: CurriculumTrack) -> Route {
+        route(nextLessonId: progress.nextLessonId(in: track))
+    }
+
+    /// Whether a shortcut is ignored: during the full first-run flow, which
+    /// ends by asking the student to start Lesson 1 (choosing a course) or
+    /// just chat. Acting on it there would open a lesson behind that choice
+    /// (a Deep dive lesson over a Basics "Start Lesson 1", or a lesson over
+    /// "Just chat"). The gate-only flow (a consent version bump or a
+    /// withdrawal) keeps it: it waits behind the gate as a reminder does.
+    static func isIgnored(showsGate: Bool, hasSeenOnboarding: Bool) -> Bool {
+        showsGate && !hasSeenOnboarding
     }
 }
 

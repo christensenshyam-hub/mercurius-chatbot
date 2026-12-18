@@ -615,9 +615,11 @@ struct AppEntryView: View {
     #if os(iOS)
     /// An App Shortcut or quick action: a lesson takes the reminder route; a
     /// tab is asked of the shell when it's up, or entered from Home. The
-    /// gate still comes first when it's showing.
+    /// gate still comes first when it's showing; the first-run flow ignores
+    /// it (`ShortcutAction.isIgnored`).
     private func openShortcut(_ action: ShortcutAction) {
-        switch action.route(frontierLessonId: env.progressStore.frontierLessonId(in: env.trackStore.track)) {
+        guard !ShortcutAction.isIgnored(showsGate: showsGate, hasSeenOnboarding: hasSeenOnboarding) else { return }
+        switch action.route(progress: env.progressStore, track: env.trackStore.track) {
         case .lesson(let lessonId):
             env.pendingLessonId = lessonId
         case .tab(let tab):
