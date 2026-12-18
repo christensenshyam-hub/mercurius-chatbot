@@ -466,8 +466,11 @@ struct ChatInputBar: View {
                 .font(.system(size: 22, weight: .regular))
                 .foregroundStyle(isSending ? BrandColor.textSecondary.opacity(0.5) : BrandColor.accent)
                 .frame(width: 36, height: 36)
+                // The glyph stays 36 pt; the target around it is 44 pt. A
+                // frame outside the picker sizes the layout, not the hit area.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .frame(minWidth: 44, minHeight: 44)
         .disabled(isSending)
         .accessibilityLabel("Attach photo")
     }
@@ -531,6 +534,9 @@ struct ChatInputBar: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// Each glyph sits in a 44 pt box inside its button's label: the box,
+    /// not the glyph, is the tap target (a frame outside a Button sizes the
+    /// layout but not the hit area).
     private var actionButton: some View {
         Group {
             if isSending {
@@ -539,6 +545,8 @@ struct ChatInputBar: View {
                         .resizable()
                         .frame(width: 36, height: 36)
                         .foregroundStyle(BrandColor.textSecondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Stop replying")
                 #if os(macOS)
@@ -560,6 +568,8 @@ struct ChatInputBar: View {
                         .shadow(color: BrandColor.accent.opacity(0.5), radius: 9, y: 6)
                         #endif
                         .opacity(canSend ? 1 : 0.45)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -572,6 +582,8 @@ struct ChatInputBar: View {
                         .resizable()
                         .frame(width: 36, height: 36)
                         .foregroundStyle(canSend ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -580,7 +592,6 @@ struct ChatInputBar: View {
                 #endif
             }
         }
-        .frame(minWidth: 44, minHeight: 44)
     }
 
     private var canSend: Bool {
