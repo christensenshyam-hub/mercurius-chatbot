@@ -53,6 +53,9 @@ struct AppEntryView: View {
     /// Home's "Pick up your last chat": read when Home appears
     /// (`HomeState.LastChat.latest`).
     @State private var lastChat: HomeState.LastChat?
+    /// The certificate opened from a finished course's Home ("See your
+    /// certificate").
+    @State private var homeCertificate: CertificateKind?
     /// The ended streak whose line this Home visit shows (decided once a
     /// recent server seed confirms it, so it shows on one visit per lapse;
     /// nil once dismissed). See `decideLapse`.
@@ -428,6 +431,7 @@ struct AppEntryView: View {
                 onStartPendingCheck: {
                     if let unit = state.pendingCheck { startNext(.unitTest(unit)) }
                 },
+                onOpenCertificate: { homeCertificate = $0 },
                 notice: homeNotice(streak: state.streak),
                 onAcceptNotice: { acceptNotice(homeNotice(streak: state.streak)) },
                 onDismissNotice: { dismissNotice(homeNotice(streak: state.streak)) }
@@ -449,6 +453,9 @@ struct AppEntryView: View {
             .onChange(of: env.streakStore.lastUpdatedAt) { _, _ in decideLapse() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { decideLapse() }
+            }
+            .sheet(item: $homeCertificate) { kind in
+                CertificateSheet(center: env.certificates, kind: kind, onClose: { homeCertificate = nil })
             }
             .transition(.opacity)
         }
@@ -473,7 +480,11 @@ struct AppEntryView: View {
             // The thread "Chat with Merc" reopens, read from this device only.
             lastChat: lastChat,
             // An unpassed check doesn't hold Home once the next unit is open.
-            movesPastPendingCheck: true
+            movesPastPendingCheck: true,
+            // A finished course offers its certificate once it's earned.
+            certificateEarned: { [certificates = env.certificates] in
+                certificates.status($0)?.isEarned == true
+            }
         )
     }
 

@@ -26,7 +26,9 @@ import PersistenceKit
 ///
 /// A unit check the student left behind when they moved on to the next
 /// unit stays offered between the two, as a quieter text button. Once
-/// Basics is finished the next-stop button is **Take the Deep dive**.
+/// Basics is finished the next-stop button is **Take the Deep dive**. A
+/// finished course with its certificate earned offers **See your
+/// certificate** in that quieter slot (never at once with the check).
 ///
 /// Above them, "This week · 1 of 2 lessons" tracks the weekly goal. One small
 /// card (`HomeNotice`) may sit above Merc: the weekly nudges after the first
@@ -52,6 +54,8 @@ struct HomeView: View {
     private let onOpenLessons: () -> Void
     /// The quieter "Take the Unit N check" button (`state.pendingCheck`).
     private let onStartPendingCheck: () -> Void
+    /// The quieter "See your certificate" button (`state.certificate`).
+    private let onOpenCertificate: (CertificateKind) -> Void
     /// The one-time offer or note, if any.
     private let notice: HomeNotice?
     private let onAcceptNotice: () -> Void
@@ -63,6 +67,7 @@ struct HomeView: View {
         onStartChat: @escaping () -> Void,
         onOpenLessons: @escaping () -> Void = {},
         onStartPendingCheck: @escaping () -> Void = {},
+        onOpenCertificate: @escaping (CertificateKind) -> Void = { _ in },
         notice: HomeNotice? = nil,
         onAcceptNotice: @escaping () -> Void = {},
         onDismissNotice: @escaping () -> Void = {}
@@ -72,6 +77,7 @@ struct HomeView: View {
         self.onStartChat = onStartChat
         self.onOpenLessons = onOpenLessons
         self.onStartPendingCheck = onStartPendingCheck
+        self.onOpenCertificate = onOpenCertificate
         self.notice = notice
         self.onAcceptNotice = onAcceptNotice
         self.onDismissNotice = onDismissNotice
@@ -285,6 +291,15 @@ struct HomeView: View {
                 BrandButton(checkTitle, style: .ghost, action: onStartPendingCheck)
                     .accessibilityHint(HomeState.pendingCheckHint)
                     .accessibilityIdentifier("home.pendingCheck")
+            }
+
+            // The finished course's certificate: the check's "Get your
+            // certificate" card is gone once its result closed, and Progress
+            // ▸ Certificates is three taps away.
+            if let kind = state.certificate {
+                BrandButton(HomeState.certificateTitle, style: .ghost) { onOpenCertificate(kind) }
+                    .accessibilityHint(state.certificateHint ?? "")
+                    .accessibilityIdentifier("home.certificate")
             }
 
             if state.track == .basics {

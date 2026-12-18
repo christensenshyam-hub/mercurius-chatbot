@@ -1,5 +1,6 @@
 import Foundation
 import CurriculumFeature
+import DesignSystem
 import NetworkingKit
 import PersistenceKit
 
@@ -44,6 +45,11 @@ struct HomeState: Equatable {
     /// The free chat "Chat with Merc" reopens, when it is worth picking up
     /// (retention audit finding 9). Never on Basics.
     var lastChat: LastChat?
+    /// The finished course's certificate, earned: Home offers "See your
+    /// certificate" under its main button, since the check's own "Get your
+    /// certificate" card goes once that result closes. Nil mid-course, and on
+    /// Basics while "Take the Deep dive" leads (the Basics path offers it).
+    var certificate: CertificateKind?
 
     /// A recent free-chat thread with at least one exchange.
     struct LastChat: Equatable {
@@ -90,6 +96,7 @@ struct HomeState: Equatable {
         hasStartedAttempt: (String) -> Bool = { _ in false },
         lastChat: LastChat? = nil,
         movesPastPendingCheck: Bool = false,
+        certificateEarned: (CertificateKind) -> Bool = { _ in false },
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> HomeState {
@@ -117,7 +124,9 @@ struct HomeState: Equatable {
             pendingCheck: pendingCheck,
             offersDeepDive: deepDiveNext != nil,
             deepDiveNext: deepDiveNext,
-            lastChat: track == .basics ? nil : lastChat
+            lastChat: track == .basics ? nil : lastChat,
+            certificate: Self.certificate(track: track, finished: next == nil && deepDiveNext == nil,
+                                          earned: certificateEarned)
         )
     }
 
@@ -176,6 +185,15 @@ struct HomeState: Equatable {
               progress.isLessonUnlocked(lesson, in: unit)
         else { return nil }
         return lesson
+    }
+
+    /// The certificate Home offers: `track`'s, once its path is finished
+    /// (with nowhere else to lead) and the certificate is earned.
+    static func certificate(track: CurriculumTrack, finished: Bool,
+                            earned: (CertificateKind) -> Bool) -> CertificateKind? {
+        guard finished else { return nil }
+        let kind: CertificateKind = track == .basics ? .basics : .deepDive
+        return earned(kind) ? kind : nil
     }
 
     /// Where "Take the Deep dive" goes for a Basics graduate: the Deep
@@ -261,6 +279,15 @@ struct HomeState: Equatable {
     }
 
     static let pendingCheckHint = "Opens the unit check"
+
+    /// The finished course's way to its certificate: the words the Basics
+    /// path uses for it.
+    static let certificateTitle = "See your certificate"
+
+    /// "Opens your AI Literacy Course certificate to print or share."
+    var certificateHint: String? {
+        certificate.map { "Opens your \($0.courseName) certificate to print or share." }
+    }
 
     /// "Chat with Merc", or "Pick up your last chat" when there is one worth
     /// picking up (the same button: it always reopened that thread).
