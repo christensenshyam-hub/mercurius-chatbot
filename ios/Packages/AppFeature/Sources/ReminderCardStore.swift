@@ -96,17 +96,21 @@ final class ReminderCardStore {
     /// back). An authorized install is asked too, since nudges it never
     /// chose stay off. Not when iOS notifications are off — Home shouldn't
     /// ask for what iOS Settings has refused — and not before the
-    /// permission is known (`nil`).
+    /// permission is known (`nil`). And not once the followed course has
+    /// no lesson left (`courseFinished`, the planner's own rule): the card
+    /// promises a nudge twice a week, and the planner then sends at most
+    /// one a week, about a unit check (`ReminderPlanner.checkPlan`).
     static func shows(
         weeklyEnabled: Bool,
         dailyEnabled: Bool,
         handled: Bool,
         onboardingComplete: Bool,
         hasEngaged: Bool,
+        courseFinished: Bool = false,
         permission: Permission?
     ) -> Bool {
         guard !weeklyEnabled, !dailyEnabled, !handled, onboardingComplete, hasEngaged,
-              let permission else { return false }
+              !courseFinished, let permission else { return false }
         return permission != .denied
     }
 

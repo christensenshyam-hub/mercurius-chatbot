@@ -313,6 +313,62 @@ struct ReminderPlannerTests {
         #expect(!ReminderPlanner.WeekProgress.unknown(now: morning, calendar: calendar).courseFinished)
     }
 
+    // MARK: - Only unit checks left
+
+    private func checksLeft(unit: String? = "4", done: Int = 0) -> ReminderPlanner.WeekProgress {
+        ReminderPlanner.WeekProgress(weekStart: day(2), done: done, goal: 2, courseFinished: true,
+                                     nextCheckUnit: unit)
+    }
+
+    @Test("Every lesson done, a check open: one Sunday nudge a week, naming that check")
+    func checkNudgesSundayOnly() {
+        let w = ReminderPlanner.weeklyPlan(now: morning, calendar: calendar, week: checksLeft())
+        // This week's Sunday (5 July) is past: the seven Sundays after it.
+        #expect(w.count == ReminderPlanner.weeklyHorizonWeeks - 1)
+        #expect(w.prefix(3).map(ymd) == ["07-12 18:00", "07-19 18:00", "07-26 18:00"])
+        #expect(w.allSatisfy { calendar.component(.weekday, from: calendar.date(from: $0.fireDate)!) == 1 })
+        #expect(w.allSatisfy { $0.body == "Unit 4's lessons are done. Ready for the check?" })
+        #expect(w.allSatisfy { $0.pose == .thinking })
+        #expect(w.allSatisfy { $0.id.hasPrefix(ReminderPlanner.weeklyIdPrefix) })
+        #expect(w[0].id == "mercurius.weekly.2026-07-12")
+
+        // Seen from Thursday morning, this week's Sunday is still ahead.
+        let thursday = calendar.date(from: DateComponents(year: 2026, month: 7, day: 2, hour: 9))!
+        let fromThursday = ReminderPlanner.weeklyPlan(now: thursday, calendar: calendar, week: checksLeft())
+        #expect(fromThursday.first.map(ymd) == "07-05 18:00")
+        #expect(fromThursday.count == ReminderPlanner.weeklyHorizonWeeks)
+    }
+
+    @Test("A check isn't a lesson: a met lesson goal doesn't silence the check nudge")
+    func checkNudgeIgnoresLessonGoal() {
+        let w = ReminderPlanner.weeklyPlan(now: day(2, hour: 9), calendar: calendar, week: checksLeft(done: 2))
+        #expect(w.first.map(ymd) == "07-05 18:00")
+    }
+
+    @Test("No check open, or lessons still left: the check line never appears")
+    func checkNudgeOnlyWhenOnlyChecksLeft() {
+        // Course finished for good: silence, as before.
+        #expect(ReminderPlanner.weeklyPlan(now: morning, calendar: calendar, week: checksLeft(unit: nil)).isEmpty)
+        // A check unit given while lessons remain is ignored: lesson nudges.
+        let lessonsLeft = ReminderPlanner.WeekProgress(weekStart: day(2), done: 0, goal: 2,
+                                                       courseFinished: false, nextCheckUnit: "4")
+        #expect(lessonsLeft.nextCheckUnit == nil)
+        let w = ReminderPlanner.weeklyPlan(now: morning, calendar: calendar, week: lessonsLeft)
+        #expect(w == weekly(done: 0))
+        #expect(!w.contains { $0.body.contains("check") })
+    }
+
+    @Test("The check nudge's Sunday carries one notification: the daily rotation slot steps aside")
+    func checkNudgeQuietsDailySlot() {
+        let daily = ReminderPlanner.DailySettings(hour: 18, minute: 0, streak: 3, streakDay: day(11),
+                                                  chattedToday: false)
+        let saturday = day(11, hour: 9)
+        let all = ReminderPlanner.schedule(now: saturday, calendar: calendar, daily: daily, week: checksLeft())
+        let sunday = all.filter { $0.fireDate.day == 12 && $0.fireDate.month == 7 }
+        #expect(sunday.count == 1)
+        #expect(sunday.first?.id == "mercurius.weekly.2026-07-12")
+    }
+
     /// The week containing `morning` (Monday 6 July 2026) starts Thursday
     /// 2 July: its Sunday nudge (5 July) is past, its Wednesday one (8 July)
     /// is ahead.

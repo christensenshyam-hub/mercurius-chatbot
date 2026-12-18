@@ -236,6 +236,49 @@ struct HomeStateTests {
         #expect(state.greeting(hour: 9) == "Unit \(Int(last.number) ?? 0)'s lessons are done. Ready for the check?")
     }
 
+    @Test("Every lesson done in an earlier week, a check open: no \"0 of 2 lessons\" ring")
+    func noUnmeetableWeekGoal() {
+        let units = MercuriusCurriculum.units
+        // Finished two weeks before the week under test.
+        let store = makeStore(at: now.addingTimeInterval(-14 * 86_400))
+        for unit in units {
+            for lesson in unit.lessons { store.markCompleted(lesson.id) }
+        }
+        for unit in units.dropLast() { store.markUnitMastered(unit.id) }
+        let state = build(store)
+        #expect(state.next == .unitTest(units[units.count - 1]))
+        #expect(state.week.done == 0)
+        #expect(state.week.projectedFinish == nil)
+        #expect(!state.showsWeek, "no lesson is left to meet the goal with")
+        #expect(!HomeState.showsWeekGoal(state.week))
+        #expect(state.greeting(hour: 9) == "Unit \(Int(units[units.count - 1].number) ?? 0)'s lessons are done. Ready for the check?")
+        // The Mac's Today, which keeps the check as its next stop, agrees.
+        let today = HomeState.build(streak: 0, progress: store, now: now, calendar: calendar)
+        #expect(!HomeState.showsWeekGoal(today.week))
+    }
+
+    @Test("Every lesson done this week, goal met: the ring stays, a true count")
+    func finishedThisWeekKeepsMetGoal() {
+        let units = MercuriusCurriculum.units
+        let store = makeStore()
+        for unit in units {
+            for lesson in unit.lessons { store.markCompleted(lesson.id) }
+        }
+        let state = build(store)
+        #expect(state.week.done >= state.week.goal)
+        #expect(state.showsWeek)
+    }
+
+    @Test("A lesson still left: the week ring shows, even at 0 of 2")
+    func lessonLeftKeepsRing() {
+        let store = makeStore(at: now.addingTimeInterval(-14 * 86_400))
+        for lesson in unit1.lessons.dropLast() { store.markCompleted(lesson.id) }
+        let state = build(store)
+        #expect(state.week.done == 0)
+        #expect(state.showsWeek)
+        #expect(HomeState.showsWeekGoal(state.week))
+    }
+
     @Test("The Mac's Today keeps an open check as its next stop")
     func todayKeepsCheck() {
         let store = makeStore()
