@@ -85,7 +85,7 @@ struct MacUnitPage: View {
         /// The unit's first unlocked lesson not yet done: lit, with its
         /// objective and the page's prominent button. `isFrontier`: it's
         /// the student's next stop on the whole path ("You're here").
-        /// `inProgress`: opened last or started (`MacNightCopy.resumes`, Today's
+        /// `inProgress`: started (`MacNightCopy.resumes`, Today's
         /// rule), so its button says Continue.
         case current(isFrontier: Bool, inProgress: Bool)
         /// Unlocked and not done, past the current one (progress merged out

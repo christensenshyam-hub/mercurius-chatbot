@@ -70,8 +70,9 @@ public final class CurriculumProgressStore {
     /// snapshot. In-memory only; starts at 0 for every instance.
     public private(set) var revision: Int = 0
 
-    /// The lesson the student most recently opened, for "pick up where you
-    /// left off".
+    /// The lesson the student most recently opened. Opened isn't started (a
+    /// fresh lesson opens on its intro): Home's "Continue" follows
+    /// `state(of:) == .inProgress`, not this.
     public private(set) var lastOpenedLessonId: String?
 
     /// lessonId → epoch seconds of its first completion.

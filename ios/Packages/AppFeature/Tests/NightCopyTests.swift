@@ -55,6 +55,8 @@ struct NightCopyTests {
         collect()
         progress.markOpened(unit1.lessons[0].id)
         collect()
+        progress.markInProgress(unit1.lessons[0].id, conversationId: UUID())
+        collect()
         progress.markCompleted(unit1.lessons[0].id)
         progress.markCompleted(unit1.lessons[1].id)
         collect()

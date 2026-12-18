@@ -45,14 +45,61 @@ struct HomeStateTests {
         #expect(state.greeting(hour: 9) == "Good morning! Your first lesson is ready when you are.")
     }
 
-    @Test("Lesson 1 opened but not finished: continue it, and Merc names it")
-    func resumesOpenedLesson() {
+    // Opening a lesson isn't starting it: a fresh lesson opens on its intro,
+    // whose way out ("Not now") leaves it unstarted (AUD-33). Only a started
+    // lesson (a conversation, or a pilot-player attempt) is "continued".
+
+    @Test("Lesson 1 opened but not started (intro only): still Start Lesson 1")
+    func openedOnlyIsNotResumed() {
         let store = makeStore()
         store.markOpened(unit1.lessons[0].id)
+        let state = build(store)
+        #expect(!state.resumesNext)
+        #expect(state.primaryActionTitle == "Start Lesson 1")
+        #expect(state.greeting(hour: 15) == "Good afternoon! Your first lesson is ready when you are.")
+    }
+
+    @Test("Lesson 1 started but not finished: continue it, and Merc names it")
+    func resumesStartedLesson() {
+        let store = makeStore()
+        store.markOpened(unit1.lessons[0].id)
+        store.markInProgress(unit1.lessons[0].id, conversationId: UUID())
         let state = build(store)
         #expect(state.resumesNext)
         #expect(state.primaryActionTitle == "Continue · Lesson 1: \(unit1.lessons[0].title)")
         #expect(state.greeting(hour: 15) == "Welcome back! Let's pick up “\(unit1.lessons[0].title)”.")
+    }
+
+    @Test("A lesson-player attempt counts as started")
+    func resumesPlayerAttempt() {
+        let store = makeStore()
+        store.markOpened(unit1.lessons[0].id)
+        let lessonId = unit1.lessons[0].id
+        let state = HomeState.build(streak: 0, progress: store, hasStartedAttempt: { $0 == lessonId },
+                                    movesPastPendingCheck: true, now: now, calendar: calendar)
+        #expect(state.resumesNext)
+        #expect(state.primaryActionTitle == "Continue · Lesson 1: \(unit1.lessons[0].title)")
+        #expect(state.greeting(hour: 15) == "Welcome back! Let's pick up “\(unit1.lessons[0].title)”.")
+        // Another lesson's attempt doesn't.
+        let other = HomeState.build(streak: 0, progress: store, hasStartedAttempt: { $0 == "u2_l1" },
+                                    movesPastPendingCheck: true, now: now, calendar: calendar)
+        #expect(!other.resumesNext)
+    }
+
+    @Test("Lessons 1 and 2 done, Lesson 3 only opened: Continue the path, but no \"Welcome back\"")
+    func openedNextLessonIsNotWelcomedBack() {
+        // Finished last week, so this week's goal isn't what the line says.
+        let store = makeStore(at: now.addingTimeInterval(-8 * 86_400))
+        store.markCompleted(unit1.lessons[0].id)
+        store.markCompleted(unit1.lessons[1].id)
+        store.markOpened(unit1.lessons[2].id)
+        let third = unit1.lessons[2]
+        let state = build(store)
+        #expect(state.next == .lesson(third))
+        #expect(state.hasProgress)
+        #expect(!state.resumesNext)
+        #expect(state.primaryActionTitle == "Continue · Lesson 3: \(third.title)")
+        #expect(state.greeting(hour: 15) == "Good afternoon! Your next lesson is waiting.")
     }
 
     @Test("Reviewing an earlier lesson: Merc names the lesson Continue opens, not the one opened last")
@@ -174,6 +221,7 @@ struct HomeStateTests {
     func streakJoinsEveryLine() {
         let store = makeStore()
         store.markOpened(unit1.lessons[0].id)
+        store.markInProgress(unit1.lessons[0].id, conversationId: UUID())
         #expect(build(store, streak: 6).greeting(hour: 15)
                 == "Day 6 — let's keep your streak alive! Let's pick up “\(unit1.lessons[0].title)”.")
 
