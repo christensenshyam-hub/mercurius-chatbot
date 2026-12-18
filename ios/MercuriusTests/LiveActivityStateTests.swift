@@ -22,6 +22,9 @@ struct LiveActivityStateTests {
         #expect(state.weekDone == nil)
         #expect(state.weekGoal == nil)
         #expect(state.streakAtRisk == nil)
+        // No lesson either: a tap goes to the path, as it always did.
+        #expect(state.lessonId == nil)
+        #expect(state.tapURL.absoluteString == "mercurius://session")
     }
 
     @Test("The weekly frame round-trips")
@@ -38,5 +41,31 @@ struct LiveActivityStateTests {
         #expect(decoded.weekDone == 1)
         #expect(decoded.weekGoal == 2)
         #expect(decoded.streakAtRisk == true)
+    }
+
+    private func state(_ phase: State.Phase, lessonId: String?) -> State {
+        State(
+            phase: phase, lessonsDone: 1, lessonsTotal: 4, progress: 0.25,
+            streakCount: 3, level: 2, lessonsToLevel: 3,
+            deadline: Date(timeIntervalSince1970: 1_800_000_000),
+            lastUpdated: Date(timeIntervalSince1970: 1_799_990_000),
+            lessonId: lessonId
+        )
+    }
+
+    @Test("The lesson round-trips, and a live or stale card reopens it")
+    func tapReopensTheLesson() throws {
+        let active = state(.active, lessonId: "u1_l2")
+        let decoded = try JSONDecoder().decode(State.self, from: JSONEncoder().encode(active))
+        #expect(decoded.lessonId == "u1_l2")
+        #expect(decoded.tapURL.absoluteString == "mercurius://lesson/u1_l2")
+        #expect(state(.stale, lessonId: "u1_l2").tapURL.absoluteString == "mercurius://lesson/u1_l2")
+    }
+
+    @Test("A finished unit's win, an error, or no lesson: a tap goes to the path")
+    func tapFallsBackToThePath() {
+        #expect(state(.completed, lessonId: "u1_l2").tapURL.absoluteString == "mercurius://session")
+        #expect(state(.error, lessonId: "u1_l2").tapURL.absoluteString == "mercurius://session")
+        #expect(state(.active, lessonId: nil).tapURL.absoluteString == "mercurius://session")
     }
 }

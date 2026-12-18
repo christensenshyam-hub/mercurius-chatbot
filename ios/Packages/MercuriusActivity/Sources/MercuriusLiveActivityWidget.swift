@@ -16,7 +16,7 @@ public struct MercuriusLiveActivityWidget: Widget {
             // ── Lock Screen / banner ──
             LockCardView(state: context.state, isStale: context.isStale)
                 .activityBackgroundTint(Color.clear)   // we draw our own panel
-                .widgetURL(URL(string: "mercurius://session"))
+                .widgetURL(context.state.tapURL)
         } dynamicIsland: { context in
             // System-stale renders as the `.stale` phase on EVERY region —
             // the handoff dims the whole presentation, not just the bottom.
@@ -55,7 +55,7 @@ public struct MercuriusLiveActivityWidget: Widget {
                 ProgressRing(state: state, size: 18, stroke: 2.5, labelSize: 9, onIsland: true, showsLabel: false)
                     .staleDim(stale)
             }
-            .widgetURL(URL(string: "mercurius://session"))
+            .widgetURL(context.state.tapURL)
             .keylineTint(ActivityTheme.current.diRing.first)
         }
     }

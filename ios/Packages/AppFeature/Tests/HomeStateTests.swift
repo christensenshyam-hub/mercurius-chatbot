@@ -415,6 +415,97 @@ struct HomeStateTests {
         #expect(AppShellView.celebrationStop(.unitTest(unit1))
                 == .unitTest(unitNumber: unit1.number, unitTitle: unit1.title))
     }
+
+    // MARK: - The lesson left half-finished
+
+    private var unit3: CurriculumFeature.Unit { MercuriusCurriculum.units[2] }
+
+    @Test("A lesson started in a later unit and left mid-way: Continue reopens it, not the frontier")
+    func continueReopensTheLessonLeftMidway() {
+        let store = makeStore()
+        store.markCompleted(unit1.lessons[0].id)
+        store.markCompleted(unit1.lessons[1].id)
+        let left = unit3.lessons[0]
+        store.markOpened(left.id)
+        store.markInProgress(left.id, conversationId: UUID())
+        let state = build(store)
+        #expect(state.next == .lesson(left))
+        #expect(state.resumesNext)
+        #expect(state.greeting(hour: 15) == "Welcome back! Let's pick up “\(left.title)”.")
+        // The Mac's Today builds the same way (no move past a check).
+        let today = HomeState.build(streak: 0, progress: store, now: now, calendar: calendar)
+        #expect(today.next == .lesson(left))
+        #expect(today.resumesNext)
+    }
+
+    @Test("A later unit's lesson only opened, not started: Home stays on the frontier")
+    func openedOnlyDoesNotMoveHome() {
+        let store = makeStore()
+        store.markCompleted(unit1.lessons[0].id)
+        store.markCompleted(unit1.lessons[1].id)
+        store.markOpened(unit3.lessons[0].id)
+        #expect(build(store).next == .lesson(unit1.lessons[2]))
+    }
+
+    @Test("The last lesson opened is complete (a review): Home stays on the frontier")
+    func reviewDoesNotMoveHome() {
+        let store = makeStore()
+        store.markCompleted(unit1.lessons[0].id)
+        store.markOpened(unit3.lessons[0].id)
+        store.markInProgress(unit3.lessons[0].id, conversationId: UUID())
+        store.markCompleted(unit3.lessons[0].id)
+        store.markOpened(unit3.lessons[0].id)
+        #expect(build(store).next == .lesson(unit1.lessons[1]))
+    }
+
+    @Test("A half-finished lesson in the other course doesn't move this course's Home")
+    func otherTrackDoesNotMoveHome() {
+        let store = makeStore()
+        store.markOpened(unit3.lessons[0].id)
+        store.markInProgress(unit3.lessons[0].id, conversationId: UUID())
+        #expect(build(store, track: .basics).next == .lesson(BasicsCurriculum.units[0].lessons[0]))
+    }
+
+    @Test("Basics follows the same rule: its half-finished lesson in a later unit comes back")
+    func basicsReopensTheLessonLeftMidway() {
+        let store = makeStore()
+        let left = BasicsCurriculum.units[1].lessons[0]
+        store.markOpened(left.id)
+        store.markInProgress(left.id, conversationId: UUID())
+        let state = build(store, track: .basics)
+        #expect(state.next == .lesson(left))
+        #expect(state.resumesNext)
+    }
+
+    @Test("An unpassed check the Mac keeps as its next stop isn't replaced")
+    func macKeepsThePendingCheck() {
+        let store = makeStore()
+        for lesson in unit1.lessons { store.markCompleted(lesson.id) }
+        store.markOpened(unit3.lessons[0].id)
+        store.markInProgress(unit3.lessons[0].id, conversationId: UUID())
+        let today = HomeState.build(streak: 0, progress: store, now: now, calendar: calendar)
+        #expect(today.next == .unitTest(unit1))
+        // The iPhone moves past it to the lesson left mid-way, the check beside it.
+        let home = build(store)
+        #expect(home.next == .lesson(unit3.lessons[0]))
+        #expect(home.pendingCheck == unit1)
+    }
+
+    @Test("A Basics graduate's Deep dive lesson left mid-way: Take the Deep dive reopens it, as that Home will")
+    func deepDiveLeadReopensTheLessonLeftMidway() {
+        let store = makeStore()
+        for lesson in BasicsCurriculum.allLessons { store.markCompleted(lesson.id) }
+        let left = unit3.lessons[0]
+        store.markOpened(left.id)
+        store.markInProgress(left.id, conversationId: UUID())
+        let state = build(store, track: .basics)
+        #expect(state.primarySwitchesToDeepDive)
+        #expect(state.primaryStop == .lesson(left))
+        #expect(state.primaryActionHint == "Opens the Deep dive where you left off")
+        // The certificate card's button, and the Deep dive Home it lands on, agree.
+        #expect(HomeState.deepDiveLead(progress: store, movesPastPendingCheck: true) == .lesson(left))
+        #expect(build(store).next == state.primaryStop)
+    }
 }
 
 // AUD-50: on an iPhone SE, Home's reminder card pushed "Chat with Merc"
