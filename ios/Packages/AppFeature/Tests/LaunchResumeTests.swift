@@ -165,13 +165,13 @@ struct ReminderCardStoreTests {
     @Test("No lesson left in the followed course: no twice-a-week offer the planner wouldn't keep")
     func noOfferOnceCourseFinished() {
         #expect(ReminderCardStore.shows(weeklyEnabled: false, dailyEnabled: false, handled: false,
-                                        onboardingComplete: true, hasFinishedLesson: true,
+                                        onboardingComplete: true, hasEngaged: true,
                                         courseFinished: false, permission: .allowed))
         #expect(!ReminderCardStore.shows(weeklyEnabled: false, dailyEnabled: false, handled: false,
-                                         onboardingComplete: true, hasFinishedLesson: true,
+                                         onboardingComplete: true, hasEngaged: true,
                                          courseFinished: true, permission: .allowed))
         #expect(!ReminderCardStore.shows(weeklyEnabled: false, dailyEnabled: false, handled: false,
-                                         onboardingComplete: true, hasFinishedLesson: true,
+                                         onboardingComplete: true, hasEngaged: true,
                                          courseFinished: true, permission: .notDetermined))
     }
 
