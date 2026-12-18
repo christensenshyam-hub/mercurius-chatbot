@@ -14,24 +14,56 @@ import Foundation
 /// inside the app bundle (not in previews or `swift test`), and the fonts
 /// live in THIS package's resource bundle, which the plist key can't see.
 ///
-/// Idempotent: registration runs once per process via a `static let`;
+/// Two sets, each registered lazily on its first use: the reading faces on
+/// the first reply, lesson or Night row that asks for Lexend, and the ~3.5 MB
+/// of certificate Garamonds only when a certificate is drawn (or measured), so
+/// the first chat bubble doesn't pay for fonts most sessions never use.
+///
+/// Idempotent: each set registers once per process via a `static let`;
 /// CoreText's "already registered" error (code 105) is treated as success so
 /// hot-reloads and previews can re-run it safely.
 public enum BrandFontRegistrar {
-    /// Ensure the bundled faces are registered. Returns true when every
-    /// bundled font is available (freshly registered or already present).
-    @discardableResult
-    public static func registerReadingFonts() -> Bool { registered }
+    /// The reading faces: Lexend (every reply surface) and Atkinson
+    /// Hyperlegible (the DEBUG reply-font gallery, which calls this).
+    static let readingFontFiles = [
+        "Lexend-Regular",
+        "Lexend-SemiBold",
+        "AtkinsonHyperlegible-Regular",
+        "AtkinsonHyperlegible-Bold",
+    ]
 
-    /// The same registration, named for the certificate's callers.
-    @discardableResult
-    public static func registerCertificateFonts() -> Bool { registered }
+    /// The certificate's variable Garamonds, whose named instances resolve by
+    /// PostScript name (`CertificateFace.postScriptName`).
+    static let certificateFontFiles = [
+        "CormorantGaramond-Variable",
+        "CormorantGaramond-Italic-Variable",
+        "EBGaramond-Variable",
+        "EBGaramond-Italic-Variable",
+    ]
 
-    private static let registered: Bool = {
-        let urls = Bundle.module.urls(forResourcesWithExtension: "ttf", subdirectory: "Fonts") ?? []
-        guard !urls.isEmpty else { return false }
+    /// Ensure the reading faces are registered. Returns true when each one is
+    /// available (freshly registered or already present).
+    @discardableResult
+    public static func registerReadingFonts() -> Bool { readingRegistered }
+
+    /// Ensure the certificate's faces are registered. The certificate sets
+    /// only these (`CertificateType`), so the reading faces aren't loaded.
+    @discardableResult
+    public static func registerCertificateFonts() -> Bool { certificateRegistered }
+
+    private static let readingRegistered = register(readingFontFiles)
+    private static let certificateRegistered = register(certificateFontFiles)
+
+    /// Registers `Fonts/<name>.ttf` for each name. False if any file is
+    /// missing from the bundle or CoreText refuses it.
+    static func register(_ names: [String]) -> Bool {
+        guard !names.isEmpty else { return false }
         var allOK = true
-        for url in urls {
+        for name in names {
+            guard let url = Bundle.module.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts") else {
+                allOK = false
+                continue
+            }
             var error: Unmanaged<CFError>?
             if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) {
                 // kCTFontManagerErrorAlreadyRegistered — success for our purposes.
@@ -41,5 +73,5 @@ public enum BrandFontRegistrar {
             }
         }
         return allOK
-    }()
+    }
 }
