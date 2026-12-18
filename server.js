@@ -32,6 +32,7 @@ const logger = require('./lib/logger');
 const lessonPlayer = require('./lib/lessonPlayer');
 const webApp = require('./lib/webApp');
 const dailyDebateRoutes = require('./lib/dailyDebateRoutes');
+const dailyDebateEvalRoutes = require('./lib/dailyDebateEvalRoutes');
 const {
   validate,
   ChatRequest,
@@ -3357,6 +3358,20 @@ const dailyDebate = dailyDebateRoutes.mount(app, {
   system: DAILY_DEBATE_SYSTEM,
   firstTextOf, isCrisisReply, crisisSignal, CRISIS_COPY,
 });
+// Eval-only routes (scripts/eval-daily-debate.mjs, scripts/screen-daily-
+// debate-topics.mjs; docs/daily-debate/EVAL.md). Mounted only with
+// DAILY_DEBATE_EVAL_ROUTES=1 on a server that is not deployed, and they
+// answer loopback callers only.
+if (dailyDebateEvalRoutes.evalRoutesEnabled(process.env)) {
+  dailyDebateEvalRoutes.mount(app, {
+    claudeCall, quotas, spendCap, killSwitch, logger,
+    model: MODEL,
+    roundParams: dailyDebate.roundParams,
+    timeoutMs: dailyDebate.timeoutMs,
+    firstTextOf, isCrisisReply, crisisSignal,
+  });
+  logger.warn('DAILY_DEBATE_EVAL_ROUTES=1: /api/eval/daily-debate/* is mounted (loopback only, never on a deployed server)');
+}
 
 // ---------------------------------------------------------------------------
 // Mercurius on the web — GET /app (lib/webApp.js). Off unless WEB_APP_ENABLED
