@@ -299,6 +299,41 @@ struct StreamingLifecycleTests {
                 "only the finished reply is saved")
     }
 
+    @Test("Moving on after a cut-off reply (no .complete) keeps it as an interrupted, saved turn")
+    func movingOnAfterCutOffReplyKeepsItInterrupted() async {
+        let store = InMemoryChatStore()
+        let client = ControllableChatClient()
+        let model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(),
+                                  sessionIdProvider: { "test-session" }, store: store)
+        model.draft = "Hi"
+        model.send()
+
+        await client.emit(.delta(text: "Partial"))
+        await waitFor("delta rendered") { model.messages.last?.content == "Partial" }
+        await client.finish()
+        await waitFor("failed after close") {
+            if case .failed = model.phase { return true }
+            return false
+        }
+
+        model.draft = "Go on"
+        model.send()
+        await waitFor("second stream starts") { client.callCount == 2 }
+
+        #expect(model.messages.map(\.role) == [.user, .assistant, .user, .assistant])
+        #expect(model.messages[1].status == .interrupted)
+        #expect(model.messages[1].content == "Partial")
+        #expect(client.receivedMessages.last?.map(\.content) == ["Hi", "Partial", "Go on"],
+                "the cut-off text goes on the wire as Merc's turn")
+        let convoId = try? #require(store.latestConversationId())
+        let saved = convoId.map { store.loadMessages(conversationId: $0) } ?? []
+        #expect(saved.map(\.content) == ["Hi", "Partial", "Go on"],
+                "the cut-off turn is saved once the student moves on")
+
+        await client.emit(sampleComplete(reply: "Sure."))
+        await waitFor("settled") { model.phase == .idle }
+    }
+
     @Test("Stream closes with no deltas and no complete → retryable error")
     func streamClosedWithNoContentIsRetryableError() async {
         let client = ControllableChatClient()
