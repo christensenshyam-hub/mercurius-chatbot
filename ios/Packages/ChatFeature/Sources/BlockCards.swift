@@ -6,6 +6,50 @@ import DesignSystem
 /// Styles sit in the `calloutCard` family (tinted rounded cards) and the
 /// option rows lift `UnitTestView.optionRow`'s letter/tint/feedback pattern.
 
+/// A card's small-caps eyebrow ("KEY IDEA", "EXAMPLE"). It scales with
+/// Dynamic Type (relative to `.caption2`, from 11 pt) — at a fixed 11 pt it
+/// stayed tiny beside a card body that grew to 40 pt and more — but only up
+/// to `maxSize`: it labels the card, and at accessibility sizes a 40 pt
+/// eyebrow would outshout the idea it labels and wrap "KEY IDEA" in two.
+struct BlockCardEyebrow: View {
+    let text: String
+
+    /// The default-size eyebrow (Dynamic Type "Large").
+    static let baseSize: CGFloat = 11
+    /// The largest it draws: twice the default, well clear of the body.
+    static let maxSize: CGFloat = 22
+    /// Letter spacing at `baseSize`; it keeps that proportion as it grows.
+    static let baseTracking: CGFloat = 1.2
+
+    @ScaledMetric(relativeTo: .caption2) private var scaledSize: CGFloat = BlockCardEyebrow.baseSize
+
+    /// The drawn size for a Dynamic-Type-scaled one: never past `maxSize`.
+    static func size(scaled: CGFloat) -> CGFloat {
+        min(scaled, maxSize)
+    }
+
+    /// Tracking for a drawn size, in proportion to the default's.
+    static func tracking(forSize size: CGFloat) -> CGFloat {
+        baseTracking * size / baseSize
+    }
+
+    /// The glyph beside the eyebrow (lightbulb, sparkles): 0.7 of the
+    /// card's scaled body size, capped a touch above the eyebrow's own cap so
+    /// the pair stays matched at accessibility sizes.
+    static func iconSize(bodySize: CGFloat) -> CGFloat {
+        min(bodySize * 0.7, maxSize + 2)
+    }
+
+    var body: some View {
+        let size = Self.size(scaled: scaledSize)
+        Text(text)
+            .font(.system(size: size, weight: .heavy, design: .rounded))
+            .tracking(Self.tracking(forSize: size))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+}
+
 /// One-sentence takeaway card — "KEY IDEA" eyebrow + lightbulb.
 struct KeyIdeaCard: View {
     let text: String
@@ -16,10 +60,8 @@ struct KeyIdeaCard: View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             HStack(spacing: BrandSpacing.xs) {
                 Image(systemName: "lightbulb.fill")
-                    .font(.system(size: bodySize * 0.7, weight: .semibold))
-                Text("KEY IDEA")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .tracking(1.2)
+                    .font(.system(size: BlockCardEyebrow.iconSize(bodySize: bodySize), weight: .semibold))
+                BlockCardEyebrow(text: "KEY IDEA")
             }
             .foregroundStyle(BrandColor.accentText)
             .accessibilityHidden(true)
@@ -49,10 +91,8 @@ struct ExampleCard: View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             HStack(spacing: BrandSpacing.xs) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: bodySize * 0.7, weight: .semibold))
-                Text("EXAMPLE")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .tracking(1.2)
+                    .font(.system(size: BlockCardEyebrow.iconSize(bodySize: bodySize), weight: .semibold))
+                BlockCardEyebrow(text: "EXAMPLE")
             }
             .foregroundStyle(BrandColor.textSecondary)
             .accessibilityHidden(true)
