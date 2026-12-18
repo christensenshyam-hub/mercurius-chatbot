@@ -270,7 +270,8 @@ public struct RootView: View {
                 EngagementFeature.NotificationScheduler().scheduleDemo(
                     nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track),
                     dailyOpensLesson: ReminderTapRule.dailyOpensLesson(
-                        progress: env.progressStore, track: env.trackStore.track)
+                        progress: env.progressStore, track: env.trackStore.track,
+                        hasStartedAttempt: { [attempts = env.lessonAttempts] in attempts.attempt(for: $0) != nil })
                 )
             }
             // `-LiveActivityPreview`: start the learning Live Activity with

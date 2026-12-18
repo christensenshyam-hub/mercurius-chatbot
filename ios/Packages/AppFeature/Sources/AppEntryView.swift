@@ -220,8 +220,13 @@ struct AppEntryView: View {
                 // Every re-plan asks whether a tapped daily reminder may open
                 // the next lesson: not for a student who never started the
                 // path (they chat; the banner invites a chat).
-                scheduler.dailyOpensLesson = { [progress = env.progressStore, tracks = env.trackStore] in
-                    ReminderTapRule.dailyOpensLesson(progress: progress, track: tracks.track)
+                scheduler.dailyOpensLesson = { [progress = env.progressStore, tracks = env.trackStore,
+                                                attempts = env.lessonAttempts] in
+                    ReminderTapRule.dailyOpensLesson(
+                        progress: progress, track: tracks.track,
+                        // Home's rule: a pilot-player attempt starts a lesson.
+                        hasStartedAttempt: { attempts.attempt(for: $0) != nil }
+                    )
                 }
                 // Every re-plan reads this week's lessons, so the weekly
                 // nudges skip a week whose goal is met (AUD-36). It counts
