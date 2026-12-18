@@ -25,9 +25,13 @@
 //   - the normal page, with no shot, for deep links (/#demo, /#reels, /#cta,
 //     ?tokenizer=), reduced motion (also with ?introdebug), forced colours,
 //     a reload, Save-Data, a connection Chrome rates slow (3G, or a round
-//     trip over 120 ms), no JS, and with intro.js blocked (the curtain gone
-//     within 0.5 s of the first paint); Chrome's estimate on a fresh profile
-//     still plays it; with gsap.js blocked the shot plays and hands off;
+//     trip over 150 ms), no JS, with intro.js blocked (the curtain gone
+//     within 0.5 s of the first paint) and with intro.js late (it arrives
+//     after the curtain has dropped: it never covers the page); Chrome's
+//     estimates on a fresh profile (100 or 150 ms) still play it; with
+//     gsap.js blocked the shot plays and hands off;
+//   - the clock: it starts at 0, and a 150 ms main-thread stall in the dark
+//     opening moves it on by at most about one frame;
 //   - no horizontal overflow at 320, 390, 768, 1024, 1280, 1440 and 1920 px,
 //     sampled through the shot and after it;
 //   - the shot's last frame equals a page skipped early (pixel diff), and
@@ -51,6 +55,7 @@ const END = 5;
 // ---------------------------------------------------------------------------
 let failures = 0;
 let passes = 0;
+let resets = 0;
 function check(name, cond, detail = '') {
   if (cond) { passes++; console.log(`ok   ${name}`); }
   else { failures++; console.log(`FAIL ${name}${detail ? ` — ${detail}` : ''}`); }
@@ -100,16 +105,18 @@ async function connect() {
 const CONNECTION = {
   none: 'undefined',
   fast: "({ effectiveType: '4g', rtt: 50, downlink: 10, saveData: false })",
-  // What Chrome reports on a fresh profile, before it has measured anything (any line).
+  // What Chrome reports on a fresh profile, before it has measured anything (any line): its
+  // default estimate with noise, rounded to 50 ms, so 100 or 150.
   fresh: "({ effectiveType: '4g', rtt: 100, downlink: 1.45, saveData: false })",
-  slow: "({ effectiveType: '4g', rtt: 150, downlink: 1.6, saveData: false })",
+  fresh150: "({ effectiveType: '4g', rtt: 150, downlink: 1.75, saveData: false })",
+  slow: "({ effectiveType: '4g', rtt: 200, downlink: 1.6, saveData: false })",
   '3g': "({ effectiveType: '3g', rtt: 300, downlink: 0.7, saveData: false })",
   save: "({ effectiveType: '4g', rtt: 50, downlink: 10, saveData: true })",
 };
 
 /** A new tab, set up before its first navigation. */
 async function openPage({ width = 1440, height = 900, dpr = 1, mobile = width < 768, touch = mobile, media = [],
-  connection = 'none', block = [], scripts = true } = {}) {
+  connection = 'none', block = [], scripts = true, delayIntro = 0, init = '' } = {}) {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const p = { targetId, sessionId, errors: [], blocked: block.length > 0 };
@@ -123,7 +130,14 @@ async function openPage({ width = 1440, height = 900, dpr = 1, mobile = width < 
       const u = q.entry.url || '';
       const elsewhere = q.entry.source === 'network' && u && !u.startsWith(ORIGIN);   // a third party (fonts) offline
       const blocked = p.blocked && /ERR_BLOCKED_BY_CLIENT/.test(q.entry.text);
-      if (!elsewhere && !blocked) p.errors.push(`${q.entry.text} ${u}`);
+      // The local static server dropping a connection (python's http.server has a 5-deep accept
+      // queue, and the page asks for its reel posters at once): the transport, not the page.
+      const dropped = q.entry.source === 'network' && /ERR_CONNECTION_RESET|ERR_SOCKET_NOT_CONNECTED|ERR_EMPTY_RESPONSE|ERR_CONNECTION_REFUSED/.test(q.entry.text);
+      if (dropped) resets++;
+      else if (!elsewhere && !blocked) p.errors.push(`${q.entry.text} ${u}`);
+    }
+    if (m.method === 'Fetch.requestPaused') {
+      setTimeout(() => send('Fetch.continueRequest', { requestId: q.requestId }, sessionId).catch(() => {}), delayIntro);
     }
     for (const w of [...waiters]) if (w.method === m.method) { waiters.splice(waiters.indexOf(w), 1); w.fn(q); }
   };
@@ -157,6 +171,8 @@ async function openPage({ width = 1440, height = 900, dpr = 1, mobile = width < 
   if (mobile) await p.send('Emulation.setUserAgentOverride', { userAgent: IPHONE });
   await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }, ...media] });
   if (!scripts) await p.send('Emulation.setScriptExecutionDisabled', { value: true });
+  if (delayIntro) await p.send('Fetch.enable', { patterns: [{ urlPattern: '*/intro.js*', requestStage: 'Request' }] });
+  if (init) await p.send('Page.addScriptToEvaluateOnNewDocument', { source: init });
   await p.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `try { Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => ${CONNECTION[connection]} }); } catch (e) {}`,
   });
@@ -488,7 +504,7 @@ async function bypasses() {
     ['reduced motion', PAGE, { media: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }],
     ['reduced motion with ?introdebug', `${PAGE}?introdebug`, { media: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }],
     ['Save-Data', PAGE, { connection: 'save' }],
-    ['a slow 4G connection (150 ms, 1.6 Mbit/s)', PAGE, { connection: 'slow' }],
+    ['a slow connection (4G, 200 ms, 1.6 Mbit/s)', PAGE, { connection: 'slow' }],
     ['a 3G connection', PAGE, { connection: '3g' }],
     ['390 reduced motion', PAGE, { width: 390, height: 844, media: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }],
   ];
@@ -513,6 +529,13 @@ async function bypasses() {
     const s = await p.state();
     check('Chrome’s estimate on a fresh profile (4G, 100 ms, 1.45 Mbit/s): the shot plays', playing(s), show(s));
     await done(p, 'fresh');
+  }
+  {
+    const p = await openPage({ connection: 'fresh150' });
+    await p.nav(PAGE);
+    const s = await p.state();
+    check('Chrome’s estimate on a fresh profile rounded up (4G, 150 ms): the shot plays', playing(s), show(s));
+    await done(p, 'fresh 150');
   }
   {
     // A reload never plays it, even with the session flag gone.
@@ -551,6 +574,21 @@ async function bypasses() {
     await done(p, 'intro.js blocked');
   }
   {
+    // intro.js late (0.8 s): by then the curtain has dropped and the page is
+    // on screen, so the shot must not start over it.
+    const p = await openPage({ delayIntro: 800, init: `(() => {
+      const r = window.__late = { covered: false };
+      const tick = () => { if (document.querySelector('.merc-intro') || /intro-run/.test(document.documentElement.className)) r.covered = true; if (performance.now() < 4000) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    })();` });
+    await p.nav(PAGE);
+    await sleep(500);
+    const s = await p.state();
+    const late = await p.js('window.__late');
+    check('intro.js late (after the curtain has dropped): no shot ever covers the page, the normal page', !late.covered && normal(s) && /intro-late/.test(s.cls), show({ late, s }));
+    await done(p, 'intro.js late');
+  }
+  {
     // gsap.js blocked: the shot doesn't need it; it plays and hands off.
     const p = await openPage({ block: ['*/gsap.js*'] });
     await p.nav(PAGE);
@@ -560,6 +598,29 @@ async function bypasses() {
     check('gsap.js blocked: the shot plays and ends in the normal page', playing(a) && ended && normal(s), show([a.overlay, s]));
     await done(p, 'gsap.js blocked');
   }
+}
+
+async function clock() {
+  // A 150 ms main-thread stall on the shot's fourth frame (in the dark
+  // opening): the clock moves on by about one frame, not by the stall.
+  const p = await openPage({ init: `(() => {
+    let done = false;
+    const tick = () => {
+      const m = window.__mercIntro;
+      if (!done && m && m.clock && m.clock.length === 4) { done = true; const t = performance.now(); while (performance.now() - t < 150) { /* stall */ } }
+      if (performance.now() < 6000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  })();` });
+  await p.nav(`${PAGE}?introdebug`);
+  await sleep(1200);
+  const c = await p.js('window.__mercIntro.clock.slice()');
+  const early = [];
+  for (let i = 1; i < c.length && c[i] < 0.3; i++) early.push(c[i] - c[i - 1]);
+  const step = Math.max(...early);
+  check('the clock starts at 0, and a 150 ms stall in the opening moves it on by at most about a frame (≤ 34 ms)', c[0] === 0 && early.length >= 4 && step <= 0.034, show({ first: c.slice(0, 8).map((v) => +v.toFixed(4)), step: +step.toFixed(4) }));
+  await p.js('(window.__mercIntro.finish(), true)');
+  await done(p, 'clock');
 }
 
 async function overflow() {
@@ -597,6 +658,7 @@ try {
   await skips();
   await endFrames();
   await bypasses();
+  await clock();
   await overflow();
   if (scratch) await scratch.close();
   check('no console errors or uncaught exceptions', errors.length === 0, errors.join(' || '));
@@ -606,5 +668,6 @@ try {
 } finally {
   cleanup();
 }
+if (resets) console.log(`note: the local server dropped ${resets} connection(s) (not counted as page errors)`);
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

@@ -191,7 +191,8 @@ rig and what was measured: `docs/merc-intro.md`.
   `/#cta`, `/#reels`) or `?tokenizer=`; `prefers-reduced-motion`, forced
   colours, Data Saver (`navigator.connection.saveData`) or
   `prefers-reduced-data`; a connection Chrome's Network Information rates
-  slower than a good 4G (`effectiveType` 2g/3g, or `rtt` over 120 ms;
+  slow (`effectiveType` 2g/3g, or `rtt` over 150 ms: Chrome's estimate for a
+  line it hasn't measured yet reads 100 or 150, so 150 isn't evidence;
   not `downlink`, which a fresh Chrome profile reports as about 1.5 Mbit/s
   on any line; Safari exposes none of it, so there the 0.3 s curtain is the
   guard); a reload or Back/Forward; a second homepage view in
@@ -241,10 +242,15 @@ rig and what was measured: `docs/merc-intro.md`.
   clicking nothing under it; the replay through Merc (click, tap, Enter)
   ends identically, with focus back on him; deep links, reduced motion,
   Save-Data, slow connections, no JS and a blocked `intro.js` give the
-  normal page (the curtain gone within 0.5 s of the first paint), and a
-  blocked `gsap.js` still plays and hands off; nothing overflows at 320 to
+  normal page (the curtain gone within 0.5 s of the first paint), an
+  `intro.js` that arrives after the curtain has dropped never covers the
+  page, Chrome's fresh-profile estimates (100 and 150 ms) still play it, and
+  a blocked `gsap.js` still plays and hands off; the clock starts at 0 and a
+  150 ms stall in the opening moves it by at most a frame; nothing overflows at 320 to
   1920 px through the shot; the last frame equals a page skipped early
-  (pixel diff); and nothing logs a console error. `CHECK_INTRO_OUT=<dir>`
+  (pixel diff); and nothing logs a console error (connections the local
+  server drops are counted apart: `python3 -m http.server` has a 5-deep
+  accept queue). `CHECK_INTRO_OUT=<dir>`
   keeps the screenshots it compares. `check-tokenizer.mjs` also runs its
   loads as a second page view (the shot already seen), then plays the shot
   at 1280 × 900 and 390 × 844, ends it with Escape and re-checks the card.
