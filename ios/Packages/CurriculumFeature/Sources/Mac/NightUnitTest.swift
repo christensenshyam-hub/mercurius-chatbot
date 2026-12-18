@@ -34,12 +34,18 @@ enum NightUnitTestCopy {
     static func masteredLine(unitTitle: String) -> String {
         "You've shown real command of \(unitTitle). This unit is now marked mastered."
     }
-    /// After a failed quiz, names the lessons the missed questions test
-    /// (`lessonsToRevisit`), as on the iPhone; the general line otherwise.
+    /// After a failed quiz with lessons to revisit (`lessonsToRevisit`), a
+    /// short lead for their list (`revisitItems`), as on the iPhone; the
+    /// general line otherwise.
     static func notPassedLine(quizPassed: Bool, lessonsToRevisit: [Lesson] = []) -> String {
         if quizPassed { return "Your written answer needs more depth. Revisit the unit and try the test again." }
-        return UnitTestLessonMap.revisitLine(for: lessonsToRevisit)
+        return UnitTestLessonMap.revisitLead(for: lessonsToRevisit)
             ?? "Review the unit's lessons, then retake the test when you're ready."
+    }
+    /// The list under `notPassedLine`: "Lesson 3: <title>" per lesson, only
+    /// after a failed quiz.
+    static func revisitItems(quizPassed: Bool, lessonsToRevisit: [Lesson]) -> [String] {
+        quizPassed ? [] : UnitTestLessonMap.revisitItems(for: lessonsToRevisit)
     }
     static let retake = "Retake test"
     static let done = "Done"
@@ -381,6 +387,22 @@ struct NightUnitTestContent: View {
                     .nightFont(.body)
                     .foregroundStyle(Night.ink2)
                     .fixedSize(horizontal: false, vertical: true)
+                if !passed {
+                    // The lessons to go back to, one per line under the lead.
+                    ForEach(NightUnitTestCopy.revisitItems(quizPassed: model.mcqPassed,
+                                                           lessonsToRevisit: model.lessonsToRevisit),
+                            id: \.self) { lesson in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Image(systemName: "book.closed")
+                                .foregroundStyle(Night.accentText)
+                                .accessibilityHidden(true)
+                            Text(lesson)
+                                .nightFont(.headline)
+                                .foregroundStyle(Night.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             }
 
             VStack(spacing: 0) {

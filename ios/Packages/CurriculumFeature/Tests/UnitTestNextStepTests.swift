@@ -112,19 +112,35 @@ struct UnitTestLessonMapTests {
         #expect(Set(UnitTestLessonMap.lessonForQuestion.keys) == questionIds)
     }
 
-    @Test("The revisit line: one lesson, two, three, none")
-    func revisitLine() {
+    @Test("The revisit copy: a short lead, then the lessons as a list (one, two, three, none)")
+    func revisitCopy() {
         let lessons = unit("unit_1").lessons
-        #expect(UnitTestLessonMap.revisitLine(for: [lessons[2]])
-                == "Revisit Lesson 3: Why AI sounds confident but can be wrong, then retake the check.")
-        #expect(UnitTestLessonMap.revisitLine(for: [lessons[0], lessons[2]])
-                == "Revisit Lesson 1: What happens when you type a prompt and "
-                + "Lesson 3: Why AI sounds confident but can be wrong, then retake the check.")
-        #expect(UnitTestLessonMap.revisitLine(for: Array(lessons.prefix(3)))
-                == "Revisit Lesson 1: What happens when you type a prompt, "
-                + "Lesson 2: Training data and where knowledge comes from and "
-                + "Lesson 3: Why AI sounds confident but can be wrong, then retake the check.")
-        #expect(UnitTestLessonMap.revisitLine(for: []) == nil)
+        #expect(UnitTestLessonMap.revisitLead(for: [lessons[2]]) == "Revisit this lesson, then retake the check:")
+        #expect(UnitTestLessonMap.revisitItems(for: [lessons[2]])
+                == ["Lesson 3: Why AI sounds confident but can be wrong"])
+        #expect(UnitTestLessonMap.revisitLead(for: [lessons[0], lessons[2]])
+                == "Revisit these lessons, then retake the check:")
+        #expect(UnitTestLessonMap.revisitItems(for: [lessons[0], lessons[2]])
+                == ["Lesson 1: What happens when you type a prompt",
+                    "Lesson 3: Why AI sounds confident but can be wrong"])
+        #expect(UnitTestLessonMap.revisitLead(for: Array(lessons.prefix(3)))
+                == "Revisit these lessons, then retake the check:")
+        #expect(UnitTestLessonMap.revisitItems(for: Array(lessons.prefix(3))).count == 3)
+        #expect(UnitTestLessonMap.revisitLead(for: []) == nil)
+        #expect(UnitTestLessonMap.revisitItems(for: []).isEmpty)
+    }
+
+    @Test("The lead stays short: no lesson titles folded into one run-on sentence")
+    func leadStaysShort() {
+        for unit in MercuriusCurriculum.units {
+            let lead = UnitTestLessonMap.revisitLead(for: unit.lessons)
+            #expect(lead.map { !$0.contains("Lesson") } == true)
+            #expect(lead.map { $0.count <= 50 } == true)
+            for item in UnitTestLessonMap.revisitItems(for: unit.lessons) {
+                #expect(!item.contains(" and Lesson"))
+                #expect(!item.hasSuffix("."))
+            }
+        }
     }
 }
 
@@ -158,7 +174,8 @@ struct UnitTestLessonsToRevisitTests {
         let expected = ["ut1_q4", "ut1_q5"].compactMap { UnitTestLessonMap.lessonForQuestion[$0] }
         #expect(model.lessonsToRevisit.map(\.id) == unit("unit_1").lessons.map(\.id).filter(Set(expected).contains))
         #expect(model.lessonsToRevisit.map(\.id) == ["u1_l3"])
-        #expect(model.quizFailedLine == "Revisit Lesson 3: Why AI sounds confident but can be wrong, then retake the check.")
+        #expect(model.quizFailedLine == "Revisit this lesson, then retake the check:")
+        #expect(model.quizFailedLessons == ["Lesson 3: Why AI sounds confident but can be wrong"])
     }
 
     @Test("Missed lessons come in path order, whatever order the questions were missed in")
@@ -166,6 +183,9 @@ struct UnitTestLessonsToRevisitTests {
         let model = try model("unit_1")
         answer(model, wrong: ["ut1_q5", "ut1_q1"])
         #expect(model.lessonsToRevisit.map(\.id) == ["u1_l1", "u1_l3"])
+        #expect(model.quizFailedLine == "Revisit these lessons, then retake the check:")
+        #expect(model.quizFailedLessons == ["Lesson 1: What happens when you type a prompt",
+                                            "Lesson 3: Why AI sounds confident but can be wrong"])
     }
 
     @Test("A passed quiz, or one not yet submitted, has nothing to revisit")
@@ -177,6 +197,7 @@ struct UnitTestLessonsToRevisitTests {
         answer(passed, wrong: ["ut1_q4"])
         #expect(passed.mcqPassed)
         #expect(passed.lessonsToRevisit.isEmpty)
+        #expect(passed.quizFailedLessons.isEmpty)
     }
 
     @Test("Nothing maps (an unauthored test): the general line")
@@ -193,5 +214,6 @@ struct UnitTestLessonsToRevisitTests {
         model.submitQuiz()
         #expect(model.lessonsToRevisit.isEmpty)
         #expect(model.quizFailedLine == "Review the unit's lessons, then retake the test when you're ready.")
+        #expect(model.quizFailedLessons.isEmpty)
     }
 }

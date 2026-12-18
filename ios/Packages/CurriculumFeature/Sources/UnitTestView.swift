@@ -17,6 +17,7 @@ public struct UnitTestView: View {
     #endif
     /// What the host shows under a passed result (the certificate card).
     @Environment(\.unitMasteryAccessory) private var masteryAccessory
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let onMastered: (String) -> Void
     private let onExit: () -> Void
     /// Where a pass leads (the next unit's lesson), and opening it. Shown on
@@ -77,6 +78,21 @@ public struct UnitTestView: View {
                                 hasMasteryAccessory: Bool) -> UnitTestNextStep? {
         guard hasOnNext, !hasMasteryAccessory else { return nil }
         return step
+    }
+
+    /// The header's eyebrow: "UNIT 01 · UNIT TEST", or the shorter
+    /// "UNIT 1 CHECK" at accessibility sizes, where the long one ran out of
+    /// room beside Done ("UNIT 01 · UNIT TE…").
+    static func headerEyebrow(unitNumber: String, at size: DynamicTypeSize) -> String {
+        guard size.isAccessibilitySize else { return "UNIT \(unitNumber) · UNIT TEST" }
+        return "UNIT \(UnitTestNextStep.displayUnit(unitNumber)) CHECK"
+    }
+
+    /// At accessibility sizes the score card's rows stack the value under
+    /// the label: side by side, "Written defense" and "Not reached" broke
+    /// mid-word ("Writ-ten de-fense", "Not reac / hed").
+    static func stacksResultRows(at size: DynamicTypeSize) -> Bool {
+        size.isAccessibilitySize
     }
 
     private var passNextStep: UnitTestNextStep? {
@@ -165,14 +181,18 @@ public struct UnitTestView: View {
             // title, just the way out, so the hotlines sit higher.
             if model.phase != .support {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("UNIT \(model.unit.number) · UNIT TEST")
+                    Text(Self.headerEyebrow(unitNumber: model.unit.number, at: dynamicTypeSize))
                         .font(BrandFont.caption)
                         .tracking(1.2)
                         .foregroundStyle(BrandColor.accentText)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(model.unit.title)
                         .font(BrandFont.subheading)
                         .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                // The title column gets the room; Done keeps its own width.
+                .layoutPriority(1)
                 // One heading for VoiceOver's rotor (AUD-49).
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -384,9 +404,15 @@ public struct UnitTestView: View {
                     .accessibilityHidden(true)
             }
 
+            // Centred line by line: at the largest sizes the title wraps
+            // ("Unit / mastered"), and a wrapped Text otherwise lines up on
+            // its leading edge under the centred mascot.
             Text(passed ? "Unit mastered" : "Almost there")
                 .font(BrandFont.title)
                 .foregroundStyle(BrandColor.text)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
 
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
@@ -440,6 +466,9 @@ public struct UnitTestView: View {
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                if !model.mcqPassed, !model.quizFailedLessons.isEmpty {
+                    revisitList(model.quizFailedLessons)
+                }
                 if model.offersRetake {
                     primaryButton("Retake test") { model.retake() }
                 }
@@ -457,21 +486,77 @@ public struct UnitTestView: View {
         }
     }
 
+    /// The lessons a failed quiz points back to, one per row, under the
+    /// lead line ("Revisit these lessons, then retake the check:").
+    private func revisitList(_ lessons: [String]) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            ForEach(lessons, id: \.self) { lesson in
+                HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+                    Image(systemName: "book.closed")
+                        .foregroundStyle(BrandColor.accentText)
+                        .accessibilityHidden(true)
+                    Text(lesson)
+                        .font(BrandFont.bodyEmphasized)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(BrandSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BrandColor.surface)
+        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+    }
+
     private func resultRow(label: String, detail: String, ok: Bool) -> some View {
-        HStack(spacing: BrandSpacing.sm) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(ok ? BrandColor.successText : BrandColor.errorText)
-            Text(label)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.text)
-            Spacer()
-            Text(detail)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.textSecondary)
+        Group {
+            if Self.stacksResultRows(at: dynamicTypeSize) {
+                stackedResultRow(label: label, detail: detail, ok: ok)
+            } else {
+                // Side by side while it fits; stacked once it doesn't.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: BrandSpacing.sm) {
+                        resultMark(ok)
+                        Text(label)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.text)
+                        Spacer(minLength: BrandSpacing.sm)
+                        Text(detail)
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.textSecondary)
+                    }
+                    stackedResultRow(label: label, detail: detail, ok: ok)
+                }
+            }
         }
         // "Quiz, 4/5, passed": the mark's meaning in words, not colour.
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label), \(detail), \(ok ? "passed" : "not passed")")
+    }
+
+    /// The mark and label on one line, the value on its own line under
+    /// them, every line left to wrap between words.
+    private func stackedResultRow(label: String, detail: String, ok: Bool) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+                resultMark(ok)
+                Text(label)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(detail)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func resultMark(_ ok: Bool) -> some View {
+        Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+            .foregroundStyle(ok ? BrandColor.successText : BrandColor.errorText)
     }
 
     // MARK: - Shared

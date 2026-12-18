@@ -68,15 +68,21 @@ enum UnitTestLessonMap {
         "ut8_q5": "u8_l4", // questioning a bold accuracy claim
     ]
 
-    /// The result line after a failed quiz that names the lessons to go back
-    /// to, in the order given: "Revisit Lesson 3: <title>, then retake the
-    /// check." Nil for no lessons, so the caller keeps its general line.
-    static func revisitLine(for lessons: [Lesson]) -> String? {
-        let names = lessons.map { "Lesson \($0.number): \($0.title)" }
-        guard let last = names.last else { return nil }
-        let list = names.count == 1
-            ? last
-            : names.dropLast().joined(separator: ", ") + " and " + last
-        return "Revisit \(list), then retake the check."
+    /// The short line a failed quiz's lesson list hangs under: "Revisit
+    /// this lesson, then retake the check:" (or "these lessons" for more
+    /// than one). Nil for no lessons, so the caller keeps its general line.
+    /// The lessons follow as a list (`revisitItems`), not folded into one
+    /// long sentence.
+    static func revisitLead(for lessons: [Lesson]) -> String? {
+        switch lessons.count {
+        case 0: return nil
+        case 1: return "Revisit this lesson, then retake the check:"
+        default: return "Revisit these lessons, then retake the check:"
+        }
+    }
+
+    /// One list row per lesson, in the order given: "Lesson 3: <title>".
+    static func revisitItems(for lessons: [Lesson]) -> [String] {
+        lessons.map { "Lesson \($0.number): \($0.title)" }
     }
 }

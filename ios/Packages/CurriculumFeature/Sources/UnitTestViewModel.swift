@@ -213,11 +213,18 @@ public final class UnitTestViewModel {
         return unit.lessons.filter { missed.contains($0.id) }
     }
 
-    /// The result's line after a failed quiz: the lessons to revisit when the
-    /// missed questions name some, else the general line.
+    /// The result's line after a failed quiz: a short lead for the list of
+    /// lessons to revisit (`quizFailedLessons`) when the missed questions
+    /// name some, else the general line.
     public var quizFailedLine: String {
-        UnitTestLessonMap.revisitLine(for: lessonsToRevisit)
+        UnitTestLessonMap.revisitLead(for: lessonsToRevisit)
             ?? "Review the unit's lessons, then retake the test when you're ready."
+    }
+
+    /// The list under `quizFailedLine`: "Lesson 3: <title>" per lesson to
+    /// revisit, in path order. Empty when there's nothing to list.
+    public var quizFailedLessons: [String] {
+        UnitTestLessonMap.revisitItems(for: lessonsToRevisit)
     }
 
     public func submitQuiz() {
