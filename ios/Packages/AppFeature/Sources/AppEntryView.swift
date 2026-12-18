@@ -228,6 +228,11 @@ struct AppEntryView: View {
                     env.pendingLessonId = lessonId
                 }
                 #endif
+                #if os(iOS)
+                // App Shortcuts and Home Screen quick actions: held by the
+                // router until now, like a reminder tapped at cold launch.
+                AppShortcutRouter.shared.onAction = { openShortcut($0) }
+                #endif
                 routePendingLesson()
                 refreshReminders()
             }
@@ -606,4 +611,27 @@ struct AppEntryView: View {
         entryTab = .curriculum
         hasEnteredApp = true
     }
+
+    #if os(iOS)
+    /// An App Shortcut or quick action: a lesson takes the reminder route; a
+    /// tab is asked of the shell when it's up, or entered from Home. The
+    /// gate still comes first when it's showing; the first-run flow ignores
+    /// it (`ShortcutAction.isIgnored`).
+    private func openShortcut(_ action: ShortcutAction) {
+        guard !ShortcutAction.isIgnored(showsGate: showsGate, hasSeenOnboarding: hasSeenOnboarding) else { return }
+        switch action.route(progress: env.progressStore, track: env.trackStore.track) {
+        case .lesson(let lessonId):
+            env.pendingLessonId = lessonId
+        case .tab(let tab):
+            if hasEnteredApp {
+                AppShortcutRouter.shared.requestedTab = tab
+            } else {
+                entryLesson = nil
+                entryUnitTest = nil
+                entryTab = tab
+                hasEnteredApp = true
+            }
+        }
+    }
+    #endif
 }
