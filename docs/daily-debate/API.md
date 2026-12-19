@@ -360,6 +360,8 @@ env -i PATH="$PATH" HOME="$HOME" ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4100
 
 Mock tags inside an argument (`lib/anthropicMock.js`): `MOCK_DEBATE_TILE:green|yellow|gray`, `MOCK_DEBATE_NOTICE:privacy|under13`, `MOCK_DEBATE_MALFORMED` (both tries bad → fallback), `MOCK_DEBATE_MALFORMED_ONCE` (retry succeeds), `MOCK_DEBATE_EXTRA_KEY` (a reject), `MOCK_SAY_B64:<base64>` (exact reply). Without a tag: gray for a tile request or under 12 characters, green when the argument gives a reason ("because", "since", "for example", "which means", "so that"), else yellow. A crisis sentence gets the crisis path. `MOCK_SCENARIO=error|hang` (with `DAILY_DEBATE_TIMEOUT_MS`) exercise retries and fallbacks.
 
+**Eval routes.** `DAILY_DEBATE_EVAL_ROUTES=1` on a LOCAL server mounts `/api/eval/daily-debate/{config,round,student}` for the eval and topic-screen scripts (`docs/daily-debate/EVAL.md`). Not part of this contract: loopback callers only, never on a deployed server, and no client calls them.
+
 Topics: edit a **future** number only, then `node scripts/daily-debate-topics-lock.mjs --write`. Live and past numbers are frozen by `tests/dailyDebateTopics.test.js`. The 60 scheduled and 80 candidate topics are **pending founder sign-off**. Once a day (UTC) the scheduler counts the scheduled topics left from today's number in the earliest zone (UTC+14) and pages Discord when fewer than 14 remain (only while `DAILY_DEBATE_ENABLED` is on).
 
 ---
