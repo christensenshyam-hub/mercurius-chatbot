@@ -1,0 +1,310 @@
+import Testing
+import Foundation
+import NetworkingKit
+import PersistenceKit
+@testable import DailyDebateFeature
+
+@MainActor
+@Suite("Daily Debate center")
+struct DailyDebateCenterTests {
+
+    @Test("No network before activation (consent); activation loads and shows the card")
+    func activation() async {
+        let api = FakeDebating()
+        await api.script(today: [.success(Fixture.today())])
+        let center = Fixture.center(api)
+        await center.refresh()
+        #expect(await api.todayCalls == 0)
+        #expect(!center.isVisible)
+        await center.activate(true)
+        #expect(await api.todayCalls == 1)
+        #expect(await api.zones == ["America/Chicago"])
+        #expect(center.isVisible)
+        #expect(center.card.content == .unplayed(number: 14, teaser: Fixture.puzzle.teaser, rematch: false))
+    }
+
+    @Test("A game opened during the first load waits for it instead of failing")
+    func refreshJoinsInFlightLoad() async {
+        let api = FakeDebating()
+        await api.script(today: [.success(Fixture.today())])
+        await api.setTodayDelay(.milliseconds(200))
+        let center = Fixture.center(api)
+        let activation = Task { await center.activate(true) }
+        try? await Task.sleep(for: .milliseconds(20))
+        let game = center.makeGame(.today)
+        await game.load()
+        await activation.value
+        #expect(await api.todayCalls == 1)
+        #expect(game.stage == .pickSide)
+    }
+
+    @Test("Off on the server: hidden, and the cached copy goes")
+    func disabled() async {
+        let api = FakeDebating()
+        let store = Fixture.store()
+        store.save(Fixture.today())
+        await api.script(today: [.success(.disabled)])
+        let center = Fixture.center(api, store: store)
+        await center.activate(true)
+        #expect(!center.isVisible)
+        #expect(store.cachedToday == nil)
+    }
+
+    @Test("Offline at launch: the cached card with Play off")
+    func offlineCached() async {
+        let api = FakeDebating()
+        let store = Fixture.store()
+        store.save(Fixture.today())
+        let center = Fixture.center(api, store: store)
+        await center.activate(true)
+        #expect(center.card.isOffline)
+        #expect(center.isVisible)
+    }
+
+    @Test("The countdown runs on the monotonic clock from nextInSec")
+    func countdown() async {
+        let api = FakeDebating()
+        await api.script(today: [.success(Fixture.today(nextInSec: 100))])
+        let center = Fixture.center(api)
+        await center.activate(true)
+        let now = ContinuousClock.now
+        let left = center.secondsUntilNext(at: now) ?? -1
+        #expect((99...100).contains(left))
+        #expect(center.secondsUntilNext(at: now.advanced(by: .seconds(40))).map { (59...60).contains($0) } == true)
+        #expect(center.secondsUntilNext(at: now.advanced(by: .seconds(500))) == 0)
+    }
+
+    @Test("Viewed counts once per foreground")
+    func viewedTally() async {
+        let api = FakeDebating()
+        await api.script(today: [.success(Fixture.today()), .success(Fixture.today())])
+        let center = Fixture.center(api)
+        await center.activate(true)
+        center.noteCardShown()
+        center.noteCardShown()
+        await center.foreground()
+        center.noteCardShown()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await api.tallies == [.viewed, .viewed])
+    }
+
+    @Test("Delete my data clears the live state, the cache and the drafts")
+    func reset() async {
+        let api = FakeDebating()
+        let store = Fixture.store()
+        await api.script(today: [.success(Fixture.today())])
+        let center = Fixture.center(api, store: store)
+        await center.activate(true)
+        store.setDraft("half an argument", puzzle: 14, round: 1)
+        center.reset()
+        #expect(center.today == nil)
+        #expect(store.cachedToday == nil)
+        #expect(store.draft(puzzle: 14, round: 1) == "")
+        #expect(!center.isVisible)
+    }
+}
+
+@MainActor
+@Suite("Daily Debate game")
+struct DailyDebateGameTests {
+
+    func game(_ api: FakeDebating, today: DailyDebateToday = Fixture.today(),
+              target: DailyDebateTarget = .today, store: DailyDebateStore? = nil) async -> DailyDebateGameModel {
+        await api.script(today: [.success(today)])
+        let center = Fixture.center(api, store: store)
+        await center.activate(true)
+        let model = center.makeGame(target)
+        model.sleep = { _ in }
+        await model.load()
+        return model
+    }
+
+    @Test("A new debate starts on the side pick; the opener is Merc's other side")
+    func pickSide() async {
+        let api = FakeDebating()
+        let model = await game(api)
+        #expect(model.stage == .pickSide)
+        await api.script(start: [.success(.init(attempt: Fixture.attempt(side: .for), puzzle: Fixture.puzzle,
+                                                resumed: false))])
+        await model.choose(.for)
+        #expect(model.stage == .debating)
+        #expect(model.studentSide == .for)
+        #expect(model.opener == "MERC ARGUES AGAINST")
+        #expect(model.nextRound == 1)
+        #expect(await api.sentStarts.map(\.side) == [.for])
+    }
+
+    @Test("Five rounds to the result; drafts clear as rounds land")
+    func fullDebate() async {
+        let api = FakeDebating()
+        let store = Fixture.store()
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(), canStart: false), store: store)
+        #expect(model.stage == .debating)
+        let tiles: [DailyDebateTile] = [.green, .yellow, .green, .gray, .green]
+        for (index, tile) in tiles.enumerated() {
+            await api.script(round: [.success(Fixture.scored(round: index + 1, tile: tile,
+                                                             tilesSoFar: Array(tiles.prefix(index))))])
+            model.draft = "  Argument \(index + 1) because reasons  "
+            #expect(store.draft(puzzle: 14, round: index + 1).hasPrefix("  Argument"))
+            await model.send()
+            #expect(model.revealedRound == index + 1)
+            #expect(store.draft(puzzle: 14, round: index + 1) == "")
+        }
+        #expect(await api.sentRounds.map(\.argument).first == "Argument 1 because reasons")
+        #expect(model.tiles == tiles)
+        #expect(model.attempt?.status == .complete)
+        #expect(model.attempt?.score == 73)
+        #expect(model.currentStreak == 7)
+        #expect(model.draft.isEmpty)
+        model.showResult()
+        #expect(model.stage == .result)
+        #expect(model.shareText == """
+            Mercurius Daily Debate #14
+            🟩🟨🟩⬜🟩  73/100
+            🔥 7 day streak
+            https://trymercurius.com/get
+            """)
+    }
+
+    @Test("Resume after a force-quit: the server's round and the saved draft")
+    func resume() async {
+        let api = FakeDebating()
+        let store = Fixture.store()
+        store.setDraft("half-typed", puzzle: 14, round: 3)
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(tiles: [.green, .yellow]),
+                                                         canStart: false), store: store)
+        #expect(model.stage == .debating)
+        #expect(model.nextRound == 3)
+        #expect(model.draft == "half-typed")
+        #expect(model.attempt?.rounds.count == 2)
+    }
+
+    @Test("A finished debate reopens on its result")
+    func reopenFinished() async {
+        let api = FakeDebating()
+        let tiles: [DailyDebateTile] = [.green, .green, .green, .green, .green]
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(tiles: tiles, status: .complete,
+                                                                                  score: 100), canStart: false))
+        #expect(model.stage == .result)
+        #expect(model.shareText?.contains("100/100") == true)
+    }
+
+    @Test("Finish #N resumes the earlier debate through an idempotent start, with its own side")
+    func finishEarlier() async {
+        let api = FakeDebating()
+        let earlier = DailyDebateAttempt(puzzleNumber: 13, side: .against, tiles: [.yellow], nextRound: 2,
+                                         rounds: [DailyDebateRound(round: 1, argument: "a", rebuttal: "r",
+                                                                   tile: .yellow, reason: "why")])
+        await api.script(start: [.success(.init(attempt: earlier, puzzle: Fixture.puzzle, resumed: true))])
+        let model = await game(api, target: .earlier(puzzleNumber: 13, side: .against))
+        #expect(model.stage == .debating)
+        #expect(await api.sentStarts.map(\.number) == [13])
+        #expect(await api.sentStarts.map(\.side) == [.against])
+        #expect(model.nextRound == 2)
+    }
+
+    @Test("A timeout resends the same round by itself; offline keeps the draft and offers Retry")
+    func resends() async {
+        let api = FakeDebating()
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
+        await api.script(round: [.failure(.transport(.timeout)), .failure(.inFlight(retryAfter: 3)),
+                                 .success(Fixture.scored(round: 1, tile: .green, tilesSoFar: []))])
+        model.draft = "Because it is fair."
+        await model.send()
+        #expect(await api.sentRounds.map(\.round) == [1, 1, 1])
+        #expect(model.tiles == [.green])
+        #expect(model.sendError == nil)
+
+        model.draft = "Round two words."
+        await model.send()   // nothing scripted: offline
+        #expect(model.sendError != nil)
+        #expect(model.draft == "Round two words.")
+        #expect(model.nextRound == 2)
+        #expect(!model.isSending)
+    }
+
+    @Test("Crisis: support sheet, round not used, draft cleared")
+    func crisis() async {
+        let api = FakeDebating()
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
+        await api.script(round: [.success(.crisis(message: "SERVER CRISIS COPY", round: 1))])
+        model.draft = "something worrying"
+        await model.send()
+        #expect(model.crisisMessage == "SERVER CRISIS COPY")
+        #expect(model.nextRound == 1)
+        #expect(model.draft.isEmpty)
+    }
+
+    @Test("Under 13: the server's copy, round not used")
+    func under13() async {
+        let api = FakeDebating()
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
+        await api.script(round: [.success(.under13(message: "Made for 13 and up", round: 1))])
+        model.draft = "I'm 12"
+        await model.send()
+        #expect(model.notice == "Made for 13 and up")
+        #expect(model.nextRound == 1)
+    }
+
+    @Test("Round limit locks the composer; closed blocks the debate")
+    func limits() async {
+        let api = FakeDebating()
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
+        await api.script(round: [.failure(.roundLimit(message: "No more today."))])
+        model.draft = "One more"
+        await model.send()
+        #expect(model.inputLocked)
+        #expect(!model.canSend)
+        #expect(model.notice == "No more today.")
+
+        let other = FakeDebating()
+        let closed = await game(other, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
+        await other.script(round: [.failure(.closed(attempt: nil))])
+        closed.draft = "Late"
+        await closed.send()
+        #expect(closed.stage == .blocked(message: DailyDebateFailure.closed(attempt: nil).userMessage))
+    }
+
+    @Test("Out of order resyncs from the server's attempt")
+    func outOfOrder() async {
+        let api = FakeDebating()
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
+        await api.script(start: [.success(.init(attempt: Fixture.attempt(tiles: [.green]), puzzle: Fixture.puzzle,
+                                                resumed: true))],
+                         round: [.failure(.outOfOrder(expectedRound: 2, attempt: nil))])
+        model.draft = "Words"
+        await model.send()
+        #expect(model.nextRound == 2)
+        #expect(model.tiles == [.green])
+    }
+
+    @Test("Start refusals: not live, resting and network limits block with the server's copy")
+    func startRefusals() async {
+        for (failure, expected) in [
+            (DailyDebateFailure.resting(message: "Resting copy", streakSafe: true), "Resting copy"),
+            (.dailyLimit(message: "Network copy"), "Network copy"),
+            (.notLive(todayNumber: 15), DailyDebateFailure.notLive(todayNumber: nil).userMessage),
+        ] {
+            let api = FakeDebating()
+            let model = await game(api)
+            await api.script(today: [.success(Fixture.today())], start: [.failure(failure)])
+            await model.choose(.against)
+            #expect(model.stage == .blocked(message: expected))
+        }
+        let api = FakeDebating()
+        let model = await game(api)
+        await model.choose(.for)   // nothing scripted: offline
+        #expect(model.stage == .failed(message: DailyDebateFailure.transport(.offline).userMessage))
+    }
+
+    @Test("Input is capped at the server's 400 characters; blank text can't be sent")
+    func inputCap() async {
+        let api = FakeDebating()
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
+        model.draft = String(repeating: "a", count: 450)
+        #expect(model.draft.count == 400)
+        #expect(model.canSend)
+        model.draft = "   \n "
+        #expect(!model.canSend)
+    }
+}

@@ -183,6 +183,20 @@
       }
     },
     {
+      "name" : "DailyDebateFeature",
+      "settings" : [
+
+      ],
+      "targets" : [
+        "DailyDebateFeature"
+      ],
+      "type" : {
+        "library" : [
+          "automatic"
+        ]
+      }
+    },
+    {
       "name" : "MercuriusActivity",
       "settings" : [
 
@@ -708,6 +722,90 @@
             "DesignSystem",
             null
           ]
+        },
+        {
+          "byName" : [
+            "NetworkingKit",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "PersistenceKit",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "DailyDebateFeature",
+      "packageAccess" : true,
+      "path" : "DailyDebateFeature/Sources",
+      "resources" : [
+
+      ],
+      "settings" : [
+        {
+          "kind" : {
+            "enableExperimentalFeature" : {
+              "_0" : "StrictConcurrency"
+            }
+          },
+          "tool" : "swift"
+        }
+      ],
+      "type" : "regular"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "DailyDebateFeature",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "NetworkingKit",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "PersistenceKit",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "DailyDebateFeatureTests",
+      "packageAccess" : true,
+      "path" : "DailyDebateFeature/Tests",
+      "resources" : [
+
+      ],
+      "settings" : [
+        {
+          "kind" : {
+            "enableExperimentalFeature" : {
+              "_0" : "StrictConcurrency"
+            }
+          },
+          "tool" : "swift"
+        }
+      ],
+      "type" : "test"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "DesignSystem",
+            null
+          ]
         }
       ],
       "exclude" : [
@@ -808,6 +906,12 @@
             "LessonPlayer",
             null
           ]
+        },
+        {
+          "byName" : [
+            "DailyDebateFeature",
+            null
+          ]
         }
       ],
       "exclude" : [
@@ -877,6 +981,12 @@
         {
           "byName" : [
             "LessonPlayer",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "DailyDebateFeature",
             null
           ]
         }

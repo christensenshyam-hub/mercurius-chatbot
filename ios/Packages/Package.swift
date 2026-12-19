@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "CurriculumFeature", targets: ["CurriculumFeature"]),
         .library(name: "SettingsFeature", targets: ["SettingsFeature"]),
         .library(name: "EngagementFeature", targets: ["EngagementFeature"]),
+        .library(name: "DailyDebateFeature", targets: ["DailyDebateFeature"]),
         .library(name: "MercuriusActivity", targets: ["MercuriusActivity"]),
         .library(name: "AppFeature", targets: ["AppFeature"]),
     ],
@@ -164,6 +165,26 @@ let package = Package(
             path: "EngagementFeature/Tests"
         ),
 
+        // MARK: DailyDebateFeature
+        //
+        // Daily Debate (docs/daily-debate/API.md): the shared state behind
+        // the Home card and the Curriculum entry, the game, the result, the
+        // stats and the share text and picture. Infra only, so the Mac app
+        // (MacTodayView) can reuse every model and view. Strict concurrency
+        // from day one.
+        .target(
+            name: "DailyDebateFeature",
+            dependencies: ["DesignSystem", "NetworkingKit", "PersistenceKit"],
+            path: "DailyDebateFeature/Sources",
+            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+        ),
+        .testTarget(
+            name: "DailyDebateFeatureTests",
+            dependencies: ["DailyDebateFeature", "NetworkingKit", "PersistenceKit"],
+            path: "DailyDebateFeature/Tests",
+            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+        ),
+
         // MARK: MercuriusActivity (Live Activity — shared by app + widget extension)
         .target(
             name: "MercuriusActivity",
@@ -190,6 +211,7 @@ let package = Package(
                 "MercuriusActivity",
                 "LessonInteractives",
                 "LessonPlayer",
+                "DailyDebateFeature",
             ],
             path: "AppFeature/Sources"
         ),
@@ -197,7 +219,7 @@ let package = Package(
             name: "AppFeatureTests",
             dependencies: ["AppFeature", "ChatFeature", "CurriculumFeature", "EngagementFeature",
                            "NetworkingKit", "PersistenceKit", "SettingsFeature", "LessonInteractives",
-                           "LessonPlayer"],
+                           "LessonPlayer", "DailyDebateFeature"],
             path: "AppFeature/Tests"
         ),
 
