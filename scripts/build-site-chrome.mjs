@@ -6,7 +6,7 @@
 //   node scripts/build-site-chrome.mjs --check   # exit 1 if any page's shared parts drift from this file
 //
 // A page keeps its own <title>, description, canonical and Open Graph/Twitter text (read from the
-// page itself) unless OVERRIDES sets them here. Bump CSS_V / JS_V / ADS_V / TOKENIZER_V (and the
+// page itself) unless OVERRIDES sets them here. Bump CSS_V / JS_V / ADS_V / TOKENIZER_V / DEBATE_CSS_V / DEBATE_JS_V (and the
 // homepage's HOME_CSS_V / MOTION_V / INTRO_V / GSAP_V / SCROLLTRIGGER_V / LENIS_V) when the file changes so
 // returning visitors don't get a cached copy.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -22,6 +22,9 @@ const CSS_V = '20';
 const JS_V = '12';
 const ADS_V = '3';
 const TOKENIZER_V = '1';
+// /debate only: Daily Debate on the web (docs/marketing-site.md, "Daily Debate").
+const DEBATE_CSS_V = '1';
+const DEBATE_JS_V = '1';
 // Homepage only: its scroll film (home.css, motion.js) and the self-hosted libraries it runs on
 // (gsap.js + scrolltrigger.js, and lenis.js for smooth wheel scrolling on desktop; all vendored by
 // scripts/vendor-gsap.mjs, and each version is its library's release).
@@ -56,11 +59,22 @@ const LENIS_V = '1.3.31';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap';
 
 const PAGES = ['index.html', 'features.html', 'modes.html', 'how-it-works.html', 'audience.html',
-  'trust.html', 'support.html', 'privacy.html', 'terms.html', 'reels.html', '404.html'];
+  'trust.html', 'support.html', 'privacy.html', 'terms.html', 'reels.html', '404.html', 'debate.html'];
 const REEL_PAGES = new Set(['index.html', 'reels.html']);
 // Netlify serves 404.html, with a 404 status, at whatever path was asked for, so it names no URL
 // of its own (no canonical, no og:url) and asks search engines not to index it.
 const NOT_FOUND = '404.html';
+// Daily Debate (/debate) ships dark and stays out of search: noindex, no canonical, not in the nav
+// or sitemap.xml. Its own CSP (a meta tag, as the site has no _headers file) limits it to this
+// site, the fonts and the production API. No loopback entries: for local testing,
+// scripts/serve-debate-local.mjs serves marketing/ and adds them to this page's CSP on the fly.
+const DEBATE = 'debate.html';
+const NOINDEX = new Set([NOT_FOUND, DEBATE]);
+const DEBATE_API = 'https://mercurius-chatbot-production.up.railway.app';
+const DEBATE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
+  + "font-src https://fonts.gstatic.com; img-src 'self' blob: data:; "
+  + `connect-src 'self' ${DEBATE_API}; `
+  + "object-src 'none'; base-uri 'none'; form-action 'none'";
 
 const NAV = [
   ['/features.html', 'Features'],
@@ -137,6 +151,7 @@ function head(page, src) {
     ogd: g('og:description'), ogu: g('og:url'), twt: g('twitter:title'), twd: g('twitter:description'),
   };
   if (page === NOT_FOUND) { delete v.canon; delete v.ogu; }
+  if (page === DEBATE) delete v.canon;
   for (const [k, val] of Object.entries(v)) if (!val) throw new Error(`${page}: missing ${k}`);
   let extra = '';
   if (REEL_PAGES.has(page)) {
@@ -160,13 +175,13 @@ function head(page, src) {
   return `<head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-${page === 'index.html' ? `  <script>${INTRO_GATE}</script>\n` : ''}  <meta name="theme-color" content="#0A1130" />
+${page === 'index.html' ? `  <script>${INTRO_GATE}</script>\n` : ''}${page === DEBATE ? `  <meta http-equiv="Content-Security-Policy" content="${DEBATE_CSP}" />\n  <meta name="referrer" content="strict-origin-when-cross-origin" />\n` : ''}  <meta name="theme-color" content="#0A1130" />
   <meta name="color-scheme" content="dark" />
   <meta name="apple-itunes-app" content="app-id=6773192313" />
 
   <title>${esc(v.title)}</title>
   <meta name="description" content="${esc(v.desc)}" />
-  ${page === NOT_FOUND ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" href="${esc(v.canon)}" />`}
+  ${NOINDEX.has(page) ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" href="${esc(v.canon)}" />`}
 
   <meta property="og:type" content="${esc(v.ogtype)}" />
   <meta property="og:title" content="${esc(v.ogt)}" />
@@ -189,7 +204,7 @@ ${page === NOT_FOUND ? '' : `  <meta property="og:url" content="${esc(v.ogu)}" /
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="${FONTS}" />
   <link rel="stylesheet" href="/styles.css?v=${CSS_V}" />
-${page === 'index.html' ? `  <link rel="stylesheet" href="/home.css?v=${HOME_CSS_V}" />\n` : ''}${extra}</head>`;
+${page === 'index.html' ? `  <link rel="stylesheet" href="/home.css?v=${HOME_CSS_V}" />\n` : ''}${page === DEBATE ? `  <link rel="stylesheet" href="/debate.css?v=${DEBATE_CSS_V}" />\n` : ''}${extra}</head>`;
 }
 
 const navItems = (items, page, indent) => items
@@ -242,6 +257,7 @@ function scripts(page) {
   s.push(`  <script src="/script.js?v=${JS_V}" defer></script>`);
   if (page === 'index.html') s.push(`  <script src="/tokenizer.js?v=${TOKENIZER_V}" defer></script>`);
   if (REEL_PAGES.has(page)) s.push(`  <script src="/ads.js?v=${ADS_V}" defer></script>`);
+  if (page === DEBATE) s.push(`  <script src="/debate.js?v=${DEBATE_JS_V}" defer></script>`);
   // The homepage's scroll film: GSAP core, ScrollTrigger, Lenis, then the timelines (defer keeps the order).
   if (page === 'index.html') {
     s.push(`  <script src="/gsap.js?v=${GSAP_V}" defer></script>`,

@@ -297,6 +297,23 @@ describe('Daily Debate: a game end to end', () => {
     const evil = await fetch(`${base}/api/daily-debate/today`, { headers: { Origin: 'https://evil.example' } });
     assert.equal(evil.headers.get('access-control-allow-origin'), null);
   });
+
+  test('CORS: Delete my data on trymercurius.com/debate may call DELETE /api/session; GET /api/session stays closed', async () => {
+    const pre = await fetch(`${base}/api/session`, {
+      method: 'OPTIONS',
+      headers: { Origin: WEB_ORIGIN, 'Access-Control-Request-Method': 'DELETE', 'Access-Control-Request-Headers': 'x-session-id' },
+    });
+    assert.equal(pre.headers.get('access-control-allow-origin'), WEB_ORIGIN);
+    assert.match(pre.headers.get('access-control-allow-methods') || '', /DELETE/);
+    const del = await fetch(`${base}/api/session`, { method: 'DELETE', headers: { Origin: WEB_ORIGIN, 'X-Session-Id': 'web-delete-cors-check-0001' } });
+    assert.equal(del.headers.get('access-control-allow-origin'), WEB_ORIGIN);
+    const get = await fetch(`${base}/api/session`, { headers: { Origin: WEB_ORIGIN, 'X-Session-Id': 'web-delete-cors-check-0001' } });
+    assert.equal(get.headers.get('access-control-allow-origin'), null);
+    const getPre = await fetch(`${base}/api/session`, { method: 'OPTIONS', headers: { Origin: WEB_ORIGIN, 'Access-Control-Request-Method': 'GET' } });
+    assert.equal(getPre.headers.get('access-control-allow-origin'), null);
+    const evil = await fetch(`${base}/api/session`, { method: 'DELETE', headers: { Origin: 'https://evil.example', 'X-Session-Id': 'web-delete-cors-check-0001' } });
+    assert.equal(evil.headers.get('access-control-allow-origin'), null);
+  });
 });
 
 describe('Daily Debate on the web: the same gates, plus its own', () => {
@@ -311,6 +328,12 @@ describe('Daily Debate on the web: the same gates, plus its own', () => {
   test('a web start needs the consent + 13+ gate first', async () => {
     const r = await a.post('start', { sessionId: sid(), puzzleNumber: today, side: 'for' }, { Origin: WEB_ORIGIN });
     assert.deepEqual([r.status, r.json.error], [403, 'consent_required']);
+  });
+
+  test('an opaque browser context (Origin: null) is web, whatever it declares', async () => {
+    const r = await a.post('start', { sessionId: sid(), puzzleNumber: today, side: 'for', client: 'ios' }, { Origin: 'null' });
+    assert.deepEqual([r.status, r.json.error], [403, 'consent_required']);
+    assert.equal(r.headers.get('access-control-allow-origin'), null, 'no CORS headers for Origin: null');
   });
 
   test('at most 3 web starts per network a day (a browser can mint ids); an existing attempt still resumes', async () => {
