@@ -280,7 +280,7 @@
       startCountdown(t.nextInSec, null);
       return;
     }
-    if (ageBlocked()) { showUnderThirteen(); return; }
+    if (ageBlocked()) { showUnderThirteen({ focus }); return; }
 
     // Today's attempt first (resume or result), whatever the availability.
     // (An attempt only comes back when the session id was sent, so after consent.)
@@ -309,7 +309,7 @@
     }
     // Without consent the session id wasn't sent, so ask again once the gate
     // passes: today's attempt, an unfinished earlier one and the stats.
-    if (!consented()) { openGate(() => load({ focus: true })); return; }
+    if (!consented()) { openGate(() => load({ focus: true }), { focus }); return; }
     showPick({ focus });
   }
 
@@ -337,7 +337,8 @@
         h('li', { text: "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together." }),
         h('li', { text: "Your chats are saved in this browser. On a shared computer, choose Delete my data in the sidebar when you're done." })),
       h('p', null, h('a', { href: PRIVACY_URL, target: '_blank', rel: 'noopener noreferrer', text: 'Read the privacy policy' })),
-      h('label', { class: 'dd-check' }, h('input', { type: 'checkbox', id: 'dd-consent' }), h('span', { text: "I understand my messages are sent to Anthropic's Claude to generate replies" })),
+      // Labelled by its <label for> as well as by wrapping, so every screen reader names it by the sentence.
+      h('label', { class: 'dd-check', for: 'dd-consent' }, h('input', { type: 'checkbox', id: 'dd-consent' }), h('span', { text: "I understand my messages are sent to Anthropic's Claude to generate replies" })),
       h('div', { class: 'cta-row' },
         h('button', { type: 'button', class: 'btn btn-secondary', 'data-gate': 'notNow', text: 'Not now' }),
         h('button', { type: 'button', class: 'btn btn-primary', 'data-gate': 'agree', id: 'dd-agree', disabled: true, text: 'Agree and continue' }))];
@@ -350,19 +351,21 @@
       one('Got it', 'ack')];
     return [];
   }
-  function showGate(step) {
+  // Focus moves to the step's heading after a tap or key, never on the first
+  // page load (the skip link and header stay first for keyboard and screen readers).
+  function showGate(step, { focus = true } = {}) {
     gateStep = step;
     $('dd-gate-card').replaceChildren(...gateNodes(step));
     show('dd-gate');
-    const t = $('dd-gate-title'); if (t) t.focus();
+    const t = $('dd-gate-title'); if (t && focus) t.focus();
   }
-  function openGate(then) {
+  function openGate(then, { focus = true } = {}) {
     stopCountdown();
     S.afterGate = then || null;
     thinking(false);
-    showGate(ageBlocked() ? 'underThirteen' : (existingSession() ? 'age' : 'meet'));
+    showGate(ageBlocked() ? 'underThirteen' : (existingSession() ? 'age' : 'meet'), { focus });
   }
-  function showUnderThirteen() { stopCountdown(); setMeta('One topic a day. Five rounds against Merc.'); showGate('underThirteen'); }
+  function showUnderThirteen({ focus = true } = {}) { stopCountdown(); setMeta('One topic a day. Five rounds against Merc.'); showGate('underThirteen', { focus }); }
   $('dd-gate-card').addEventListener('change', (e) => {
     if (e.target.id === 'dd-age') $('dd-age-go').disabled = !e.target.value;
     if (e.target.id === 'dd-consent') $('dd-agree').disabled = !e.target.checked;
@@ -628,7 +631,8 @@
     }
     if (r.network) {
       restore(offline() ? "You're offline. Your argument is still here: send it again when you're back online."
-        : "Merc didn't answer in time. Your argument is still here: send it again.");
+        : r.timeout ? "Merc didn't answer in time. Your argument is still here: send it again."
+          : "Couldn't reach Merc. Your argument is still here: check your connection and send it again.");
       return;
     }
     if (d.error === 'disabled') { noteOff(); return; }
