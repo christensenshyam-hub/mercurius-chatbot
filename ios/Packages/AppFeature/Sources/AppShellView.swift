@@ -3,6 +3,7 @@ import StoreKit
 import DesignSystem
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import MercuriusActivity
 import NetworkingKit
 import PersistenceKit
@@ -101,6 +102,9 @@ struct AppShellView: View {
     /// its running attempt. Decided once, on open (`handleStartLesson`), so the
     /// experience can't change while the window is up.
     @State private var activePlayer: PlayerLaunch?
+
+    /// Daily Debate, opened from the Curriculum header's entry.
+    @State private var debateTarget: DailyDebateTarget?
 
     /// "Ask Merc" from the player: the live tutor in a sheet over the lesson.
     @State private var showAskMerc = false
@@ -274,6 +278,9 @@ struct AppShellView: View {
         // `fullScreenCover` is iOS-only; the app ships for iOS, and macOS is
         // just the SPM test host (where the lesson window isn't presented).
 #if os(iOS)
+        .fullScreenCover(item: $debateTarget) { target in
+            DailyDebateView(center: env.dailyDebate, target: target) { debateTarget = nil }
+        }
         .fullScreenCover(item: $activeLesson, onDismiss: lessonWindowDismissed) { lesson in
             lessonCover(lesson)
         }
@@ -458,7 +465,7 @@ struct AppShellView: View {
                                   streakStore, achievementStore, progress, progressSync,
                                   reminderStore, scheduler, onConsentWithdrawn,
                                   certificates = env.certificates, lessonAttempts = env.lessonAttempts,
-                                  homeOffers = env.reminderCardStore] in
+                                  homeOffers = env.reminderCardStore, dailyDebate = env.dailyDebate] in
                 AnyView(
                     SettingsSheet(
                         sessionIdentity: sessionIdentity,
@@ -484,7 +491,9 @@ struct AppShellView: View {
                         certificates: certificates,
                         lessonAttempts: lessonAttempts,
                         // Home's reminder offers can come back after a reset.
-                        homeOffers: homeOffers
+                        homeOffers: homeOffers,
+                        // Daily Debate's cached state and drafts.
+                        dailyDebate: dailyDebate
                     )
                 )
             },
@@ -516,7 +525,10 @@ struct AppShellView: View {
             // buttons for beginners (docs/basics/CLIENTS.md). A toolbar
             // shows a Label's icon alone (on iOS 26 even with
             // .titleAndIcon), so Basics spells the pair out.
-            trailingBarItem: AnyView(
+            trailingBarItem: AnyView(HStack(spacing: BrandSpacing.sm) {
+                // The one in-app way into Daily Debate (plan decision 8);
+                // hidden while the server says off.
+                DailyDebateEntryButton(center: env.dailyDebate) { debateTarget = .today }
                 Button(action: onGoHome) {
                     if trackStore.track == .basics {
                         HStack(spacing: 6) {
@@ -533,7 +545,7 @@ struct AppShellView: View {
                 // chip, and offer the long-press magnifier above the cap.
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .accessibilityShowsLargeContentViewer()
-            ),
+            }),
             topBar: { EmptyView() }
         )
     }

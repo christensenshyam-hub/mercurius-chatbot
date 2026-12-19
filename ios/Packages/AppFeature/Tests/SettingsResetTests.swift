@@ -3,6 +3,7 @@ import Testing
 @testable import AppFeature
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import EngagementFeature
 import NetworkingKit
 import PersistenceKit
@@ -24,7 +25,8 @@ struct SettingsResetTests {
         afterReset: (@MainActor () -> Void)? = nil,
         certificates: CertificateCenter? = nil,
         lessonAttempts: LessonAttemptStore? = nil,
-        homeOffers: ReminderCardStore? = nil
+        homeOffers: ReminderCardStore? = nil,
+        dailyDebate: DailyDebateCenter? = nil
     ) -> SettingsSheet {
         let identity = SessionIdentity(keychain: InMemoryKeychain())
         let chatStore = InMemoryChatStore()
@@ -52,7 +54,8 @@ struct SettingsResetTests {
             afterReset: afterReset,
             certificates: certificates,
             lessonAttempts: lessonAttempts,
-            homeOffers: homeOffers
+            homeOffers: homeOffers,
+            dailyDebate: dailyDebate
         )
     }
 
@@ -119,6 +122,23 @@ struct SettingsResetTests {
         // A course-complete card left waiting goes too.
         #expect(center.justEarned == nil)
         #expect(certificates.resetCount == 1)
+    }
+
+    @Test("Delete my data & start over erases Daily Debate's cached state and drafts")
+    func deleteErasesDailyDebate() async {
+        let defaults = freshDefaults("settings.dailyDebate")
+        let store = DailyDebateStore(defaults: defaults)
+        store.save(DailyDebateToday(enabled: true, available: true, canStart: true))
+        store.setDraft("half an argument", puzzle: 14, round: 2)
+        let identity = SessionIdentity(keychain: InMemoryKeychain())
+        let center = DailyDebateCenter(api: APIClient(environment: .local, sessionIdentity: identity), store: store,
+                                       sessionId: { try identity.current() })
+        let model = makeSheet(reminderStore: remindersOn(), dailyDebate: center).makeModel(dismiss: {})
+        #expect(await model.deleteServerDataAndStartOver())
+        #expect(store.cachedToday == nil)
+        #expect(store.draft(puzzle: 14, round: 2) == "")
+        #expect(DailyDebateStore(defaults: defaults).cachedToday == nil)
+        #expect(!center.isVisible)
     }
 
     @Test("Reset this device only erases the certificate name too")

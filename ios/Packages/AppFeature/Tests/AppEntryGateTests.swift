@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import CurriculumFeature
 import EngagementFeature
+import NetworkingKit
 @testable import AppFeature
 
 @Suite("AppEntryView gate decision")
@@ -194,5 +195,28 @@ struct LessonPlayerConfigConsentTests {
             #expect(block.hasPrefix(".task(id: fetchesLessonPlayerConfig)"))
             #expect(block.contains("guard fetchesLessonPlayerConfig else { return }"))
         }
+    }
+}
+
+@Suite("Daily Debate network guard")
+@MainActor
+struct DailyDebateGateTests {
+    @Test("No /today before consent; UI tests stay network-free unless the demo asks")
+    func mayLoad() {
+        #expect(!AppEnvironment.dailyDebateMayLoad(consentCurrent: false, arguments: []))
+        #expect(AppEnvironment.dailyDebateMayLoad(consentCurrent: true, arguments: []))
+        #if DEBUG
+        #expect(!AppEnvironment.dailyDebateMayLoad(consentCurrent: true, arguments: ["-UITests", "YES"]))
+        #expect(AppEnvironment.dailyDebateMayLoad(consentCurrent: true,
+                                                  arguments: ["-UITests", "YES", "-DailyDebateDemo"]))
+        #expect(!AppEnvironment.dailyDebateMayLoad(consentCurrent: false, arguments: ["-DailyDebateDemo"]))
+        #endif
+    }
+
+    @Test("-LocalServerPort picks another local port; nonsense keeps localhost:3000")
+    func localPort() {
+        #expect(AppEnvironment.localEnvironment(port: 4150).baseURL.absoluteString == "http://localhost:4150")
+        #expect(AppEnvironment.localEnvironment(port: 0).baseURL == APIEnvironment.local.baseURL)
+        #expect(AppEnvironment.localEnvironment(port: 70000).baseURL == APIEnvironment.local.baseURL)
     }
 }

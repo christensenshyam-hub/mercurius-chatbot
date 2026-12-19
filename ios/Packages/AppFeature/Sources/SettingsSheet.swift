@@ -3,6 +3,7 @@ import NetworkingKit
 import PersistenceKit
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import EngagementFeature
 import MercuriusActivity
 import SettingsFeature
@@ -45,6 +46,9 @@ struct SettingsSheet: View {
     /// ended-streak note: a reset starts the journey again, so they can
     /// come back.
     var homeOffers: ReminderCardStore? = nil
+    /// Daily Debate's on-device copy (the last state, unsent drafts): a reset
+    /// erases it. The server's debate rows go with `DELETE /api/session`.
+    var dailyDebate: DailyDebateCenter? = nil
 
     @Environment(\.dismiss) private var dismiss
 
@@ -60,7 +64,7 @@ struct SettingsSheet: View {
             themeStore: themeStore,
             extraReset: { [chatStore, chatModel, streakStore, achievementStore, progress, progressSync,
                            reminderStore, scheduler, afterReset, certificates, lessonAttempts,
-                           homeOffers] in
+                           homeOffers, dailyDebate] in
                 // Order matters: wipe the disk store first so the
                 // new conversation `startNewConversation()` opens
                 // is the only record in the freshly-empty store.
@@ -101,6 +105,9 @@ struct SettingsSheet: View {
                 // The name typed for a certificate (and the certificates'
                 // dates) describe the old learner too.
                 certificates?.reset()
+                // Daily Debate's cached card, stats and drafts describe the
+                // old identity too.
+                dailyDebate?.reset()
                 // The Lock Screen card would otherwise keep showing the
                 // erased streak/progress (a lesson open under Settings is
                 // still running one).
