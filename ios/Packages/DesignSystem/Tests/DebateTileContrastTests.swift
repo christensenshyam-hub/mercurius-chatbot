@@ -91,7 +91,7 @@ struct DebateTileContrastTests {
     func spokenRow() {
         #expect(DebateTileRow.spokenRow([]) == "No rounds played yet")
         #expect(DebateTileRow.spokenRow([.green, .gray])
-                == "Round 1 green, strong. Round 2 gray, no argument. 3 rounds to go")
+                == "Round 1 green, strong. Round 2 gray, didn't count. 3 rounds to go")
         #expect(DebateTileRow.spokenRow([.yellow, .yellow, .yellow, .yellow])
                 .hasSuffix("1 round to go"))
         #expect(!DebateTileRow.spokenRow([.green, .green, .green, .green, .green]).contains("to go"))

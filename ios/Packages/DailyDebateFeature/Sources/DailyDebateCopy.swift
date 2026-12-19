@@ -7,6 +7,10 @@ import DesignSystem
 /// the round limit, the coaching lines) is shown verbatim, never rewritten.
 enum DailyDebateCopy {
     static let name = "Daily Debate"
+    /// The Curriculum header's spelled-out entry on Basics (a toolbar shows
+    /// a Label's icon alone).
+    static let entryShort = "Debate"
+    static let entryHint = "Opens today's debate"
 
     static func numbered(_ number: Int) -> String { "Daily Debate #\(number)" }
     static func rematchLabel(of original: Int?) -> String {
@@ -19,6 +23,10 @@ enum DailyDebateCopy {
     static func finish(_ number: Int) -> String { "Finish #\(number)" }
     static func playToday(_ number: Int) -> String { "Play #\(number)" }
     static let finishEarlierDetail = "You left this one unfinished. Starting today's debate closes it."
+    static let resultHint = "Opens your result"
+    static func eyebrow(_ number: Int, rematch: Bool) -> String {
+        rematch ? "\(numbered(number)) · Rematch" : numbered(number)
+    }
     static let loading = "Loading today's debate…"
     static let loadFailed = "Couldn't load today's debate."
     static let tryAgain = "Try again"
@@ -48,6 +56,16 @@ enum DailyDebateCopy {
     static let slow = "Still thinking. On a slow connection this can take a little while. Your argument is safe."
     static let seeScore = "See your score"
     static let retry = "Retry"
+    static let dismiss = "Dismiss"
+    static func counter(_ used: Int, of limit: Int) -> String { "\(used)/\(limit)" }
+    static func counterSpoken(_ used: Int, of limit: Int) -> String { "\(used) of \(limit) characters" }
+    /// VoiceOver, when a round's tile lands.
+    static func roundScoredAnnouncement(round: Int, tile: String, reason: String, finished: Bool) -> String {
+        var line = "\(roundLabel(round)): \(tile). \(reason)"
+        if finished { line += " \(debateFinished)" }
+        return line
+    }
+    static let debateFinished = "Debate finished. See your score."
     static let mercSpeaker = "Merc"
     static let youSpeaker = "You"
 
@@ -55,6 +73,7 @@ enum DailyDebateCopy {
     static let didWell = "What you did well"
     static let tryTomorrow = "Try tomorrow"
     static func score(_ score: Int) -> String { "\(score)/100" }
+    static func scoreSpoken(_ score: Int) -> String { "Score \(score) out of 100" }
     static func streak(_ days: Int) -> String { days == 1 ? "1 day streak" : "\(days) day streak" }
     static let nextDebate = "Next debate in"
     static let nextDebateSoon = "Next debate at midnight"
@@ -74,6 +93,12 @@ enum DailyDebateCopy {
     static let currentStreak = "Streak"
     static let bestStreak = "Best streak"
     static let tileMix = "Tile mix"
+    /// "Green, strong: 3 rounds".
+    static func tileMixSpoken(_ tile: DailyDebateTile, count: Int) -> String {
+        let name = DebateTilePalette.spokenName(tile.kind)
+        let spoken = name.prefix(1).uppercased() + name.dropFirst()
+        return "\(spoken): \(count == 1 ? "1 round" : "\(count) rounds")"
+    }
     static let statsFootnote = "Daily Debate keeps its own streak, separate from your learning streak."
 
     static func tileName(_ tile: DailyDebateTile) -> String {

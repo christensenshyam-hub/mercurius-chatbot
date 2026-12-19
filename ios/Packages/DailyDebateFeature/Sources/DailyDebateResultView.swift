@@ -39,7 +39,7 @@ struct DailyDebateResultView: View {
                     Text(DailyDebateCopy.score(score))
                         .font(.system(.largeTitle, design: .rounded, weight: .black))
                         .foregroundStyle(BrandColor.text)
-                        .accessibilityLabel("Score \(score) out of 100")
+                        .accessibilityLabel(DailyDebateCopy.scoreSpoken(score))
                         .accessibilityIdentifier("dailyDebate.score")
                 }
 
@@ -125,19 +125,17 @@ struct DailyDebateResultView: View {
                       preview: SharePreview(DailyDebateCopy.name, image: shareImage.preview)) {
                 shareLabel
             }
-            .buttonStyle(.plain)
+            .buttonStyle(BrandButtonLook(.primary))
         } else {
             ShareLink(item: text) { shareLabel }
-                .buttonStyle(.plain)
+                .buttonStyle(BrandButtonLook(.primary))
         }
     }
 
+    /// Drawn as the Copy BrandButton below it is (same fill, corner and
+    /// pressed state).
     private var shareLabel: some View {
-        Label(DailyDebateCopy.share, systemImage: "square.and.arrow.up")
-            .font(BrandFont.bodyEmphasized)
-            .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).fill(BrandColor.accent))
+        BrandButton.label(DailyDebateCopy.share, systemImage: "square.and.arrow.up")
     }
 
     private func renderShareImage() {

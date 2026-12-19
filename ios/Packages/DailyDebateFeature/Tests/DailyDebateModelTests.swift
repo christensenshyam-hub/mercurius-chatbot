@@ -102,6 +102,46 @@ struct DailyDebateCenterTests {
         #expect(store.draft(puzzle: 14, round: 1) == "")
         #expect(!center.isVisible)
     }
+
+    @Test("Delete my data with consent kept loads today's debate again under the new identity")
+    func resetReloads() async {
+        let api = FakeDebating()
+        await api.script(today: [.success(Fixture.today()), .success(Fixture.today())])
+        let center = Fixture.center(api)
+        await center.activate(true)
+        center.reset()
+        #expect(!center.isVisible)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await api.todayCalls == 2)
+        #expect(center.isVisible)
+    }
+
+    @Test("Withdrawing consent right after the reset stops its reload")
+    func resetThenWithdraw() async {
+        let api = FakeDebating()
+        await api.script(today: [.success(Fixture.today()), .success(Fixture.today())])
+        let center = Fixture.center(api)
+        await center.activate(true)
+        center.reset()
+        center.deactivate()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await api.todayCalls == 1)
+        #expect(!center.isVisible)
+    }
+
+    @Test("A card left on screen through the background counts viewed again on foreground")
+    func viewedOnForegroundWhileShown() async {
+        let api = FakeDebating()
+        await api.script(today: [.success(Fixture.today()), .success(Fixture.today())])
+        let center = Fixture.center(api)
+        await center.activate(true)
+        center.cardVisibilityChanged(true)
+        await center.foreground()
+        center.cardVisibilityChanged(false)
+        await center.foreground()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await api.tallies == [.viewed, .viewed])
+    }
 }
 
 @MainActor
@@ -295,6 +335,86 @@ struct DailyDebateGameTests {
         let model = await game(api)
         await model.choose(.for)   // nothing scripted: offline
         #expect(model.stage == .failed(message: DailyDebateFailure.transport(.offline).userMessage))
+    }
+
+    @Test("Earlier debate open: today's offers Finish #N first, never straight to the side pick")
+    func finishFirst() async {
+        let open = DailyDebateOpenAttempt(puzzleNumber: 13, title: "Earlier", side: .against, tiles: [.yellow],
+                                          nextRound: 2)
+        let api = FakeDebating()
+        let model = await game(api, today: Fixture.today(open: open))
+        #expect(model.stage == .finishFirst(open, todayNumber: 14))
+        model.playTodayInstead()
+        #expect(model.stage == .pickSide)
+        #expect(await api.sentStarts.isEmpty)
+
+        let other = FakeDebating()
+        let finishing = await game(other, today: Fixture.today(open: open))
+        let earlier = DailyDebateAttempt(puzzleNumber: 13, side: .against, tiles: [.yellow], nextRound: 2,
+                                         rounds: [DailyDebateRound(round: 1, argument: "a", rebuttal: "r",
+                                                                   tile: .yellow, reason: "why")])
+        await other.script(start: [.success(.init(attempt: earlier, puzzle: Fixture.puzzle, resumed: true))])
+        await finishing.finishEarlier()
+        #expect(finishing.stage == .debating)
+        #expect(await other.sentStarts.map(\.number) == [13])
+        #expect(await other.sentStarts.map(\.side) == [.against])
+
+        // Today's can't start: Finish only.
+        let third = FakeDebating()
+        let onlyFinish = await game(third, today: Fixture.today(open: open, canStart: false))
+        #expect(onlyFinish.stage == .finishFirst(open, todayNumber: nil))
+        onlyFinish.playTodayInstead()
+        #expect(onlyFinish.stage == .finishFirst(open, todayNumber: nil))
+
+        // The card's "Play #N" (chosen next to its "Finish #N") goes straight on.
+        let fourth = FakeDebating()
+        let chosen = await game(fourth, today: Fixture.today(open: open), target: .todayOverEarlier)
+        #expect(chosen.stage == .pickSide)
+    }
+
+    @Test("Switched off since /today: a 404 disabled hides the card and the entry at once")
+    func disabledOnPost() async {
+        let api = FakeDebating()
+        let model = await game(api)
+        await api.script(start: [.failure(.disabled)])
+        #expect(model.center.isVisible)
+        await model.choose(.for)
+        #expect(model.stage == .blocked(message: DailyDebateFailure.disabled.userMessage))
+        #expect(!model.center.isVisible)
+
+        let other = FakeDebating()
+        let round = await game(other, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
+        await other.script(round: [.failure(.disabled)])
+        round.draft = "Words"
+        await round.send()
+        #expect(!round.center.isVisible)
+    }
+
+    @Test("Restarting (a deploy) offers Try again, which fetches today's again")
+    func restarting() async {
+        let api = FakeDebating()
+        let model = await game(api, today: Fixture.today(available: false, reason: "restarting"))
+        #expect(model.stage == .failed(message: DailyDebateCopy.restarting))
+        await api.script(today: [.success(Fixture.today())])
+        await model.retryLoad()
+        #expect(model.stage == .pickSide)
+        #expect(await api.todayCalls == 2)
+    }
+
+    @Test("The cap counts code points as the server does; an emoji is never split")
+    func inputCapCodePoints() async {
+        let api = FakeDebating()
+        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
+        // 395 + 3 x 2 = 401 code points, though only 398 Characters.
+        model.draft = String(repeating: "a", count: 395) + String(repeating: "👍🏽", count: 3)
+        #expect(model.draftLength == 399)
+        #expect(model.draft == String(repeating: "a", count: 395) + "👍🏽👍🏽")
+        #expect(model.canSend)
+        // A flag is 2 code points: one more would be 401.
+        model.draft = String(repeating: "a", count: 399) + "🇺🇸"
+        #expect(model.draft == String(repeating: "a", count: 399))
+        #expect(DailyDebateGameModel.capped("ab👨‍👩‍👧", to: 4) == "ab")
+        #expect(DailyDebateGameModel.length("👨‍👩‍👧") == 5)
     }
 
     @Test("Input is capped at the server's 400 characters; blank text can't be sent")

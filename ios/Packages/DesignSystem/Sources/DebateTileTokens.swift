@@ -58,12 +58,14 @@ public enum DebateTilePalette {
         }
     }
 
-    /// What VoiceOver says for a tile.
+    /// What VoiceOver says for a tile. Gray covers off-topic, a repeat,
+    /// asking for a tile and no argument, so it says only that it didn't
+    /// count (the round's reason says why).
     public static func spokenName(_ kind: DebateTileKind) -> String {
         switch kind {
         case .green: "green, strong"
         case .yellow: "yellow, partly there"
-        case .gray: "gray, no argument"
+        case .gray: "gray, didn't count"
         }
     }
 

@@ -92,6 +92,55 @@ extension EnvironmentValues {
 }
 #endif
 
+/// `BrandButton`'s look for a control that can't be a `BrandButton` (a
+/// `ShareLink`), so it matches the BrandButtons beside it: the same fill,
+/// pressed state and corner (Night's buttons on the Mac). The caller's label
+/// should be `BrandButton.label(_:systemImage:)`.
+public struct BrandButtonLook: ButtonStyle {
+    private let style: BrandButton.Style
+
+    public init(_ style: BrandButton.Style = .primary) {
+        self.style = style
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        #if os(macOS)
+        switch style {
+        case .primary: AnyView(NightPrimaryButtonStyle().makeBody(configuration: configuration))
+        case .secondary: AnyView(NightSecondaryButtonStyle().makeBody(configuration: configuration))
+        case .ghost: AnyView(NightTextButtonStyle().makeBody(configuration: configuration))
+        }
+        #else
+        BrandButtonStyle(style: style).makeBody(configuration: configuration)
+        #endif
+    }
+}
+
+extension BrandButton {
+    /// The label `BrandButton` draws, for use with `BrandButtonLook`.
+    @ViewBuilder
+    public static func label(_ title: String, systemImage: String? = nil) -> some View {
+        #if os(macOS)
+        if let systemImage {
+            Label(title, systemImage: systemImage)
+        } else {
+            Text(title)
+        }
+        #else
+        Group {
+            if let systemImage {
+                Label(title, systemImage: systemImage)
+            } else {
+                Text(title)
+            }
+        }
+        .font(BrandFont.bodyEmphasized)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .padding(.horizontal, BrandSpacing.lg)
+        #endif
+    }
+}
+
 private struct BrandButtonStyle: ButtonStyle {
     let style: BrandButton.Style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

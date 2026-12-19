@@ -528,7 +528,8 @@ struct AppShellView: View {
             trailingBarItem: AnyView(HStack(spacing: BrandSpacing.sm) {
                 // The one in-app way into Daily Debate (plan decision 8);
                 // hidden while the server says off.
-                DailyDebateEntryButton(center: env.dailyDebate) { debateTarget = .today }
+                DailyDebateEntryButton(center: env.dailyDebate,
+                                       spellsOutTitle: trackStore.track == .basics) { debateTarget = .today }
                 Button(action: onGoHome) {
                     if trackStore.track == .basics {
                         HStack(spacing: 6) {

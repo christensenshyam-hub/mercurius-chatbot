@@ -81,6 +81,8 @@ public struct DailyDebateView: View {
                 ProgressView()
                     .accessibilityLabel(DailyDebateCopy.loading)
             }
+        case .finishFirst(let earlier, let todayNumber):
+            finishFirst(earlier, todayNumber: todayNumber)
         case .pickSide:
             pickSide
         case .debating:
@@ -91,6 +93,51 @@ public struct DailyDebateView: View {
             stateMessage(message, mercState: .sleep, retry: nil)
         case .failed(let message):
             stateMessage(message, mercState: .thinking) { Task { await model.retryLoad() } }
+        }
+    }
+
+    // MARK: - Finish first
+
+    /// An earlier debate is still open: starting today's would close it for
+    /// good, so finishing it comes first (API.md §3.3).
+    private func finishFirst(_ earlier: DailyDebateOpenAttempt, todayNumber: Int?) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                Text(DailyDebateCopy.numbered(earlier.puzzleNumber))
+                    .font(BrandFont.roundedCaption)
+                    .foregroundStyle(BrandColor.accentText)
+                    .accessibilityAddTraits(.isHeader)
+                if let title = earlier.title {
+                    Text(title)
+                        .font(BrandFont.roundedTitle)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                DebateTileRow(earlier.tiles.kinds, size: 26, spacing: 6)
+                Text(DailyDebateCopy.finishEarlierDetail)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: BrandSpacing.sm) {
+                    BrandButton(DailyDebateCopy.finish(earlier.puzzleNumber), style: .primary,
+                                isEnabled: !model.isStarting) {
+                        Task { await model.finishEarlier() }
+                    }
+                    .accessibilityIdentifier("dailyDebate.finishFirst")
+                    if let todayNumber {
+                        BrandButton(DailyDebateCopy.playToday(todayNumber), style: .ghost,
+                                    isEnabled: !model.isStarting) {
+                            model.playTodayInstead()
+                        }
+                        .accessibilityIdentifier("dailyDebate.playTodayInstead")
+                    }
+                }
+                .frame(maxWidth: 420)
+                .frame(maxWidth: .infinity)
+            }
+            .padding(BrandSpacing.xl)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -204,9 +251,23 @@ public struct DailyDebateView: View {
                 }
             }
             .onChange(of: model.attempt?.rounds.count) { _, _ in scrollToEnd(proxy) }
+            // VoiceOver: focus stays on Send, so say what changed further up.
+            .onChange(of: model.revealedRound) { _, round in
+                guard let round, let row = model.attempt?.rounds.first(where: { $0.round == round }) else { return }
+                announce(DailyDebateCopy.roundScoredAnnouncement(
+                    round: round, tile: DebateTilePalette.spokenName(row.tile.kind), reason: row.reason,
+                    finished: model.attempt?.status == .complete))
+            }
+            .onChange(of: model.isSlow) { _, slow in if slow { announce(DailyDebateCopy.slow) } }
+            .onChange(of: model.sendError) { _, error in if let error { announce(error) } }
+            .onChange(of: model.notice) { _, notice in if let notice { announce(notice) } }
             .onChange(of: model.isSending) { _, _ in scrollToEnd(proxy) }
             .onAppear { scrollToEnd(proxy, animated: false) }
         }
+    }
+
+    private func announce(_ line: String) {
+        AccessibilityNotification.Announcement(line).post()
     }
 
     private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
@@ -289,9 +350,11 @@ public struct DailyDebateView: View {
             HStack {
                 Text(DailyDebateCopy.composerHint)
                 Spacer(minLength: BrandSpacing.sm)
-                Text("\(model.draft.count)/\(model.maxChars)")
+                // Counted as the server counts (code points), so an emoji
+                // with a skin tone shows as the 2 it costs.
+                Text(DailyDebateCopy.counter(model.draftLength, of: model.maxChars))
                     .monospacedDigit()
-                    .accessibilityLabel("\(model.draft.count) of \(model.maxChars) characters")
+                    .accessibilityLabel(DailyDebateCopy.counterSpoken(model.draftLength, of: model.maxChars))
             }
             .font(BrandFont.caption)
             .foregroundStyle(BrandColor.textSecondary)
@@ -446,7 +509,7 @@ private struct NoticeCard: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss")
+                .accessibilityLabel(DailyDebateCopy.dismiss)
             }
         }
         .padding(.leading, BrandSpacing.md)

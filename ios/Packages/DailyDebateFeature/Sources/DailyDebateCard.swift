@@ -3,14 +3,20 @@ import NetworkingKit
 
 /// Which debate a Play / Resume / Finish tap opens.
 public enum DailyDebateTarget: Hashable, Identifiable, Sendable {
-    /// Today's puzzle (new, in progress, or finished: its result).
+    /// Today's puzzle (new, in progress, or finished: its result). With an
+    /// earlier debate left unfinished, the game offers "Finish #N" first
+    /// (starting today's closes that one for good, API.md §3.3).
     case today
+    /// Today's puzzle, picked over finishing an earlier one (the card's
+    /// "Play #N", next to its "Finish #N"): no second Finish-first step.
+    case todayOverEarlier
     /// An earlier puzzle this session left unfinished ("Finish #N").
     case earlier(puzzleNumber: Int, side: DailyDebateSide)
 
     public var id: String {
         switch self {
         case .today: "today"
+        case .todayOverEarlier: "today-over-earlier"
         case .earlier(let number, _): "earlier-\(number)"
         }
     }

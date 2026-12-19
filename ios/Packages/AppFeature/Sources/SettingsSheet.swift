@@ -134,8 +134,11 @@ struct SettingsSheet: View {
             progressSync.cancelPending()
         }
         // Close the sheet before its host (the shell) leaves the tree.
-        model.onConsentWithdrawn = { [onConsentWithdrawn] in
+        model.onConsentWithdrawn = { [onConsentWithdrawn, dailyDebate] in
             dismiss()
+            // Consent is gone: Daily Debate's reload under the new identity
+            // (queued by its reset) must not reach the server.
+            dailyDebate?.deactivate()
             onConsentWithdrawn?()
         }
         return model

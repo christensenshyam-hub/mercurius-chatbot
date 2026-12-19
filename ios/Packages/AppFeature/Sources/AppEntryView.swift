@@ -350,6 +350,9 @@ struct AppEntryView: View {
             scheduler: scheduler,
             onConsentWithdrawn: {
                 ReminderEnabler.disableAll(store: env.reminderStore, scheduler: scheduler)
+                // No Daily Debate call before consent is given again (the
+                // reset just queued a reload under the new identity).
+                env.dailyDebate.deactivate()
                 consentVersion = 0
                 gateClearedThisLaunch = false
                 env.lastActivityStore.lastTab = nil
@@ -404,6 +407,9 @@ struct AppEntryView: View {
                 // reminders go too, not just while the gate shows.
                 onConsentWithdrawn: {
                     ReminderEnabler.disableAll(store: env.reminderStore, scheduler: scheduler)
+                    // No Daily Debate call before consent is given again (the
+                    // reset just queued a reload under the new identity).
+                    env.dailyDebate.deactivate()
                     consentVersion = 0
                     gateClearedThisLaunch = false
                     hasEnteredApp = false

@@ -103,7 +103,7 @@ public struct DailyDebateStatsView: View {
                         .frame(minWidth: 28, alignment: .trailing)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(DailyDebateCopy.tileName(tile)): \(count)")
+                .accessibilityLabel(DailyDebateCopy.tileMixSpoken(tile, count: count))
             }
         }
     }

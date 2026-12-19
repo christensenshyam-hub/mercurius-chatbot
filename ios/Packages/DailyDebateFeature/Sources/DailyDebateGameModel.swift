@@ -12,6 +12,10 @@ import PersistenceKit
 public final class DailyDebateGameModel {
     public enum Stage: Equatable, Sendable {
         case loading
+        /// No attempt today, and an earlier debate left unfinished: "Finish
+        /// #N" first, then "Play #today" (`todayNumber` nil when today's
+        /// can't be started). Starting today's closes the earlier one.
+        case finishFirst(DailyDebateOpenAttempt, todayNumber: Int?)
         /// No attempt yet: For or Against.
         case pickSide
         /// The transcript, and the composer while the attempt is open.
@@ -55,7 +59,7 @@ public final class DailyDebateGameModel {
     /// (puzzle, round) and capped at the server's limit.
     public var draft: String = "" {
         didSet {
-            if draft.count > maxChars { draft = String(draft.prefix(maxChars)) }
+            if draft.unicodeScalars.count > maxChars { draft = Self.capped(draft, to: maxChars) }
             if let number = attempt?.puzzleNumber, let round = attempt?.nextRound {
                 center.store.setDraft(draft, puzzle: number, round: round)
             }
@@ -85,8 +89,30 @@ public final class DailyDebateGameModel {
 
     public var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// The draft's length as the server counts it: zod 4's `max(400)`
+    /// counts Unicode code points, so an emoji with a skin tone is 2 and a
+    /// flag or a family is more, though each is one Character here.
+    public var draftLength: Int { Self.length(draft) }
+
     public var canSend: Bool {
-        isOpen && !isSending && !inputLocked && !trimmedDraft.isEmpty && trimmedDraft.count <= maxChars
+        isOpen && !isSending && !inputLocked && !trimmedDraft.isEmpty && Self.length(trimmedDraft) <= maxChars
+    }
+
+    /// The server's unit for the argument limit (code points).
+    static func length(_ text: String) -> Int { text.unicodeScalars.count }
+
+    /// `text` cut to at most `limit` code points, on a Character boundary so
+    /// an emoji is never split.
+    static func capped(_ text: String, to limit: Int) -> String {
+        var used = 0
+        var end = text.startIndex
+        for index in text.indices {
+            let scalars = text[index].unicodeScalars.count
+            guard used + scalars <= limit else { break }
+            used += scalars
+            end = text.index(after: index)
+        }
+        return String(text[..<end])
     }
 
     /// Merc's opener for the side the student took.
@@ -106,22 +132,24 @@ public final class DailyDebateGameModel {
 
     /// Open the target: today's from the center's answer (resume included),
     /// an earlier one through an idempotent `/start` with its own side.
-    public func load() async {
+    public func load() async { await load(forceRefresh: false) }
+
+    private func load(forceRefresh: Bool) async {
         stage = .loading
         switch target {
-        case .today:
-            if center.today == nil || center.failure != nil { await center.refresh() }
+        case .today, .todayOverEarlier:
+            if forceRefresh || center.today == nil || center.failure != nil { await center.refresh() }
             guard let today = center.today else {
                 stage = .failed(message: center.failure?.userMessage ?? DailyDebateCopy.loadFailed)
                 return
             }
-            open(today)
+            open(today, offerEarlier: target == .today)
         case .earlier(let number, let side):
             await start(number: number, side: side)
         }
     }
 
-    func open(_ today: DailyDebateToday) {
+    func open(_ today: DailyDebateToday, offerEarlier: Bool = true) {
         guard today.enabled else {
             stage = .blocked(message: DailyDebateFailure.disabled.userMessage)
             return
@@ -136,7 +164,16 @@ public final class DailyDebateGameModel {
             return
         }
         if !today.available {
-            stage = .blocked(message: today.message ?? DailyDebateCopy.restarting)
+            if today.reason == "restarting" {
+                // A deploy: back in seconds, so Retry, not a dead end.
+                stage = .failed(message: today.message ?? DailyDebateCopy.restarting)
+            } else {
+                stage = .blocked(message: today.message ?? DailyDebateCopy.restingFallback)
+            }
+        } else if offerEarlier, let earlier = today.openAttempt {
+            // Picking a side would close the earlier debate for good (and
+            // break its streak): offer to finish it first (API.md §3.3).
+            stage = .finishFirst(earlier, todayNumber: today.canStart ? today.puzzle?.number : nil)
         } else if today.canStart {
             stage = .pickSide
         } else {
@@ -162,6 +199,21 @@ public final class DailyDebateGameModel {
     }
 
     // MARK: - Pick a side
+
+    /// "Finish #N" on the Finish-first screen: resume the earlier debate
+    /// through an idempotent `/start` with its own side.
+    public func finishEarlier() async {
+        guard case .finishFirst(let earlier, _) = stage, !isStarting else { return }
+        puzzle = nil
+        stage = .loading
+        await start(number: earlier.puzzleNumber, side: earlier.side)
+    }
+
+    /// "Play #today" on the Finish-first screen: on to For or Against.
+    public func playTodayInstead() {
+        guard case .finishFirst(_, let todayNumber) = stage, todayNumber != nil else { return }
+        stage = .pickSide
+    }
 
     public func choose(_ side: DailyDebateSide) async {
         guard let number = puzzle?.number, !isStarting else { return }
@@ -190,14 +242,21 @@ public final class DailyDebateGameModel {
         case .notLive, .closed:
             stage = .blocked(message: failure.userMessage)
             Task { await center.refresh() }
-        case .disabled, .resting, .dailyLimit, .consentRequired, .roundLimit, .invalidRequest, .noAttempt:
+        case .disabled:
+            stage = .blocked(message: failure.userMessage)
+            // Switched off since the last /today: hide the card and the
+            // entry now, not at the next foreground.
+            center.didSeeDisabled()
+        case .resting, .dailyLimit, .consentRequired, .roundLimit, .invalidRequest, .noAttempt:
             stage = .blocked(message: failure.userMessage)
         case .outOfOrder, .inFlight, .restarting, .busy, .rateLimited, .transport:
             stage = .failed(message: failure.userMessage)
         }
     }
 
-    public func retryLoad() async { await load() }
+    /// Try again: today's answer is fetched afresh (a deploy that said
+    /// "restarting" a moment ago is likely over).
+    public func retryLoad() async { await load(forceRefresh: true) }
 
     // MARK: - Rounds
 
@@ -289,6 +348,7 @@ public final class DailyDebateGameModel {
             inputLocked = true
         case .disabled:
             stage = .blocked(message: failure.userMessage)
+            center.didSeeDisabled()
         default:
             sendError = failure.userMessage
         }

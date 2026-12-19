@@ -41,7 +41,8 @@ public struct DailyDebateHomeCard: View {
             )
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("dailyDebate.card")
-            .onAppear { center.noteCardShown() }
+            .onAppear { center.cardVisibilityChanged(true) }
+            .onDisappear { center.cardVisibilityChanged(false) }
         }
     }
 
@@ -85,7 +86,7 @@ public struct DailyDebateHomeCard: View {
                 }
                 if let todayNumber {
                     BrandButton(DailyDebateCopy.playToday(todayNumber), style: .ghost, isEnabled: card.canPlay) {
-                        onOpen(.today)
+                        onOpen(.todayOverEarlier)
                     }
                     .accessibilityIdentifier("dailyDebate.playToday")
                 }
@@ -100,11 +101,12 @@ public struct DailyDebateHomeCard: View {
             Button { onOpen(.today) } label: {
                 VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                     eyebrowText(DailyDebateCopy.numbered(number))
-                    HStack(spacing: BrandSpacing.sm) {
+                    stacking(spacing: BrandSpacing.sm) {
                         DebateTileRow(tiles.kinds, size: 22, spacing: 5)
                         Text(DailyDebateCopy.score(score))
                             .font(BrandFont.roundedHeadline)
                             .foregroundStyle(BrandColor.text)
+                            .accessibilityLabel(DailyDebateCopy.scoreSpoken(score))
                     }
                     DailyDebateCountdownText(center: center)
                         .font(BrandFont.roundedCaption)
@@ -115,14 +117,14 @@ public struct DailyDebateHomeCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityHint("Opens your result")
+            .accessibilityHint(DailyDebateCopy.resultHint)
             .accessibilityIdentifier("dailyDebate.result")
         case .resting(let message):
             line(icon: "moon.zzz", text: message)
         case .restarting:
-            HStack {
+            stacking(spacing: BrandSpacing.sm) {
                 line(icon: "arrow.clockwise", text: DailyDebateCopy.restarting)
-                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 retryButton
             }
         case .comeBackTomorrow(let number):
@@ -131,9 +133,9 @@ public struct DailyDebateHomeCard: View {
                 line(icon: "clock", text: DailyDebateCopy.comeBackTomorrow)
             }
         case .failed:
-            HStack(spacing: BrandSpacing.sm) {
+            stacking(spacing: BrandSpacing.sm) {
                 line(icon: "exclamationmark.triangle", text: DailyDebateCopy.loadFailed)
-                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 retryButton
             }
         }
@@ -142,7 +144,16 @@ public struct DailyDebateHomeCard: View {
     // MARK: - Pieces
 
     private func eyebrow(_ number: Int, rematch: Bool) -> String {
-        rematch ? "\(DailyDebateCopy.numbered(number)) · Rematch" : DailyDebateCopy.numbered(number)
+        DailyDebateCopy.eyebrow(number, rematch: rematch)
+    }
+
+    /// Side by side, or stacked at accessibility sizes (a 375 pt phone has
+    /// about 300 pt inside the card).
+    private func stacking<Content: View>(spacing: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: spacing))
+        return layout(content)
     }
 
     private func eyebrowText(_ text: String) -> some View {
@@ -173,7 +184,6 @@ public struct DailyDebateHomeCard: View {
                               action: @escaping () -> Void) -> some View {
         BrandButton(title, style: .primary, isEnabled: enabled, action: action)
             .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
-            .accessibilityHint(DailyDebateCopy.name)
             .accessibilityIdentifier(id)
     }
 
@@ -193,7 +203,7 @@ public struct DailyDebateHomeCard: View {
         BrandButton(DailyDebateCopy.tryAgain, style: .ghost) {
             Task { await center.refresh() }
         }
-        .fixedSize()
+        .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
         .accessibilityIdentifier("dailyDebate.retry")
     }
 }

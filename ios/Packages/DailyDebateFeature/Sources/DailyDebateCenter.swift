@@ -35,6 +35,9 @@ public final class DailyDebateCenter {
     /// The `/today` fetch on its way, if any.
     @ObservationIgnored private var inFlight: Task<Void, Never>?
     @ObservationIgnored private var viewedThisForeground = false
+    /// The Home card is on screen (it stays mounted while the app is in the
+    /// background, so a foreground re-tallies `viewed` from here).
+    @ObservationIgnored private var cardOnScreen = false
     /// Bumped by `reset()`, so a load that was in flight under the old
     /// identity can't write its answer back.
     @ObservationIgnored private var generation = 0
@@ -85,12 +88,19 @@ public final class DailyDebateCenter {
     /// The host's say on network use. Turning on loads at once.
     public func activate(_ active: Bool) async {
         guard active != isActive else { return }
-        isActive = active
         if active {
+            isActive = true
             await refresh()
         } else {
-            rolloverTask?.cancel()
+            deactivate()
         }
+    }
+
+    /// No more network calls, at once (consent withdrawn): a reload that
+    /// `reset()` queued finds the center off and does nothing.
+    public func deactivate() {
+        isActive = false
+        rolloverTask?.cancel()
     }
 
     /// The app came to the foreground: a new "viewed" may count, and a stale
@@ -101,6 +111,9 @@ public final class DailyDebateCenter {
         let stale = fetchedAt.map { clock.now - $0 > Self.staleAfter } ?? true
         let rolledOver = secondsUntilNext() == 0
         if stale || rolledOver || failure != nil { await refresh() }
+        // The card stayed on screen through the background: this foreground
+        // counts once (API.md §10.10), like a fresh appearance would.
+        if cardOnScreen { noteCardShown() }
     }
 
     /// Fetch `/today`. Keeps the last good answer on failure. A call while a
@@ -162,6 +175,15 @@ public final class DailyDebateCenter {
 
     /// The game moved an attempt on (a start, a round): keep the card in step
     /// without waiting for the next `/today`.
+    /// A POST answered `404 disabled` (switched off since the last
+    /// `/today`): hide the card and the entry now, as `/today` would.
+    func didSeeDisabled() {
+        today = .disabled
+        failure = nil
+        rolloverTask?.cancel()
+        store.save(.disabled)
+    }
+
     func didUpdate(attempt: DailyDebateAttempt) {
         guard var current = today, current.puzzle?.number == attempt.puzzleNumber else { return }
         current.attempt = attempt
@@ -171,6 +193,13 @@ public final class DailyDebateCenter {
 
     /// Anonymous daily totals: `viewed` once per foreground while the card
     /// shows. Fire and forget.
+    /// The Home card appeared (`true`) or went (`false`). Appearing counts a
+    /// `viewed` for this foreground.
+    public func cardVisibilityChanged(_ onScreen: Bool) {
+        cardOnScreen = onScreen
+        if onScreen { noteCardShown() }
+    }
+
     public func noteCardShown() {
         guard isActive, isVisible, !viewedThisForeground else { return }
         viewedThisForeground = true
@@ -189,8 +218,9 @@ public final class DailyDebateCenter {
     // MARK: - Delete my data
 
     /// "Delete my data & start over": forget everything on the device. The
-    /// server rows go with the session (`DELETE /api/session`). The next load
-    /// runs under the new identity.
+    /// server rows go with the session (`DELETE /api/session`). While the
+    /// center is on (consent kept), today's debate loads again at once under
+    /// the new identity, so the card and the entry come back.
     public func reset() {
         generation += 1
         rolloverTask?.cancel()
@@ -201,6 +231,13 @@ public final class DailyDebateCenter {
         isLoading = false
         viewedThisForeground = false
         store.reset()
+        // The generation bump keeps an old-identity answer from landing; the
+        // check runs when the task does, so a consent withdrawal right after
+        // (`deactivate()`) stops it.
+        Task { [weak self] in
+            guard let self, self.isActive else { return }
+            await self.refresh()
+        }
     }
 
     /// A game for `target`.
