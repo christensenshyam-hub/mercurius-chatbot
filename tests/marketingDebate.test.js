@@ -162,7 +162,7 @@ test('consent first: no viewed tally, no session id and no side picker before th
   assert.match(js, /function markViewed\(\) \{\n\s+if \(S\.viewedSent \|\| !consented\(\)\) return;/);
   assert.equal((js.match(/tally\('viewed'\)/g) || []).length, 1);
   // /today goes without the id until consent, so the gate reloads it rather than jumping to the picker.
-  assert.match(js, /if \(!consented\(\)\) \{ openGate\(\(\) => load\(\{ focus: true \}\)\); return; \}\n\s+showPick\(\{ focus \}\);/);
+  assert.match(js, /if \(!consented\(\)\) \{ openGate\(\(\) => load\(\{ focus: true \}\), \{ focus \}\); return; \}\n\s+showPick\(\{ focus \}\);/);
   assert.doesNotMatch(js, /openGate\(\(\) => showPick/);
 });
 
@@ -187,4 +187,18 @@ test('the off state: coming soon, with the /get link, and no POST while off', ()
   assert.match(page, /id="dd-note-app" href="\/get"/);
   // The disabled branch shows the note before anything else runs.
   assert.match(js, /r\.status === 404 \|\| \(r\.ok && r\.data && r\.data\.enabled === false\)\) \{ noteOff\(\); return; \}/);
+});
+
+test('the consent checkbox is named by its sentence: <label for> as well as wrapping', () => {
+  assert.match(js, /h\('label', \{ class: 'dd-check', for: 'dd-consent' \}, h\('input', \{ type: 'checkbox', id: 'dd-consent' \}\)/);
+});
+
+test('the gate takes focus only after an action, not on the first page load', () => {
+  assert.match(js, /function showGate\(step, \{ focus = true \} = \{\}\) \{[\s\S]*?if \(t && focus\) t\.focus\(\);/);
+  assert.match(js, /if \(ageBlocked\(\)\) \{ showUnderThirteen\(\{ focus \}\); return; \}/);
+});
+
+test('a dropped connection mid-round keeps the argument and says what happened', () => {
+  assert.match(js, /r\.timeout \? "Merc didn't answer in time\. Your argument is still here: send it again\."/);
+  assert.match(js, /"Couldn't reach Merc\. Your argument is still here: check your connection and send it again\."/);
 });
