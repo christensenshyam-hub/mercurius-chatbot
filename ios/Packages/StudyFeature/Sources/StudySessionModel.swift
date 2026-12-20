@@ -136,6 +136,8 @@ public final class StudySessionModel: PracticeItemDriving {
     public func start() async {
         guard !started else { return }
         started = true
+        bank?.telemetry?.record(.practiceStarted, once: session.id.uuidString,
+                                ["source": telemetryKind, "resumed": resuming ? "yes" : "no"])
         if resuming {
             restore()
         } else {
@@ -485,7 +487,24 @@ public final class StudySessionModel: PracticeItemDriving {
         session.state = .submitted
         index = 0
         phase = .results
+        noteCompleted()
         persist()
+    }
+
+    // MARK: - Spec R2 §10: local pilot events (no grades, no skills)
+
+    private var telemetryKind: String {
+        switch session.kind {
+        case .quickReview: return "quick_review"
+        case .test: return "test"
+        case .topicPractice: return "topic"
+        }
+    }
+
+    /// `quiz_completed`, once per session: its results are on screen.
+    private func noteCompleted() {
+        bank?.telemetry?.record(.quizCompleted, once: session.id.uuidString,
+                                ["kind": telemetryKind, "size": String(min(states.count, 99))])
     }
 
     /// Record a graded outcome once.
@@ -499,6 +518,10 @@ public final class StudySessionModel: PracticeItemDriving {
                                        correct: correct, isFirst: true, serverEligible: result.eligible,
                                        origin: result.origin ?? state.item.origin, reason: result.reason)
             bank?.record(attempt: attempt, item: nil, on: shelf, epoch: epoch)
+            if result.eligible, !state.isExcluded {
+                bank?.telemetry?.record(.independentSubmission, once: submissionId,
+                                        ["origin": attempt.origin == "test" ? "test" : "practice"])
+            }
         }
         states[i].markRecorded()
         // The first outcome stands (spec §8): a later answer on the same
@@ -621,6 +644,7 @@ public final class StudySessionModel: PracticeItemDriving {
         session.position = states.count
         phase = .results
         reviewing = false
+        noteCompleted()
         persist()
     }
 

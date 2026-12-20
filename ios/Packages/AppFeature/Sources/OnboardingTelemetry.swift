@@ -51,4 +51,9 @@ enum OnboardingTelemetry {
     static func justChat() {
         log.info("onboarding.just_chat")
     }
+
+    /// Spec R2: the first run ended on Ask (coaching on), Your path skipped.
+    static func landedOnAsk() {
+        log.info("onboarding.landed_on_ask")
+    }
 }

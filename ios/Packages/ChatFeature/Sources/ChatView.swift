@@ -640,7 +640,8 @@ public struct ChatView: View {
                     service: apiClient,
                     reporting: apiClient,
                     sessionIdProvider: { [sessionIdentity] in try sessionIdentity.current() },
-                    results: model.studyTopics?.practiceResults(for: launch) ?? practiceResults?()
+                    results: model.studyTopics?.practiceResults(for: launch) ?? practiceResults?(),
+                    telemetry: model.telemetry
                 ),
                 dismissAction: { activeSheet = nil }
             )

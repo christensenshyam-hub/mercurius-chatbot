@@ -1,5 +1,11 @@
 # Mercurius AI — App Store listing pack (2.3.0)
 
+> **Spec R2 (answer first + "Merc asks", Study, Progress):** this pack describes the shipped 2.3.x
+> app and stays accurate until the R2 build is live and `COACH_ENABLED=1` is set in production. The
+> draft copy for that release (name/subtitle candidates, description, What's New, review notes,
+> privacy deltas, screenshots) is in `docs/spec-r2/launch/store-copy.md`; the macOS section (§7) is
+> unchanged by R2.
+
 Everything in **App Store Connect → Mercurius AI → 2.3.0**, as submitted.
 **2.3.0 (17) was submitted for review on 2026-10-29 at 01:43 UTC** (via the
 App Store Connect API), set to release automatically on approval with a

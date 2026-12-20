@@ -28,7 +28,10 @@ import SettingsFeature
 ///    talks to the server waits for the gate to clear.
 ///
 /// 2. **Home** — gate cleared, `!hasEnteredApp`. The branded entry screen
-///    with the next-stop and Chat with Merc CTAs.
+///    with the next-stop and Chat with Merc CTAs. While Spec R2 coaching is
+///    on (`landsOnAsk`) a launch, a first run and a re-consent land on Ask
+///    instead, and Home opens from the Home buttons (Ask's and Learn AI's
+///    headers); it is otherwise unchanged.
 ///
 /// 3. **App shell** — `hasEnteredApp`. The main `TabView`. Shown once the
 ///    user taps a CTA (or finishes the full first-run flow, which routes
@@ -114,6 +117,24 @@ struct AppEntryView: View {
             && !AppEnvironment.testHookArguments(arguments).contains(AppEnvironment.uiTestArgument)
     }
 
+    /// Spec R2 Pass 4 (spec §4, DESIGN §8): whether the app opens on Ask
+    /// rather than the Home doorman (a cold launch with no recent tab, the
+    /// end of the first run, a re-consent). Only while coaching is on, on a
+    /// platform that renders the card (the Mac keeps its own shell). Saved
+    /// Study data keeps the R2 tab bar after a rollback
+    /// (`AppShellView.showsStudyTabs`) but not the Ask landing: with
+    /// `COACH_ENABLED=0` every student opens on Home again, as before R2
+    /// (PROGRESS.md I-P4-1). Covered by OnboardingAskLandingTests.
+    static func landsOnAsk(platformRenders: Bool, coachOn: Bool) -> Bool {
+        platformRenders && coachOn
+    }
+
+    /// `landsOnAsk` for this device now (the cached switch).
+    @MainActor
+    static func landsOnAsk(env: AppEnvironment) -> Bool {
+        landsOnAsk(platformRenders: CoachFlag.platformRenders, coachOn: env.coachFlag.isOn)
+    }
+
     /// The gate decision for a launch, read from the same defaults
     /// `@AppStorage` reads (argument domain included).
     static func gateShowsAtLaunch(defaults: UserDefaults = .standard) -> Bool {
@@ -140,6 +161,9 @@ struct AppEntryView: View {
     /// "Start Lesson 1" or Home's next-stop CTA. Cleared when the user goes
     /// Home so a later "Chat with Merc" doesn't re-open it.
     @State private var entryLesson: Lesson?
+    /// A tab a link asked for while the shell is already up (Spec R2: a
+    /// launch enters the shell on Ask, so `entryTab` may be read already).
+    @State private var requestedTab: AppShellView.Tab?
     @State private var entryUnitTest: CurriculumFeature.Unit?
 
     /// Re-plans the reminders; shared with the shell's Progress hub.
@@ -193,6 +217,7 @@ struct AppEntryView: View {
                 }
                 guard url.scheme == "mercurius", url.host == "session" else { return }
                 entryTab = .curriculum
+                requestedTab = .curriculum
                 hasEnteredApp = true
             }
             .onChange(of: env.pendingLessonId) { _, _ in routePendingLesson() }
@@ -239,6 +264,7 @@ struct AppEntryView: View {
                 #endif
                 routePendingLesson()
                 refreshReminders()
+                if !showsGate { env.coachTelemetry.sessionBegan() }
             }
             // Keep the reminders current (rotating Merc copy, streak defense,
             // the lesson a tap opens): re-plan on every foreground change,
@@ -256,6 +282,9 @@ struct AppEntryView: View {
                 // chat turn that failed mid-stream): seed it again if the
                 // last seed is old, before Home says a streak ended.
                 if phase == .active {
+                    // Spec R2 §10: a later day's first session is a return
+                    // (local log only). Never behind the gate.
+                    if !showsGate { env.coachTelemetry.sessionBegan() }
                     Task { await refreshNotificationPermission() }
                     if !showsGate { Task { await env.reseedStreakIfStale() } }
                 }
@@ -316,8 +345,36 @@ struct AppEntryView: View {
                 env.macShell.openChat()
                 #endif
             },
-            onGateCleared: { gateClearedThisLaunch = true }
+            onGateCleared: {
+                gateClearedThisLaunch = true
+                // Spec R2: a re-consent lands on Ask, as a launch does.
+                if Self.landsOnAsk(env: env) {
+                    entryTab = .chat
+                    hasEnteredApp = true
+                }
+            },
+            landsOnAskNow: Self.landsOnAsk(env: env),
+            resolveAskLanding: { await resolveAskLanding() }
         )
+    }
+
+    /// Spec R2 (DESIGN §1, §8): right after a first run's consent, ask the
+    /// server for the coaching switch, waiting at most
+    /// `OnboardingFlow.askLandingWait`; past that the cached value (off on a
+    /// fresh install) decides and the fetch lands whenever it finishes. UI
+    /// tests never fetch (they stay network-free, coaching off, Your path).
+    private func resolveAskLanding() async -> Bool {
+        guard CoachFlag.platformRenders else { return false }
+        let fetches = Self.fetchesLessonPlayerConfig(consentVersion: ConsentGate.currentVersion,
+                                                     clearedThisLaunch: true,
+                                                     arguments: ProcessInfo.processInfo.arguments)
+        if fetches {
+            await LaunchWork.waitAtMost(OnboardingFlow.askLandingWait) { [env] in
+                await env.coachFlag.refresh(using: { try await env.apiClient.coachConfig() },
+                                            isNotServed: CoachFlag.isNotServed)
+            }
+        }
+        return Self.landsOnAsk(env: env)
     }
 
     @ViewBuilder
@@ -368,6 +425,7 @@ struct AppEntryView: View {
                 reviewPromptStore: env.reviewPromptStore,
                 scheduler: scheduler,
                 pendingLessonId: $env.pendingLessonId,
+                requestedTab: $requestedTab,
                 initialTab: entryTab,
                 initialLesson: entryLesson,
                 initialUnitTest: entryUnitTest,

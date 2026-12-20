@@ -3160,7 +3160,10 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
             coachReply,
           });
           safeWrite(`data: ${JSON.stringify(frame)}\n\n`);
-          metrics.coachCardTotal.inc({ status: frame.status, reason: frame.reason || 'none' });
+          metrics.recordCoachFrame(
+            coachFrames.frameMetricLabels(frame, { route: coachRoute, closed: Boolean(refused || coachCloses(reply)) }),
+            { seconds: (Date.now() - turnStartedAt) / 1000 },
+          );
         }
         safeWrite(`data: ${JSON.stringify({
           type: 'complete',
@@ -3315,6 +3318,8 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           });
         })()
         : null;
+      // Counted like the stream's frame (no timing: nothing streams here).
+      if (jsonCoach) metrics.recordCoachFrame(coachFrames.frameMetricLabels(jsonCoach, { route: coachRoute, closed: Boolean(refused || coachCloses(reply)) }));
       return res.json({
         reply,
         sessionId,
@@ -3756,10 +3761,10 @@ app.post('/api/coach/retry', chatLimiter, validate(CoachRetryRequest, { endpoint
       ? { status: 'none' }
       : parseCard(cut.block && cut.block.tag === 'merc_asks' ? cut.block.raw : null, { answer: a, question: q });
     if (parsed.status !== 'open') {
-      metrics.coachCardTotal.inc({ status: parsed.status === 'none' ? 'none' : 'unavailable', reason: parsed.reason || 'none' });
+      metrics.coachRetryTotal.inc({ status: parsed.status === 'none' ? 'none' : 'unavailable' });
       return res.status(422).json({ error: 'no_question', reason: parsed.reason || 'none', message: "Merc couldn't come up with a question for this one." });
     }
-    metrics.coachCardTotal.inc({ status: 'open', reason: 'retry' });
+    metrics.coachRetryTotal.inc({ status: 'open' });
     return res.json(coachFrames.openCardFrame({ parsed, requestId: requestId || null, messageId, sessionId, question: q, answer: a, bankEligible: true }));
   } catch (err) {
     if (quotaErrorHandled(err, req, res)) return;

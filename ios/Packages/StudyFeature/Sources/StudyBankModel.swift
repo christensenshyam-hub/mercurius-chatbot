@@ -40,6 +40,10 @@ public final class StudyBankModel: StudyTopicSaving {
     @ObservationIgnored private let store: StudyBankStore
     @ObservationIgnored private let preferences: StudyPreferences
     @ObservationIgnored var now: () -> Date = Date.init
+    /// Spec R2 §10: the local pilot recorder, shared with the chat (set by
+    /// AppFeature; nil records nothing). Study sessions and practice sheets
+    /// write their events through it.
+    @ObservationIgnored public var telemetry: CoachTelemetry?
 
     public init(store: StudyBankStore, preferences: StudyPreferences) {
         self.store = store

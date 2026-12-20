@@ -144,6 +144,13 @@ public final class ChatViewModel {
     @ObservationIgnored private var cardTasks: [String: Task<Void, Never>] = [:]
     /// Streams still running only for their answer's card (tests).
     var cardStreamCount: Int { cardTasks.count }
+    /// Spec R2 §10: the local pilot recorder (`CoachTelemetry`). Nil:
+    /// nothing is recorded (tests, previews, the Mac).
+    @ObservationIgnored public private(set) var telemetry: CoachTelemetry?
+    /// Answers (assistant placeholders) to counted free-chat questions still
+    /// streaming: only these record `answer_rendered` (never "Show steps",
+    /// "Explain simply", a [Q] pick or a card reply). Run memory only.
+    @ObservationIgnored private var questionAnswerIds: Set<UUID> = []
     /// A "Retry question" on its way, by message.
     public private(set) var cardRetryInFlight: Set<UUID> = []
     /// "Retry question" requests the server answered, by message. The
@@ -542,7 +549,7 @@ public final class ChatViewModel {
 
     @discardableResult
     private func submitTurn(text: String, image attachedImage: ChatImage?, responseMode: ResponseMode,
-                            kind: TurnKind = .question) -> Bool {
+                            kind: TurnKind = .question, countsAsQuestion: Bool = true) -> Bool {
         // A mode switch that lands swaps the thread and cancels the reply
         // running then, so a turn started while one is in flight would
         // vanish, its reply cut off after the server had already taken it.
@@ -572,8 +579,15 @@ public final class ChatViewModel {
         // style it was asked in.
         var coachReplyRef: CoachReplyRef?
         var options: ChatRequestOptions
+        // Spec R2 §10: whether the student moved on while a card was live
+        // (recorded, never counted as a failure).
+        var cardWasLive = false
         switch kind {
         case .question:
+            cardWasLive = messages.contains { message in
+                guard let status = message.coach?.status else { return false }
+                return status == .open || status == .pending || status == .awaitingReply
+            }
             releaseActiveCoach()
             if coachEnabled, currentMode == .socratic, threadTutoring == nil, messages.isEmpty {
                 recordTutoring(currentTutoring)
@@ -589,6 +603,9 @@ public final class ChatViewModel {
         userMessage.coachReply = coachReplyRef
         messages.append(userMessage)
         persistMessage(userMessage)
+        if case .question = kind, countsAsQuestion, !isLessonConversation {
+            telemetry?.questionAsked(mode: telemetryMode, hasPhoto: attachedImage != nil, cardWasLive: cardWasLive)
+        }
         // Replies to a "Merc asks" card earn nothing and never touch the
         // streak or achievements (Spec R2; PROGRESS.md decision 3).
         if coachReplyRef == nil {
@@ -604,6 +621,9 @@ public final class ChatViewModel {
         assistantPlaceholder.requestId = options.requestId
         messages.append(assistantPlaceholder)
         let assistantId = assistantPlaceholder.id
+        if case .question = kind, countsAsQuestion, !isLessonConversation, telemetry != nil {
+            questionAnswerIds.insert(assistantId)
+        }
         startReplyWait(for: assistantId)
 
         phase = .sending
@@ -632,9 +652,11 @@ public final class ChatViewModel {
     /// The pick goes alone: whatever the student had typed or attached stays
     /// in the composer, and a photo still being prepared doesn't hold it up.
     public func sendQuickReply(_ text: String) {
+        // A pick answers Merc's in-reply check; it isn't a new question.
         submitTurn(text: text.trimmingCharacters(in: .whitespacesAndNewlines),
                    image: nil,
-                   responseMode: .balanced)
+                   responseMode: .balanced,
+                   countsAsQuestion: false)
     }
 
     /// Attach the standby gamification store + provider after init (avoids a
@@ -808,6 +830,11 @@ public final class ChatViewModel {
         coachRetrier = retrier
     }
 
+    /// Connect the local pilot recorder (Spec R2 §10; device only).
+    public func configureTelemetry(_ telemetry: CoachTelemetry?) {
+        self.telemetry = telemetry
+    }
+
     /// Connect the study bank (Spec R2 Pass 3). Only eligible new questions'
     /// skills reach it, and only while the student has chosen to save them.
     public func configureStudy(_ study: StudyTopicSaving?) {
@@ -888,6 +915,7 @@ public final class ChatViewModel {
             messages[idx].coach = .pending
         }
         persistMessage(messages[idx])
+        noteAnswerRendered(at: idx)
         if let requestId = options.requestId, let task = streamingTask { cardTasks[requestId] = task }
         streamingTask = nil
         phase = .idle
@@ -904,6 +932,7 @@ public final class ChatViewModel {
         let isCurrent = requestId == nil || requestId == latestRequestId
         let next = current.receiving(event, isCurrent: isCurrent)
         guard next != current else { return }
+        noteCoachFrame(event, landed: next, assistantId: assistantId)
         if next?.status == .open {
             if let other = activeCoachMessageId, other != assistantId { updateCard(other) { $0.release() } }
             activeCoachMessageId = assistantId
@@ -927,6 +956,13 @@ public final class ChatViewModel {
         let id = cardMessageId ?? messages.last { $0.coach?.card?.cardId == event.cardId }?.id
         guard let id else { return }
         updateCard(id) { $0.apply(event) }
+        if event.status == .finished || event.status == .explained {
+            // `invalidated`: "Merc was wrong" closed it (the server files that
+            // close under `coach_reply_total{status="invalidated"}`).
+            telemetry?.record(.exchangeFinished, once: event.cardId,
+                              ["outcome": event.status.rawValue, "turns": String(min(max(event.turn, 0), 9)),
+                               "invalidated": event.invalidated ? "yes" : "no"])
+        }
         // "Merc was wrong": nothing derived from that answer counts any more,
         // practice already answered on it included (spec §11).
         if event.invalidated { studyTopics?.invalidateDerived(messageId: id) }
@@ -973,6 +1009,10 @@ public final class ChatViewModel {
             if next != current {
                 messages[idx].coach = next
                 persistUpdate(of: messages[idx])
+                // A card was due and never came: still an eligible answer.
+                if current.status == .pending {
+                    telemetry?.record(.eligibleAnswer, once: assistantId.uuidString, ["card": "missing"])
+                }
             }
         }
         if let cardMessageId { updateCard(cardMessageId) { $0.replyEnded() } }
@@ -1037,6 +1077,50 @@ public final class ChatViewModel {
         return trimmed.isEmpty ? "Merc has moved on from that question. Ask your next one any time." : trimmed
     }
 
+    // MARK: - Spec R2 §10: local pilot events
+
+    /// The mode a question was asked in, as the pilot worksheet names it.
+    private var telemetryMode: String {
+        switch currentMode {
+        case .socratic:
+            guard coachEnabled else { return "socratic" }
+            return currentTutoring == .answerFirst ? "ask" : "guide"
+        case .debate: return "debate"
+        case .discussion: return "discussion"
+        }
+    }
+
+    /// `answer_rendered`, once per answer: a non-empty reply to a counted
+    /// free-chat question (the turns that record `new_question`), never to a
+    /// card reply, a directive ("Show steps", "Explain simply", "Just the
+    /// answer", "Explain more") or a [Q] pick, outside lessons.
+    private func noteAnswerRendered(at idx: Int) {
+        guard let telemetry, !isLessonConversation, messages.indices.contains(idx) else { return }
+        let message = messages[idx]
+        guard questionAnswerIds.contains(message.id), message.role == .assistant,
+              !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        questionAnswerIds.remove(message.id)
+        telemetry.record(.answerRendered, once: message.id.uuidString,
+                         ["card": message.coach == nil ? "none" : "expected"])
+    }
+
+    /// A `coach` frame that changed an expected card: `eligible_answer`
+    /// (the server routed it to coaching) and, for a valid card,
+    /// `card_displayed` (arrival only; participation is the first reply).
+    private func noteCoachFrame(_ event: CoachEvent, landed next: CoachCardState?, assistantId: UUID) {
+        guard let telemetry else { return }
+        switch event.status {
+        case .open(let payload):
+            telemetry.record(.eligibleAnswer, once: assistantId.uuidString, ["card": "shown"])
+            telemetry.record(.cardDisplayed, once: payload.cardId,
+                             ["active": next?.status == .open ? "yes" : "no", "retried": "no"])
+        case .unavailable:
+            telemetry.record(.eligibleAnswer, once: assistantId.uuidString, ["card": "unavailable"])
+        case .none:
+            break
+        }
+    }
+
     // MARK: - Spec R2 coaching: the student's moves
 
     /// The open card a send from the composer would answer: a short reply
@@ -1083,6 +1167,10 @@ public final class ChatViewModel {
         guard canAnswerCard(messageId),
               let idx = messages.firstIndex(where: { $0.id == messageId }),
               var card = messages[idx].coach,
+              // A saved submission (persisted with the card) means this card's
+              // reply was already sent once, possibly in an earlier run: it
+              // is not a first reply again (dedupe keys are run memory only).
+              case let alreadyReplied = card.submission != nil,
               let serverId = messages[idx].serverMessageId,
               let payload = card.beginReply(serverMessageId: serverId, choiceId: choiceId, text: text,
                                             submissionId: UUID().uuidString) else { return false }
@@ -1100,6 +1188,10 @@ public final class ChatViewModel {
                          kind: .coachReply(payload, cardMessageId: messageId)) else {
             updateCard(messageId) { $0.replyFailed() }
             return false
+        }
+        if payload.turn == 0, !alreadyReplied {
+            let how = choiceId == nil ? "typed" : (choiceId == CoachChoice.unsureId ? "unsure" : "choice")
+            telemetry?.record(.firstCoachReply, once: payload.cardId, ["reply": how])
         }
         return true
     }
@@ -1194,7 +1286,12 @@ public final class ChatViewModel {
 
     /// "Move on": the card folds away. No request, no score, no reminder.
     public func dismissCard(messageId: UUID) {
+        let before = messages.first(where: { $0.id == messageId })?.coach
         updateCard(messageId) { $0.dismiss() }
+        let after = messages.first(where: { $0.id == messageId })?.coach
+        if before != after, after?.status == .dismissed {
+            telemetry?.record(.dismissed, once: messageId.uuidString)
+        }
     }
 
     /// An explicit tap on a folded card makes it the active one again.
@@ -1251,6 +1348,9 @@ public final class ChatViewModel {
         messages[now].coach = next
         activeCoachMessageId = messageId
         persistUpdate(of: messages[now])
+        if let cardId = next.card?.cardId {
+            telemetry?.record(.cardDisplayed, once: cardId, ["active": "yes", "retried": "yes"])
+        }
         // The retried card is this answer's card: the study bank treats it
         // as the frame that never came (one encounter per answer).
         if next.bankEligible, let skill = next.skill {
@@ -2345,6 +2445,7 @@ public final class ChatViewModel {
             messages[idx].content = fullReply
             messages[idx].status = .idle
             persistMessage(messages[idx])
+            noteAnswerRendered(at: idx)
             return
         }
         // In a lesson, strip any inline control markers a backend may have left.

@@ -385,6 +385,13 @@ private struct GateRestScreen<CTA: View>: View {
 struct MeetMercStep: View {
     let onContinue: () -> Void
 
+    /// Spec R2 Pass 4: homework help and the AI literacy mission in one
+    /// line. True whether this device's chat answers first or guides first:
+    /// the coaching switch is only fetched after consent, so Meet Merc can't
+    /// know which (OnboardingCopyTests pins it).
+    static let subtitle =
+        "Your study tutor with an AI literacy mission. Bring homework or questions about AI: Merc helps you understand the why, and when not to trust\u{00A0}AI."
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var entered = false
@@ -424,10 +431,7 @@ struct MeetMercStep: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
 
-                    // Spec R2 (Pass 1, minimal): true whether this device's chat
-                    // answers first or guides first (the coaching switch is only
-                    // fetched after consent). Pass 4 rewrites onboarding.
-                    Text("Your AI literacy tutor. Merc helps you think problems through, one question at a time, so you learn how AI works — and when not to trust\u{00A0}it.")
+                    Text(Self.subtitle)
                         #if os(macOS)
                         .nightFont(.body)
                         #else
@@ -817,6 +821,9 @@ struct PausedView: View {
 
 struct LimitsStep: View {
     let onAcknowledge: () -> Void
+    /// Spec R2: "Got it" was tapped and the flow is checking (≤ 1.5 s)
+    /// whether to land on Ask; the button rests until it knows.
+    var isWaiting: Bool = false
 
     /// The rows, in order. Plain data so the copy is pinned by a test.
     static let rows: [(symbol: String, text: String)] = [
@@ -852,6 +859,10 @@ struct LimitsStep: View {
         } cta: {
             DuoButton("Got it", style: .primary, action: onAcknowledge)
                 .macDefaultAction()
+                .disabled(isWaiting)
+                // The first run's short wait for the coaching switch (≤ 1.5 s):
+                // VoiceOver hears why the button rests, not just "dimmed".
+                .accessibilityValue(isWaiting ? Text("Opening") : Text(""))
                 .accessibilityIdentifier("onboarding.limitsAck")
         }
     }

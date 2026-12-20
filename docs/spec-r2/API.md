@@ -1,4 +1,4 @@
-# Spec R2 wire contract: answer first + "Merc asks" (Pass 1), practice (Pass 2), study (Pass 3)
+# Spec R2 wire contract: answer first + "Merc asks" (Pass 1), practice (Pass 2), study (Pass 3), launch (Pass 4)
 
 Server: `server.js` + `lib/coach/*`. Design: `docs/spec-r2/DESIGN.md` §1–§4. This file is the
 contract a client builds against; where it differs from DESIGN.md it says so ("Differs from
@@ -535,21 +535,112 @@ route's 422 body is read: `cannot_generate` shows the server's copy without Retr
 The iOS client stops offering "Retry question" after the server answered two tries for an answer
 (`COACH_RETRY_MAX`); a try that never reached the server (offline) does not count.
 
-## Request estimate (from the code, mock-measured only)
+## Request estimate (from the code; pinned by `tests/specR2RequestCount.test.js`, mock only)
 
-| Case | Model calls |
-|---|---|
-| Ordinary question with its card | 1 streamed call (answer + card; card block ≤ 220 extra output tokens) |
-| Card ignored / "Move on" | 0 more |
-| Two-reply coaching exchange | +2 counted chat calls |
-| "Show steps" / "Explain simply" | 1 counted chat call |
-| "Retry question" | 1 follow-up call (no turn) |
-| Practice this / one fresh item | 1 helper call (counted helper turn) + ≤ 1 repair (follow-up) |
-| Five-question review (one call, count 5) | 1 helper call + ≤ 1 repair |
-| Quick review over several skills (Pass 3 `plan`, ≤ 5 items; what the iOS app sends) | 1 helper call + ≤ 1 repair (one call per skill only against an older server, Pass 2 form) |
-| 10-question test (Pass 3) | 2 helper calls + ≤ 2 repairs |
-| Grading | 0 calls |
-| Practice miss feedback | opening: 1 follow-up call; each reply: 1 counted helper call; worked explanation: 0 |
+Counted on the real server with `ANTHROPIC_MOCK=1`: a model call is one line in the mock's capture
+file; a counted turn is a usage row with `answered = 1` (one of the session's 60 daily chat turns,
+which helper routes share). A follow-up call spends dollars (the session's $0.75 day, the network's
+and the global budget) but no turn. These are request counts, not dollars and not latency.
 
-Time to first visible answer and card readiness have not been measured against a real model
-(founder handoff).
+| Case | Model calls | Counted turns | Pinned by the test |
+|---|---|---|---|
+| Ordinary question (typed or photo) with its card | 1 streamed call (answer + card; card block ≤ 220 extra output tokens) | 1 | yes (typed) |
+| Card ignored, "Move on", or left open while idle | 0 more (nothing is generated while a card waits) | 0 | yes |
+| A new question while a card is open | 1 (its own card) | 1 | yes |
+| Two-reply coaching exchange (wrong tap → smaller question → right tap) | +2 (each reply +180 output tokens for the outcome block) | +2 | yes |
+| Any further reply, incl. the 3rd (the worked explanation) | +1 each | +1 each | from the code (same path) |
+| "Show steps" / "Explain simply" / typed "just the answer" | 1 | 1 | yes ("Show steps") |
+| "Retry question" (broken card) | 1 follow-up call, at most 2 per answer | 0 | yes |
+| "Practice this" / "Try one on your own" (one fresh item) | 1 helper call + ≤ 1 repair (follow-up) | 1 | yes (no repair needed) |
+| Grading any number of items | 0 | 0 | yes (1 and 5) |
+| A practice miss: its automatic targeted question | 1 follow-up call (≤ 2 openings per item) | 0 | yes |
+| A student reply to that question | 1 helper call | 1 | yes |
+| "See the worked explanation" (practice) | 0 | 0 | yes |
+| Five-question Quick review (Pass 3 `plan`, what the iOS app sends) | 1 helper call + ≤ 1 repair | 1 | yes (3/1/1) |
+| The same review against an older server (Pass 2 form, one call per skill) | up to 5 + ≤ 5 repairs | up to 5 | from the code |
+| 10-question test | 2 helper calls + ≤ 2 repairs | 2 | `tests/practicePlanServer.test.js` |
+| Replacement for a reported question (Pass 2 single-skill form) | 1 helper call + ≤ 1 repair | 1 | from the code (= "Practice this") |
+
+**The 30-second chemistry demo** (spec §1: photo → answer + card → a wrong tap → the hint → the right
+tap → "Try one on your own" → one graded attempt): 4 model calls, 4 counted turns (3 chat, 1 helper),
+0 follow-up calls when nothing breaks, plus the photo upload (1 photo of the day's allowance, no model
+call). **Ignoring the card** and asking the next question: 1 call per question, as before R2. Both
+paths are pinned end to end by `tests/specR2Pass4WireContract.test.js` (`counts` in
+`tests/fixtures/spec-r2/wire/pass4-transcript.json`; see "Pass 4 transcript" below). Guide me first, Debate, Discussion, lessons, Basics: unchanged (1 call per
+turn; a held-back homework turn on Guide me first may add today's answer-guard rewrite call).
+
+Not counted here: the photo upload (`POST /api/images`, no model call) and the prompt cache's
+effect on cost. No dollar figure is claimed: pricing for the configured model is not verified in
+this repository.
+
+## Pass 4: launch (measurement, config, copy)
+
+### `GET /api/coach/config` — unchanged
+
+Still `{"enabled":…,"version":1,"practice":{"maxItems":10}}`. Onboarding and first-run copy live in
+the app (spec §4 copy is static and must work offline and before the config fetch); the server
+sends no UI copy. Adding keys would re-record the Pass 1 transcript for no client benefit (Pass 3
+P3S4).
+
+### Metrics (`GET /metrics`, admin only; no text, no ids, no subjects)
+
+| Series | Labels | Meaning |
+|---|---|---|
+| `coach_card_total` | `status` open \| unavailable \| none; `reason` (open: `none`; unavailable: `missing` \| `malformed` \| `unsafe`; none: `not_asked` \| `safety` \| `model`) | one per answer-first answer's own `coach` frame (stream and JSON paths) |
+| `coach_reply_total` | `status` open \| finished \| explained \| invalidated | one per card reply answered (`coach_state`) |
+| `coach_retry_total` | `status` open \| none \| unavailable | one per "Retry question" that reached the model |
+| `coach_card_ready_seconds` (histogram) | `status` as `coach_card_total` | server time from receiving the turn to writing its `coach` frame |
+| `practice_total` | `route`, `status` (Pass 2) | practice outcomes |
+
+**Differs from Passes 1–3:** `coach_card_total` used to count every coaching frame, so a card
+reply's `coach_state{open}` and a successful "Retry question" were counted as cards that opened
+(`reason:"retry"`), and a `none` had no reason. Card coverage (spec §10) is now
+`open / (open + unavailable + none{reason="model"})`: `not_asked` is a turn that wanted no card
+(direct request, greeting, app question, safety turn) and `safety` a refusal or crisis hand-off.
+The time to the first visible answer is the usage ledger's existing `first_token_ms` (admin stats
+`ttft`; an answer-first turn has `held_back = 0`). Both are server-side times (no device network).
+Prometheus counters reset on each deploy (one replica): read them as rates over a window.
+
+### Latency measurement (founder, real key; not run on this branch)
+
+`scripts/measure-coach-latency.mjs` sends the same synthetic questions as answer-first and Guide-me-
+first turns to a LOCAL server, alternating the order per run, each on a fresh session, and reports
+p50/p90 of: time to the first visible answer text, `answer_done`, the `coach` frame (card ready), the
+gap between answer and card, and `complete`, plus card statuses. It refuses a non-local base and sends
+nothing without `--yes`. Exact commands are in its header and in `docs/spec-r2/launch/measurement.md`.
+`tests/measureCoachLatency.test.js` runs it against the mock only (those timings are not measurements).
+
+### Pass 4 transcript and config cases (integrator; both sides test them)
+
+`tests/specR2Pass4WireContract.test.js` records `tests/fixtures/spec-r2/wire/pass4-transcript.json`
+(re-record with `SPEC_R2_WIRE_RECORD=1`): the config probe with coaching on and off (two servers),
+then the spec §13 demo in the app's exact request shapes (`POST /api/images` without `fileName`, as
+the chat attaches photos; the photo turn's `/api/chat` with `imageId`; a wrong tap; the right tap;
+"Try one on your own"; one grade) and the ignore path (a card never touched; 400 ms idle with no
+model call; the next question with the history and no `coach` field, answered with its own card).
+It also records `counts` (model calls, counted turns and photo uploads per path: demo 4 / 4 / 1,
+ignore 2 / 2 / 0) and `metrics` (the `/metrics` deltas over both paths: `coach_card_total{open}` 3,
+`coach_reply_total{open}` 1 and `{finished}` 1, nothing else).
+`ios/Packages/ChatFeature/Tests/DemoWireReplayTests.swift` replays it through the REAL `APIClient`
+(upload, SSE chat and parser, practice), a `ChatViewModel`, a `PracticeSessionModel` and the local
+pilot recorder, failing on any request that differs from the recorded one, and checks the device's
+counts against `metrics`: `card_displayed` = `coach_card_total{open}` + `coach_retry_total{open}`
+(a card fetched by "Retry question" is recorded with `retried=yes` and counted by the server only in
+`coach_retry_total`; none on this walk), `eligible_answer` =
+open + unavailable + `none{reason="model"}` (here 0; a model-chosen `none` frame carries no reason
+on the wire, so the device cannot count it, see `launch/pilot-plan.md` §3), `exchange_finished` =
+`coach_reply_total{finished|explained|invalidated}` (a "Merc was wrong" close is
+`coach_state{finished, invalidated:true}` on the wire, filed by the server under `invalidated` and
+recorded on the device with `invalidated=yes`; none on this walk). Device-only cases (a retry, a
+"Merc was wrong" close) are pinned by `ChatFeature/Tests/CoachTelemetryTests.swift`.
+
+`tests/fixtures/spec-r2/wire/pass4-config-cases.json`: 17 `GET /api/coach/config` bodies (the real
+on/off bodies, an old body without `version`, unknown fields, a future version, a malformed
+`version`/`practice`/`enabled`, a missing `enabled`, a non-object, a captive-portal page, 404, 429,
+500, a bare 503) and what the app does with each (`decodes`, then `refresh`: on, off, or keep the last
+known value). `ios/Packages/AppFeature/Tests/CoachConfigFixtureTests.swift` serves each through the
+real `APIClient` into `CoachFlag.refresh` from a fresh install and from a cached on/off, then into
+the first run's landing (`OnboardingFlow.exit`: Ask only when on). **Client change (integrator):**
+`CoachConfig` now drops a mistyped `version` on its own instead of failing the whole body, so a
+rollback (`enabled:false`) can't be lost to a bad extra field; only a missing or mistyped `enabled`
+keeps the last known value, and only a 404 (no route) turns coaching off without a body.

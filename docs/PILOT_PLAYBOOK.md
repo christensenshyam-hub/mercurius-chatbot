@@ -1,5 +1,10 @@
 # Pilot playbook — Mayo AI Literacy Club, fall 2026
 
+> **Spec R2 note:** this fall 2026 playbook describes the 2.3.x app, where free chat asks questions
+> instead of giving answers. When the R2 build ships (answer first, then one "Merc asks" question;
+> Guide me first keeps the question-first behavior), use `docs/spec-r2/launch/pilot-plan.md` for the
+> pilot and its metrics. Lessons and unit checks still ask first.
+
 This is the run-book for the 8-week club pilot of Mercurius AI. It is
 written for me, to be read in the room on Thursday and at the desk on
 Friday. Nothing here is a goal I hope for; every number is a threshold

@@ -11,6 +11,15 @@ public struct CoachConfig: Codable, Equatable, Sendable {
         self.version = version
     }
 
+    /// Only `enabled` must read: a `version` of the wrong type is dropped on
+    /// its own, so a rollback (`enabled: false`) is never lost to a bad
+    /// extra field (tests/fixtures/spec-r2/wire/pass4-config-cases.json).
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decode(Bool.self, forKey: .enabled)
+        version = (try? container.decodeIfPresent(Int.self, forKey: .version)) ?? nil
+    }
+
     public static let off = CoachConfig(enabled: false, version: nil)
 }
 

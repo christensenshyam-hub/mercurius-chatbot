@@ -14,7 +14,7 @@ Reread this file and the matching spec section at the start of every pass.
 | 1 · Answer and ask | §3, §4 (Ask composer), §5.1–5.3, §5.5, §9 response contract | **done** (review fixes in "Pass 1 finisher"; real-model checks are founder handoff) | see `git log` ("Spec R2 pass 1: Answer and ask") | npm test 2547/2547 ×2; swift test 1969/1969 (serial); iOS + Mac builds succeeded; simulator walk on iPhone 16 (see "Pass 1 finisher") |
 | 2 · Adapt and practice | §5.4, §7 (Practice this, grading), §9 practice policies | **done** (review fixes in "Pass 2 finisher"; real-model checks are founder handoff) | see `git log` ("Spec R2 pass 2: Adapt and practice") | npm test 2684/2684 ×2; swift test 2035/2035 (serial); iOS + Mac builds succeeded; simulator walk on iPhone 16 (see "Pass 2 finisher") |
 | 3 · Study and Progress | §6, §7 (Quick review, Build a test, Choose a topic, selection), §8 | **done** (review fixes in "Pass 3 finisher"; iPad layout and real-model checks are unverified, see there) | see `git log` ("Spec R2 pass 3: Study and Progress") | npm test 2737/2737 ×2; swift test 2129/2129 ×2 (serial); iOS + Mac builds succeeded; simulator walk on iPhone 16 (see "Pass 3 finisher") |
-| 4 · Launch | §4 (onboarding, IA polish), §10, §11, §13 | pending | – | – |
+| 4 · Launch | §4 (onboarding, IA polish), §10, §11, §13 | **done** (review fixes, simulator walk, full §11 table in "Pass 4 finisher"; handoff `docs/spec-r2/HANDOFF.md`; iPad, small phone, VoiceOver and every real-model check are unverified, see there) | see `git log` ("Spec R2 pass 4: Launch") | npm test 2779/2779 ×2; swift test 2164/2164 (serial); iOS + Mac builds succeeded; clean-install and upgrade walk on iPhone 16 (see "Pass 4 finisher") |
 
 ## Decisions
 
@@ -214,6 +214,13 @@ moved to the background; it can only update remote-tracking refs.
 | Pass 3 finisher | `npm test` ×2 | exit 0 both: **2737 tests, 2737 pass, 0 fail** |
 | Pass 3 finisher | `swift test --scratch-path <scratch>/swiftbuild-p3int --skip LoopbackNetworkTests --no-parallel` ×2 | exit 0 both: **2129 tests / 334 suites passed**; no warnings in touched files |
 | Pass 3 finisher | `xcodegen generate` + iOS `xcodebuild … build CODE_SIGNING_ALLOWED=NO` (×2, the second after the last view edit); Mac `xcodebuild build … -scheme MercuriusMac …` (×2) | BUILD SUCCEEDED all; 0 compiler warnings (Mac: only the AppIntents metadata note) |
+| Pass 4 iOS / server | see "Pass 4 iOS" and "Pass 4 server" | swift test 2155/2155; npm test 2770/2770 ×2; iOS + Mac builds succeeded |
+| Pass 4 integrator | `npm test` ×2 | exit 0 both: **2779 tests, 2779 pass, 0 fail** |
+| Pass 4 integrator | `swift test --scratch-path <scratch>/swiftbuild-p4ios --skip LoopbackNetworkTests --no-parallel` | exit 0: **2158 tests / 339 suites passed**; no warnings in touched files |
+| Pass 4 integrator | `xcodegen generate` + iOS `xcodebuild … build CODE_SIGNING_ALLOWED=NO`; Mac `xcodebuild build … -scheme MercuriusMac …` | BUILD SUCCEEDED both; 0 compiler warnings (Mac: only the AppIntents metadata note) |
+| Pass 4 finisher | `swift test --scratch-path <scratch>/swiftbuild-p4ios --skip LoopbackNetworkTests --no-parallel` | exit 0: **2164 tests / 339 suites passed** |
+| Pass 4 finisher | `xcodegen generate` + iOS `xcodebuild … build CODE_SIGNING_ALLOWED=NO`; Mac `xcodebuild build … -scheme MercuriusMac …` | BUILD SUCCEEDED both; 0 compiler warnings (Mac: only the AppIntents metadata note) |
+| Pass 4 finisher | `npm test` ×2 | exit 0 both: **2779 tests, 2779 pass, 0 fail** |
 
 ## Unverified
 
@@ -255,6 +262,18 @@ Pass 3 (details in the Pass 3 sections below):
   walk met `429` inside a minute (Pass 2 I5, unchanged).
 - Founder/legal: the "AP …" course names on starter topics (trademark line, server P3S2); the new
   "Saved study topics" privacy row and App Store privacy answers.
+
+Pass 4 (details in the Pass 4 sections at the end; the finisher walked clean installs (coaching on/off),
+an interrupted first run, the 398206b → spec-r2 upgrade, coach → Move on → next question, Study/Progress and
+AX5 + dark on an iPhone 16 simulator against the mock):
+- Not run: the 1.5 s first-run wait on a real network, the `mercurius://session` link into a mounted shell,
+  the pilot recorder in Console.app and `return_session` by date change, iPad, small phones, VoiceOver,
+  keyboard navigation, reduce motion, the camera UI, UI tests, snapshot tests. The §13 demo's photo leg ran
+  through the real `APIClient` + view models against a recording, and was curled on the mock server.
+- Every real-model number (latency, card coverage, request counts with repairs); the store copy's
+  prompt-behavior claims; App Store Connect's own character counter; Postgres.
+- Device card coverage undercounts the denominator (a model-chosen `none` carries no reason on the
+  wire); coverage is read from the server metric (integrator I-P4-X3).
 
 ## Pass 1 server (answer and ask) — server implementer notes
 
@@ -1653,3 +1672,577 @@ sheet or the results rows).
   minute (`SESSION_PER_MIN`, Pass 2 I5) is unchanged.
 - Cross-launch grading on a real install (the walk used `-EphemeralSession`, P3F-D6); covered by unit tests
   with a stable session id (`interruptedTestResumes`).
+
+## Pass 4 iOS (launch) — iOS/iPad/Mac implementer notes
+
+Scope: `ios/` only (plus this note). Not committed (the pass committer commits). Contract: `docs/spec-r2/API.md`
+re-read at the end (Pass 4 adds server metrics, the request-count table and a latency script; no wire change for
+the app: `/api/coach/config` is unchanged). Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+
+### What was built
+- **Onboarding lands on Ask** (spec §4, §11 "New install"; DESIGN §8). `OnboardingFlow`: "Got it" on the limits
+  screen records consent (unchanged), then in full mode asks the host whether coaching is on, waiting at most
+  `askLandingWait` = 1.5 s (`AppEntryView.resolveAskLanding`: one `GET /api/coach/config` through the existing
+  `CoachFlag.refresh`, bounded by the existing `LaunchWork.waitAtMost`; never in UI tests; the fetch keeps running
+  and updates the cache if it is slower). On → `Exit.ask`: `hasSeenOnboarding = true`, the shell opens on Ask, no
+  course chosen, Your path (and its reminders switch) skipped. Off/unknown → Your path exactly as before. Gate-only
+  re-consent → `onGateCleared` lands on Ask too when the R2 tab bar shows (else Home, as before). An install
+  interrupted on Your path reopens on Ask when the cached switch is on (`opensOnAsk`, decided once at open so a
+  late switch never pulls the screen away). Age, disclosure, limits, the under-13 block and the paused screen are
+  untouched and never skipped. "Got it" rests (`.disabled`) while it waits. New local log line
+  `onboarding.landed_on_ask`.
+- **Meet Merc copy** (`MeetMercStep.subtitle`): "Your study tutor with an AI literacy mission. Bring homework or
+  questions about AI: Merc helps you understand the why, and when not to trust AI." True for both chats (the switch
+  is unknown before consent); no "one question at a time", no promise of instant answers or grades.
+- **Cold launch lands on Ask** while the R2 tab bar shows (`LaunchResume.coldLaunchTab`: a recent tab still wins,
+  so resumed lessons/Study keep their place; never around the gate; the welcome hold and its streak seed still
+  play). Coaching off: Home, unchanged. Home stays intact and opens from the Home buttons in Ask's and Learn AI's
+  headers. `AppEntryView.landsOnAsk` = coaching on, on a platform that renders the card (finisher F4: it was
+  `AppShellView.showsStudyTabs`, which kept saved-Study students on Ask after a rollback).
+- **`mercurius://session` into a mounted shell**: with Ask at launch the shell is often already up when the Live
+  Activity link arrives, so `AppShellView` gained a `requestedTab` binding (selected and cleared;
+  `AppShellView.tab(forRequest:showsStudyTabs:)`). Lesson links were already handled by `pendingLessonId`.
+- **Daily Debate slot documented** in `AppShellView.askHeaderAccessory` (#155's `DailyDebateEntryButton` goes first
+  in that HStack, behind its own flag; 44 pt, labelled; Debate stays a mode pill; its score/streak separate).
+- **Local pilot event recorder** `ChatFeature/Sources/Coach/CoachTelemetry.swift` (spec §10, DESIGN §9): OSLog
+  (subsystem `com.mayoailiteracy.mercurius`, category `coachPilot`) + an in-memory list (`recent`, 200) for tests
+  and DEBUG. No network, no install id, no message/card ids logged; fields pass a fixed per-key allowlist of
+  values (`CoachTelemetry.allowedValues`, finisher F8; the first version only filtered `[a-z0-9_]{1,24}`
+  tokens, which a lowercase subject such as "chemistry" would have passed), so text, subjects, skills, ids and
+  grades cannot be logged. Dedupe keys (message, card,
+  submission, launch, session ids) live in memory for the run only. Persisted: two calendar-day timestamps
+  (first question day, last session day), cleared by "Delete my data". Events and where they fire:
+  | Event | Where | Fields |
+  |---|---|---|
+  | `first_question` | first free-chat question ever on this install (`ChatViewModel.submitTurn`) | `mode` ask/guide/socratic/debate/discussion, `photo` |
+  | `new_question` | every free-chat question (not card replies, not [Q] picks, not lessons) | `mode`, `photo`, `card_live` (a card was open or loading: moving on is recorded, never a failure) |
+  | `answer_rendered` | a non-empty answer to a question (`answer_done` or the plain `complete`), once per answer | `card` expected/none |
+  | `eligible_answer` | a `coach` frame `open`/`unavailable`, or a due card that never came | `card` shown/unavailable/missing |
+  | `card_displayed` | a valid card arrived (once per card; a retried card too) | `active`, `retried` |
+  | `first_coach_reply` | the first reply to a card (turn 0) | `reply` choice/unsure/typed |
+  | `exchange_finished` | `coach_state` finished/explained, once per card | `outcome`, `turns` |
+  | `dismissed` | an explicit "Move on" | – |
+  | `practice_started` | a practice sheet (`PracticeSessionModel.start`) or a Study session starts | `source` practice_this/try_on_your_own/study/quick_review/test/topic, `resumed` |
+  | `independent_submission` | a graded attempt the server marks `eligible` (not reported) | `origin` practice/test |
+  | `quiz_completed` | a Study session's results show, once per session | `kind`, `size` |
+  | `return_session` | app active on a later calendar day than the last session, after a first question | `day` (days since the first question, capped 99), `within_week` |
+  Wiring: `AppEnvironment.coachTelemetry` (UI tests use a wiped suite) → `ChatViewModel.configureTelemetry`,
+  `StudyBankModel.telemetry` (Study sessions and the launcher's practice sheets), `ChatView`'s practice sheet,
+  `AppEntryView` (scene active / appear → `sessionBegan`, never behind the gate), `SettingsSheet` reset.
+- `HomeState` Basics rationale comment updated (decision 13); no behavior change.
+
+### Decisions (Pass 4 iOS)
+- I-P4-1. **The Ask landing follows the coaching switch** (DESIGN §1 "the flag gates … the Ask landing"; reworded
+  by the finisher, F4/F10): with coaching off (production default until the founder sets `COACH_ENABLED=1`), on
+  the Mac and in UI tests, installs keep Your path, the Home doorman and Chat · History · New Chat · Curriculum.
+  Two things changed for everyone: the Meet Merc sentence is new (I-P4-7), and on a first run "Got it" now waits
+  up to 1.5 s for `GET /api/coach/config` before Your path appears (never on the Mac, never in UI tests). A
+  student with saved Study data keeps the R2 tab bar after a rollback (so the data stays reachable) but lands on
+  Home like everyone else (the landing was keyed on the tab bar before the finisher). Rollback needs nothing on
+  the device.
+- I-P4-2. **Recorder lives in ChatFeature, not AppFeature** (DESIGN §9 said `AppFeature/Sources/Coach/`): the chat,
+  the practice sheet and Study emit the events and none of them may import AppFeature; StudyFeature already imports
+  ChatFeature (I-P3-1). AppFeature only builds and injects it. `CoachEvent` was taken (the SSE frame), hence
+  `CoachTelemetry` / `CoachTelemetryEvent`.
+- I-P4-3. **The device's `eligible_answer` is narrower than the server's coverage denominator**: the wire `none`
+  frame carries no reason, so a turn where the model chose no card (`none{reason="model"}` in `/metrics`) is not
+  counted on the device. Card coverage should be read from the server metric `coach_card_total` (API.md Pass 4);
+  the device counts are for the pilot worksheet (participation, moving on, practice), never coverage alone.
+- I-P4-4. **`return_session` is anchored on the first question** (not first open): the pilot's "returning on a
+  different day within seven days" is about students who used it; `day=7` gives true day-7 retention, `within_week`
+  any return within a week. Only calendar days are stored, no identifier.
+- I-P4-5. **`first_question` / `new_question` count Debate and Discussion questions too** (field `mode`), so a
+  pilot can filter; lesson turns, card replies and in-reply [Q] picks are never questions.
+- I-P4-6. **iPad keeps the standard TabView** (no `.sidebarAdaptable`): the deployment target is iOS 17, the
+  sidebar style needs iOS 18 and the `Tab` API (a second tab-bar implementation), and no iPad simulator is
+  available to this workflow to verify it. Spec §4 "if the app already has a strong equivalent layout, preserve
+  it". Deferred (follow-up list).
+- I-P4-7. **Meet Merc is rewritten, Your path is not**: Your path still shows whenever coaching is off, so its copy
+  stays as is. Marketing site, App Store copy and the "Guided, not given." tagline / "never answers" reels are
+  outside `ios/` (other agents; founder decisions).
+- I-P4-9. **A first run may send `GET /api/coach/config` twice** (the entry view's existing post-consent refresh
+  and the bounded landing wait start together). Both are the no-session, no-model config route; coalescing would
+  change `CoachFlag.refresh`'s signature for no user-visible gain. Left as is.
+- I-P4-8. **"Got it" waits for the switch on the first run only.** An existing install never waits (gate-only falls
+  through at once; its landing uses the cached switch).
+
+### Commands run (Pass 4 iOS)
+| Command | Result |
+|---|---|
+| `swift build --scratch-path /private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2/swiftbuild-p4ios` (after the code, twice with touched files) | Build complete, 0 errors, 0 warnings in touched files |
+| `swift test --scratch-path /private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2/swiftbuild-p4ios --filter "CoachTelemetry\|StudyTelemetry\|OnboardingAskLanding\|OnboardingFlowRouting\|LaunchResume\|StudyShell\|ChatViewModelCoach\|SettingsReset"` | exit 0: 99 tests / 11 suites passed (`/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2/p4ios-filter-1.log`) |
+| `swift test --scratch-path /private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2/swiftbuild-p4ios --skip LoopbackNetworkTests --no-parallel` | exit 0: **2155 tests / 337 suites passed** (`/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2/p4ios-swifttest-1.log`); no warnings in touched files |
+| `cd ios && xcodegen generate` + `xcodebuild -scheme Mercurius -destination 'generic/platform=iOS Simulator' -derivedDataPath /private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2/dd build CODE_SIGNING_ALLOWED=NO` | exit 0, BUILD SUCCEEDED, 0 warnings (`/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2/p4ios-xcodebuild-ios.log`) |
+| `xcodebuild build -project Mercurius.xcodeproj -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' -derivedDataPath /private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2/mac-dd CODE_SIGNING_ALLOWED=NO` (the CI "Mac app" scheme) | exit 0, BUILD SUCCEEDED (only the AppIntents metadata note) (`/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2/p4ios-xcodebuild-mac.log`) |
+| `git diff --check -- ios/` | clean |
+
+New tests: `AppFeature/Tests/OnboardingAskLandingTests.swift` (first run → Ask / Your path when off, gate-only,
+required screens never skipped, 1.5 s cap, landing rule = R2 tab bar, cold launch, link into a mounted shell,
+upgrade keeps onboarding done and consent v1, Meet Merc copy, Delete my data clears the recorder),
+`ChatFeature/Tests/CoachTelemetryTests.swift` (sanitizer, dedupe, cap, first question across launches, return
+day index, reset; a coached exchange end to end through `ChatViewModel`, an ignored card, Move on + duplicate
+frames, a missing card, coaching off, [Q] picks), `StudyFeature/Tests/StudyTelemetryTests.swift` (Quick review
+started/submitted/completed once each; practice sheet started once per launch).
+
+### Needs founder re-record (snapshots; not run)
+- None of the app's snapshot tests cover the onboarding screens (checked `ios/MercuriusTests/Snapshots`). The Mac
+  documentation shots `ios/scripts/mac-snapshots.sh gate-meet` will show the new Meet Merc sentence (re-shoot when
+  convenient; not a test).
+
+### Founder walkthrough (simulator; not run by this pass)
+Mock server as in the header of this file (`COACH_ENABLED=1`), app built by the command above, then
+`xcrun simctl install booted <dd>/Build/Products/Debug-iphonesimulator/Mercurius.app`:
+1. **Clean install, coaching on**: `xcrun simctl uninstall booted com.mayoailiteracy.mercurius.native` → install → launch
+   with `-UseLocalServer YES` (it talks to the local server address `AppEnvironment` names; earlier passes used a
+   forwarder to the mock's port) → Meet Merc (new sentence) → age → disclosure → limits → "Got it" → Ask within ~1.5 s
+   with "What are you working on?" and the one water example; no course picked; tab bar Ask · Study · Progress ·
+   Learn AI. Tap the example: answer, then the card; tap Move on; ask a second question at once.
+2. **Clean install, coaching off** (`COACH_ENABLED=0` on the mock): the same screens end on Your path; Just chat →
+   Chat tab bar (today's).
+3. **Interrupted first run**: kill the app on Your path (coaching off), restart the server with coaching on,
+   relaunch: Your path (cache still off) — then relaunch once more after the config fetched: Ask.
+4. **Upgrade**: install the 2.3.x build (or `git stash`-free: a build of 398206b) with a chat, a finished Basics
+   lesson, a certificate and an explicit "Start new chats with" choice; install this build over it; launch: no
+   gate, lands on Ask (coaching on); the old thread opens Guide-me-first from History; Learn AI shows the lesson
+   done; Progress → AI literacy progress → the certificate; Settings keeps the choice.
+5. **Return session**: Console.app, subsystem `com.mayoailiteracy.mercurius`, category `coachPilot`: events with
+   tokens only; change the simulator date a day ahead and foreground → `return_session day=1 within_week=yes`.
+
+### Unverified (Pass 4 iOS)
+- (Finisher: the onboarding → Ask landing, cold launch and the interrupted install were then walked on the
+  simulator against the mock; see "Pass 4 finisher".) The first-run 1.5 s wait on a slow network is unmeasured.
+- Not run on a simulator/device: the onboarding → Ask landing (timing of the 1.5 s wait on a real network, the
+  brief clear frame when an interrupted install reopens on Ask), the `requestedTab` link path, iPad, small phones,
+  AX sizes, VoiceOver, dark mode (the app is dark-only), UI tests (they keep coaching off, so their onboarding and
+  tab assertions are unchanged by design).
+- The weekly-reminder Home card is seen less once launches land on Ask (it lives on Home; reminders remain in the
+  Progress hub). Not changed; flagged.
+- Real model: none.
+
+## Pass 4 server (launch) — server implementer notes
+
+Scope: everything outside `ios/` (read-only looks at the iOS agent's in-progress onboarding and `CoachTelemetry` to
+keep the copy true). Not committed (the pass committer commits). Scratch =
+`/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+
+### What was built
+- **Coaching metrics split** (`lib/coach/frames.js` `frameMetricLabels`, `lib/metrics.js` `recordCoachFrame`,
+  `server.js` stream + JSON paths + `/api/coach/retry`): `coach_card_total` now counts only an answer's own `coach`
+  frame (none gets a reason: `not_asked` / `safety` / `model`); new `coach_reply_total{status}` (card replies,
+  incl. `invalidated`), `coach_retry_total{status}`, and histogram `coach_card_ready_seconds{status}` (server time
+  from receiving the turn to writing the `coach` frame). Before, a reply's `coach_state{open}` and a successful
+  retry were counted as cards that opened, so coverage (spec §10) read high. No frame, field or prompt changed.
+- **Request counts pinned** (`tests/specR2RequestCount.test.js`, 14): model calls (mock capture lines) and counted
+  turns (usage `answered = 1`) per case on the real server: ordinary question 1/1; ignored card 0 while idle; a
+  second question with a card open 1/1; two-reply exchange 2/2 with no second card; "Show steps" 1/1; "Practice
+  this" 1/1; grading 0; a miss's automatic question 1/0; a reply to it 1/1; worked explanation 0; 3/1/1 review 1/1
+  and grading five 0; "Retry question" 1/0. Plus the metric split end to end via `/metrics` and the pure labels.
+- **Latency tool for the founder** (`scripts/measure-coach-latency.mjs`, `tests/measureCoachLatency.test.js`, 5):
+  the same synthetic questions as answer-first and Guide-me-first turns, order alternating per run, fresh session
+  each, client-side p50/p90 of first answer text, `answer_done`, card ready, card-after-answer, `complete`, card
+  statuses; `--photo` adds one synthetic photo; refuses a non-local base and sends nothing without `--yes`; writes
+  no question/reply text. Tested against the mock only.
+- **Launch kit** (`docs/spec-r2/launch/`, spec §10, documents only): `README.md` (index, the one truth rule,
+  founder decisions), `store-copy.md` (name/subtitle candidates, promo, keywords, description, What's New, App
+  Privacy reading, review notes, captions; counts measured), `capture-checklist.md`, `video-scripts.md` (two 15 s),
+  `website-copy.md` (standalone copy + line map of the site's old-default copy), `launch-checklist.md` (one page),
+  `weekly-tracker.csv/.md` (43 weeks from 2026-12-18, 886 more, 20–21 a week, recalculation), `campaign-links.md`,
+  `pilot-plan.md` (30–50 students, metrics + sources + unmeasurable list, hypotheses, A/B crossover design, the
+  interview question), `pilot-worksheet.csv` (codes P01–P50 only), `measurement.md` (exact founder commands).
+  `tests/specR2LaunchDocs.test.js` (14) keeps store fields within App Store limits and equal to their stated counts,
+  the tracker arithmetic (886, 43 weeks, 1,000), the worksheet free of identity columns, and the copy free of the
+  forbidden promises. `docs/spec-r2/FOLLOW-UPS.md` (spec §12 + what R2 found).
+- `docs/spec-r2/API.md` final: Pass 4 section (config unchanged, metrics, latency tool), request-estimate table
+  rebuilt with counted turns and a "pinned by" column, the 30-second demo's count (4 calls, 4 counted turns).
+- "Docs and code describing the old default", Pass 4 rows: `docs/APP_STORE_LISTING.md`, `docs/PILOT_PLAYBOOK.md`,
+  `docs/TESTFLIGHT.md`, `docs/REVIEW_REHEARSAL.md`, `docs/marketing-home-v2.md`, `docs/marketing-design.md` get a
+  short "Spec R2 note" pointing to the launch kit (they stay accurate for 2.3.x until release); `CLAUDE.md:94` notes
+  that the UI-test anchors are the coaching-off app.
+
+### Decisions (Pass 4 server)
+- P4S1. **No `marketing/` source edits** (differs from the "Docs and code" table, which said "branch-only source
+  edits"): Netlify deploys `main`, the site has no flag, and R2 ships dark in production, so merging site edits with
+  this branch would publish answer-first copy before any student could get it. Spec §10's "behind the appropriate
+  release path … otherwise provide standalone copy" → `launch/website-copy.md` with a file:line map, to apply in a
+  site PR after the release is live and `COACH_ENABLED=1`. `docs/marketing-reels/ads.json` untouched (founder).
+- P4S2. **`coach_card_total` semantics changed** (contract note): metrics are admin-only and nothing reads them in
+  code; coverage needs a clean denominator. Retry results moved to `coach_retry_total`.
+- P4S3. **Card readiness as a Prometheus histogram, not a usage-row column** (differs from DESIGN §10
+  `timing.cardReadyMs`): no DB migration (both drivers, Postgres unverifiable here, `db.js` is a #151 conflict
+  surface); time to first answer already lives in usage `first_token_ms`. The founder's like-for-like comparison is
+  the client-side script. A column stays a follow-up.
+- P4S4. **`GET /api/coach/config` unchanged** (P3S4 again): onboarding/first-run copy is static app copy that must
+  work offline and before the fetch; no server copy is sent.
+- P4S5. **No new admin aggregates.** Existing approved analytics (admin stats from the usage ledger: D1/D7/D30,
+  ttft, top routes incl. the practice and retry routes; `/metrics`) cover the server side; no pilot cohort marker is
+  added (it would be a cross-session identifier). Pilot rates come from the device recorder on moderator devices
+  (iOS `CoachTelemetry`, local only) and the anonymous worksheet.
+- P4S6. **Founder commands blank `DATABASE_URL` and `DISCORD_WEBHOOK_URL`**: `server.js` loads `.env` (dotenv does
+  not override a set variable), so a production value there would otherwise make a "local" latency or capture run
+  write to production Postgres and send alerts. They also say to set `TUTOR_MODEL` to production's value (unset is
+  the code default, a different model).
+- P4S7. **Store copy**: the spec's name/subtitle are candidates (founder decision), "Mercurius AI" kept as the
+  alternative; the macOS listing is untouched (the Mac keeps question-first chat, no Study/Progress). Review notes
+  require `COACH_ENABLED=1` before submission (shipped 2.3.x never sends `coach_v1`, so this is safe early).
+- P4S8. **Comparison prototype B is designed, not built** (this pass: no second prototype, no pilot run): a
+  DEBUG-only folded-card variant on moderator devices, listed in FOLLOW-UPS; without it the pilot runs A alone.
+
+### Commands run (Pass 4 server)
+| Command | Result |
+|---|---|
+| `node --test tests/specR2RequestCount.test.js` (first run, then after adding the practice-reply case and the pure-label suite) | 11 pass → 14 pass, 0 fail |
+| mutation: `recordCoachFrame` counts replies as cards (`if (false)`), same test | 1 fail (the metrics test); restored (`grep -c MUTATION` = 0) |
+| `node --test tests/measureCoachLatency.test.js` | 5 pass |
+| `node --test tests/specR2LaunchDocs.test.js` | 1 fail (video script said "an instant answer" in a negation; reworded), then 14 pass |
+| mutation: a stated store-copy count off by one | 1 fail; restored, 14 pass |
+| `npm test` ×2 (`<scratch>/p4srv-npmtest-{1,2}.log`) | exit 0 both: **2770 tests, 2770 pass, 0 fail** (golden + all three wire transcripts unchanged) |
+| `node scripts/sync-widget.mjs --check` | exit 0 |
+| `git diff --check -- . ':!ios'` + trailing-space grep of the new files | clean |
+| manual: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4271 SQLITE_PATH=<scratch>/p4srv-manual.db SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 USE_UNIFIED_PROMPT=1 ADMIN_PASSWORD=<generated, deleted after> DATABASE_URL= DISCORD_WEBHOOK_URL= node server.js` (PID 55143, stopped by PID; port free after) | config unchanged; `measure-coach-latency.mjs --runs 1` without `--yes` sent nothing; `--runs 2 --photo --yes` → 20 requests, 0 errors, answer-first cards `{"open":10}`, guide-first no card (MOCK timings, not a measurement); `/metrics` `coach_card_total{status="open"} 10`, `coach_card_ready_seconds_count{status="open"} 10`; server log has no question text (grep 0) |
+
+### §11 verification, server column (what the server tests prove; mock only)
+| Scenario | Server evidence (all in `npm test`) | Not covered here |
+|---|---|---|
+| New install → Ask | config probe unchanged (`coachChat`, wire transcripts) | onboarding routing: iOS |
+| Update from existing install | prompt golden (old clients byte-identical, both prompt states), legacy thread = `guide_first` (`coachRouting`) | on-device upgrade: iOS |
+| Chemistry text and photo | `coachChat` (answer deltas before `answer_done`, exactly one card, photo variant) | real model |
+| Correct / partial / incorrect / unsure | `coachFollowup` (decision table, fixtures, 2 misses → explained, 3 replies close) | real model |
+| Challenge a faulty answer | `coachFollowup` `merc_wrong` → `invalidated`; practice `invalidated` | device invalidation: iOS |
+| No response | `specR2RequestCount` (0 calls while idle; next question 1 call), `coachChat` moving-on | – |
+| Direct help and exceptions | `coachRouting`, `coachChat` (steps/greeting/app/safety/refusal → no card) | real model |
+| Late or broken card | `coachChat` (new question while a card streams; malformed → `unavailable`, answer kept; salvage) | – |
+| Replay and cancellation | `coachChat`/`coachFollowup` (`duplicate_submission`, `stale_turn`), `practiceGrade` duplicates | backgrounding: iOS |
+| Grading boundary | `coachFollowup` "two guided + one independent correct = 1/1" | device scoring: iOS |
+| Practice vs test | `practiceRoutes` (test `409 not_submitted`, feedback after grading only) | – |
+| Handwritten algebra / Humanities / Calculus | fixtures through the server (`coachChat`, `practice-calc-cos3x2`) | real model accuracy, no invented quotes |
+| Mode changes | `coachRouting` (guide_first, lessons/Basics/Debate/Discussion legacy) | pill UI: iOS |
+| Single question, no bank / No history | `practiceRoutes` no-history item, `practicePlanServer` topic with no history | – |
+| Bank / Quiz and progress | `practiceGrade` eligibility from the sealed origin | device bank: iOS |
+| Privacy | `practiceMemoryGuard`, `coachSkillPrivacy`, `DELETE /api/session` forgets; metrics carry no text (`specR2RequestCount`) | device erase: iOS |
+| Error handling | `practiceRoutes` 422 (`invalid_result`, `cannot_generate`) and 503 (`crisis`, `coach_disabled`), `coachChat` quota + retry | offline, photo denial: iOS |
+| Accessibility | – | iOS |
+| Legacy features | full `npm test` (lessons, Basics, quiz, unit tests, certificates server side, widget), `sync-widget --check` | device walk |
+
+### Handoff inputs (server, for §13)
+- **Config**: `COACH_ENABLED` (Railway; unset = off in production), optional `COACH_SECRET` (else generated once into
+  `settings.coach_secret`), existing `HOMEWORK_THINKING`, `SESSION_PER_MIN`. No new tables, no migration.
+- **Rollout**: merge → Railway deploys with coaching off → set `COACH_ENABLED=1` before App Review → release.
+  **Rollback**: `COACH_ENABLED=0`; nothing deleted.
+- **Costs**: API.md "Request estimate" (pinned); no dollar figure claimed.
+- **Measure**: `docs/spec-r2/launch/measurement.md` (latency script, `/metrics`, admin stats).
+- **Docs**: launch kit `docs/spec-r2/launch/README.md`; follow-ups `docs/spec-r2/FOLLOW-UPS.md`.
+
+### Unverified (Pass 4 server)
+- Every real-model number: time to first answer and card readiness (the script was run against the mock only),
+  card coverage in production, request counts with real repairs (the mock needed none).
+- Store copy facts that are prompt behaviors ("explains what the choice would mean", "first mistake") on the real
+  model; the review notes' onboarding steps against the final Pass 4 iOS build (read from the in-progress diff).
+- App Store character counts are Unicode characters (`[...text].length`); App Store Connect's own counter was not
+  used. App Analytics/campaign-link behavior is described from general knowledge, not checked in App Store Connect.
+- Postgres (`node scripts/pg-smoke.mjs`): no SQL added this pass.
+
+### Needs founder re-record (snapshots)
+None from the server.
+
+## Pass 4 integrator (server ↔ iOS contract, launch)
+
+Not committed (the integrator does not commit). Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+
+### Contract check (field by field)
+Pass 4 changes no frame, field, token or error code on the wire (server: metrics, a latency script, docs;
+iOS: onboarding, landing, a local recorder). Checked against each other:
+- `GET /api/coach/config` (`lib/coach/config.js`, `server.js` route) ↔ `CoachConfig` (`APIClient+Coach.swift`),
+  `CoachFlag.refresh`/`isNotServed`, `AppEntryView.resolveAskLanding`, `OnboardingFlow.exit`: body
+  `{enabled, version, practice}`; the app reads `enabled`; 404 → off; any other failure keeps the last
+  known value (fresh install: off → Your path). One mismatch-in-waiting fixed (X1).
+- Server metrics (`frameMetricLabels`, `recordCoachFrame`) ↔ the device recorder (`CoachTelemetry`, its
+  call sites in `ChatViewModel`, `PracticeSessionModel`, `StudySessionModel`): replayed end to end on the
+  same walk (X2); one gap in what the device can count, documented (X3).
+- Launch kit copy ↔ the app (strings grepped in `ios/Packages/*/Sources`): first-run copy, tab labels and
+  order (Ask · Study · Progress · Learn AI), card controls ("Show steps", "Explain simply", "Practice this",
+  "Move on", "I'm not sure", "Retry question"), "Try one on your own", "Save topics" / "Not now", "Build a
+  test", "Practice this week's questions", "Choose a topic", Study recap and results lines, "Limited
+  evidence", "AI literacy progress", "Report response" / "Report a problem", "Open Settings" on camera
+  denial, onboarding steps ("Continue", "Agree and continue", "Got it", "What Merc can't do", "Before you
+  start", the under-13 line), "Delete my data & start over", "Start new chats with", the launch arguments
+  (`-UseLocalServer` = `http://localhost:3000`, `-EphemeralSession`, `-hasSeenOnboarding`,
+  `-consentVersion`, `-Coach`) and the bundle id: all match. Two doc fixes (X4, X5).
+
+### Fixes
+- I-P4-X1 **A rollback could be lost to a bad extra field** (`NetworkingKit/Sources/APIClient+Coach.swift`):
+  `CoachConfig` decoded `version` strictly, so `{"enabled":false,"version":"1"}` failed the whole body and
+  the app kept its cached "on" (kept declaring `coach_v1`, kept the R2 landing). The server ignores
+  `coach_v1` when off, so answers were safe, but the app's switch was wrong. Now only `enabled` must read;
+  a mistyped `version` is dropped on its own. Mutation-checked: with the strict decode back, the config
+  fixture test fails 7 expectations (that case decodes, caches and lands wrong from every start).
+- I-P4-X4 **Pilot plan: the recorder's events were invisible with the documented command**
+  (`launch/pilot-plan.md` §3, §6): the OSLog sink writes at `.info`, which `log stream` and Console.app
+  hide by default. The command now has `--level info`, and Console.app needs Action → Include Info
+  Messages (also for "Pass 4 iOS" walkthrough step 5).
+- I-P4-X5 **Review notes vs a slow first run** (`launch/store-copy.md` §7): "Got it … opens Ask" holds only
+  when the config answer lands within 1.5 s; otherwise Your path shows. Added the one-line fallback ("tap
+  'Just chat instead'", the real label); count re-measured 3070 → 3192, `specR2LaunchDocs` passes.
+- I-P4-X3 (docs) **Coverage from the device reads high** (`launch/pilot-plan.md` §3 and §5 table): a
+  model-chosen `coach{status:"none"}` carries no reason on the wire, so the device records no
+  `eligible_answer` for it (iOS I-P4-3). The plan now reads coverage from `coach_card_total` on a
+  pilot-only local server and says why; participation's denominator is labelled.
+
+### Tests added
+- `tests/specR2Pass4WireContract.test.js` (9) + `tests/fixtures/spec-r2/wire/pass4-transcript.json`: two real
+  servers (mock; on and off) — the config probe both ways; the §13 demo in the app's exact shapes (a
+  synthetic JPEG through `POST /api/images` without `fileName`, the photo turn with `imageId`, a wrong tap →
+  the smaller question on the SAME card, the right tap → finished + `practiceOffer`, "Try one on your own"
+  with the 600-character source, one grade → `eligible`, `firstAttempt`); the ignore path (card untouched,
+  400 ms idle with 0 model calls, the next question with the history and no `coach`, its own card, the
+  streak unchanged). It records and pins `counts` (demo: 4 model calls, 4 counted turns, 1 photo upload;
+  ignore: 2 / 2 / 0 — API.md's demo line, now pinned) and `metrics` (`coach_card_total{open}` +3,
+  `coach_reply_total{open}` +1 and `{finished}` +1, nothing else).
+- `ios/Packages/ChatFeature/Tests/DemoWireReplayTests.swift` (1 walk): the REAL `APIClient` for everything
+  (photo upload, the SSE stream and parser, practice items and grading) over a URLProtocol answering from
+  the recording and failing on any request that differs (keys, server ids/tokens, `{{reply:…}}` history,
+  the client's own `requestId` echoed into the frames); a `ChatViewModel` with the photo attached, a
+  `PracticeSessionModel`, a second chat for the ignore path, and one `CoachTelemetry`: the exact event
+  sequence (first_question photo=yes … independent_submission; the ignore path's `new_question
+  card_live=yes`, no `dismissed`, no reply), the device counts equal to the server deltas
+  (`card_displayed` = open, `eligible_answer` = open + unavailable + none{model}, `exchange_finished` =
+  finished + explained), no text in any field. Mutation-checked (with X1's): removing the
+  `card_displayed` record fails 2 expectations; a changed recorded grade body fails the request check.
+- `tests/fixtures/spec-r2/wire/pass4-config-cases.json` (17 cases) +
+  `ios/Packages/AppFeature/Tests/CoachConfigFixtureTests.swift` (2): every body through the real
+  `APIClient` (status mapping, the captive-portal check) into `CoachFlag.refresh` from a fresh install and
+  from a cached on/off, then the landing (`AppEntryView.landsOnAsk`, `OnboardingFlow.exit`: Ask only when
+  on; never on the Mac). The node test pins `server-on`/`server-off` to the real server's bodies.
+
+### Decisions (Pass 4 integrator)
+- I-P4-X6. **No `reason` on the wire's `none` frame** (X3 not fixed in code): it would change the Pass 1
+  transcript for a pilot-only number the server already labels; a local pilot server gives it exactly.
+- I-P4-X7. **Old client, held-back turn, stray block** (observed on the manual curl, not changed): when a
+  scripted mock makes a 2.3.x-shaped request's homework reply carry a `<merc_asks>` block, the held-back
+  path writes it in the single delta before the final scrub; `complete.reply` and the saved message are
+  clean. It is byte-identical to 398206b (the golden test's promise for old clients), and the old prompt
+  never asks for the block, so a real model has no reason to write one. Left as is; noted.
+- I-P4-X8. **Photo uploads are not counted turns**: the ledger's `kind = 'image'` row is the photo
+  allowance (`answered = true` there), so the transcript counts it separately (`photoUploads`).
+
+### Commands run (Pass 4 integrator)
+| Command | Result |
+|---|---|
+| `SPEC_R2_WIRE_RECORD=1 node --test tests/specR2Pass4WireContract.test.js` | first: 1 fail (counted turns 5: the photo's `kind='image'` ledger row, X8; the test fixed); then recorded, 9 pass |
+| `node --test tests/specR2Pass4WireContract.test.js` ×3 (after recording; again after the mutation restore) | 9 pass each |
+| `swift test --scratch-path <scratch>/swiftbuild-p4ios --filter "DemoWireReplay\|CoachConfigFixture\|CoachFlag"` | exit 0: 7 tests / 3 suites passed (`<scratch>/p4int-swift-filter-1.log`) |
+| mutation: `card_displayed` record removed in `ChatViewModel.noteCoachFrame`; strict `version` decode; the recorded grade text changed in the transcript; `swift test --filter "DemoWireReplay\|CoachConfigFixture"` | exit 1, 10 issues across all three (`<scratch>/p4int-swift-mutation.log`); restored from copies (`grep -c MUTATION` = 0 in all three) |
+| manual: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4237 SQLITE_PATH=<scratch>/p4int-manual.db SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 USE_UNIFIED_PROMPT=1 DATABASE_URL= DISCORD_WEBHOOK_URL= ADMIN_PASSWORD=<generated, file deleted after> node server.js` (PID 56986, stopped by PID; port free after) + curl/jq with app-shaped bodies (`<scratch>/p4int-curl/`) | config `{"enabled":true,"version":1,"practice":{"maxItems":10}}`, `no-store`; upload 201 (`fileName:null`); photo turn: deltas → `answer_done` → `coach{open}` (3 choices) → `complete`; wrong tap (sent without `Accept: text/event-stream` by mistake: the JSON path answered with the same `coach_state{open, turn 1}`, 2 choices); right tap (SSE) → `finished` + `practiceOffer`; items with an 854-character source → 400 (the app caps at 600; resent at 600 → 200, no key fields); grade → graded/correct/eligible/firstAttempt; same submission → `duplicate`; ignore path → its own `coach{open}`, `coach_reply_total`/`coach_retry_total` unchanged; old client (no `coach_v1`) → `status`, one `delta`, `complete`, no new frames (X7); `/metrics`: card open 3, reply open 1, finished 1, ready count 3; server log: no question text (grep 0), no error lines |
+| `npm test` ×2 (`<scratch>/p4int-npmtest-{1,2}.log`) | exit 0 both: **2779 tests, 2779 pass, 0 fail** |
+| `node scripts/sync-widget.mjs --check` | exit 0 |
+| `node --test tests/specR2LaunchDocs.test.js` (after X3/X4/X5) | 14 pass |
+| `swift test --scratch-path <scratch>/swiftbuild-p4ios --skip LoopbackNetworkTests --no-parallel` (`<scratch>/p4int-swifttest-full-1.log`) | exit 0: **2158 tests / 339 suites passed**; no warnings in touched files |
+| `cd ios && xcodegen generate` + `xcodebuild -scheme Mercurius -destination 'generic/platform=iOS Simulator' -derivedDataPath <scratch>/dd build CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED, 0 warnings (`<scratch>/p4int-xcodebuild-ios.log`) |
+| `xcodebuild build -project Mercurius.xcodeproj -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' -derivedDataPath <scratch>/mac-dd CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED (only the AppIntents metadata note) (`<scratch>/p4int-xcodebuild-mac.log`) |
+| `git diff --check -- . ':!tests/fixtures'` | clean |
+
+Files (integrator): `ios/Packages/NetworkingKit/Sources/APIClient+Coach.swift` (X1),
+`tests/specR2Pass4WireContract.test.js` (new), `tests/fixtures/spec-r2/wire/pass4-transcript.json` (new),
+`tests/fixtures/spec-r2/wire/pass4-config-cases.json` (new), `tests/fixtures/spec-r2/README.md`,
+`ios/Packages/ChatFeature/Tests/DemoWireReplayTests.swift` (new),
+`ios/Packages/AppFeature/Tests/CoachConfigFixtureTests.swift` (new), `docs/spec-r2/API.md` (demo line pinned,
+"Pass 4 transcript and config cases"), `docs/spec-r2/launch/pilot-plan.md` (X3, X4),
+`docs/spec-r2/launch/store-copy.md` (X5), this file.
+
+### Needs founder re-record (snapshots)
+None new from the integrator (no view changed).
+
+### Unverified (Pass 4 integrator)
+- Not run on a simulator or device; the demo and ignore paths ran through the real `APIClient` and view
+  models against the recording (and curl on the mock), not through SwiftUI. Whether the 1.5 s wait is
+  long enough on a school network is unmeasured.
+- X7 was seen only with a scripted mock; how often a real model writes a block for an old client is
+  unmeasured (expected never).
+- Real model: none (mock only).
+
+## Pass 4 finisher (review fixes, simulator walk, §11, handoff, commit)
+
+Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+Handoff for the founder: `docs/spec-r2/HANDOFF.md` (spec §13 items 1–7 + production steps).
+
+### Review findings: verdicts and fixes (with regression tests)
+- **F1 (fixed) Device vs server counts were off for "Merc was wrong" and "Retry question".** Verified:
+  `frames.js` files a `coach_state{finished, invalidated:true}` under `coach_reply_total{invalidated}`, the
+  device recorded a plain `exchange_finished outcome=finished`; a retried card is `card_displayed retried=yes`
+  on the device but only `coach_retry_total{open}` on the server. Fix: `exchange_finished` carries
+  `invalidated=yes|no` (`ChatViewModel.applyCoachState`); API.md "Pass 4 transcript" and `launch/pilot-plan.md`
+  §3 now state `card_displayed` = `coach_card_total{open}` + `coach_retry_total{open}` (or `retried=no` rows vs
+  `coach_card_total{open}`) and `exchange_finished` = `coach_reply_total{finished|explained|invalidated}`.
+  `DemoWireReplayTests` adds `retry_open` to its equality. Tests: `CoachTelemetryTests` "'Merc was wrong' closes
+  the exchange with invalidated=yes", "A retried card is displayed with retried=yes".
+- **F2 (fixed) `first_coach_reply` twice across a relaunch.** Verified: `CoachCardState.restored()` reopens an
+  `awaitingReply` card on the same turn and dedupe keys are run memory only. Fix: `sendCardReply` records
+  `first_coach_reply` only when the card had no saved `submission` (persisted with the card). Pilot plan §3:
+  count `practice_started` with `resumed=no` only. Test: "A reply cut off by a relaunch is not a second
+  first_coach_reply in the next run" (two view models over one `InMemoryChatStore`, a fresh recorder per run).
+- **F3 (fixed) `answer_rendered` fired for directives and [Q] picks.** Verified (`noteAnswerRendered` only
+  excluded card replies). Fix: `ChatViewModel.questionAnswerIds` holds the assistant placeholders of counted
+  free-chat questions (the turns that record `new_question`); only those record `answer_rendered`. Pilot plan
+  row reworded. Tests: "Directive answers ('Show steps') are not answer_rendered", "A [Q] pick's answer is not
+  answer_rendered".
+- **F4 (fixed) Saved Study data kept the Ask landing after a rollback.** Verified (`landsOnAsk` =
+  `showsStudyTabs` = `coachOn || hasSavedStudy`). Decision (protects the rollback promise): the landing is keyed
+  on the coaching switch only; the R2 tab bar still shows for saved data so nothing becomes unreachable.
+  `AppEntryView.landsOnAsk(platformRenders:coachOn:)`; I-P4-1 reworded. Test: `OnboardingAskLandingTests`
+  "Rollback with saved Study data: the R2 tab bar stays (data reachable) but launches land on Home".
+- **F5 (done) Missing walk, §11 table and §13 handoff.** Simulator walk below; full §11 table below;
+  `docs/spec-r2/HANDOFF.md`.
+- **F6 (fixed, docs) The pilot's "local server on the moderator's Mac" cannot be reached from a phone.**
+  Verified: `APIEnvironment.local` = `http://localhost:3000`, switched only under `#if DEBUG` by
+  `-UseLocalServer`. `pilot-plan.md` §3/§5/§6 now offer Option P (devices, production, counters = all users in
+  the window) or Option L (simulators on the Mac, local server on port 3000, pilot-only counters, synthetic
+  photos via `xcrun simctl addmedia`), plus deleting the local SQLite files and erasing simulators after each
+  session. `capture-checklist.md` screen 1: the camera framing shot needs no server (DEBUG build with `-Coach
+  YES`, do not send) or the release build after launch; screens 2–5 from the simulator; delete
+  `/tmp/merc-capture.db*` after. A DEBUG LAN-address argument is a follow-up.
+- **F7 (fixed) Store description overstated grading.** "not by the AI's opinion" replaced with "Your answer is
+  checked against the question's answer key by fixed rules, units included. The questions are written by AI, so
+  if one looks wrong, tap "Report a problem" and it won't count." (`PracticeView.reportLabel` = "Report a
+  problem"; reported items are excluded, `PracticeSession.isExcluded`). Count re-measured 3376 → 3460;
+  `specR2LaunchDocs` 14/14.
+- **F8 (fixed) The sanitizer's privacy claim was overstated.** Verified: lowercase "chemistry" or "incorrect"
+  passed `[a-z0-9_]{1,24}`. Fix: `CoachTelemetry.allowedValues`, a per-key allowlist (enum values; `day`,
+  `turns`, `size` as 1–2 digit counts); anything else is dropped. Test "Only allowlisted keys and values
+  survive" (lowercase subject, skill, "incorrect", `mode=chemistry`, `outcome=incorrect`, `day=100` all
+  dropped). Mutation: restoring a character-class filter fails it.
+- **F9 (fixed) "Got it" wait and the interrupted-install frame had nothing for VoiceOver.** "Got it" keeps its
+  label and gets `accessibilityValue("Opening")` while it waits; the interrupted-install frame is an accessible
+  element labelled "Opening Ask" (one frame over the gate's own background, `BrandColor.background`). Not
+  checked with VoiceOver (unverified below).
+- **F10 (fixed, docs) I-P4-1 said "byte for byte".** Reworded (see I-P4-1): the Meet Merc sentence is new for
+  everyone and the first run's "Got it" waits ≤ 1.5 s for the config.
+
+Mutation check of F1/F2/F3/F8 together (`<scratch>/p4fin-swift-mutation.log`): exit 1, 6 tests fail (the four
+new behaviours plus the coached-exchange count); sources restored from copies, `grep -c MUTATION` = 0.
+
+### Decisions (Pass 4 finisher)
+- I-P4-F1. **Ask landing = coaching switch only** (F4). Saved Study data keeps the four-tab bar after a
+  rollback but launches land on Home. Protects "rollback restores today's app" without hiding saved data.
+- I-P4-F2. **Pilot counters**: no new DEBUG LAN argument in this pass (it would be new app surface after review);
+  documented Option P / Option L instead; follow-up listed.
+- I-P4-F3. **Lesson progress for the upgrade walk was seeded on the device**, not earned by playing 18 lessons:
+  the 398206b build was installed and onboarded through its real screens, a real Basics lesson was started and a
+  real Socratic chat sent, then its own progress keys (`com.mayoailiteracy.mercurius.curriculumProgress*`) were
+  written into the app container's preferences with `xcrun simctl spawn <udid> defaults write <container>/Library/Preferences/com.mayoailiteracy.mercurius.native …`
+  (synthetic: all 18 Basics lessons). The 398206b app then showed "You've finished all 18 lessons" and
+  "Certificates: 1 earned" from that state before the upgrade. (A first try through the server's
+  `PUT /api/progress` was not pulled within the walk; `simctl spawn defaults write <domain>` writes a different
+  domain, and a direct `plistlib` edit was overwritten by cfprefsd — both undone.)
+- I-P4-F4. **No explicit question-first preference exists in 398206b** (decision 2), so "an explicit 'Start new
+  chats with' choice survives" was walked on the new build: set "Guide me first", relaunch, new chat opens
+  "Mode: Guide me first".
+
+### Simulator walk (iPhone 16 C65EB7CC…, sim lock taken 05:58 and released; no merc-dd build/sim process seen)
+Mock server: `scratchpad/spec-r2/start-mock.sh <coach> 4231 <name>` = `env -i PATH HOME ANTHROPIC_MOCK=1
+NODE_ENV=development PORT=4231 SQLITE_PATH=<scratch>/<name>.db SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1
+IP_DAILY_NEW_SESSIONS=1000 SESSION_PER_MIN=60 COACH_ENABLED=<0|1> USE_UNIFIED_PROMPT=1 DATABASE_URL=
+DISCORD_WEBHOOK_URL= node server.js`, plus a TCP forwarder `node fwd3000.js 4231` on 127.0.0.1:3000 (the app's
+`-UseLocalServer` address; the app has no port argument). PIDs 64072 / 65183 / 65239 (servers) and 64073
+(forwarder), each stopped by PID; ports 3000 and 4231 free after; walk databases deleted. Ports 4160/8165 not
+touched. Launch args: `-UseLocalServer YES -EphemeralSession YES` (an unsigned simulator build cannot use the
+Keychain: without `-EphemeralSession` the 398206b build shows "Couldn't start"); `-UITests`/`-hasSeenOnboarding`
+were NOT used so the real onboarding, persistent stores and upgrade path ran. Screenshots (synthetic data only):
+`<scratch>/shots/p4-01…p4-22-*.png`.
+1. **Upgrade.** Uninstalled, installed the 398206b build (`<scratch>/dd-old398`, built from `git archive
+   398206b ios`), real onboarding (Meet Merc old copy → age 17 → disclosure → limits → Your path → Basics →
+   Lesson 1 started), seeded progress (I-P4-F3), a Socratic chat "Why does ice float on water?" (question-first
+   reply; "First Steps" achievement; 1-day streak) — p4-01, p4-02 (Progress: streak 1, Certificates 1 earned,
+   achievements 1/9). Installed this branch's build over it (`simctl install`, no uninstall): no gate; opened on
+   Ask (resume window) with the R2 tab bar; the legacy thread shows "Mode: Guide me first" and its
+   question-first reply (p4-03). **Pass.**
+2. **Coach → Move on → next question.** New chat = "Mode: Ask", first-run copy + the one water example (p4-04).
+   Tapped the example: answer first, then the "Merc asks" card (choices, I'm not sure, Show steps, Explain
+   simply, Practice this, Move on). Tapped a choice → the exchange closed "Done" with "Try one on your own" /
+   "Save for review" and the "Save topics" invitation → Save topics. Typed a second question → answer + card →
+   Move on folded it to "Merc asked … Answer" (p4-05) → typed a third question at once: sent, answered. Streak
+   stayed 1 (same day; card replies never touch it). **Pass.**
+3. **Review later.** Study: "You have 1 saved topic", Practice this week's questions, Build a test, Choose a
+   topic, Saved subjects (p4-06). Quick review question 1 → "15" → "Correct" (icon + word, not colour alone) →
+   Close → Unfinished practice "Quick review, Question 2 of 5". Progress: "Checking a result · 1 of your last 1
+   right · Limited evidence", the "only your first answer counts" line, and "AI literacy progress" (p4-07).
+   **Pass.**
+4. **Legacy features after the upgrade.** AI literacy progress: streak 1, Certificates 1 earned · 1 in progress,
+   achievements 1/9 (unchanged by the card reply), Reminders (weekly nudges, daily streak) (p4-08). Learn AI:
+   "You've finished all 18 lessons", units 3/3 (p4-09). Mode menu: Ask, Guide me first, Debate, Discussion
+   (p4-10). Settings: Start new chats with, Save topics / Clear saved topics, Delete my data & start over,
+   Privacy choices, How Mercurius teaches, Help, Terms, Privacy Policy (p4-22). Long-press a reply → "Report
+   response" (p4-21). **Pass** (reachability; Debate/Discussion turns not sent this pass).
+5. **Explicit preference.** Settings → Start new chats with → Guide me first; relaunch; New chat → "Mode: Guide
+   me first" (p4-11). History lists all three threads (p4-12). **Pass.**
+6. **Clean install, coaching on.** Uninstall, install, launch: launch hold → Meet Merc (new sentence, p4-13) →
+   age → disclosure → limits → Got it → **Ask** ("What are you working on?", one example, no course chosen,
+   Ask · Study · Progress · Learn AI; p4-14) → tapped the example at once → answer first, card below (p4-15).
+   **Pass.**
+7. **Clean install, coaching off** (server restarted with `COACH_ENABLED=0`): the same screens end on **Your
+   path** (p4-16). **Pass.**
+8. **Interrupted first run.** Killed on Your path, server back to coaching on, relaunch → Your path (cached
+   switch still off; expected); relaunch once more → **Ask** (p4-17). **Pass.**
+9. **Large text + dark.** `simctl ui appearance dark` (the app is dark-only anyway), content size
+   accessibility-extra-extra-extra-large: empty Ask scrolls, composer visible (p4-18); after sending "Solve
+   3(x-2)=12" the screen shows the answer's end and the card start, the composer stays visible (p4-19); the card's
+   choices are readable and the composer is never covered (p4-20). At this size the answer is taller than the
+   screen, so its first line is above the fold after sending (scroll up). Reset to `large` and `light` after.
+   **Pass with a note.**
+
+Seen and not changed: taps sent right after typing sometimes landed on the software keyboard (the composer moves
+up while it is open), in both builds; a tap during the onboarding slide transition can be lost (both builds).
+Neither is an app defect. The Settings footer still reads "built to help you think critically about AI, not
+think for you" (true as a mission line; flagged in FOLLOW-UPS for the founder's copy pass).
+
+### Commands run (Pass 4 finisher)
+| Command | Result |
+|---|---|
+| `swift test --scratch-path <scratch>/swiftbuild-p4ios --skip LoopbackNetworkTests --filter "CoachTelemetry\|DemoWireReplay\|OnboardingAskLanding\|CoachConfigFixture\|StudyTelemetry\|StudyShell\|ChatViewModelCoach"` | exit 0, all passed incl. the 6 new tests (`<scratch>/p4fin-swift-filter-1.log`) |
+| mutation (F1 `invalidated` forced "no", F2 `alreadyReplied` ignored, F3 set check bypassed, F8 any lowercase key allowed) + `swift test --filter CoachTelemetry` | exit 1: 6 tests failed as expected (`<scratch>/p4fin-swift-mutation.log`); sources restored, `grep -c MUTATION` 0 |
+| `node --test tests/specR2LaunchDocs.test.js` (after F7) | 1 fail (stated 3376 vs measured 3460) → count updated → 14 pass |
+| `npm test` (run 1, after all doc and code edits except PROGRESS/HANDOFF) (`<scratch>/p4fin-npmtest-1.log`) | exit 0: **2779 tests, 2779 pass, 0 fail** |
+| `cd ios && xcodegen generate` + `xcodebuild -scheme Mercurius -destination 'generic/platform=iOS Simulator' -derivedDataPath <scratch>/dd build CODE_SIGNING_ALLOWED=NO` (`<scratch>/p4fin-xcodebuild-ios.log`) | BUILD SUCCEEDED, 0 warnings |
+| `xcodebuild build -project Mercurius.xcodeproj -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' -derivedDataPath <scratch>/mac-dd CODE_SIGNING_ALLOWED=NO` (`<scratch>/p4fin-xcodebuild-mac.log`) | BUILD SUCCEEDED (only the AppIntents metadata note) |
+| `git archive 398206b ios \| tar -x -C <scratch>/old398206b` + `xcodegen generate` + iOS `xcodebuild … -derivedDataPath <scratch>/dd-old398 build CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED (the upgrade walk's "before" build) |
+| `swift test --scratch-path <scratch>/swiftbuild-p4ios --skip LoopbackNetworkTests --no-parallel` (`<scratch>/p4fin-swifttest-full-1.log`) | exit 0: **2164 tests / 339 suites passed**; no warnings in touched files |
+| simulator walk (above) | 9 flows, all pass (one note on AX5) |
+| `npm test` (run 2, after PROGRESS/HANDOFF/FOLLOW-UPS) (`<scratch>/p4fin-npmtest-2.log`) | exit 0: **2779 tests, 2779 pass, 0 fail** |
+| `git diff --check` | clean |
+
+### §11 verification (full; server + iOS; "mock" = deterministic fixtures, never real-model evidence)
+| Scenario | Server evidence | iOS evidence | Unverified |
+|---|---|---|---|
+| New install with required onboarding | config probe (`coachChat`, wire transcripts, `specR2Pass4WireContract`) | `OnboardingAskLandingTests`, `CoachConfigFixtureTests`; **simulator flows 6, 7, 8** (Ask on, Your path off, interrupted) | 1.5 s wait on a slow/school network; VoiceOver on the gate |
+| Update from existing installation | prompt golden (old clients byte-identical, both prompt states); legacy thread = `guide_first` (`coachRouting`) | on-disk upgrade test (Pass 1, `MessageRecord` migration); `OnboardingAskLandingTests` upgrade case; **simulator flows 1, 4, 5** (398206b → spec-r2: chat, Basics lessons, certificate, streak, achievements, reminders, deletion control, explicit preference) | a real 2.3.2 App Store build (a DEBUG 398206b build was used); Deep Dive progress |
+| Chemistry text and photo | `coachChat` (answer deltas before `answer_done`, one card, photo variant), `specR2Pass4WireContract` (photo upload + turn) | `DemoWireReplayTests` (photo through the real `APIClient`), `CoachWireReplayTests`; simulator flow 2 (typed, mock text) | real-model accuracy and units; camera on a device |
+| Correct, partial, incorrect, unsure | `coachFollowup` decision table (2 misses → explained; 3 replies close) | `ChatViewModelCoachTests`, `CoachCardStateTests`; simulator: a tapped choice closed "Done" | real model wording; no duplicated opener on the real model |
+| Student challenges a faulty answer | `coachFollowup` `merc_wrong` → `invalidated`; practice `invalidated` | `invalidateDerived` tests (Pass 3); finisher F1 telemetry test | real model rechecking |
+| No response | `specR2RequestCount` (0 calls while idle), `specR2Pass4WireContract` ignore path (streak unchanged) | `DemoWireReplayTests` ignore path, `CoachTelemetryTests` ignoredCard; **simulator flow 2** (Move on, next question at once; streak unchanged) | – |
+| Direct help and exceptions | `coachRouting`, `coachChat` (steps/greeting/app/safety/refusal → no card) | `ChatViewModelCoachTests` stray card dropped; F3 test ("Show steps") | real model |
+| Late or broken card | `coachChat` (new question while a card streams; malformed → `unavailable`, answer kept) | `ChatViewModelCoachTests` cardFailureKeepsAnswer, retryQuestion; F1 retry test | a real photo sent while a card is late (device) |
+| Replay and cancellation | `duplicate_submission`, `stale_turn`, practice duplicates | `ChatViewModelCoachTests` relaunch/stop/retry; F2 test | real backgrounding on a device |
+| Grading boundary | `coachFollowup` "two guided + one independent correct = 1/1" | Pass 3 scoring tests (`Eligibility`); simulator flow 3 (card reply not counted; Quick review 1/1) | – |
+| Practice versus test | `practiceRoutes` (test `409 not_submitted`) | Pass 2/3 practice/test view-model tests | – |
+| Handwritten algebra | fixture `algebra` (3(x − 2) = 12 → x = 6) through the server | fixture decode tests | real handwriting photo + real model |
+| Humanities | fixture `literature` | fixture decode tests | real model: no invented quotes |
+| Calculus | fixture `calculus`, `practice-calc-cos3x2` | fixture decode tests | real model |
+| Mode changes | `coachRouting` (guide_first; lessons/Basics/Debate/Discussion legacy) | `ChatViewModelCoachTests` tutoring flips; simulator flows 4, 5 (menu; Guide me first default) | – |
+| Single question, no bank | `practiceRoutes` no-history item | Pass 3 declined-store tests | – |
+| Bank enabled | `practiceGrade` eligibility from the sealed origin | Pass 3 bank tests; simulator flow 3 | – |
+| Quiz and progress | `practicePlanServer`, grading | Pass 3 session/relaunch tests; simulator flow 3 (unfinished session kept) | – |
+| No history | `practicePlanServer` topic with no history | Pass 3 Choose-a-topic tests | – |
+| Privacy | `practiceMemoryGuard`, `coachSkillPrivacy`, `DELETE /api/session` forgets; `/metrics` no text | Settings reset tests (Pass 3/4 incl. the recorder), F8 allowlist test; simulator: Settings delete/privacy reachable | App Store privacy answers (founder) |
+| Error handling | `practiceRoutes` 422/503, `coachChat` quota + retry | offline/timeout/quota tests (existing + R2), camera-denial copy test (Pass 1) | offline and photo denial on a device |
+| Accessibility | – | **simulator flow 9** (AX5 + dark: composer visible, card readable, correctness shown with icon + word) | small phone (SE), iPad, VoiceOver, keyboard navigation, reduce motion: not run |
+| Legacy features | full `npm test` (lessons, Basics, quiz, unit tests, certificates, widget), `sync-widget --check` (Pass 4 server) | full `swift test`; **simulator flow 4** (lessons, certificates, reminders, Debate/Discussion menu, reporting, privacy reachable) | UI tests and snapshot tests not run (founder re-record list) |
+
+### Needs founder re-record (snapshots)
+None new from the finisher (the F9 change adds accessibility metadata only). Mac docs shot `gate-meet` as
+listed in "Pass 4 iOS".
+
+### Unverified (Pass 4 finisher)
+- iPad and small-phone (SE) layouts (only an iPhone 16 simulator is available to this workflow), VoiceOver (incl.
+  the F9 "Opening" value), keyboard navigation, reduce motion, UI tests, snapshot tests.
+- The photo path and the camera in the simulator (the demo's photo leg ran through the real `APIClient` in
+  `DemoWireReplayTests`, not through the camera UI).
+- `return_session` via a date change and the recorder in Console.app.
+- Every real-model claim (accuracy, card quality, latency, coverage, request counts with repairs); Postgres.

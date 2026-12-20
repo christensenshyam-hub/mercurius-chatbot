@@ -390,6 +390,8 @@ public final class PracticeSessionModel {
     @ObservationIgnored private let reporting: Reporting?
     @ObservationIgnored private let sessionIdProvider: @Sendable () throws -> String
     @ObservationIgnored public let results: PracticeResultRecording
+    /// Spec R2 §10: the local pilot recorder (nil: nothing recorded).
+    @ObservationIgnored let telemetry: CoachTelemetry?
     @ObservationIgnored private var servedStems: [String] = []
     @ObservationIgnored private var loadGeneration = 0
     @ObservationIgnored private var started = false
@@ -398,12 +400,13 @@ public final class PracticeSessionModel {
 
     public init(launch: PracticeLaunch, service: PracticeServing, reporting: Reporting?,
                 sessionIdProvider: @escaping @Sendable () throws -> String,
-                results: PracticeResultRecording? = nil) {
+                results: PracticeResultRecording? = nil, telemetry: CoachTelemetry? = nil) {
         self.launch = launch
         self.service = service
         self.reporting = reporting
         self.sessionIdProvider = sessionIdProvider
         self.results = results ?? TransientPracticeResults()
+        self.telemetry = telemetry
     }
 
     /// Results outlive this screen (the study bank is on).
@@ -416,6 +419,7 @@ public final class PracticeSessionModel {
     public func start() async {
         guard !started else { return }
         started = true
+        telemetry?.record(.practiceStarted, once: launch.id.uuidString, ["source": launch.source.rawValue])
         await loadItem(level: nil)
     }
 
@@ -526,6 +530,11 @@ public final class PracticeSessionModel {
             submissionId: state.submission?.submissionId, reason: result.reason, item: state.item)
         results.record(attempt)
         if state.isExcluded { results.exclude(itemId: state.item.itemId) }
+        // Spec R2 §10: the server's eligibility only (no grade is logged).
+        if result.eligible, !state.isExcluded {
+            telemetry?.record(.independentSubmission, once: attempt.submissionId ?? "item:\(attempt.itemId)",
+                              ["origin": attempt.origin == "test" ? "test" : "practice"])
+        }
         state.markRecorded()
         current = state
     }

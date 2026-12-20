@@ -179,7 +179,10 @@ struct HomeState: Equatable {
     }
 
     /// Basics' second Home button: the path, not the free chat (whose
-    /// Socratic tutor asks questions back instead of answering).
+    /// Socratic tutor asks questions back instead of answering). With Spec
+    /// R2's tab bar the free chat (Ask) answers first and is a tab of its
+    /// own, and launches land on it, so a Basics learner reaches it there
+    /// (PROGRESS.md decision 13); this button is unchanged.
     static let basicsSecondaryTitle = "All Basics lessons"
     static let basicsSecondaryHint = "Opens the list of Basics lessons"
 

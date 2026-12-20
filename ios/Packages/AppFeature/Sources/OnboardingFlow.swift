@@ -22,6 +22,14 @@ import PersistenceKit
 /// - A full run that already recorded consent (the app was closed on Your
 ///   path) reopens on Your path rather than replaying Meet Merc, the age
 ///   check and the agreement (AUD-35).
+///
+/// Spec R2 Pass 4 (§4, DESIGN §8): while answer-first coaching is on, the
+/// full flow ends at the limits screen and lands on Ask, with no course to
+/// pick ("Your path" is skipped; Learn AI holds both courses, the Progress
+/// hub the reminders). The switch is only known after consent, so "Got it"
+/// waits up to `askLandingWait` for it (`resolveAskLanding`); unknown or off
+/// keeps today's flow, Your path included. An install interrupted on Your
+/// path reopens on Ask when the switch it already knows is on.
 struct OnboardingFlow: View {
     enum Mode {
         case full
@@ -53,11 +61,24 @@ struct OnboardingFlow: View {
     /// Gate-only mode: fired at "Got it", right after consent is recorded,
     /// so the host can fall through to Home in this launch.
     let onGateCleared: () -> Void
+    /// Spec R2: after consent in full mode, whether the flow lands on Ask
+    /// (coaching on) instead of showing Your path. The host bounds the wait.
+    let resolveAskLanding: @MainActor () async -> Bool
+
+    /// How long "Got it" may wait for the coaching switch on a first run
+    /// (DESIGN §1: 1.5 s, then the cached value, then off).
+    static let askLandingWait: Duration = .milliseconds(1500)
 
     @AppStorage(ConsentGate.storageKey) private var consentVersion: Int = 0
     @AppStorage(OnboardingFlow.storageKey) private var hasSeenOnboarding: Bool = false
 
     @State private var step: Step
+    /// The flow opened on Your path (interrupted there) while the switch was
+    /// already known to be on: it goes straight to Ask instead. Decided once
+    /// at open, so a switch that lands later never pulls the screen away.
+    @State private var opensOnAsk: Bool
+    /// "Got it" is waiting for the switch: further taps do nothing.
+    @State private var resolvingLanding = false
     #if os(macOS)
     @NightSettings private var night
     #endif
@@ -71,7 +92,9 @@ struct OnboardingFlow: View {
         reminderCardStore: ReminderCardStore,
         onStartLesson1: @escaping (CurriculumTrack) -> Void,
         onJustChat: @escaping () -> Void,
-        onGateCleared: @escaping () -> Void
+        onGateCleared: @escaping () -> Void,
+        landsOnAskNow: Bool = false,
+        resolveAskLanding: @escaping @MainActor () async -> Bool = { false }
     ) {
         self.mode = mode
         self.ageBlockStore = ageBlockStore
@@ -82,13 +105,18 @@ struct OnboardingFlow: View {
         self.onStartLesson1 = onStartLesson1
         self.onJustChat = onJustChat
         self.onGateCleared = onGateCleared
-        _step = State(initialValue:
-            Self.debugStartStep(arguments: ProcessInfo.processInfo.arguments)
+        self.resolveAskLanding = resolveAskLanding
+        let debugStep = Self.debugStartStep(arguments: ProcessInfo.processInfo.arguments)
+        let initial = debugStep
             ?? Self.initialStep(
                 for: mode,
                 ageBlocked: ageBlockStore.isActive(),
                 consentCurrent: Self.consentIsCurrent(defaults: .standard)
-            ))
+            )
+        _step = State(initialValue: initial)
+        // `-GateStep path` still shows Your path (screenshots).
+        _opensOnAsk = State(initialValue: debugStep == nil
+            && Self.opensOnAsk(initial: initial, mode: mode, landsOnAsk: landsOnAskNow))
     }
 
     /// Whether the agreement on record is the current one, read from the
@@ -170,7 +198,14 @@ struct OnboardingFlow: View {
         case .paused:
             PausedView(onReview: { step = .disclosure })
         case .limits:
-            LimitsStep(onAcknowledge: acknowledgeLimits)
+            LimitsStep(onAcknowledge: acknowledgeLimits, isWaiting: resolvingLanding)
+        case .path where opensOnAsk:
+            // Interrupted on Your path, coaching on: straight to Ask (one
+            // frame over the gate's background; labelled for VoiceOver).
+            Color.clear
+                .accessibilityElement()
+                .accessibilityLabel("Opening Ask")
+                .task { finishOnAsk() }
         case .path:
             YourPathStep(
                 reminderStore: reminderStore,
@@ -195,15 +230,39 @@ struct OnboardingFlow: View {
         step = next
     }
 
-    /// The one place consent is recorded.
+    /// The one place consent is recorded. A first run then asks the host
+    /// whether coaching is on (a bounded wait) to choose Ask or Your path;
+    /// gate-only installs fall through at once, as before.
     private func acknowledgeLimits() {
+        guard !resolvingLanding else { return }
         OnboardingTelemetry.limitsAcked()
         consentVersion = ConsentGate.currentVersion
-        if let next = Self.stepAfterLimits(mode: mode) {
-            step = next
-        } else {
-            onGateCleared()
+        guard mode == .full else {
+            route(Self.exit(afterLimitsIn: mode, landsOnAsk: false))
+            return
         }
+        resolvingLanding = true
+        Task { @MainActor in
+            let landsOnAsk = await resolveAskLanding()
+            resolvingLanding = false
+            route(Self.exit(afterLimitsIn: mode, landsOnAsk: landsOnAsk))
+        }
+    }
+
+    private func route(_ exit: Exit) {
+        switch exit {
+        case .step(let next): step = next
+        case .ask: finishOnAsk()
+        case .gateCleared: onGateCleared()
+        }
+    }
+
+    /// Spec R2: the first run is over and the student lands on Ask, with no
+    /// course chosen (Learn AI offers both whenever they want).
+    private func finishOnAsk() {
+        OnboardingTelemetry.landedOnAsk()
+        onJustChat()
+        hasSeenOnboarding = true
     }
 
     /// Route first, then flip the flag: `AppEntryView` re-renders on the flag
@@ -241,6 +300,30 @@ struct OnboardingFlow: View {
     /// `nil` means the flow is done (gate-only installs fall through to Home).
     static func stepAfterLimits(mode: Mode) -> Step? {
         mode == .full ? .path : nil
+    }
+
+    /// Where "Got it" leads.
+    enum Exit: Equatable {
+        /// Another screen of the flow (Your path).
+        case step(Step)
+        /// Spec R2: the first run ends on Ask, no course chosen.
+        case ask
+        /// Gate-only: consent is back; the host shows the app.
+        case gateCleared
+    }
+
+    /// Full mode lands on Ask while coaching is on, else shows Your path as
+    /// before; gate-only is done either way (the host picks Ask or Home).
+    static func exit(afterLimitsIn mode: Mode, landsOnAsk: Bool) -> Exit {
+        guard let next = stepAfterLimits(mode: mode) else { return .gateCleared }
+        return landsOnAsk ? .ask : .step(next)
+    }
+
+    /// A full run interrupted on Your path (consent already recorded) goes
+    /// to Ask when coaching is known to be on. Nothing else skips a screen:
+    /// age, disclosure and limits always run, and a block always wins.
+    static func opensOnAsk(initial: Step, mode: Mode, landsOnAsk: Bool) -> Bool {
+        mode == .full && initial == .path && landsOnAsk
     }
 
     /// The screens that block the student: consent can't stand behind them.

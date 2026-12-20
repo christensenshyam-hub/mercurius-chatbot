@@ -7,9 +7,7 @@ import NetworkingKit
 import PersistenceKit
 import SettingsFeature
 import StudyFeature
-#if os(macOS)
 import ChatFeature
-#endif
 
 /// Shared logger for app-level diagnostics. Surfaces in Console.app
 /// under the `com.mayoailiteracy.mercurius` subsystem when filtered
@@ -63,6 +61,9 @@ public final class AppEnvironment: ObservableObject {
     /// store file) and the launcher Study and Progress share.
     public let studyBank: StudyBankModel
     public let studyLauncher: StudyLauncher
+    /// Spec R2 §10: the local pilot event recorder (device log + memory, no
+    /// network, no ids), shared by Ask, practice and Study.
+    public let coachTelemetry: CoachTelemetry
     /// When the student last did something, for the cold-launch resume.
     public let lastActivityStore: LastActivityStore
     /// The per-device App Store review prompt budget. Never reset.
@@ -181,6 +182,10 @@ public final class AppEnvironment: ObservableObject {
             store: studyStore ?? InMemoryStudyBankStore(),
             preferences: StudyPreferences(defaults: Self.makeDefaults(suite: Self.uiTestStudySuite, arguments: arguments)))
         self.studyBank = studyBank
+        let telemetry = CoachTelemetry(
+            defaults: Self.makeDefaults(suite: Self.uiTestCoachPilotSuite, arguments: arguments))
+        studyBank.telemetry = telemetry
+        self.coachTelemetry = telemetry
         let flag = coachFlag
         self.studyLauncher = StudyLauncher(
             bank: studyBank, service: apiClient, reporting: apiClient,
@@ -395,6 +400,7 @@ public final class AppEnvironment: ObservableObject {
     static let uiTestAgeBlockSuite = "com.mayoailiteracy.mercurius.uitests.ageBlock"
     static let uiTestCertificateSuite = "com.mayoailiteracy.mercurius.uitests.certificate"
     static let uiTestStudySuite = "com.mayoailiteracy.mercurius.uitests.study"
+    static let uiTestCoachPilotSuite = "com.mayoailiteracy.mercurius.uitests.coachPilot"
     static let keepAgeBlockArgument = "-KeepAgeBlock"
 
     static func makeCurriculumProgressPreferences(arguments: [String]) -> PreferenceStore {

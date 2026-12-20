@@ -97,7 +97,8 @@ public final class StudyLauncher {
 
     public func makePracticeModel(for launch: PracticeLaunch) -> PracticeSessionModel {
         PracticeSessionModel(launch: launch, service: service, reporting: reporting,
-                             sessionIdProvider: sessionIdProvider, results: bank.practiceResults(for: launch))
+                             sessionIdProvider: sessionIdProvider, results: bank.practiceResults(for: launch),
+                             telemetry: bank.telemetry)
     }
 
     /// The plan for a scope, as slots on real saved skills (empty: nothing

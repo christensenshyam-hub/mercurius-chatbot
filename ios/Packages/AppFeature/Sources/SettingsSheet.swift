@@ -113,6 +113,9 @@ struct SettingsSheet: View {
                 // too, as does the explicit "Start new chats with" choice.
                 studyBank?.eraseAll()
                 UserDefaultsPreferenceStore().set(nil, for: TutoringPreferenceStore.key)
+                // Spec R2 §10: the pilot recorder's stored days (first
+                // question, last session) describe the old learner too.
+                chatModel.telemetry?.reset()
                 // The Lock Screen card would otherwise keep showing the
                 // erased streak/progress (a lesson open under Settings is
                 // still running one).

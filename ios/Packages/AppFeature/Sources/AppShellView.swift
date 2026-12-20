@@ -53,6 +53,12 @@ struct AppShellView: View {
     /// the shell is up.
     @Binding var pendingLessonId: String?
 
+    /// A tab a link asked for while the shell is already up
+    /// (`mercurius://session` → the learning path). Selected and cleared
+    /// here. With Spec R2 a launch enters the shell on Ask at once, so the
+    /// link can arrive after `initialTab` was read.
+    @Binding var requestedTab: Tab?
+
     /// A stop to open as soon as the shell is up — the first-run flow's
     /// "Start Lesson 1", or Home's next-stop CTA. Presented exactly once
     /// (see `presentInitialStopIfNeeded`).
@@ -186,6 +192,7 @@ struct AppShellView: View {
         reviewPromptStore: ReviewPromptStore,
         scheduler: NotificationScheduler,
         pendingLessonId: Binding<String?>,
+        requestedTab: Binding<Tab?> = .constant(nil),
         initialTab: Tab = .chat,
         initialLesson: Lesson? = nil,
         initialUnitTest: CurriculumFeature.Unit? = nil,
@@ -206,6 +213,7 @@ struct AppShellView: View {
         self.reviewPromptStore = reviewPromptStore
         self.scheduler = scheduler
         self._pendingLessonId = pendingLessonId
+        self._requestedTab = requestedTab
         self.initialLesson = initialLesson
         self.initialUnitTest = initialUnitTest
         self.onGoHome = onGoHome
@@ -242,6 +250,8 @@ struct AppShellView: View {
             // Spec R2 Pass 3: eligible new questions' skills reach the
             // on-device study bank, only once the student opted in.
             model.configureStudy(env.studyBank)
+            // Spec R2 §10: local pilot events (device only, no ids).
+            model.configureTelemetry(env.coachTelemetry)
             return model
         }
     }
@@ -264,7 +274,9 @@ struct AppShellView: View {
             recordTab(selectedTab)
             presentInitialStopIfNeeded()
             presentPendingLesson()
+            selectRequestedTab()
         }
+        .onChange(of: requestedTab) { _, _ in selectRequestedTab() }
         .onChange(of: showsStudyTabs) { _, shown in
             if !shown, selectedTab.needsStudyTabs { selectedTab = .chat }
         }
@@ -424,10 +436,25 @@ struct AppShellView: View {
 
     /// Ask's header (Spec R2 tab bar only): History and New chat, which no
     /// longer have tab items.
+    ///
+    /// Daily Debate slot (DESIGN §8, PROGRESS.md decision 5). PR #155 (open,
+    /// ships off) adds `DailyDebateEntryButton`; when it merges, its button
+    /// goes FIRST in this HStack, behind its own flag, so the order reads
+    /// Daily Debate · History · New chat · Home. Rules for that merge:
+    /// - only here, and only with the R2 tab bar (with coaching off #155
+    ///   keeps its own placement in the legacy chat header);
+    /// - a 44 × 44 pt icon button with an `accessibilityLabel`, like these;
+    ///   this header holds Settings + streak on the left and at most four
+    ///   trailing buttons on a 320 pt phone;
+    /// - Debate itself stays a mode pill (`ModeSelectorView`), Daily Debate
+    ///   keeps its own score and streak (separate from Study / Progress);
+    /// - its Learn AI (Curriculum) button and Home card stay as #155 wrote
+    ///   them.
     private var askHeaderAccessory: (@MainActor () -> AnyView)? {
         guard showsStudyTabs else { return nil }
         return { [chatModel] in
             AnyView(HStack(spacing: 0) {
+                // #155: `DailyDebateEntryButton(...)` goes here (see above).
                 Button {
                     showChatHistory = true
                 } label: {
@@ -502,6 +529,19 @@ struct AppShellView: View {
     /// unit check's. From the Curriculum tab no such sheet can be up.
     static func pendingLessonDelay(closingUnitTest: Bool, fromTab: Tab) -> Duration {
         closingUnitTest || fromTab != .curriculum ? .milliseconds(600) : .milliseconds(250)
+    }
+
+    /// Select the tab a link asked for (a destination only), then clear it.
+    private func selectRequestedTab() {
+        guard let request = requestedTab else { return }
+        requestedTab = nil
+        if let tab = Self.tab(forRequest: request, showsStudyTabs: showsStudyTabs) { selectedTab = tab }
+    }
+
+    /// The tab a link's request selects: a destination this tab bar has.
+    static func tab(forRequest tab: Tab, showsStudyTabs: Bool) -> Tab? {
+        guard tab.isDestination, !tab.needsStudyTabs || showsStudyTabs else { return nil }
+        return tab
     }
 
     /// Remember the destination tab for the cold-launch resume.

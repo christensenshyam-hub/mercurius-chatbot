@@ -46,3 +46,12 @@ topic / a starter as plan requests in the app's exact shape and slot order; see
 `NetworkingKit/Tests/PracticePlanWireTranscriptTests.swift` and `StudyFeature/Tests/StudyWireReplayTests.swift`.
 `wire/pass3-decoding-cases.json`: synthetic client decoding cases for plan responses and the
 `coach` frame's study-bank payload (`NetworkingKit/Tests/PracticePlanDecodingFixtureTests.swift`).
+`wire/pass4-transcript.json`: the Pass 4 recorded transcript (launch: the config probe on and off; the
+spec §13 demo — photo upload, the photo turn, a wrong tap, the right tap, "Try one on your own", one
+grade — and the ignore path; plus `counts` (model calls / counted turns / photo uploads per path) and
+`metrics` (the `/metrics` deltas); see `tests/specR2Pass4WireContract.test.js`, re-record with
+`SPEC_R2_WIRE_RECORD=1 node --test tests/specR2Pass4WireContract.test.js`), replayed through the real
+`APIClient` with the pilot recorder by `ChatFeature/Tests/DemoWireReplayTests.swift`.
+`wire/pass4-config-cases.json`: synthetic `GET /api/coach/config` bodies (old and new, unknown fields,
+malformed, errors) and what the app caches and where the first run lands
+(`AppFeature/Tests/CoachConfigFixtureTests.swift`).

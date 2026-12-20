@@ -362,12 +362,16 @@ public struct RootView: View {
         bootstrapState = result
         #else
         if case .ready = result {
+            let gateShows = AppEntryView.gateShowsAtLaunch()
             let resume = LaunchResume.tab(
                 store: env.lastActivityStore,
-                gateShows: AppEntryView.gateShowsAtLaunch()
+                gateShows: gateShows
             )
+            // The welcome beat (and its streak seed) still plays before Ask;
+            // only a recent resume skips it.
             if resume == nil { await holdLaunchScreen(since: start) }
-            resumeTab = resume
+            resumeTab = LaunchResume.coldLaunchTab(resume: resume, gateShows: gateShows,
+                                                   landsOnAsk: AppEntryView.landsOnAsk(env: env))
         }
         bootstrapState = result
         #endif
