@@ -140,6 +140,16 @@ describe('parseRound: strict, rejects and never repairs', () => {
     assert.equal(dd.parseRound(JSON.stringify({ ...ok, rebuttal: 'Line one.\nLine two.' }), { round: 1 }).rebuttal, 'Line one.\nLine two.');
   });
 
+  test('a null or empty optional key is dropped, never filled in', () => {
+    // Real-model screen 2026-12-20: Sonnet 5.5 sometimes writes these.
+    assert.deepEqual(dd.parseRound(JSON.stringify({ ...ok, notice: null }), { round: 1 }), { kind: 'scored', ...ok, notice: null });
+    assert.deepEqual(dd.parseRound(JSON.stringify({ ...ok, wellDone: '', tryTomorrow: null }), { round: 3 }), { kind: 'scored', ...ok, notice: null });
+    // Round 5 still needs both coaching lines, with words in them.
+    assert.equal(dd.parseRound(JSON.stringify({ ...closing, wellDone: '' }), { round: 5 }), null);
+    assert.equal(dd.parseRound(JSON.stringify({ ...closing, tryTomorrow: null }), { round: 5 }), null);
+    assert.deepEqual(dd.parseRound(JSON.stringify({ ...closing, notice: null }), { round: 5 }), { kind: 'scored', ...closing, notice: null });
+  });
+
   test('every off-shape reply is null', () => {
     const bad = [
       null, '', 'not json', '[]', '"green"',
