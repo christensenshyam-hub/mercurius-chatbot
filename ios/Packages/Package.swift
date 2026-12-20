@@ -18,6 +18,7 @@ let package = Package(
         .library(name: "ChatFeature", targets: ["ChatFeature"]),
         .library(name: "CurriculumFeature", targets: ["CurriculumFeature"]),
         .library(name: "SettingsFeature", targets: ["SettingsFeature"]),
+        .library(name: "StudyFeature", targets: ["StudyFeature"]),
         .library(name: "EngagementFeature", targets: ["EngagementFeature"]),
         .library(name: "MercuriusActivity", targets: ["MercuriusActivity"]),
         .library(name: "AppFeature", targets: ["AppFeature"]),
@@ -152,6 +153,25 @@ let package = Package(
             path: "SettingsFeature/Tests"
         ),
 
+        // MARK: StudyFeature
+        //
+        // Spec R2 Pass 3: Study and Progress over the on-device study bank
+        // (PersistenceKit/StudyBank). It reuses ChatFeature's practice engine
+        // (PracticeItemState, PracticeItemPanel, PracticeView) rather than
+        // building a second one, so it may import ChatFeature
+        // (DependencyGraphTests `allowedCrossFeatureDeps`); ChatFeature never
+        // imports it (it sees the bank through `StudyTopicSaving`).
+        .target(
+            name: "StudyFeature",
+            dependencies: ["DesignSystem", "NetworkingKit", "PersistenceKit", "ChatFeature"],
+            path: "StudyFeature/Sources"
+        ),
+        .testTarget(
+            name: "StudyFeatureTests",
+            dependencies: ["StudyFeature", "ChatFeature", "PersistenceKit", "NetworkingKit"],
+            path: "StudyFeature/Tests"
+        ),
+
         // MARK: EngagementFeature
         .target(
             name: "EngagementFeature",
@@ -186,6 +206,7 @@ let package = Package(
                 "ChatFeature",
                 "CurriculumFeature",
                 "SettingsFeature",
+                "StudyFeature",
                 "EngagementFeature",
                 "MercuriusActivity",
                 "LessonInteractives",
@@ -197,7 +218,7 @@ let package = Package(
             name: "AppFeatureTests",
             dependencies: ["AppFeature", "ChatFeature", "CurriculumFeature", "EngagementFeature",
                            "NetworkingKit", "PersistenceKit", "SettingsFeature", "LessonInteractives",
-                           "LessonPlayer"],
+                           "LessonPlayer", "StudyFeature"],
             path: "AppFeature/Tests"
         ),
 

@@ -128,6 +128,13 @@ public final class ChatViewModel {
     @ObservationIgnored private var tutoringDefaultProvider: @MainActor () -> TutoringStyle = { .answerFirst }
     /// "Retry question" for a missing card.
     @ObservationIgnored private var coachRetrier: CoachRetrying?
+    /// Spec R2 Pass 3: the on-device study bank (opt-in). Nil: nothing is
+    /// ever saved from the chat (tests, previews, the Mac).
+    @ObservationIgnored public private(set) var studyTopics: StudyTopicSaving?
+    /// Answers whose savable card arrived in this app run (Spec R2 Pass 3):
+    /// only these bring the "Save topics" invitation, and only these are
+    /// saved when it is accepted. A thread restored from History has none.
+    @ObservationIgnored private var liveStudyExchanges: Set<UUID> = []
     /// The newest request's id: a card whose request isn't this one arrived
     /// late and never takes over the newest problem.
     @ObservationIgnored private var latestRequestId: String?
@@ -801,6 +808,12 @@ public final class ChatViewModel {
         coachRetrier = retrier
     }
 
+    /// Connect the study bank (Spec R2 Pass 3). Only eligible new questions'
+    /// skills reach it, and only while the student has chosen to save them.
+    public func configureStudy(_ study: StudyTopicSaving?) {
+        studyTopics = study
+    }
+
     /// Coaching applies to this thread: on for this build and server, free
     /// chat (never a lesson), the ordinary (`socratic`) server mode.
     public var coachEnabled: Bool {
@@ -898,6 +911,14 @@ public final class ChatViewModel {
         messages[idx].coach = next
         if messages[idx].serverMessageId == nil { messages[idx].serverMessageId = event.messageId }
         persistUpdate(of: messages[idx])
+        // Spec §6: an eligible new question's skill goes to the study bank
+        // (when the student chose to save topics). The server decides
+        // eligibility (`bankEligible`: never chit-chat, safety, a lesson, a
+        // card reply or a direct request); one encounter per answer.
+        if let card = next, card.bankEligible, card.skill != nil { liveStudyExchanges.insert(assistantId) }
+        if let card = next, card.bankEligible, let skill = card.skill, let study = studyTopics, study.savesTopics {
+            study.recordEncounter(skill: skill, conversationId: conversationId, messageId: assistantId)
+        }
     }
 
     /// A `coach_state` frame: the reply moved its card (the same card, never
@@ -906,6 +927,9 @@ public final class ChatViewModel {
         let id = cardMessageId ?? messages.last { $0.coach?.card?.cardId == event.cardId }?.id
         guard let id else { return }
         updateCard(id) { $0.apply(event) }
+        // "Merc was wrong": nothing derived from that answer counts any more,
+        // practice already answered on it included (spec §11).
+        if event.invalidated { studyTopics?.invalidateDerived(messageId: id) }
     }
 
     /// `complete` after `answer_done`: the server's final text for the
@@ -1106,7 +1130,66 @@ public final class ChatViewModel {
               message.role == .assistant, let card = message.coach,
               let skill = card.practiceSkill else { return nil }
         let source: PracticeLaunch.Source = card.isClosed ? .tryOnYourOwn : .practiceThis
-        return PracticeLaunch(skill: skill, sourceQuestion: precedingUserTurn(before: message), source: source)
+        return PracticeLaunch(skill: skill, sourceQuestion: precedingUserTurn(before: message), source: source,
+                              sourceMessageId: message.id, sourceConversationId: conversationId)
+    }
+
+    // MARK: - Spec R2 Pass 3: the study bank from the chat
+
+    /// The skill an answer's card could save: an eligible new question's
+    /// skill (never one Merc took back).
+    public func savableSkill(for messageId: UUID) -> CoachSkill? {
+        guard let card = messages.first(where: { $0.id == messageId })?.coach, card.bankEligible,
+              !card.isInvalidated else { return nil }
+        return card.skill
+    }
+
+    /// The card's skill is already in the saved bank.
+    public func isSavedForReview(_ messageId: UUID) -> Bool {
+        guard let skill = savableSkill(for: messageId), let study = studyTopics else { return false }
+        return study.isSaved(skill: skill)
+    }
+
+    /// The individual Save action (spec §6): this one skill, whatever the
+    /// automatic choice; first in review; its score untouched. No request.
+    public func saveForReview(messageId: UUID) {
+        guard let skill = savableSkill(for: messageId), let study = studyTopics else { return }
+        study.saveForReview(skill: skill, conversationId: conversationId, messageId: messageId)
+    }
+
+    /// "Save topics for practice?" may show at the end of the thread: never
+    /// answered before, nothing streaming, and an exchange with a savable
+    /// skill that the student had in THIS app run is over (answered, set
+    /// aside or dismissed). It never covers an answer or a live card, and an
+    /// old thread reopened from History never brings it back (spec §6).
+    public var showsStudyInvitation: Bool {
+        guard let study = studyTopics, study.offersInvitation, coachEnabled, !isReplying else { return false }
+        return messages.contains { message in
+            guard liveStudyExchanges.contains(message.id), let card = message.coach, card.bankEligible,
+                  card.skill != nil, !card.isInvalidated else { return false }
+            switch card.status {
+            case .finished, .explained, .released, .dismissed, .inactive: return true
+            case .pending, .open, .awaitingReply, .unavailable: return false
+            }
+        }
+    }
+
+    /// "Save topics": saving starts now, with the exchanges the invitation
+    /// was about: the ones the student had in this thread during this app
+    /// run. Older chats, and older exchanges of a thread reopened from
+    /// History, are never imported (spec §6).
+    public func acceptStudyInvitation() {
+        guard let study = studyTopics else { return }
+        study.acceptSaving()
+        for message in messages where liveStudyExchanges.contains(message.id) {
+            guard let skill = savableSkill(for: message.id) else { continue }
+            study.recordEncounter(skill: skill, conversationId: conversationId, messageId: message.id)
+        }
+    }
+
+    /// "Not now": nothing is saved, and the question never comes back.
+    public func declineStudyInvitation() {
+        studyTopics?.declineSaving()
     }
 
     /// "Move on": the card folds away. No request, no score, no reminder.
@@ -1168,6 +1251,14 @@ public final class ChatViewModel {
         messages[now].coach = next
         activeCoachMessageId = messageId
         persistUpdate(of: messages[now])
+        // The retried card is this answer's card: the study bank treats it
+        // as the frame that never came (one encounter per answer).
+        if next.bankEligible, let skill = next.skill {
+            liveStudyExchanges.insert(messageId)
+            if let study = studyTopics, study.savesTopics {
+                study.recordEncounter(skill: skill, conversationId: conversationId, messageId: messageId)
+            }
+        }
     }
 
     /// A failure before the server could count the request (offline, the
@@ -1621,7 +1712,13 @@ public final class ChatViewModel {
     public func deleteConversation(id: UUID) {
         guard let store else { return }
         let wasActive = (conversationId == id)
+        // Spec §6: deleting a source removes what only it supported in the
+        // study bank (other work is kept). The thread's message ids also
+        // catch links a practice sheet saved.
+        let messageIds = Set(store.loadMessages(conversationId: id).map(\.id))
+            .union(wasActive ? Set(messages.map(\.id)) : [])
         store.delete(conversationId: id)
+        studyTopics?.forgetSources(conversationId: id, messageIds: messageIds)
         if wasActive {
             startNewConversation()
         }

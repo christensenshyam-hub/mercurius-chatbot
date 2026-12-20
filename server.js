@@ -3754,7 +3754,7 @@ app.post('/api/coach/retry', chatLimiter, validate(CoachRetryRequest, { endpoint
     const cut = cutCoachText(raw);
     const parsed = isCrisisReply(raw)
       ? { status: 'none' }
-      : parseCard(cut.block && cut.block.tag === 'merc_asks' ? cut.block.raw : null, { answer: a });
+      : parseCard(cut.block && cut.block.tag === 'merc_asks' ? cut.block.raw : null, { answer: a, question: q });
     if (parsed.status !== 'open') {
       metrics.coachCardTotal.inc({ status: parsed.status === 'none' ? 'none' : 'unavailable', reason: parsed.reason || 'none' });
       return res.status(422).json({ error: 'no_question', reason: parsed.reason || 'none', message: "Merc couldn't come up with a question for this one." });

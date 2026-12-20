@@ -9,6 +9,7 @@ import PersistenceKit
 import SettingsFeature
 import EngagementFeature
 import LessonPlayer
+import StudyFeature
 
 /// The TabView host. Owns the selected-tab binding and, crucially, a
 /// single shared `ChatViewModel` so switching tabs doesn't wipe the
@@ -130,15 +131,44 @@ struct AppShellView: View {
     /// mid-lesson can take the "Streak ends in" countdown off the card.
     @State private var activityLessonId: String?
 
+    /// Raw values are stored (`LastActivityStore.lastTab`) and kept: `chat`
+    /// is Ask and `curriculum` is Learn AI under Spec R2 (PROGRESS.md
+    /// decision 11), so a resume from an older build lands in the same place.
     enum Tab: String, Hashable {
         case chat
         case history       // action: present chat-history sheet
         case newChat       // action: startNewConversation()
         case curriculum
+        /// Spec R2 Pass 3: saved topics, reviews, tests, topic practice.
+        case study
+        /// Spec R2 Pass 3: independent results (the AI-literacy hub is a
+        /// link inside it).
+        case progress
 
         /// A real destination (not an action tab) — the only tabs worth
         /// reopening on a later launch.
-        var isDestination: Bool { self == .chat || self == .curriculum }
+        var isDestination: Bool {
+            switch self {
+            case .chat, .curriculum, .study, .progress: return true
+            case .history, .newChat: return false
+            }
+        }
+
+        /// Shown only with the Spec R2 tab bar.
+        var needsStudyTabs: Bool { self == .study || self == .progress }
+    }
+
+    /// Spec R2 Pass 3 (spec §4): Ask · Study · Progress · Learn AI while
+    /// coaching is on, and also while saved study data exists (so a server
+    /// switch-off never hides what the student saved; practice then says it
+    /// isn't available). Otherwise today's Chat · History · New Chat ·
+    /// Curriculum, unchanged.
+    private var showsStudyTabs: Bool {
+        Self.showsStudyTabs(coachOn: env.coachFlag.isOn, hasSavedStudy: env.studyBank.hasSavedData)
+    }
+
+    static func showsStudyTabs(coachOn: Bool, hasSavedStudy: Bool) -> Bool {
+        coachOn || hasSavedStudy
     }
 
     init(
@@ -209,6 +239,9 @@ struct AppShellView: View {
                 tutoringDefault: { TutoringPreferenceStore.storedDefault(in: UserDefaultsPreferenceStore()) },
                 retrier: apiClient
             )
+            // Spec R2 Pass 3: eligible new questions' skills reach the
+            // on-device study bank, only once the student opted in.
+            model.configureStudy(env.studyBank)
             return model
         }
     }
@@ -216,32 +249,7 @@ struct AppShellView: View {
     // MARK: - Body
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            chatTab
-                .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                .tag(Tab.chat)
-
-            // The History tab is an action — the body just mirrors
-            // the chat tab's content so the visual transition during
-            // tap-then-revert doesn't flash empty. The sheet
-            // attached below the TabView is what the user actually
-            // sees once `showChatHistory` flips on.
-            chatTab
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-                .tag(Tab.history)
-
-            // Same pattern: action tab. `square.and.pencil` is the
-            // standard iOS "compose / new" symbol — recognizable.
-            chatTab
-                .tabItem { Label("New Chat", systemImage: "square.and.pencil") }
-                .tag(Tab.newChat)
-
-            // "Lessons" for a Basics learner (plain words, review
-            // 2026-10-22); the Deep dive keeps "Curriculum".
-            curriculumTab
-                .tabItem { Label(trackStore.track == .basics ? BasicsPathCopy.title : "Curriculum", systemImage: "book") }
-                .tag(Tab.curriculum)
-        }
+        tabView
         // The selected tab's icon and label, and the text buttons below:
         // Night's readable indigo. The fill indigo drew the selected label
         // at 3.2:1 on its highlight.
@@ -251,10 +259,17 @@ struct AppShellView: View {
             recordTab(newValue)
         }
         .onAppear {
+            // A resumed Study/Progress tab needs the Spec R2 tab bar.
+            if selectedTab.needsStudyTabs, !showsStudyTabs { selectedTab = .chat }
             recordTab(selectedTab)
             presentInitialStopIfNeeded()
             presentPendingLesson()
         }
+        .onChange(of: showsStudyTabs) { _, shown in
+            if !shown, selectedTab.needsStudyTabs { selectedTab = .chat }
+        }
+        // Study and Progress start sessions; one presenter for both tabs.
+        .studySheets(env.studyLauncher)
         // A reminder tapped while the shell is already up.
         .onChange(of: pendingLessonId) { _, _ in presentPendingLesson() }
         #if os(iOS) || os(macOS)
@@ -361,6 +376,81 @@ struct AppShellView: View {
         }
     }
 
+    /// The tab bar. With Spec R2 on: Ask, Study, Progress, Learn AI (History
+    /// and New chat move into Ask's header). Otherwise today's four items.
+    private var tabView: some View {
+        TabView(selection: $selectedTab) {
+            if showsStudyTabs {
+                chatTab
+                    .tabItem { Label("Ask", systemImage: "bubble.left.and.text.bubble.right") }
+                    .tag(Tab.chat)
+                StudyView(launcher: env.studyLauncher)
+                    .tabItem { Label(StudyCopy.studyTitle, systemImage: "books.vertical") }
+                    .tag(Tab.study)
+                StudyProgressView(launcher: env.studyLauncher, onOpenAILiteracy: { showProgress = true })
+                    .tabItem { Label(StudyCopy.progressTitle, systemImage: "chart.bar.xaxis") }
+                    .tag(Tab.progress)
+                curriculumTab
+                    .tabItem { Label("Learn AI", systemImage: "book") }
+                    .tag(Tab.curriculum)
+            } else {
+                chatTab
+                    .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+                    .tag(Tab.chat)
+
+                // The History tab is an action — the body just mirrors
+                // the chat tab's content so the visual transition during
+                // tap-then-revert doesn't flash empty. The sheet
+                // attached below the TabView is what the user actually
+                // sees once `showChatHistory` flips on.
+                chatTab
+                    .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                    .tag(Tab.history)
+
+                // Same pattern: action tab. `square.and.pencil` is the
+                // standard iOS "compose / new" symbol — recognizable.
+                chatTab
+                    .tabItem { Label("New Chat", systemImage: "square.and.pencil") }
+                    .tag(Tab.newChat)
+
+                // "Lessons" for a Basics learner (plain words, review
+                // 2026-10-22); the Deep dive keeps "Curriculum".
+                curriculumTab
+                    .tabItem { Label(trackStore.track == .basics ? BasicsPathCopy.title : "Curriculum", systemImage: "book") }
+                    .tag(Tab.curriculum)
+            }
+        }
+    }
+
+    /// Ask's header (Spec R2 tab bar only): History and New chat, which no
+    /// longer have tab items.
+    private var askHeaderAccessory: (@MainActor () -> AnyView)? {
+        guard showsStudyTabs else { return nil }
+        return { [chatModel] in
+            AnyView(HStack(spacing: 0) {
+                Button {
+                    showChatHistory = true
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("History")
+                .accessibilityHint("Your earlier chats")
+                Button {
+                    chatModel.startNewConversation()
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("New chat")
+            })
+        }
+    }
+
     /// One-shot: open `initialLesson` / `initialUnitTest` after the shell is in
     /// the hierarchy. Not `State(initialValue:)` — a `fullScreenCover(item:)`
     /// that is non-nil on the very first render can fail to present until its
@@ -452,7 +542,7 @@ struct AppShellView: View {
         case .newChat:
             chatModel.startNewConversation()
             selectedTab = oldValue == .newChat ? .chat : oldValue
-        case .chat, .curriculum:
+        case .chat, .curriculum, .study, .progress:
             break
         }
     }
@@ -469,7 +559,8 @@ struct AppShellView: View {
                                   streakStore, achievementStore, progress, progressSync,
                                   reminderStore, scheduler, onConsentWithdrawn,
                                   certificates = env.certificates, lessonAttempts = env.lessonAttempts,
-                                  homeOffers = env.reminderCardStore] in
+                                  homeOffers = env.reminderCardStore, studyBank = env.studyBank,
+                                  showsStudy = showsStudyTabs] in
                 AnyView(
                     SettingsSheet(
                         sessionIdentity: sessionIdentity,
@@ -495,7 +586,10 @@ struct AppShellView: View {
                         certificates: certificates,
                         lessonAttempts: lessonAttempts,
                         // Home's reminder offers can come back after a reset.
-                        homeOffers: homeOffers
+                        homeOffers: homeOffers,
+                        // Spec R2 Pass 3: erased with the rest.
+                        studyBank: studyBank,
+                        showsStudySettings: showsStudy
                     )
                 )
             },
@@ -503,7 +597,8 @@ struct AppShellView: View {
                 AnyView(StreakChip(streakStore: streakStore, action: { showProgress = true }))
             },
             onGoHome: onGoHome,
-            dismissSheetsToken: chatSheetsDismissToken
+            dismissSheetsToken: chatSheetsDismissToken,
+            askHeaderAccessory: askHeaderAccessory
         )
     }
 

@@ -16,6 +16,11 @@ struct CoachCardActions {
     /// Nil (the Mac, previews), or a card with no skill to practice: the
     /// chip isn't drawn rather than drawn dead.
     var practiceThis: ((UUID) -> Void)?
+    /// Pass 3: the individual Save action for the card's skill ("Save for
+    /// review"). Nil (no study bank: the Mac, previews): not drawn.
+    var saveForReview: ((UUID) -> Void)? = nil
+    /// Pass 3: the card's skill is already saved.
+    var isSavedForReview: (UUID) -> Bool = { _ in false }
 }
 
 /// How one card is drawn right now. Decided by the list from the model's
@@ -110,6 +115,31 @@ struct MercAsksCard: View {
 
     static let practiceThisLabel = "Practice this"
     static let tryOnYourOwnLabel = "Try one on your own"
+    static let saveForReviewLabel = "Save for review"
+    static let savedForReviewLabel = "Saved for review"
+
+    /// The card's skill can be saved: an eligible new question's skill,
+    /// never one Merc took back.
+    private var canSave: Bool {
+        card.bankEligible && card.skill != nil && !card.isInvalidated && actions.saveForReview != nil
+    }
+
+    /// "Save for review" (or "Saved for review" once it is in the bank).
+    @ViewBuilder
+    private var saveChip: some View {
+        if canSave, let save = actions.saveForReview {
+            if actions.isSavedForReview(messageId) {
+                Label(Self.savedForReviewLabel, systemImage: "bookmark.fill")
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Saved for review in Study")
+            } else {
+                chip(Self.saveForReviewLabel, systemImage: "bookmark") { save(messageId) }
+                    .accessibilityHint("Saves this topic on this device so Study can quiz you on it later")
+            }
+        }
+    }
 
     // MARK: - Pieces
 
@@ -160,18 +190,22 @@ struct MercAsksCard: View {
     }
 
     private var foldedRow: some View {
-        HStack(alignment: .center, spacing: BrandSpacing.sm) {
-            mercIcon
-            Text(Self.foldedLabel(prompt: card.card?.prompt ?? ""))
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            chip("Answer", systemImage: "arrow.uturn.down") { actions.reactivate(messageId) }
-                .accessibilityHint("Brings back Merc's question about this answer")
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: BrandSpacing.sm) {
+                mercIcon
+                Text(Self.foldedLabel(prompt: card.card?.prompt ?? ""))
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                chip("Answer", systemImage: "arrow.uturn.down") { actions.reactivate(messageId) }
+                    .accessibilityHint("Brings back Merc's question about this answer")
+            }
+            .accessibilityElement(children: .contain)
+            // Pass 3: the topic can still be saved after the card was set aside.
+            saveChip
         }
-        .accessibilityElement(children: .contain)
     }
 
     private var closedCard: some View {
@@ -179,11 +213,20 @@ struct MercAsksCard: View {
             closedSummary
             // Spec §5.4: a finished exchange ends with a fresh practice
             // action (when the server offered one), never a new card.
-            if card.practiceSkill != nil, let practice = actions.practiceThis {
-                chip(Self.tryOnYourOwnLabel, systemImage: "pencil.and.list.clipboard") { practice(messageId) }
-                    .accessibilityHint("Starts a new problem on this skill to try on your own")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: BrandSpacing.sm) { closedChips }
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) { closedChips }
             }
         }
+    }
+
+    @ViewBuilder
+    private var closedChips: some View {
+        if card.practiceSkill != nil, let practice = actions.practiceThis {
+            chip(Self.tryOnYourOwnLabel, systemImage: "pencil.and.list.clipboard") { practice(messageId) }
+                .accessibilityHint("Starts a new problem on this skill to try on your own")
+        }
+        saveChip
     }
 
     private var closedSummary: some View {

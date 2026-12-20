@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "label": "Starter topics",
+  "notice": "Written by Mercurius to get you started. Not official exam content and not a full course.",
+  "source": "Mirrors ios/Packages/StudyFeature/Sources/StarterTopics.swift (subject = the course title). Original content; server-side checks in tests/practicePlanServer.test.js.",
+  "courses": [
+    {
+      "id": "ap-calculus",
+      "title": "AP Calculus",
+      "topics": [
+        {
+          "id": "ap-calculus-chain-rule",
+          "title": "Chain rule",
+          "skill": {
+            "version": 1,
+            "subject": "AP Calculus",
+            "topic": "Derivatives",
+            "skill": "Chain rule",
+            "objective": "Differentiate a function built from one function inside another."
+          }
+        },
+        {
+          "id": "ap-calculus-u-substitution",
+          "title": "u-substitution",
+          "skill": {
+            "version": 1,
+            "subject": "AP Calculus",
+            "topic": "Integrals",
+            "skill": "u-substitution",
+            "objective": "Evaluate an integral by substituting for an inner expression."
+          }
+        }
+      ]
+    },
+    {
+      "id": "chemistry",
+      "title": "Chemistry",
+      "topics": [
+        {
+          "id": "chemistry-limiting-reactants",
+          "title": "Limiting reactants",
+          "skill": {
+            "version": 1,
+            "subject": "Chemistry",
+            "topic": "Stoichiometry",
+            "skill": "Limiting reactants",
+            "objective": "Find product yield from the starting amounts of two reactants."
+          }
+        },
+        {
+          "id": "chemistry-ideal-gas-law",
+          "title": "Ideal gas law",
+          "skill": {
+            "version": 1,
+            "subject": "Chemistry",
+            "topic": "Gases",
+            "skill": "Ideal gas law",
+            "objective": "Relate pressure, volume, temperature and amount of a gas."
+          }
+        }
+      ]
+    },
+    {
+      "id": "psychology",
+      "title": "Psychology",
+      "topics": [
+        {
+          "id": "psychology-encoding-and-retrieval",
+          "title": "Encoding and retrieval",
+          "skill": {
+            "version": 1,
+            "subject": "Psychology",
+            "topic": "Memory",
+            "skill": "Encoding and retrieval",
+            "objective": "Explain how information is stored and recalled, with an example."
+          }
+        },
+        {
+          "id": "psychology-correlation-and-causation",
+          "title": "Correlation and causation",
+          "skill": {
+            "version": 1,
+            "subject": "Psychology",
+            "topic": "Research methods",
+            "skill": "Correlation and causation",
+            "objective": "Decide what a study design can and cannot show."
+          }
+        }
+      ]
+    },
+    {
+      "id": "us-history",
+      "title": "US History",
+      "topics": [
+        {
+          "id": "us-history-federalists-and-anti-federalists",
+          "title": "Federalists and Anti-Federalists",
+          "skill": {
+            "version": 1,
+            "subject": "US History",
+            "topic": "Founding era",
+            "skill": "Federalists and Anti-Federalists",
+            "objective": "Compare the arguments for and against ratifying the Constitution."
+          }
+        },
+        {
+          "id": "us-history-reconstruction-amendments",
+          "title": "Reconstruction amendments",
+          "skill": {
+            "version": 1,
+            "subject": "US History",
+            "topic": "Reconstruction",
+            "skill": "Reconstruction amendments",
+            "objective": "Identify what the 13th, 14th and 15th Amendments changed."
+          }
+        }
+      ]
+    },
+    {
+      "id": "biology",
+      "title": "Biology",
+      "topics": [
+        {
+          "id": "biology-cellular-respiration",
+          "title": "Cellular respiration",
+          "skill": {
+            "version": 1,
+            "subject": "Biology",
+            "topic": "Energy in cells",
+            "skill": "Cellular respiration",
+            "objective": "Trace how cells release energy from glucose."
+          }
+        },
+        {
+          "id": "biology-punnett-squares",
+          "title": "Punnett squares",
+          "skill": {
+            "version": 1,
+            "subject": "Biology",
+            "topic": "Genetics",
+            "skill": "Punnett squares",
+            "objective": "Predict offspring ratios from parents' genotypes."
+          }
+        }
+      ]
+    },
+    {
+      "id": "human-geography",
+      "title": "Human Geography",
+      "topics": [
+        {
+          "id": "human-geography-demographic-transition-model",
+          "title": "Demographic transition model",
+          "skill": {
+            "version": 1,
+            "subject": "Human Geography",
+            "topic": "Population",
+            "skill": "Demographic transition model",
+            "objective": "Place a country in a stage from its birth and death rates."
+          }
+        },
+        {
+          "id": "human-geography-central-place-theory",
+          "title": "Central place theory",
+          "skill": {
+            "version": 1,
+            "subject": "Human Geography",
+            "topic": "Cities",
+            "skill": "Central place theory",
+            "objective": "Explain how settlement size relates to the services offered."
+          }
+        }
+      ]
+    }
+  ]
+}

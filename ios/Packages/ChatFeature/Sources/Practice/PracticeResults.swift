@@ -17,11 +17,21 @@ public struct PracticeAttempt: Equatable, Sendable, Codable, Identifiable {
     public let launchSource: PracticeLaunch.Source
     /// Reported as a problem: kept out of every score pending review.
     public internal(set) var excluded: Bool
+    /// The submission the grade answered (Pass 3: the study bank dedupes on
+    /// it, so a retry or relaunch replay is never counted twice). Optional:
+    /// attempts recorded before Pass 3 have none.
+    public let submissionId: String?
+    /// The server's comparison reason for a miss (`wrong_unit`, `sign`…).
+    public let reason: String?
+    /// The item as the student saw it (Pass 3 caches it with the result so
+    /// a session can be resumed and its stems avoided next time).
+    public let item: PracticeItem?
 
     public var id: String { itemId }
 
     public init(itemId: String, skill: CoachSkill, origin: String, correct: Bool, eligible: Bool,
-                submittedAt: Date, launchSource: PracticeLaunch.Source, excluded: Bool = false) {
+                submittedAt: Date, launchSource: PracticeLaunch.Source, excluded: Bool = false,
+                submissionId: String? = nil, reason: String? = nil, item: PracticeItem? = nil) {
         self.itemId = itemId
         self.skill = skill
         self.origin = origin
@@ -30,6 +40,9 @@ public struct PracticeAttempt: Equatable, Sendable, Codable, Identifiable {
         self.submittedAt = submittedAt
         self.launchSource = launchSource
         self.excluded = excluded
+        self.submissionId = submissionId
+        self.reason = reason
+        self.item = item
     }
 
     /// Counts toward independent results: eligible and not excluded.

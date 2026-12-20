@@ -11,6 +11,8 @@ public struct PracticeLaunch: Identifiable, Equatable, Sendable {
         case practiceThis = "practice_this"
         /// "Try one on your own" at the end of a coaching exchange.
         case tryOnYourOwn = "try_on_your_own"
+        /// Pass 3: one skill from Study or Progress ("Practice this skill").
+        case study
     }
 
     public let id: UUID
@@ -19,12 +21,21 @@ public struct PracticeLaunch: Identifiable, Equatable, Sendable {
     /// the wire). Never shown in the item.
     public let sourceQuestion: String?
     public let source: Source
+    /// The local id of the answer whose card started it (Pass 3: the study
+    /// bank links cached items to it, so deleting the chat invalidates them).
+    public let sourceMessageId: UUID?
+    /// The local conversation that answer belongs to, so deleting the chat
+    /// removes the bank's link to it (spec §6).
+    public let sourceConversationId: UUID?
 
-    public init(id: UUID = UUID(), skill: CoachSkill, sourceQuestion: String?, source: Source) {
+    public init(id: UUID = UUID(), skill: CoachSkill, sourceQuestion: String?, source: Source,
+                sourceMessageId: UUID? = nil, sourceConversationId: UUID? = nil) {
         self.id = id
         self.skill = skill
         self.sourceQuestion = sourceQuestion
         self.source = source
+        self.sourceMessageId = sourceMessageId
+        self.sourceConversationId = sourceConversationId
     }
 }
 
@@ -323,7 +334,7 @@ public struct PracticeItemState: Equatable, Sendable {
     /// What kind of slip a miss was, when the server's comparison knows
     /// (spec §7: tell an arithmetic slip from a wrong principle). Nil: say
     /// nothing more than "Not quite" — never guess at a misconception.
-    static func slipNote(reason: String?) -> String? {
+    public static func slipNote(reason: String?) -> String? {
         switch reason {
         case "wrong_unit": return "Check the unit."
         case "sign": return "Close: check the sign."
@@ -457,7 +468,7 @@ public final class PracticeSessionModel {
         }
     }
 
-    static func stem(_ item: PracticeItem) -> String {
+    public static func stem(_ item: PracticeItem) -> String {
         item.question.cappedUTF16(PracticeItemsRequest.maxAvoidLength)
     }
 
@@ -511,7 +522,8 @@ public final class PracticeSessionModel {
         let attempt = PracticeAttempt(
             itemId: state.item.itemId, skill: launch.skill, origin: result.origin ?? state.item.origin,
             correct: result.outcome == .correct, eligible: result.eligible, submittedAt: now(),
-            launchSource: launch.source, excluded: state.isExcluded)
+            launchSource: launch.source, excluded: state.isExcluded,
+            submissionId: state.submission?.submissionId, reason: result.reason, item: state.item)
         results.record(attempt)
         if state.isExcluded { results.exclude(itemId: state.item.itemId) }
         state.markRecorded()
@@ -638,7 +650,7 @@ public final class PracticeSessionModel {
 
     /// What a reviewer sees: the item exactly as the student saw it, and
     /// after grading the keyed answer the server returned (never before).
-    static func reportContent(_ state: PracticeItemState) -> String {
+    public static func reportContent(_ state: PracticeItemState) -> String {
         var lines = ["Practice item: \(state.item.question)"]
         for (index, choice) in state.item.choices.enumerated() {
             lines.append("\(ChatAnnouncement.letter(index))) \(choice.label)")
@@ -652,7 +664,7 @@ public final class PracticeSessionModel {
     }
 
     /// The student's own answer, when they gave one.
-    static func reportUserMessage(_ state: PracticeItemState) -> String? {
+    public static func reportUserMessage(_ state: PracticeItemState) -> String? {
         switch state.submission?.response {
         case .choice(let id)?:
             return state.item.choices.first { $0.id == id }.map { "Answered: \($0.label)" }
@@ -669,14 +681,14 @@ public final class PracticeSessionModel {
 
     // MARK: - Copy and errors (pinned by tests)
 
-    static let genericFailure = "Couldn't start practice. Try again."
-    static let noValidItem = "Merc couldn't write a problem it could check this time. Try again."
-    static let cannotGenerate = "Merc can't make a practice question on that. Try another topic."
-    static let unavailable = "Practice isn't available right now. Your chat still works."
-    static let gradeFailure = "Couldn't check that answer. Try again."
-    static let feedbackFailure = "Merc's question didn't load. Try again."
+    public static let genericFailure = "Couldn't start practice. Try again."
+    public static let noValidItem = "Merc couldn't write a problem it could check this time. Try again."
+    public static let cannotGenerate = "Merc can't make a practice question on that. Try another topic."
+    public static let unavailable = "Practice isn't available right now. Your chat still works."
+    public static let gradeFailure = "Couldn't check that answer. Try again."
+    public static let feedbackFailure = "Merc's question didn't load. Try again."
 
-    static func failure(for error: Error) -> Phase {
+    public static func failure(for error: Error) -> Phase {
         switch error {
         case APIError.crisisSupport:
             return .support
@@ -701,7 +713,7 @@ public final class PracticeSessionModel {
         }
     }
 
-    static func message(for error: Error, fallback: String) -> String {
+    public static func message(for error: Error, fallback: String) -> String {
         if let error = error as? APIError {
             switch error {
             case .unknown, .decoding, .invalidModelOutput, .server, .invalidRequest: return fallback
@@ -711,7 +723,7 @@ public final class PracticeSessionModel {
         return fallback
     }
 
-    static func isCancellation(_ error: Error) -> Bool {
+    public static func isCancellation(_ error: Error) -> Bool {
         if error is CancellationError { return true }
         if case APIError.cancelled = error { return true }
         return false

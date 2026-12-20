@@ -72,6 +72,11 @@ public struct ChatView: View {
     /// isn't blocked by a sheet it can't otherwise reach.
     private let dismissSheetsToken: Int
 
+    /// Spec R2 Pass 3: trailing header controls for Ask (History and New
+    /// chat moved out of the tab bar). DESIGN §8 also reserves this slot for
+    /// the Daily Debate entry button (#155).
+    private let askHeaderAccessory: (@MainActor () -> AnyView)?
+
     /// Where practice results go (Spec R2 Pass 3's study bank). Nil: each
     /// practice screen keeps its results to itself (transient).
     private let practiceResults: (@MainActor () -> any PracticeResultRecording)?
@@ -119,6 +124,7 @@ public struct ChatView: View {
         self.onGoHome = onGoHome
         self.dismissSheetsToken = 0
         self.practiceResults = nil
+        self.askHeaderAccessory = nil
     }
 
     /// Alternate initializer used by `AppShellView`: share an existing
@@ -133,7 +139,8 @@ public struct ChatView: View {
         headerAccessory: (@MainActor () -> AnyView)? = nil,
         onGoHome: (@MainActor () -> Void)? = nil,
         dismissSheetsToken: Int = 0,
-        practiceResults: (@MainActor () -> any PracticeResultRecording)? = nil
+        practiceResults: (@MainActor () -> any PracticeResultRecording)? = nil,
+        askHeaderAccessory: (@MainActor () -> AnyView)? = nil
     ) {
         _model = State(initialValue: model)
         self.apiClient = apiClient
@@ -144,6 +151,7 @@ public struct ChatView: View {
         self.onGoHome = onGoHome
         self.dismissSheetsToken = dismissSheetsToken
         self.practiceResults = practiceResults
+        self.askHeaderAccessory = askHeaderAccessory
     }
 
     public var body: some View {
@@ -282,8 +290,22 @@ public struct ChatView: View {
             coachActions: coachActions,
             activeCoachMessageId: model.activeCoachMessageId,
             canRetryCard: { [model] in model.canRetryCardQuestion($0) },
-            cardsRetrying: model.cardRetryInFlight
+            cardsRetrying: model.cardRetryInFlight,
+            studyInvitation: studyInvitation
         )
+    }
+
+    /// Spec R2 Pass 3: the one-time "Save topics for practice?" (iOS; the
+    /// Mac has no cards, so no exchange to save).
+    private var studyInvitation: AnyView? {
+        #if os(macOS)
+        return nil
+        #else
+        guard model.showsStudyInvitation else { return nil }
+        return AnyView(SaveTopicsInvitationCard(
+            onSave: { [model] in model.acceptStudyInvitation() },
+            onNotNow: { [model] in model.declineStudyInvitation() }))
+        #endif
     }
 
     /// The empty chat is an answer-first one (Spec R2 first-run copy).
@@ -308,7 +330,9 @@ public struct ChatView: View {
             practiceThis: { [model] id in
                 guard activeSheet == nil, let launch = model.practiceLaunch(for: id) else { return }
                 activeSheet = .practice(launch)
-            }
+            },
+            saveForReview: model.studyTopics == nil ? nil : { [model] id in model.saveForReview(messageId: id) },
+            isSavedForReview: { [model] id in model.isSavedForReview(id) }
         )
         #endif
     }
@@ -540,6 +564,9 @@ public struct ChatView: View {
                 .accessibilityLabel("Settings")
             }
             Spacer()
+            if let askHeaderAccessory {
+                askHeaderAccessory()
+            }
             // Home is the lone trailing item so it reads as
             // "exit this context" rather than an in-screen control
             // — mirroring how Cancel/Done sit at the trailing edge
@@ -613,7 +640,7 @@ public struct ChatView: View {
                     service: apiClient,
                     reporting: apiClient,
                     sessionIdProvider: { [sessionIdentity] in try sessionIdentity.current() },
-                    results: practiceResults?()
+                    results: model.studyTopics?.practiceResults(for: launch) ?? practiceResults?()
                 ),
                 dismissAction: { activeSheet = nil }
             )
@@ -765,6 +792,9 @@ struct MessageListView: View {
     var canRetryCard: (UUID) -> Bool = { _ in false }
     /// `ChatViewModel.cardRetryInFlight`.
     var cardsRetrying: Set<UUID> = []
+    /// Spec R2 Pass 3: "Save topics for practice?" at the end of the thread,
+    /// below every answer and card (never over one). Nil: not shown.
+    var studyInvitation: AnyView? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -1021,6 +1051,13 @@ struct MessageListView: View {
                             // taps don't queue alongside an in-flight send.
                             explainMoreFooter
                                 .id("explain-more-footer")
+                        }
+
+                        if let studyInvitation {
+                            studyInvitation
+                                .padding(.horizontal, BrandSpacing.lg)
+                                .id("study-invitation")
+                                .transition(.opacity)
                         }
 
                         // The end of the thread, below every footer: what

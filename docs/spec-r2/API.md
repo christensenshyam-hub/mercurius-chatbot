@@ -1,4 +1,4 @@
-# Spec R2 wire contract: answer first + "Merc asks" (Pass 1) and practice (Pass 2)
+# Spec R2 wire contract: answer first + "Merc asks" (Pass 1), practice (Pass 2), study (Pass 3)
 
 Server: `server.js` + `lib/coach/*`. Design: `docs/spec-r2/DESIGN.md` §1–§4. This file is the
 contract a client builds against; where it differs from DESIGN.md it says so ("Differs from
@@ -182,8 +182,10 @@ never sent) that is read only where the server can't know the answer itself, and
 - `open` without `prompt`: the same question continues as a typed reply (choices are no longer valid;
   `choiceId:"unsure"` always is). With `prompt`/`choices`: the next turn's question; a `choiceId` must be
   one of the NEW ids.
-- `invalidated: true`: the client drops the card and anything derived from that answer (cached practice
-  items whose source is that message). Nothing is counted against the student.
+- `invalidated: true`: the client drops the card and anything derived from that answer: every practice
+  item whose source is that message is invalidated on the device, attempted ones included, so a result
+  earned by following Merc's faulty method drops out of every score (Pass 3 finisher). Nothing is counted
+  against the student.
 - Coaching never scores: no assessment is sent to the client, no attempt is recorded (spec §8).
 - The card's keyed choice: the answer-first prompt now asks the model for `"key"` on a single-choice
   card. It is sealed (AES-256-GCM) inside the card token (`ks`), never in the frame. A key that isn't one
@@ -322,6 +324,135 @@ limit (`429 rate_limited`); JSON bodies, `.strict()` (an unknown key is `400`).
 `context.surface` accepts `"practice"` and `context.itemId` (≤ 64, the server-minted id). The device
 excludes a reported item from scores and offers a replacement.
 
+## Pass 3: study (Quick review, Build a test, Choose a topic)
+
+Everything here is additive: a Pass 2 request gets exactly the Pass 2 response (the recorded
+`pass2-transcript.json` is unchanged).
+
+### `POST /api/practice/items` with a `plan` (several skills, ONE call)
+
+```jsonc
+{"sessionId":"…",
+ "plan":[                                     // instead of "skill" (exactly one of the two)
+   {"skill":{"version":1,"subject":"Chemistry",…},"count":3,"avoid":["earlier stem", …],"level":"standard"},
+   {"skill":{…},"count":1},
+   {"skill":{…},"count":1}],                  // 1–5 entries; counts 1–5 each, ≤ 5 in total; no skill twice
+ "mode":"practice"|"test",
+ "basis":"saved",                             // optional, see below
+ "requestId":"…"}
+```
+
+```jsonc
+200 {"items":[{…the Pass 2 item…, "planIndex":0}, …],   // grouped in plan order; each item's "skill" is its entry's
+     "short":false, "requested":5, "repaired":false,
+     "plan":[{"requested":3,"returned":3},{"requested":1,"returned":1},{"requested":1,"returned":1}],
+     "basis":"saved"}                                      // only when the request had one
+```
+
+- One helper call (one counted helper turn) writes every entry; the model tags each item with its
+  entry's number, and the server files it there (an untagged item is taken only by a one-entry plan;
+  an item for no entry, or past its entry's count, is dropped). Every item is validated exactly as in
+  Pass 2 and is never a near copy of another item in the response. Then at most ONE repair call
+  (follow-up: dollars, no turn) asking only for the entries still short. A skill that still has
+  nothing is reported honestly (`short: true`, its `returned: 0`); a plan with nothing valid is
+  `422 invalid_result` / `cannot_generate` as in Pass 2. Never a made-up item.
+- With `plan`, the top-level `count`, `avoid`, `level` and `source` are refused (`400`): they live in
+  the entries; "Practice this" (`source`) stays a one-skill request.
+- A 10-question test is two plan calls of 5 (the second's entries carry the first's stems in
+  `avoid`); a 20-question test is not offered (four counted turns out of a 60-turn day, and the 20 s
+  item timeout; spec §7 "Offer 20 only if … comfortably support it").
+- Grading, eligibility, feedback and reports are unchanged: a plan item is an ordinary sealed item.
+
+### `basis` (both forms; optional)
+
+`saved` (the study bank's own evidence) | `topic` (typed in "Choose a topic") | `starter` (the starter
+list) | `source` ("Practice this" on an answer). Echoed as `basis` so the app can label a topic-only set
+"Topic practice". For `topic` and `starter` the practice author is told nothing is known about the
+student (no targeting of weaknesses it has no evidence for, spec §7). It never changes grading or
+eligibility.
+
+### No official-exam claims
+
+A course name in the skill ("AP Chemistry") only sets the level. The author policy forbids
+claiming official, released or past exam content, naming an exam board, "this will be on the test"
+and predicted scores, and the validator drops any item that does (`lib/practice/item.js`
+`examClaim`, reason `claim`, then the one repair). Every rule needs exam context (an exam's name, an exam
+board, or "official / released / retired"), so ordinary content passes: a regression's "predicted score",
+an expected value's "expected score", a die's "you will get a 3", "a previous test of the battery" (Pass 3
+finisher). Starter topics: `docs/spec-r2/starter-topics.json`
+mirrors the app's `StarterTopics.swift` (a test keeps them equal) and every one of them produces a
+gradeable item on a session with no history (mock).
+
+### The `skill` on a `coach` frame (what the device may save)
+
+`lib/coach/card.js` `parseSkill` now also (spec §6):
+- drops the skill (`skill: null`, `bankEligible: false`; the card itself still opens) when any field
+  holds personal or school details: an email, a phone number, a teacher named in a class context
+  ("homework for Mr. Rivera", "Ms. Okafor's quiz", "our teacher, Ms. Lane"), "my / our school",
+  "class period 3", "homeroom", "my teacher / class / worksheet / homework", or a named school outside a
+  history / civics / literature skill ("Chemistry at Lincoln High School"). Content keeps its people and
+  places: "Dr. Jekyll and Mr. Hyde", "feelings for Mr. Darcy", "the Little Rock Nine at Central High
+  School" (Pass 3 finisher);
+- removes a LEADING unit / topic / module / lesson / chapter label, a trailing "Unit 4", or one in
+  parentheses ("Unit 4: Stoichiometry" → "Stoichiometry", "Stoichiometry (AP Topic 4.5)" →
+  "Stoichiometry"; the repository has no validated course mapping, so none is kept or invented). Numbers
+  inside the content stay ("Section 8 of Article I", "the green light in Chapter 9"). A field left empty
+  drops the skill;
+- replaces an objective that copies a run of six or more words of the student's question with the
+  skill's own name (a reusable objective, not a worksheet line).
+
+An ordinary skill is byte-for-byte what Pass 1/2 sent. The same cleaned skill is what the card token
+carries, so `coach_state.practiceOffer.skill` is cleaned too.
+
+### Deletion (spec §6, §9)
+
+The server keeps no study data: the bank, attempts and sessions live on the device. Its only
+practice state is the in-process memory (graded items, submission results, feedback turns; 24 h).
+`DELETE /api/session` forgets it, and a grade or feedback request already in flight when the delete
+ran can no longer write any of it back (`lib/practice/memory.js` `guard`: writes from a request that
+started before the delete are dropped; the student still gets that request's answer). Item, card and
+feedback tokens stay stateless and bound to the session id. Chat messages, usage rows and photos keep
+their existing retention (90 days / the ledger / 24 h); nothing new is stored server-side.
+
+### Client reading of Pass 3 (iOS; integrator)
+
+- Quick review, Build a test, Choose a topic and starter topics use the `plan` form: the session's
+  slots are grouped by skill in order of first appearance (one entry per skill, its slot count), at
+  most five per call; a 10-question test is two calls. Each entry's `avoid` is the study bank's five
+  newest cached stems on that skill (`StudyBankData.recentStems`, newest first). `basis` is `saved`
+  for reviews and tests, `topic` for a typed topic, `starter` for a starter. "Practice this" and the
+  one-skill practice sheet keep the Pass 2 body exactly. A `400` before anything loaded (an older
+  server) falls back to one Pass 2 request per skill.
+- Items are filed by `planIndex` into the session's slots in plan order; an item with no usable
+  `planIndex` is dropped (a one-entry plan takes untagged items, as the server does), and so is an
+  item whose question this session already showed OR that is already cached on that skill in the
+  bank: `avoid` carries only five stems, so an older question (maybe coached or explained) can come
+  back from the model, and spec §8 counts only a meaningfully different new problem. A dropped item
+  makes the session shorter, said honestly; nothing is invented.
+- A `coach` frame's `skill` or `bankEligible` of the wrong type loses only the save (no skill, not
+  eligible), never the card; a mistyped `short` reads as absent, never as a lost item set.
+  The device saves an answer's skill only when `bankEligible` is `true` AND the skill decodes with a
+  non-empty subject (`skill: null` from the privacy rules above saves nothing).
+
+**Pass 3 transcript.** `tests/fixtures/spec-r2/wire/pass3-transcript.json` (recorded by
+`tests/specR2Pass3WireContract.test.js`, same placeholders as Pass 2) walks: chemistry and calculus
+answers whose cards carry a savable skill; an answer whose model-written skill names a teacher
+(`skill: null`, the card opens); a Quick review over the two saved skills in ONE plan call (3 · 2);
+a correct first answer, a miss and its automatic targeted question; "Retry missed skills" (a new
+question, earlier stems in `avoid`); a 10-question test as two plan calls (an older coached question
+re-written by the mock is dropped by the app, so the test is 9 long), answers graded in one request
+on submission (a blank question not sent), a missed question opened in review; "Choose a topic"
+typed with no history; a starter topic. Each plan step's `client.order` is the app's slot order of
+the questions it shows. `NetworkingKit/Tests/PracticePlanWireTranscriptTests.swift` decodes every
+body and frame and rebuilds every plan, grade and feedback request with the client's encoders;
+`StudyFeature/Tests/StudyWireReplayTests.swift` drives a `ChatViewModel` saving into a SwiftData
+bank on disk, a relaunch, then `StudyLauncher` / `StudySessionModel` over the real `APIClient`
+answered from the recording, and fails on any request or slot order that differs.
+`tests/fixtures/spec-r2/wire/pass3-decoding-cases.json` (`NetworkingKit/Tests/
+PracticePlanDecodingFixtureTests.swift`) holds the client decoding cases: plan responses (new, old
+Pass 2 format for one and several entries, malformed `planIndex`, bad items among good ones,
+duplicates, leaked keys, unknown fields) and the `coach` frame's study-bank payload.
+
 ## `POST /api/coach/retry` ("Retry question")
 
 ```jsonc
@@ -415,6 +546,8 @@ The iOS client stops offering "Retry question" after the server answered two tri
 | "Retry question" | 1 follow-up call (no turn) |
 | Practice this / one fresh item | 1 helper call (counted helper turn) + ≤ 1 repair (follow-up) |
 | Five-question review (one call, count 5) | 1 helper call + ≤ 1 repair |
+| Quick review over several skills (Pass 3 `plan`, ≤ 5 items; what the iOS app sends) | 1 helper call + ≤ 1 repair (one call per skill only against an older server, Pass 2 form) |
+| 10-question test (Pass 3) | 2 helper calls + ≤ 2 repairs |
 | Grading | 0 calls |
 | Practice miss feedback | opening: 1 follow-up call; each reply: 1 counted helper call; worked explanation: 0 |
 

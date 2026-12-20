@@ -16,6 +16,7 @@ public struct SettingsView: View {
     @State private var model: SettingsViewModel
     @State private var showDeleteConfirm = false
     @State private var showCopied = false
+    @State private var showClearStudy = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     // Alerts are driven by view-local copies of the model's error text so a
     // pushed `PrivacyChoicesView` can show its own alert without this
@@ -49,6 +50,9 @@ public struct SettingsView: View {
                     }
                     if model.coachAvailable {
                         chatsSection
+                    }
+                    if let study = model.studyControls {
+                        studySection(study)
                     }
                     sessionSection
                     privacySection
@@ -88,7 +92,7 @@ public struct SettingsView: View {
                 Button("Cancel", role: .cancel) { }
                 Button("Delete", role: .destructive, action: deleteData)
             } message: {
-                Text("This erases your chats, lessons, streak and progress on this device and on our server, and gives you a new anonymous ID. This can't be undone.")
+                Text("This erases your chats, lessons, streak\(model.studyControls != nil ? ", progress and saved study topics" : " and progress") on this device and on our server, and gives you a new anonymous ID. This can't be undone.")
             }
             .modifier(DeleteFailureAlert(
                 message: $deleteFailure,
@@ -177,6 +181,38 @@ public struct SettingsView: View {
                 .nightSectionCaption()
         }
     }
+
+    /// Spec R2 Pass 3: saving study topics, and clearing them (separate).
+    private func studySection(_ study: SettingsViewModel.StudyControls) -> some View {
+        Section {
+            Toggle("Save topics for practice", isOn: Binding(get: { study.isOn() }, set: { study.setOn($0) }))
+                .tint(BrandColor.accent)
+                .accessibilityIdentifier("settings.saveTopics")
+            if study.hasSaved() {
+                Button("Clear saved topics", role: .destructive) { showClearStudy = true }
+                    .accessibilityIdentifier("settings.clearTopics")
+            }
+        } header: {
+            Text("Study")
+                .nightSectionCaption()
+        } footer: {
+            Text(Self.studyFooter)
+                .nightSectionCaption()
+        }
+        .alert("Clear saved topics?", isPresented: $showClearStudy) {
+            Button("Cancel", role: .cancel) {}
+            Button("Clear", role: .destructive) { study.clear() }
+        } message: {
+            Text(Self.clearStudyMessage)
+        }
+    }
+
+    static let studyFooter =
+        "Saves a short subject, topic and skill for questions you ask, plus your practice results, on this device "
+        + "only. Never your chats, photos or names. Turning it off stops new saving; clearing deletes what's saved."
+    static let clearStudyMessage =
+        "This deletes every saved topic, practice result and unfinished practice on this device. "
+        + "Your chats aren't touched. This can't be undone."
 
     static let tutoringFooter =
         "Answer first: Merc gives the answer, then asks one quick question about how it works. "

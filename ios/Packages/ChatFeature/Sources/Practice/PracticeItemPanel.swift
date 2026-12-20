@@ -1,0 +1,449 @@
+import SwiftUI
+import DesignSystem
+import NetworkingKit
+
+/// What a practice item's controls do. `PracticeSessionModel` (one item at a
+/// time, Pass 2) and Pass 3's Study sessions (a run of items) both drive the
+/// same `PracticeItemPanel`, so an item looks and behaves the same wherever
+/// it is answered.
+@MainActor
+public protocol PracticeItemDriving: AnyObject {
+    func select(choiceId: String)
+    func setTypedAnswer(_ text: String)
+    /// Grade the current answer (unused while `collectsOnly`).
+    func submit() async
+    /// The one targeted question after a miss (or "Retry" for it).
+    func requestFeedback() async
+    /// A reply to the targeted question; false when it came back.
+    @discardableResult
+    func answerFeedback(_ reply: PracticeAnswer) async -> Bool
+    func showExplanation()
+}
+
+extension PracticeSessionModel: PracticeItemDriving {}
+
+/// One practice item: the question, its answer controls, and after grading
+/// the verdict with the targeted question and the worked explanation on
+/// request. The solution never appears before grading (it isn't on the
+/// device). Moved out of `PracticeView` in Pass 3 so Study reuses it.
+public struct PracticeItemPanel: View {
+    let state: PracticeItemState
+    let notice: String?
+    let driver: any PracticeItemDriving
+    /// A test before it is submitted: answers are held, nothing is checked
+    /// (no submit button; spec §7 test mode withholds feedback).
+    let collectsOnly: Bool
+    let submitLabel: String
+
+    @State private var feedbackTyped = ""
+    @FocusState private var answerFocused: Bool
+
+    public init(state: PracticeItemState, notice: String?, driver: any PracticeItemDriving,
+                collectsOnly: Bool = false, submitLabel: String = PracticeView.submitLabel) {
+        self.state = state
+        self.notice = notice
+        self.driver = driver
+        self.collectsOnly = collectsOnly
+        self.submitLabel = submitLabel
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+            itemCard(state)
+            if let result = state.result {
+                verdictCard(state, result: result)
+            }
+        }
+        // A draft belongs to its item's question: the next item starts empty.
+        .onChange(of: state.item.itemId) { _, _ in feedbackTyped = "" }
+    }
+
+    // MARK: - The item
+
+    private func itemCard(_ state: PracticeItemState) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.md) {
+            Text(InlineMarkdown.attributed(state.item.question))
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(InlineMarkdown.spoken(state.item.question))
+
+            switch state.item.responseType {
+            case .singleChoice:
+                ForEach(Array(state.item.choices.enumerated()), id: \.element.id) { index, choice in
+                    choiceRow(state, index: index, choice: choice)
+                }
+            case .numeric:
+                numericField(state)
+            }
+
+            if let unclear = unclearMessage(state) {
+                Label(unclear, systemImage: "questionmark.circle")
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let notice = notice {
+                Label(notice, systemImage: "exclamationmark.triangle")
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.errorText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !collectsOnly, state.acceptsAnswer || state.stage == .grading {
+                BrandButton(submitLabel, style: .primary,
+                            isEnabled: state.canSubmit) {
+                    answerFocused = false
+                    Task { await driver.submit() }
+                }
+                .overlay(alignment: .trailing) {
+                    if state.stage == .grading {
+                        ProgressView().controlSize(.small).padding(.trailing, BrandSpacing.md)
+                            .accessibilityLabel("Checking your answer")
+                    }
+                }
+            }
+        }
+        .padding(BrandSpacing.lg)
+        .background(BrandColor.surface)
+        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.lg))
+        .overlay(
+            RoundedRectangle(cornerRadius: BrandRadius.lg)
+                .stroke(BrandColor.border, lineWidth: 1)
+        )
+    }
+
+    private func unclearMessage(_ state: PracticeItemState) -> String? {
+        switch state.stage {
+        case .unclear(let message), .invalid(let message): return message
+        default: return nil
+        }
+    }
+
+    private func isInvalid(_ state: PracticeItemState) -> Bool {
+        if case .invalid = state.stage { return true }
+        return false
+    }
+
+    /// The `CheckQuizCard` row layout. Before grading a pick is marked with
+    /// a word and a glyph; after it, only the student's own pick is marked
+    /// (with its verdict in words) — the key appears only in the worked
+    /// explanation, when asked for.
+    private func choiceRow(_ state: PracticeItemState, index: Int, choice: CoachChoice) -> some View {
+        let picked = state.selectedChoiceId == choice.id
+        let graded = state.result
+        let enabled = state.acceptsAnswer && state.stage != .grading
+        let mark: (String, String)? = {
+            guard picked else { return nil }
+            switch graded?.outcome {
+            case .correct?: return ("Your answer, correct", "checkmark.circle.fill")
+            case .incorrect?: return ("Your answer, not correct", "xmark.circle")
+            default: return ("Selected", "largecircle.fill.circle")
+            }
+        }()
+        return Button {
+            driver.select(choiceId: choice.id)
+        } label: {
+            HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                Text(ChatAnnouncement.letter(index))
+                    .font(BrandFont.bodyEmphasized)
+                    .foregroundStyle(BrandColor.accentText)
+                    .accessibilityHidden(true)
+                Text(InlineMarkdown.attributed(choice.label))
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if let mark {
+                    Image(systemName: mark.1)
+                        .foregroundStyle(picked ? BrandColor.accentText : BrandColor.textSecondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, BrandSpacing.sm)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(BrandColor.surfaceElevated)
+            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.sm)
+                    .stroke(picked ? BrandColor.accent : BrandColor.border, lineWidth: picked ? 2 : 1)
+            )
+            .contentShape(Rectangle())
+            .macHoverHighlight(cornerRadius: BrandRadius.sm, isEnabled: enabled)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel("\(ChatAnnouncement.letter(index)), \(InlineMarkdown.spoken(choice.label))")
+        .accessibilityValue(mark?.0 ?? "")
+        .accessibilityAddTraits(picked ? .isSelected : [])
+    }
+
+    private func numericField(_ state: PracticeItemState) -> some View {
+        HStack(spacing: BrandSpacing.sm) {
+            TextField(text: Binding(get: { state.typedAnswer },
+                                    set: { driver.setTypedAnswer($0) }),
+                      prompt: Text("Your answer").foregroundStyle(BrandColor.textSecondary)) {
+                Text("Your answer")
+            }
+            .textFieldStyle(.plain)
+            .font(BrandFont.body)
+            .foregroundStyle(BrandColor.text)
+            #if os(iOS)
+            .keyboardType(.numbersAndPunctuation)
+            .textInputAutocapitalization(.never)
+            #endif
+            .autocorrectionDisabled()
+            .focused($answerFocused)
+            .submitLabel(.done)
+            .onSubmit { if !collectsOnly { Task { await driver.submit() } } }
+            .disabled(!state.acceptsAnswer || state.stage == .grading)
+            .padding(.vertical, 10)
+            .padding(.horizontal, BrandSpacing.sm)
+            .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.sm)
+                    .stroke(answerFocused ? BrandColor.accent : BrandColor.border, lineWidth: 1)
+            )
+            .accessibilityLabel(state.item.unit.map { "Your answer, in \($0)" } ?? "Your answer")
+            if let unit = state.item.unit {
+                Text(unit)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func verdictCard(_ state: PracticeItemState, result: PracticeGradeResult) -> some View {
+        let correct = result.outcome == .correct
+        return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            Label(correct ? PracticeView.correctVerdict : PracticeView.missVerdict,
+                  systemImage: correct ? "checkmark.seal.fill" : "arrow.uturn.backward.circle")
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(correct ? BrandColor.successText : BrandColor.text)
+                .accessibilityAddTraits(.isHeader)
+            if correct {
+                // Spec §7: for correct reasoning, briefly reinforce and move
+                // on. No new question follows a correct item.
+                if let explanation = result.explanation {
+                    Text(InlineMarkdown.attributed(explanation))
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                if let slip = PracticeItemState.slipNote(reason: result.reason) {
+                    Text(slip)
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                feedbackPanel(state)
+                explanationBlock(state)
+            }
+        }
+        .padding(BrandSpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BrandColor.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: BrandRadius.lg))
+        .overlay(
+            RoundedRectangle(cornerRadius: BrandRadius.lg)
+                .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1)
+        )
+    }
+
+    /// The one targeted question after a miss, and its short exchange.
+    @ViewBuilder
+    private func feedbackPanel(_ state: PracticeItemState) -> some View {
+        if let feedback = state.feedback {
+            if let verdict = feedback.verdict {
+                Text(InlineMarkdown.attributed(verdict))
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(feedback.exchange.enumerated()), id: \.offset) { _, line in
+                Text(InlineMarkdown.attributed(line.fromStudent ? "You: \(line.text)" : line.text))
+                    .font(BrandFont.caption)
+                    .foregroundStyle(line.fromStudent ? BrandColor.textSecondary : BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let question = feedback.question, feedback.isOpen {
+                feedbackQuestion(state, feedback: feedback, question: question)
+            }
+        }
+        if state.feedbackInFlight {
+            HStack(spacing: BrandSpacing.sm) {
+                ProgressView().controlSize(.small)
+                Text(PracticeView.thinkingCopy)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+            }
+            .accessibilityElement(children: .combine)
+        } else if state.feedbackFailed, state.feedback == nil {
+            HStack(spacing: BrandSpacing.sm) {
+                Text(PracticeView.questionRetry)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if state.canRetryFeedback {
+                    chip("Retry", systemImage: "arrow.clockwise") { Task { await driver.requestFeedback() } }
+                }
+            }
+        }
+    }
+
+    private func feedbackQuestion(_ state: PracticeItemState, feedback: PracticeItemState.Feedback,
+                                  question: String) -> some View {
+        let interactive = feedback.pendingReply == nil && !state.feedbackInFlight
+        return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            HStack(spacing: BrandSpacing.sm) {
+                MercMascot(.idle, size: 20, presentation: .bust, emphasis: .badge, idleLife: false)
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+                Text(MercAsksCard.heading.uppercased())
+                    .font(BrandFont.caption.weight(.heavy))
+                    .tracking(1.1)
+                    .foregroundStyle(BrandColor.accentText)
+                    .accessibilityHidden(true)
+            }
+            Text(InlineMarkdown.attributed(question))
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Merc asks: \(InlineMarkdown.spoken(question))")
+                .accessibilityAddTraits(.isHeader)
+            ForEach(Array(feedback.choices.enumerated()), id: \.element.id) { index, choice in
+                Button {
+                    Task { await driver.answerFeedback(.choice(choice.id)) }
+                } label: {
+                    HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                        Text(ChatAnnouncement.letter(index))
+                            .font(BrandFont.bodyEmphasized)
+                            .foregroundStyle(BrandColor.accentText)
+                            .accessibilityHidden(true)
+                        Text(InlineMarkdown.attributed(choice.label))
+                            .font(BrandFont.body)
+                            .foregroundStyle(BrandColor.text)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, BrandSpacing.sm)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .background(BrandColor.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
+                    .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!interactive)
+                .accessibilityLabel("\(ChatAnnouncement.letter(index)), \(InlineMarkdown.spoken(choice.label))")
+                .accessibilityHint(interactive ? "Double-tap to answer Merc's question with this" : "")
+            }
+            HStack(alignment: .bottom, spacing: BrandSpacing.sm) {
+                TextField(text: $feedbackTyped,
+                          prompt: Text(MercAsksCard.fieldPrompt).foregroundStyle(BrandColor.textSecondary),
+                          axis: .vertical) {
+                    Text(MercAsksCard.fieldPrompt)
+                }
+                .textFieldStyle(.plain)
+                .lineLimit(1...4)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.text)
+                .padding(.vertical, 8)
+                .padding(.horizontal, BrandSpacing.sm)
+                .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+                .disabled(!interactive)
+                .accessibilityLabel("Your answer to Merc's question")
+                .onChange(of: feedbackTyped) { _, new in
+                    if new.utf16.count > CoachReplyPayload.textLimit {
+                        feedbackTyped = new.cappedUTF16(CoachReplyPayload.textLimit)
+                    }
+                }
+                Button {
+                    let text = feedbackTyped
+                    feedbackTyped = ""
+                    Task {
+                        // Preserve the draft (spec §5.5): a reply that comes
+                        // back (failed, stale) is put back in the field,
+                        // unless the student has typed something new since.
+                        let taken = await driver.answerFeedback(.text(text))
+                        if !taken, feedbackTyped.isEmpty { feedbackTyped = text }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .resizable()
+                        .frame(width: 30, height: 30)
+                        .foregroundStyle(interactive && !feedbackTyped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                         ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                }
+                .buttonStyle(.plain)
+                .frame(minWidth: 44, minHeight: 44)
+                .disabled(!interactive || feedbackTyped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel("Send answer to Merc")
+            }
+            Button {
+                Task { await driver.answerFeedback(.choice(CoachChoice.unsureId)) }
+            } label: {
+                Label(MercAsksCard.unsureLabel, systemImage: "questionmark.circle")
+                    .font(BrandFont.caption.weight(.semibold))
+                    .foregroundStyle(BrandColor.accentText)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!interactive)
+            .accessibilityHint(interactive ? "Tells Merc you'd like a clue" : "")
+        }
+    }
+
+    /// The worked explanation, on request (opened automatically when the
+    /// exchange ended in one).
+    @ViewBuilder
+    private func explanationBlock(_ state: PracticeItemState) -> some View {
+        if state.explanationShown, let explanation = state.workedExplanation {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Label("Worked explanation", systemImage: "lightbulb")
+                    .font(BrandFont.caption.weight(.semibold))
+                    .foregroundStyle(BrandColor.accentText)
+                if let solution = state.result?.solution {
+                    Text("Answer: \(solution)")
+                        .font(BrandFont.bodyEmphasized)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(InlineMarkdown.attributed(explanation))
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+        } else if state.canShowExplanation {
+            chip(PracticeView.explanationLabel, systemImage: "lightbulb") { driver.showExplanation() }
+        }
+    }
+
+    private func chip(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(BrandFont.caption)
+                .lineLimit(1...3)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 6)
+                .padding(.horizontal, BrandSpacing.sm)
+                .foregroundStyle(BrandColor.accentText)
+                .overlay(Capsule().strokeBorder(BrandColor.accent.opacity(0.4), lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: 44)
+        .accessibilityLabel(title)
+    }
+}

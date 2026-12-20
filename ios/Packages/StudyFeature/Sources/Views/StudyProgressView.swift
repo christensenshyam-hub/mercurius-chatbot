@@ -1,0 +1,190 @@
+import SwiftUI
+import DesignSystem
+import PersistenceKit
+
+/// The Progress tab (spec §4, §8): independent results by subject and
+/// skill (the last five eligible attempts, raw counts, the time window),
+/// what is worth revisiting and why, and a next action. No mastery
+/// percentage, no prediction. AI literacy progress (streak, lessons,
+/// certificates) stays separate, one tap away.
+public struct StudyProgressView: View {
+    @Bindable var launcher: StudyLauncher
+    let onOpenAILiteracy: (() -> Void)?
+
+    public init(launcher: StudyLauncher, onOpenAILiteracy: (() -> Void)?) {
+        self.launcher = launcher
+        self.onOpenAILiteracy = onOpenAILiteracy
+    }
+
+    private var bank: StudyBankModel { launcher.bank }
+    private var available: Bool { launcher.isAvailable() }
+
+    public var body: some View {
+        let summary = ProgressSummary(data: bank.data)
+        let transient = ProgressSummary(data: bank.transient)
+        return NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: BrandSpacing.xl) {
+                    nextAction(summary)
+                    if !summary.worthRevisiting.isEmpty {
+                        section(StudyCopy.worthRevisitingTitle) {
+                            ForEach(summary.worthRevisiting.prefix(3)) { progress in
+                                revisitRow(progress)
+                            }
+                        }
+                    }
+                    if !summary.groups.isEmpty {
+                        section(StudyCopy.bySubjectTitle) {
+                            ForEach(summary.groups) { group in
+                                subjectGroup(group)
+                            }
+                        }
+                    }
+                    if transient.totalIndependent > 0 || !bank.transient.attempts.isEmpty {
+                        section(StudyCopy.transientTitle) {
+                            Text(StudyCopy.notSavingNote)
+                                .font(BrandFont.caption)
+                                .foregroundStyle(BrandColor.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            ForEach(transient.groups) { group in subjectGroup(group) }
+                        }
+                    }
+                    Text(StudyCopy.progressExplainer)
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let onOpenAILiteracy {
+                        rowButton(title: StudyCopy.aiLiteracyLink, detail: StudyCopy.aiLiteracyDetail,
+                                  action: onOpenAILiteracy)
+                    }
+                }
+                .padding(.horizontal, BrandSpacing.lg)
+                .padding(.vertical, BrandSpacing.md)
+                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .background(BrandColor.background)
+            .navigationTitle(StudyCopy.progressTitle)
+        }
+    }
+
+    /// One next action from real evidence: the top skill to revisit, else a
+    /// review of saved skills, else "Choose a topic" in Study.
+    @ViewBuilder
+    private func nextAction(_ summary: ProgressSummary) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            if let top = summary.worthRevisiting.first {
+                if let reason = top.reviewReason {
+                    Text("\(top.skill.displayName): \(reason)")
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                BrandButton(StudyCopy.practiceSkill(top.skill.displayName), style: .primary, isEnabled: available) {
+                    launcher.practice(skill: top.skill)
+                }
+            } else if launcher.canQuickReview {
+                if summary.totalIndependent == 0 {
+                    Text(StudyCopy.progressEmpty)
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                BrandButton(StudyCopy.reviewAction, style: .primary, isEnabled: available) {
+                    launcher.startQuickReview()
+                }
+            } else {
+                Text(StudyCopy.noAttempts)
+                    .font(BrandFont.bodyEmphasized)
+                    .foregroundStyle(BrandColor.text)
+                Text(StudyCopy.progressEmpty)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(BrandSpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg))
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg).stroke(BrandColor.border, lineWidth: 1))
+    }
+
+    private func revisitRow(_ progress: SkillProgress) -> some View {
+        rowButton(title: progress.skill.displayName, detail: progress.reviewReason) {
+            launcher.practice(skill: progress.skill)
+        }
+        .disabled(!available)
+        .accessibilityHint("Starts a new question on this skill")
+    }
+
+    private func subjectGroup(_ group: ProgressSummary.SubjectGroup) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            Text(group.subject)
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.text)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(group.skills) { progress in
+                skillRow(progress)
+            }
+        }
+    }
+
+    private func skillRow(_ progress: SkillProgress) -> some View {
+        Button {
+            launcher.practice(skill: progress.skill)
+        } label: {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(progress.skill.displayName)
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.text)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    if progress.isLimitedEvidence {
+                        Text(StudyCopy.limitedEvidence)
+                            .font(BrandFont.caption.weight(.semibold))
+                            .foregroundStyle(BrandColor.textSecondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .overlay(Capsule().stroke(BrandColor.border, lineWidth: 1))
+                    }
+                }
+                if !progress.hasNoAttempts {
+                    AttemptStrip(attempts: progress.recent)
+                }
+                Text(progress.countsLabel())
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+            }
+            .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!available)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Starts a new question on this skill")
+    }
+}
+
+/// The last attempts, newest first, as glyphs AND words for VoiceOver
+/// (never color alone).
+struct AttemptStrip: View {
+    let attempts: [StudyAttempt]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(attempts) { attempt in
+                Image(systemName: attempt.correct ? "checkmark.circle.fill" : "xmark.circle")
+                    .foregroundStyle(attempt.correct ? BrandColor.successText : BrandColor.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spoken(attempts))
+    }
+
+    static func spoken(_ attempts: [StudyAttempt]) -> String {
+        "Newest first: " + attempts.map { $0.correct ? "right" : "missed" }.joined(separator: ", ")
+    }
+}

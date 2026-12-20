@@ -269,8 +269,10 @@ enum CoachFrames {
         let status: String?
         let reason: String?
         let card: RawCard?
-        let skill: RawSkill?
-        let bankEligible: Bool?
+        // Pass 3: the study-bank payload. A bad skill or flag loses only the
+        // save (nothing is kept from that answer), never the card itself.
+        let skill: Tolerant<RawSkill>?
+        let bankEligible: Tolerant<Bool>?
         let token: String?
         let retryToken: String?
         // coach_state
@@ -356,10 +358,10 @@ enum CoachFrames {
     /// A decoded `coach` object (a frame, or the retry route's body).
     static func coach(_ raw: Raw) -> ChatStreamEvent? {
         guard raw.v == supportedVersion else { return nil }
-        let skill = raw.skill.flatMap(Self.skill)
+        let skill = raw.skill?.value.flatMap(Self.skill)
         func event(_ status: CoachEvent.Status) -> ChatStreamEvent {
             .coach(CoachEvent(requestId: raw.requestId, messageId: raw.messageId, status: status,
-                              skill: skill, bankEligible: raw.bankEligible ?? false, token: raw.token,
+                              skill: skill, bankEligible: raw.bankEligible?.value ?? false, token: raw.token,
                               retryToken: raw.retryToken))
         }
         switch raw.status {

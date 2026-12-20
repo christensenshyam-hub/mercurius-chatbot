@@ -874,7 +874,10 @@ func settingsSheet(
         // The Mac doesn't run the lesson player, but the store is shared.
         lessonAttempts: env.lessonAttempts,
         // Today's reminder offer can come back after a reset.
-        homeOffers: env.reminderCardStore
+        homeOffers: env.reminderCardStore,
+        // Spec R2 Pass 3: the bank holds nothing on the Mac (no Study
+        // there yet), but a reset clears it all the same.
+        studyBank: env.studyBank
     )
 }
 #endif

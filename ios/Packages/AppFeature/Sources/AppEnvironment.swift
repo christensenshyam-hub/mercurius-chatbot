@@ -6,6 +6,7 @@ import DesignSystem
 import NetworkingKit
 import PersistenceKit
 import SettingsFeature
+import StudyFeature
 #if os(macOS)
 import ChatFeature
 #endif
@@ -58,6 +59,10 @@ public final class AppEnvironment: ObservableObject {
     public let lessonAttempts: LessonAttemptStore
     /// Spec R2 coaching ("answer first + Merc asks"): its switch.
     public let coachFlag: CoachFlag
+    /// Spec R2 Pass 3: the opt-in, on-device study bank (its own SwiftData
+    /// store file) and the launcher Study and Progress share.
+    public let studyBank: StudyBankModel
+    public let studyLauncher: StudyLauncher
     /// When the student last did something, for the cold-launch resume.
     public let lastActivityStore: LastActivityStore
     /// The per-device App Store review prompt budget. Never reset.
@@ -129,7 +134,7 @@ public final class AppEnvironment: ObservableObject {
         } else {
             store = Self.makeDefaultChatStore()
         }
-        self.init(environment: environment, chatStore: store)
+        self.init(environment: environment, chatStore: store, studyStore: Self.makeDefaultStudyStore())
     }
 
     /// Inject a pre-built `ChatStore` — used by tests that run in
@@ -139,7 +144,8 @@ public final class AppEnvironment: ObservableObject {
     /// framework rather than throwing — we can't catch a `fatalError`,
     /// so we have to avoid calling into SwiftData at all in those
     /// contexts.
-    public init(environment: APIEnvironment = .production, chatStore: ChatStore?) {
+    public init(environment: APIEnvironment = .production, chatStore: ChatStore?,
+                studyStore: StudyBankStore? = nil) {
         let identity = SessionIdentity(keychain: Self.makeKeychain(arguments: ProcessInfo.processInfo.arguments))
         self.sessionIdentity = identity
         self.apiClient = APIClient(
@@ -171,6 +177,15 @@ public final class AppEnvironment: ObservableObject {
         self.lessonPlayerFlag = LessonPlayerFlag(preferences: Self.curriculumProgressPreferences, arguments: arguments)
         self.lessonAttempts = LessonAttemptStore(preferences: Self.curriculumProgressPreferences)
         self.coachFlag = CoachFlag(preferences: Self.curriculumProgressPreferences, arguments: arguments)
+        let studyBank = StudyBankModel(
+            store: studyStore ?? InMemoryStudyBankStore(),
+            preferences: StudyPreferences(defaults: Self.makeDefaults(suite: Self.uiTestStudySuite, arguments: arguments)))
+        self.studyBank = studyBank
+        let flag = coachFlag
+        self.studyLauncher = StudyLauncher(
+            bank: studyBank, service: apiClient, reporting: apiClient,
+            sessionIdProvider: { try identity.current() },
+            isAvailable: { flag.isOn })
         self.progressSync = CurriculumProgressSync(
             progress: progress,
             remote: apiClient,
@@ -295,6 +310,24 @@ public final class AppEnvironment: ObservableObject {
     /// SwiftData, falling through to `InMemoryChatStore` if SwiftData's
     /// `ModelContainer` init throws. Logs the failure to the console so
     /// the reason is still visible.
+    /// The study bank's own store file (`StudyBank.store`). Memory only
+    /// under `-UITests` / `-SeedDemoChat` (a clean slate per run), on the
+    /// Mac (no Study there yet: nothing to keep), or if the file can't
+    /// open (practice still works; results last until the app closes).
+    private static func makeDefaultStudyStore() -> StudyBankStore {
+        #if os(macOS)
+        return InMemoryStudyBankStore()
+        #else
+        if shouldSeedDemoChat() || shouldUseCleanInMemoryStore() { return InMemoryStudyBankStore() }
+        do {
+            return try SwiftDataStudyBankStore()
+        } catch {
+            log.error("Study bank store failed to open: \(String(describing: error), privacy: .public)")
+            return InMemoryStudyBankStore()
+        }
+        #endif
+    }
+
     private static func makeDefaultChatStore() -> ChatStore? {
         do {
             return try SwiftDataChatStore()
@@ -361,6 +394,7 @@ public final class AppEnvironment: ObservableObject {
     static let uiTestReminderCardSuite = "com.mayoailiteracy.mercurius.uitests.reminderCard"
     static let uiTestAgeBlockSuite = "com.mayoailiteracy.mercurius.uitests.ageBlock"
     static let uiTestCertificateSuite = "com.mayoailiteracy.mercurius.uitests.certificate"
+    static let uiTestStudySuite = "com.mayoailiteracy.mercurius.uitests.study"
     static let keepAgeBlockArgument = "-KeepAgeBlock"
 
     static func makeCurriculumProgressPreferences(arguments: [String]) -> PreferenceStore {

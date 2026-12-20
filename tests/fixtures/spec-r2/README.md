@@ -35,3 +35,14 @@ Pass 2 (spec §5.4, §7):
 `wire/pass2-decoding-cases.json`: synthetic client decoding cases (old and new formats, malformed
 metadata, unknown fields) for `coach_state`, practice items, grades and feedback
 (`NetworkingKit/Tests/PracticeDecodingFixtureTests.swift`).
+
+Pass 3 (spec §6, §7, §8):
+
+`wire/pass3-transcript.json`: the Pass 3 recorded transcript (study and progress: savable skills on
+cards, a skill naming a teacher dropped, Quick review / Retry missed / a 10-question test / a typed
+topic / a starter as plan requests in the app's exact shape and slot order; see
+`tests/specR2Pass3WireContract.test.js`, re-record with
+`SPEC_R2_WIRE_RECORD=1 node --test tests/specR2Pass3WireContract.test.js`), replayed by
+`NetworkingKit/Tests/PracticePlanWireTranscriptTests.swift` and `StudyFeature/Tests/StudyWireReplayTests.swift`.
+`wire/pass3-decoding-cases.json`: synthetic client decoding cases for plan responses and the
+`coach` frame's study-bank payload (`NetworkingKit/Tests/PracticePlanDecodingFixtureTests.swift`).

@@ -305,7 +305,8 @@ enum PracticeFrames {
     struct RawItems: Decodable {
         /// One malformed item is dropped on its own, never the whole set.
         let items: [CoachFrames.Tolerant<RawItem>]?
-        let short: Bool?
+        /// A mistyped flag reads as absent, never as a lost set (Pass 3).
+        let short: CoachFrames.Tolerant<Bool>?
     }
 
     struct RawItem: Decodable {
@@ -317,12 +318,29 @@ enum PracticeFrames {
         let choices: [CoachFrames.RawChoice]?
         let unit: String?
         let genVersion: Int?
+        /// Pass 3: which plan entry the item answers (plan requests only).
+        let planIndex: Int?
     }
 
     static func items(_ raw: RawItems) -> PracticeItemsResponse {
         var seen = Set<String>()
         let items = (raw.items ?? []).compactMap(\.value).compactMap(item).filter { seen.insert($0.itemId).inserted }
-        return PracticeItemsResponse(items: items, short: raw.short ?? false)
+        return PracticeItemsResponse(items: items, short: raw.short?.value ?? false)
+    }
+
+    /// Pass 3: a plan response, each item with the plan entry it answers.
+    /// An item without a usable `planIndex` is dropped (never guessed onto
+    /// an entry); a one-entry plan takes untagged items as the server does.
+    static func planItems(_ raw: RawItems, entries: Int) -> PracticePlanResponse {
+        var seen = Set<String>()
+        var items: [PracticePlanResponse.Item] = []
+        for rawItem in (raw.items ?? []).compactMap(\.value) {
+            guard let item = item(rawItem), seen.insert(item.itemId).inserted else { continue }
+            let index = rawItem.planIndex ?? (entries == 1 ? 0 : -1)
+            guard (0..<entries).contains(index) else { continue }
+            items.append(PracticePlanResponse.Item(planIndex: index, item: item))
+        }
+        return PracticePlanResponse(items: items, short: raw.short?.value ?? false)
     }
 
     static func item(_ raw: RawItem) -> PracticeItem? {

@@ -157,6 +157,26 @@ public final class SettingsViewModel {
     /// describes answer-first. Set by the host; off keeps today's screen.
     public var coachAvailable = false
 
+    /// Spec R2 Pass 3: the study bank's saving switch and "Clear saved
+    /// topics" (spec §6: Settings and Study both keep them), wired by the
+    /// host. Nil: no Study section (the Mac, tests).
+    public struct StudyControls {
+        public var isOn: @MainActor () -> Bool
+        public var setOn: @MainActor (Bool) -> Void
+        public var hasSaved: @MainActor () -> Bool
+        public var clear: @MainActor () -> Void
+
+        public init(isOn: @escaping @MainActor () -> Bool, setOn: @escaping @MainActor (Bool) -> Void,
+                    hasSaved: @escaping @MainActor () -> Bool, clear: @escaping @MainActor () -> Void) {
+            self.isOn = isOn
+            self.setOn = setOn
+            self.hasSaved = hasSaved
+            self.clear = clear
+        }
+    }
+
+    public var studyControls: StudyControls?
+
     /// Optional hook for resetting app-side state that isn't owned by
     /// `SettingsFeature` — e.g. clearing the persisted chat history.
     /// Runs synchronously alongside the session reset.

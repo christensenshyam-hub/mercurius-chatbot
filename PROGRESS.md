@@ -13,7 +13,7 @@ Reread this file and the matching spec section at the start of every pass.
 |---|---|---|---|---|
 | 1 · Answer and ask | §3, §4 (Ask composer), §5.1–5.3, §5.5, §9 response contract | **done** (review fixes in "Pass 1 finisher"; real-model checks are founder handoff) | see `git log` ("Spec R2 pass 1: Answer and ask") | npm test 2547/2547 ×2; swift test 1969/1969 (serial); iOS + Mac builds succeeded; simulator walk on iPhone 16 (see "Pass 1 finisher") |
 | 2 · Adapt and practice | §5.4, §7 (Practice this, grading), §9 practice policies | **done** (review fixes in "Pass 2 finisher"; real-model checks are founder handoff) | see `git log` ("Spec R2 pass 2: Adapt and practice") | npm test 2684/2684 ×2; swift test 2035/2035 (serial); iOS + Mac builds succeeded; simulator walk on iPhone 16 (see "Pass 2 finisher") |
-| 3 · Study and Progress | §6, §7 (Quick review, Build a test, Choose a topic, selection), §8 | pending | – | – |
+| 3 · Study and Progress | §6, §7 (Quick review, Build a test, Choose a topic, selection), §8 | **done** (review fixes in "Pass 3 finisher"; iPad layout and real-model checks are unverified, see there) | see `git log` ("Spec R2 pass 3: Study and Progress") | npm test 2737/2737 ×2; swift test 2129/2129 ×2 (serial); iOS + Mac builds succeeded; simulator walk on iPhone 16 (see "Pass 3 finisher") |
 | 4 · Launch | §4 (onboarding, IA polish), §10, §11, §13 | pending | – | – |
 
 ## Decisions
@@ -206,6 +206,14 @@ moved to the background; it can only update remote-tracking refs.
 | Pass 2 finisher | `npm test` ×3 (first run before a decideFollowup compatibility fix) | run 1: 2682 pass, 2 fail (coachCard limit tests, see finisher D3); runs 2–3: **2684 pass, 0 fail** |
 | Pass 2 finisher | `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel` | exit 0: **2035 tests / 319 suites passed** |
 | Pass 2 finisher | `xcodegen generate` + iOS `xcodebuild … build CODE_SIGNING_ALLOWED=NO`; Mac `xcodebuild build … -scheme MercuriusMac …` | BUILD SUCCEEDED both; no compiler warnings (Mac: only the AppIntents metadata note) |
+| Pass 3 server | `npm test` ×2 | exit 0 both: 2724 / 2725 pass (details in "Pass 3 server") |
+| Pass 3 iOS | `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel`; iOS + Mac builds | exit 0: 2110 tests / 330 suites; BUILD SUCCEEDED both (details in "Pass 3 iOS") |
+| Pass 3 integrator | `npm test` ×2 | exit 0 both: **2733 tests, 2733 pass, 0 fail** |
+| Pass 3 integrator | `swift test --scratch-path <scratch>/swiftbuild-p3int --skip LoopbackNetworkTests --no-parallel` ×2 (clean scratch, see I-P3-X5) | exit 0 both: **2118 tests / 334 suites passed**; no warnings in touched files |
+| Pass 3 integrator | `xcodegen generate` + iOS `xcodebuild … build CODE_SIGNING_ALLOWED=NO`; Mac `xcodebuild build … -scheme MercuriusMac …` | BUILD SUCCEEDED both; 0 compiler warnings (Mac: only the AppIntents metadata note) |
+| Pass 3 finisher | `npm test` ×2 | exit 0 both: **2737 tests, 2737 pass, 0 fail** |
+| Pass 3 finisher | `swift test --scratch-path <scratch>/swiftbuild-p3int --skip LoopbackNetworkTests --no-parallel` ×2 | exit 0 both: **2129 tests / 334 suites passed**; no warnings in touched files |
+| Pass 3 finisher | `xcodegen generate` + iOS `xcodebuild … build CODE_SIGNING_ALLOWED=NO` (×2, the second after the last view edit); Mac `xcodebuild build … -scheme MercuriusMac …` (×2) | BUILD SUCCEEDED all; 0 compiler warnings (Mac: only the AppIntents metadata note) |
 
 ## Unverified
 
@@ -235,6 +243,18 @@ Pass 2 (details in the Pass 2 sections below):
   thread holding a very tall message, sending sometimes left the viewport on an earlier message and
   "Jump to latest" needed a second tap (not seen in a fresh chat; scroll code unchanged in Pass 2; not
   investigated).
+
+Pass 3 (details in the Pass 3 sections below):
+- Tapped through on an iPhone 16 simulator by the finisher (see "Pass 3 finisher"). Not run: iPad (no iPad
+  simulator available to this workflow), small phones, AX sizes, VoiceOver, the R2 tab bar switching with
+  coaching on/off, UI tests.
+- Real model: plan compliance (tags, per-skill counts), variety across repeated slots on one skill,
+  the `claim` validator's false positives, the privacy rules' false positives on real skills, and how
+  often a re-worded old (coached) question slips past the device's exact-stem filter (integrator X1).
+- `SESSION_PER_MIN` (default 10/min) is still shared by every practice route: the integrator's curl
+  walk met `429` inside a minute (Pass 2 I5, unchanged).
+- Founder/legal: the "AP …" course names on starter topics (trademark line, server P3S2); the new
+  "Saved study topics" privacy row and App Store privacy answers.
 
 ## Pass 1 server (answer and ask) — server implementer notes
 
@@ -1129,3 +1149,507 @@ pending row now drawn under the answer, the practice unclear/safety copy.
   copy; a real photo as the "new problem" (a typed question was used); the draft-restore path on a device
   (unit-tested only).
 
+
+## Pass 3 server (study and progress) — server implementer notes
+
+Scope: everything outside `ios/`. Not committed (the pass committer commits). Contract: `docs/spec-r2/API.md`
+"Pass 3: study". Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+DESIGN §7 puts the study bank, scoring, selection and Progress on the device; the server's Pass 3 share is
+generation for Quick review / Build a test / Choose a topic, the skill payload the device saves, and deletion.
+
+### What was built
+- **Multi-skill items in one call** (`lib/schemas.js` `PracticeItemsRequest.plan`, `lib/practice/routes.js`,
+  `lib/practice/prompt.js` `planMessage`): exactly one of `skill` (Pass 2, unchanged) or `plan` (1–5 entries
+  `{skill, count, avoid?, level?}`, ≤ 5 items total, no skill twice; top-level count/avoid/level/source refused).
+  One counted helper call; items tagged `"skill": n` are filed per entry, validated as in Pass 2 and never near
+  copies of each other; ONE repair (follow-up) asks only for the entries still short; response adds `planIndex`
+  per item and `plan:[{requested, returned}]`. A 10-question test = two plan calls; 20 is not offered.
+- **`basis`** (`saved|topic|starter|source`, optional, both forms): echoed for the "Topic practice" label; for
+  topic/starter the author is told nothing is known about the student (spec §7 "personalization should reflect
+  actual saved evidence").
+- **No official-exam claims** (spec §7): author policy lines (course name only sets the level; no official /
+  released content, exam boards, "on the test", predicted scores; vary representation for several items on one
+  skill) and `lib/practice/item.js` `examClaim` → reason `claim` (dropped, then the one repair).
+- **Starter topics** `docs/spec-r2/starter-topics.json`: mirrors the iOS agent's
+  `StudyFeature/Sources/StarterTopics.swift` (12 topics, 6 courses, its notice copy); a test pins the two equal,
+  checks labels/claims/unit numbers, and generates a gradeable item for every starter (mock).
+- **Skill payload de-identification** (`lib/coach/card.js` `parseSkill(raw, {question})`, spec §6): personal or
+  school details → `skill:null`, `bankEligible:false` (card still opens); unit/topic/chapter numbers stripped
+  (empty field → dropped); an objective copying ≥ 6 consecutive words of the question → the skill name. Callers
+  pass the question (`lib/coach/frames.js`, `/api/coach/retry` in `server.js`). Ordinary skills are byte-identical
+  (both wire transcripts unchanged).
+- **Deletion vs in-flight requests** (`lib/practice/memory.js` `guard`/`generation`): `forgetSession` bumps a
+  generation; grade and feedback take a guarded view before their first await, so a request in flight during
+  `DELETE /api/session` can't write graded marks, results, feedback turns or opening counts back.
+- Mock (`lib/anthropicMock.js`, tests/dev only): plan replies (tagged items; varied "counting" fill items) and
+  synthetic single-choice items for psychology / US history / biology / human geography.
+- Tests (new, 41): `tests/practicePlan.test.js` (20: schema, plan routing/tagging/repair/short/422/test mode/
+  grading/crisis, basis notes, single form unchanged, examClaim, claim repair), `tests/practicePlanServer.test.js`
+  (9: real server 3/1/1 in one call, 10-question test = 2 turns within a 2-turn day then 429, topic with no history,
+  400/503, starter list labels + pinned to Swift + every starter generates, 5-course starter plan),
+  `tests/coachSkillPrivacy.test.js` (7: unit + real server frame and `practiceOffer`), `tests/practiceMemoryGuard.test.js` (5).
+
+### Decisions (Pass 3 server)
+- P3S1. **`plan` is additive to DESIGN §6** (DESIGN §10 already counts a five-question review as one helper call;
+  the Pass 2 form needs one call per skill = up to 5 counted turns for a 3/1/1 review). The iOS
+  `StudySessionModel.fetch` (read, not edited) currently calls once per skill; it keeps working unchanged. Whether
+  to switch to `plan` is the integrator's call (contract note).
+- P3S2. **No server endpoint for starter topics**: DESIGN §8 keeps them on the device (works offline, no new
+  route). The docs JSON is the reviewed copy, pinned to the Swift list by a test (if the app's list changes, the
+  test fails until the JSON follows). Course titles use "AP …" as the app does; whether to add a trademark /
+  non-affiliation line ("AP is a registered trademark of College Board, which is not affiliated with Mercurius")
+  is a founder/legal decision (flagged; not added to app copy, which is the iOS agent's).
+- P3S3. **Privacy rules drop rather than guess**: a skill with personal/school details is not saved at all (the
+  card is unaffected), the reading that best protects student data. Honorifics count only with a teacher-like
+  preposition ("for Mr. Rivera"), so literature keeps "Dr. Jekyll"; "Period 3 elements" (chemistry) is not a class
+  period. False positives cost one unsaved encounter, never the answer or the card.
+- P3S4. **`GET /api/coach/config` unchanged** (`practice.maxItems: 10`): adding keys would re-record the Pass 1
+  transcript for no client benefit; the app knows the plan form from API.md.
+- P3S5. **20-question tests not offered**: 4 counted turns of a 60-turn day plus four 20 s calls (spec §7 "only if
+  … comfortably support it").
+- P3S6. **Pre-existing, not changed**: an in-flight `/api/chat` or helper call that finishes after
+  `DELETE /api/session` can still write its usage row / message for that id (chat path, not new in R2). Practice
+  routes write no DB rows besides the usage ledger. Listed under Unverified.
+
+### Commands run (Pass 3 server)
+| Command | Result |
+|---|---|
+| `node --test tests/coachCard.test.js tests/coachFollowup.test.js tests/coachChat.test.js tests/practiceRoutes.test.js tests/practiceItem.test.js tests/practiceGrade.test.js tests/specR2WireContract.test.js tests/specR2Pass2WireContract.test.js tests/anthropicMock.test.js tests/schemas.test.js tests/specR2PromptGolden.test.js` (after the route/schema/card changes) | 290 pass, 0 fail (both wire transcripts and the prompt golden unchanged) |
+| `node --test tests/practicePlan.test.js` (while writing) | 1 fail (a test item that was a near copy of another: validator right, test fixed), then 19 → 20 pass |
+| `node --test tests/practicePlanServer.test.js` (while writing) | 2 fail (mock fill items were near copies → an extra repair call; a wording check too strict for "Predict offspring ratios"), fixed; 8 → 9 pass |
+| `node --test tests/coachSkillPrivacy.test.js` / `tests/practiceMemoryGuard.test.js` | 7 / 5 pass |
+| mutation: grade handler uses `memory` instead of the guarded view | practiceMemoryGuard 1 fail; restored |
+| mutation: feedback handler `const mem = memory` | practiceMemoryGuard 1 fail (the in-flight reply test); restored |
+| mutation: `parseSkill` without the personal-details check | coachSkillPrivacy 3 fail; restored |
+| `npm test` ×2 (logs `<scratch>/p3srv-npmtest-{1,2}.log`) | exit 0 both: 2724 / **2725 tests, all pass, 0 fail** (the +1 is the Swift-list pin added between runs) |
+| `node scripts/sync-widget.mjs --check` | exit 0 |
+| manual: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4291 SQLITE_PATH=<scratch>/p3srv-manual.db SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 USE_UNIFIED_PROMPT=1 node server.js` (PID 34240, stopped by PID; port free after) + curl | config unchanged; 3/1/1 plan → 5 items, `planIndex` 0,0,0,1,2, `plan` all returned, `basis:"saved"`; chemistry item "6 mol H2O" graded correct, eligible, firstAttempt; typed "AP Chemistry, limiting reactants" → `basis:"topic"`; skill+plan together → 400; `DELETE /api/session` 200; the server log has no subject or skill text |
+
+### Unverified (Pass 3 server)
+- Real model: plan compliance (tags, per-skill counts), variety across items on one skill, the `claim` rule's
+  false-positive rate, the basis note's effect, and how often a real skill payload trips the privacy rules
+  (mock only).
+- The iOS app does not send `plan` or `basis` yet (read-only check of `StudySessionModel.fetch`); no simulator run.
+- Pre-existing (P3S6): in-flight chat/helper usage rows after a delete; Postgres not run (no SQL added).
+
+### Needs founder re-record (snapshots)
+None from the server.
+
+## Pass 3 iOS (study and progress) — iOS/iPad/Mac implementer notes
+
+Scope: `ios/` only (plus this note). Not committed (the pass committer commits). Contract: `docs/spec-r2/API.md`
+"Pass 3: study" (re-read at the end, after the server agent wrote it: the client now sends the `plan` form and
+`basis`, and the starter list is pinned to `docs/spec-r2/starter-topics.json` from both sides). Scratch =
+`/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+
+### What was built
+- **PersistenceKit/StudyBank** (new): `StudyBankData` (pure value types + every rule: `StudySkill` /
+  `StudySource` / `StudyItem` / `StudyAttempt` / `StudySession`; encounter dedupe per answer, merge on a
+  normalized subject+topic+skill key only, "Unassigned" for vague labels, label edits that merge, per-skill
+  remove, source deletion that keeps shared/attempted work and invalidates unattempted cached items, attempts
+  unique per submission id with `isFirst` per item); `StudyBankRecords` (5 `@Model`s, lists as JSON `Data`);
+  `StudyBankStore` (`InMemoryStudyBankStore`, `SwiftDataStudyBankStore` in its OWN container/file
+  `Application Support/StudyBank.store`, sync-by-id saves); `StudyPreferences` (`study.saveTopics`
+  unset/on/off, `study.invitationHandled`).
+- **StudyFeature** (new package; may import ChatFeature, see I-P3-1): `StudyBankModel` (opt-in, two shelves —
+  saved and this-run-only —, epoch guard, implements ChatFeature's `StudyTopicSaving`), `StudyResultRecorder`
+  (Pass 2 practice sheet results → bank), `Scoring/Eligibility.swift` (`Eligibility`, `SkillProgress`,
+  `ProgressSummary`, `WeeklyRecap`), `Scoring/SelectionPolicy.swift`, `TopicParser` + `StarterTopics` (12
+  original topics, 6 courses), `StudySessionModel` (Quick review / test / topic practice; practice-with-feedback
+  vs test-withholds-feedback; one `/grade` call on submit; per-item outcome map so results are read-only;
+  resume from the bank; plan form with Pass 2 fallback), `StudyLauncher` (shared by both tabs), views
+  `StudyView`, `StudyProgressView`, `StudySessionView`, `BuildTestView` (5 or 10, practice/test),
+  `SavedTopicsView` (+ `EditSkillView`), `StudyCopy` (all copy, plural-aware).
+- **ChatFeature**: `Coach/StudyTopicSaving.swift` (protocol + `SaveTopicsInvitationCard`); `ChatViewModel`
+  `configureStudy`, encounter on an eligible card (`bankEligible` + skill, saving on), `forgetSource` on
+  "Merc was wrong", `forgetSources` on chat delete, `showsStudyInvitation` / accept / decline,
+  `savableSkill` / `saveForReview` / `isSavedForReview`; `PracticeLaunch.sourceMessageId` + `.study`;
+  `PracticeAttempt.submissionId/reason/item` (additive); `Practice/PracticeItemPanel.swift` (the item + verdict UI
+  moved out of `PracticeView` behind `PracticeItemDriving`, so Study reuses it; PracticeView behaviour
+  unchanged); `MercAsksCard` "Save for review" / "Saved for review" on closed and folded cards; `ChatView`
+  invitation row at the end of the thread (never over an answer or a live card), `askHeaderAccessory` slot
+  (History, New chat), practice results routed to the bank. `InlineMarkdown` and a few practice copy/helpers made
+  public for reuse.
+- **NetworkingKit**: `PracticePlanDTO.swift` (`PracticePlanRequest` with per-entry caps, `PracticePlanResponse`,
+  `PracticePlanServing`, `APIClient` conformance); `PracticeFrames.planItems` (items filed by `planIndex`,
+  untagged/out-of-range dropped; Pass 2 decoding unchanged).
+- **AppFeature**: `AppEnvironment.studyBank` / `studyLauncher` (disk store on iOS; memory under `-UITests`,
+  `-SeedDemoChat`, on the Mac, or if the file can't open); `AppShellView` Ask · Study · Progress · Learn AI
+  (raw values `chat`/`curriculum` kept, `study`/`progress` added and resumable; History + New chat in Ask's
+  header; Progress links the existing hub as "AI literacy progress"; `.studySheets` once on the TabView);
+  `SettingsSheet` erases the bank + saving choice + `chat.tutoringDefault` on every reset, fences in-flight
+  practice (`beginErase`) before the server delete, and shows Settings' Study section (switch + "Clear saved
+  topics") with the R2 tab bar; Mac settings wiring passes the (empty) bank.
+- **SettingsFeature**: `SettingsViewModel.StudyControls`, Study section, delete/withdraw copy names "saved study
+  topics" only where the device has a bank (iOS), a "Saved study topics" disclosure row explaining device-only
+  storage vs the server's 24 h practice memory and chat retention.
+- `Package.swift` (StudyFeature + tests, AppFeature deps), `DependencyGraphTests` (`StudyFeature` a feature
+  module, `allowedCrossFeatureDeps["StudyFeature"] = ["ChatFeature"]`), `manifest.json` regenerated (`swift
+  package dump-package`, pure additions; the fixture's original package path kept).
+
+### Decisions (Pass 3 iOS)
+- I-P3-1. **StudyFeature may import ChatFeature** (DESIGN §8 lists only infra deps): the practice engine Pass 2
+  built (item state, grading flow, targeted question, practice sheet) lives in ChatFeature; reusing it is spec §7
+  "reuse the existing quiz engine" and avoids a second grader UI. One-way, allow-listed and tested; ChatFeature
+  sees the bank only through `StudyTopicSaving`.
+- I-P3-2. **One disk store, two shelves** (DESIGN §7 said declined users get an in-memory store): the disk store
+  holds only what the student chose to keep (auto-save after "Save topics", or a single "Save for review", which
+  spec §6 requires to stay available after "Not now"). Results on skills that aren't saved go to an in-memory
+  shelf, shown in Progress under "This session only (not saved)" with the reason. Nothing is written to disk
+  without an explicit choice.
+- I-P3-3. **Accepting the invitation saves the exchanges in the OPEN thread it appeared under** (the ones it
+  asked about), never older chats (spec §6 "never silently import historical chats").
+- I-P3-4. **Tab bar rule**: the R2 tabs show while coaching is on OR saved study data exists, so a server
+  switch-off never hides a student's saved results (Study then says practice isn't available, data stays). With
+  both off: today's Chat · History · New Chat · Curriculum, byte for byte (UI tests keep coaching off).
+- I-P3-5. **Plan form used for Study sessions** (API.md Pass 3, server P3S1): one helper call per five
+  questions (a 3/1/1 review is ONE counted turn, not three); 10 questions = two calls, the second's `avoid` holds
+  the first's stems; a 400 from an older server falls back to one Pass 2 request per skill. "Practice this" and
+  the single-skill practice sheet keep the Pass 2 body exactly (both wire transcripts unchanged). `basis`:
+  `saved` for reviews/tests, `topic` / `starter` for topic practice.
+- I-P3-6. **Selection policy** (DESIGN §7 numbers): recent miss = an INDEPENDENT miss within 14 days; untested;
+  due = attempted, no recent miss, last practiced > 3 days ago; "fill" (practiced recently and fine) only to fill.
+  Targets 60/20/rest (5 → 3·1·1, 10 → 6·2·2), carry-over in bucket order, every in-scope skill once before any
+  repeat, prioritized skills lead each bucket, seed = day number for tie-breaks. Assisted misses never make a
+  skill "weak".
+- I-P3-7. **Eligibility on the device** = server `eligible` AND first graded submission for the item on this
+  device AND no hint/reveal flag AND origin practice/test AND item not reported/invalidated, derived on read.
+  Progress shows the last five such attempts, raw counts with the window start ("2 of your last 4 right · since
+  Dec 3"), "Limited evidence" at 1–2, "No independent attempts yet", a reason only from real misses or the
+  student's own "Save for review"; no percentage.
+- I-P3-8. **Results are read-only**: each session stores an outcome per item when graded; the results screen
+  and its reopening read those. Reopening a missed item after a relaunch regrades with the SAME stored submission
+  id (server returns the first result; the bank ignores a known submission id), then opens its one targeted
+  question automatically (spec §7), once.
+- I-P3-9. **Interrupted tests**: answers and submission ids are saved before `/grade` is called; a relaunch reuses
+  them (same answer → same id), so a dropped connection never turns a first attempt into an assisted one.
+- I-P3-10. **Leaving**: a saved session is kept as "Unfinished practice" (resume or discard with a confirmation);
+  a not-saved session with unchecked answers asks before closing. Swipe-to-dismiss is disabled on the session
+  sheet.
+- I-P3-11. **Mac**: no Study/Progress (the Mac has no cards, decision 15); the bank there is in-memory and
+  erased on reset; Mac delete copy unchanged (it holds no study data). iPad: the same TabView (no
+  `.sidebarAdaptable`: the `tabItem` API was kept for the legacy bar; flagged for Pass 4 IA polish).
+- I-P3-12. **20-question tests not offered** (server P3S5).
+
+### Commands run (Pass 3 iOS)
+| Command | Result |
+|---|---|
+| `swift test --scratch-path <scratch>/swiftbuild --filter "StudyBank"` (PersistenceKit, iterations) | 1 compile error (`#expect` around a mutating call), fixed; 10 passed |
+| `swift test … --filter "StudyFeatureTests\|StudyBank"` | first: 2 failures (a scope plan used only one of two untested skills → rotation pass added; the leave warning fired after everything was graded → only unchecked answers count), fixed; 52 passed |
+| `swift test … --filter "ChatViewModelStudy\|PracticeSession\|PracticeWire\|CoachAdaptive\|MercAsks"` | 62 passed (8 new) |
+| `swift test … --filter "StudyShell\|SettingsReset\|LaunchResume\|DependencyGraph"` | 43 passed |
+| `cd ios && xcodegen generate` + `xcodebuild -scheme Mercurius -destination 'generic/platform=iOS Simulator' -derivedDataPath <scratch>/dd build CODE_SIGNING_ALLOWED=NO` (×2, the second after the plan form) | BUILD SUCCEEDED both, 0 warnings (`<scratch>/p3-ios-xcodebuild.log`, `-2.log`) |
+| `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel` (before the plan form) | exit 0: 2101 tests / 328 suites passed (`<scratch>/p3-ios-swifttest-1.log`) |
+| `swift test … --filter "StudySessionModel"` / `"StarterTopicsContract\|PracticePlanDTO\|PracticeDTO\|PracticeWire\|PracticeDecoding"` (after the plan form) | 13 / 32 passed |
+| `node --test tests/practicePlanServer.test.js` (read-only: its Swift-list pin parses `StarterTopics.swift`) | 9 pass |
+| manual: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4293 SQLITE_PATH=<scratch>/p3-ios-live.db SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 SESSION_PER_MIN=60 node server.js` (PID 37484, stopped by PID; port free after) + a temporary Swift suite (deleted after) driving the REAL `APIClient` + `StudyLauncher` + `StudySessionModel` | Quick review over 2 saved skills → ONE `/api/practice/items` call (plan), 5 items (MC + numeric), each graded once (`eligible:true`), misses opened their targeted question automatically, results "1 of 5" with a key mistake; typed "AP Chemistry, limiting reactants" → 5-question TEST (one plan call, `mode:test`), answers held, resumed from the bank (answers restored), one `/grade` call for 5, results; reopening after another "relaunch" re-read 1 of 5 and the attempts count did not move; Progress grouped AP Calculus / AP Chemistry / Chemistry with counts. Usage rows: `/api/practice/items` 2, `/api/practice/feedback` 5 |
+| `xcodebuild build -project Mercurius.xcodeproj -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' -derivedDataPath <scratch>/mac-dd CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED (only the AppIntents metadata note) (`<scratch>/p3-mac-xcodebuild.log`) |
+| `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel` (final) | exit 0: **2110 tests / 330 suites passed** (`<scratch>/p3-ios-swifttest-2.log`); no warnings in touched files |
+
+New tests: `PersistenceKit/Tests/StudyBankStoreTests.swift` (data rules, SwiftData reopen, clear, preferences),
+`StudyFeature/Tests/{EligibilityTests,SelectionPolicyTests,StudyBankModelTests,StudySessionModelTests,
+StudyTestSupport}.swift` (zero observations, missed-then-guided, revealed-first, interrupted, duplicated,
+relaunch, epoch, 3/1/1, rotation, plan form + fallback, test mode withholds, starter list pinned to the server's
+JSON), `ChatFeature/Tests/ChatViewModelStudyTests.swift`, `NetworkingKit/Tests/PracticePlanDTOTests.swift`,
+`AppFeature/Tests/StudyShellTests.swift`.
+
+### Needs founder re-record (snapshots; not run)
+None expected: every existing snapshot renders with coaching off and no study bank (old tab bar, no Study
+section in Settings, unchanged delete copy, no invitation, no Save chip); `PracticeView` has no snapshot. New
+looks without a snapshot: the R2 tab bar and Ask header buttons, Study, Progress, Build a test, Saved topics,
+the session sheet (practice / test / results / review), the invitation card, the Save chip, Settings' Study
+section and the privacy row.
+
+### Unverified (Pass 3 iOS)
+- Not run on a simulator or device: Study/Progress/session layouts at small phone / iPad / AX sizes, VoiceOver
+  order, the tab bar switch when coaching turns on/off, the sheet handoff after "Build a test" (a 450 ms wait),
+  keyboard behaviour in "Choose a topic". UI tests not run (they keep coaching off).
+- Real model: none (mock only); item variety for repeated slots on one skill depends on the server's `avoid`.
+- SwiftData store upgrade: the bank is a NEW file (no prior schema to migrate); its own reopen test passes. The
+  chat store is untouched in Pass 3.
+- Telemetry (`CoachTelemetry` events, DESIGN §9) still not emitted. A typed "save this for review" in chat is not
+  recognised (the "Save for review" chip is the path). The stored source link is not navigable from Study.
+- Privacy/App Store copy: the new disclosure row and "AP" course names (server P3S2 trademark question) need
+  founder review before launch.
+
+## Pass 3 integrator (server ↔ iOS contract, study and progress)
+
+Not committed (the integrator does not commit). Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+
+### Contract check (field by field)
+Server `lib/schemas.js` (`PracticePlanEntry`, `PracticeItemsRequest` plan/basis/superRefine, `PracticeSkill`,
+`PracticeGradeRequest` ≤ 10), `lib/practice/routes.js` (plan filing, `planIndex`, `plan` summary, `basis` echo,
+422/400/429/503), `lib/coach/card.js` `parseSkill` + `lib/coach/frames.js` (`skill: null`, `bankEligible:false`)
+against `NetworkingKit/Sources/PracticePlanDTO.swift`, `PracticeDTO.swift` (`RawItems`, `planItems`),
+`CoachDTO.swift` (coach `skill`/`bankEligible`), `StudyFeature/Sources/StudySessionModel.swift` (`loadByPlan`,
+`place`, per-skill fallback), `StudyLauncher.swift`, `StarterTopics.swift` (`TopicParser`),
+`PersistenceKit/StudyBank` (`dedupeKey`, `recentStems`, payload subject never empty), `ChatViewModel` (save only on
+`bankEligible` + skill). Request: `{sessionId, plan:[{skill{version:1,…}, count, avoid?, level?}], mode, basis?}`,
+no top-level count/avoid/level/source, nil keys omitted, counts clamped to 5 in all, skill fields ≤ 120/300 UTF-16,
+`avoid` ≤ 5 × 300 non-empty. The client groups by skill id, and its `dedupeKey` normalization is coarser than the
+server's `practiceSkillKey` (lowercase + whitespace), so two distinct bank skills can never be "the same skill
+twice" (400). A typed topic sends `topic: ""` (allowed). Test grading sends ≤ 10 submissions (server max 10).
+Errors: 400 before anything loaded → Pass 2 fallback; 422 via `PracticeError.map`; 429/503/crisis via the shared
+mapping. **No field-name, frame, token or error-code mismatch found.** The server summary's "the iOS app doesn't use
+`plan`/`basis` yet" (P3S1) is stale: the iOS agent switched to them at the end of its pass (I-P3-5), confirmed here
+on the wire. Gaps found by walking the whole study flow end to end, and fixed:
+
+### Fixes
+- I-P3-X1 **A coached question could come back as a "fresh", independently scored one.** The server's `avoid`
+  holds five stems per entry; the app sends the bank's five newest. In the recorded walk the chemistry item the
+  student had MISSED and been coached on in the Quick review was the sixth-newest by the time of the 10-question
+  test, so the (mock) model wrote it again and the app showed it as a new test question whose first answer would
+  have counted (spec §8: only a "meaningfully different" new problem whose solution was not shown or coached
+  counts). Fix (`StudySessionModel.loadByPlan` and the per-skill fallback `fetch`): an item whose stem is already
+  cached on that skill in the bank (any earlier session), not only in this session, is dropped; the session is
+  shorter, said honestly (`shortfall`). Mutation-checked: with the filter removed, `StudyWireReplayTests` fails
+  (10 questions instead of 9, slot order, the coached question present, the recorded grade body differs).
+- I-P3-X2 **Bad study-bank metadata cost the whole card** (`CoachDTO.swift`): `skill` and `bankEligible` were plain
+  `Decodable` fields of the `coach` frame, so a mistyped skill field (`"topic": 4`), a skill sent as a string, or
+  `"bankEligible": "yes"` failed the frame's decode and turned an openable card into `unavailable(malformed)`
+  (read from the code: `CoachFrames.coach(_ data:)` falls back to `.unavailable` when `Raw` fails to decode).
+  Spec §9: malformed metadata keeps the answer and its controls. Now both are `Tolerant` (as Pass 2 did for
+  `kind`/`practiceOffer`/`invalidated`): only the save is lost (no skill, or not eligible), the card opens. Pinned
+  by the new decoding cases (not mutation-run: reverting it is a `Raw` layout change, see I-P3-X5).
+- I-P3-X3 **A mistyped `short` lost every item of a response** (`PracticeDTO.swift` `RawItems.short`): now
+  `Tolerant<Bool>` (reads as absent). Pinned by a decoding case.
+
+### Tests added
+- `tests/specR2Pass3WireContract.test.js` (8) + `tests/fixtures/spec-r2/wire/pass3-transcript.json` (14 steps): the
+  real server (mock), requests in the app's exact shape; a small mirror of the app's slot filling and `recentStems`
+  (`Client`/`Session` in the test) computes the plan bodies, `avoid` lists and grade bodies, and each plan step
+  records the app's resulting slot order (`client.order`); the Swift replay proves the mirror. Walk: chemistry and
+  calculus cards with savable skills; a skill naming "Mr. Rivera" (`skill:null`, `bankEligible:false`, card open,
+  the name never reaches the device); Quick review 3 · 2 in ONE call; correct + miss + automatic targeted
+  question; Retry missed (avoid newest first); 10-question test as two calls (chunk 2 avoids chunk 1); one grade
+  request on submit (blank not sent); review feedback for a test item; typed topic (`basis:"topic"`); starter
+  (`basis:"starter"`).
+- `NetworkingKit/Tests/PracticePlanWireTranscriptTests.swift` (5): every coach frame's skill/bankEligible, every plan
+  body decoded with every item kept and filed by `planIndex`, grades/feedback decode; every plan, grade and
+  feedback request rebuilt with the client's own encoders equals the recorded one.
+- `StudyFeature/Tests/StudyWireReplayTests.swift` (1 walk): `ChatViewModel` + a SwiftData `StudyBankModel` on disk
+  (temp file): the invitation hidden under a live card, shown after "Move on"; "Save topics" saves the open
+  thread's exchange once; calculus saved automatically; the teacher-named skill saves nothing (no Save chip,
+  encounter counts 1, 2 sources); **relaunch** (store reopened from the file): both skills back;
+  `StudyLauncher` / `StudySessionModel` over the REAL `APIClient` (a URLProtocol answering from the recording and
+  failing on any differing request): Quick review (policy: untested, newest first, rotate before repeat),
+  right / miss / targeted question, results 1 of 2 read-only (attempt count unchanged on reread), Progress
+  "Limited evidence" + "You missed 1 of your last 1 question.", Retry missed, 10-question test (two calls, 9
+  questions, the coached question never shown, answers held, nothing graded before Submit, 8 graded + 1 not
+  counted, review opens the targeted question, counts unchanged), typed topic, starter; relaunch again (4 skills,
+  10 attempts); `beginErase` + `eraseAll` → the file reopens empty, saving choice unset.
+- `tests/fixtures/spec-r2/wire/pass3-decoding-cases.json` + `NetworkingKit/Tests/PracticePlanDecodingFixtureTests.swift`
+  (2 tests, 20 cases): plan responses (new; old Pass 2 format for one and for three entries; `planIndex` as a
+  string, a fraction, −1, past the end, null; bad items among good; a duplicate; leaked keys; unknown fields and
+  mistyped extras; `items:null`) and the coach frame's study-bank payload (eligible, privacy drop, old format with
+  no skill, mistyped skill/flag, skill as a string, empty subject / missing objective, unknown fields and a future
+  skill version, unavailable, a future frame version ignored).
+
+### Decisions (Pass 3 integrator)
+- I-P3-X4. **Drop, don't re-ask** (X1): a repeated stem is dropped rather than asking the server again (a second
+  counted helper turn per repeat, and a possible loop); the honest shorter session is spec §7's own fallback
+  ("offer a shorter session with an honest explanation"). The match is on the exact stem (first 300 UTF-16 units),
+  so a re-worded near copy from a real model still gets through; the server's near-copy check only sees the five
+  stems in `avoid`. Raising the server's `avoid` cap was not chosen (prompt size; it would change the Pass 2 schema).
+- I-P3-X5. **Swift build cache.** After X2 changed `CoachFrames.Raw`'s layout, an incremental `swift test` on the
+  old `<scratch>/swiftbuild` crashed (signal 11, then 10 with `--no-parallel`: EXC_BAD_ACCESS in a
+  compiler-generated "outlined destroy of CoachFrames.Raw" inside `Raw.init(from:)` while replaying Pass 1
+  frames); the same sources on a clean scratch (`<scratch>/swiftbuild-p3int`) passed every suite twice. Treated as
+  a stale incremental build; the broken cache was deleted (the next `swift test` on `<scratch>/swiftbuild` builds
+  from scratch). Worth knowing: a layout change to a `Decodable` struct here wants a clean Swift scratch.
+- I-P3-X6. **No app-side change for P3S1/P3S2.** The app already sends `plan`/`basis` (one helper call per five
+  questions). The AP trademark line stays a founder/legal decision (no copy added).
+- I-P3-X7. **Deletion on the server, observed**: after `DELETE /api/session` (header `X-Session-Id`, as the app sends
+  it) a previously graded submission is graded afresh (`duplicate` gone): the practice memory is forgotten. Old
+  item tokens still open (stateless, bound to the old session id, which the app abandons on reset); the device's
+  bank is erased by `eraseAll` (replayed above). Unchanged; documented in API.md "Deletion".
+
+### Commands run (Pass 3 integrator)
+| Command | Result |
+|---|---|
+| `npm test` (before any change, log `<scratch>/p3int-npmtest-0.log`) | exit 0: 2725 tests, 2725 pass |
+| `SPEC_R2_WIRE_RECORD=1 node --test tests/specR2Pass3WireContract.test.js`, then `node --test tests/specR2Pass3WireContract.test.js` ×2 | 8 pass each (first recording, before X1); after X1 the test's mirror was updated, re-recorded, 8 pass ×2; transcript 14 steps |
+| `swift test --scratch-path <scratch>/swiftbuild --filter "PracticePlanWire\|PracticePlanDTO\|StudySessionModel"` | compile error in the new test (`allSatisfy(\.eligible)` under `#expect`), fixed |
+| same with `\|StudyWireReplay` | 1 compile error (`until` redeclared; renamed `waitUntil`); then 23 tests / 5 suites passed |
+| mutation: X1's stem filter removed in `loadByPlan`, `swift test --filter StudyWireReplay` | failed with 6 issues (slot order, 10 ≠ 9 questions, shortfall 0, the coached question present, ungraded count, recorded grade body differs); restored (`grep -c MUTATION` = 0) |
+| `swift test --scratch-path <scratch>/swiftbuild --filter "PracticePlanDecoding\|PracticeDecodingFixture\|PracticeWire\|CoachWire\|SSEParserCoach\|PracticePlan\|StudyWire"` (after X2/X3), then with `--no-parallel` | crashed both times (signal 11 / 10) in `CoachWireReplayTests`, see I-P3-X5 |
+| same filter on a clean scratch `<scratch>/swiftbuild-p3int --no-parallel` | exit 0: 69 tests / 17 suites passed |
+| `swift test --scratch-path <scratch>/swiftbuild-p3int --skip LoopbackNetworkTests --no-parallel` ×2 (logs `<scratch>/p3int-swifttest-full-{1,2}.log`) | exit 0 both: **2118 tests / 334 suites passed**; warnings only in baseline files (`ChatViewModelIntegrationTests`, `APIClientEndToEndTests`, `ActivityViews`) |
+| manual: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4295 SQLITE_PATH=<scratch>/p3int-manual.db SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 USE_UNIFIED_PROMPT=1 node server.js` (PID 41057, stopped by PID; port free after) + curl with iOS-shaped bodies (`<scratch>/p3int-curl/`) | config unchanged; a card whose skill names "Mr. Rivera" → `open`, `skill:null`, `bankEligible:false`; "Unit 4: Stoichiometry" → topic "Stoichiometry", eligible; plan CALC×3 + CHEM×2 → 5 items, `planIndex` 0,0,0,1,1, `plan` all returned, `basis:"saved"`, no key fields; plan + top-level `count` → 400; the same skill twice ("limiting  REACTANTS") → 400; a correct grade eligible + firstAttempt, the same submission → `duplicate`; a miss (`off`) → targeted question `open`, no worked explanation; test-mode plan → `origin:"test"`, feedback before submission → 409 `not_submitted`; typed topic → 5 items, `basis:"topic"`; a `DELETE` with the id in the body → 400 (the app sends `X-Session-Id`); the next request inside the minute → 429 (I5); after a 62 s pause: `DELETE /api/session` with `X-Session-Id` → 200, the same submission then graded afresh (no `duplicate`); the server log has no subject, skill or teacher text |
+| `npm test` ×2 (final, logs `<scratch>/p3int-npmtest-{1,2}.log`) | exit 0 both: **2733 tests, 2733 pass, 0 fail** |
+| `node scripts/sync-widget.mjs --check` | exit 0 |
+| `cd ios && xcodegen generate` + `xcodebuild -scheme Mercurius -destination 'generic/platform=iOS Simulator' -derivedDataPath <scratch>/dd build CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED, 0 warnings (`<scratch>/p3int-xcodebuild-ios.log`) |
+| `xcodebuild build -project Mercurius.xcodeproj -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' -derivedDataPath <scratch>/mac-dd CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED (only the AppIntents metadata note) (`<scratch>/p3int-xcodebuild-mac.log`) |
+| `git diff --check` (excluding the generated manifest fixture) | clean |
+
+Files (integrator): `ios/Packages/StudyFeature/Sources/StudySessionModel.swift` (X1),
+`ios/Packages/NetworkingKit/Sources/CoachDTO.swift` (X2), `ios/Packages/NetworkingKit/Sources/PracticeDTO.swift` (X3),
+`tests/specR2Pass3WireContract.test.js` (new), `tests/fixtures/spec-r2/wire/pass3-transcript.json` (new),
+`tests/fixtures/spec-r2/wire/pass3-decoding-cases.json` (new), `tests/fixtures/spec-r2/README.md`,
+`ios/Packages/NetworkingKit/Tests/PracticePlanWireTranscriptTests.swift` (new),
+`ios/Packages/NetworkingKit/Tests/PracticePlanDecodingFixtureTests.swift` (new),
+`ios/Packages/StudyFeature/Tests/StudyWireReplayTests.swift` (new), `docs/spec-r2/API.md` ("Client reading of
+Pass 3", Pass 3 transcript, request estimate row), this file.
+
+### Needs founder re-record (snapshots)
+None new from the integrator: no view changed (X1 only makes a session shorter when the model repeats an old
+question; X2/X3 change decoding only).
+
+### Unverified (Pass 3 integrator)
+- Not run on a simulator or device (the finisher's walk); the study flow was driven through the view models and
+  the real `APIClient` against the recording, and curled on the mock server.
+- X1 matches exact stems only: a real model's re-worded near copy of an old coached question is not caught on the
+  device, and how often a real model repeats one is unmeasured.
+- X2 was not mutation-run (I-P3-X5); its pre-fix behavior is read from the code.
+- Real model: none (mock only).
+
+## Pass 3 finisher (review fixes, simulator, commit)
+
+Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+Every reviewer finding was checked against the code first. Two pairs were duplicates (the two `examClaim`
+findings; the two "source link stored with conversationId nil" findings) and were fixed once each. None was
+rejected outright; F12's suggested remedy (keep `practiceOffer` when the skill is dropped) was not taken, see
+P3F-D2.
+
+### Fixes (with regression tests)
+- F1 **Resumed practice reopened a graded question blank** (`StudySessionModel.restore/submit/record`).
+  Practice resumes at the first question with no recorded outcome (and not reported); when every question is
+  checked it goes straight to the results (and marks the session finished). `submit()` refuses a restored item
+  that already has an outcome (only a review regrades, with its stored submission), and `record(at:)` never
+  overwrites an outcome (a later answer is assisted practice in the bank). Study's "Unfinished practice" row
+  now shows the question the session will actually open (`StudyView.resumeIndex`). Tests:
+  `resumeAfterEverythingGraded`, `outcomeRecordedOnce` (mutation: old restore index → 2 failures).
+- F2/F11 **`examClaim` rejected ordinary statistics / probability items** (`lib/practice/item.js`). Every rule
+  now needs exam context: an exam name (case-sensitive where the word is ordinary English), an exam board, or
+  "official / released / retired". Dropped: bare "predicted/expected score", bare "past/previous test", "you
+  will get a 3" without "on the AP/SAT…". Reproduced first (`node -e`: the regression, expected-value, dice and
+  "previous test" items all returned `claim`). Tests: practicePlan "examClaim: regression, expected value, dice
+  and previous test…" and "a regression item is kept through the single-skill (Pass 2) and the plan routes".
+- F3/F10 **Chat deletion missed practice-sheet links** (`PracticeLaunch.sourceConversationId`,
+  `StudyBankModel.ensureSkill/forgetSources`, `StudyBankData.removeSources`, `ChatViewModel.deleteConversation`).
+  The launch carries the chat's id; a practice result always records its source link (once per answer, with
+  the chat id; an older link without one learns it); chat deletion passes the thread's message ids too and runs
+  on BOTH shelves; unattempted items from those answers are invalidated and attempted ones lose the dangling
+  link; a chat skill with no source and no attempt is pruned. `StudyTopicSaving.forgetSources(conversationId:
+  messageIds:)`. Tests: `practiceThisThenDeleteChat`, `orphanPruned`, `practiceThisSaved` (link cleared),
+  ChatViewModelStudy `deletion` (message ids passed), `practiceLaunchCarriesSource`.
+- F4 **A discarded session came back** (`StudyBankModel.saveSession/removeSession`). Discarded ids are
+  remembered for the run and later writes are dropped; a save also drops questions the bank no longer holds (a
+  removed skill) and skills it no longer has. Tests: `discardedSessionStaysGone`, `removedSkillStaysOutOfSession`.
+- F5 **"Merc was wrong" left attempted practice counted** (`StudyTopicSaving.invalidateDerived(messageId:)`,
+  `StudyBankData.invalidateDerived`). The coach_state handler now invalidates EVERY item made from that answer,
+  attempted or not, on both shelves (scores are derived on read, so the attempt drops out), then removes the
+  link. Chat deletion keeps the old rule (attempted work stays). Test: `mercWasWrongInvalidatesAttempted`
+  (0 independent attempts; mutation: back to `removeSources` → 3 failures).
+- F6 **No replacement after a report in Study sessions** (`StudySessionModel.canReplace/replaceCurrent`,
+  `StudySessionView`). A reported or invalid question offers "Get a replacement" once: one Pass 2 single-skill
+  request (count 1, `avoid` = this session's stems on the skill + the bank's newest), a stem already held is
+  refused, the new item is inserted right after and opened; failure leaves the honest shorter session. Test:
+  `reportOffersReplacement`; seen on the simulator (a reported item, and an item whose token was no longer valid).
+- F7 **The invitation imported an old thread's exchanges** (`ChatViewModel.liveStudyExchanges`). The invitation
+  shows, and "Save topics" saves, only exchanges whose savable card arrived in this app run (a retried card
+  counts; it now also records its encounter like a streamed one). A thread reopened from History brings neither.
+  Copy unchanged (it is about the exchange the student just had). Test: `invitationSkipsRestoredThread`.
+- F8 **Typed topics with personal / school details were saved** (`TopicParser.hasPersonalDetails`,
+  `StudyLauncher.startTopic`). Such a topic is still practiced, but on the this-run-only shelf; never written to
+  disk. Test: `typedTopicPrivacy` (positives and negatives, e.g. "ms to seconds", "Missed questions").
+- F9 **Recap lowercased course names** (`StudyCopy.inSentence`): only a single common word is lowercased
+  ("3 chemistry topics"); "US History", "AP Chemistry", "Human Geography" keep their capitals. Test: `recapCasing`.
+- F12 **Literature / history skills dropped as personal** (`lib/coach/card.js`). Honorifics count only in a
+  teacher context (class work + for/from/with/by/in + title and name; "Ms. Okafor's quiz"; "teacher, Ms. Lane");
+  a named school counts outside a history / civics / literature skill, "my/our … school" always. Tests in
+  coachSkillPrivacy (Jekyll, Darcy, Little Rock Nine, Brown v. Board kept; a school in a chemistry skill and the
+  original teacher cases still dropped) + an end-to-end Jekyll frame (`bankEligible: true`).
+- F13 **Course-number stripping garbled content** (`lib/coach/card.js`). Only a LEADING unit/topic/module/
+  lesson/chapter label, a trailing "Unit 4"/"Topic 4.2", or one in parentheses is removed; "Section 8 of
+  Article I", "Section 1 clauses" and "the green light in Chapter 9" stay. Tests in coachSkillPrivacy.
+- F14 **VoiceOver skipped the stem on test results** (`StudySessionView.reviewRow`): the label is now
+  "Question N, verdict: <spoken stem>". View change, no snapshot (not run).
+
+### Decisions (Pass 3 finisher)
+- P3F-D1. **Positive `examClaim` test strings changed** with the narrowing: "Your predicted score is 4." and
+  "You will get a 5 if you can do this." are indistinguishable from expected-value / dice content without an
+  exam name, so the tests now use "Your predicted AP score is 4." / "…a 5 on the AP exam…". The author prompt
+  still forbids predicted scores; the validator is the backstop for explicit exam claims only.
+- P3F-D2. **The practice offer still follows the de-identified skill** (F12's alternative remedy not taken): a
+  practice-offer skill reaches the device and can be saved through "Practice this", so keeping a skill that names
+  a teacher for the offer would put the name in the bank. Narrowing the rules (fewer false positives) protects
+  both the offer and the student's data. A literature skill whose objective says "for Mr. Darcy" without class
+  context is kept; "homework for Mr. Rivera" is dropped.
+- P3F-D3. **Typed topics are checked more broadly on the device than cards on the server** (any title + name,
+  any named school): a typed topic is the student's own text, and the cost of a false positive is only that the
+  topic isn't saved (practice still runs).
+- P3F-D4. **Replacement uses the Pass 2 single-skill request**, not the plan form: one item on one skill, the
+  same counted call, and it works against every server version (no 400 fallback needed). Not offered while
+  reviewing test results or after a session is submitted/finished.
+- P3F-D5. **A restored session whose every question is checked goes to its results and is marked finished**
+  (the student had answered everything; reopening blank questions would have let a guided retry rewrite a miss).
+- P3F-D6. **Cross-launch grading with `-EphemeralSession`**: item tokens are bound to the session id; that DEBUG
+  flag gives every launch a new id, so after a relaunch a resumed session's old questions grade as "isn't
+  available any more" (seen on the simulator). A real install keeps its id (Keychain), so this is a launch-arg
+  artifact; the new replacement path handled it gracefully. "Delete my data" erases the bank with the id.
+
+### Simulator walk (iPhone 16 C65EB7CC…, sim lock taken and released; no merc-dd build/sim process seen)
+Server: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4284 SQLITE_PATH=<scratch>/p3fin-sim.db
+SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 USE_UNIFIED_PROMPT=1
+MOCK_STREAM_DELAY_MS=60 SESSION_PER_MIN=60 node server.js` + a 3000→4284 forwarder (both started and stopped by
+PID; ports 3000/4284 free after; 4160/8165 untouched). App (built by this pass): `xcrun simctl install/launch …
+-UseLocalServer YES -EphemeralSession YES -hasSeenOnboarding YES -consentVersion 1 -Coach YES` — **without
+`-UITests`**, because under `-UITests` the study bank is memory-only and the relaunch flows need the disk store.
+The store was read with `sqlite3` on the app container's `StudyBank.store`. The sim was already booted (not
+booted, not shut down by this pass). Shots (synthetic data only): `<scratch>/shots/p3-*.png` (19).
+
+| Flow | Result |
+|---|---|
+| Choose a topic, no history, saving unset: "AP Chemistry, limiting reactants" | "Topic practice: AP Chemistry · Limiting reactants", 5 questions, at once (01, 02) |
+| Report a problem → Get a replacement (F6) | "won't count" note + replacement; replacement opened as question 2 (03) |
+| A miss | "Not quite" + ONE targeted question automatically (04) |
+| Not now → relaunch | Study: "Topics aren't being saved…"; every `StudyBank.store` table 0 rows; the transient session gone (05) |
+| Enable saving (Study "Save topics") → chemistry exchange (scripted card via `MOCK_SAY_B64`) | skill saved at once (`Chemistry · Stoichiometry · Limiting reactants`, encounter 1); the default mock exchange saved as Unassigned (06) |
+| Relaunch | Study: "You have 2 saved topics", Saved subjects Chemistry / Unassigned (07) |
+| Quick review of 5 | correct → "Correct" + explanation, no extra question (08); miss → verdict + targeted question (09); the guided reply wrote no attempt (3 attempt rows for 3 checked answers) |
+| Close mid-session → relaunch → resume (F1) | opened question 4 (the first unchecked), not the graded 3; old-session items graded "isn't available any more" (P3F-D6) and the replacement path worked |
+| Results | "You got 3 of 4 right. Question 3 (Limiting reactants) is worth another look." + Retry missed skills (10) |
+| Progress | Limiting reactants "You missed 1 of your last 2 questions", "Limited evidence", ✗✓; the guided retry did not count (11) |
+| Build a test, Chemistry, 5, Test mode | "No hints or answers until you submit", answers held, no grade request before Submit (server log: 0 `/practice/grade` before) (12); Submit → "You got 1 of 2 right", 3 "Not answered" (13); opening the missed item presented its reasoning check (14) |
+| Discard the submitted test; Saved topics → swipe → Remove one skill | gone from disk (skills 1) (15) |
+| Clear saved topics | every table 0 rows |
+| "Save for review" on a folded card after clearing | the one skill saved |
+| Settings → Delete my data & start over → relaunch | every table 0 rows before and after relaunch; saving choice unset; Study shows the invitation again; Progress "No independent attempts yet" (16) |
+| Learn AI | Deep dive + Basics paths; Basics Unit 1 Lesson 1 opens (17); Progress → AI literacy progress → streak, Certificates, Achievements (18) |
+| Unfinished row after one checked answer (rebuilt app, F1 row fix) | "Question 2 of 5" (19) |
+
+The server log holds no subject, skill or topic text (`grep -ci chemistry|limiting|stoichiometry` = 0).
+Taps sent while the simulator tool was still typing were lost (seen several times; waiting for the typing to end
+fixed it): a harness effect, not an app bug. Not walked: iPad (no iPad simulator available to this workflow;
+only C65EB7CC exists for it), small phones, AX sizes, VoiceOver.
+
+### Commands run (Pass 3 finisher)
+| Command | Result |
+|---|---|
+| `node -e` probes of `examClaim` / `parseSkill` before the fixes | reproduced F2/F11 (regression, expected value, dice, previous test → `claim`), F12 (Jekyll, Little Rock → dropped), F13 ("in of Article I", "in") |
+| `node --test tests/practicePlan.test.js` (while writing) | 1 fail twice (test bugs: a 502 from a plan item tagged `skill: 0` instead of 1), fixed → 22 pass |
+| `node --test tests/coachSkillPrivacy.test.js tests/specR2Pass3WireContract.test.js tests/coachCard.test.js tests/practicePlanServer.test.js tests/practiceItem.test.js` | 57 pass (both wire transcripts unchanged) |
+| `swift test --scratch-path <scratch>/swiftbuild-p3int --filter "StudySessionModel\|StudyBankModel\|TopicAndCopy\|ChatViewModelStudy\|StudyWireReplay\|Eligibility\|StudyBank"` | 77 tests passed (`<scratch>/p3fin-swift-filter-1.log`) |
+| mutation: restore index back to the last item + `invalidateDerived` → `removeSources`, same filter | 2 tests failed (5 issues) as expected; restored (`grep -c MUTATION` = 0) (`<scratch>/p3fin-mutation.log`) |
+| `npm test` ×2 (`<scratch>/p3fin-npmtest-{1,2}.log`) | exit 0 both: 2737 tests, 2737 pass, 0 fail |
+| `swift test --scratch-path <scratch>/swiftbuild-p3int --skip LoopbackNetworkTests --no-parallel` ×2 (`<scratch>/p3fin-swifttest-full-{1,2}.log`) | exit 0 both: 2129 tests / 334 suites passed; warnings only in baseline files |
+| `cd ios && xcodegen generate` + iOS `xcodebuild … -derivedDataPath <scratch>/dd build CODE_SIGNING_ALLOWED=NO` ×2 | BUILD SUCCEEDED, 0 warnings (`<scratch>/p3fin-xcodebuild-ios{,-2}.log`) |
+| Mac `xcodebuild build -project Mercurius.xcodeproj -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' -derivedDataPath <scratch>/mac-dd CODE_SIGNING_ALLOWED=NO` ×2 | BUILD SUCCEEDED (only the AppIntents metadata note) |
+| `node scripts/sync-widget.mjs --check` | exit 0 |
+| `git diff --check` (excluding the generated manifest fixture) | clean |
+| simulator walk (above): server PID 49273, forwarder PID 49275, both killed by PID | ports free after |
+
+### Needs founder re-record (snapshots)
+None: every changed view renders only with coaching on / a study bank (no snapshot covers Study, the session
+sheet or the results rows).
+
+### Unverified (Pass 3 finisher)
+- iPad layout of Study / Progress (no iPad simulator for this workflow), small phones, AX sizes, VoiceOver
+  (F14's label is read from the code, not heard), UI tests.
+- Real model: how often the narrowed `examClaim` lets a real exam claim through (the author prompt still forbids
+  them), and how often real skill payloads trip the narrowed privacy rules.
+- The replacement on a real model (mock fill items only); the 429 risk of one more practice call inside a busy
+  minute (`SESSION_PER_MIN`, Pass 2 I5) is unchanged.
+- Cross-launch grading on a real install (the walk used `-EphemeralSession`, P3F-D6); covered by unit tests
+  with a stable session id (`interruptedTestResumes`).

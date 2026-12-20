@@ -1,0 +1,1530 @@
+{
+  "description": "Spec R2 Pass 3 wire transcript (study and progress): requests shaped as the iOS client builds them, and what the server sent back (mock model, synthetic fixtures). Recorded by tests/specR2Pass3WireContract.test.js; replayed by the Swift tests. Never production data.",
+  "placeholders": {
+    "{{sid}}": "the session id (client)",
+    "{{rid}}": "this step's requestId (client-minted UUID, echoed on every frame)",
+    "{{sub:N}}": "a client-minted submissionId (UUID); the same N is the same submission",
+    "{{mid:N}}": "a server-minted messageId",
+    "{{cid:N}}": "a server-minted cardId",
+    "{{tok:N}}": "a server-sealed card or feedback token",
+    "{{itok:N}}": "a server-sealed practice item token (opaque to the app)",
+    "{{iid:N}}": "a server-minted practice item id"
+  },
+  "steps": [
+    {
+      "name": "chemistry",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send",
+        "then": "acceptStudyInvitation"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:1}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "Increase"
+              },
+              {
+                "id": "b",
+                "label": "Stay the same"
+              },
+              {
+                "id": "c",
+                "label": "Decrease"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Chemistry",
+            "topic": "Stoichiometry",
+            "skill": "Limiting reactants",
+            "objective": "Determine product yield when two reactant amounts are known."
+          },
+          "bankEligible": true,
+          "token": "{{tok:1}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "calculus",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:2}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:2}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:2}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "prompt": "If the inside changed to x³, what factor would go in front of the cosine?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "3x²"
+              },
+              {
+                "id": "b",
+                "label": "3x"
+              },
+              {
+                "id": "c",
+                "label": "x³"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Calculus",
+            "topic": "Derivatives",
+            "skill": "Chain rule",
+            "objective": "Differentiate a composite trigonometric function with the chain rule."
+          },
+          "bankEligible": true,
+          "token": "{{tok:2}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:2}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "personal-skill",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "My teacher gave us this: 3 mol H2 and 1 mol O2 react to form water. How much water forms? MOCK_SAY_B64:KioyIG1vbCBI4oKCTyoqCgpUaGUgMSBtb2wgb2Ygb3h5Z2VuIHVzZXMgMiBtb2wgb2YgaHlkcm9nZW4sIHNvIG94eWdlbiBydW5zIG91dCBmaXJzdCBhbmQgMiBtb2wgb2Ygd2F0ZXIgZm9ybS4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IldoaWNoIHJlYWN0YW50IGlzIGxlZnQgb3ZlciB3aGVuIHRoZSByZWFjdGlvbiBzdG9wcz8iLCJjaG9pY2VzIjpbeyJpZCI6ImEiLCJsYWJlbCI6Ikh5ZHJvZ2VuIn0seyJpZCI6ImIiLCJsYWJlbCI6Ik94eWdlbiJ9LHsiaWQiOiJjIiwibGFiZWwiOiJOZWl0aGVyIn1dLCJrZXkiOiJhIiwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRmluaXNoIHRoZSBsaW1pdGluZyByZWFjdGFudCB3b3Jrc2hlZXQgZm9yIE1yLiBSaXZlcmEuIn19PC9tZXJjX2Fza3M+"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**2 mol H₂O**\n\nThe 1 mol of oxygen uses 2 mol of hydrogen, so oxygen runs out first and 2 mol of water form.\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:3}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "prompt": "Which reactant is left over when the reaction stops?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "Hydrogen"
+              },
+              {
+                "id": "b",
+                "label": "Oxygen"
+              },
+              {
+                "id": "c",
+                "label": "Neither"
+              }
+            ]
+          },
+          "skill": null,
+          "bankEligible": false,
+          "token": "{{tok:3}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**2 mol H₂O**\n\nThe 1 mol of oxygen uses 2 mol of hydrogen, so oxygen runs out first and 2 mol of water form.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "quick-review",
+      "method": "POST",
+      "path": "/api/practice/items",
+      "client": {
+        "action": "startQuickReview",
+        "slots": [
+          "CALC",
+          "CHEM",
+          "CALC",
+          "CHEM",
+          "CALC"
+        ],
+        "order": [
+          "{{itok:1}}",
+          "{{itok:4}}",
+          "{{itok:2}}",
+          "{{itok:5}}",
+          "{{itok:3}}"
+        ]
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "count": 3
+          },
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "count": 2
+          }
+        ],
+        "mode": "practice",
+        "basis": "saved"
+      },
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "itemToken": "{{itok:1}}",
+            "itemId": "{{iid:1}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "What is the derivative of cos(3x²)?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "6x sin(3x²)"
+              },
+              {
+                "id": "b",
+                "label": "−6x sin(3x²)"
+              },
+              {
+                "id": "c",
+                "label": "−sin(3x²)"
+              },
+              {
+                "id": "d",
+                "label": "−3x² sin(3x²)"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:2}}",
+            "itemId": "{{iid:2}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "What is the derivative of sin(5x³)?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "5x³ cos(5x³)"
+              },
+              {
+                "id": "b",
+                "label": "−15x² cos(5x³)"
+              },
+              {
+                "id": "c",
+                "label": "15x² cos(5x³)"
+              },
+              {
+                "id": "d",
+                "label": "cos(5x³)"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:3}}",
+            "itemId": "{{iid:3}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+            "unit": "seats",
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:4}}",
+            "itemId": "{{iid:4}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "genVersion": 1,
+            "planIndex": 1
+          },
+          {
+            "itemToken": "{{itok:5}}",
+            "itemId": "{{iid:5}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "genVersion": 1,
+            "planIndex": 1
+          }
+        ],
+        "short": false,
+        "requested": 5,
+        "repaired": false,
+        "plan": [
+          {
+            "requested": 3,
+            "returned": 3
+          },
+          {
+            "requested": 2,
+            "returned": 2
+          }
+        ],
+        "basis": "saved"
+      }
+    },
+    {
+      "name": "qr-grade-correct",
+      "method": "POST",
+      "path": "/api/practice/grade",
+      "client": {
+        "action": "select",
+        "index": 0,
+        "choiceId": "b"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "submissions": [
+          {
+            "itemToken": "{{itok:1}}",
+            "submissionId": "{{sub:1}}",
+            "response": {
+              "choiceId": "b"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "results": [
+          {
+            "submissionId": "{{sub:1}}",
+            "itemId": "{{iid:1}}",
+            "origin": "practice",
+            "status": "graded",
+            "correct": true,
+            "solution": {
+              "choiceId": "b",
+              "label": "−6x sin(3x²)",
+              "text": "−6x sin(3x²)"
+            },
+            "explanation": "Chain rule: the derivative of cos(u) is −sin(u), times u′ = 6x, so the derivative is −6x sin(3x²).",
+            "eligible": true,
+            "firstAttempt": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "qr-grade-miss",
+      "method": "POST",
+      "path": "/api/practice/grade",
+      "client": {
+        "action": "type",
+        "index": 1,
+        "text": "5 mol H2O"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "submissions": [
+          {
+            "itemToken": "{{itok:4}}",
+            "submissionId": "{{sub:2}}",
+            "response": {
+              "text": "5 mol H2O"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "results": [
+          {
+            "submissionId": "{{sub:2}}",
+            "itemId": "{{iid:4}}",
+            "origin": "practice",
+            "status": "graded",
+            "correct": false,
+            "reason": "off",
+            "solution": {
+              "value": 6,
+              "unit": "mol H₂O",
+              "text": "6 mol H₂O"
+            },
+            "explanation": "2H₂ + O₂ → 2H₂O. 6 mol H₂ needs only 3 mol O₂, so hydrogen is limiting and 6 mol H₂O form.",
+            "eligible": true,
+            "firstAttempt": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "qr-feedback-open",
+      "method": "POST",
+      "path": "/api/practice/feedback",
+      "client": {
+        "action": "automatic"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "itemToken": "{{itok:4}}",
+        "response": {
+          "text": "5 mol H2O"
+        },
+        "turn": 0
+      },
+      "status": 200,
+      "body": {
+        "status": "open",
+        "verdict": "Your setup starts well, but the step that decides the result went a different way.",
+        "question": "Which quantity runs out first in this problem?",
+        "kind": "single_choice",
+        "choices": [
+          {
+            "id": "a",
+            "label": "The first one given"
+          },
+          {
+            "id": "b",
+            "label": "The second one given"
+          }
+        ],
+        "workedExplanation": null,
+        "turn": 0,
+        "token": "{{tok:4}}"
+      }
+    },
+    {
+      "name": "retry-missed",
+      "method": "POST",
+      "path": "/api/practice/items",
+      "client": {
+        "action": "retryMissed",
+        "order": [
+          "{{itok:6}}"
+        ]
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "count": 1,
+            "avoid": [
+              "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
+              "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?"
+            ]
+          }
+        ],
+        "mode": "practice",
+        "basis": "saved"
+      },
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "itemToken": "{{itok:6}}",
+            "itemId": "{{iid:6}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+            "unit": "seats",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          }
+        ],
+        "short": false,
+        "requested": 1,
+        "repaired": false,
+        "plan": [
+          {
+            "requested": 1,
+            "returned": 1
+          }
+        ],
+        "basis": "saved"
+      }
+    },
+    {
+      "name": "test-plan-1",
+      "method": "POST",
+      "path": "/api/practice/items",
+      "client": {
+        "action": "startTest",
+        "count": 10,
+        "feedback": false,
+        "slots": [
+          "CHEM",
+          "CALC",
+          "CHEM",
+          "CALC",
+          "CHEM",
+          "CALC",
+          "CHEM",
+          "CALC",
+          "CHEM",
+          "CALC"
+        ],
+        "order": [
+          "{{itok:7}}",
+          "{{itok:10}}",
+          "{{itok:8}}",
+          "{{itok:11}}",
+          "{{itok:9}}"
+        ]
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "count": 3,
+            "avoid": [
+              "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+              "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
+              "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?"
+            ]
+          },
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "count": 2,
+            "avoid": [
+              "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+              "What is the derivative of sin(5x³)?",
+              "What is the derivative of cos(3x²)?"
+            ]
+          }
+        ],
+        "mode": "test",
+        "basis": "saved"
+      },
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "itemToken": "{{itok:7}}",
+            "itemId": "{{iid:7}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "A baker packs 4 cartons with 7 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:8}}",
+            "itemId": "{{iid:8}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "A reader finishes 9 pages every day for 5 days. How many pages is that?",
+            "unit": "pages",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:9}}",
+            "itemId": "{{iid:9}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "An album has 6 sheets of 11 stamps each. How many stamps does it hold?",
+            "unit": "stamps",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:10}}",
+            "itemId": "{{iid:10}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "A garden has 7 beds with 13 tulips planted in each bed. How many tulips are planted?",
+            "unit": "tulips",
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "genVersion": 1,
+            "planIndex": 1
+          },
+          {
+            "itemToken": "{{itok:11}}",
+            "itemId": "{{iid:11}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "A theater has 8 rows with 15 seats in each row. How many seats are there?",
+            "unit": "seats",
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "genVersion": 1,
+            "planIndex": 1
+          }
+        ],
+        "short": false,
+        "requested": 5,
+        "repaired": false,
+        "plan": [
+          {
+            "requested": 3,
+            "returned": 3
+          },
+          {
+            "requested": 2,
+            "returned": 2
+          }
+        ],
+        "basis": "saved"
+      }
+    },
+    {
+      "name": "test-plan-2",
+      "method": "POST",
+      "path": "/api/practice/items",
+      "client": {
+        "action": "loadsMore",
+        "order": [
+          "{{itok:7}}",
+          "{{itok:10}}",
+          "{{itok:8}}",
+          "{{itok:11}}",
+          "{{itok:9}}",
+          "{{itok:12}}",
+          "{{itok:16}}",
+          "{{itok:13}}",
+          "{{itok:14}}"
+        ]
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "count": 3,
+            "avoid": [
+              "A theater has 8 rows with 15 seats in each row. How many seats are there?",
+              "A garden has 7 beds with 13 tulips planted in each bed. How many tulips are planted?",
+              "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+              "What is the derivative of sin(5x³)?",
+              "What is the derivative of cos(3x²)?"
+            ]
+          },
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "count": 2,
+            "avoid": [
+              "An album has 6 sheets of 11 stamps each. How many stamps does it hold?",
+              "A reader finishes 9 pages every day for 5 days. How many pages is that?",
+              "A baker packs 4 cartons with 7 eggs in each carton. How many eggs is that?",
+              "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+              "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?"
+            ]
+          }
+        ],
+        "mode": "test",
+        "basis": "saved"
+      },
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "itemToken": "{{itok:12}}",
+            "itemId": "{{iid:12}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "A baker packs 9 cartons with 17 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:13}}",
+            "itemId": "{{iid:13}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "A reader finishes 19 pages every day for 10 days. How many pages is that?",
+            "unit": "pages",
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:14}}",
+            "itemId": "{{iid:14}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "An album has 11 sheets of 21 stamps each. How many stamps does it hold?",
+            "unit": "stamps",
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:15}}",
+            "itemId": "{{iid:15}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "genVersion": 1,
+            "planIndex": 1
+          },
+          {
+            "itemToken": "{{itok:16}}",
+            "itemId": "{{iid:16}}",
+            "origin": "test",
+            "responseType": "numeric",
+            "question": "A garden has 12 beds with 23 tulips planted in each bed. How many tulips are planted?",
+            "unit": "tulips",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            },
+            "genVersion": 1,
+            "planIndex": 1
+          }
+        ],
+        "short": false,
+        "requested": 5,
+        "repaired": false,
+        "plan": [
+          {
+            "requested": 3,
+            "returned": 3
+          },
+          {
+            "requested": 2,
+            "returned": 2
+          }
+        ],
+        "basis": "saved"
+      }
+    },
+    {
+      "name": "test-submit",
+      "method": "POST",
+      "path": "/api/practice/grade",
+      "client": {
+        "action": "submitTest",
+        "answers": "a / 1",
+        "questions": 9,
+        "blank": 8
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "submissions": [
+          {
+            "itemToken": "{{itok:7}}",
+            "submissionId": "{{sub:3}}",
+            "response": {
+              "text": "1"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          },
+          {
+            "itemToken": "{{itok:10}}",
+            "submissionId": "{{sub:4}}",
+            "response": {
+              "text": "1"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          },
+          {
+            "itemToken": "{{itok:8}}",
+            "submissionId": "{{sub:5}}",
+            "response": {
+              "text": "1"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          },
+          {
+            "itemToken": "{{itok:11}}",
+            "submissionId": "{{sub:6}}",
+            "response": {
+              "text": "1"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          },
+          {
+            "itemToken": "{{itok:9}}",
+            "submissionId": "{{sub:7}}",
+            "response": {
+              "text": "1"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          },
+          {
+            "itemToken": "{{itok:12}}",
+            "submissionId": "{{sub:8}}",
+            "response": {
+              "text": "1"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          },
+          {
+            "itemToken": "{{itok:16}}",
+            "submissionId": "{{sub:9}}",
+            "response": {
+              "text": "1"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          },
+          {
+            "itemToken": "{{itok:13}}",
+            "submissionId": "{{sub:10}}",
+            "response": {
+              "text": "1"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "results": [
+          {
+            "submissionId": "{{sub:3}}",
+            "itemId": "{{iid:7}}",
+            "origin": "test",
+            "status": "graded",
+            "correct": false,
+            "reason": "off",
+            "solution": {
+              "value": 28,
+              "unit": "eggs",
+              "text": "28 eggs"
+            },
+            "explanation": "Multiply the two counts: 4 × 7 = 28 eggs.",
+            "eligible": true,
+            "firstAttempt": true
+          },
+          {
+            "submissionId": "{{sub:4}}",
+            "itemId": "{{iid:10}}",
+            "origin": "test",
+            "status": "graded",
+            "correct": false,
+            "reason": "off",
+            "solution": {
+              "value": 91,
+              "unit": "tulips",
+              "text": "91 tulips"
+            },
+            "explanation": "Multiply the two counts: 7 × 13 = 91 tulips.",
+            "eligible": true,
+            "firstAttempt": true
+          },
+          {
+            "submissionId": "{{sub:5}}",
+            "itemId": "{{iid:8}}",
+            "origin": "test",
+            "status": "graded",
+            "correct": false,
+            "reason": "off",
+            "solution": {
+              "value": 45,
+              "unit": "pages",
+              "text": "45 pages"
+            },
+            "explanation": "Multiply the two counts: 5 × 9 = 45 pages.",
+            "eligible": true,
+            "firstAttempt": true
+          },
+          {
+            "submissionId": "{{sub:6}}",
+            "itemId": "{{iid:11}}",
+            "origin": "test",
+            "status": "graded",
+            "correct": false,
+            "reason": "off",
+            "solution": {
+              "value": 120,
+              "unit": "seats",
+              "text": "120 seats"
+            },
+            "explanation": "Multiply the two counts: 8 × 15 = 120 seats.",
+            "eligible": true,
+            "firstAttempt": true
+          },
+          {
+            "submissionId": "{{sub:7}}",
+            "itemId": "{{iid:9}}",
+            "origin": "test",
+            "status": "graded",
+            "correct": false,
+            "reason": "off",
+            "solution": {
+              "value": 66,
+              "unit": "stamps",
+              "text": "66 stamps"
+            },
+            "explanation": "Multiply the two counts: 6 × 11 = 66 stamps.",
+            "eligible": true,
+            "firstAttempt": true
+          },
+          {
+            "submissionId": "{{sub:8}}",
+            "itemId": "{{iid:12}}",
+            "origin": "test",
+            "status": "graded",
+            "correct": false,
+            "reason": "off",
+            "solution": {
+              "value": 153,
+              "unit": "eggs",
+              "text": "153 eggs"
+            },
+            "explanation": "Multiply the two counts: 9 × 17 = 153 eggs.",
+            "eligible": true,
+            "firstAttempt": true
+          },
+          {
+            "submissionId": "{{sub:9}}",
+            "itemId": "{{iid:16}}",
+            "origin": "test",
+            "status": "graded",
+            "correct": false,
+            "reason": "off",
+            "solution": {
+              "value": 276,
+              "unit": "tulips",
+              "text": "276 tulips"
+            },
+            "explanation": "Multiply the two counts: 12 × 23 = 276 tulips.",
+            "eligible": true,
+            "firstAttempt": true
+          },
+          {
+            "submissionId": "{{sub:10}}",
+            "itemId": "{{iid:13}}",
+            "origin": "test",
+            "status": "graded",
+            "correct": false,
+            "reason": "off",
+            "solution": {
+              "value": 190,
+              "unit": "pages",
+              "text": "190 pages"
+            },
+            "explanation": "Multiply the two counts: 10 × 19 = 190 pages.",
+            "eligible": true,
+            "firstAttempt": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "test-review-feedback",
+      "method": "POST",
+      "path": "/api/practice/feedback",
+      "client": {
+        "action": "openReview",
+        "index": 0
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "itemToken": "{{itok:7}}",
+        "response": {
+          "text": "1"
+        },
+        "turn": 0
+      },
+      "status": 200,
+      "body": {
+        "status": "open",
+        "verdict": "Your setup starts well, but the step that decides the result went a different way.",
+        "question": "Which quantity runs out first in this problem?",
+        "kind": "single_choice",
+        "choices": [
+          {
+            "id": "a",
+            "label": "The first one given"
+          },
+          {
+            "id": "b",
+            "label": "The second one given"
+          }
+        ],
+        "workedExplanation": null,
+        "turn": 0,
+        "token": "{{tok:5}}"
+      }
+    },
+    {
+      "name": "topic-typed",
+      "method": "POST",
+      "path": "/api/practice/items",
+      "client": {
+        "action": "chooseTopic",
+        "text": "AP Chemistry, limiting reactants",
+        "order": [
+          "{{itok:17}}",
+          "{{itok:18}}",
+          "{{itok:19}}",
+          "{{itok:20}}",
+          "{{itok:21}}"
+        ]
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "AP Chemistry",
+              "topic": "",
+              "skill": "Limiting reactants",
+              "objective": "Practice limiting reactants in AP Chemistry."
+            },
+            "count": 5
+          }
+        ],
+        "mode": "practice",
+        "basis": "topic"
+      },
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "itemToken": "{{itok:17}}",
+            "itemId": "{{iid:17}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "AP Chemistry",
+              "topic": "",
+              "skill": "Limiting reactants",
+              "objective": "Practice limiting reactants in AP Chemistry."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:18}}",
+            "itemId": "{{iid:18}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "AP Chemistry",
+              "topic": "",
+              "skill": "Limiting reactants",
+              "objective": "Practice limiting reactants in AP Chemistry."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:19}}",
+            "itemId": "{{iid:19}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+            "unit": "seats",
+            "skill": {
+              "version": 1,
+              "subject": "AP Chemistry",
+              "topic": "",
+              "skill": "Limiting reactants",
+              "objective": "Practice limiting reactants in AP Chemistry."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:20}}",
+            "itemId": "{{iid:20}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A baker packs 4 cartons with 7 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
+            "skill": {
+              "version": 1,
+              "subject": "AP Chemistry",
+              "topic": "",
+              "skill": "Limiting reactants",
+              "objective": "Practice limiting reactants in AP Chemistry."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:21}}",
+            "itemId": "{{iid:21}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A reader finishes 9 pages every day for 5 days. How many pages is that?",
+            "unit": "pages",
+            "skill": {
+              "version": 1,
+              "subject": "AP Chemistry",
+              "topic": "",
+              "skill": "Limiting reactants",
+              "objective": "Practice limiting reactants in AP Chemistry."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          }
+        ],
+        "short": false,
+        "requested": 5,
+        "repaired": false,
+        "plan": [
+          {
+            "requested": 5,
+            "returned": 5
+          }
+        ],
+        "basis": "topic"
+      }
+    },
+    {
+      "name": "starter-topic",
+      "method": "POST",
+      "path": "/api/practice/items",
+      "client": {
+        "action": "starter",
+        "index": 4,
+        "order": [
+          "{{itok:22}}",
+          "{{itok:23}}",
+          "{{itok:24}}",
+          "{{itok:25}}",
+          "{{itok:26}}"
+        ]
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Psychology",
+              "topic": "Memory",
+              "skill": "Encoding and retrieval",
+              "objective": "Explain how information is stored and recalled, with an example."
+            },
+            "count": 5
+          }
+        ],
+        "mode": "practice",
+        "basis": "starter"
+      },
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "itemToken": "{{itok:22}}",
+            "itemId": "{{iid:22}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "In a memory study, volunteers try to recall a list of 20 words. Which words are they most likely to remember best?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "Only the longest words"
+              },
+              {
+                "id": "b",
+                "label": "The first and last few words"
+              },
+              {
+                "id": "c",
+                "label": "Every word equally well"
+              },
+              {
+                "id": "d",
+                "label": "Only the words in the middle"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Psychology",
+              "topic": "Memory",
+              "skill": "Encoding and retrieval",
+              "objective": "Explain how information is stored and recalled, with an example."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:23}}",
+            "itemId": "{{iid:23}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "A dog starts to drool when it hears a can opener, because that sound has often come right before food. What is the sound in this example?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "An unconditioned stimulus"
+              },
+              {
+                "id": "b",
+                "label": "A neutral response"
+              },
+              {
+                "id": "c",
+                "label": "An unconditioned response"
+              },
+              {
+                "id": "d",
+                "label": "A conditioned stimulus"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Psychology",
+              "topic": "Memory",
+              "skill": "Encoding and retrieval",
+              "objective": "Explain how information is stored and recalled, with an example."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:24}}",
+            "itemId": "{{iid:24}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+            "unit": "seats",
+            "skill": {
+              "version": 1,
+              "subject": "Psychology",
+              "topic": "Memory",
+              "skill": "Encoding and retrieval",
+              "objective": "Explain how information is stored and recalled, with an example."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:25}}",
+            "itemId": "{{iid:25}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A baker packs 4 cartons with 7 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
+            "skill": {
+              "version": 1,
+              "subject": "Psychology",
+              "topic": "Memory",
+              "skill": "Encoding and retrieval",
+              "objective": "Explain how information is stored and recalled, with an example."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:26}}",
+            "itemId": "{{iid:26}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A reader finishes 9 pages every day for 5 days. How many pages is that?",
+            "unit": "pages",
+            "skill": {
+              "version": 1,
+              "subject": "Psychology",
+              "topic": "Memory",
+              "skill": "Encoding and retrieval",
+              "objective": "Explain how information is stored and recalled, with an example."
+            },
+            "genVersion": 1,
+            "planIndex": 0
+          }
+        ],
+        "short": false,
+        "requested": 5,
+        "repaired": false,
+        "plan": [
+          {
+            "requested": 5,
+            "returned": 5
+          }
+        ],
+        "basis": "starter"
+      }
+    }
+  ]
+}

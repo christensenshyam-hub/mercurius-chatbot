@@ -6,6 +6,7 @@ import CurriculumFeature
 import EngagementFeature
 import MercuriusActivity
 import SettingsFeature
+import StudyFeature
 
 /// Thin wrapper around `SettingsView` that constructs the view model
 /// and wires up the sheet's own dismiss action. Lives in `AppFeature`
@@ -45,6 +46,12 @@ struct SettingsSheet: View {
     /// ended-streak note: a reset starts the journey again, so they can
     /// come back.
     var homeOffers: ReminderCardStore? = nil
+    /// Spec R2 Pass 3: the on-device study bank. Every reset erases it (and
+    /// the saving choice); nothing in flight may write to it afterwards.
+    var studyBank: StudyBankModel? = nil
+    /// Show Settings' Study section (the saving switch, "Clear saved
+    /// topics"): with the Spec R2 tab bar only.
+    var showsStudySettings = false
 
     @Environment(\.dismiss) private var dismiss
 
@@ -60,7 +67,7 @@ struct SettingsSheet: View {
             themeStore: themeStore,
             extraReset: { [chatStore, chatModel, streakStore, achievementStore, progress, progressSync,
                            reminderStore, scheduler, afterReset, certificates, lessonAttempts,
-                           homeOffers] in
+                           homeOffers, studyBank] in
                 // Order matters: wipe the disk store first so the
                 // new conversation `startNewConversation()` opens
                 // is the only record in the freshly-empty store.
@@ -101,6 +108,11 @@ struct SettingsSheet: View {
                 // The name typed for a certificate (and the certificates'
                 // dates) describe the old learner too.
                 certificates?.reset()
+                // Spec R2 Pass 3: saved topics, practice results, unfinished
+                // sessions and the saving choice describe the old learner
+                // too, as does the explicit "Start new chats with" choice.
+                studyBank?.eraseAll()
+                UserDefaultsPreferenceStore().set(nil, for: TutoringPreferenceStore.key)
                 // The Lock Screen card would otherwise keep showing the
                 // erased streak/progress (a lesson open under Settings is
                 // still running one).
@@ -116,8 +128,11 @@ struct SettingsSheet: View {
         // idle would stamp "Cancelled." on a finished bubble, so only stop a
         // request that is actually running. Not `startNewConversation()`: that
         // clears the thread before the server has confirmed anything.
-        model.cancelInFlight = { [chatModel, progressSync, beforeErase] in
+        model.cancelInFlight = { [chatModel, progressSync, beforeErase, studyBank] in
             beforeErase?()
+            // Spec R2 Pass 3: practice still in flight records nothing from
+            // here on (its epoch is now stale), so it can't restore data.
+            studyBank?.beginErase()
             switch chatModel.phase {
             case .sending, .streaming: chatModel.cancel()
             case .idle, .failed: break
@@ -132,6 +147,13 @@ struct SettingsSheet: View {
         // Spec R2: the "Start new chats with" choice and the answer-first
         // copy show only while coaching is on.
         model.coachAvailable = chatModel.coachEnabled
+        if showsStudySettings, let studyBank {
+            model.studyControls = SettingsViewModel.StudyControls(
+                isOn: { studyBank.savesTopics },
+                setOn: { studyBank.setSaving($0) },
+                hasSaved: { studyBank.hasSavedData },
+                clear: { studyBank.clearSavedTopics() })
+        }
         // Close the sheet before its host (the shell) leaves the tree.
         model.onConsentWithdrawn = { [onConsentWithdrawn] in
             dismiss()
