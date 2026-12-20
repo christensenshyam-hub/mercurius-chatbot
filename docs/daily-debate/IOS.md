@@ -43,4 +43,4 @@ Kept to the minimum; each is a few lines:
 - `SettingsSheet.swift` / `Mac/MacShellView.swift`: `dailyDebate?.reset()` in the Delete-my-data / reset path.
 - `Package.swift`, `ArchitectureTests` (manifest fixture, `featureModules`).
 
-Not in this PR: reminders, the `mercurius://daily-debate` deep link and `ReminderEnabler` (PR D), the Mac card in `MacTodayView` (PR E), the optional achievement.
+Not in this PR: reminders, the `mercurius://daily-debate` deep link and `ReminderEnabler` (PR D), the Mac card in `MacTodayView` (PR E, `MAC.md`), the optional achievement.
