@@ -212,6 +212,15 @@ struct AppEntryView: View {
                 await env.lessonPlayerFlag.refresh(using: { try await env.apiClient.lessonPlayerConfig() },
                                                    isNotServed: LessonPlayerFlag.isNotServed)
             }
+            // Spec R2 coaching's switch, under the same consent rule: never
+            // before consent, never in UI tests (they stay network-free and
+            // so keep today's Socratic chat). Ask stays usable while it
+            // loads: until it answers, the cached value (or off) holds.
+            .task(id: fetchesLessonPlayerConfig) {
+                guard fetchesLessonPlayerConfig, CoachFlag.platformRenders else { return }
+                await env.coachFlag.refresh(using: { try await env.apiClient.coachConfig() },
+                                            isNotServed: CoachFlag.isNotServed)
+            }
             .onAppear {
                 // Every re-plan reads this week's lessons, so the weekly
                 // nudges skip a week whose goal is met (AUD-36). It counts

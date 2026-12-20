@@ -768,8 +768,10 @@ describe('claude-sonnet-5-5: the prewarm warms the prefixes its turns read', () 
       assert.equal(r.status, 200, JSON.stringify(r.json));
       const calls = allCalls(server).slice(before).filter((c) => c.max_tokens === 1);
       const withNotes = calls.filter((c) => staticOf(c).includes(NOTES_HEADING));
-      assert.equal(calls.length, 4, 'two lesson prefixes, the v2 app and widget prefixes');
-      assert.equal(withNotes.length, notes ? 2 : 0, 'the notes on the v2 app + widget prefixes only');
+      // Spec R2: + the answer-first app prefix while COACH_ENABLED is on (it is
+      // in tests), which carries the answer-first notes on 5.5.
+      assert.equal(calls.length, 5, 'two lesson prefixes, the v2 app and widget prefixes, the answer-first app prefix');
+      assert.equal(withNotes.length, notes ? 3 : 0, 'the notes on the v2 app, widget and answer-first prefixes only');
       if (notes) {
         const n = nonce();
         await chatSse(server, chatBody(`What is a token, really? (${n})`));

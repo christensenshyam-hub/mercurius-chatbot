@@ -96,12 +96,56 @@ public final class ChatViewModel {
 
     /// Active teaching mode. Defaults to Socratic on first launch;
     /// updated from the server on each `complete` event and on
-    /// successful `switchMode(to:)` calls.
+    /// successful `switchMode(to:)` calls. Spec R2: `socratic` is the
+    /// ordinary chat's server mode; whether a thread answers first or
+    /// guides first is its tutoring style (`currentTutoring`), not a mode.
     public private(set) var currentMode: ChatMode = .socratic
 
     /// State of an in-flight mode switch, used by the UI to disable
     /// pills and show a progress indicator.
     public private(set) var modeSwitchInFlight: ChatMode?
+
+    // MARK: - Spec R2 coaching ("Merc asks")
+
+    /// The active thread's recorded tutoring style
+    /// (`ConversationRecord.tutoring`); nil when none is recorded.
+    private var threadTutoring: TutoringStyle?
+
+    /// The message whose card is this conversation's one active coaching
+    /// sequence. Every other card is inert until explicitly reactivated.
+    public private(set) var activeCoachMessageId: UUID?
+
+    /// The student flipped the composer's "Replying to Merc's question"
+    /// label: the draft goes as a new question. Reset after each send.
+    public var sendDraftAsNewQuestion = false
+
+    /// Whether coaching is on for this build and server (`CoachFlag`), set
+    /// by the host (`configureCoach`). Off by default: tests, previews and
+    /// hosts that never configure it get exactly the pre-Spec R2 chat.
+    @ObservationIgnored private var coachGate: @MainActor () -> Bool = { false }
+    /// The style a new ordinary chat starts with (Settings' explicit
+    /// preference, else answer first).
+    @ObservationIgnored private var tutoringDefaultProvider: @MainActor () -> TutoringStyle = { .answerFirst }
+    /// "Retry question" for a missing card.
+    @ObservationIgnored private var coachRetrier: CoachRetrying?
+    /// The newest request's id: a card whose request isn't this one arrived
+    /// late and never takes over the newest problem.
+    @ObservationIgnored private var latestRequestId: String?
+    /// Streams whose answer is done but whose card is still coming. Not
+    /// cancelled by a new send (cancelling would skip the server's save of
+    /// the answer); their late frames land per `applyCoachEvent`.
+    @ObservationIgnored private var cardTasks: [String: Task<Void, Never>] = [:]
+    /// Streams still running only for their answer's card (tests).
+    var cardStreamCount: Int { cardTasks.count }
+    /// A "Retry question" on its way, by message.
+    public private(set) var cardRetryInFlight: Set<UUID> = []
+    /// "Retry question" requests the server answered, by message. The
+    /// server takes at most `cardRetryLimit` per answer (`COACH_RETRY_MAX`,
+    /// then 429 `retry_limit`), so the action goes away after that instead of
+    /// failing silently.
+    public private(set) var cardRetryAttempts: [UUID: Int] = [:]
+    /// server.js `COACH_RETRY_MAX` (CoachWireContractTests keeps them equal).
+    static let cardRetryLimit = 2
 
     public enum Phase: Equatable, Sendable {
         /// No request in flight.
@@ -301,6 +345,7 @@ public final class ChatViewModel {
             conversationId = existingId
             currentMode = parsed
             messages = convo.messages.compactMap(Self.hydratedMessage)
+            adoptCoachState(of: convo)
             markInterruptedIfTrailingUserTurn()
         } else {
             // Fresh install, cleared store — or the latest record carries a
@@ -334,13 +379,28 @@ public final class ChatViewModel {
         if role == .user, content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             content = photoOnlyContent
         }
+        // Spec R2 metadata comes back as it was, without rerunning
+        // anything: a reply that never landed reopens its card, a card that
+        // never came leaves nothing (`CoachCardState.restored`).
+        let meta = MessageMeta.decode(record.meta)
         return ChatMessage(
             id: record.id,
             role: role,
             content: content,
             createdAt: record.createdAt,
-            status: .idle
+            status: .idle,
+            serverMessageId: meta?.serverMessageId,
+            coach: meta?.coach?.restored(),
+            coachReply: role == .user ? meta?.coachReply : nil
         )
+    }
+
+    /// A loaded thread's coaching state: its recorded style, and its one
+    /// active card — the latest answer's, if that card is still open.
+    private func adoptCoachState(of convo: StoredConversation?) {
+        threadTutoring = convo?.tutoring.flatMap(TutoringStyle.init(rawValue:))
+        let latestAnswer = messages.last { $0.role == .assistant }
+        activeCoachMessageId = latestAnswer?.coach?.status == .open ? latestAnswer?.id : nil
     }
 
     /// What a photo-only user turn says, on screen and on the wire.
@@ -365,9 +425,26 @@ public final class ChatViewModel {
                 id: message.id,
                 role: message.role.rawValue,
                 content: message.content,
-                createdAt: message.createdAt
+                createdAt: message.createdAt,
+                meta: message.storedMeta
             ),
             to: convoId
+        )
+    }
+
+    /// Rewrite an already-saved message (its final text, its card). A no-op
+    /// when the message was never saved or its thread is gone.
+    private func persistUpdate(of message: ChatMessage) {
+        guard let store, let conversationId else { return }
+        store.update(
+            StoredMessage(
+                id: message.id,
+                role: message.role.rawValue,
+                content: message.content,
+                createdAt: message.createdAt,
+                meta: message.storedMeta
+            ),
+            in: conversationId
         )
     }
 
@@ -426,17 +503,39 @@ public final class ChatViewModel {
     public func send(responseMode: ResponseMode = .concise) {
         guard !isPreparingAttachment else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A short reply typed in the composer while a card is open answers
+        // that card, under the composer's "Replying to Merc's question"
+        // label (one tap sends it as a new question instead).
+        if let cardMessageId = composerReplyTarget {
+            guard answerCard(messageId: cardMessageId, text: text) else { return }
+            draft = ""
+            sendDraftAsNewQuestion = false
+            return
+        }
         let attachedImage = pendingImage
         guard submitTurn(text: text, image: attachedImage, responseMode: responseMode) else { return }
         draft = ""
         pendingImage = nil
+        sendDraftAsNewQuestion = false
     }
 
     /// Add a student turn to the thread and start its reply. Reads neither
     /// the draft nor the attached photo: `send()` passes those in and clears
     /// them, and a quiz pick passes only itself. False when nothing was sent.
+    /// What kind of student turn `submitTurn` sends (Spec R2).
+    private enum TurnKind {
+        /// A new question (or anything typed): releases the active card.
+        case question
+        /// A reply to the card on `cardMessageId`.
+        case coachReply(CoachReplyPayload, cardMessageId: UUID)
+        /// A card's "Show steps" / "Explain simply": direct help this turn,
+        /// the card left as it is.
+        case directive(CoachDirective)
+    }
+
     @discardableResult
-    private func submitTurn(text: String, image attachedImage: ChatImage?, responseMode: ResponseMode) -> Bool {
+    private func submitTurn(text: String, image attachedImage: ChatImage?, responseMode: ResponseMode,
+                            kind: TurnKind = .question) -> Bool {
         // A mode switch that lands swaps the thread and cancels the reply
         // running then, so a turn started while one is in flight would
         // vanish, its reply cut off after the server had already taken it.
@@ -461,29 +560,56 @@ public final class ChatViewModel {
         // server's own dbHistory substitution.
         let content = text.isEmpty && attachedImage != nil ? Self.photoOnlyContent : text
         photoLimitNotice = nil
-        let userMessage = ChatMessage(role: .user, content: content, image: attachedImage)
+        // Spec R2: a new question moves focus off the card it leaves behind
+        // (still readable), and an empty thread's first turn records the
+        // style it was asked in.
+        var coachReplyRef: CoachReplyRef?
+        var options: ChatRequestOptions
+        switch kind {
+        case .question:
+            releaseActiveCoach()
+            if coachEnabled, currentMode == .socratic, threadTutoring == nil, messages.isEmpty {
+                recordTutoring(currentTutoring)
+            }
+            options = coachOptions()
+        case .coachReply(let payload, _):
+            coachReplyRef = CoachReplyRef(cardId: payload.cardId, turn: payload.turn, choiceId: payload.choiceId)
+            options = coachOptions(reply: payload)
+        case .directive(let directive):
+            options = coachOptions(directive: directive)
+        }
+        var userMessage = ChatMessage(role: .user, content: content, image: attachedImage)
+        userMessage.coachReply = coachReplyRef
         messages.append(userMessage)
         persistMessage(userMessage)
-        awardSendAchievements()
-        recordReasoningMove(from: text)
+        // Replies to a "Merc asks" card earn nothing and never touch the
+        // streak or achievements (Spec R2; PROGRESS.md decision 3).
+        if coachReplyRef == nil {
+            awardSendAchievements()
+            recordReasoningMove(from: text)
+        }
 
-        let assistantPlaceholder = ChatMessage(
+        var assistantPlaceholder = ChatMessage(
             role: .assistant,
             content: "",
             status: .streaming
         )
+        assistantPlaceholder.requestId = options.requestId
         messages.append(assistantPlaceholder)
         let assistantId = assistantPlaceholder.id
         startReplyWait(for: assistantId)
 
         phase = .sending
         lastResponseMode = responseMode
+        latestRequestId = options.requestId
         lastRequest = LastRequest(responseMode: responseMode,
                                   injectedUserTurn: nil,
-                                  image: attachedImage)
+                                  image: attachedImage,
+                                  options: options)
 
         streamingTask = Self.replyTask { [weak self] in
-            await self?.runSend(assistantId: assistantId, responseMode: responseMode, image: attachedImage)
+            await self?.runSend(assistantId: assistantId, responseMode: responseMode, image: attachedImage,
+                                options: options)
         }
         return true
     }
@@ -535,7 +661,8 @@ public final class ChatViewModel {
     /// Upload the attached photo (if any), then open the chat stream with its
     /// id so the server can show it to Claude. Upload failures mark the turn
     /// failed (retryable) without ever opening the stream.
-    private func runSend(assistantId: UUID, responseMode: ResponseMode, image: ChatImage?) async {
+    private func runSend(assistantId: UUID, responseMode: ResponseMode, image: ChatImage?,
+                         options: ChatRequestOptions = .none) async {
         var imageId: String?
         if let image, let uploader = imageUploader {
             do {
@@ -563,7 +690,7 @@ public final class ChatViewModel {
                 return
             }
         }
-        await runStream(assistantId: assistantId, responseMode: responseMode, imageId: imageId)
+        await runStream(assistantId: assistantId, responseMode: responseMode, imageId: imageId, options: options)
     }
 
     /// Today's photo uploads are used up (the student's, or the school
@@ -641,15 +768,404 @@ public final class ChatViewModel {
         lastResponseMode = .deep
 
         let instruction = "Explain more — go deeper on the same topic. Don't repeat what you already said."
+        // Asked-for depth is direct help: on an answer-first thread it goes
+        // as `explain_more` (no card on it, and no brevity cap: spec §5.2
+        // "expand for explicitly requested depth").
+        let options = coachOptions(directive: .explainMore)
+        latestRequestId = options.requestId
+        placeholderRequest(assistantId, options.requestId)
         lastRequest = LastRequest(responseMode: .deep,
                                   injectedUserTurn: instruction,
-                                  image: nil)
+                                  image: nil,
+                                  options: options)
         streamingTask = Self.replyTask { [weak self] in
             await self?.runStream(
                 assistantId: assistantId,
                 responseMode: .deep,
-                injectedUserTurn: instruction
+                injectedUserTurn: instruction,
+                options: options
             )
+        }
+    }
+
+    // MARK: - Spec R2 coaching: configuration and tutoring style
+
+    /// Turn Spec R2 coaching on for this model. `isEnabled` is read at each
+    /// send (it follows the server's switch); `tutoringDefault` is the style
+    /// a new ordinary chat starts with.
+    public func configureCoach(isEnabled: @escaping @MainActor () -> Bool,
+                               tutoringDefault: @escaping @MainActor () -> TutoringStyle,
+                               retrier: CoachRetrying? = nil) {
+        coachGate = isEnabled
+        tutoringDefaultProvider = tutoringDefault
+        coachRetrier = retrier
+    }
+
+    /// Coaching applies to this thread: on for this build and server, free
+    /// chat (never a lesson), the ordinary (`socratic`) server mode.
+    public var coachEnabled: Bool {
+        coachGate() && !isLessonConversation && !awaitsLessonStart
+    }
+
+    /// How this ordinary thread teaches. A thread with a recorded style uses
+    /// it; an empty new thread takes the current default; a thread saved
+    /// before Spec R2 (no style, has messages) keeps question-first.
+    public var currentTutoring: TutoringStyle {
+        if let threadTutoring { return threadTutoring }
+        return messages.isEmpty ? tutoringDefaultProvider() : .guideFirst
+    }
+
+    /// The pill the mode selector shows as selected with coaching on: Ask or
+    /// Guide me first for an ordinary thread.
+    public var answersFirst: Bool { currentMode == .socratic && currentTutoring == .answerFirst }
+
+    /// Flip this thread's style in place ("Guide me first" / "Ask"). From
+    /// Debate or Discussion it first switches to the ordinary chat (as the
+    /// Socratic pill did), then sets that thread's style. No reply is
+    /// rerun and nothing else in the thread changes.
+    @discardableResult
+    public func setTutoring(_ style: TutoringStyle) async -> Bool {
+        guard coachEnabled, modeSwitchInFlight == nil, !isReplying else { return false }
+        if currentMode != .socratic {
+            guard await switchMode(to: .socratic) else { return false }
+        }
+        recordTutoring(style)
+        return true
+    }
+
+    private func recordTutoring(_ style: TutoringStyle) {
+        threadTutoring = style
+        if let store, let id = ensureConversationId() {
+            store.setTutoring(style.rawValue, for: id)
+        }
+    }
+
+    private var isReplying: Bool { phase == .sending || phase == .streaming }
+
+    /// What the next ordinary turn declares and sends for coaching.
+    private func coachOptions(directive: CoachDirective? = nil,
+                              reply: CoachReplyPayload? = nil) -> ChatRequestOptions {
+        guard coachEnabled, currentMode == .socratic else {
+            return ChatRequestOptions(requestId: ChatRequestOptions.newRequestId())
+        }
+        return ChatRequestOptions(requestId: ChatRequestOptions.newRequestId(), coachCapable: true,
+                                  tutoring: currentTutoring, directive: directive, coach: reply)
+    }
+
+
+    // MARK: - Spec R2 coaching: the card's lifecycle
+
+    /// `answer_done`: the answer text is complete. It is saved now, the
+    /// composer is the student's again, and the stream lives on only for the
+    /// card (`cardTasks`).
+    private func finishAnswer(assistantId: UUID, serverMessageId: String?, options: ChatRequestOptions) {
+        flushPendingDelta(to: assistantId)
+        guard let idx = messages.firstIndex(where: { $0.id == assistantId }) else { return }
+        messages[idx].status = .idle
+        // The blank line the model wrote before its card block streamed in
+        // too; the answer is over, so it goes now, before the card arrives.
+        let trimmed = Self.trailingTrimmed(messages[idx].content)
+        if trimmed != messages[idx].content { messages[idx].content = trimmed }
+        messages[idx].serverMessageId = serverMessageId
+        // Only an ordinary answer-first question expects a card. A card
+        // reply, a directive or a guided turn never gets one, whatever
+        // arrives (`applyCoachEvent` drops it).
+        if options.coachCapable, options.coach == nil, options.directive == nil,
+           options.tutoring == .answerFirst {
+            messages[idx].coach = .pending
+        }
+        persistMessage(messages[idx])
+        if let requestId = options.requestId, let task = streamingTask { cardTasks[requestId] = task }
+        streamingTask = nil
+        phase = .idle
+    }
+
+    /// A `coach` frame for the answer `assistantId`. A card for an answer
+    /// that expected none is dropped; a card whose request is no longer the
+    /// newest, or that was released meanwhile, lands inactive and never
+    /// takes focus; a repeated frame changes nothing.
+    private func applyCoachEvent(_ event: CoachEvent, to assistantId: UUID, requestId: String?) {
+        guard let idx = messages.firstIndex(where: { $0.id == assistantId }),
+              let current = messages[idx].coach else { return }
+        if let id = event.messageId, let known = messages[idx].serverMessageId, id != known { return }
+        let isCurrent = requestId == nil || requestId == latestRequestId
+        let next = current.receiving(event, isCurrent: isCurrent)
+        guard next != current else { return }
+        if next?.status == .open {
+            if let other = activeCoachMessageId, other != assistantId { updateCard(other) { $0.release() } }
+            activeCoachMessageId = assistantId
+        }
+        messages[idx].coach = next
+        if messages[idx].serverMessageId == nil { messages[idx].serverMessageId = event.messageId }
+        persistUpdate(of: messages[idx])
+    }
+
+    /// A `coach_state` frame: the reply moved its card (the same card, never
+    /// a new one).
+    private func applyCoachState(_ event: CoachStateEvent, cardMessageId: UUID?) {
+        let id = cardMessageId ?? messages.last { $0.coach?.card?.cardId == event.cardId }?.id
+        guard let id else { return }
+        updateCard(id) { $0.apply(event) }
+    }
+
+    /// `complete` after `answer_done`: the server's final text for the
+    /// answer (saved over the streamed one if they differ) and the end of a
+    /// card that never came. Text that differs only by trailing whitespace
+    /// (the blank line streamed before the card block) is left alone: a
+    /// content change here would make the list follow the bottom and scroll
+    /// the answer up under the card (spec §5.2).
+    private func completeAfterAnswer(assistantId: UUID, response: ChatResponse, cardMessageId: UUID?) {
+        if let idx = messages.firstIndex(where: { $0.id == assistantId }) {
+            var message = messages[idx]
+            let final = Self.trailingTrimmed(response.reply)
+            if !final.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               final != Self.trailingTrimmed(message.content) {
+                message.content = response.reply
+            }
+            message.coach = message.coach?.completing()
+            if message != messages[idx] {
+                messages[idx] = message
+                persistUpdate(of: message)
+            }
+        }
+        if let cardMessageId { updateCard(cardMessageId) { $0.replyEnded() } }
+    }
+
+    static func trailingTrimmed(_ text: String) -> String {
+        var end = text.endIndex
+        while end > text.startIndex {
+            let before = text.index(before: end)
+            guard text[before].isWhitespace else { break }
+            end = before
+        }
+        return String(text[..<end])
+    }
+
+    /// The card's stream ended (or failed) after the answer: the answer
+    /// stays exactly as it is; only the card is affected.
+    private func endCardStream(assistantId: UUID, cardMessageId: UUID?, reason: String) {
+        if let idx = messages.firstIndex(where: { $0.id == assistantId }), let current = messages[idx].coach {
+            let next = current.endingWithoutCard(reason: reason)
+            if next != current {
+                messages[idx].coach = next
+                persistUpdate(of: messages[idx])
+            }
+        }
+        if let cardMessageId { updateCard(cardMessageId) { $0.replyEnded() } }
+    }
+
+    /// Change one message's card and save it. The active sequence follows:
+    /// a card that is no longer open stops being the active one.
+    private func updateCard(_ messageId: UUID, _ change: (inout CoachCardState) -> Void) {
+        guard let idx = messages.firstIndex(where: { $0.id == messageId }),
+              var card = messages[idx].coach else { return }
+        change(&card)
+        if card.status != .open, card.status != .awaitingReply, activeCoachMessageId == messageId {
+            activeCoachMessageId = nil
+        }
+        guard card != messages[idx].coach else { return }
+        messages[idx].coach = card
+        persistUpdate(of: messages[idx])
+    }
+
+    /// A new question: every live card is set aside (still readable). A
+    /// card still on its way will land inactive.
+    private func releaseActiveCoach() {
+        for idx in messages.indices {
+            guard let status = messages[idx].coach?.status,
+                  status == .open || status == .pending || status == .awaitingReply else { continue }
+            messages[idx].coach?.release()
+            persistUpdate(of: messages[idx])
+        }
+        activeCoachMessageId = nil
+    }
+
+    private func placeholderRequest(_ messageId: UUID, _ requestId: String?) {
+        guard let idx = messages.firstIndex(where: { $0.id == messageId }) else { return }
+        messages[idx].requestId = requestId
+    }
+
+    /// A card reply cut off by a relaunch goes again as that reply (same
+    /// submission id, so the server can dedupe it), never as a new question.
+    private func interruptedCardReply(_ turn: ChatMessage) -> CoachReplyPayload? {
+        guard let ref = turn.coachReply,
+              let message = messages.last(where: { $0.coach?.card?.cardId == ref.cardId }),
+              let serverId = message.serverMessageId,
+              let card = message.coach, let payload = card.card, let token = card.token,
+              let submission = card.submission, submission.turn == ref.turn, payload.turn == ref.turn
+        else { return nil }
+        return CoachReplyPayload(messageId: serverId, cardId: payload.cardId, turn: payload.turn,
+                                 submissionId: submission.id, token: token,
+                                 choiceId: submission.choiceId, text: submission.text)
+    }
+
+    /// Retry re-sends a card reply: its card is waiting for it again.
+    private func rearmCardReply(_ reply: CoachReplyPayload) {
+        guard let id = messages.last(where: { $0.coach?.card?.cardId == reply.cardId })?.id else { return }
+        updateCard(id) { $0.replyResent() }
+        activeCoachMessageId = id
+    }
+
+    /// The server writes its own student copy for a refused reply (as for
+    /// any refusal); this stands in when it sent none.
+    static func coachRejectionCopy(_ serverMessage: String) -> String {
+        let trimmed = serverMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Merc has moved on from that question. Ask your next one any time." : trimmed
+    }
+
+    // MARK: - Spec R2 coaching: the student's moves
+
+    /// The open card a send from the composer would answer: a short reply
+    /// with no photo while the card is live, unless the student flipped the
+    /// label to "Send as new question". Nil: the draft is a new question.
+    public var composerReplyTarget: UUID? {
+        sendDraftAsNewQuestion ? nil : composerReplyCandidate
+    }
+
+    /// The open card the draft looks like an answer to, whichever way the
+    /// student set the label. Drives whether the label shows at all.
+    public var composerReplyCandidate: UUID? {
+        guard coachEnabled, let id = activeCoachMessageId, pendingImage == nil, !isPreparingAttachment,
+              messages.first(where: { $0.id == id })?.coach?.status == .open,
+              CoachReplyClassifier.looksLikeReply(draft) else { return nil }
+        return id
+    }
+
+    /// Whether the active card can take a reply right now.
+    public func canAnswerCard(_ messageId: UUID) -> Bool {
+        coachEnabled && !isReplying && modeSwitchInFlight == nil && messageId == activeCoachMessageId
+            && messages.first(where: { $0.id == messageId })?.coach?.status == .open
+    }
+
+    /// A tapped choice (or the client's own "I'm not sure",
+    /// `CoachChoice.unsureId`). It goes as a visible student turn bound to
+    /// the card. A second tap while it is on its way does nothing.
+    @discardableResult
+    public func answerCard(messageId: UUID, choiceId: String) -> Bool {
+        sendCardReply(messageId: messageId, choiceId: choiceId, text: nil)
+    }
+
+    /// A typed reply to the card (its inline field, or a short composer
+    /// message under the reply label).
+    @discardableResult
+    public func answerCard(messageId: UUID, text: String) -> Bool {
+        sendCardReply(messageId: messageId, choiceId: nil, text: text)
+    }
+
+    /// What the student's turn says on screen for a tapped choice.
+    static let unsureReply = "I'm not sure."
+
+    private func sendCardReply(messageId: UUID, choiceId: String?, text: String?) -> Bool {
+        guard canAnswerCard(messageId),
+              let idx = messages.firstIndex(where: { $0.id == messageId }),
+              var card = messages[idx].coach,
+              let serverId = messages[idx].serverMessageId,
+              let payload = card.beginReply(serverMessageId: serverId, choiceId: choiceId, text: text,
+                                            submissionId: UUID().uuidString) else { return false }
+        let visible: String
+        if let choiceId {
+            visible = choiceId == CoachChoice.unsureId
+                ? Self.unsureReply
+                : card.card?.choices.first { $0.id == choiceId }?.label ?? ""
+        } else {
+            visible = payload.text ?? ""
+        }
+        messages[idx].coach = card
+        persistUpdate(of: messages[idx])
+        guard submitTurn(text: visible, image: nil, responseMode: .balanced,
+                         kind: .coachReply(payload, cardMessageId: messageId)) else {
+            updateCard(messageId) { $0.replyFailed() }
+            return false
+        }
+        return true
+    }
+
+    /// "Show steps" / "Explain simply" under a card: direct help for this
+    /// turn, as a visible student turn. No card comes with it and the card
+    /// above stays as it is.
+    @discardableResult
+    public func requestDirectHelp(_ directive: CoachDirective) -> Bool {
+        guard coachEnabled else { return false }
+        let text: String
+        switch directive {
+        case .showSteps: text = "Show me the steps."
+        case .explainSimply: text = "Explain it more simply."
+        case .justAnswer: text = "Just the answer, please."
+        case .explainMore: text = "Explain more."
+        }
+        return submitTurn(text: text, image: nil, responseMode: .balanced, kind: .directive(directive))
+    }
+
+    /// "Move on": the card folds away. No request, no score, no reminder.
+    public func dismissCard(messageId: UUID) {
+        updateCard(messageId) { $0.dismiss() }
+    }
+
+    /// An explicit tap on a folded card makes it the active one again.
+    public func reactivateCard(messageId: UUID) {
+        guard coachEnabled, !isReplying,
+              messages.first(where: { $0.id == messageId })?.coach?.isSetAside == true else { return }
+        if let other = activeCoachMessageId, other != messageId { updateCard(other) { $0.release() } }
+        updateCard(messageId) { $0.reactivate() }
+        activeCoachMessageId = messageId
+    }
+
+    /// "Retry question" is offered for a missing card while its answer is
+    /// still the newest and nothing is in flight.
+    public func canRetryCardQuestion(_ messageId: UUID) -> Bool {
+        guard coachEnabled, coachRetrier != nil, !isReplying, !cardRetryInFlight.contains(messageId),
+              cardRetryAttempts[messageId, default: 0] < Self.cardRetryLimit,
+              let message = messages.last(where: { $0.role == .assistant }), message.id == messageId,
+              message.coach?.status == .unavailable, message.coach?.retryToken != nil,
+              message.serverMessageId != nil else { return false }
+        return true
+    }
+
+    /// One more try at the card (`POST /api/coach/retry`, no chat turn).
+    /// A failure leaves the answer and the "card unavailable" state as they
+    /// were; a newer question meanwhile wins.
+    public func retryCardQuestion(messageId: UUID) async {
+        guard canRetryCardQuestion(messageId), let coachRetrier,
+              let idx = messages.firstIndex(where: { $0.id == messageId }),
+              let serverId = messages[idx].serverMessageId,
+              let sessionId = try? sessionIdProvider() else { return }
+        let question = precedingUserTurn(before: messages[idx]) ?? ""
+        let answer = BlockParser.plainText(messages[idx].content)
+        let requestAtStart = latestRequestId
+        cardRetryInFlight.insert(messageId)
+        defer { cardRetryInFlight.remove(messageId) }
+        let retryToken = messages[idx].coach?.retryToken
+        let result: CoachEvent?
+        do {
+            result = try await coachRetrier.retryCoachQuestion(
+                sessionId: sessionId, messageId: serverId, retryToken: retryToken,
+                question: question, answer: answer)
+            cardRetryAttempts[messageId, default: 0] += 1
+        } catch {
+            // The request never reached the server: it doesn't count.
+            if !Self.neverReachedServer(error) { cardRetryAttempts[messageId, default: 0] += 1 }
+            return
+        }
+        guard let event = result else { return }
+        guard latestRequestId == requestAtStart, !isReplying,
+              let now = messages.firstIndex(where: { $0.id == messageId }),
+              messages[now].coach?.status == .unavailable,
+              let next = CoachCardState.pending.receiving(event, isCurrent: true),
+              next.status == .open else { return }
+        messages[now].coach = next
+        activeCoachMessageId = messageId
+        persistUpdate(of: messages[now])
+    }
+
+    /// A failure before the server could count the request (offline, the
+    /// connection dropped, a school network in the way, cancelled).
+    private static func neverReachedServer(_ error: Error) -> Bool {
+        switch error {
+        case APIError.offline, APIError.connectionLost, APIError.unreachableOnThisNetwork, APIError.cancelled,
+             is CancellationError:
+            return true
+        default:
+            return false
         }
     }
 
@@ -748,6 +1264,9 @@ public final class ChatViewModel {
         var responseMode: ResponseMode
         var injectedUserTurn: String?
         var image: ChatImage?
+        /// Spec R2 fields. A retry goes out under a new request id; a card
+        /// reply keeps its submission id so the server can dedupe it.
+        var options: ChatRequestOptions = .none
     }
     private var lastRequest: LastRequest?
 
@@ -768,12 +1287,17 @@ public final class ChatViewModel {
             phase = .idle
             return
         }
-        let placeholder = ChatMessage(role: .assistant, content: "", status: .streaming)
+        var options = request.options
+        if options.requestId != nil { options.requestId = ChatRequestOptions.newRequestId() }
+        if let reply = options.coach { rearmCardReply(reply) }
+        var placeholder = ChatMessage(role: .assistant, content: "", status: .streaming)
+        placeholder.requestId = options.requestId
         messages.append(placeholder)
         startReplyWait(for: placeholder.id)
         phase = .sending
         photoLimitNotice = nil
         lastResponseMode = request.responseMode
+        latestRequestId = options.requestId
 
         let assistantId = placeholder.id
         streamingTask = Self.replyTask { [weak self] in
@@ -781,11 +1305,13 @@ public final class ChatViewModel {
                 // Re-send the last user turn, re-uploading its photo.
                 await self?.runSend(assistantId: assistantId,
                                     responseMode: request.responseMode,
-                                    image: image)
+                                    image: image,
+                                    options: options)
             } else {
                 await self?.runStream(assistantId: assistantId,
                                       responseMode: request.responseMode,
-                                      injectedUserTurn: request.injectedUserTurn)
+                                      injectedUserTurn: request.injectedUserTurn,
+                                      options: options)
             }
         }
     }
@@ -802,7 +1328,8 @@ public final class ChatViewModel {
         }
         return LastRequest(responseMode: lastResponseMode,
                            injectedUserTurn: nil,
-                           image: lastUser.image)
+                           image: lastUser.image,
+                           options: coachOptions(reply: interruptedCardReply(lastUser)))
     }
 
     /// The student moved on after a failed reply (typed, tapped an option,
@@ -833,6 +1360,12 @@ public final class ChatViewModel {
     public func cancel() {
         streamingTask?.cancel()
         streamingTask = nil
+        // A card reply cut off by Stop: its card takes a reply again (Retry
+        // re-sends it with the same submission id). A cancelled stream
+        // returns without touching the card, so it is done here.
+        for message in messages where message.coach?.status == .awaitingReply {
+            updateCard(message.id) { $0.replyFailed() }
+        }
         markCurrentFailed(
             reason: "Cancelled.",
             isRetryable: true,
@@ -914,7 +1447,8 @@ public final class ChatViewModel {
     /// diver (20+ user turns in this conversation), and the current mode's badge.
     private func awardSendAchievements() {
         achievementStore?.award(AchievementCatalog.firstConversation)
-        let userTurns = messages.filter { $0.role == .user }.count
+        // Card replies aren't turns of the student's own (Spec R2).
+        let userTurns = messages.filter { $0.role == .user && !$0.isCoachReply }.count
         if userTurns >= 20 { achievementStore?.award(AchievementCatalog.deepDiver) }
         awardModeAchievementsIfNeeded()
     }
@@ -964,6 +1498,8 @@ public final class ChatViewModel {
         clearAttachment()
         phase = .idle
         lastRequest = nil
+        adoptCoachState(of: nil)
+        sendDraftAsNewQuestion = false
         // Don't mint another record when the active thread is already a
         // fresh empty one — repeated New Chat taps would otherwise litter
         // Chat History with permanent zero-message "New chat" rows. But the
@@ -987,7 +1523,17 @@ public final class ChatViewModel {
     /// old mode would get Socratic replies in a thread filed under it.
     public func startOverForNewSession() {
         currentMode = .socratic
+        // Cards still on their way belong to the erased learner.
+        cancelCardStreams()
         startNewConversation()
+    }
+
+    /// Stop every stream whose answer is done but whose card is still on
+    /// its way ("Delete my data": they run under the id being erased). Their
+    /// answers are already saved on the device; the cards just never come.
+    public func cancelCardStreams() {
+        for task in cardTasks.values { task.cancel() }
+        cardTasks = [:]
     }
 
     /// Reopen an archived conversation by id. Loads its messages,
@@ -1163,6 +1709,7 @@ public final class ChatViewModel {
             let newId = store.createConversation(mode: mode)
             conversationId = newId
             messages = []
+            adoptCoachState(of: nil)
         }
     }
 
@@ -1172,6 +1719,7 @@ public final class ChatViewModel {
     private func applyLoadedConversation(_ convo: StoredConversation) {
         conversationId = convo.id
         messages = convo.messages.compactMap(Self.hydratedMessage)
+        adoptCoachState(of: convo)
         markInterruptedIfTrailingUserTurn()
     }
 
@@ -1288,7 +1836,8 @@ public final class ChatViewModel {
         assistantId: UUID,
         responseMode: ResponseMode,
         injectedUserTurn: String? = nil,
-        imageId: String? = nil
+        imageId: String? = nil,
+        options: ChatRequestOptions = .none
     ) async {
         let sessionId: String
         do {
@@ -1357,12 +1906,27 @@ public final class ChatViewModel {
         }
         history = Self.clampedForServer(history)
 
+        // Spec R2: whether this request's answer has finished (`answer_done`).
+        // From then on the stream only carries the answer's card: nothing
+        // in it may touch `phase`, which belongs to whatever the student
+        // does next, and no failure may touch the answer.
+        var answerDone = false
+        let requestId = options.requestId
+        defer { if let requestId { cardTasks[requestId] = nil } }
+        let cardMessageId = options.coach.flatMap { reply in
+            messages.last { $0.coach?.card?.cardId == reply.cardId }?.id
+        }
+        func belongs(_ frameRequestId: String?) -> Bool {
+            frameRequestId == nil || requestId == nil || frameRequestId == requestId
+        }
+
         do {
             let stream = chatClient.streamChat(
                 messages: history,
                 sessionId: sessionId,
                 responseMode: responseMode,
-                imageId: imageId
+                imageId: imageId,
+                options: options
             )
             var sawAnyDelta = false
             sawPassMarkerThisTurn = false
@@ -1372,6 +1936,32 @@ public final class ChatViewModel {
 
             for try await event in stream {
                 if Task.isCancelled { return }
+
+                // After the answer: only its card and its final record.
+                if answerDone {
+                    switch event {
+                    case .coach(let coach):
+                        guard belongs(coach.requestId) else { continue }
+                        applyCoachEvent(coach, to: assistantId, requestId: requestId)
+                    case .coachState(let state):
+                        guard belongs(state.requestId) else { continue }
+                        applyCoachState(state, cardMessageId: cardMessageId)
+                    case .complete(let response):
+                        completeAfterAnswer(assistantId: assistantId, response: response,
+                                            cardMessageId: cardMessageId)
+                        if let held = ChatMode(rawValue: response.mode) {
+                            serverModes.record(held, for: sessionId)
+                        }
+                        if options.coach == nil { recordSessionSignals(response) }
+                        return
+                    case .refusal, .streamError, .coachRejected:
+                        endCardStream(assistantId: assistantId, cardMessageId: cardMessageId, reason: "error")
+                        return
+                    case .delta, .status, .answerDone:
+                        continue
+                    }
+                    continue
+                }
 
                 switch event {
                 case .status(let status):
@@ -1383,18 +1973,49 @@ public final class ChatViewModel {
                     if phase == .sending { phase = .streaming }
                     receiveDelta(text, to: assistantId)
 
+                case .answerDone(let done):
+                    guard belongs(done.requestId) else { continue }
+                    answerDone = true
+                    finishAnswer(assistantId: assistantId, serverMessageId: done.messageId, options: options)
+
+                case .coach(let coach):
+                    // A card before its answer_done: the answer is done.
+                    guard belongs(coach.requestId) else { continue }
+                    answerDone = true
+                    finishAnswer(assistantId: assistantId, serverMessageId: coach.messageId, options: options)
+                    applyCoachEvent(coach, to: assistantId, requestId: requestId)
+
+                case .coachState(let state):
+                    guard belongs(state.requestId) else { continue }
+                    applyCoachState(state, cardMessageId: cardMessageId)
+
+                case .coachRejected(_, let message):
+                    // The server refused the reply and left the exchange as
+                    // it was. Close the card quietly; the reply bubble says
+                    // why (no Retry: it would be refused again).
+                    if let cardMessageId { updateCard(cardMessageId) { $0.replyRejected() } }
+                    markCurrentFailed(
+                        reason: Self.coachRejectionCopy(message),
+                        isRetryable: false,
+                        assistantId: assistantId
+                    )
+                    return
+
                 case .complete(let response):
                     finalize(assistantId: assistantId, fullReply: response.reply)
                     if let held = ChatMode(rawValue: response.mode) {
                         serverModes.record(held, for: sessionId)
                     }
+                    // A reply whose card never moved: the exchange is over.
+                    if let cardMessageId { updateCard(cardMessageId) { $0.replyEnded() } }
                     // The reply carries the session's mode. A thread is locked
                     // to its own, so a mismatch — a session minted by a reset,
                     // or a reinstall that kept the Keychain id but not the
                     // threads — moves the server back, not the pill.
                     let sessionDrifted = !isLessonConversation
                         && ChatMode(rawValue: response.mode).map { $0 != currentMode } == true
-                    recordSessionSignals(response)
+                    // A card reply never touches the streak (Spec R2).
+                    if options.coach == nil { recordSessionSignals(response) }
                     // Lesson completion: the current backend sets `lessonComplete`;
                     // the legacy backend only emits a pass marker inline. Either
                     // one advances the lesson (and triggers the celebration).
@@ -1419,6 +2040,7 @@ public final class ChatViewModel {
                     // busy or restarting, and for a network's allowance
                     // (cellular data gets past it). See `ServerRefusal`.
                     let refusal = ServerRefusal(code: code, message: message, retryAfter: retryAfter, scope: scope)
+                    if let cardMessageId { updateCard(cardMessageId) { $0.replyFailed() } }
                     markCurrentFailed(
                         reason: refusal.studentMessage(clock: clock),
                         isRetryable: refusal.isRetryable,
@@ -1433,6 +2055,7 @@ public final class ChatViewModel {
                     // into the SSE error event. Sanitize before
                     // showing — internal API JSON is never useful to a
                     // student.
+                    if let cardMessageId { updateCard(cardMessageId) { $0.replyFailed() } }
                     markCurrentFailed(
                         reason: Self.sanitize(streamErrorMessage: message),
                         isRetryable: true,
@@ -1449,10 +2072,17 @@ public final class ChatViewModel {
             // plant a failure over what it set.
             if Task.isCancelled { return }
 
+            // The answer is in; its card never came.
+            if answerDone {
+                endCardStream(assistantId: assistantId, cardMessageId: cardMessageId, reason: "missing")
+                return
+            }
+
             // Stream ended without a `.complete` event. If we saw deltas,
             // commit whatever we have; otherwise treat as failure.
             if sawAnyDelta {
                 finalizeFromDeltas(assistantId: assistantId)
+                if let cardMessageId { updateCard(cardMessageId) { $0.replyEnded() } }
                 // A legacy stream can drop after the pass marker but before
                 // `.complete`; honor the completion we saw in the deltas.
                 if isLessonConversation, sawPassMarkerThisTurn {
@@ -1461,27 +2091,39 @@ public final class ChatViewModel {
                 }
                 phase = .idle
             } else {
+                if let cardMessageId { updateCard(cardMessageId) { $0.replyFailed() } }
                 markCurrentFailed(
                     reason: "The server closed the connection without a response.",
                     isRetryable: true,
                     assistantId: assistantId
                 )
             }
-        } catch let error as APIError {
-            markCurrentFailed(
-                reason: error.userFacingMessage(clock: clock),
-                isRetryable: error.isRetryable,
-                assistantId: assistantId,
-                retryWait: error.retryWait
-            )
-        } catch is CancellationError {
-            markCurrentFailed(reason: "Cancelled.", isRetryable: true, assistantId: assistantId)
         } catch {
-            markCurrentFailed(
-                reason: "Something went wrong. Try again.",
-                isRetryable: true,
-                assistantId: assistantId
-            )
+            // After the answer, a failure only costs the card.
+            if answerDone {
+                if !Task.isCancelled {
+                    endCardStream(assistantId: assistantId, cardMessageId: cardMessageId, reason: "error")
+                }
+                return
+            }
+            if let cardMessageId { updateCard(cardMessageId) { $0.replyFailed() } }
+            switch error {
+            case let error as APIError:
+                markCurrentFailed(
+                    reason: error.userFacingMessage(clock: clock),
+                    isRetryable: error.isRetryable,
+                    assistantId: assistantId,
+                    retryWait: error.retryWait
+                )
+            case is CancellationError:
+                markCurrentFailed(reason: "Cancelled.", isRetryable: true, assistantId: assistantId)
+            default:
+                markCurrentFailed(
+                    reason: "Something went wrong. Try again.",
+                    isRetryable: true,
+                    assistantId: assistantId
+                )
+            }
         }
     }
 

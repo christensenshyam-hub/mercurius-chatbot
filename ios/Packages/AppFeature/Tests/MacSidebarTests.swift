@@ -261,5 +261,7 @@ final class LegacyModeChatStore: ChatStore {
     func listConversations() -> [ConversationSummary] { base.listConversations() }
     func delete(conversationId: UUID) { base.delete(conversationId: conversationId) }
     func deleteAll() { base.deleteAll() }
+    func update(_ message: StoredMessage, in conversationId: UUID) { base.update(message, in: conversationId) }
+    func setTutoring(_ tutoring: String?, for conversationId: UUID) { base.setTutoring(tutoring, for: conversationId) }
 }
 #endif

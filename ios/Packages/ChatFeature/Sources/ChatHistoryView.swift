@@ -43,14 +43,30 @@ public struct ChatHistoryView: View {
     /// Optional so absence drives presentation via `.confirmationDialog`.
     @State private var pendingDelete: ConversationSummary? = nil
 
+    /// What an ordinary (`socratic`) thread is called. Spec R2 with
+    /// coaching on: "Ask" (it may answer first or guide first); otherwise
+    /// "Socratic", as before.
+    private let ordinaryChatLabel: String
+
     public init(
         load: @escaping @MainActor () -> [ConversationSummary],
         onSelect: @escaping @MainActor (UUID) -> Void,
-        onDelete: @escaping @MainActor (UUID) -> Void
+        onDelete: @escaping @MainActor (UUID) -> Void,
+        ordinaryChatLabel: String = ChatMode.socratic.displayName
     ) {
         self.load = load
         self.onSelect = onSelect
         self.onDelete = onDelete
+        self.ordinaryChatLabel = ordinaryChatLabel
+    }
+
+    /// A mode's name in History.
+    static func label(for mode: ChatMode, ordinaryChatLabel: String) -> String {
+        mode == .socratic ? ordinaryChatLabel : mode.displayName
+    }
+
+    private func label(_ mode: ChatMode) -> String {
+        Self.label(for: mode, ordinaryChatLabel: ordinaryChatLabel)
     }
 
     public var body: some View {
@@ -109,12 +125,12 @@ public struct ChatHistoryView: View {
             if !availableModes.isEmpty {
                 Divider()
                 ForEach(ChatMode.allCases.filter(availableModes.contains)) { mode in
-                    Button(mode.displayName, action: { filter = mode })
+                    Button(label(mode), action: { filter = mode })
                 }
             }
         } label: {
             HStack(spacing: BrandSpacing.xs) {
-                Text(filter?.displayName ?? "All modes")
+                Text(filter.map(label) ?? "All modes")
                     .font(BrandFont.subheading)
                     .foregroundStyle(BrandColor.text)
                 Image(systemName: "chevron.down")
@@ -123,7 +139,7 @@ public struct ChatHistoryView: View {
             }
         }
         .accessibilityLabel("Filter by mode")
-        .accessibilityValue(filter?.displayName ?? "All modes")
+        .accessibilityValue(filter.map(label) ?? "All modes")
     }
 
     private var filteredConversations: [ConversationSummary] {
@@ -146,7 +162,7 @@ public struct ChatHistoryView: View {
                 Button {
                     onSelect(convo.id)
                 } label: {
-                    ChatHistoryRow(conversation: convo)
+                    ChatHistoryRow(conversation: convo, ordinaryChatLabel: ordinaryChatLabel)
                 }
                 .buttonStyle(.plain)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -217,6 +233,7 @@ enum ChatHistorySearch {
 
 private struct ChatHistoryRow: View {
     let conversation: ConversationSummary
+    let ordinaryChatLabel: String
 
     private static let timestampFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -266,7 +283,9 @@ private struct ChatHistoryRow: View {
     }
 
     private var displayMode: String {
-        ChatMode(rawValue: conversation.mode)?.displayName ?? conversation.mode.capitalized
+        ChatMode(rawValue: conversation.mode).map {
+            ChatHistoryView.label(for: $0, ordinaryChatLabel: ordinaryChatLabel)
+        } ?? conversation.mode.capitalized
     }
 
     private var accessibleSummary: String {

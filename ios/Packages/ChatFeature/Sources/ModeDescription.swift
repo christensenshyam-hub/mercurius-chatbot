@@ -64,6 +64,18 @@ extension ModeDescription {
         ),
     ]
 
+    /// Spec R2: the ordinary chat's question-first style, as the "Guide me
+    /// first" pill explains it the first time (shares Socratic's "seen"
+    /// flag: it is the same tutoring).
+    public static let guideMeFirst = ModeDescription(
+        mode: .socratic,
+        title: "Guide me first",
+        purpose: "Merc helps you work it out one question at a time, and holds the answer back while you try.",
+        whenToUse: "Use this before you ask when you want to find the answer yourself. Tap Ask to get the answer first again.",
+        example: "Help me solve 3(x − 2) = 12 without telling me the answer.",
+        footnote: nil
+    )
+
     /// Subscript-style accessor. Always returns a value because the
     /// catalog covers every `ChatMode.allCases` — nil would mean the
     /// catalog is stale and a crash at dev time is the right signal.

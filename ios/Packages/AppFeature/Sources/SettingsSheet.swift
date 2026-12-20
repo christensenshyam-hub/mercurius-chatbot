@@ -122,10 +122,16 @@ struct SettingsSheet: View {
             case .sending, .streaming: chatModel.cancel()
             case .idle, .failed: break
             }
+            // Spec R2: a card still streaming after its answer runs under
+            // the old id too.
+            chatModel.cancelCardStreams()
             // Same for a progress PUT: landing after the erasure would
             // recreate the old session's progress on the server.
             progressSync.cancelPending()
         }
+        // Spec R2: the "Start new chats with" choice and the answer-first
+        // copy show only while coaching is on.
+        model.coachAvailable = chatModel.coachEnabled
         // Close the sheet before its host (the shell) leaves the tree.
         model.onConsentWithdrawn = { [onConsentWithdrawn] in
             dismiss()

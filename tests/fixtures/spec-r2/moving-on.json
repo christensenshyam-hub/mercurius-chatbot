@@ -1,0 +1,14 @@
+{
+  "description": "Spec R2 §5.6 moving on: while the chemistry card is open (or still loading), a calculus photo is a new question with its own card; then \"Just show me the steps\" gets steps and no card.",
+  "steps": [
+    "chemistry-limiting.json",
+    "calculus-sinx2.json",
+    {
+      "question": "Just show me the steps",
+      "expect": {
+        "status": "none",
+        "policy": "direct"
+      }
+    }
+  ]
+}

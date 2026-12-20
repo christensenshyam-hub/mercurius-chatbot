@@ -68,6 +68,17 @@ func parseChatEvent(from payload: String) throws -> ChatStreamEvent? {
         throw APIError.invalidModelOutput(reason: "Non-UTF8 payload")
     }
 
+    // Spec R2 coach frames decode on their own and never throw: a bad card
+    // must not abort the stream that carries the answer.
+    if let kind = try? JSONDecoder().decode(FrameType.self, from: data) {
+        switch kind.type {
+        case "answer_done": return CoachFrames.answerDone(data)
+        case "coach": return CoachFrames.coach(data)
+        case "coach_state": return CoachFrames.coachState(data)
+        default: break
+        }
+    }
+
     let decoded: SSEPayload
     do {
         decoded = try JSONDecoder().decode(SSEPayload.self, from: data)
@@ -103,6 +114,9 @@ func parseChatEvent(from payload: String) throws -> ChatStreamEvent? {
         return .status(state)
 
     case "error":
+        if let code = decoded.code, CoachRejectionCode(rawValue: code) != nil {
+            return .coachRejected(code: code, message: decoded.error ?? "")
+        }
         if let code = decoded.code, ServerRefusalCode.isRefusal(code) {
             return .refusal(
                 code: code,
@@ -118,4 +132,9 @@ func parseChatEvent(from payload: String) throws -> ChatStreamEvent? {
         // compatibility with future server event types.
         return nil
     }
+}
+
+/// Just a frame's `type`, read first to route the Spec R2 frames.
+private struct FrameType: Decodable {
+    let type: String
 }

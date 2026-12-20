@@ -34,6 +34,7 @@ const webApp = require('./lib/webApp');
 const {
   validate,
   ChatRequest,
+  CoachRetryRequest,
   ModeRequest,
   QuizRequest,
   ReportCardRequest,
@@ -92,6 +93,17 @@ const {
 const { UNIFIED_PROMPT, MODE_TOKENS, buildRuntimeContext, useUnifiedSystem } = require('./lib/unifiedPrompt');
 const homeworkGuard = require('./lib/homeworkGuard');
 const holdBackRule = require('./lib/holdBack');
+// Spec R2 "answer first + Merc asks" (docs/spec-r2/DESIGN.md, API.md).
+const coachConfig = require('./lib/coach/config');
+const coachRouting = require('./lib/coach/routing');
+const coachIntent = require('./lib/coach/intent');
+const coachPrompt = require('./lib/coach/prompt');
+const coachToken = require('./lib/coach/token');
+const coachDedupe = require('./lib/coach/dedupe');
+const { parseCard } = require('./lib/coach/card');
+const { cutCoachText } = require('./lib/coach/cutStage');
+const coachFrames = require('./lib/coach/frames');
+const { buildCoachFrame } = coachFrames;
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -1123,8 +1135,38 @@ const staticPrefixCache = new Map();
 // The v2 free-chat prefix for the model this call uses: the constants above,
 // or (claude-sonnet-5-5) the same parts with its model notes before the app
 // facts and the safety core.
-function v2Static(isWidget, model) {
+// Spec R2: `answerFirst` (policies answer_first / direct / coach_followup,
+// coach_v1 app clients only, never the widget) selects the answer-first
+// variant: its own byte-stable prefix and cache entry (lib/coach/prompt).
+// Every other call gets exactly today's prefix (tests/specR2PromptGolden).
+function answerFirstStatic(key, build) {
+  if (!staticPrefixCache.has(key)) staticPrefixCache.set(key, coachPrompt.answerFirstAppFacts(build()));
+  return staticPrefixCache.get(key);
+}
+// Built once at load. A Socratic-prompt edit that breaks one of the swaps
+// (lib/coach/prompt) must not take the server down: the answer-first path is
+// then off (every coach_v1 turn is guide_first, today's path) and an error is
+// logged; tests/coachPrompt.test.js fails on the same edit.
+let ANSWER_FIRST_UNIFIED = '';
+let ANSWER_FIRST_SOCRATIC = '';
+let ANSWER_FIRST_READY = false;
+try {
+  ANSWER_FIRST_UNIFIED = UNIFIED_PROMPT ? coachPrompt.answerFirstUnified(UNIFIED_PROMPT) : '';
+  ANSWER_FIRST_SOCRATIC = coachPrompt.answerFirstSocratic(SOCRATIC_PROMPT);
+  ANSWER_FIRST_READY = true;
+} catch (e) {
+  logger.error({ err: e.message }, 'spec-r2: answer-first prompt variants failed to build; answer-first is off');
+}
+function v2Static(isWidget, model, answerFirst = false) {
   const notes = modelNotesFor(model, { tagged: true });
+  if (answerFirst && !isWidget) {
+    return answerFirstStatic(`v2:app:answer_first${notes ? ':notes' : ''}`, () => systemBlocks.composeStaticWithAppFacts([
+      ANSWER_FIRST_UNIFIED,
+      SOURCE_BLOCK,
+      coachPrompt.answerFirstNotes(notes),
+      SAFETY_CORE_TAGGED,
+    ]));
+  }
   if (!notes) return isWidget ? V2_STATIC_WIDGET : V2_STATIC_APP;
   const key = `v2:${isWidget ? 'widget' : 'app'}:notes`;
   if (!staticPrefixCache.has(key)) {
@@ -1138,9 +1180,18 @@ function v2Static(isWidget, model) {
   }
   return staticPrefixCache.get(key);
 }
-function legacyStatic(mode, isWidget, model) {
+function legacyStatic(mode, isWidget, model, answerFirst = false) {
   const m = LEGACY_MODE_PROMPTS[mode] ? mode : 'socratic';
   const notes = modelNotesFor(model);
+  if (answerFirst && !isWidget && m === 'socratic') {
+    return answerFirstStatic(`legacy:socratic:app:answer_first${notes ? ':notes' : ''}`, () => systemBlocks.composeStaticWithAppFacts([
+      coachPrompt.answerFirstQualityPrefix(),
+      ANSWER_FIRST_SOCRATIC,
+      SOURCE_BLOCK,
+      coachPrompt.answerFirstNotes(notes),
+      SAFETY_CORE,
+    ]));
+  }
   const key = `legacy:${m}:${isWidget ? 'widget' : 'app'}${notes ? ':notes' : ''}`;
   if (!staticPrefixCache.has(key)) {
     staticPrefixCache.set(key, systemBlocks.composeStaticWithAppFacts([
@@ -1593,6 +1644,12 @@ function isRetryableRefusal(error, scope) {
     case 'daily_limit': return scope === 'ip';
     case 'spend_cap':
     case 'service_disabled':
+    // Spec R2 card replies: sending the same reply again can't succeed.
+    case 'coach_invalid':
+    case 'stale_turn':
+    case 'stale_token':
+    case 'coach_closed':
+    case 'duplicate_submission':
       return false;
     default:
       return true;
@@ -1662,7 +1719,7 @@ function noteRefusedTurn(req, res, error, reason) {
     .catch((e) => logger.warn({ err: e && e.message }, 'refused-turn ledger row failed'));
 }
 
-function gate(req, res, { kind = 'chat', sessionId = null } = {}) {
+function gate(req, res, { kind = 'chat', sessionId = null, counted = true } = {}) {
   if (draining) {
     return sendRefusal(req, res, {
       status: 503,
@@ -1699,7 +1756,10 @@ function gate(req, res, { kind = 'chat', sessionId = null } = {}) {
   }
   // The route passes ITS session id explicitly — never read from the body
   // here, or a caller could have the gate key on one id and the call on another.
-  const verdict = quotas.check({ sessionId, ip: req.ip, kind });
+  // `counted: false` (a follow-up call that uses no turn: spec R2's "Retry
+  // question") is checked like claudeCall checks it: every cap but the turn
+  // allowance.
+  const verdict = quotas.check({ sessionId, ip: req.ip, kind, ...(counted ? {} : { counted: false }) });
   if (verdict.ok) return false;
   return refuseWithVerdict(req, res, verdict);
 }
@@ -1963,6 +2023,28 @@ const hydrateNetworkQuota = dailyLedgerRead('network', async (ip, since, day) =>
   quotas.hydrateIp(ip, await db.networkUsageSince(claudeCall.hashIp(ip), since), { day });
 });
 // Every route that checks the daily quotas awaits this before its check.
+// ---------------------------------------------------------------------------
+// Spec R2 coaching limits and refusals (docs/spec-r2/API.md). The limits are
+// code, not prompt: at most COACH_MAX_REPLIES student replies per card, and
+// COACH_MAX_MISSES misses in a row end the sequence with a worked
+// explanation. A card reply the token says can't be taken is refused as one
+// SSE error frame (streaming) or a 409 envelope, with no state change.
+// ---------------------------------------------------------------------------
+const COACH_MAX_REPLIES = coachFrames.MAX_REPLIES;
+const COACH_MAX_MISSES = coachFrames.MAX_MISSES;
+const COACH_BLOCK_TOKENS = 220;
+const COACH_RETRY_MAX = 2;
+const COACH_REFUSAL_COPY = {
+  coach_invalid: "That question isn't open any more. Ask Merc something new.",
+  stale_turn: 'That answer was for an earlier step. Your latest one is already in.',
+  stale_token: "That question isn't open any more. Ask Merc something new.",
+  coach_closed: "That question is finished. Ask Merc something new, or try one on your own.",
+  duplicate_submission: 'Merc already has that answer.',
+};
+function sendCoachRefusal(req, res, code) {
+  return sendRefusal(req, res, { status: 409, error: code, message: COACH_REFUSAL_COPY[code] || COACH_REFUSAL_COPY.coach_invalid });
+}
+
 function readQuotasBack(req, sessionId) {
   return Promise.all([hydrateSessionQuota(sessionId), hydrateNetworkQuota(req.ip)]);
 }
@@ -2083,6 +2165,102 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     return res.status(400).json({ error: 'invalid_messages', message: 'No message text.', reply: 'No message text.' });
   }
 
+  // ---------------------------------------------------------------------------
+  // Spec R2 routing (lib/coach/routing; spec §5.1), decided in code before any
+  // prompt is built. 'legacy' and 'guide_first' run today's path unchanged.
+  // A card reply (coach_followup) is checked against its server-signed token
+  // here, before the user turn is saved: a stale, closed, foreign or repeated
+  // reply is refused with no change to the exchange (and no model call).
+  // ---------------------------------------------------------------------------
+  const coachTextOf = (m) => (typeof m.content === 'string' ? m.content : '');
+  const routeLatest = coachTextOf(latestUserMessage);
+  const routeUserTurns = clientMessages.filter((m) => m && m.role === 'user').map(coachTextOf);
+  const routePrior = routeUserTurns.length > 1 ? routeUserTurns[routeUserTurns.length - 2] : '';
+  const routePriorReply = [...clientMessages.slice(0, -1)].reverse().find((m) => m && m.role === 'assistant');
+  const routeFirst = routeUserTurns.length > 1 ? routeUserTurns[0] : '';
+  // Only a coach_v1 request on a server with coaching on reads the thread here.
+  const coachEligible = ANSWER_FIRST_READY && coachConfig.isOn() && coachConfig.hasCoach(capabilities);
+  const coachRoute = coachRouting.routeTurn({
+    coachOn: coachEligible,
+    capable: coachEligible,
+    isWidget: clubContext.wantsClub(capabilities),
+    mode,
+    lessonTrack: lessonTrackName,
+    tutoring: req.validated.tutoring,
+    coach: req.validated.coach || null,
+    directive: req.validated.directive || null,
+    userTurns: routeUserTurns,
+    hasImage: Boolean(imageId),
+    // The same safety reading as the answer guard's (safetyAsked below).
+    crisis: coachEligible && Boolean(crisisSignal(routeLatest)),
+    safety: coachEligible && homeworkGuard.safetyTurn(routeLatest, {
+      prior: routePrior,
+      priorReply: routePriorReply ? coachTextOf(routePriorReply) : '',
+      problem: routeFirst,
+    }),
+  });
+  // A request carrying a card reply is never answered as a new question,
+  // and never moves the streak (hard rule), whatever this server's routing
+  // made of it: with coaching off (rollback), or a session not in the
+  // ordinary mode, it is refused as closed (the app closes the card quietly).
+  // The exception is a crisis or safety message typed into the card: it is
+  // answered as the safety turn it is, still without touching the streak.
+  const cardReplyTurn = Boolean(req.validated.coach);
+  if (cardReplyTurn && coachRoute.policy !== 'coach_followup' && coachRoute.reason !== 'safety') {
+    const safetyText = Boolean(crisisSignal(routeLatest)) || homeworkGuard.safetyTurn(routeLatest, {
+      prior: routePrior,
+      priorReply: routePriorReply ? coachTextOf(routePriorReply) : '',
+      problem: routeFirst,
+    });
+    if (!safetyText) return sendCoachRefusal(req, res, 'coach_closed');
+  }
+  const coachFramed = coachRouting.coachFramed(coachRoute);
+  // What a card's token remembers as the question (an image-only turn has no text).
+  const coachQuestion = routeLatest.trim() ? routeLatest : (imageId ? '[The student sent a photo of a problem]' : '');
+  const answerFirst = coachFramed; // the answer-first static prefix
+  const requestId = req.validated.requestId || null;
+  let coachReply = null; // { payload, submissionKey } on coach_followup
+  if (coachRoute.policy === 'coach_followup') {
+    const c = req.validated.coach;
+    const v = coachToken.verify(c.token, { sessionId, typ: 'card' });
+    const p = v.ok ? v.payload : null;
+    const fail = !v.ok ? v.error
+      : (p.mid !== c.messageId || p.cid !== c.cardId) ? 'coach_invalid'
+        : p.turn !== c.turn ? 'stale_turn'
+          : p.status !== 'open' ? 'coach_closed'
+            : (c.choiceId && c.choiceId !== 'unsure' && !(Array.isArray(p.choices) && p.choices.includes(c.choiceId))) ? 'coach_invalid'
+              : null;
+    if (fail) return sendCoachRefusal(req, res, fail);
+    // The token is stateless, so the server remembers which (card, turn) it
+    // already took a reply for (lib/coach/dedupe, 10 min): the same
+    // submission again is a duplicate (a double tap, a network retry), a
+    // different one for a turn already answered is stale.
+    const submissionKey = `sub:${c.submissionId}`;
+    const turnKey = `turn:${p.cid}:${p.turn}`;
+    if (!coachDedupe.firstSeen(p.sid, submissionKey)) return sendCoachRefusal(req, res, 'duplicate_submission');
+    if (!coachDedupe.firstSeen(p.sid, turnKey)) {
+      coachDedupe.forget(p.sid, submissionKey);
+      return sendCoachRefusal(req, res, 'stale_turn');
+    }
+    // A typed reply that asks for direct help ("just show me the steps")
+    // gets it at once and closes the card 'explained' (spec §9 follow-up).
+    const direct = typeof c.text === 'string' ? coachIntent.directRequest(c.text) : null;
+    coachReply = { payload: p, sid: p.sid, submissionKey, turnKey, choiceId: c.choiceId || null, direct };
+  }
+  // A refused or failed card reply never reached the model: it may be sent
+  // again (same submission id).
+  const releaseCoachSubmission = () => {
+    if (!coachReply) return;
+    coachDedupe.forget(coachReply.sid, coachReply.submissionKey);
+    coachDedupe.forget(coachReply.sid, coachReply.turnKey);
+  };
+  // A crisis hand-off in the reply: no card, and a card it answers closes.
+  const coachCloses = (reply) => isCrisisReply(reply) || homeworkGuard.crisisReply(reply);
+  // A sensitive turn never offers "Retry question" for a missing card: it
+  // gets none (spec §5.1: no learning card on a personal or safety matter).
+  const coachQuiet = (reply) => coachCloses(reply)
+    || homeworkGuard.safetyTopic(routeLatest) || needsSafetyBudget(routeLatest);
+
   // Save the new user message to DB. If the student attached an image with no
   // text (image-only turn), persist a marker instead of an empty string —
   // history is replayed to Claude on later turns, and an empty content block
@@ -2106,6 +2284,8 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   if (isCurriculumMsg) effectiveMode = 'CURRICULUM';
   else if (mode === 'debate') effectiveMode = 'DEBATE';
   else if (mode === 'discussion') effectiveMode = 'DISCUSSION';
+  // Spec R2: the answer-first prompt's own mode (its <mode_router> ASK entry).
+  if (answerFirst) effectiveMode = 'ASK';
 
   // Live meeting schedule + blog library — fetched only when a widget will
   // actually receive them (the app used to pay ~4,800 tokens a turn for text
@@ -2160,6 +2340,32 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       calcCheck: modelRequest.usesBetweenTools(chosenModel),
     });
 
+  // Spec R2: an answer-first turn's dynamic note replaces the Socratic
+  // homework notes above (they all coach toward withholding): the photo
+  // restatement, a direct request, a no-card reason, or the card reply's
+  // follow-up context (from the signed token, never the client's text).
+  let coachNote = '';
+  if (answerFirst) {
+    if (coachRoute.policy === 'direct') coachNote = coachPrompt.directNote(coachRoute.directive);
+    else if (coachRoute.policy === 'coach_followup') {
+      const p = coachReply.payload;
+      const labels = p.card && Array.isArray(p.card.labels) ? p.card.labels : [];
+      const idx = coachReply.choiceId && coachReply.choiceId !== 'unsure' ? 'abcd'.indexOf(coachReply.choiceId) : -1;
+      coachNote = coachPrompt.followupNote({
+        card: p.card || {},
+        src: p.src || {},
+        choiceLabel: idx >= 0 ? labels[idx] || null : null,
+        unsure: coachReply.choiceId === 'unsure',
+        replies: p.replies || 0,
+        misses: p.misses || 0,
+        forceExplain: (p.replies || 0) + 1 >= COACH_MAX_REPLIES || (p.misses || 0) >= COACH_MAX_MISSES,
+        directAsk: coachReply.direct,
+      });
+    } else if (!coachRoute.card) coachNote = coachPrompt.noCardNote(coachRoute.reason);
+    else if (attachedImage) coachNote = coachPrompt.photoNote;
+  }
+  const turnNote = answerFirst ? coachNote : homeworkNote;
+
   let staticText;
   let dynamicText;
   if (isBasicsLesson) {
@@ -2186,22 +2392,22 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     // v2: the quality preamble / mode rules / response-mode contract are
     // baked into the unified prompt, so qualityPrefix + EXPAND_MODE_NOTE are
     // intentionally not used — response_mode + the deep nudge live inside it.
-    staticText = v2Static(isWidget, chosenModel);
+    staticText = v2Static(isWidget, chosenModel, answerFirst);
     dynamicText = [buildRuntimeContext({
       mode: effectiveMode,
       responseMode,
       currentDate: new Date().toISOString().slice(0, 10),
       meeting: meetingContext,
       blog: blogContext,
-    }), homeworkNote].filter(Boolean).join('\n\n');
+    }), turnNote].filter(Boolean).join('\n\n');
   } else {
     // Legacy per-mode prompts (flag off): the quality preamble first so the
     // model reads concision + format guidance before the pedagogy.
-    staticText = legacyStatic(mode, isWidget, chosenModel);
+    staticText = legacyStatic(mode, isWidget, chosenModel, answerFirst);
     dynamicText = [
       clubContext.dynamicClubBlock({ capabilities, meetingContext, blogContext }),
       responseMode === 'deep' ? EXPAND_MODE_NOTE : '',
-      homeworkNote,
+      turnNote,
     ].filter(Boolean).join('\n\n');
   }
   // The meeting + blog material is only fetched for widget free chat, and is
@@ -2316,13 +2522,21 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     // each of them for claude-sonnet-5-5's tokenizer (TOKENIZER_SCALE).
     const DEBATE_MIN_TOKENS = 400;
     const safetyFloor = needsSafetyBudget(latestUserMessage.content) ? RESPONSE_MODE_BUDGETS.balanced.maxTokens : 0;
-    const maxTokens = isCurriculumMsg
+    const baseMaxTokens = isCurriculumMsg
       ? 2048
       : Math.max(safetyFloor, mode === 'discussion'
         ? Math.max(responseBudget.maxTokens, RESPONSE_MODE_BUDGETS.balanced.maxTokens)
         : mode === 'debate'
           ? Math.max(responseBudget.maxTokens, DEBATE_MIN_TOKENS)
           : responseBudget.maxTokens);
+    // Spec R2: an answer-first turn writes its card block after the answer;
+    // the block gets its own room so the answer's budget is unchanged (and a
+    // "show the steps" request gets the balanced budget's room).
+    const maxTokens = coachRoute.card
+      ? baseMaxTokens + COACH_BLOCK_TOKENS
+      : coachRoute.policy === 'direct'
+        ? Math.max(baseMaxTokens, RESPONSE_MODE_BUDGETS.balanced.maxTokens)
+        : baseMaxTokens;
 
     // Homework turns (see HOMEWORK_THINKING above): adaptive thinking at low
     // effort, no temperature (thinking takes the default), and room for the
@@ -2378,7 +2592,10 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       priorReply: priorReply ? textOfTurn(priorReply) : '',
       problem: firstUser && firstUser !== clientMessages[clientMessages.length - 1] ? textOfTurn(firstUser) : '',
     });
-    const guardOn = !isCurriculumMsg && HOMEWORK_LEAK_GUARD && !safetyAsked;
+    // Spec R2: never on an answer-first turn (answer_first, direct, a card
+    // reply): the answer streams as it is written. guide_first and legacy
+    // turns keep it exactly as today.
+    const guardOn = !answerFirst && !isCurriculumMsg && HOMEWORK_LEAK_GUARD && !safetyAsked;
     const guardProblems = guardOn ? homeworkGuard.studentProblems(clientMessages) : [];
     const guardNumbers = guardOn ? homeworkGuard.wordProblemNumbers(clientMessages) : null;
     const guardCorrections = guardOn ? homeworkGuard.correctionValues(clientMessages) : [];
@@ -2630,16 +2847,22 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           timing: turnTiming,
         });
       } catch (err) {
+        releaseCoachSubmission();
         if (quotaErrorHandled(err, req, res)) return;
         throw err;
       }
       // Admitted: the turn counts toward the streak (the upstream request is
       // already in flight, so this write overlaps the model's latency).
+      // Spec R2: a reply to a "Merc asks" card never touches the streak (it
+      // is read, not advanced).
       let currentStreak;
       try {
-        currentStreak = await db.updateStreak(sessionId);
+        currentStreak = cardReplyTurn
+          ? (await db.getStreakData(sessionId)).streak
+          : await db.updateStreak(sessionId);
       } catch (err) {
         stream.abort();
+        releaseCoachSubmission();
         throw err;
       }
       // A client that gave up during the DB awaits above must not hold a
@@ -2647,6 +2870,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // stream itself is auto-destroyed once its body has been read.)
       if (res.destroyed || !req.socket || req.socket.destroyed) {
         stream.abort();
+        releaseCoachSubmission();
         return;
       }
 
@@ -2727,8 +2951,34 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // chunk-boundary independent, so the streamed bytes always equal the
       // final reply — clients never see the text change shape at finalize.
       // fullText accumulates the TRANSFORMED text; markers pass through.
-      const pipeline = createReplyPipeline(replyTransforms);
+      // Spec R2: a coach_v1 client's free-chat stream cuts a <merc_asks> /
+      // <merc_outcome> block out of the reply live (lib/coach/cutStage): the
+      // card on an answer-first turn, a scrub on its other turns. Every other
+      // client keeps today's pipeline, so its deltas are byte-identical to
+      // 398206b (the cut holds a possible tag's first bytes, which would move
+      // delta boundaries: tests/specR2PromptGolden); a stray block, which its
+      // prompt never asks for, is cut from the saved and final reply below.
+      // Gated like the frames: with COACH_ENABLED off a coach_v1 client's
+      // deltas are today's too (lib/coach/config).
+      const cutLive = !isCurriculumMsg && coachEligible;
+      const pipeline = createReplyPipeline({ ...replyTransforms, cutCoach: cutLive });
       const voice = isBasicsLesson ? createBasicsVoice() : null;
+      // Spec R2 frames (coach_v1 answer-first turns only; DESIGN.md §3):
+      // `answer_done` the moment the answer is over (the block opened, or the
+      // stream ended), then one `coach` / `coach_state` frame, then
+      // `complete`. Every shipped parser ignores a frame type it doesn't know.
+      const messageId = coachFramed ? coachToken.newMessageId() : null;
+      let answerDoneSent = false;
+      // The answer's place in the thread: a new question may arrive (and be
+      // saved) while the card still streams, so the answer is saved with the
+      // time it was done, and history reads it before that question.
+      let answerDoneAt = null;
+      const sendAnswerDone = () => {
+        if (!coachFramed || answerDoneSent) return;
+        answerDoneSent = true;
+        answerDoneAt = Date.now();
+        safeWrite(`data: ${JSON.stringify({ type: 'answer_done', requestId, messageId })}\n\n`);
+      };
       // A guarded turn (see guardReply) is held back whole and checked first.
       // Never a lesson of either track: guardOn is off for them.
       const holdBack = holdBackTurn;
@@ -2759,9 +3009,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         touch();
         modelSpoke = true;
         const out = pipeline.push(voice ? voice.push(text) : text);
-        if (!out) return; // held back: a sentence boundary, a [Q] block, a [SOURCE] tag or a Basics line start
-        fullText += out;
-        if (!holdBack) writeDelta(out);
+        // Empty: held back (a sentence boundary, a [Q] block, a [SOURCE] tag,
+        // a Basics line start, a possible coach tag) or inside a coach block.
+        if (out) {
+          fullText += out;
+          if (!holdBack) writeDelta(out);
+        }
+        if (pipeline.coach && pipeline.coach.opened) sendAnswerDone();
       });
 
       // Run by the stream's 'end' (registered below, where a throw in it is
@@ -2775,14 +3029,31 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         // long is what school proxies, cellular NATs and the app's 60 s idle
         // timeout drop.
         stopWatchdogs();
+        // Spec R2: once `answer_done` went out the answer is whole, so a
+        // failure while the card block was still streaming never takes it
+        // away. A watchdog timeout or an upstream error then ends the turn
+        // normally with the card 'unavailable'; a client that left (Stop,
+        // backgrounded) gets nothing more, but the answer is still saved.
+        const answerKept = coachFramed && answerDoneSent && (stream.errored || stream.aborted);
+        const salvage = answerKept && (timedOut || !stream.aborted);
         // The SDK (0.39) emits 'end' after 'error' AND 'abort' too — a failed
         // or aborted stream must never persist its truncated partial (or the
         // fabricated fallback line) as a completed turn, nor emit 'complete'.
-        if (stream.errored || stream.aborted) {
+        if ((stream.errored || stream.aborted) && !salvage) {
           stopTimers();
           // The API took the photo and began answering: a Stop or a dropped
           // stream mid-reply still leaves that turn in the student's thread.
           if (modelSpoke) linkPhoto(fullText);
+          // A card reply whose turn never completed (no coach_state went
+          // out) was not taken: its Retry, same submission, is answered.
+          releaseCoachSubmission();
+          if (answerKept) {
+            const kept = fullText.trimEnd();
+            linkPhoto(kept);
+            try { await db.saveMessage(sessionId, 'assistant', kept, callKind, { at: answerDoneAt }); } catch (e) {
+              logger.forRequest(req).error({ err: e.message }, 'SSE assistant save failed (answer kept after the card stream ended)');
+            }
+          }
           return;
         }
         // Drain the voice and pipeline hold-backs so the tail reaches the
@@ -2815,6 +3086,14 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           const streamed = holdBack ? '' : fullText;
           writeDelta(streamed ? '\n\n' + REFUSAL_COPY : REFUSAL_COPY);
         }
+        // Spec R2: the reply is the answer alone (the block was cut, and the
+        // blank line before it goes too); then the card, validated in code.
+        let coachBlock = pipeline.coach ? pipeline.coach.block() : null;
+        if (!pipeline.coach && !isCurriculumMsg && !refused) {
+          const scrub = cutCoachText(fullText);
+          if (scrub.block) { fullText = scrub.text; coachBlock = scrub.block; }
+        }
+        if (coachBlock && !refused) fullText = fullText.trimEnd();
         const assembled = refused ? REFUSAL_COPY : fullText;
         const rawReply = wantsBlocks ? assembled : scrubBlockMarkers(assembled);
         // Only curriculum lessons emit [LESSON_COMPLETE]; gate on mode so a
@@ -2829,7 +3108,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         if (lessonOutcome.lessonComplete) recordLessonProgress(sessionId, lessonMeta);
 
         try {
-          await db.saveMessage(sessionId, 'assistant', reply, callKind);
+          await db.saveMessage(sessionId, 'assistant', reply, callKind, { at: answerDoneAt });
         } catch (e) {
           // The reply text is already in hand — log the failed save and still
           // deliver the 'complete'/[DONE] frames. A rejection here bypasses
@@ -2843,6 +3122,27 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           ? { usage: stream.accounting().usage }
           : {};
         stopTimers();
+        if (coachFramed) {
+          sendAnswerDone();
+          // A refusal or a crisis hand-off never carries a card, and closes
+          // a card it answers a reply to (spec §5.1).
+          const frame = buildCoachFrame({
+            route: coachRoute,
+            block: salvage ? null : coachBlock,
+            failure: salvage ? 'missing' : null,
+            refused,
+            closed: coachCloses(reply),
+            quiet: coachQuiet(reply),
+            answer: fullText,
+            question: coachQuestion,
+            requestId,
+            messageId,
+            sessionId,
+            coachReply,
+          });
+          safeWrite(`data: ${JSON.stringify(frame)}\n\n`);
+          metrics.coachCardTotal.inc({ status: frame.status, reason: frame.reason || 'none' });
+        }
         safeWrite(`data: ${JSON.stringify({
           type: 'complete',
           reply,
@@ -2850,6 +3150,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           mode,
           streak: currentStreak,
           lessonComplete: lessonOutcome.lessonComplete,
+          ...(coachFramed ? { requestId, messageId } : {}),
           ...exposedUsage,
         })}\n\n`);
 
@@ -2880,6 +3181,10 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       stream.on('error', (err) => {
         stopTimers();
         logger.forRequest(req).error({ err: err.message }, 'stream error');
+        // Spec R2: after answer_done the 'end' handler finishes the turn with
+        // the answer kept and the card unavailable.
+        if (coachFramed && answerDoneSent) return;
+        releaseCoachSubmission();
         if (!res.writableEnded) {
           try {
             // Never forward `err.message`: upstream billing/quota text used to
@@ -2900,7 +3205,8 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         stopTimers();
         // Only the watchdog owes the client an answer — on a client-initiated
         // abort the other end is already gone.
-        if (timedOut && !res.writableEnded) {
+        // (Spec R2: after answer_done the 'end' handler keeps the answer.)
+        if (timedOut && !res.writableEnded && !(coachFramed && answerDoneSent)) {
           safeWrite(`data: ${JSON.stringify({ type: 'error', code: 'timeout', error: 'That reply took too long. Try again.' })}\n\n`);
           try { res.end(); } catch (e) { logger.warn({ err: e.message }, 'SSE end failed'); }
         }
@@ -2933,12 +3239,16 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           params: modelParams,
         });
       } catch (err) {
+        releaseCoachSubmission();
         // A refusal at admission leaves the streak alone; an admitted call
-        // that failed still counts the day, as it always did.
-        if (!(err instanceof claudeCall.QuotaError)) await db.updateStreak(sessionId).catch(() => {});
+        // that failed still counts the day, as it always did (a card reply
+        // never touches it).
+        if (!(err instanceof claudeCall.QuotaError) && !cardReplyTurn) await db.updateStreak(sessionId).catch(() => {});
         throw err;
       }
-      const currentStreak = await db.updateStreak(sessionId);
+      const currentStreak = cardReplyTurn
+        ? (await db.getStreakData(sessionId)).streak
+        : await db.updateStreak(sessionId);
 
       // With thinking on, content[0] is the thinking block: read the text.
       const replyText = firstTextOf(response);
@@ -2948,9 +3258,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // through the same transforms as the stream (Basics voice, then
       // lib/replyPipeline with replyTransforms), and a guarded turn through
       // the answer guard after them.
+      // Spec R2: a free-chat reply's coach block is cut before the transforms
+      // (the stream's cut stage, one-shot), so it never reaches the reply.
+      const cut = !refused && !isCurriculumMsg ? cutCoachText(replyText) : { text: replyText, block: null };
       let reflowed = refused
         ? REFUSAL_COPY
-        : transformReply(isBasicsLesson ? basicsVoiceText(replyText) : replyText, replyTransforms);
+        : transformReply(isBasicsLesson ? basicsVoiceText(cut.text) : cut.text, replyTransforms);
+      if (cut.block) reflowed = reflowed.trimEnd();
       if (!refused && holdBackTurn) reflowed = await guardReply(reflowed);
       // Same non-capable scrub as the streaming path (defense in depth).
       const rawReply = wantsBlocks ? reflowed : scrubBlockMarkers(reflowed);
@@ -2970,6 +3284,18 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       const shouldSuggestSummary = msgCount > 0 && msgCount % 8 === 0;
 
       // Return mode info so the widget can update UI
+      // Spec R2 (coach_v1 clients only; they stream, so this is the JSON
+      // twin of the stream's frames): the coaching frame rides as `coach`.
+      const jsonMessageId = coachFramed ? coachToken.newMessageId() : null;
+      const jsonCoach = coachFramed
+        ? (() => {
+          return buildCoachFrame({
+            route: coachRoute, block: cut.block, failure: null, refused, answer: reply, question: coachQuestion,
+            requestId, messageId: jsonMessageId, sessionId, coachReply,
+            closed: coachCloses(reply), quiet: coachQuiet(reply),
+          });
+        })()
+        : null;
       return res.json({
         reply,
         sessionId,
@@ -2977,6 +3303,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         streak: currentStreak,
         suggestSummary: shouldSuggestSummary,
         lessonComplete: lessonOutcome.lessonComplete,
+        ...(coachFramed ? { requestId, messageId: jsonMessageId, coach: jsonCoach } : {}),
       });
     }
 
@@ -3322,6 +3649,104 @@ app.get('/api/lesson-player/config', (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Spec R2 "answer first + Merc asks" (docs/spec-r2/API.md).
+//
+// GET /api/coach/config — the rollout probe (COACH_ENABLED, lib/coach/config):
+// {enabled, version, practice:{maxItems}}. No session, nothing per learner.
+// Read per request: a Railway variable change takes effect on redeploy.
+// ---------------------------------------------------------------------------
+app.get('/api/coach/config', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const config = coachConfig.coachConfig();
+  res.json({ ...config, enabled: config.enabled && ANSWER_FIRST_READY });
+});
+
+// POST /api/coach/retry — "Retry question" for an answer whose card was
+// missing, malformed or unsafe. The question and answer come only from the
+// signed `retryToken` of that answer's `coach` frame (status 'unavailable'):
+// the server minted it for that message, so the per-answer cap can't be
+// sidestepped with made-up message ids (the DESIGN.md {question, answer}
+// body is no longer accepted). One follow-up call (billed, no turn: the
+// answer already used it), at most COACH_RETRY_MAX per answer, counted only
+// once the call is admitted, inside the session's dollar rails. A crisis or
+// safety question gets no card. The answer itself is never touched; "Retry"
+// for the answer stays the existing chat retry.
+//   200 the same `coach` object as the stream's frame (status 'open')
+//   409 coach_invalid | stale_token · 422 no_question · 429 retry_limit or
+//   a quota · 503 coach_disabled or a rail · 504 timeout
+const COACH_RETRY_TIMEOUT_MS = 20_000;
+const COACH_RETRY_SYSTEM = helperSystem(coachPrompt.retrySystemPrompt);
+const coachMaterial = (text) => String(text || '').replace(/<\/?(?:student_question|tutor_answer|merc_asks)>/gi, '');
+app.post('/api/coach/retry', chatLimiter, validate(CoachRetryRequest, { endpoint: '/api/coach/retry', hasMessages: false }), asyncRoute(async (req, res) => {
+  if (!ANSWER_FIRST_READY || !coachConfig.isOn()) {
+    return res.status(503).json({ error: 'coach_disabled', message: "Merc's questions are off right now." });
+  }
+  const { sessionId, messageId, retryToken, requestId } = req.validated;
+  const v = coachToken.verify(retryToken, { sessionId, typ: 'retry' });
+  if (!v.ok || v.payload.mid !== messageId) {
+    const code = v.ok ? 'coach_invalid' : v.error;
+    return res.status(409).json({ error: code, message: COACH_REFUSAL_COPY[code] || COACH_REFUSAL_COPY.coach_invalid });
+  }
+  const { q, a } = v.payload.src || {};
+  if (await refuseIfRateLimited(req, res, sessionId, (wait) => `Give it a moment, then try again in ${wait}.`)) return;
+  if (!(await db.sessionExists(sessionId))) {
+    return res.status(409).json({ error: 'coach_invalid', message: COACH_REFUSAL_COPY.coach_invalid });
+  }
+  const retryKey = `retry:${messageId}`;
+  const retrySid = coachToken.sessionTag(sessionId);
+  if (coachDedupe.count(retrySid, retryKey) >= COACH_RETRY_MAX) {
+    return res.status(429).json({ error: 'retry_limit', message: "Merc couldn't come up with a question for this one. Ask something new any time." });
+  }
+  // A crisis or safety matter is never a card's subject (spec §5.1).
+  const question = String(q || '');
+  if (crisisSignal(question) || homeworkGuard.safetyTurn(question) || homeworkGuard.safetyTopic(question)
+    || needsSafetyBudget(question) || homeworkGuard.crisisReply(String(a || '')) || isCrisisReply(String(a || ''))) {
+    return res.status(422).json({ error: 'no_question', reason: 'none', message: "Merc couldn't come up with a question for this one." });
+  }
+  await readQuotasBack(req, sessionId);
+  if (gate(req, res, { kind: 'helper', sessionId, counted: false })) return;
+  // Admitted: this try counts toward the per-answer cap.
+  if (coachDedupe.bump(retrySid, retryKey) > COACH_RETRY_MAX) {
+    return res.status(429).json({ error: 'retry_limit', message: "Merc couldn't come up with a question for this one. Ask something new any time." });
+  }
+  const signal = AbortSignal.timeout(COACH_RETRY_TIMEOUT_MS);
+  try {
+    const response = await claudeCall.createMessage({
+      route: '/api/coach/retry',
+      kind: 'helper',
+      sessionId,
+      ip: req.ip,
+      traceId: req.traceId,
+      followUp: true,
+      signal,
+      params: {
+        model: MODEL,
+        max_tokens: modelRequest.maxTokensFor(MODEL, 'grader', 400),
+        ...modelRequest.requestFields(MODEL, 'grader', { temperature: 0.4, effort: TUTOR_EFFORT }),
+        system: COACH_RETRY_SYSTEM,
+        messages: [{ role: 'user', content: `<student_question>\n${coachMaterial(q)}\n</student_question>\n<tutor_answer>\n${coachMaterial(a)}\n</tutor_answer>` }],
+      },
+    });
+    const raw = firstTextOf(response);
+    const cut = cutCoachText(raw);
+    const parsed = isCrisisReply(raw)
+      ? { status: 'none' }
+      : parseCard(cut.block && cut.block.tag === 'merc_asks' ? cut.block.raw : null, { answer: a });
+    if (parsed.status !== 'open') {
+      metrics.coachCardTotal.inc({ status: parsed.status === 'none' ? 'none' : 'unavailable', reason: parsed.reason || 'none' });
+      return res.status(422).json({ error: 'no_question', reason: parsed.reason || 'none', message: "Merc couldn't come up with a question for this one." });
+    }
+    metrics.coachCardTotal.inc({ status: 'open', reason: 'retry' });
+    return res.json(coachFrames.openCardFrame({ parsed, requestId: requestId || null, messageId, sessionId, question: q, answer: a, bankEligible: true }));
+  } catch (err) {
+    if (quotaErrorHandled(err, req, res)) return;
+    if (signal.aborted) return res.status(504).json({ error: 'timeout', message: 'That took too long. Try again.' });
+    logger.forRequest(req).error({ err: err.message }, 'coach retry error');
+    return res.status(502).json({ error: 'api_error', message: "Merc couldn't come up with a question right now." });
+  }
+}));
+
+// ---------------------------------------------------------------------------
 // Mercurius on the web — GET /app (lib/webApp.js). Off unless WEB_APP_ENABLED
 // is set: while off, /app falls through to the 404 like any unknown path. The
 // page lives in web/, outside the static public/ folder, so it can't be
@@ -3510,6 +3935,10 @@ async function prewarmCaches(ip = null) {
           { name: `legacy:${m}:app`, text: legacyStatic(m, false, MODEL) },
           { name: `legacy:${m}:widget`, text: legacyStatic(m, true, MODEL) },
         ])),
+    // Spec R2: the answer-first app prefix, only while COACH_ENABLED is on.
+    ...(ANSWER_FIRST_READY && coachConfig.isOn()
+      ? [{ name: unified ? 'v2:app:answer_first' : 'legacy:socratic:app:answer_first', text: unified ? v2Static(false, MODEL, true) : legacyStatic('socratic', false, MODEL, true) }]
+      : []),
   ];
   const warmed = [];
   for (const v of variants) {
@@ -4099,6 +4528,9 @@ const deleteSession = asyncRoute(async (req, res) => {
     // stay: they are the network's, not the student's.
     quotas.forgetSession(sessionId);
     hydrateSessionQuota.forget(sessionId);
+    // Spec R2: the card-reply dedupe entries for the id (in memory only; the
+    // card tokens themselves are stateless and bound to this id).
+    coachDedupe.forgetSession(coachToken.sessionTag(sessionId));
     // Log a hash, never the id itself — the logs are not the place a
     // student's bearer capability should live.
     logger.forRequest(req).warn({ sessionHash: claudeCall.hashIp(sessionId), deleted: result.deleted }, 'session erased on request');
@@ -4258,6 +4690,24 @@ db.initSchema().then(async () => {
       ipHashSalt = crypto.randomBytes(16).toString('hex');
       logger.warn({ err: e.message }, 'could not persist IP_HASH_SALT — using a per-boot salt');
     }
+  }
+  // Spec R2 card tokens (lib/coach/token): COACH_SECRET, or a key generated
+  // once and kept in the settings table (the ip_hash_salt pattern above), so
+  // a card stays answerable across a redeploy. Never logged.
+  try {
+    let coachSecret = process.env.COACH_SECRET || '';
+    if (!coachSecret) {
+      coachSecret = (await db.getSetting('coach_secret')) || '';
+      if (!coachSecret) {
+        coachSecret = crypto.randomBytes(32).toString('hex');
+        await db.setSetting('coach_secret', coachSecret);
+        logger.info('generated and stored a new coach token key');
+      }
+    }
+    coachToken.setKey(coachSecret.length >= 16 ? coachSecret : crypto.createHash('sha256').update(coachSecret).digest('hex'));
+  } catch (e) {
+    coachToken.ensureKey();
+    logger.warn({ err: e.message }, 'could not persist the coach token key — using a per-boot key');
   }
   claudeCall.init({
     apiKey: process.env.ANTHROPIC_API_KEY,

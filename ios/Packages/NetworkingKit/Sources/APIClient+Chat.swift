@@ -29,6 +29,19 @@ extension APIClient {
         responseMode: ResponseMode,
         imageId: String?
     ) -> AsyncThrowingStream<ChatStreamEvent, Error> {
+        streamChat(messages: messages, sessionId: sessionId, responseMode: responseMode,
+                   imageId: imageId, options: .none)
+    }
+
+    /// `streamChat` with Spec R2's coaching fields. `.none` sends exactly the
+    /// body a build before Spec R2 sent.
+    public func streamChat(
+        messages: [ChatMessageDTO],
+        sessionId: String,
+        responseMode: ResponseMode,
+        imageId: String?,
+        options: ChatRequestOptions
+    ) -> AsyncThrowingStream<ChatStreamEvent, Error> {
         AsyncThrowingStream { continuation in
             let request: URLRequest
             do {
@@ -38,7 +51,8 @@ extension APIClient {
                     messages: messages,
                     sessionId: sessionId,
                     responseMode: responseMode,
-                    imageId: imageId
+                    imageId: imageId,
+                    options: options
                 )
             } catch {
                 continuation.finish(throwing: error)
@@ -60,13 +74,14 @@ extension APIClient {
 
     // MARK: - Request construction
 
-    private static func buildChatRequest(
+    static func buildChatRequest(
         baseURL: URL,
         timeout: TimeInterval,
         messages: [ChatMessageDTO],
         sessionId: String,
         responseMode: ResponseMode,
-        imageId: String?
+        imageId: String?,
+        options: ChatRequestOptions = .none
     ) throws -> URLRequest {
         let url = baseURL.appendingPathComponent("api/chat")
         var request = URLRequest(url: url)
@@ -87,14 +102,28 @@ extension APIClient {
             // What this build can render natively (blocks_v1 cards/checks).
             // Old servers strip unknown fields — safe against any backend.
             let capabilities: [String]
+            // Spec R2 (all optional, omitted when nil): the request's own id,
+            // the thread's tutoring style, a one-turn directive and a card
+            // reply. A server from before Spec R2 strips unknown fields.
+            let requestId: String?
+            let tutoring: String?
+            let directive: String?
+            let coach: CoachReplyPayload?
         }
+        // Without coach_v1 the body is exactly what a build before Spec R2
+        // sent: none of the coaching fields go out.
+        let coaching = options.coachCapable
         do {
             request.httpBody = try JSONEncoder().encode(Body(
                 messages: messages,
                 sessionId: sessionId,
                 responseMode: responseMode.rawValue,
                 imageId: imageId,
-                capabilities: ClientCapabilities.current
+                capabilities: ClientCapabilities.tokens(coach: coaching),
+                requestId: coaching ? options.requestId : nil,
+                tutoring: coaching ? options.tutoring?.rawValue : nil,
+                directive: coaching ? options.directive?.rawValue : nil,
+                coach: coaching ? options.coach : nil
             ))
         } catch {
             throw APIError.invalidRequest(reason: "Failed to encode chat body")

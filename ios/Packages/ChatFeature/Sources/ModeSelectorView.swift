@@ -12,6 +12,12 @@ import NetworkingKit
 ///
 /// UI tests anchor on the "Debate" pill. At accessibility sizes it is an
 /// item of the menu (`chat.modeMenu`), so it is reachable once the menu opens.
+///
+/// Spec R2: with coaching on, the ordinary chat shows as two pills, "Ask"
+/// (answer first, the default) and "Guide me first" (today's Socratic
+/// tutoring). Both are the server's `socratic` mode; tapping one flips the
+/// current thread's style in place (`ChatViewModel.setTutoring`), with no
+/// thread swap. Debate and Discussion are unchanged.
 struct ModeSelectorView: View {
     @Bindable var model: ChatViewModel
 
@@ -40,6 +46,53 @@ struct ModeSelectorView: View {
     }
 
     static let menuIdentifier = "chat.modeMenu"
+
+    /// One pill. `socratic` is the pre-Spec R2 pill, shown while coaching
+    /// is off.
+    enum Pill: Hashable, Identifiable {
+        case ask, guideFirst, socratic, debate, discussion
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .ask: return "Ask"
+            case .guideFirst: return "Guide me first"
+            case .socratic: return ChatMode.socratic.displayName
+            case .debate: return ChatMode.debate.displayName
+            case .discussion: return ChatMode.discussion.displayName
+            }
+        }
+
+        var mode: ChatMode {
+            switch self {
+            case .ask, .guideFirst, .socratic: return .socratic
+            case .debate: return .debate
+            case .discussion: return .discussion
+            }
+        }
+    }
+
+    static func pills(coach: Bool) -> [Pill] {
+        coach ? [.ask, .guideFirst, .debate, .discussion] : [.socratic, .debate, .discussion]
+    }
+
+    static func selected(mode: ChatMode, answersFirst: Bool, coach: Bool) -> Pill {
+        switch mode {
+        case .socratic: return coach ? (answersFirst ? .ask : .guideFirst) : .socratic
+        case .debate: return .debate
+        case .discussion: return .discussion
+        }
+    }
+
+    private var coach: Bool { model.coachEnabled }
+    private var pills: [Pill] { Self.pills(coach: coach) }
+    private var selectedPill: Pill {
+        Self.selected(mode: model.currentMode, answersFirst: model.answersFirst, coach: coach)
+    }
+
+    /// The menu's title for a pill.
+    static func menuTitle(forPill pill: Pill) -> String { "Mode: \(pill.title)" }
 
     var body: some View {
         Group {
@@ -70,7 +123,7 @@ struct ModeSelectorView: View {
             ModeDescriptionSheet(description: description) {
                 // Acknowledge handler: fires after the sheet dismisses
                 // and the mode is marked seen — proceed into the mode.
-                continueIntoMode(description.mode)
+                continueIntoMode(description)
             }
         }
     }
@@ -79,11 +132,27 @@ struct ModeSelectorView: View {
     /// the row so the trio reads evenly spaced across the top. The row's
     /// ideal width is three times the widest pill, so `ViewThatFits` falls
     /// back to the menu exactly when an equal share would wrap a label.
+    @ViewBuilder
     private var pillRow: some View {
-        EqualWidthHStack(spacing: BrandSpacing.sm) {
-            ForEach(ChatMode.allCases) { mode in
-                pill(for: mode)
-                    .frame(maxWidth: .infinity)
+        if coach {
+            // Four pills with "Guide me first" among them: equal columns
+            // first, then each at its own width, then the menu.
+            ViewThatFits(in: .horizontal) {
+                EqualWidthHStack(spacing: BrandSpacing.sm) {
+                    ForEach(pills) { pill in
+                        pillButton(pill).frame(maxWidth: .infinity)
+                    }
+                }
+                HStack(spacing: BrandSpacing.xs) {
+                    ForEach(pills) { pill in pillButton(pill) }
+                }
+            }
+        } else {
+            EqualWidthHStack(spacing: BrandSpacing.sm) {
+                ForEach(pills) { pill in
+                    pillButton(pill)
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
     }
@@ -94,17 +163,17 @@ struct ModeSelectorView: View {
         let isSwitching = model.modeSwitchInFlight != nil
         return Menu {
             Picker("Mode", selection: Binding(
-                get: { model.currentMode },
-                set: { handleTap(mode: $0) }
+                get: { selectedPill },
+                set: { handleTap(pill: $0) }
             )) {
-                ForEach(ChatMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
+                ForEach(pills) { pill in
+                    Text(pill.title).tag(pill)
                 }
             }
             .pickerStyle(.inline)
         } label: {
             HStack(spacing: BrandSpacing.sm) {
-                Text(Self.menuTitle(for: model.currentMode))
+                Text(Self.menuTitle(forPill: selectedPill))
                     .font(BrandFont.caption.weight(.semibold))
                     .foregroundStyle(BrandColor.text)
                     .multilineTextAlignment(.leading)
@@ -137,8 +206,8 @@ struct ModeSelectorView: View {
         // lines and 180 pt). A long press shows it large.
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .accessibilityShowsLargeContentViewer()
-        .accessibilityLabel(Self.menuTitle(for: model.currentMode))
-        .accessibilityHint("Shows the three chat modes")
+        .accessibilityLabel(Self.menuTitle(forPill: selectedPill))
+        .accessibilityHint(coach ? "Shows the ways Merc can chat" : "Shows the three chat modes")
         .accessibilityIdentifier(Self.menuIdentifier)
     }
 
@@ -152,15 +221,15 @@ struct ModeSelectorView: View {
         }
     }
 
-    private func pill(for mode: ChatMode) -> some View {
-        let isActive = mode == model.currentMode
-        let isPending = model.modeSwitchInFlight == mode
+    private func pillButton(_ pill: Pill) -> some View {
+        let isActive = pill == selectedPill
+        let isPending = model.modeSwitchInFlight == pill.mode && !isActive
 
         return Button {
-            handleTap(mode: mode)
+            handleTap(pill: pill)
         } label: {
             HStack(spacing: BrandSpacing.xs) {
-                Text(mode.displayName)
+                Text(pill.title)
                     .font(BrandFont.caption)
                     .fontWeight(isActive ? .semibold : .regular)
                     .lineLimit(1)
@@ -191,7 +260,7 @@ struct ModeSelectorView: View {
         // answer (switchMode also cancels defensively, but the pill
         // shouldn't invite it).
         .disabled((model.modeSwitchInFlight != nil && !isPending) || isReplying)
-        .accessibilityLabel(accessibilityLabel(mode: mode, isActive: isActive))
+        .accessibilityLabel(accessibilityLabel(title: pill.title, isActive: isActive))
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
@@ -213,8 +282,8 @@ struct ModeSelectorView: View {
         return BrandColor.text
     }
 
-    private func accessibilityLabel(mode: ChatMode, isActive: Bool) -> String {
-        var label = mode.displayName
+    private func accessibilityLabel(title: String, isActive: Bool) -> String {
+        var label = title
         if isActive { label += ", selected" }
         return label
     }
@@ -226,6 +295,22 @@ struct ModeSelectorView: View {
     /// - **First tap**: show the description sheet; `continueIntoMode(_:)`
     ///   runs after dismiss and performs the mode switch.
     /// - **Subsequent tap**: switch directly (no sheet).
+    private func handleTap(pill: Pill) {
+        switch pill {
+        case .ask:
+            // Ask is the default: no explainer.
+            Task { await model.setTutoring(.answerFirst) }
+        case .guideFirst:
+            if !ModeDescriptionStore.hasSeen(.socratic) {
+                pendingDescription = .guideMeFirst
+                return
+            }
+            Task { await model.setTutoring(.guideFirst) }
+        case .socratic, .debate, .discussion:
+            handleTap(mode: pill.mode)
+        }
+    }
+
     private func handleTap(mode: ChatMode) {
         if !ModeDescriptionStore.hasSeen(mode) {
             pendingDescription = ModeDescription.description(for: mode)
@@ -237,8 +322,12 @@ struct ModeSelectorView: View {
     /// Run after the description sheet is acknowledged. `markSeen`
     /// already happened inside the sheet's Got-it action, so this
     /// just performs the post-sheet side effect — select the mode.
-    private func continueIntoMode(_ mode: ChatMode) {
-        Task { await model.switchMode(to: mode) }
+    private func continueIntoMode(_ description: ModeDescription) {
+        if description == .guideMeFirst {
+            Task { await model.setTutoring(.guideFirst) }
+            return
+        }
+        Task { await model.switchMode(to: description.mode) }
     }
 }
 

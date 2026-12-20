@@ -192,14 +192,24 @@ struct AppShellView: View {
     /// streak stamp, a progress revision, every scene-phase change) — each
     /// would hydrate a thread from SwiftData and throw it away.
     private var chatModel: ChatViewModel {
-        chatModelHolder.resolve {
-            ChatViewModel(
+        chatModelHolder.resolve { [env, apiClient] in
+            let model = ChatViewModel(
                 apiClient: apiClient,
                 sessionIdentity: sessionIdentity,
                 store: chatStore,
                 streakStore: streakStore,
                 achievementStore: achievementStore
             )
+            // Spec R2: answer first + "Merc asks", while the switch is on.
+            // New ordinary chats start with the student's explicit choice
+            // in Settings, else answer first.
+            let flag = env.coachFlag
+            model.configureCoach(
+                isEnabled: { flag.isOn },
+                tutoringDefault: { TutoringPreferenceStore.storedDefault(in: UserDefaultsPreferenceStore()) },
+                retrier: apiClient
+            )
+            return model
         }
     }
 
@@ -311,7 +321,8 @@ struct AppShellView: View {
                     },
                     onDelete: { id in
                         chatModel.deleteConversation(id: id)
-                    }
+                    },
+                    ordinaryChatLabel: chatModel.coachEnabled ? "Ask" : ChatMode.socratic.displayName
                 )
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

@@ -1,0 +1,12 @@
+{
+  "description": "A block with a field the schema does not know (here an answer key): rejected as malformed, never forwarded; the answer stays.",
+  "question": "What is 15% of 80?",
+  "model": "**12**\n\n15% is 0.15, and 0.15 × 80 = 12.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"What would 30% of 80 be compared with 15% of 80?\",\"choices\":[{\"id\":\"a\",\"label\":\"Twice as much\"},{\"id\":\"b\",\"label\":\"The same\"}],\"answerKey\":\"a\"}</merc_asks>",
+  "expect": {
+    "answerIncludes": [
+      "0.15 × 80 = 12"
+    ],
+    "status": "unavailable",
+    "reason": "malformed"
+  }
+}

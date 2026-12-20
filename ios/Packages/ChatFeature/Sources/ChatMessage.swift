@@ -38,13 +38,31 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
     /// `imageId`.
     public var image: ChatImage?
 
+    /// Spec R2: the id the server gave this answer (`answer_done`); a card
+    /// reply names it. Nil for older servers and student turns.
+    public var serverMessageId: String?
+
+    /// Spec R2: this answer's "Merc asks" card, if it has one.
+    public var coach: CoachCardState?
+
+    /// Spec R2: set on a student turn that answered a card. Such a turn
+    /// never counts toward achievements, streak badges or the Quiz-me chip.
+    public var coachReply: CoachReplyRef?
+
+    /// The client request this reply belongs to. In memory only: late
+    /// frames from an older request never land on a newer reply.
+    var requestId: String?
+
     public init(
         id: UUID = UUID(),
         role: Role,
         content: String,
         createdAt: Date = Date(),
         status: Status = .idle,
-        image: ChatImage? = nil
+        image: ChatImage? = nil,
+        serverMessageId: String? = nil,
+        coach: CoachCardState? = nil,
+        coachReply: CoachReplyRef? = nil
     ) {
         self.id = id
         self.role = role
@@ -52,6 +70,17 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
         self.createdAt = createdAt
         self.status = status
         self.image = image
+        self.serverMessageId = serverMessageId
+        self.coach = coach
+        self.coachReply = coachReply
+    }
+
+    /// A student turn that answered a "Merc asks" card.
+    public var isCoachReply: Bool { coachReply != nil }
+
+    /// The Spec R2 metadata to store with the message, nil when there is none.
+    var storedMeta: Data? {
+        MessageMeta(serverMessageId: serverMessageId, coach: coach, coachReply: coachReply).encoded()
     }
 
     /// Map to the DTO sent to the server. Text only — the image travels via the

@@ -56,6 +56,8 @@ public final class AppEnvironment: ObservableObject {
     /// ledger (same preferences suite as lesson progress; erased with it).
     public let lessonPlayerFlag: LessonPlayerFlag
     public let lessonAttempts: LessonAttemptStore
+    /// Spec R2 coaching ("answer first + Merc asks"): its switch.
+    public let coachFlag: CoachFlag
     /// When the student last did something, for the cold-launch resume.
     public let lastActivityStore: LastActivityStore
     /// The per-device App Store review prompt budget. Never reset.
@@ -168,6 +170,7 @@ public final class AppEnvironment: ObservableObject {
         self.trackStore = tracks
         self.lessonPlayerFlag = LessonPlayerFlag(preferences: Self.curriculumProgressPreferences, arguments: arguments)
         self.lessonAttempts = LessonAttemptStore(preferences: Self.curriculumProgressPreferences)
+        self.coachFlag = CoachFlag(preferences: Self.curriculumProgressPreferences, arguments: arguments)
         self.progressSync = CurriculumProgressSync(
             progress: progress,
             remote: apiClient,

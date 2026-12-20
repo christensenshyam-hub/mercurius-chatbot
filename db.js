@@ -1013,10 +1013,15 @@ module.exports = {
   //         array takes, so no extra columns are ever returned. With `kind`
   //         set, only rows of that kind are considered (the window is applied
   //         AFTER the filter, so 50 lesson turns never crowd out chat turns).
-  async saveMessage(sessionId, role, content, kind = 'chat') {
+  //   saveMessage(…, { at })  → `at` (ms) is the row's timestamp when given:
+  //         an answer-first reply is done (answer_done) before its card
+  //         finishes streaming, and a question sent meanwhile must read after
+  //         it (getMessages orders by timestamp).
+  async saveMessage(sessionId, role, content, kind = 'chat', { at } = {}) {
     const now = Date.now();
     const k = kind === 'lesson' ? 'lesson' : 'chat';
-    await query('INSERT INTO messages (session_id, role, content, timestamp, kind) VALUES (?, ?, ?, ?, ?)', [sessionId, role, content, now, k]);
+    const ts = Number.isFinite(at) && at > 0 && at <= now ? at : now;
+    await query('INSERT INTO messages (session_id, role, content, timestamp, kind) VALUES (?, ?, ?, ?, ?)', [sessionId, role, content, ts, k]);
     await query('UPDATE sessions SET message_count = message_count + 1, last_active = ? WHERE session_id = ?', [now, sessionId]);
   },
 

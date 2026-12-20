@@ -158,7 +158,8 @@ public struct ChatView: View {
 
                 if model.messages.isEmpty {
                     EmptyChatView(
-                        suggestions: ModePromptProvider.prompts(for: model.currentMode),
+                        suggestions: ModePromptProvider.prompts(for: model.currentMode, answersFirst: emptyAnswersFirst),
+                        answersFirst: emptyAnswersFirst,
                         mercMood: focalMercState.mood,
                         mercActivity: focalMercState.activity,
                         showsHint: ChatInputHint.isShown(chatIsEmpty: true,
@@ -187,24 +188,7 @@ public struct ChatView: View {
                     .animation(.easeInOut(duration: 0.2), value: model.currentMode)
                     .frame(maxHeight: .infinity)
                 } else {
-                    MessageListView(
-                        messages: model.messages,
-                        phase: model.phase,
-                        onRetry: { model.retry() },
-                        onExplainMore: { model.explainMore() },
-                        onReport: { message, reason in
-                            Task { @MainActor in
-                                let outcome = await model.reportMessage(message, reason: reason)
-                                reportFeedback = ReportFeedback(outcome)
-                            }
-                        },
-                        onQuizMe: { activeSheet = .quiz },
-                        mercMood: focalMercState.mood,
-                        mercActivity: focalMercState.activity,
-                        photoLimitNotice: model.photoLimitNotice,
-                        retrySecondsLeft: model.retrySecondsLeft,
-                        replyWait: model.replyWait
-                    )
+                    messageList
                     #if os(macOS)
                     .nightChat(yourTurn: NightYourTurn.modes.contains(model.currentMode))
                     #endif
@@ -266,7 +250,69 @@ public struct ChatView: View {
         #endif
     }
 
+    /// The thread (split out of `body` to keep it type-checkable).
+    private var messageList: MessageListView {
+        MessageListView(
+            messages: model.messages,
+            phase: model.phase,
+            onRetry: { model.retry() },
+            onExplainMore: { model.explainMore() },
+            onReport: { message, reason in
+                Task { @MainActor in
+                    let outcome = await model.reportMessage(message, reason: reason)
+                    reportFeedback = ReportFeedback(outcome)
+                }
+            },
+            onQuizMe: { activeSheet = .quiz },
+            mercMood: focalMercState.mood,
+            mercActivity: focalMercState.activity,
+            photoLimitNotice: model.photoLimitNotice,
+            retrySecondsLeft: model.retrySecondsLeft,
+            replyWait: model.replyWait,
+            coachActions: coachActions,
+            activeCoachMessageId: model.activeCoachMessageId,
+            canRetryCard: { [model] in model.canRetryCardQuestion($0) },
+            cardsRetrying: model.cardRetryInFlight
+        )
+    }
+
+    /// The empty chat is an answer-first one (Spec R2 first-run copy).
+    private var emptyAnswersFirst: Bool { model.coachEnabled && model.answersFirst }
+
+    /// Spec R2: what the "Merc asks" cards do. iOS only for now: the Mac
+    /// doesn't declare `coach_v1`, so it never receives a card.
+    private var coachActions: CoachCardActions? {
+        #if os(macOS)
+        return nil
+        #else
+        guard model.coachEnabled else { return nil }
+        return CoachCardActions(
+            answerChoice: { [model] id, choice in model.answerCard(messageId: id, choiceId: choice) },
+            answerText: { [model] id, text in model.answerCard(messageId: id, text: text) },
+            directHelp: { [model] directive in model.requestDirectHelp(directive) },
+            moveOn: { [model] id in model.dismissCard(messageId: id) },
+            reactivate: { [model] id in model.reactivateCard(messageId: id) },
+            retryQuestion: { [model] id in Task { await model.retryCardQuestion(messageId: id) } },
+            // "Practice this" arrives with Spec R2 Pass 2.
+            practiceThis: nil
+        )
+        #endif
+    }
+
     private var composer: some View {
+        VStack(spacing: 0) {
+            #if os(iOS)
+            if model.composerReplyCandidate != nil {
+                CoachReplyLabel(isReply: model.composerReplyTarget != nil) {
+                    model.sendDraftAsNewQuestion.toggle()
+                }
+            }
+            #endif
+            composerBar
+        }
+    }
+
+    private var composerBar: some View {
         let bar = ChatInputBar(
             text: Binding(
                 get: { model.draft },
@@ -285,7 +331,9 @@ public struct ChatView: View {
             onRemoveAttachment: { model.clearAttachment() },
             // At accessibility sizes the field fits a few characters: the
             // full prompt cut to "Ask Mer…" read as broken.
-            compactPlaceholder: "Ask…"
+            compactPlaceholder: "Ask…",
+            // Spec R2 Ask composer: camera, library and text together.
+            showsCamera: model.coachEnabled
         )
         #if os(macOS)
         return bar.withAttachTrigger(attachTrigger)
@@ -680,6 +728,15 @@ struct MessageListView: View {
     /// its own stage (`ReplyWait.stage(for:pending:)`), so only that row
     /// redraws when the line moves.
     var replyWait: PendingReplyWait? = nil
+    /// Spec R2: what the "Merc asks" cards can do. Nil (lessons, the Mac,
+    /// previews) draws no cards at all.
+    var coachActions: CoachCardActions? = nil
+    /// `ChatViewModel.activeCoachMessageId`: the one card that is live.
+    var activeCoachMessageId: UUID? = nil
+    /// Whether "Retry question" is offered under this answer's card.
+    var canRetryCard: (UUID) -> Bool = { _ in false }
+    /// `ChatViewModel.cardRetryInFlight`.
+    var cardsRetrying: Set<UUID> = []
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -911,6 +968,10 @@ struct MessageListView: View {
                             } action: { minY in
                                 if message.id == messages.last?.id { scroll.policy.latestMessageMoved(minY: minY) }
                             }
+                            // Spec R2: the answer's "Merc asks" card, right
+                            // under it. Its arrival scrolls nothing: the
+                            // answer stays where the student is reading.
+                            coachCard(for: message)
                             #endif
                         }
 
@@ -1350,7 +1411,7 @@ struct MessageListView: View {
             NightReplyChip(title: "Explain more", systemImage: "text.alignleft", action: onExplainMore)
                 .help("Ask Merc to go deeper on the last answer (⇧⌘E)")
                 .accessibilityHint("Asks Mercurius to expand on the previous answer in more depth")
-            if let onQuizMe, messages.filter({ $0.role == .user }).count >= 2 {
+            if let onQuizMe, Self.studentTurnCount(messages) >= 2 {
                 NightReplyChip(title: "Quiz me", systemImage: "checklist", action: onQuizMe)
                     .help("A short quiz on this conversation")
                     .accessibilityHint("Generates a short quiz from this conversation")
@@ -1369,7 +1430,7 @@ struct MessageListView: View {
                 .accessibilityHint("Asks Mercurius to expand on the previous answer in more depth")
             // "Quiz me" appears once the conversation has enough substance to
             // quiz on (two student turns) — the reading turns into doing.
-            if let onQuizMe, messages.filter({ $0.role == .user }).count >= 2 {
+            if let onQuizMe, Self.studentTurnCount(messages) >= 2 {
                 followUpChip("Quiz me", systemImage: "checklist", action: onQuizMe)
                     .accessibilityHint("Generates a short quiz from this conversation")
             }
@@ -1383,6 +1444,34 @@ struct MessageListView: View {
     }
 
     #endif
+
+    /// The "Merc asks" card under an answer, if it has one to draw.
+    @ViewBuilder
+    private func coachCard(for message: ChatMessage) -> some View {
+        if let card = message.coach, let coachActions {
+            let canInteract: Bool = {
+                switch phase {
+                case .idle, .failed: return true
+                case .sending, .streaming: return false
+                }
+            }()
+            let presentation = MercAsksPresentation.make(
+                card: card, isActive: message.id == activeCoachMessageId,
+                canInteract: canInteract, canRetry: canRetryCard(message.id))
+            if presentation.style != .hidden {
+                MercAsksCard(messageId: message.id, card: card, presentation: presentation,
+                             actions: coachActions, isRetrying: cardsRetrying.contains(message.id))
+                    .frame(maxWidth: 560, alignment: .leading)
+                    .padding(.leading, alignsWithAvatar
+                        ? BrandSpacing.lg + ChatAvatarMetrics.footprint + BrandSpacing.sm
+                        : BrandSpacing.lg)
+                    .padding(.trailing, BrandSpacing.lg)
+                    .padding(.top, BrandSpacing.xs)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id("merc-asks-\(message.id)")
+            }
+        }
+    }
 
     /// blocks_v1 interaction for one lesson bubble: taps live only on the
     /// LATEST assistant message while no reply is in flight; older [Q]s
@@ -1580,6 +1669,15 @@ struct MessageListView: View {
         guard !last.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return false
         }
+        // A live "Merc asks" card carries its own "Show steps" and
+        // "Explain simply"; the footer comes back once it's folded or done.
+        if last.coach?.isLive == true { return false }
         return true
+    }
+
+    /// The Quiz-me chip's count of the student's own turns: card replies
+    /// don't count (Spec R2).
+    static func studentTurnCount(_ messages: [ChatMessage]) -> Int {
+        messages.filter { $0.role == .user && !$0.isCoachReply }.count
     }
 }

@@ -424,7 +424,10 @@ struct MeetMercStep: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
 
-                    Text("Your AI literacy tutor. Merc asks questions back instead of handing you answers, so you learn how AI works — and when not to trust\u{00A0}it.")
+                    // Spec R2 (Pass 1, minimal): true whether this device's chat
+                    // answers first or guides first (the coaching switch is only
+                    // fetched after consent). Pass 4 rewrites onboarding.
+                    Text("Your AI literacy tutor. Merc helps you think problems through, one question at a time, so you learn how AI works — and when not to trust\u{00A0}it.")
                         #if os(macOS)
                         .nightFont(.body)
                         #else

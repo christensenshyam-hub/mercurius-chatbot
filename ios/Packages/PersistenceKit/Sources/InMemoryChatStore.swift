@@ -14,6 +14,7 @@ public final class InMemoryChatStore: ChatStore {
         var createdAt: Date
         var updatedAt: Date
         var messages: [StoredMessage] = []
+        var tutoring: String?
     }
 
     private var conversations: [UUID: Box] = [:]
@@ -64,7 +65,8 @@ public final class InMemoryChatStore: ChatStore {
             mode: box.mode,
             messages: box.messages.sorted { $0.createdAt < $1.createdAt },
             createdAt: box.createdAt,
-            updatedAt: box.updatedAt
+            updatedAt: box.updatedAt,
+            tutoring: box.tutoring
         )
     }
 
@@ -77,6 +79,17 @@ public final class InMemoryChatStore: ChatStore {
 
     public func removeMessage(id messageId: UUID, from conversationId: UUID) {
         conversations[conversationId]?.messages.removeAll { $0.id == messageId }
+    }
+
+    public func update(_ message: StoredMessage, in conversationId: UUID) {
+        guard var box = conversations[conversationId],
+              let index = box.messages.firstIndex(where: { $0.id == message.id }) else { return }
+        box.messages[index] = message
+        conversations[conversationId] = box
+    }
+
+    public func setTutoring(_ tutoring: String?, for conversationId: UUID) {
+        conversations[conversationId]?.tutoring = tutoring
     }
 
     public func listConversations() -> [ConversationSummary] {

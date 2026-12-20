@@ -17,12 +17,16 @@ public struct StoredMessage: Equatable, Sendable, Identifiable {
     public let role: String
     public let content: String
     public let createdAt: Date
+    /// Spec R2 metadata (`MessageRecord.meta`); nil for most messages and
+    /// every message saved before it.
+    public let meta: Data?
 
-    public init(id: UUID, role: String, content: String, createdAt: Date) {
+    public init(id: UUID, role: String, content: String, createdAt: Date, meta: Data? = nil) {
         self.id = id
         self.role = role
         self.content = content
         self.createdAt = createdAt
+        self.meta = meta
     }
 }
 
@@ -73,19 +77,23 @@ public struct StoredConversation: Identifiable, Equatable, Sendable {
     public let messages: [StoredMessage]
     public let createdAt: Date
     public let updatedAt: Date
+    /// `ConversationRecord.tutoring`: nil for a thread with no recorded style.
+    public let tutoring: String?
 
     public init(
         id: UUID,
         mode: String,
         messages: [StoredMessage],
         createdAt: Date,
-        updatedAt: Date
+        updatedAt: Date,
+        tutoring: String? = nil
     ) {
         self.id = id
         self.mode = mode
         self.messages = messages
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.tutoring = tutoring
     }
 }
 
@@ -168,4 +176,14 @@ public protocol ChatStore: AnyObject {
     /// Remove every conversation and message. Used by "Start Over"
     /// in Settings so session reset also clears local history.
     func deleteAll()
+
+    /// Replace an existing message's content and meta in place (Spec R2:
+    /// the server's final answer text, a card arriving or changing). A
+    /// no-op when either id is unknown, so a late card for a deleted thread
+    /// writes nothing. Does not bump the conversation's `updatedAt`.
+    func update(_ message: StoredMessage, in conversationId: UUID)
+
+    /// Record a thread's tutoring style (`ConversationRecord.tutoring`).
+    /// A no-op on an unknown id.
+    func setTutoring(_ tutoring: String?, for conversationId: UUID)
 }

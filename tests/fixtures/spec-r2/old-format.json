@@ -1,0 +1,12 @@
+{
+  "description": "The model wrote no block (the pre-R2 format): the answer is the whole reply, the card is unavailable (missing).",
+  "question": "What does a ratio mean?",
+  "model": "A **ratio** compares two quantities by division, like 3 boys to 2 girls written 3:2.\n\nIt says how many of one there are for each of the other.",
+  "expect": {
+    "answerIncludes": [
+      "compares two quantities"
+    ],
+    "status": "unavailable",
+    "reason": "missing"
+  }
+}

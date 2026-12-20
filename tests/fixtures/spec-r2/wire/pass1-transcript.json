@@ -1,0 +1,1261 @@
+{
+  "description": "Spec R2 Pass 1 wire transcript: requests shaped as the iOS client builds them, and the frames the server sent back (mock model, synthetic §5.6 fixtures). Recorded by tests/specR2WireContract.test.js; replayed by the Swift tests. Never production data.",
+  "placeholders": {
+    "{{sid}}": "the session id (client)",
+    "{{rid}}": "this step's requestId (client-minted UUID, echoed on every frame)",
+    "{{reply:<step>}}": "that step's complete.reply (the client's own copy of the answer)",
+    "{{sub:N}}": "a client-minted submissionId (UUID); the same N is the same submission",
+    "{{mid:N}}": "a server-minted messageId (answer_done / coach / coach_state)",
+    "{{cid:N}}": "a server-minted cardId",
+    "{{tok:N}}": "a server-signed card token (sent back with the next reply)",
+    "{{rtok:N}}": "a server-signed retry token (sent back to POST /api/coach/retry)"
+  },
+  "steps": [
+    {
+      "name": "config",
+      "method": "GET",
+      "path": "/api/coach/config",
+      "status": 200,
+      "body": {
+        "enabled": true,
+        "version": 1,
+        "practice": {
+          "maxItems": 10
+        }
+      }
+    },
+    {
+      "name": "chemistry",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send",
+        "text": "chemistry"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:1}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "Increase"
+              },
+              {
+                "id": "b",
+                "label": "Stay the same"
+              },
+              {
+                "id": "c",
+                "label": "Decrease"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Chemistry",
+            "topic": "Stoichiometry",
+            "skill": "Limiting reactants",
+            "objective": "Determine product yield when two reactant amounts are known."
+          },
+          "bankEligible": true,
+          "token": "{{tok:1}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "chemistry-reply-choice",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCard",
+        "card": "chemistry",
+        "choiceId": "a"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:chemistry}}"
+          },
+          {
+            "role": "user",
+            "content": "Increase"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:1}}",
+          "cardId": "{{cid:1}}",
+          "turn": 0,
+          "submissionId": "{{sub:1}}",
+          "token": "{{tok:1}}",
+          "choiceId": "a"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:2}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}",
+          "replyMessageId": "{{mid:2}}",
+          "cardId": "{{cid:1}}",
+          "turn": 1,
+          "status": "open",
+          "practiceOffer": null,
+          "token": "{{tok:2}}"
+        },
+        {
+          "type": "complete",
+          "reply": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:2}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "chemistry-reply-duplicate",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "networkRetry",
+        "of": "chemistry-reply-choice"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:chemistry}}"
+          },
+          {
+            "role": "user",
+            "content": "Increase"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:1}}",
+          "cardId": "{{cid:1}}",
+          "turn": 0,
+          "submissionId": "{{sub:1}}",
+          "token": "{{tok:1}}",
+          "choiceId": "a"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "error",
+          "code": "duplicate_submission",
+          "error": "Merc already has that answer.",
+          "retryable": false
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "chemistry-reply-stale-turn",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "staleReply"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:chemistry}}"
+          },
+          {
+            "role": "user",
+            "content": "Stay the same"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:1}}",
+          "cardId": "{{cid:1}}",
+          "turn": 0,
+          "submissionId": "{{sub:2}}",
+          "token": "{{tok:1}}",
+          "choiceId": "b"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "error",
+          "code": "stale_turn",
+          "error": "That answer was for an earlier step. Your latest one is already in.",
+          "retryable": false
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "calculus-while-chemistry-open",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send",
+        "text": "calculus"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:chemistry}}"
+          },
+          {
+            "role": "user",
+            "content": "Increase"
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:chemistry-reply-choice}}"
+          },
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:2}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "prompt": "If the inside changed to x³, what factor would go in front of the cosine?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "3x²"
+              },
+              {
+                "id": "b",
+                "label": "3x"
+              },
+              {
+                "id": "c",
+                "label": "x³"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Calculus",
+            "topic": "Derivatives",
+            "skill": "Chain rule",
+            "objective": "Differentiate a composite trigonometric function with the chain rule."
+          },
+          "bankEligible": true,
+          "token": "{{tok:3}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "steps-typed-new-question",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send",
+        "text": "Just show me the steps"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:calculus-while-chemistry-open}}"
+          },
+          {
+            "role": "user",
+            "content": "Just show me the steps"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**Short answer first.** For \"Just show me the steps\", the result follows from one decisive step.\n\nThat step is what makes the answer work.\n\nStep 1: set it up.\nStep 2: work it through."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:4}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:4}}",
+          "status": "none"
+        },
+        {
+          "type": "complete",
+          "reply": "**Short answer first.** For \"Just show me the steps\", the result follows from one decisive step.\n\nThat step is what makes the answer work.\n\nStep 1: set it up.\nStep 2: work it through.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:4}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "calculus-reply-unsure",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCard",
+        "card": "calculus-while-chemistry-open",
+        "choiceId": "unsure"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:calculus-while-chemistry-open}}"
+          },
+          {
+            "role": "user",
+            "content": "I'm not sure."
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:3}}",
+          "cardId": "{{cid:2}}",
+          "turn": 0,
+          "submissionId": "{{sub:3}}",
+          "token": "{{tok:3}}",
+          "choiceId": "unsure"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:5}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}",
+          "replyMessageId": "{{mid:5}}",
+          "cardId": "{{cid:2}}",
+          "turn": 1,
+          "status": "open",
+          "practiceOffer": null,
+          "token": "{{tok:4}}"
+        },
+        {
+          "type": "complete",
+          "reply": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:5}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "calculus-reply-typed",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCardText",
+        "card": "calculus-while-chemistry-open",
+        "text": "3x"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:calculus-reply-unsure}}"
+          },
+          {
+            "role": "user",
+            "content": "3x"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:3}}",
+          "cardId": "{{cid:2}}",
+          "turn": 1,
+          "submissionId": "{{sub:4}}",
+          "token": "{{tok:4}}",
+          "text": "3x"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:6}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}",
+          "replyMessageId": "{{mid:6}}",
+          "cardId": "{{cid:2}}",
+          "turn": 2,
+          "status": "open",
+          "practiceOffer": null,
+          "token": "{{tok:5}}"
+        },
+        {
+          "type": "complete",
+          "reply": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:6}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "calculus-reply-third-explained",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCardText",
+        "card": "calculus-while-chemistry-open",
+        "text": "subtract one"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:calculus-reply-typed}}"
+          },
+          {
+            "role": "user",
+            "content": "subtract one"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:3}}",
+          "cardId": "{{cid:2}}",
+          "turn": 2,
+          "submissionId": "{{sub:5}}",
+          "token": "{{tok:5}}",
+          "text": "subtract one"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:7}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}",
+          "replyMessageId": "{{mid:7}}",
+          "cardId": "{{cid:2}}",
+          "turn": 3,
+          "status": "explained",
+          "practiceOffer": null,
+          "token": "{{tok:6}}"
+        },
+        {
+          "type": "complete",
+          "reply": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:7}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "calculus-reply-after-close",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "closedReply"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:calculus-reply-third-explained}}"
+          },
+          {
+            "role": "user",
+            "content": "3x²"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:3}}",
+          "cardId": "{{cid:2}}",
+          "turn": 3,
+          "submissionId": "{{sub:6}}",
+          "token": "{{tok:6}}",
+          "text": "3x²"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "error",
+          "code": "coach_closed",
+          "error": "That question is finished. Ask Merc something new, or try one on your own.",
+          "retryable": false
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "chemistry-reply-typed-direct",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCardText",
+        "card": "chemistry",
+        "text": "just show me the steps"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:chemistry-reply-choice}}"
+          },
+          {
+            "role": "user",
+            "content": "just show me the steps"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:1}}",
+          "cardId": "{{cid:1}}",
+          "turn": 1,
+          "submissionId": "{{sub:7}}",
+          "token": "{{tok:2}}",
+          "text": "just show me the steps"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:8}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}",
+          "replyMessageId": "{{mid:8}}",
+          "cardId": "{{cid:1}}",
+          "turn": 2,
+          "status": "explained",
+          "practiceOffer": null,
+          "token": "{{tok:7}}"
+        },
+        {
+          "type": "complete",
+          "reply": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:8}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "malformed-card",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send",
+        "text": "malformed"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "What is the boiling point of water at sea level? MOCK_SAY_B64:KioxMDAgwrBDICgyMTIgwrBGKSoqIGF0IHN0YW5kYXJkIHNlYS1sZXZlbCBwcmVzc3VyZS4KCkxvd2VyIGFpciBwcmVzc3VyZSwgbGlrZSBvbiBhIG1vdW50YWluLCBsb3dlcnMgaXQuCgo8bWVyY19hc2tzPnsidiI6MSwia2luZCI6InNpbmdsZV9jaG9pY2UiLCJwcm9tcHQiOiJBdCBoaWdoIGFsdGl0dWRlLCBkb2VzIHdhdGVyIGJvaWw="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**100 °C (212 °F)** at standard sea-level pressure.\n\nLower air pressure, like on a mountain, lowers it.\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:9}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:9}}",
+          "status": "unavailable",
+          "reason": "malformed",
+          "retryToken": "{{rtok:1}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**100 °C (212 °F)** at standard sea-level pressure.\n\nLower air pressure, like on a mountain, lowers it.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:9}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "retry-question-1",
+      "method": "POST",
+      "path": "/api/coach/retry",
+      "client": {
+        "action": "retryQuestion",
+        "card": "malformed-card"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "messageId": "{{mid:9}}",
+        "retryToken": "{{rtok:1}}"
+      },
+      "status": 200,
+      "body": {
+        "type": "coach",
+        "v": 1,
+        "requestId": null,
+        "messageId": "{{mid:9}}",
+        "status": "open",
+        "card": {
+          "cardId": "{{cid:3}}",
+          "turn": 0,
+          "kind": "single_choice",
+          "prompt": "If one of the numbers in the problem doubled, which part of the answer would change first?",
+          "choices": [
+            {
+              "id": "a",
+              "label": "The final result"
+            },
+            {
+              "id": "b",
+              "label": "The method"
+            },
+            {
+              "id": "c",
+              "label": "Nothing would change"
+            }
+          ]
+        },
+        "skill": {
+          "version": 1,
+          "subject": "General",
+          "topic": "Problem solving",
+          "skill": "Checking a result",
+          "objective": "Predict how a result changes when one given value changes."
+        },
+        "bankEligible": true,
+        "token": "{{tok:8}}"
+      }
+    },
+    {
+      "name": "retry-question-2",
+      "method": "POST",
+      "path": "/api/coach/retry",
+      "client": {
+        "action": "retryQuestion",
+        "card": "malformed-card"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "messageId": "{{mid:9}}",
+        "retryToken": "{{rtok:1}}"
+      },
+      "status": 200,
+      "body": {
+        "type": "coach",
+        "v": 1,
+        "requestId": null,
+        "messageId": "{{mid:9}}",
+        "status": "open",
+        "card": {
+          "cardId": "{{cid:4}}",
+          "turn": 0,
+          "kind": "single_choice",
+          "prompt": "If one of the numbers in the problem doubled, which part of the answer would change first?",
+          "choices": [
+            {
+              "id": "a",
+              "label": "The final result"
+            },
+            {
+              "id": "b",
+              "label": "The method"
+            },
+            {
+              "id": "c",
+              "label": "Nothing would change"
+            }
+          ]
+        },
+        "skill": {
+          "version": 1,
+          "subject": "General",
+          "topic": "Problem solving",
+          "skill": "Checking a result",
+          "objective": "Predict how a result changes when one given value changes."
+        },
+        "bankEligible": true,
+        "token": "{{tok:9}}"
+      }
+    },
+    {
+      "name": "retry-question-cap",
+      "method": "POST",
+      "path": "/api/coach/retry",
+      "client": {
+        "action": "retryQuestion",
+        "card": "malformed-card"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "messageId": "{{mid:9}}",
+        "retryToken": "{{rtok:1}}"
+      },
+      "status": 429,
+      "body": {
+        "error": "retry_limit",
+        "message": "Merc couldn't come up with a question for this one. Ask something new any time."
+      }
+    },
+    {
+      "name": "unknown-fields-card",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send",
+        "text": "unknown fields"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "What is 15% of 80? MOCK_SAY_B64:KioxMioqCgoxNSUgaXMgMC4xNSwgYW5kIDAuMTUgw5cgODAgPSAxMi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IldoYXQgd291bGQgMzAlIG9mIDgwIGJlIGNvbXBhcmVkIHdpdGggMTUlIG9mIDgwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiVHdpY2UgYXMgbXVjaCJ9LHsiaWQiOiJiIiwibGFiZWwiOiJUaGUgc2FtZSJ9XSwiYW5zd2VyS2V5IjoiYSJ9PC9tZXJjX2Fza3M+"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**12**\n\n15% is 0.15, and 0.15 × 80 = 12.\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:10}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:10}}",
+          "status": "unavailable",
+          "reason": "malformed",
+          "retryToken": "{{rtok:2}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**12**\n\n15% is 0.15, and 0.15 × 80 = 12.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:10}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "clarification-no-card",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send",
+        "text": "clarification"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "how fast was the car going? MOCK_SAY_B64:V2hpY2ggbnVtYmVycyBkb2VzIHlvdXIgcHJvYmxlbSBnaXZlLCBsaWtlIHRoZSBkaXN0YW5jZSBhbmQgdGhlIHRpbWU/Cgo8bWVyY19hc2tzPnsidiI6MSwia2luZCI6Im5vbmUifTwvbWVyY19hc2tzPg=="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "Which numbers does your problem give, like the distance and the time?\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:11}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:11}}",
+          "status": "none"
+        },
+        {
+          "type": "complete",
+          "reply": "Which numbers does your problem give, like the distance and the time?",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:11}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "show-steps-chip",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "directive",
+        "directive": "show_steps"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "how fast was the car going? MOCK_SAY_B64:V2hpY2ggbnVtYmVycyBkb2VzIHlvdXIgcHJvYmxlbSBnaXZlLCBsaWtlIHRoZSBkaXN0YW5jZSBhbmQgdGhlIHRpbWU/Cgo8bWVyY19hc2tzPnsidiI6MSwia2luZCI6Im5vbmUifTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "{{reply:clarification-no-card}}"
+          },
+          {
+            "role": "user",
+            "content": "Show me the steps."
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "directive": "show_steps"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**Short answer first.** For \"Show me the steps\", the result follows from one decisive step.\n\nThat step is what makes the answer work.\n\nStep 1: set it up.\nStep 2: work it through."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:12}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:12}}",
+          "status": "none"
+        },
+        {
+          "type": "complete",
+          "reply": "**Short answer first.** For \"Show me the steps\", the result follows from one decisive step.\n\nThat step is what makes the answer work.\n\nStep 1: set it up.\nStep 2: work it through.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:12}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "guide-me-first-thread",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send",
+        "text": "guided",
+        "tutoring": "guide_first"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "What is the derivative of x^3?"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "guide_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "You said \"What is the derivative of x^3\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+        },
+        {
+          "type": "complete",
+          "reply": "You said \"What is the derivative of x^3\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "old-client",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "legacy"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "What is the derivative of x^3?"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios"
+        ]
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "You said \"What is the derivative of x^3\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+        },
+        {
+          "type": "complete",
+          "reply": "You said \"What is the derivative of x^3\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false
+        },
+        "[DONE]"
+      ]
+    }
+  ]
+}

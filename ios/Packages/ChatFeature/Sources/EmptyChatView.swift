@@ -14,6 +14,9 @@ import NetworkingKit
 /// model directly — keeps this view dumb and previewable in isolation.
 struct EmptyChatView: View {
     let suggestions: [String]
+    /// Spec R2: an answer-first chat opens on the "What are you working on?"
+    /// copy (§4). Off: today's greeting, unchanged.
+    var answersFirst: Bool = false
     /// Live Merc state so the intro mascot reacts (e.g. leans in while you type).
     var mercMood: MercMood = .neutral
     var mercActivity: MercActivity = .idle
@@ -42,6 +45,11 @@ struct EmptyChatView: View {
     #endif
 
     static let subtitle = "Your AI literacy tutor — here to help you think, not think for you."
+
+    /// Spec R2 §4 first-run copy for an answer-first chat.
+    static let answerFirstTitle = "What are you working on?"
+    static let answerFirstSubtitle =
+        "Type a question or snap a photo. I'll give you the answer, then ask one quick question about how it works."
 
     /// The stacked intro's subtitle, broken after the dash so the punchline
     /// stays whole ("…not think / for you." left an orphan on a 393 pt phone).
@@ -166,7 +174,7 @@ struct EmptyChatView: View {
 
             VStack(spacing: 4) {
                 greeting
-                Text(Self.stackedSubtitle)
+                Text(answersFirst ? Self.answerFirstSubtitle : Self.stackedSubtitle)
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
@@ -182,7 +190,7 @@ struct EmptyChatView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 greeting
-                Text(Self.subtitle)
+                Text(answersFirst ? Self.answerFirstSubtitle : Self.subtitle)
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.leading)
@@ -200,7 +208,7 @@ struct EmptyChatView: View {
     }
 
     private var greeting: some View {
-        Text("Hi, I'm Merc")
+        Text(answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc")
             .font(.system(.title2, design: .rounded).weight(.heavy))
             .foregroundStyle(BrandColor.text)
     }

@@ -70,6 +70,20 @@ public enum ChatStreamEvent: Sendable, Equatable {
     /// The server reported an error. No more events will follow.
     case streamError(message: String)
 
+    /// Spec R2: the answer text is complete (`answer_done`). Everything after
+    /// it is the answer's card; the composer is usable again.
+    case answerDone(AnswerDoneEvent)
+
+    /// Spec R2: the answer's "Merc asks" card, or why there is none.
+    case coach(CoachEvent)
+
+    /// Spec R2: where a card reply moved the same card.
+    case coachState(CoachStateEvent)
+
+    /// Spec R2: the server refused a card reply without changing the
+    /// exchange (`CoachRejectionCode`). No more events will follow.
+    case coachRejected(code: String, message: String)
+
     /// The refusal behind a `.refusal` event: its copy and Retry rule.
     public var serverRefusal: ServerRefusal? {
         guard case .refusal(let code, let message, let retryAfter, let scope) = self else { return nil }

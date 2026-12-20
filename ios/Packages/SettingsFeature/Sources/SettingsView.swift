@@ -47,6 +47,9 @@ public struct SettingsView: View {
                     if GamificationFlag.clientEnabled {
                         nudgesSection
                     }
+                    if model.coachAvailable {
+                        chatsSection
+                    }
                     sessionSection
                     privacySection
                     aboutSection
@@ -156,6 +159,30 @@ public struct SettingsView: View {
         }
     }
 
+    /// Spec R2: the explicit "Start new chats with" preference.
+    private var chatsSection: some View {
+        Section {
+            Picker("Start new chats with", selection: $model.tutoringDefault) {
+                ForEach(TutoringStyle.allCases, id: \.self) { style in
+                    Text(TutoringPreferenceStore.title(for: style)).tag(style)
+                }
+            }
+            .tint(BrandColor.accent)
+            .accessibilityIdentifier("settings.tutoringDefault")
+        } header: {
+            Text("Chats")
+                .nightSectionCaption()
+        } footer: {
+            Text(Self.tutoringFooter)
+                .nightSectionCaption()
+        }
+    }
+
+    static let tutoringFooter =
+        "Answer first: Merc gives the answer, then asks one quick question about how it works. "
+        + "Guide me first: Merc helps you work it out before showing the answer. "
+        + "You can switch any chat with the pills above it."
+
     @ViewBuilder
     private var sessionSection: some View {
         Section {
@@ -250,7 +277,7 @@ public struct SettingsView: View {
             LabeledRow(title: "Version", value: "\(model.appVersion) (\(model.buildNumber))")
 
             NavigationLink {
-                HowMercuriusTeachesView()
+                HowMercuriusTeachesView(answersFirst: model.coachAvailable)
             } label: {
                 Text("How Mercurius teaches")
             }

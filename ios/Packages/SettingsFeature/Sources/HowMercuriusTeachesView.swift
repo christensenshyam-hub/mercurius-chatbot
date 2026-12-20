@@ -10,7 +10,24 @@ import DesignSystem
 /// `NavigationStack` or Done button of its own: the host's stack provides
 /// the title bar and the back button.
 public struct HowMercuriusTeachesView: View {
-    public init() {}
+    /// Spec R2 coaching is on: ordinary chats answer first. Off (the
+    /// default, and a rollback) describes the question-first tutoring
+    /// every chat then gets.
+    let answersFirst: Bool
+
+    public init(answersFirst: Bool = false) {
+        self.answersFirst = answersFirst
+    }
+
+    /// The first principle's copy, for either way of teaching.
+    static func firstPrinciple(answersFirst: Bool) -> (title: String, body: String) {
+        if answersFirst {
+            return ("Get the answer, then understand why",
+                    "Ask a question or snap a photo and Mercurius gives you the answer with a short reason, then asks one quick question about how it works. Answer it, skip it or ask something else. Want to work it out yourself first? Tap Guide me first before you ask.")
+        }
+        return ("Critical thinking over answers",
+                "Mercurius uses the Socratic method by default — it asks questions back before answering. The goal is for you to learn about AI, not just from it.")
+    }
 
     public var body: some View {
         ScrollView {
@@ -19,8 +36,8 @@ public struct HowMercuriusTeachesView: View {
 
                 principle(
                     number: "01",
-                    title: "Critical thinking over answers",
-                    body: "Mercurius uses the Socratic method by default — it asks questions back before answering. The goal is for you to learn about AI, not just from it."
+                    title: Self.firstPrinciple(answersFirst: answersFirst).title,
+                    body: Self.firstPrinciple(answersFirst: answersFirst).body
                 )
                 principle(
                     number: "02",

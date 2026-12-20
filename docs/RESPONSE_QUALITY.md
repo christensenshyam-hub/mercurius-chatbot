@@ -17,7 +17,15 @@ The four modes the user sees in the pill row:
 
 - **Socratic** — guides through questions; one strong question per turn,
   at most one new idea of setup, hints that escalate progressively. The
-  question is always the last line. Default mode for new users.
+  question is always the last line. The default for clients without Spec R2
+  (shipped iOS 2.3.x, the widget, `/app`) and for every client while
+  `COACH_ENABLED` is off; in the Spec R2 app it is the "Guide me first" pill.
+- **Ask (answer first, Spec R2)** — the default for new ordinary chats in a
+  `coach_v1` client: the answer and the shortest useful reason first, then
+  one "Merc asks" reasoning question as an inline card (never in the visible
+  text). Prompt: `lib/coach/prompt.js` (`ANSWER_FIRST_RULES`, `MODE_RULES_ASK`,
+  the block grammar); routing and contract: `docs/spec-r2/DESIGN.md`,
+  `docs/spec-r2/API.md`.
 - **Direct** — plain, efficient answers. Answers only what was asked, no
   teaching framing, no Socratic detours. Locked behind a comprehension
   check.

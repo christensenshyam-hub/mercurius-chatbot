@@ -22,6 +22,14 @@ public final class SwiftDataChatStore: ChatStore {
         self.container = try ModelContainer(for: schema, configurations: [config])
     }
 
+    /// Construct a store backed by the file at `url` (tests: the on-disk
+    /// upgrade check in `SwiftDataUpgradeTests`).
+    public init(url: URL) throws {
+        let schema = Schema([ConversationRecord.self, MessageRecord.self])
+        let config = ModelConfiguration(schema: schema, url: url)
+        self.container = try ModelContainer(for: schema, configurations: [config])
+    }
+
     /// Construct an in-memory-only container — useful for tests that
     /// specifically want to exercise the SwiftData code path without
     /// touching the filesystem.
@@ -98,7 +106,8 @@ public final class SwiftDataChatStore: ChatStore {
                     id: record.id,
                     role: record.role,
                     content: record.content,
-                    createdAt: record.createdAt
+                    createdAt: record.createdAt,
+                    meta: record.meta
                 )
             }
     }
@@ -112,7 +121,8 @@ public final class SwiftDataChatStore: ChatStore {
                     id: record.id,
                     role: record.role,
                     content: record.content,
-                    createdAt: record.createdAt
+                    createdAt: record.createdAt,
+                    meta: record.meta
                 )
             }
         return StoredConversation(
@@ -120,7 +130,8 @@ public final class SwiftDataChatStore: ChatStore {
             mode: convo.mode,
             messages: messages,
             createdAt: convo.createdAt,
-            updatedAt: convo.updatedAt
+            updatedAt: convo.updatedAt,
+            tutoring: convo.tutoring
         )
     }
 
@@ -130,7 +141,8 @@ public final class SwiftDataChatStore: ChatStore {
             id: message.id,
             role: message.role,
             content: message.content,
-            createdAt: message.createdAt
+            createdAt: message.createdAt,
+            meta: message.meta
         )
         record.conversation = convo
         convo.messages.append(record)
@@ -145,6 +157,20 @@ public final class SwiftDataChatStore: ChatStore {
         // back a deleted record.
         convo.messages.removeAll { $0.id == messageId }
         context.delete(record)
+        try? context.save()
+    }
+
+    public func update(_ message: StoredMessage, in conversationId: UUID) {
+        guard let convo = fetchConversation(id: conversationId),
+              let record = convo.messages.first(where: { $0.id == message.id }) else { return }
+        record.content = message.content
+        record.meta = message.meta
+        try? context.save()
+    }
+
+    public func setTutoring(_ tutoring: String?, for conversationId: UUID) {
+        guard let convo = fetchConversation(id: conversationId) else { return }
+        convo.tutoring = tutoring
         try? context.save()
     }
 
