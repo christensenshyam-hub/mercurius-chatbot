@@ -28,11 +28,12 @@ public final class NotificationScheduler {
     /// planned ones.
     private let legacyReminderId = "mercurius.daily.reminder"
 
-    /// The Daily Debate reminder's inputs, read at every re-plan: nil while
-    /// that reminder is off or the feature is off (nothing planned, pending
-    /// ones cleared). Set by the composition root, which can see the game;
-    /// until it is, the family is left as it is.
-    public var dailyDebate: (@MainActor () -> ReminderPlanner.DebateSettings?)?
+    /// The Daily Debate family's instruction, read at every re-plan:
+    /// `.plan(nil)` while that reminder is off or the feature is off (nothing
+    /// planned, pending ones cleared), `.unchanged` while the game hasn't
+    /// loaded yet this launch. Set by the composition root, which can see the
+    /// game; until it is, the family is left as it is.
+    public var dailyDebate: (@MainActor () -> ReminderPlanner.DebateUpdate)?
 
     #if os(iOS) || os(macOS)
     /// The notification center, or nil where there can't be one: on the Mac,
@@ -104,7 +105,7 @@ public final class NotificationScheduler {
     ) {
         // The Daily Debate family, in its own pass (its own prefix), once the
         // app has wired it (before that there is nothing to plan or clear).
-        if let dailyDebate { applyDailyDebate(dailyDebate()) }
+        if let dailyDebate, case .plan(let settings) = dailyDebate() { applyDailyDebate(settings) }
         var daily: ReminderPlanner.DailySettings?
         if enabled, let streak, let streakDay {
             daily = ReminderPlanner.DailySettings(hour: hour, minute: minute, streak: streak,

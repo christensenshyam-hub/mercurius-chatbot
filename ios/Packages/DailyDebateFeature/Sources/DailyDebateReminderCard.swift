@@ -112,6 +112,16 @@ struct DailyDebateReminderCard: View {
             .accessibilityIdentifier(id)
     }
 
+    /// What VoiceOver says when an answer replaces the focused button (the
+    /// note that takes the card's place). Nil where nothing new is shown.
+    static func announcement(for phase: Phase) -> String? {
+        switch phase {
+        case .set(let time): Copy.set(format(time))
+        case .refused: Copy.refused
+        case .checking, .offered, .asking, .closed: nil
+        }
+    }
+
     /// "5:00 PM" in the device's own style.
     static func format(_ time: DailyDebateReminderTime, calendar: Calendar = .current) -> String {
         let date = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: Date()) ?? Date()

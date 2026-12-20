@@ -469,6 +469,11 @@ struct AppEntryView: View {
             .fullScreenCover(item: $debateTarget) { target in
                 DailyDebateView(center: env.dailyDebate, target: target) { debateTarget = nil }
             }
+            // No reminder banners over the game (today's debate reminder
+            // included): they go quietly to the list, as in a lesson.
+            .onChange(of: debateTarget != nil) { _, playing in
+                NotificationRouter.shared.isInLesson = playing
+            }
             // Read once each time Home shows, not on every body pass: it
             // fetches the thread. Nothing can add a chat while Home is up.
             .onAppear {
@@ -634,8 +639,9 @@ struct AppEntryView: View {
     /// depend on running after the main one).
     private func wireDailyDebateReminders() {
         scheduler.dailyDebate = { [reminders = env.reminderStore, debate = env.dailyDebate] in
-            Self.debateReminderSettings(enabled: reminders.debateEnabled, hour: reminders.debateHour,
-                                        minute: reminders.debateMinute, day: debate.reminderDay)
+            Self.debateReminderUpdate(enabled: reminders.debateEnabled, hour: reminders.debateHour,
+                                      minute: reminders.debateMinute, day: debate.reminderDay,
+                                      nextPuzzleDate: debate.nextPuzzleDate)
         }
         #if os(iOS)
         NotificationRouter.shared.onOpenDailyDebate = { [env] in

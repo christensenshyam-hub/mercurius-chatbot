@@ -7,6 +7,11 @@ import Foundation
 /// day the game is resting) never gets one, and a student who stops opening
 /// the app hears nothing after `debateHorizonDays`.
 ///
+/// The plan lives on the device: switching the game off on the server (or a
+/// resting day) only reaches a device the next time its app opens and hears
+/// `/today`. Until then the reminders it already holds still fire, which is
+/// why the horizon is short.
+///
 /// Its own prefix and its own pass in the scheduler: clearing or planning it
 /// never touches the streak or weekly families, and theirs never touch it.
 extension ReminderPlanner {
@@ -15,8 +20,20 @@ extension ReminderPlanner {
     /// `idPrefix` and `weeklyIdPrefix`.
     public static let debateIdPrefix = "mercurius.debate."
 
-    /// How many days, starting today, one plan covers.
-    public static let debateHorizonDays = 7
+    /// How many days, starting today, one plan covers. Short on purpose: it
+    /// bounds how long reminders keep firing on a device that hasn't opened
+    /// the app since the game was switched off.
+    public static let debateHorizonDays = 3
+
+    /// One re-plan's instruction for the Daily Debate family.
+    public enum DebateUpdate: Equatable, Sendable {
+        /// The game's state isn't known yet this launch (not loaded): leave
+        /// pending and delivered reminders exactly as they are.
+        case unchanged
+        /// Clear and plan from these settings (nil: none, delivered ones
+        /// removed).
+        case plan(DebateSettings?)
+    }
 
     /// The Daily Debate reminder's inputs. The composition root builds them
     /// only while the reminder is on AND the feature is on (nil otherwise:
@@ -38,7 +55,7 @@ extension ReminderPlanner {
     /// Plain and kind: an invitation, never a streak warning or a guilt line.
     /// Rotated by day of the year.
     static let debateLines: [(body: String, pose: Pose)] = [
-        ("Today's Daily Debate is up. Pick a side when you have a few minutes.", .thinking),
+        ("Today's Daily Debate is up. Come make your case when you have a few minutes.", .thinking),
         ("A new debate topic is waiting. Merc is ready to argue the other side.", .wave),
         ("Today's debate is ready whenever you are. Five short rounds.", .happy),
         ("New day, new topic. Come see what Merc has to say.", .thinking),

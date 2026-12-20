@@ -32,6 +32,9 @@ public struct RemindersSection: View {
     /// The Daily Debate reminder's switch and time: only while the game is
     /// on (the host knows; hidden while the feature is off).
     private let showsDailyDebate: Bool
+    /// The Daily Debate switch was turned on here (permission granted): the
+    /// host tallies the opt-in and marks the result screen's ask answered.
+    private let onDailyDebateEnabled: (@MainActor () -> Void)?
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -57,7 +60,8 @@ public struct RemindersSection: View {
         streakStore: StreakStore? = nil,
         nextLessonId: String? = nil,
         plain: Bool = false,
-        showsDailyDebate: Bool = false
+        showsDailyDebate: Bool = false,
+        onDailyDebateEnabled: (@MainActor () -> Void)? = nil
     ) {
         self.store = store
         self.scheduler = scheduler
@@ -65,6 +69,7 @@ public struct RemindersSection: View {
         self.nextLessonId = nextLessonId
         self.plain = plain
         self.showsDailyDebate = showsDailyDebate
+        self.onDailyDebateEnabled = onDailyDebateEnabled
     }
 
     /// The words on the switches.
@@ -78,6 +83,9 @@ public struct RemindersSection: View {
         static let debateTitle = "Daily Debate reminder"
         static let debateDetail = "Once a day at your time. None on days you've already played."
         static let debateTimeLabel = "Debate time"
+        /// The streak picker's spoken name once a second picker sits below
+        /// it (its visible label stays "Time").
+        static let streakTimeSpoken = "Streak reminder time"
     }
 
     public var body: some View {
@@ -96,6 +104,7 @@ public struct RemindersSection: View {
 
             if !plain && store.enabled && authorized {
                 timePicker("Time", selection: Binding(get: { timeAsDate() }, set: { setTime($0) }))
+                    .accessibilityLabel(showsDailyDebate ? Copy.streakTimeSpoken : "Time")
             }
 
             if !plain && showsDailyDebate {
@@ -250,6 +259,7 @@ public struct RemindersSection: View {
             )
             authorized = granted
             permissionDenied = !granted
+            if granted, kind == .dailyDebate { onDailyDebateEnabled?() }
             systemDenied = await scheduler.notificationsDenied()
             pending.remove(kind)
         }

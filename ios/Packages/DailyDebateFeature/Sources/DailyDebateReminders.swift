@@ -44,9 +44,14 @@ public struct DailyDebateReminderHooks {
 /// What today means for the Daily Debate reminder. A pure function of the
 /// same inputs as the Home card, so the reminder and the card never disagree.
 public enum DailyDebateReminderDay: Equatable, Sendable {
-    /// No reminders at all: the feature is off, its launch day hasn't come,
-    /// the app has never seen it on, or the host hasn't allowed network use
-    /// (consent).
+    /// Not known yet: the center isn't active (the launch hasn't reached
+    /// `activate(true)`, or this is a network-free UI test) or no answer,
+    /// live or cached, has arrived. Reminders already planned (and today's
+    /// delivered one) are left as they are until it is known. Consent
+    /// withdrawal doesn't come through here: it cancels every reminder.
+    case unknown
+    /// No reminders at all: the feature is off, or its launch day hasn't
+    /// come.
     case off
     /// Today's debate can still be played: today's reminder may fire.
     case open
@@ -54,15 +59,24 @@ public enum DailyDebateReminderDay: Equatable, Sendable {
     /// today's reminder is dropped; later days keep theirs.
     case skipToday
 
-    /// - Parameter localDay: today on the device ("2026-12-20"), compared
-    ///   with the answer's `day`: an answer from an earlier day says nothing
-    ///   about today, so today stays open until a fresh one lands.
+    /// - Parameters:
+    ///   - localDay: today on the device ("2026-12-20"), compared with the
+    ///     answer's `day`: a cached answer from an earlier day says nothing
+    ///     about today, so today stays open until a fresh one lands.
+    ///   - liveIsCurrent: `live` arrived this process and its puzzle hasn't
+    ///     rolled over yet. Then its content is trusted even when its `day`
+    ///     differs from the device's (the server fell back to New York for an
+    ///     unknown zone, or the device clock is off): the date check applies
+    ///     only to an answer that may be out of date.
     public static func resolve(isActive: Bool, live: DailyDebateToday?, cached: DailyDebateToday?,
-                               failure: DailyDebateFailure?, localDay: String) -> DailyDebateReminderDay {
-        guard isActive, failure != .disabled, let source = live ?? cached,
-              source.enabled, source.reason != "not_started"
-        else { return .off }
-        if let day = source.day, day != localDay { return .open }
+                               failure: DailyDebateFailure?, localDay: String,
+                               liveIsCurrent: Bool = false) -> DailyDebateReminderDay {
+        guard isActive else { return .unknown }
+        if failure == .disabled { return .off }
+        guard let source = live ?? cached else { return .unknown }
+        guard source.enabled, source.reason != "not_started" else { return .off }
+        let current = live != nil && liveIsCurrent
+        if !current, let day = source.day, day != localDay { return .open }
         switch DailyDebateCard.content(for: source) {
         case .played, .comeBackTomorrow, .resting:
             return .skipToday
@@ -95,13 +109,32 @@ public enum DailyDebateReminderOffer {
 }
 
 extension DailyDebateCenter {
-    /// Today, for the reminder planner (`.off` hides every reminder).
+    /// Today, for the reminder planner (`.off` hides every reminder,
+    /// `.unknown` leaves them as they are).
     public var reminderDay: DailyDebateReminderDay {
         reminderDay(localDay: DailyDebateReminderDay.dayKey(Date()))
     }
 
     func reminderDay(localDay: String) -> DailyDebateReminderDay {
         DailyDebateReminderDay.resolve(isActive: isActive, live: today, cached: store.cachedToday,
-                                       failure: failure, localDay: localDay)
+                                       failure: failure, localDay: localDay,
+                                       liveIsCurrent: (secondsUntilNext() ?? 0) > 0)
+    }
+
+    /// When the puzzle in this process's live answer gives way to the next
+    /// one (the server's own rollover, counted on the monotonic clock). Nil
+    /// without a live answer. A device whose zone the server couldn't use
+    /// rolls over at a different hour than its own midnight, so today's
+    /// reminder may fall in the next puzzle even after this one is played.
+    public var nextPuzzleDate: Date? {
+        secondsUntilNext().map { Date().addingTimeInterval(TimeInterval($0)) }
+    }
+
+    /// The Daily Debate reminder was turned on outside the result screen's
+    /// ask (the Progress hub's switch): tallies `notification_opted_in`
+    /// like an accepted ask, and the ask isn't shown after that.
+    public func noteReminderTurnedOn() {
+        reminderOfferAnswered = true
+        noteReminderOptIn()
     }
 }

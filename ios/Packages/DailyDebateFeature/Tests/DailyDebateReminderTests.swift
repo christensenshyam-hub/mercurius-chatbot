@@ -13,18 +13,18 @@ struct DailyDebateReminderDayTests {
     static let fixtureDay = "2027-01-24"
 
     func resolve(active: Bool = true, live: DailyDebateToday? = nil, cached: DailyDebateToday? = nil,
-                 failure: DailyDebateFailure? = nil, localDay: String = fixtureDay) -> Day {
-        Day.resolve(isActive: active, live: live, cached: cached, failure: failure, localDay: localDay)
+                 failure: DailyDebateFailure? = nil, localDay: String = fixtureDay,
+                 liveIsCurrent: Bool = false) -> Day {
+        Day.resolve(isActive: active, live: live, cached: cached, failure: failure, localDay: localDay,
+                    liveIsCurrent: liveIsCurrent)
     }
 
     static let played = Fixture.today(
         attempt: Fixture.attempt(tiles: [.green, .yellow, .green, .gray, .green], status: .complete, score: 73),
         canStart: false)
 
-    @Test("Off: no consent, never seen on, switched off, not launched, or a POST said off")
+    @Test("Off: switched off, not launched, or a POST said off")
     func off() {
-        #expect(resolve(active: false, live: Fixture.today()) == .off)
-        #expect(resolve() == .off)
         #expect(resolve(live: .disabled) == .off)
         #expect(resolve(live: Fixture.today(enabled: false)) == .off)
         #expect(resolve(live: DailyDebateToday(enabled: true, available: false, reason: "not_started")) == .off)
@@ -52,10 +52,31 @@ struct DailyDebateReminderDayTests {
         #expect(resolve(live: Fixture.today(available: false, reason: "resting", message: "Back soon")) == .skipToday)
     }
 
+    @Test("Unknown (leave reminders as they are) until the center is active and has an answer")
+    func unknown() {
+        // A cold launch re-plans before `activate(true)`: that pass must not
+        // read as "off" and clear today's reminders.
+        #expect(resolve(active: false, live: Fixture.today()) == .unknown)
+        #expect(resolve(active: false, cached: Self.played) == .unknown)
+        // Active, first load still on its way (or offline) with nothing cached.
+        #expect(resolve() == .unknown)
+        #expect(resolve(failure: .transport(.offline)) == .unknown)
+        // A known "off" still wins.
+        #expect(resolve(failure: .disabled) == .off)
+    }
+
     @Test("An answer from an earlier day says nothing about today: open")
     func staleDay() {
         #expect(resolve(cached: Self.played, localDay: "2027-01-25") == .open)
         #expect(resolve(live: Self.played, localDay: "2027-01-25") == .open)
+        // A cached answer stays date-checked even beside a current flag.
+        #expect(resolve(cached: Self.played, localDay: "2027-01-25", liveIsCurrent: true) == .open)
+    }
+
+    @Test("A current live answer is trusted even when its day isn't the device's (zone fallback, clock)")
+    func currentLiveAnswer() {
+        #expect(resolve(live: Self.played, localDay: "2027-01-25", liveIsCurrent: true) == .skipToday)
+        #expect(resolve(live: Fixture.today(), localDay: "2027-01-25", liveIsCurrent: true) == .open)
     }
 
     @Test("Day keys are in the zone the app sends the server")
@@ -68,15 +89,21 @@ struct DailyDebateReminderDayTests {
 
     @Test("The center reports its day from its live answer")
     @MainActor
-    func centerDay() async {
+    func centerDay() async throws {
         let api = FakeDebating()
         await api.script(today: [.success(Self.played)])
         let center = Fixture.center(api)
-        #expect(center.reminderDay(localDay: Self.fixtureDay) == .off)
+        #expect(center.reminderDay(localDay: Self.fixtureDay) == .unknown)
+        #expect(center.nextPuzzleDate == nil)
         await center.activate(true)
         #expect(center.reminderDay(localDay: Self.fixtureDay) == .skipToday)
+        // The live answer is current (an hour to its rollover): its content
+        // counts even on a device whose date string differs.
+        #expect(center.reminderDay(localDay: "2027-01-25") == .skipToday)
+        let next = try #require(center.nextPuzzleDate)
+        #expect(abs(next.timeIntervalSinceNow - 3600) < 5)
         center.deactivate()
-        #expect(center.reminderDay(localDay: Self.fixtureDay) == .off)
+        #expect(center.reminderDay(localDay: Self.fixtureDay) == .unknown)
     }
 }
 
@@ -211,6 +238,31 @@ struct DailyDebateReminderAskTests {
         #expect(refusedInSettings.phase == .closed)
         // Not an answer: if they turn notifications back on, it can ask.
         #expect(!store.reminderOfferAnswered)
+    }
+
+    @Test("The Progress hub's switch counts as an opt-in too: tallied once, and the ask isn't shown after")
+    func progressSwitch() async {
+        let store = Fixture.store()
+        let (_, center, api) = await make(Hooks(), store: store)
+        center.noteReminderTurnedOn()
+        #expect(store.reminderOfferAnswered)
+        await settle()
+        #expect(await api.tallies == [.notificationOptedIn])
+        // Turned off later in Progress: the result screen still doesn't ask.
+        let again = DailyDebateReminderAsk(center: center)
+        await again.decide(complete: true)
+        #expect(again.phase == .closed)
+    }
+
+    @Test("VoiceOver hears the answer when the card's buttons go away")
+    func announcements() {
+        typealias Card = DailyDebateReminderCard
+        let five = DailyDebateReminderTime(hour: 17, minute: 0)
+        #expect(Card.announcement(for: .set(five)) == Card.Copy.set(Card.format(five)))
+        #expect(Card.announcement(for: .refused) == Card.Copy.refused)
+        for quiet in [Card.Phase.checking, .offered, .asking, .closed] {
+            #expect(Card.announcement(for: quiet) == nil)
+        }
     }
 
     @Test("A second tap while asking does nothing")

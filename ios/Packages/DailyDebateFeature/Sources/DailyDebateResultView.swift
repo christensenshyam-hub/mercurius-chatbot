@@ -23,6 +23,7 @@ struct DailyDebateResultView: View {
     @State private var entered = false
     /// The reminder ask (after the first finished debate, once).
     @State private var reminderAsk: DailyDebateReminderAsk?
+    @AccessibilityFocusState private var shareFocused: Bool
 
     private var attempt: DailyDebateAttempt? { model.attempt }
     private var streak: Int { model.currentStreak ?? center.stats?.currentStreak ?? 0 }
@@ -66,6 +67,11 @@ struct DailyDebateResultView: View {
                     .font(BrandFont.roundedCaption)
                     .foregroundStyle(BrandColor.textSecondary)
 
+                actions
+                    .frame(maxWidth: 420)
+
+                // After Share and Stats: the ask is secondary, and Share
+                // stays next to the score at large text sizes.
                 if let reminderAsk {
                     DailyDebateReminderCard(
                         phase: reminderAsk.phase,
@@ -75,9 +81,6 @@ struct DailyDebateResultView: View {
                         onDecline: { reminderAsk.decline() }
                     )
                 }
-
-                actions
-                    .frame(maxWidth: 420)
             }
             .padding(BrandSpacing.xl)
             .frame(maxWidth: .infinity)
@@ -91,6 +94,16 @@ struct DailyDebateResultView: View {
             let ask = reminderAsk ?? DailyDebateReminderAsk(center: center)
             reminderAsk = ask
             await ask.decide(complete: attempt?.status == .complete)
+        }
+        // The ask's buttons go away when it is answered: say what replaced
+        // them, or (after "Not now") put VoiceOver on Share.
+        .onChange(of: reminderAsk?.phase) { old, phase in
+            guard let phase else { return }
+            if let line = DailyDebateReminderCard.announcement(for: phase) {
+                AccessibilityNotification.Announcement(line).post()
+            } else if phase == .closed, old == .offered {
+                shareFocused = true
+            }
         }
     }
 
@@ -123,6 +136,7 @@ struct DailyDebateResultView: View {
                 shareLink(text: text)
                     .simultaneousGesture(TapGesture().onEnded { model.noteShared() })
                     .accessibilityIdentifier("dailyDebate.share")
+                    .accessibilityFocused($shareFocused)
                 BrandButton(copied ? DailyDebateCopy.copied : DailyDebateCopy.copy, style: .secondary) {
                     copy(text)
                 }

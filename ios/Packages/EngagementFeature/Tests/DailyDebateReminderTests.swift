@@ -30,11 +30,16 @@ struct DailyDebateReminderPlannerTests {
         #expect(ReminderPlanner.debatePlan(now: at(hour: 10), calendar: calendar, settings: nil).isEmpty)
     }
 
+    @Test("A short horizon: a switched-off game goes quiet within days on a device that never opens the app")
+    func shortHorizon() {
+        #expect(ReminderPlanner.debateHorizonDays == 3)
+    }
+
     @Test("One a day at the chosen time for the horizon, today included while it's still ahead")
     func oneADay() {
         let p = plan(hour: 16, minute: 45)
         #expect(p.count == ReminderPlanner.debateHorizonDays)
-        #expect(p.map(\.fireDate.day) == [20, 21, 22, 23, 24, 25, 26])
+        #expect(p.map(\.fireDate.day) == [20, 21, 22])
         #expect(p.allSatisfy { $0.fireDate.hour == 16 && $0.fireDate.minute == 45 })
         #expect(p.first?.id == "mercurius.debate.2026-12-20")
         #expect(Set(p.map(\.id)).count == p.count)
@@ -50,13 +55,14 @@ struct DailyDebateReminderPlannerTests {
     @Test("Nothing left to play today: no reminder today, later days keep theirs")
     func skipToday() {
         let p = plan(skipToday: true)
-        #expect(p.map(\.fireDate.day) == [21, 22, 23, 24, 25, 26])
+        #expect(p.map(\.fireDate.day) == [21, 22])
     }
 
     @Test("Crosses a month and a year end")
     func crossesYearEnd() {
-        let p = plan(now: at(day: 29, hour: 10))
-        #expect(p.map(\.id).last == "mercurius.debate.2027-01-04")
+        let p = plan(now: at(day: 30, hour: 10))
+        #expect(p.map(\.id) == ["mercurius.debate.2026-12-30", "mercurius.debate.2026-12-31",
+                                "mercurius.debate.2027-01-01"])
     }
 
     @Test("Its own prefix: disjoint from the streak and weekly families")
@@ -82,7 +88,8 @@ struct DailyDebateReminderPlannerTests {
             #expect(!line.isEmpty)
             #expect(line.count <= 90)
             let lower = line.lowercased()
-            for word in ["streak", "miss", "lose", "don't forget", "last chance", "!"] {
+            // True for a student halfway through today's debate too.
+            for word in ["streak", "miss", "lose", "don't forget", "last chance", "!", "pick a side"] {
                 #expect(!lower.contains(word), "\(line) contains \(word)")
             }
         }

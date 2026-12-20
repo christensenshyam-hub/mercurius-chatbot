@@ -38,13 +38,29 @@ struct LessonBannerWiringTests {
         let code = try Self.code("AppShellView.swift")
         let writes = code.ranges(of: "NotificationRouter.shared.isInLesson =")
         #expect(writes.count == 1)
-        let onChange = try #require(code.range(of: ".onChange(of: isShellCovered, initial: true)"))
+        // Keyed on the covered state, plus the Daily Debate game's cover
+        // (banners only; `isShellCovered` itself stays lesson-and-check).
+        let onChange = try #require(code.range(
+            of: ".onChange(of: Self.quietsBanners(shellCovered: isShellCovered, debateOpen: debateTarget != nil),"))
+        let write = try #require(writes.first)
+        #expect(onChange.upperBound < write.lowerBound)
+        #expect(code[onChange.upperBound..<write.lowerBound].count < 80)
+        #expect(code[onChange.upperBound..<write.lowerBound].contains("initial: true"))
+        #expect(code[write.upperBound...].hasPrefix(" quiet"))
+        // The lessons really do open full screen on this view.
+        #expect(code.contains(".fullScreenCover(item: $activeLesson"))
+    }
+
+    @Test("iPhone Home: the Daily Debate game over Home quiets banners too, and only its cover sets the flag")
+    func iPhoneHomeDebateWiring() throws {
+        let code = try Self.code("AppEntryView.swift")
+        let writes = code.ranges(of: "NotificationRouter.shared.isInLesson =")
+        #expect(writes.count == 1)
+        let onChange = try #require(code.range(of: ".onChange(of: debateTarget != nil)"))
         let write = try #require(writes.first)
         #expect(onChange.upperBound < write.lowerBound)
         #expect(code[onChange.upperBound..<write.lowerBound].count < 40)
-        #expect(code[write.upperBound...].hasPrefix(" covered"))
-        // The lessons really do open full screen on this view.
-        #expect(code.contains(".fullScreenCover(item: $activeLesson"))
+        #expect(code[write.upperBound...].hasPrefix(" playing"))
     }
 
     @Test("Mac: the flag follows the open lesson and clears when the window goes")

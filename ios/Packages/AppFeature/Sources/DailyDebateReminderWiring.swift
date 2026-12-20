@@ -27,16 +27,29 @@ enum DailyDebateLinkRoute: Equatable {
 }
 
 extension AppEntryView {
-    /// The Daily Debate reminder's planner inputs: nil (none planned, pending
+    /// The Daily Debate family's instruction for one re-plan: left as it is
+    /// while the game's day isn't known yet this launch; none planned (pending
     /// ones cleared) while the student hasn't turned it on or the game is
     /// off; today's slot skipped once there is nothing left to play today.
-    static func debateReminderSettings(enabled: Bool, hour: Int, minute: Int,
-                                       day: DailyDebateReminderDay) -> ReminderPlanner.DebateSettings? {
-        guard enabled else { return nil }
+    ///
+    /// - Parameter nextPuzzleDate: when the puzzle in the live answer ends
+    ///   (`DailyDebateCenter.nextPuzzleDate`). If today's reminder time falls
+    ///   after it (the server's rollover isn't the device's midnight, as when
+    ///   it fell back to New York for an unknown zone), today's reminder is
+    ///   for the next puzzle and stays.
+    static func debateReminderUpdate(enabled: Bool, hour: Int, minute: Int,
+                                     day: DailyDebateReminderDay, nextPuzzleDate: Date? = nil,
+                                     now: Date = Date(), calendar: Calendar = .current) -> ReminderPlanner.DebateUpdate {
+        guard enabled else { return .plan(nil) }
         switch day {
-        case .off: return nil
-        case .open: return ReminderPlanner.DebateSettings(hour: hour, minute: minute, skipToday: false)
-        case .skipToday: return ReminderPlanner.DebateSettings(hour: hour, minute: minute, skipToday: true)
+        case .unknown: return .unchanged
+        case .off: return .plan(nil)
+        case .open: return .plan(ReminderPlanner.DebateSettings(hour: hour, minute: minute, skipToday: false))
+        case .skipToday:
+            let fireToday = calendar.date(bySettingHour: min(max(hour, 0), 23), minute: min(max(minute, 0), 59),
+                                          second: 0, of: now)
+            let nextPuzzleFirst = if let fireToday, let nextPuzzleDate { fireToday >= nextPuzzleDate } else { false }
+            return .plan(ReminderPlanner.DebateSettings(hour: hour, minute: minute, skipToday: !nextPuzzleFirst))
         }
     }
 
