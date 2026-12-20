@@ -109,8 +109,6 @@ public struct DailyDebateView: View {
         .accessibilityIdentifier("dailyDebate.close")
     }
 
-    /// Night's focus ring around the side the arrow keys picked, while the
-    /// sides have the keyboard.
     /// Night's focus ring around both sides while they have the keyboard
     /// and no side is picked yet (WCAG 2.4.7): focus shows without
     /// pre-picking a side, which a single Return would then take.
@@ -125,9 +123,14 @@ public struct DailyDebateView: View {
         }
     }
 
+    /// Night's focus ring around the side the arrow keys picked. Not tied
+    /// to `sidesFocused`: SwiftUI doesn't always give the sides
+    /// the focus they ask for when the game opens in the detail column, yet
+    /// the arrow keys still reach them — and `keyedSide` only moves when
+    /// they do. So the side Return would take always wears the ring.
     @ViewBuilder
     private func macKeyedSideRing(_ side: DailyDebateSide) -> some View {
-        if sidesFocused, keyedSide == side, !model.isStarting {
+        if keyedSide == side, !model.isStarting {
             Capsule()
                 .inset(by: -3 - night.focusRingWidth / 2)
                 .stroke(Night.focusRing, lineWidth: night.focusRingWidth)
@@ -237,6 +240,11 @@ public struct DailyDebateView: View {
                 .frame(maxWidth: 420)
                 #if os(macOS)
                 .overlay { macSidesGroupRing }
+                .onChange(of: sidesFocused) { _, focused in
+                    // The keyboard went elsewhere: Return no longer takes
+                    // the keyed side, so it stops wearing the ring.
+                    if !focused { keyedSide = nil }
+                }
                 .macSideKeys(focused: $sidesFocused, isEnabled: !model.isStarting,
                              onMove: { keyedSide = DailyDebateMacKeys.movedSide(keyedSide, by: $0) },
                              onChoose: {

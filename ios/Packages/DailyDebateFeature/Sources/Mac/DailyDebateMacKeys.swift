@@ -44,7 +44,20 @@ extension View {
             .focusable(isEnabled, interactions: .edit)
             .focused(focused)
             .focusEffectDisabled()
-            .task { focused.wrappedValue = true }
+            .task {
+                // Asked for in the same pass the picker appears, focus never
+                // took on the Mac (the keys still arrived, so the rings that
+                // follow focus never drew). Asked again after a beat it
+                // takes often, not always: when the window had no first
+                // responder SwiftUI may keep focus out of the detail column,
+                // so the keyed side's ring doesn't depend on it
+                // (`DailyDebateView.macKeyedSideRing`).
+                for _ in 0..<5 {
+                    focused.wrappedValue = true
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if focused.wrappedValue || Task.isCancelled { break }
+                }
+            }
             .onKeyPress(phases: .down) { press in
                 guard isEnabled, !press.modifiers.contains(.command) else { return .ignored }
                 switch press.key {
