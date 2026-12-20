@@ -246,7 +246,12 @@ struct CoachWireReplayTests {
         #expect(model.answerCard(messageId: calc, choiceId: CoachChoice.unsureId))
         await until({ model.phase == .idle && model.messages.first { $0.id == calc }?.coach?.card?.turn == 1 }, "unsure")
         try expectReply(client.served[4], matches: "calculus-reply-unsure")
-        #expect(model.messages.first { $0.id == calc }?.coach?.card?.kind == .shortText)
+        // Pass 2: "I'm not sure" gets a clue and a smaller question with
+        // fewer choices, on the SAME card.
+        let unsureCard = model.messages.first { $0.id == calc }?.coach?.card
+        #expect(unsureCard?.kind == .singleChoice)
+        #expect(unsureCard?.choices.count == 2)
+        #expect(unsureCard?.prompt == "Which part of the problem runs out first?")
 
         for (index, step) in [(5, "calculus-reply-typed"), (6, "calculus-reply-third-explained")] {
             client.next(step)
@@ -258,6 +263,9 @@ struct CoachWireReplayTests {
         }
         #expect(model.messages.first { $0.id == calc }?.coach?.status == .explained)
         #expect(model.activeCoachMessageId == nil)
+        // Pass 2: the worked explanation ends with a fresh practice action.
+        #expect(model.practiceLaunch(for: calc)?.source == .tryOnYourOwn)
+        #expect(model.practiceLaunch(for: calc)?.skill.skill == "Chain rule")
 
         // 8. The chemistry card again; a typed "just show me the steps" in the
         // card's own field is that card's reply, answered directly, closed.

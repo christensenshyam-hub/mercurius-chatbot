@@ -56,6 +56,13 @@ public struct CoachCardState: Equatable, Sendable, Codable {
     public private(set) var unavailableReason: String?
     /// With `unavailable`: what "Retry question" sends back.
     public private(set) var retryToken: String?
+    /// Merc's answer above was wrong and the student showed it (spec §5.4):
+    /// the card is closed, its skill is dropped (nothing derived from that
+    /// answer is offered or saved), and nothing counts against the student.
+    /// Optional so cards saved before Pass 2 decode unchanged.
+    public private(set) var invalidated: Bool?
+
+    public var isInvalidated: Bool { invalidated == true }
 
     init(status: Status, card: CoachCardPayload? = nil, token: String? = nil, replies: Int = 0,
          submission: Submission? = nil, skill: CoachSkill? = nil, bankEligible: Bool = false,
@@ -90,6 +97,18 @@ public struct CoachCardState: Equatable, Sendable, Codable {
 
     /// The exchange is over (finished or explained).
     public var isClosed: Bool { status == .finished || status == .explained }
+
+    /// The skill a fresh practice item would be on, when this card offers
+    /// one: "Practice this" on a live card (its own skill), "Try one on your
+    /// own" on a closed one (only when the server offered it, spec §5.4).
+    /// Set-aside, pending and unavailable cards offer nothing.
+    public var practiceSkill: CoachSkill? {
+        switch status {
+        case .open, .awaitingReply: return skill
+        case .finished, .explained: return practiceOffer
+        default: return nil
+        }
+    }
 
     /// The choice the student picked on the current turn, while its reply
     /// is on its way.
@@ -130,8 +149,9 @@ public struct CoachCardState: Equatable, Sendable, Codable {
               (choiceId == nil) != (text == nil) else { return nil }
         if let choiceId, choiceId != CoachChoice.unsureId,
            !card.choices.contains(where: { $0.id == choiceId }) { return nil }
-        let trimmed = text.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines)
-            .prefix(CoachReplyPayload.textLimit)) }
+        // The server's cap counts UTF-16 code units (zod `.max()`).
+        let trimmed = text.map { $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            .cappedUTF16(CoachReplyPayload.textLimit) }
         if let trimmed, trimmed.isEmpty { return nil }
         // The same reply retried on the same turn keeps its id.
         let id: String
@@ -170,8 +190,12 @@ public struct CoachCardState: Equatable, Sendable, Codable {
             // A new prompt brings its own choices (or none: typed). No new
             // prompt: the same question stays, answered in words now — the
             // follow-up reply above the card says what Merc wants next.
+            // Spec §5.4: "continue" is one smaller question on the SAME card
+            // (a clue, fewer choices) — never a second card.
             let choices = event.prompt == nil ? [] : (event.choices ?? [])
-            let kind: CoachCardKind = choices.isEmpty ? .shortText : .singleChoice
+            let kind: CoachCardKind = choices.isEmpty
+                ? .shortText
+                : (event.kind == .twoInterpretations && choices.count == 2 ? .twoInterpretations : .singleChoice)
             self.card = CoachCardPayload(cardId: card.cardId, turn: event.turn, kind: kind,
                                          prompt: event.prompt ?? card.prompt, choices: choices)
             status = .open
@@ -179,6 +203,12 @@ public struct CoachCardState: Equatable, Sendable, Codable {
             guard event.turn >= card.turn else { return }
             status = event.status == .finished ? .finished : .explained
             practiceOffer = event.practiceOffer
+            if event.invalidated {
+                invalidated = true
+                practiceOffer = nil
+                skill = nil
+                bankEligible = false
+            }
         }
         if let token = event.token { self.token = token }
         replies += 1
@@ -324,5 +354,41 @@ enum CoachReplyClassifier {
         // go as a new turn, never as the card's answer (spec §5.6).
         guard !CoachIntent.isTurnOfItsOwn(text) else { return false }
         return !questionStarts.contains { lower.hasPrefix($0) }
+    }
+}
+
+/// Where each "Merc asks" card is drawn (Spec R2 Pass 2). A card belongs to
+/// its source answer and is drawn right under it — until the student has
+/// replied to it: then it follows the exchange and is drawn under Merc's
+/// newest finished follow-up, so the next (smaller) question, the closing
+/// note and "Try one on your own" read in order after what Merc just said.
+/// The card's state and identity never move: only where it is drawn.
+enum CoachCardPlacement {
+    /// Host message id → the message that owns the card drawn under it.
+    static func hosts(in messages: [ChatMessage]) -> [UUID: UUID] {
+        var owner: [String: UUID] = [:]      // cardId → owning answer
+        var host: [UUID: UUID] = [:]         // owning answer → host
+        for (index, message) in messages.enumerated() {
+            // Every answer with coach state draws it under itself, including
+            // a card still loading (`.pending`) or one that didn't come
+            // (`.unavailable`, "Retry question"): neither has a card payload.
+            // Only a card with an id can follow the exchange.
+            if message.role == .assistant, let coach = message.coach {
+                host[message.id] = message.id
+                if let cardId = coach.card?.cardId { owner[cardId] = message.id }
+            }
+            guard message.role == .user, let ref = message.coachReply, let cardOwner = owner[ref.cardId],
+                  index + 1 < messages.count else { continue }
+            let followUp = messages[index + 1]
+            // Only a finished follow-up takes the card: it never rides a
+            // reply that is still streaming or that failed.
+            guard followUp.role == .assistant, followUp.status == .idle,
+                  !followUp.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  followUp.coach == nil else { continue }
+            host[cardOwner] = followUp.id
+        }
+        var drawn: [UUID: UUID] = [:]
+        for (cardOwner, hostId) in host { drawn[hostId] = cardOwner }
+        return drawn
     }
 }

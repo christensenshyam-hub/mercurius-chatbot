@@ -1,4 +1,4 @@
-# Spec R2 wire contract: answer first + "Merc asks" (Pass 1)
+# Spec R2 wire contract: answer first + "Merc asks" (Pass 1) and practice (Pass 2)
 
 Server: `server.js` + `lib/coach/*`. Design: `docs/spec-r2/DESIGN.md` §1–§4. This file is the
 contract a client builds against; where it differs from DESIGN.md it says so ("Differs from
@@ -126,9 +126,10 @@ data: [DONE]
   `directRequest`) is answered directly and also closes the card `explained` (spec §9: respect
   a request for a direct explanation immediately). The iOS composer reads the same patterns
   (`ChatFeature/Sources/Coach/CoachIntent.swift`, kept equal by a contract test), so such a
-  message typed under an open card goes as a new turn (`direct` policy), not as the card's answer. Pass 2 adds the follow-up's assessment (`misses`, two misses
-  → `explained`), `status:"finished"`, a smaller `prompt`/`choices` on `continue`, and
-  `practiceOffer`. Clients should already accept `finished`, `prompt` and `choices`.
+  message typed under an open card goes as a new turn (`direct` policy), not as the card's answer. Pass 2 (built; see "Pass 2: where a card reply
+  goes" below) adds the follow-up's assessment (`misses`, two misses → `explained`),
+  `status:"finished"`, a smaller `prompt`/`kind`/`choices` on `continue`, `practiceOffer`
+  and `invalidated`.
 - The card reply is a counted chat turn (quota unchanged) and never touches the streak:
   `complete.streak` is read, not advanced. It earns no XP and no achievement (client rule).
 
@@ -149,6 +150,177 @@ A reply that never completed (refused at admission, failed, or cut off by a Stop
 connection before its `coach_state` went out) is forgotten by the dedupe memory, so the app's
 Retry with the same `submissionId` is answered. A reply whose `coach_state` went out is taken:
 the same submission again is `duplicate_submission`.
+
+## Pass 2: where a card reply goes (spec §5.4; `lib/coach/frames.js` `decideFollowup`)
+
+Decided in code; the model's follow-up ends with a `<merc_outcome>` block (cut like `<merc_asks>`,
+never sent) that is read only where the server can't know the answer itself, and clamped.
+
+| Reply | Server reading | `coach_state` |
+|---|---|---|
+| tap on a card whose key the server sealed, the keyed choice | `correct` | `finished` + `practiceOffer` (one-sentence insight, no new question), even on the 3rd reply |
+| tap, a different choice | `incorrect` (a miss) | `open`, `turn+1`, usually a smaller `prompt` (+ `choices`) |
+| "I'm not sure" tap, or a typed reply that is only "I don't know" / "idk" / "not sure" | `unsure` (a miss) | `open`, a clue and a smaller question (often 2 `choices`) |
+| typed reply (or a tap on an unkeyed card: Pass 1 cards, `two_interpretations`) | the follow-up's own assessment: `correct` / `partial` / `incorrect` / `unsure` / `unclear` | `correct` → `finished` + offer; `partial`, `incorrect`, `unclear` → `open` (an `unclear` reply is never a miss) |
+| the 2nd miss in a row, or the 3rd reply (not a keyed correct tap) | – | `explained` (short worked explanation) + `practiceOffer` when the server saw it before the call (the note asks for the explanation); a limit first seen in the follow-up's own assessment (a typed 2nd miss) is `explained` only when its outcome is `explain`, else `finished` + `practiceOffer` (the card never claims an explanation that wasn't given; "Show steps" stays available) |
+| typed "just show me the steps" / "explain simply" / "just the answer" | – | `explained` + `practiceOffer` |
+| the student shows Merc's answer was wrong (follow-up assessment `merc_wrong`) | no miss | `finished`, `invalidated: true`, `practiceOffer: null` |
+| a refusal or crisis hand-off | – | `finished`, `practiceOffer: null` (unchanged from Pass 1) |
+| malformed outcome block | – | `finished`, `practiceOffer: null` (text kept) |
+| no outcome block | – | `open`, `turn+1`, no new prompt (Pass 1 behavior) |
+
+```jsonc
+{"type":"coach_state","v":1,"requestId":"…","messageId":"…","replyMessageId":"…","cardId":"…","turn":1,
+ "status":"open"|"finished"|"explained",
+ "prompt":"…", "kind":"single_choice"|"short_text", "choices":[{"id":"a","label":"…"}],   // only on open, only when the follow-up asked a valid smaller question
+ "practiceOffer":{"skill":{"version":1,"subject":"…","topic":"…","skill":"…","objective":"…"}} | null,  // finished/explained only, and only when the card had a skill
+ "invalidated":true,                                                                         // only when Merc was wrong
+ "token":"…"}
+```
+
+- Still the SAME card; never a second card. A `<merc_asks>` block written on a follow-up is dropped.
+- `open` without `prompt`: the same question continues as a typed reply (choices are no longer valid;
+  `choiceId:"unsure"` always is). With `prompt`/`choices`: the next turn's question; a `choiceId` must be
+  one of the NEW ids.
+- `invalidated: true`: the client drops the card and anything derived from that answer (cached practice
+  items whose source is that message). Nothing is counted against the student.
+- Coaching never scores: no assessment is sent to the client, no attempt is recorded (spec §8).
+- The card's keyed choice: the answer-first prompt now asks the model for `"key"` on a single-choice
+  card. It is sealed (AES-256-GCM) inside the card token (`ks`), never in the frame. A key that isn't one
+  of the card's ids is dropped and the card still works.
+- Cost: a card reply is still one counted chat turn (+180 output tokens for the outcome block).
+
+## Pass 2: practice
+
+All three routes: `503 {"error":"coach_disabled"}` while `COACH_ENABLED` is off; per-minute session
+limit (`429 rate_limited`); JSON bodies, `.strict()` (an unknown key is `400`).
+
+### `POST /api/practice/items` (one fresh item from a skill)
+
+```jsonc
+{"sessionId":"…",
+ "skill":{"version":1,"subject":"Chemistry","topic":"Stoichiometry","skill":"Limiting reactants","objective":"…"}, // subject 1–120; topic, skill ≤ 120 (may be ""); objective ≤ 300
+ "mode":"practice"|"test",          // default practice; decides the sealed origin
+ "count":1,                         // 1–5 (a 10-question test = two calls)
+ "avoid":["earlier stem", …],       // optional, ≤ 5 × 300 chars: never repeated
+ "source":{"q":"the student's problem"}, // optional, ≤ 600 ("Practice this"): never reused
+ "level":"intro"|"standard"|"challenge", // optional
+ "requestId":"…"}                   // optional
+```
+
+```jsonc
+200 {"items":[{"itemToken":"s1.…","itemId":"…","origin":"practice"|"test","responseType":"single_choice"|"numeric",
+               "question":"…","choices":[{"id":"a","label":"…"}, …],   // single_choice: 3–4, shuffled server-side, ids a.. in order
+               "unit":"mol H₂O",                                       // numeric with a unit: shown beside the answer field
+               "skill":{…},"genVersion":1}],
+     "short":false, "requested":1, "repaired":false}
+```
+
+- No chat history is read: works on a brand-new session (the session row is created like any model
+  route's), no "chat too short" path, no minimum transcript.
+- The grading key, the explanation and the hint are sealed in `itemToken` (AES-256-GCM, HKDF from the
+  coach secret, purpose `practice-item`, bound to the session, valid 30 days). Nothing in the response
+  shows the answer.
+- Validation in code (`lib/practice/item.js`): strict shape; 3–4 distinct choices with exactly one key, no
+  positional options; numeric `value` a JSON number (never an expression), a readable unit, tolerance
+  capped at 5 %; the explanation states the keyed answer; the stem doesn't state its own answer; not the
+  source problem or an `avoid` stem (not even reordered words). Invalid items are dropped; then ONE repair
+  call for the missing ones; then the valid subset (`short: true`) or
+  `422 {"error":"invalid_result","retryable":true}`. The model may answer `cannot_generate` →
+  `422 {"error":"cannot_generate"}`. Never a made-up item.
+- Cost: one helper call = one counted helper turn (`gate kind helper`); the repair is a follow-up call
+  (dollar rails, no turn). Crisis text in the skill or source → the helpers' `503 {"error":"crisis"}`.
+  `504 timeout` (20 s), `502 api_error`, quota refusals as every helper route.
+
+### `POST /api/practice/grade` (deterministic, no model call)
+
+```jsonc
+{"sessionId":"…","submissions":[{"itemToken":"…","submissionId":"<uuid>","response":{"choiceId":"b"}|{"text":"6 mol"},
+                                  "hintsSeen":false,"revealed":false}]}   // 1–10 submissions; text ≤ 40
+```
+
+```jsonc
+200 {"results":[
+  {"submissionId":"…","itemId":"…","origin":"practice","status":"graded","correct":true|false,
+   "reason":"wrong_choice"|"wrong_unit"|"sign"|"power_of_ten"|"close"|"off",      // misses only: a factual comparison
+   "solution":{"choiceId":"a","label":"…","text":"…"} | {"value":6,"unit":"mol H₂O","text":"6 mol H₂O"},
+   "explanation":"…", "eligible":true|false, "firstAttempt":true|false, "duplicate":true?},
+  {"submissionId":"…","itemId":"…","origin":"…","status":"unclear","reason":"unparseable"|"expression"|"ambiguous"|"empty"|"bad_choice"|"wrong_kind"|"unit_unclear"|"formula_unclear"|"percent_form",
+   "message":"…","eligible":false},                                              // not graded, not a miss, nothing about the key
+  {"submissionId":"…","status":"invalid","error":"item_invalid"|"item_stale","message":"…","eligible":false}
+]}
+```
+
+- Single choice by id. Numbers (`lib/practice/numeric.js`): integers, decimals, `1,000`, fractions `3/4`,
+  `1 1/2`, `1.2e-3`, `1.2×10^-3`, `1.2×10⁻³`, a leading `x =`; units with SI-prefix conversion within a
+  dimension (g/kg/mg, L/mL, m/cm/km, s/min/h, mol/mmol, …), compounds read by composition (`g/mol`,
+  `kJ/mol`, `meters/second`, `N/kg` = m/s²) and temperatures with their offsets (373.15 K = 100 °C); a
+  bare number is read in the item's unit (shown beside the field). Only a unit read in a different KNOWN
+  dimension, or a different chemical formula ("6 mol O2" for mol H₂O), is `wrong_unit` (a miss).
+  Everything grading can't validate is `unclear` (not graded, not counted, decided before the value is
+  looked at so it tells nothing about the key): a unit it can't read or compare ("6 people" for
+  students, "100 degrees" for °C, a formula with no amount unit "6 H2O") → `unit_unclear`; a formula one
+  look-alike away ("H20", "HO" for H₂O) or a substance it can't map ("mol oxygen") → `formula_unclear`;
+  a bare fraction for a percent key ("0.25" for 25 %) → `percent_form`; a second number or a hedge
+  ("4 or 5", "6 maybe", "-6 sin(3x^2)") → `ambiguous`; `2+3`, `sqrt(4)` → `expression` (never
+  evaluated). A unitless key accepts a percent ("25%" = 0.25) and nothing else after the number.
+- **Independent eligibility is decided here**: `eligible = origin ∈ {practice, test}` (the SEALED origin)
+  `&& !hintsSeen && !revealed &&` first graded submission for the item `&&` no feedback was given on it
+  before its grade. A "Merc asks" reply never reaches this route (it is a chat turn): it can't be
+  counted. A retry of a graded item is `firstAttempt:false, eligible:false` (assisted practice).
+- The same `submissionId` again returns the first result with `duplicate: true` (never counted twice).
+  Server memory is 24 h in process (`lib/practice/memory.js`); the device's first-graded-submission
+  rule (Pass 3) is the source of truth across restarts.
+
+### `POST /api/practice/feedback` (after a graded miss)
+
+```jsonc
+// opening (automatic after a miss): no token
+{"sessionId":"…","itemToken":"…","response":{"text":"60"},"turn":0}
+// a reply to its question
+{"sessionId":"…","itemToken":"…","response":{"text":"60"},"turn":0,"token":"…","choiceId":"a"|"unsure" | "text":"…"}
+// "See the worked explanation" (any time after the miss; no model call)
+{"sessionId":"…","itemToken":"…","response":{"text":"60"},"turn":0,"explain":true}
+```
+
+```jsonc
+200 {"status":"open","verdict":"…","question":"…","kind":"single_choice"|"short_text","choices":[…],
+     "workedExplanation":null,"turn":0,"token":"…"}
+200 {"status":"finished"|"explained","verdict":"…"|null,"question":null,"choices":[],
+     "workedExplanation":"…"|null,"turn":1,"token":null,"invalidated":true?}
+```
+
+- After grading only. A `test` item needs its grade in server memory: until then every request is
+  `409 not_submitted`, whatever the response (checked before anything else, so right and wrong answers
+  can't be told apart). A `practice` item without a remembered grade is marked assisted on ANY feedback
+  request, before the response is checked (it can no longer be an independent result, so a 422-vs-200
+  probe gains nothing). Then the `response` must be a graded miss (`422 not_graded`,
+  `422 nothing_to_coach`).
+- One Socratic question about the first supported error (the grade's `reason` is passed in: a unit,
+  sign or power-of-ten slip is called a slip). The verdict and question are checked not to state the
+  solution; if they do, or the JSON is unusable, the route answers `explained` with the sealed worked
+  explanation instead (never an invented grade).
+- Same limits as a card: 3 replies, 2 misses in a row, or a typed "show me the steps" → `explained` with
+  the sealed worked explanation (no call). Keyed choice taps are assessed in code; `merc_wrong` →
+  `finished` + `invalidated: true` (exclude the item from scores, offer a replacement, spec §7).
+- One reply per turn: the same reply again returns the same body; a different one is `409 stale_turn`;
+  the same reply while the first is still being answered is `409 in_flight` (never a second counted turn
+  or model call). Openings are counted before any await, so concurrent openings can't pass the cap.
+- A typed reply that is a crisis → the helpers' `503 {"error":"crisis"}`; any other safety matter the
+  chat's own reading catches (`homeworkGuard.safetyTurn`: a disclosure, personal details, an age under 13,
+  a safety topic) → `200 {"status":"finished","verdict":"<a plain line pointing to Ask or a trusted adult>"}`
+  with no grade, no coaching and no model call. A model reply in plain words (not JSON) is shown as the
+  `verdict` of a `finished` close; broken JSON gets `explained` with the sealed worked explanation.
+- A keyed tap that is right on the 3rd reply is confirmed (`finished`), not forced into the explanation;
+  a limit first reached in the model's own assessment closes `explained` with the sealed explanation.
+  `409 coach_invalid` (foreign/garbled token, a choice not on the question), `409 coach_closed`.
+- Cost: the opening is a follow-up call (dollar rails, no turn), at most 2 per item (`429 feedback_limit`);
+  each student reply is a counted helper turn; `explain` costs nothing.
+
+### `POST /api/report` (practice)
+
+`context.surface` accepts `"practice"` and `context.itemId` (≤ 64, the server-minted id). The device
+excludes a reported item from scores and offers a replacement.
 
 ## `POST /api/coach/retry` ("Retry question")
 
@@ -177,11 +349,17 @@ Only the answer-first prompt asks for it (`lib/coach/prompt.js` `COACH_CARD_APPE
 
 ```
 <answer text>
-<merc_asks>{"v":1,"kind":"single_choice","prompt":"…","choices":[…],"skill":{…}}</merc_asks>
+<merc_asks>{"v":1,"kind":"single_choice","prompt":"…","choices":[…],"key":"b","skill":{…}}</merc_asks>
 ```
 
-`{"v":1,"kind":"none"}` = no card. `<merc_outcome>` is reserved for Pass 2 follow-ups and cut the
-same way. Clients never see either.
+`{"v":1,"kind":"none"}` = no card. `"key"` (Pass 2, single choice only) is sealed into the card token.
+A card reply's follow-up ends with (Pass 2, the note in the dynamic block asks for it):
+
+```
+<merc_outcome>{"v":1,"assessment":"correct|partial|incorrect|unsure|unclear|merc_wrong","outcome":"continue|finish|explain","prompt":"…","choices":[…],"key":"a"}</merc_outcome>
+```
+
+Both are cut the same way. Clients never see either.
 
 ## Not changed
 
@@ -203,6 +381,26 @@ request byte-for-byte in shape; `ChatFeature/Tests/CoachWireReplayTests.swift` d
 minted. The Swift suites also pin `ChatRequest.tutoring`/`directive` values, the `CoachReply` keys
 and text cap, the refusal codes (`COACH_REFUSAL_COPY`) and `COACH_RETRY_MAX` to the server source.
 
+**Pass 2 transcript.** `tests/fixtures/spec-r2/wire/pass2-transcript.json` (recorded by
+`tests/specR2Pass2WireContract.test.js`, same placeholders plus `{{itok:N}}` item tokens and
+`{{iid:N}}` item ids) walks a wrong tap → smaller question → right tap → "Try one on your own" →
+unclear / correct / network-retry duplicate grades → "Try another" (`avoid`) → a power-of-ten miss →
+the targeted question, a reply, a stale reply (409), "I'm not sure" at the miss limit (explained, no
+call) → a practice report → calculus "Practice this" → "Merc was wrong" → `cannot_generate` and
+`invalid_result`. `NetworkingKit/Tests/PracticeWireTranscriptTests.swift` decodes every body and
+frame and rebuilds every request with the client's own encoders;
+`ChatFeature/Tests/PracticeWireReplayTests.swift` drives a `ChatViewModel` and a
+`PracticeSessionModel` over the real `APIClient` (HTTP answered from the recording) and fails on any
+request that differs from the recorded one. `tests/fixtures/spec-r2/wire/pass2-decoding-cases.json`
+holds the client decoding cases (old and new formats, unknown fields, malformed metadata;
+`NetworkingKit/Tests/PracticeDecodingFixtureTests.swift`).
+
+Client reading of Pass 2 (iOS): a `coach_state` whose `kind`, `practiceOffer` or `invalidated` has
+the wrong type loses only that field; one malformed practice item or grade result is dropped on its
+own; a result whose `status` is neither `graded` nor absent is never read as a grade. The items
+route's 422 body is read: `cannot_generate` shows the server's copy without Retry,
+`invalid_result` offers Retry. Every other practice refusal keeps the shared status mapping.
+
 The iOS client stops offering "Retry question" after the server answered two tries for an answer
 (`COACH_RETRY_MAX`); a try that never reached the server (offline) does not count.
 
@@ -215,6 +413,10 @@ The iOS client stops offering "Retry question" after the server answered two tri
 | Two-reply coaching exchange | +2 counted chat calls |
 | "Show steps" / "Explain simply" | 1 counted chat call |
 | "Retry question" | 1 follow-up call (no turn) |
+| Practice this / one fresh item | 1 helper call (counted helper turn) + ≤ 1 repair (follow-up) |
+| Five-question review (one call, count 5) | 1 helper call + ≤ 1 repair |
+| Grading | 0 calls |
+| Practice miss feedback | opening: 1 follow-up call; each reply: 1 counted helper call; worked explanation: 0 |
 
 Time to first visible answer and card readiness have not been measured against a real model
 (founder handoff).

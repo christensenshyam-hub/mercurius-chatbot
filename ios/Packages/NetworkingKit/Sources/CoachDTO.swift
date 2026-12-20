@@ -157,13 +157,20 @@ public struct CoachStateEvent: Equatable, Sendable {
     /// stays, answered in words (the follow-up reply above it says more).
     public let prompt: String?
     public let choices: [CoachChoice]?
+    /// The next turn's kind when the server says (Pass 2); nil reads as
+    /// "choices if there are any, else typed".
+    public let kind: CoachCardKind?
     /// The skill a "Try one on your own" offer would practice (Pass 2).
     public let practiceOffer: CoachSkill?
+    /// The student showed Merc's answer was wrong (spec §5.4): the card,
+    /// its skill and anything derived from that answer no longer stand.
+    /// Never a miss for the student.
+    public let invalidated: Bool
     public let token: String?
 
     public init(requestId: String?, messageId: String?, cardId: String, turn: Int, status: Status,
-                prompt: String? = nil, choices: [CoachChoice]? = nil, practiceOffer: CoachSkill? = nil,
-                token: String? = nil) {
+                prompt: String? = nil, choices: [CoachChoice]? = nil, kind: CoachCardKind? = nil,
+                practiceOffer: CoachSkill? = nil, invalidated: Bool = false, token: String? = nil) {
         self.requestId = requestId
         self.messageId = messageId
         self.cardId = cardId
@@ -171,7 +178,9 @@ public struct CoachStateEvent: Equatable, Sendable {
         self.status = status
         self.prompt = prompt
         self.choices = choices
+        self.kind = kind
         self.practiceOffer = practiceOffer
+        self.invalidated = invalidated
         self.token = token
     }
 }
@@ -269,7 +278,20 @@ enum CoachFrames {
         let turn: Int?
         let prompt: String?
         let choices: [RawChoice]?
-        let practiceOffer: RawOffer?
+        // Pass 2 optional fields: a value of the wrong type reads as absent,
+        // never as a reason to lose the whole state (malformed metadata).
+        let kind: Tolerant<String>?
+        let practiceOffer: Tolerant<RawOffer>?
+        let invalidated: Tolerant<Bool>?
+    }
+
+    /// An optional field whose bad value is dropped on its own.
+    struct Tolerant<Value: Decodable>: Decodable {
+        let value: Value?
+
+        init(from decoder: Decoder) throws {
+            value = try? decoder.singleValueContainer().decode(Value.self)
+        }
     }
 
     struct RawCard: Decodable {
@@ -292,8 +314,21 @@ enum CoachFrames {
         let objective: String?
     }
 
+    /// `practiceOffer`: `{skill: {…}}`, or the skill's fields directly.
     struct RawOffer: Decodable {
-        let skill: RawSkill?
+        let nested: RawSkill?
+        let flat: RawSkill
+
+        private enum CodingKeys: String, CodingKey { case skill, subject, topic, objective }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            nested = try? container.decodeIfPresent(RawSkill.self, forKey: .skill)
+            flat = RawSkill(subject: try? container.decodeIfPresent(String.self, forKey: .subject),
+                            topic: try? container.decodeIfPresent(String.self, forKey: .topic),
+                            skill: try? container.decodeIfPresent(String.self, forKey: .skill),
+                            objective: try? container.decodeIfPresent(String.self, forKey: .objective))
+        }
     }
 
     private struct RawIds: Decodable {
@@ -355,6 +390,7 @@ enum CoachFrames {
               let status = raw.status.flatMap(CoachStateEvent.Status.init(rawValue:)) else { return nil }
         var prompt: String?
         var choices: [CoachChoice]?
+        var kind: CoachCardKind?
         if status == .open {
             // Pass 1 servers keep the same question (no prompt); a new one
             // must be valid to replace it.
@@ -367,13 +403,26 @@ enum CoachFrames {
                 guard prompt != nil, let valid = Self.choices(rawChoices) else { return nil }
                 choices = valid
             }
+            // A kind this build knows, that fits the choices it came with;
+            // an unknown kind is left to the choices (never a broken turn).
+            if let rawKind = raw.kind?.value.flatMap(CoachCardKind.init(rawValue:)) {
+                switch rawKind {
+                case .singleChoice: kind = (choices?.count ?? 0) >= 2 ? rawKind : nil
+                case .twoInterpretations: kind = choices?.count == 2 ? rawKind : nil
+                case .shortText: kind = choices == nil ? rawKind : nil
+                }
+            }
             // An open next turn the student can't answer is no turn at all.
             guard raw.token?.isEmpty == false else { return nil }
         }
+        // A practice offer only closes an exchange; an open turn has none,
+        // and neither does an answer Merc got wrong.
+        let invalidated = status != .open && raw.invalidated?.value == true
+        let offer = status == .open || invalidated ? nil : raw.practiceOffer?.value.flatMap(Self.practiceOffer)
         return .coachState(CoachStateEvent(
             requestId: raw.requestId, messageId: raw.messageId, cardId: cardId, turn: turn,
-            status: status, prompt: prompt, choices: choices,
-            practiceOffer: raw.practiceOffer?.skill.flatMap(Self.skill), token: raw.token))
+            status: status, prompt: prompt, choices: choices, kind: kind,
+            practiceOffer: offer, invalidated: invalidated, token: raw.token))
     }
 
     /// A `coach` object as a `CoachEvent` (`POST /api/coach/retry`).
@@ -419,7 +468,13 @@ enum CoachFrames {
         return out.count >= 2 ? out : nil
     }
 
-    private static func skill(_ raw: RawSkill) -> CoachSkill? {
+    /// `{skill: {subject, topic, skill, objective}}` or the same fields
+    /// flat on the offer.
+    private static func practiceOffer(_ raw: RawOffer) -> CoachSkill? {
+        raw.nested.flatMap(skill) ?? skill(raw.flat)
+    }
+
+    static func skill(_ raw: RawSkill) -> CoachSkill? {
         guard let subject = raw.subject.map(clean), !subject.isEmpty,
               let topic = raw.topic.map(clean), let skill = raw.skill.map(clean),
               let objective = raw.objective.map(clean) else { return nil }

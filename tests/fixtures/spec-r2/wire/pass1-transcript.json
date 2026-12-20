@@ -155,7 +155,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.\n\n"
         },
         {
           "type": "answer_done",
@@ -501,7 +501,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+          "text": "Here's a clue: look at which part of the problem runs out first.\n\n"
         },
         {
           "type": "answer_done",
@@ -517,12 +517,24 @@
           "cardId": "{{cid:2}}",
           "turn": 1,
           "status": "open",
+          "prompt": "Which part of the problem runs out first?",
+          "kind": "single_choice",
+          "choices": [
+            {
+              "id": "a",
+              "label": "The first part"
+            },
+            {
+              "id": "b",
+              "label": "The second part"
+            }
+          ],
           "practiceOffer": null,
           "token": "{{tok:4}}"
         },
         {
           "type": "complete",
-          "reply": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.",
+          "reply": "Here's a clue: look at which part of the problem runs out first.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,
@@ -579,7 +591,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.\n\n"
         },
         {
           "type": "answer_done",
@@ -657,7 +669,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+          "text": "Here is the step worked through: start from the original setup, apply the rule once, and the answer above follows.\n\n"
         },
         {
           "type": "answer_done",
@@ -673,12 +685,20 @@
           "cardId": "{{cid:2}}",
           "turn": 3,
           "status": "explained",
-          "practiceOffer": null,
+          "practiceOffer": {
+            "skill": {
+              "version": 1,
+              "subject": "Calculus",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            }
+          },
           "token": "{{tok:6}}"
         },
         {
           "type": "complete",
-          "reply": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.",
+          "reply": "Here is the step worked through: start from the original setup, apply the rule once, and the answer above follows.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,
@@ -786,7 +806,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change."
+          "text": "Here are the steps.\n\nStep 1: set it up.\nStep 2: work it through.\n\n"
         },
         {
           "type": "answer_done",
@@ -802,12 +822,20 @@
           "cardId": "{{cid:1}}",
           "turn": 2,
           "status": "explained",
-          "practiceOffer": null,
+          "practiceOffer": {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            }
+          },
           "token": "{{tok:7}}"
         },
         {
           "type": "complete",
-          "reply": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.",
+          "reply": "Here are the steps.\n\nStep 1: set it up.\nStep 2: work it through.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,

@@ -33,10 +33,13 @@ public struct ChatView: View {
     private enum ActiveSheet: Identifiable {
         case settings
         case quiz
+        /// Spec R2 Pass 2: "Practice this" / "Try one on your own".
+        case practice(PracticeLaunch)
         var id: String {
             switch self {
             case .settings: return "settings"
             case .quiz: return "quiz"
+            case .practice(let launch): return "practice-\(launch.id.uuidString)"
             }
         }
     }
@@ -68,6 +71,10 @@ public struct ChatView: View {
     /// about to present something of its own (a tapped reminder's lesson)
     /// isn't blocked by a sheet it can't otherwise reach.
     private let dismissSheetsToken: Int
+
+    /// Where practice results go (Spec R2 Pass 3's study bank). Nil: each
+    /// practice screen keeps its results to itself (transient).
+    private let practiceResults: (@MainActor () -> any PracticeResultRecording)?
 
     #if os(macOS)
     /// The Mac shell's New Chat (toolbar, ⌘N), set by `macChrome`.
@@ -111,6 +118,7 @@ public struct ChatView: View {
         self.headerAccessory = headerAccessory
         self.onGoHome = onGoHome
         self.dismissSheetsToken = 0
+        self.practiceResults = nil
     }
 
     /// Alternate initializer used by `AppShellView`: share an existing
@@ -124,7 +132,8 @@ public struct ChatView: View {
         settingsPresenter: (@MainActor () -> AnyView)? = nil,
         headerAccessory: (@MainActor () -> AnyView)? = nil,
         onGoHome: (@MainActor () -> Void)? = nil,
-        dismissSheetsToken: Int = 0
+        dismissSheetsToken: Int = 0,
+        practiceResults: (@MainActor () -> any PracticeResultRecording)? = nil
     ) {
         _model = State(initialValue: model)
         self.apiClient = apiClient
@@ -134,6 +143,7 @@ public struct ChatView: View {
         self.headerAccessory = headerAccessory
         self.onGoHome = onGoHome
         self.dismissSheetsToken = dismissSheetsToken
+        self.practiceResults = practiceResults
     }
 
     public var body: some View {
@@ -293,8 +303,12 @@ public struct ChatView: View {
             moveOn: { [model] id in model.dismissCard(messageId: id) },
             reactivate: { [model] id in model.reactivateCard(messageId: id) },
             retryQuestion: { [model] id in Task { await model.retryCardQuestion(messageId: id) } },
-            // "Practice this" arrives with Spec R2 Pass 2.
-            practiceThis: nil
+            // One practice screen at a time: a second tap while it is up
+            // (or on its way up) does nothing.
+            practiceThis: { [model] id in
+                guard activeSheet == nil, let launch = model.practiceLaunch(for: id) else { return }
+                activeSheet = .practice(launch)
+            }
         )
         #endif
     }
@@ -586,6 +600,20 @@ public struct ChatView: View {
                     tools: apiClient,
                     sessionIdProvider: { [sessionIdentity] in try sessionIdentity.current() },
                     achievementStore: achievementStore
+                ),
+                dismissAction: { activeSheet = nil }
+            )
+        case .practice(let launch):
+            // No achievements, streak or XP here: practice results go only
+            // to `practiceResults` (the study bank when it is on; this
+            // screen alone otherwise).
+            PracticeView(
+                model: PracticeSessionModel(
+                    launch: launch,
+                    service: apiClient,
+                    reporting: apiClient,
+                    sessionIdProvider: { [sessionIdentity] in try sessionIdentity.current() },
+                    results: practiceResults?()
                 ),
                 dismissAction: { activeSheet = nil }
             )
@@ -907,6 +935,7 @@ struct MessageListView: View {
                         }
 
                         let interactive = interactivePlacement
+                        let cardHosts = coachActions == nil ? [:] : CoachCardPlacement.hosts(in: messages)
                         ForEach(messages) { message in
                             #if os(macOS)
                             NightMessageRow(
@@ -969,9 +998,15 @@ struct MessageListView: View {
                                 if message.id == messages.last?.id { scroll.policy.latestMessageMoved(minY: minY) }
                             }
                             // Spec R2: the answer's "Merc asks" card, right
-                            // under it. Its arrival scrolls nothing: the
-                            // answer stays where the student is reading.
-                            coachCard(for: message)
+                            // under it (or, once the student replied, under
+                            // Merc's newest follow-up). Its arrival scrolls
+                            // nothing: the answer stays where the student is
+                            // reading.
+                            if let owner = cardHosts[message.id],
+                               let cardMessage = owner == message.id
+                                ? message : messages.first(where: { $0.id == owner }) {
+                                coachCard(for: cardMessage)
+                            }
                             #endif
                         }
 
@@ -1671,7 +1706,10 @@ struct MessageListView: View {
         }
         // A live "Merc asks" card carries its own "Show steps" and
         // "Explain simply"; the footer comes back once it's folded or done.
+        // The card may be drawn under a follow-up (`CoachCardPlacement`).
         if last.coach?.isLive == true { return false }
+        if let owner = CoachCardPlacement.hosts(in: messages)[last.id], owner != last.id,
+           messages.first(where: { $0.id == owner })?.coach?.isLive == true { return false }
         return true
     }
 

@@ -11,9 +11,11 @@ struct CoachCardActions {
     var moveOn: (UUID) -> Void
     var reactivate: (UUID) -> Void
     var retryQuestion: ((UUID) -> Void)?
-    /// "Practice this" (Spec R2 Pass 2). Nil until the practice path
-    /// exists: the chip isn't drawn rather than drawn dead.
-    var practiceThis: ((UUID, CoachSkill?) -> Void)?
+    /// "Practice this" on a live card and "Try one on your own" on a closed
+    /// one (Spec R2 Pass 2): one fresh item on the card's skill, at once.
+    /// Nil (the Mac, previews), or a card with no skill to practice: the
+    /// chip isn't drawn rather than drawn dead.
+    var practiceThis: ((UUID) -> Void)?
 }
 
 /// How one card is drawn right now. Decided by the list from the model's
@@ -45,7 +47,9 @@ struct MercAsksPresentation: Equatable {
         case .released, .dismissed, .inactive:
             return .init(style: card.card == nil ? .hidden : .folded)
         case .finished, .explained:
-            return .init(style: card.card == nil ? .hidden : .closed)
+            // A card on an answer Merc got wrong is dropped (spec §5.4); the
+            // follow-up reply above it says what was corrected.
+            return .init(style: card.card == nil || card.isInvalidated ? .hidden : .closed)
         case .unavailable:
             return .init(style: canRetry ? .retry : .hidden)
         }
@@ -103,6 +107,9 @@ struct MercAsksCard: View {
     static func closedNote(_ status: CoachCardState.Status) -> String {
         status == .explained ? "Merc explained this one" : "Done"
     }
+
+    static let practiceThisLabel = "Practice this"
+    static let tryOnYourOwnLabel = "Try one on your own"
 
     // MARK: - Pieces
 
@@ -168,6 +175,18 @@ struct MercAsksCard: View {
     }
 
     private var closedCard: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            closedSummary
+            // Spec §5.4: a finished exchange ends with a fresh practice
+            // action (when the server offered one), never a new card.
+            if card.practiceSkill != nil, let practice = actions.practiceThis {
+                chip(Self.tryOnYourOwnLabel, systemImage: "pencil.and.list.clipboard") { practice(messageId) }
+                    .accessibilityHint("Starts a new problem on this skill to try on your own")
+            }
+        }
+    }
+
+    private var closedSummary: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             HStack(spacing: BrandSpacing.sm) {
                 mercIcon
@@ -323,7 +342,7 @@ struct MercAsksCard: View {
             .disabled(!interactive)
             .accessibilityLabel("Your answer to Merc's question")
             .onChange(of: typed) { _, new in
-                if new.count > CoachReplyPayload.textLimit { typed = String(new.prefix(CoachReplyPayload.textLimit)) }
+                if new.utf16.count > CoachReplyPayload.textLimit { typed = new.cappedUTF16(CoachReplyPayload.textLimit) }
             }
 
             Button(action: sendTyped) {
@@ -379,8 +398,8 @@ struct MercAsksCard: View {
         chip("Explain simply", systemImage: "text.bubble") { actions.directHelp(.explainSimply) }
             .disabled(!interactive)
             .accessibilityHint("Merc explains it more simply. No question comes with it.")
-        if let practice = actions.practiceThis {
-            chip("Practice this", systemImage: "pencil.and.list.clipboard") { practice(messageId, card.skill) }
+        if card.practiceSkill != nil, let practice = actions.practiceThis {
+            chip(Self.practiceThisLabel, systemImage: "pencil.and.list.clipboard") { practice(messageId) }
                 .disabled(!interactive)
                 .accessibilityHint("Starts a new problem on this skill to try on your own")
         }

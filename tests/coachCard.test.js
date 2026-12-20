@@ -37,7 +37,10 @@ describe('parseCard', () => {
   });
 
   test('every §5.6 fixture parses to its expected status', () => {
-    for (const name of fs.readdirSync(FIX).filter((f) => f.endsWith('.json') && f !== 'prompt-golden.json' && f !== 'moving-on.json')) {
+    // Pass 2's follow-up and practice fixtures have their own shapes and tests
+    // (tests/coachFollowup.test.js, tests/practice*.test.js).
+    for (const name of fs.readdirSync(FIX).filter((f) => f.endsWith('.json') && f !== 'prompt-golden.json' && f !== 'moving-on.json'
+      && !f.startsWith('followup-') && !f.startsWith('practice-'))) {
       const f = fixture(name);
       const cut = cutCoachText(f.model);
       const r = parseCard(cut.block ? cut.block.raw : null, { answer: cut.text });

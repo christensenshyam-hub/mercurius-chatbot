@@ -1,0 +1,36 @@
+{
+  "description": "Synthetic spec §5.4/§5.6 follow-up fixture: the scripted card (with its sealed key) and each reply's scripted model text and expected coach_state. Never a production response. Calculus: tapping 3x is a miss; Merc asks what happens to the exponent (typed); 'subtract one' is correct and finishes with a practice offer (cos(3x²)).",
+  "question": "Differentiate sin(x²).",
+  "card": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If the inside changed to x³, what factor would go in front of the cosine?\",\"choices\":[{\"id\":\"a\",\"label\":\"3x²\"},{\"id\":\"b\",\"label\":\"3x\"},{\"id\":\"c\",\"label\":\"x³\"}],\"key\":\"a\",\"skill\":{\"subject\":\"Calculus\",\"topic\":\"Derivatives\",\"skill\":\"Chain rule\",\"objective\":\"Differentiate a composite trigonometric function with the chain rule.\"}}</merc_asks>",
+  "steps": [
+    {
+      "reply": {
+        "choiceId": "b"
+      },
+      "visible": "I picked B) 3x",
+      "model": "You brought the 3 down, which is the right start.\n\n<merc_outcome>{\"v\":1,\"assessment\":\"incorrect\",\"outcome\":\"continue\",\"prompt\":\"When you differentiate a power, what happens to its exponent?\"}</merc_outcome>",
+      "expect": {
+        "status": "open",
+        "turn": 1,
+        "prompt": "When you differentiate a power, what happens to its exponent?",
+        "kind": "short_text",
+        "choices": [],
+        "noteIncludes": "it is not the defensible answer",
+        "practiceOffer": false
+      }
+    },
+    {
+      "reply": {
+        "text": "subtract one"
+      },
+      "visible": "subtract one",
+      "model": "Right: the exponent drops by one, so x³ gives 3x², and that is the factor in front of the cosine.\n\n<merc_outcome>{\"v\":1,\"assessment\":\"correct\",\"outcome\":\"finish\"}</merc_outcome>",
+      "expect": {
+        "status": "finished",
+        "turn": 2,
+        "noteIncludes": "Judge their reply yourself",
+        "practiceOffer": true
+      }
+    }
+  ]
+}

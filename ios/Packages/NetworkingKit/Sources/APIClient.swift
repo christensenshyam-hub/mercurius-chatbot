@@ -132,7 +132,8 @@ public final class APIClient: Sendable {
         method: String,
         path: String,
         body: Body?,
-        headers: [String: String] = [:]
+        headers: [String: String] = [:],
+        mapError: (@Sendable (_ statusCode: Int, _ data: Data) -> Error?)? = nil
     ) async throws -> Response {
         var request = try buildRequest(method: method, path: path)
         for (field, value) in headers {
@@ -148,7 +149,7 @@ public final class APIClient: Sendable {
             }
         }
 
-        return try await perform(request: request)
+        return try await perform(request: request, mapError: mapError)
     }
 
     // MARK: - Session id header
@@ -184,7 +185,10 @@ public final class APIClient: Sendable {
 
     // MARK: - Perform
 
-    private func perform<Response: Decodable>(request: URLRequest) async throws -> Response {
+    private func perform<Response: Decodable>(
+        request: URLRequest,
+        mapError: (@Sendable (Int, Data) -> Error?)? = nil
+    ) async throws -> Response {
         let data: Data
         let response: URLResponse
         // How far the request got, so a timeout can tell a network that
@@ -205,6 +209,14 @@ public final class APIClient: Sendable {
             throw APIError.unknown(underlying: "Non-HTTP response")
         }
 
+        // A route's own refusal codes (e.g. practice's 422 `cannot_generate`),
+        // read before the shared mapping, which keeps only the status. A
+        // crisis body still outranks everything (`validate`).
+        if let mapError, !(200...299).contains(http.statusCode),
+           Self.errorBody(from: data)?.isCrisis != true,
+           let mapped = mapError(http.statusCode, data) {
+            throw mapped
+        }
         try Self.validate(statusCode: http.statusCode, data: data)
         if Self.isInterceptedPage(http, data: data) {
             throw APIError.unreachableOnThisNetwork

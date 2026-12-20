@@ -1096,6 +1096,19 @@ public final class ChatViewModel {
         return submitTurn(text: text, image: nil, responseMode: .balanced, kind: .directive(directive))
     }
 
+    /// "Practice this" (a live card) or "Try one on your own" (a closed one
+    /// the server offered practice on): what the practice screen needs to
+    /// start one fresh, independent item at once (spec §5.3, §7). Nil when
+    /// the card offers nothing. It sends nothing and changes no card: the
+    /// card stays as it is for when the student comes back.
+    public func practiceLaunch(for messageId: UUID) -> PracticeLaunch? {
+        guard coachEnabled, let message = messages.first(where: { $0.id == messageId }),
+              message.role == .assistant, let card = message.coach,
+              let skill = card.practiceSkill else { return nil }
+        let source: PracticeLaunch.Source = card.isClosed ? .tryOnYourOwn : .practiceThis
+        return PracticeLaunch(skill: skill, sourceQuestion: precedingUserTurn(before: message), source: source)
+    }
+
     /// "Move on": the card folds away. No request, no score, no reminder.
     public func dismissCard(messageId: UUID) {
         updateCard(messageId) { $0.dismiss() }

@@ -35,6 +35,9 @@ const {
   validate,
   ChatRequest,
   CoachRetryRequest,
+  PracticeItemsRequest,
+  PracticeGradeRequest,
+  PracticeFeedbackRequest,
   ModeRequest,
   QuizRequest,
   ReportCardRequest,
@@ -104,6 +107,8 @@ const { parseCard } = require('./lib/coach/card');
 const { cutCoachText } = require('./lib/coach/cutStage');
 const coachFrames = require('./lib/coach/frames');
 const { buildCoachFrame } = coachFrames;
+const practiceRoutes = require('./lib/practice/routes');
+const practiceMemory = require('./lib/practice/memory');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -2025,14 +2030,13 @@ const hydrateNetworkQuota = dailyLedgerRead('network', async (ip, since, day) =>
 // Every route that checks the daily quotas awaits this before its check.
 // ---------------------------------------------------------------------------
 // Spec R2 coaching limits and refusals (docs/spec-r2/API.md). The limits are
-// code, not prompt: at most COACH_MAX_REPLIES student replies per card, and
-// COACH_MAX_MISSES misses in a row end the sequence with a worked
+// code, not prompt (lib/coach/frames): at most MAX_REPLIES student replies
+// per card, and MAX_MISSES misses in a row end the sequence with a worked
 // explanation. A card reply the token says can't be taken is refused as one
 // SSE error frame (streaming) or a 409 envelope, with no state change.
 // ---------------------------------------------------------------------------
-const COACH_MAX_REPLIES = coachFrames.MAX_REPLIES;
-const COACH_MAX_MISSES = coachFrames.MAX_MISSES;
 const COACH_BLOCK_TOKENS = 220;
+const COACH_OUTCOME_TOKENS = 180;
 const COACH_RETRY_MAX = 2;
 const COACH_REFUSAL_COPY = {
   coach_invalid: "That question isn't open any more. Ask Merc something new.",
@@ -2245,7 +2249,16 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     // A typed reply that asks for direct help ("just show me the steps")
     // gets it at once and closes the card 'explained' (spec §9 follow-up).
     const direct = typeof c.text === 'string' ? coachIntent.directRequest(c.text) : null;
-    coachReply = { payload: p, sid: p.sid, submissionKey, turnKey, choiceId: c.choiceId || null, direct };
+    // Pass 2 (spec §5.4): what the server already knows about this reply,
+    // in code: a tap on a card whose key it sealed is right or wrong, "I'm
+    // not sure" (tapped or typed) is unsure, and the limits (3 replies, 2
+    // misses in a row) force the worked explanation before the call.
+    const pre = coachFrames.preAssess(p, {
+      choiceId: c.choiceId || null,
+      unsureText: typeof c.text === 'string' && coachIntent.unsureReply(c.text),
+      sessionId,
+    });
+    coachReply = { payload: p, sid: p.sid, submissionKey, turnKey, choiceId: c.choiceId || null, direct, pre };
   }
   // A refused or failed card reply never reached the model: it may be sent
   // again (same submission id).
@@ -2355,11 +2368,14 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         card: p.card || {},
         src: p.src || {},
         choiceLabel: idx >= 0 ? labels[idx] || null : null,
-        unsure: coachReply.choiceId === 'unsure',
+        unsure: coachReply.choiceId === 'unsure' || coachReply.pre.assessment === 'unsure',
         replies: p.replies || 0,
         misses: p.misses || 0,
-        forceExplain: (p.replies || 0) + 1 >= COACH_MAX_REPLIES || (p.misses || 0) >= COACH_MAX_MISSES,
+        // preAssess() already counts this reply against both limits, and a
+        // reply it knows is correct finishes even at the reply limit.
+        forceExplain: coachReply.pre.forceExplain,
         directAsk: coachReply.direct,
+        pre: coachReply.pre,
       });
     } else if (!coachRoute.card) coachNote = coachPrompt.noCardNote(coachRoute.reason);
     else if (attachedImage) coachNote = coachPrompt.photoNote;
@@ -2534,6 +2550,9 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     // "show the steps" request gets the balanced budget's room).
     const maxTokens = coachRoute.card
       ? baseMaxTokens + COACH_BLOCK_TOKENS
+      : coachRoute.policy === 'coach_followup'
+        // Pass 2: the follow-up's outcome block (and its next question).
+        ? baseMaxTokens + COACH_OUTCOME_TOKENS
       : coachRoute.policy === 'direct'
         ? Math.max(baseMaxTokens, RESPONSE_MODE_BUDGETS.balanced.maxTokens)
         : baseMaxTokens;
@@ -3366,6 +3385,10 @@ app.post('/api/mode', validate(ModeRequest, { endpoint: '/api/mode' }), asyncRou
 // ---------------------------------------------------------------------------
 // POST /api/quiz — generate a comprehension quiz from conversation history
 // ---------------------------------------------------------------------------
+// Quiz me keeps its "try after a longer conversation" floor (minMessages: 4):
+// it quizzes THIS conversation. Spec R2's single-skill practice path
+// (POST /api/practice/items, lib/practice/routes) reads no history and has
+// no such obstacle (spec §7).
 app.post('/api/quiz', chatLimiter, validate(QuizRequest, { endpoint: '/api/quiz' }), asyncRoute(async (req, res) => {
   const { sessionId } = req.validated;
   // Per-session rate limit — this is an Anthropic-backed route, so it gets the
@@ -3745,6 +3768,37 @@ app.post('/api/coach/retry', chatLimiter, validate(CoachRetryRequest, { endpoint
     return res.status(502).json({ error: 'api_error', message: "Merc couldn't come up with a question right now." });
   }
 }));
+
+// ---------------------------------------------------------------------------
+// Spec R2 Pass 2 — practice (lib/practice/routes; docs/spec-r2/API.md
+// "Practice"): POST /api/practice/items (one fresh item from a skill, no chat
+// history, one helper turn + at most one repair), /grade (deterministic, no
+// model call, independent eligibility from the sealed origin), /feedback
+// (after a graded miss: one Socratic question; the worked explanation on
+// request). 503 coach_disabled while COACH_ENABLED is off.
+// ---------------------------------------------------------------------------
+practiceRoutes.mount(app, {
+  schemas: { PracticeItemsRequest, PracticeGradeRequest, PracticeFeedbackRequest },
+  validate,
+  chatLimiter,
+  asyncRoute,
+  coachOn: () => ANSWER_FIRST_READY && coachConfig.isOn(),
+  refuseIfRateLimited,
+  refuseUnseenSession,
+  readQuotasBack,
+  gate,
+  quotaErrorHandled,
+  sendCrisisResult,
+  claudeCall,
+  helperSystem,
+  helperModel: HELPER_MODEL,
+  firstTextOf,
+  isCrisisReply,
+  crisisSignal,
+  logger,
+  metrics,
+  db,
+});
 
 // ---------------------------------------------------------------------------
 // Mercurius on the web — GET /app (lib/webApp.js). Off unless WEB_APP_ENABLED
@@ -4531,6 +4585,9 @@ const deleteSession = asyncRoute(async (req, res) => {
     // Spec R2: the card-reply dedupe entries for the id (in memory only; the
     // card tokens themselves are stateless and bound to this id).
     coachDedupe.forgetSession(coachToken.sessionTag(sessionId));
+    // Spec R2 Pass 2: the practice routes' memory for the id (graded items,
+    // submission results, feedback turns; lib/practice/memory).
+    practiceMemory.forgetSession(coachToken.sessionTag(sessionId));
     // Log a hash, never the id itself — the logs are not the place a
     // student's bearer capability should live.
     logger.forRequest(req).warn({ sessionHash: claudeCall.hashIp(sessionId), deleted: result.deleted }, 'session erased on request');

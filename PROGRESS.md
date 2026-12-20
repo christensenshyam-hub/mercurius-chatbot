@@ -12,7 +12,7 @@ Reread this file and the matching spec section at the start of every pass.
 | Pass | Spec | Status | Commit | Tests run |
 |---|---|---|---|---|
 | 1 · Answer and ask | §3, §4 (Ask composer), §5.1–5.3, §5.5, §9 response contract | **done** (review fixes in "Pass 1 finisher"; real-model checks are founder handoff) | see `git log` ("Spec R2 pass 1: Answer and ask") | npm test 2547/2547 ×2; swift test 1969/1969 (serial); iOS + Mac builds succeeded; simulator walk on iPhone 16 (see "Pass 1 finisher") |
-| 2 · Adapt and practice | §5.4, §7 (Practice this, grading), §9 practice policies | pending | – | – |
+| 2 · Adapt and practice | §5.4, §7 (Practice this, grading), §9 practice policies | **done** (review fixes in "Pass 2 finisher"; real-model checks are founder handoff) | see `git log` ("Spec R2 pass 2: Adapt and practice") | npm test 2684/2684 ×2; swift test 2035/2035 (serial); iOS + Mac builds succeeded; simulator walk on iPhone 16 (see "Pass 2 finisher") |
 | 3 · Study and Progress | §6, §7 (Quick review, Build a test, Choose a topic, selection), §8 | pending | – | – |
 | 4 · Launch | §4 (onboarding, IA polish), §10, §11, §13 | pending | – | – |
 
@@ -200,6 +200,12 @@ moved to the background; it can only update remote-tracking refs.
 | Pass 1 finisher | `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel` | exit 0: 1969 tests / 312 suites passed (an intermediate run had 1 race in a new test, fixed; see finisher notes) |
 | Pass 1 finisher | `xcodegen generate` + iOS `xcodebuild … build CODE_SIGNING_ALLOWED=NO` (×2, after the last view edit) | BUILD SUCCEEDED, no warnings |
 | Pass 1 finisher | Mac `xcodebuild build … -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' … CODE_SIGNING_ALLOWED=NO` (×2) | BUILD SUCCEEDED |
+| Pass 2 integrator | `npm test` ×2 | exit 0 both: 2668 tests, 2668 pass, 0 fail |
+| Pass 2 integrator | `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel` ×2 | exit 0 both: 2032 tests / 319 suites passed |
+| Pass 2 integrator | `xcodegen generate` + iOS `xcodebuild … build CODE_SIGNING_ALLOWED=NO`; Mac `xcodebuild build … -scheme MercuriusMac …` | BUILD SUCCEEDED both, no warnings |
+| Pass 2 finisher | `npm test` ×3 (first run before a decideFollowup compatibility fix) | run 1: 2682 pass, 2 fail (coachCard limit tests, see finisher D3); runs 2–3: **2684 pass, 0 fail** |
+| Pass 2 finisher | `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel` | exit 0: **2035 tests / 319 suites passed** |
+| Pass 2 finisher | `xcodegen generate` + iOS `xcodebuild … build CODE_SIGNING_ALLOWED=NO`; Mac `xcodebuild build … -scheme MercuriusMac …` | BUILD SUCCEEDED both; no compiler warnings (Mac: only the AppIntents metadata note) |
 
 ## Unverified
 
@@ -214,6 +220,21 @@ Pass 1 (details in each pass-1 section below):
 - A sensitive disclosure that neither `safetyTurn`, `crisisSignal`, `safetyTopic` nor
   `needsSafetyBudget` catches, answered by the model without a block AND without a crisis hand-off,
   can still show "Retry question" (finisher F11 narrows this; it cannot be closed with mocks).
+
+Pass 2 (details in the Pass 2 sections below):
+- Real-model behavior of the keyed card, the `<merc_outcome>` follow-ups, the practice author and the practice
+  feedback prompts (mock only). Practice on a simulator/device, iPad, small phones, VoiceOver (not run).
+- The per-session limit (`SESSION_PER_MIN`, default 10/min) is shared by chat, card replies and every practice
+  route, grading included: a fast student can meet a 429 inside one minute (seen on the mock walk, see
+  "Pass 2 integrator" I5). Unchanged by design (existing quota behavior); flagged for the founder.
+- Finisher: the unit reader is broader but still a table (SI prefixes, common compounds by composition,
+  temperatures); anything else is `unclear` (never a miss). How often real students hit `unclear` is
+  unmeasured. The safety close in practice feedback is static copy (no model reply), chosen over the
+  crisis hotlines for non-crisis disclosures; founder/safety review. The concurrent-opening test does not
+  reproduce the race on a local server (the in-flight reply test does, mutation-checked). In a long
+  thread holding a very tall message, sending sometimes left the viewport on an earlier message and
+  "Jump to latest" needed a second tap (not seen in a fresh chat; scroll code unchanged in Pass 2; not
+  investigated).
 
 ## Pass 1 server (answer and ask) — server implementer notes
 
@@ -641,4 +662,470 @@ second scroll worked); not investigated further (pre-existing control, not chang
 ### Needs founder re-record (snapshots)
 None from the finisher: no existing snapshot renders the card, and the chip wrap only changes
 accessibility sizes.
+
+
+## Pass 2 iOS (adapt and practice) — iOS/iPad/Mac implementer notes
+
+Scope: `ios/` only (plus this note). Not committed (the pass committer commits). Contract followed:
+`docs/spec-r2/API.md` "Pass 2" sections (re-read at the end, after the server agent wrote them; the client was
+aligned to `invalidated`, the grade `status:"invalid"`, the solution object, feedback `token:null` on close and
+the 2-opening cap) and checked against a live mock server (below).
+
+### What was built
+- **NetworkingKit**: `PracticeDTO.swift` (`PracticeItemsRequest` with the server's caps, `PracticeItem` — no
+  key field exists —, `PracticeAnswer` `{choiceId}|{text ≤ 40}`, `PracticeSubmission` with `hintsSeen`/`revealed`,
+  `PracticeGradeResult` `correct|incorrect|unclear|invalid` (nothing about the key is kept from an ungraded
+  answer), `PracticeFeedback` incl. `invalidated`; lenient `PracticeFrames` decoding that drops what it can't
+  show: 3–4 unique choices, known type, token, genVersion 1); `APIClient+Practice.swift` (`PracticeServing`:
+  items, grade, feedback). `CoachStateEvent` gains `kind` and `invalidated`; `practiceOffer` decodes
+  `{skill:{…}}` (server shape) or flat fields; an `open` turn never carries an offer. `ReportContext.itemId`
+  (+ `practiceSurface`), omitted when nil.
+- **ChatFeature/Coach**: `CoachCardState.practiceSkill` (live card → its own skill = "Practice this"; closed →
+  only the server's `practiceOffer` = "Try one on your own"; set-aside/pending → none), `invalidated`
+  (optional, old meta decodes unchanged) clears skill, bank eligibility and offer; `apply` keeps a
+  `two_interpretations` kind on a continue. `CoachCardPlacement`: once the student replied, the card is drawn
+  under Merc's newest FINISHED follow-up (never a streaming or failed one), so the smaller question / closing
+  note / "Try one on your own" read in order; state and ids never move. `MercAsksCard`: "Practice this" chip on
+  a live card with a skill, "Try one on your own" on a closed card with an offer; an invalidated card is not
+  drawn. `ChatViewModel.practiceLaunch(for:)` (sends nothing, changes no card). Explain-more footer stays hidden
+  under a moved live card.
+- **ChatFeature/Practice** (new): `PracticeItemState` (pure; submit → grading → graded / unclear / invalid;
+  one targeted-question exchange; explanation on request only after grading; report), `PracticeSessionModel`
+  (starts the item on open; "Try another" / "Try a harder one" (`level: challenge`) / "Get a replacement" all
+  send `avoid` with every stem served; a newer load wins; crisis → `.support`), `PracticeResultRecording` +
+  `TransientPracticeResults` (record once per item, exclusions honoured, `savesResults == false` → the screen
+  says "Results from this screen aren't saved."), `PracticeView` (sheet; MC rows in the `CheckQuizCard`
+  layout, numeric field with the unit beside it; after grading only the student's own pick is marked, in words
+  + glyph; the key appears only in the worked explanation; "Report a problem" menu with the existing reasons).
+  `ChatView` presents it as `ActiveSheet.practice` (one at a time; a second tap while it is up does nothing);
+  new optional `practiceResults` init parameter for Pass 3's study bank.
+
+### Decisions (Pass 2 iOS)
+- J1. **Practice is a sheet**, not inline in the thread: the item, its feedback exchange and "Try another" are
+  their own surface (the "no modal" rule is about the Merc asks card). Done closes it at any point; nothing
+  must be finished. Pass 3's Study can present the same `PracticeView`.
+- J2. **No hint or reveal before the first submission** on this screen, so every first submission goes with
+  `hintsSeen:false, revealed:false`; eligibility is the server's `eligible` (sealed origin + its memory). After a
+  miss the item is never re-graded (no guided retry submission in Pass 2); the targeted question is coaching,
+  not a grade.
+- J3. **"See the worked explanation" uses the grade's own `explanation` + `solution`** (already returned by
+  `/grade`), not `feedback {explain:true}`: same sealed text, no extra request. An `explained` feedback close
+  opens it automatically (the server already chose to explain).
+- J4. **The card follows the exchange** (`CoachCardPlacement`): DESIGN §5 says the card belongs to its source
+  answer; with Pass 2's smaller next questions, drawing it only there put the new question above the reply that
+  introduces it. Ownership, persistence and ids are unchanged; only the draw position moves.
+- J5. **Merc was wrong** (`coach_state.invalidated`): the card is dropped from the thread (not drawn), its skill
+  and offer are cleared so nothing derived from that answer is offered or saved. On a practice item
+  (`feedback.invalidated`) the item is excluded from results and the screen offers a replacement.
+- J6. **422 from `/api/practice/items` is shown as retryable** ("Merc couldn't write a problem it could check
+  this time. Try again."): `APIClient.validate` maps 422 to `unknown("HTTP 422")` without the body, so
+  `cannot_generate` (not retryable) is not told apart. Changing the shared 422 mapping was judged riskier than a
+  Retry that fails honestly again.
+- J7. **Slip vs principle**: the miss shows "Check the unit." / "Close: check the sign." / "…power of ten." /
+  "…rounding." only for the server's comparison reasons; any other miss says only "Not quite" (never a guessed
+  misconception).
+- J8. "Retry" for a targeted question that didn't load is offered once (server cap `MAX_FEEDBACK_OPENINGS = 2`).
+
+### Commands run (Pass 2 iOS)
+Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+
+| Command | Result |
+|---|---|
+| `swift test --scratch-path <scratch>/swiftbuild --filter "PracticeDTOTests\|PracticeSessionTests\|CoachAdaptiveTests\|CoachCardStateTests"` (iterations) | final: 71 tests / 7 suites passed |
+| `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel` (mid-pass) | exit 0: 2010 tests / 315 suites |
+| same, after the server re-recorded `pass1-transcript.json` | 1 failure: `CoachWireReplayTests` expected Pass 1's typed turn after "I'm not sure"; the new recording has a smaller 2-choice question. Test updated to Pass 2 behavior (+ checks the explained close offers "Try one on your own" on Chain rule) |
+| same (final) | exit 0: **2015 tests / 315 suites passed**, no warnings in touched files; log `<scratch>/swifttest-pass2-ios-final.log` |
+| `cd ios && xcodegen generate` + `xcodebuild -scheme Mercurius -destination 'generic/platform=iOS Simulator' -derivedDataPath <scratch>/dd build CODE_SIGNING_ALLOWED=NO` (final) | BUILD SUCCEEDED, 0 warnings (`<scratch>/xcodebuild-pass2-ios.log`) |
+| `xcodebuild build -project Mercurius.xcodeproj -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' -derivedDataPath <scratch>/mac-dd CODE_SIGNING_ALLOWED=NO` (final) | BUILD SUCCEEDED, 0 compiler warnings (`<scratch>/xcodebuild-pass2-mac.log`) |
+| manual contract: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4263 SQLITE_PATH=<scratch>/ios-pass2.db SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 node server.js` (started once, stopped by PID) | a temporary Swift suite (deleted after) drove the REAL `APIClient` + `PracticeSessionModel`: chemistry item (numeric, unit "mol H₂O", no key on the wire); "6 + x" → `unclear` (server copy, not recorded); "5 mol H₂O" → graded miss, recorded once `eligible:true`; targeted question auto-opened (2 choices + token, turn 0); reply "a" → `finished` with verdict; explanation + solution "6 mol H₂O" on request; report → 200 (`surface:"practice"`, `itemId`), attempt excluded; replacement → honest 422 failure (the unscripted mock writes the same item, which the server's `avoid` rule rejects). Calculus MC item: correct → `eligible:true`; same submission again → same result; another session's grade → `status:"invalid"` decoded as `.invalid`; feedback on a correct answer → 422. Card replies via `python3 -I <scratch>/p2tools/chatflow.py` (chemistry fixture): "b" → `coach_state{open, turn 1}` (no prompt); "unsure","unsure" → `open` with "Which part of the problem runs out first?" + 2 choices + `kind`, then `explained` + `practiceOffer{skill:{version:1,…}}`. Those frames replayed through `parseChatEvent` + `CoachCardState.apply`: decoded, kinds kept, `practiceSkill` = Limiting reactants after `explained` |
+
+New tests: `NetworkingKit/Tests/PracticeDTOTests.swift`, `ChatFeature/Tests/PracticeSessionTests.swift`,
+`ChatFeature/Tests/CoachAdaptiveTests.swift`; `ChatFeature/Tests/CoachWireReplayTests.swift` updated.
+
+### Needs founder re-record (snapshots; not run)
+None expected: no snapshot covers `MercAsksCard` or the new `PracticeView`. New looks without a snapshot: the
+"Practice this" / "Try one on your own" chips, the card drawn under a follow-up, every `PracticeView` state
+(loading, item MC/numeric, unclear, verdict + targeted question, worked explanation, reported, invalid,
+crisis).
+
+### Unverified (Pass 2 iOS)
+- Not run on a simulator or device: `PracticeView` at small phone / iPad / AX sizes, VoiceOver order, the
+  numeric keyboard, the card moving under a follow-up while the list scrolls. UI tests not run.
+- Real model: none (mock only). The mock always writes the same item per skill, so "Try another" on the mock
+  server fails honestly after the first item; with a real model it should vary (not checked).
+- `cannot_generate` vs `invalid_result` are not told apart on the device (J6).
+- Practice results are transient (Pass 3 study bank); nothing persists across a relaunch, and an open practice
+  sheet is not restored after the app is killed.
+- Telemetry events `practice_started` / `independent_submission` (DESIGN §9) are not emitted: no
+  `CoachTelemetry` sink exists yet.
+- "Practice this" offers nothing for a card whose skill the server dropped (`skill:null`); manual skill
+  selection / "Choose a topic" is Pass 3.
+- Mac: unchanged (no `coach_v1`, no cards, so no practice entry); `PracticeView` compiles on macOS but is unused
+  there.
+
+## Pass 2 server (adapt and practice) — server implementer notes
+
+Scope: everything outside `ios/`. Not committed (the pass committer commits). Contract: `docs/spec-r2/API.md`
+("Pass 2: where a card reply goes", "Pass 2: practice"). Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+
+### What was built
+- **Card replies decided in code** (`lib/coach/frames.js` `preAssess` + `decideFollowup` + `followupFrame`): a keyed
+  tap is right/wrong in code; "I'm not sure" (tap, or a typed whole-message "I don't know"/"idk",
+  `lib/coach/intent.js` `unsureReply`) is unsure; `misses` = consecutive incorrect/unsure (`unclear` never counts,
+  `partial`/`correct` reset); correct → `finished` + `practiceOffer {skill}`; 2nd miss in a row, 3rd reply or a typed
+  direct request → `explained` + offer (forced in the note BEFORE the call when the server can see it; a typed
+  second miss is caught after the call from the outcome block, with a "last chance" note); "Merc was wrong" →
+  `finished` + `invalidated:true`, no miss, no offer; refusal/crisis → `finished` (Pass 1); malformed outcome →
+  `finished`, no offer; no outcome → `open` (Pass 1); continue → `open`, `turn+1`, the model's smaller question
+  (`prompt`, `kind`, `choices`, sealed `key`) when it passes the card rules. A `<merc_asks>` block on a follow-up is
+  never used (never a second card). Stale turn / ownership / choice-id / duplicate / closed checks are Pass 1's,
+  unchanged (no state change, no model call); a new smaller question has its own choice ids.
+- `lib/coach/outcome.js` (strict `<merc_outcome>` parser), `lib/coach/card.js` (optional `key`, shared `checkTurn`),
+  `lib/coach/token.js` (`seal`/`unseal`: AES-256-GCM, HKDF per purpose from the coach secret, session-bound, aged),
+  `lib/coach/prompt.js` (card grammar asks for `"key"`; `followupNote` has one instruction per §5.4 branch plus the
+  outcome grammar `COACH_OUTCOME_GRAMMAR`; all source material still quoted), `server.js` (pre-assessment wiring,
+  +180 output tokens on `coach_followup`).
+- **Practice** (`lib/practice/`): `routes.js` (`mount(app, deps)`, the #151 pattern), `item.js` (validation +
+  `readReply`), `numeric.js` (number/unit reader, no eval), `grade.js` (sealed item tokens, deterministic grading,
+  eligibility from the sealed origin), `memory.js` (24 h in-process: submission results, graded items, assisted
+  items, feedback openings/turns), `prompt.js` (practice author + feedback policies, spec §9). Routes:
+  `POST /api/practice/items|grade|feedback` (see API.md); `DELETE /api/session` also forgets practice memory.
+- `lib/schemas.js`: `PracticeSkill`, `PracticeItemsRequest`, `PracticeGradeRequest`, `PracticeFeedbackRequest`;
+  `ReportContext.surface` accepts `practice`, new `ReportContext.itemId`. `lib/metrics.js`: `practice_total{route,status}`.
+- `lib/anthropicMock.js`: follow-up replies end with the outcome block for each note branch; `MOCK_CARD` has a key;
+  practice author / feedback JSON branches (unscripted: the §5.6 chemistry and calculus items by skill keyword,
+  else arithmetic items; scripted: `MOCK_PRACTICE_B64`, `MOCK_PRACTICE_REPAIR_B64`, `MOCK_FEEDBACK_B64`).
+- Fixtures: `tests/fixtures/spec-r2/followup-{chemistry,calculus,correct,unsure,typed-misses,partial,merc-wrong,second-card}.json`,
+  `practice-chem-6h2-5o2.json`, `practice-calc-cos3x2.json` (README updated). Wire transcript re-recorded (below).
+- Tests (new): `tests/coachFollowup.test.js` (32: decision table, sealed key, notes per branch, every fixture walked
+  end to end, "correct / misconception / I don't know → different next steps", stale turn without state change,
+  ownership, choice ids, server-over-model assessment, 3-reply limit, chemistry "two guided + one independent
+  correct = 1/1", calculus item graded after a miss), `tests/practiceNumeric.test.js` (31), `tests/practiceItem.test.js`
+  (13), `tests/practiceGrade.test.js` (13), `tests/practiceRoutes.test.js` (22: 503 off, no-history item, test mode,
+  one repair max, 422 invalid_result / cannot_generate, short subset, source reuse, crisis, strict bodies, quota
+  charging, eligibility/duplicates/foreign tokens, session delete, feedback after-grading rules, explain without
+  a call, reply branches, invalidation, token misuse, opening cap, practice report). `tests/coachCard.test.js`:
+  its fixture sweep skips the two new fixture shapes.
+- Docs: `docs/spec-r2/API.md` (Pass 2 sections, output grammar, request estimate), `CLAUDE.md` (contract markers
+  line), comment above `/api/quiz` (Quiz me keeps its history floor; practice has none: the "Docs and code" row
+  `server.js:3073, :3096`).
+
+### Decisions (Pass 2 server)
+- T1. **The card's keyed choice is sealed in the card token** (differs from DESIGN §3 "No answer key in the block"):
+  the answer-first prompt asks for `"key"` on a single-choice card; `parseCard` keeps it only if it is one of the
+  card's ids (else the card still works, unkeyed); `openCardFrame` seals it (`ks`, purpose `card-key`) and never
+  puts it in a frame. Reason: spec §9 "Server or app code must assign and validate … routing" and DESIGN §0
+  "server code decides": with the key, a tap's right/wrong, the 2-miss limit and the practice offer are code, not
+  the model's say-so. Unkeyed taps (Pass 1 cards, `two_interpretations`) and typed replies are judged by the
+  follow-up's outcome block, clamped.
+- T2. **Correct always finishes** (no optional transfer question): spec §5.4 allows "if useful, ask one short
+  prediction" for a correct tap; this pass's brief says correct → one-sentence insight + finish + offer practice,
+  and finishing is the reading that adds no extra turn. A model `continue` on a correct reply is clamped.
+- T3. **A miss the server saw itself is never closed by the model** (`finish` on a keyed wrong tap or "I'm not sure"
+  → stays `open`, the miss stands); `explain` is honoured (never harmful).
+- T4. **No outcome block = Pass 1 behavior (`open`, turn+1)**; a malformed one = `finished` without an offer
+  (DESIGN §4). This keeps the answer and the exchange usable when a model forgets the block.
+- T5. **`practiceOffer` on every normal close** (`finished` by correct/finish, `explained`), never on `invalidated`,
+  refusal/crisis or malformed; it needs the card's skill, which now rides in the token (`sk`). Cards minted before
+  this change have no `sk` → `practiceOffer:null`.
+- T6. **"Merc was wrong" is `finished` + `invalidated:true`**, not a new status, so a Pass 1 client reads it as a
+  closed card. No miss, no offer; the client drops derived items (iOS note J5).
+- T7. **A bare number is graded in the item's unit** (differs from DESIGN §6 "missing unit → unclear"): the item
+  sends its `unit` and the app shows it beside the field, so asking again would be a false "unclear". A recognised
+  different unit is converted within its dimension (g/kg, mL/L, cm/m, min/s, mmol/mol); another dimension or another
+  chemical formula ("6 mol O2" for mol H₂O) is `wrong_unit` (a miss). Expressions (`2+3`, `sqrt(4)`) are `unclear`.
+- T8. **Feedback "after grading only"** without a feedback token from `/grade`: the request carries the graded
+  `response`, which the server re-checks against the sealed key (`not_graded` / `nothing_to_coach`); a `test` item
+  needs its grade in server memory (`409 not_submitted`); a `practice` item without one is coached but marked
+  assisted (its later grade is never independent). This matches the iOS client's DESIGN-shaped body and protects
+  scores across a restart.
+- T9. **Charging**: items = one counted helper turn + ≤ 1 repair as a follow-up call; feedback opening = follow-up
+  call (it is automatic), capped at 2 per item; each feedback reply = counted helper turn; worked explanation, the
+  limit close and a typed "show me the steps" = no call (the sealed, validated explanation); grading = no call.
+- T10. **Memory**: one replica, 24 h, 20,000 entries (`lib/practice/memory.js`); `firstAttempt` and submission
+  dedupe are best effort on the server; Pass 3's device record (first graded submission per item) is the source of
+  truth. Item tokens live 30 days (cached Study items), card and feedback tokens 7 days.
+- T11. **Origins**: only `practice` and `test` are eligible (`ELIGIBLE_ORIGINS`); no other origin is minted today.
+  A Merc asks reply is a chat turn and never reaches `/grade`.
+- T12. **Wire transcript re-recorded** (`SPEC_R2_WIRE_RECORD=1`): `chemistry-reply-choice` / `calculus-reply-typed`
+  (follow-up deltas end with the blank line before the cut outcome block; same frames), `calculus-reply-unsure` (now
+  carries the mock's smaller `prompt`/`kind`/`choices`), `calculus-reply-third-explained` and
+  `chemistry-reply-typed-direct` (`practiceOffer {skill}` instead of `null`). The Swift `CoachWire` suites pass on it
+  (below).
+
+### Commands run (Pass 2 server)
+| Command | Result |
+|---|---|
+| `node --test tests/coachChat.test.js tests/coachCard.test.js tests/coachPrompt.test.js tests/coachRouting.test.js tests/coachCutStage.test.js tests/specR2WireContract.test.js tests/anthropicMock.test.js tests/schemas.test.js` (after the follow-up change) | 239 pass, 1 fail: the wire transcript drift (T12) |
+| `SPEC_R2_WIRE_RECORD=1 node --test tests/specR2WireContract.test.js`, then `node --test tests/specR2WireContract.test.js` | 10 pass both; diff of the 5 changed steps reviewed (T12) |
+| `node --test tests/practiceNumeric.test.js` / `practiceItem` / `practiceGrade` / `coachFollowup` / `practiceRoutes` (while writing) | 31 / 13 / 13 / 32 / 22 pass after fixes (an earlier run: nearCopy kept punctuation tokens; the server-over-model test expected a model "finish" to close a keyed miss, changed to T3) |
+| `npm test` (first full run) | 2657 pass, 1 fail: `coachCard` fixture sweep read the new fixture shapes (filter added) |
+| `npm test` ×3 (final, logs `<scratch>/p2-npmtest-{2,3,4}.log`) | exit 0 each: **2658 tests, 2658 pass, 0 fail** (golden test included) |
+| `node scripts/sync-widget.mjs --check` | exit 0 |
+| mutation: `decideFollowup` reads the model's assessment before the server's | `coachFollowup` 4 fail; restored, 32 pass |
+| mutation: `gradeOne` ignores the sealed origin | `practiceGrade`+`practiceRoutes` 1 fail (other origins); restored |
+| `cd ios/Packages && swift test --scratch-path <scratch>/swiftbuild-p2server --filter "CoachWire" --no-parallel` (read-only on `ios/`, the iOS agent's tree at that moment) | exit 0: 21 tests / 5 suites passed on the re-recorded transcript |
+| manual: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4263 SQLITE_PATH=<scratch>/p2-manual.db SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 USE_UNIFIED_PROMPT=1 node server.js` (PID 17219, stopped by PID; port free after) | card (no key in the frame) → wrong tap `open` turn 1 with a 2-choice smaller question → keyed tap `finished` turn 2 + `practiceOffer` → `/practice/items` 200 (no history) → `/grade` miss `reason:off`, `eligible:true` → `/feedback` opening `open` |
+
+### Unverified (Pass 2 server)
+- Real-model behavior of the keyed card, the follow-up outcome block (compliance, assessment quality, questions
+  that don't repeat the answer), the practice author (validity rate, repair rate, diversity, no copyrighted items)
+  and feedback prompts: mock only. Founder handoff with a real key.
+- Postgres (`node scripts/pg-smoke.mjs`): no SQL added (practice memory is in process).
+- iOS ↔ server for practice checked only through the iOS agent's DTOs as read and their own live-mock check
+  (their note); the shared wire transcript has no practice steps yet (integrator).
+- `firstAttempt` / assisted memory is lost on a server restart (T10); short-answer/rubric items are not built
+  (spec §7 "start with single choice and numeric").
+
+### Needs founder re-record (snapshots)
+None from the server.
+
+### Request estimate (from the code; mock-counted, not measured)
+Card reply: 1 counted chat call (+180 output tokens). Practice this / one item: 1 helper call (+ ≤ 1 repair,
+follow-up). Five-question review (`count: 5`): 1 helper call (+ ≤ 1 repair). Grading: 0. Miss feedback: opening 1
+follow-up call (≤ 2 per item), each reply 1 counted helper call, worked explanation 0.
+
+## Pass 2 integrator (server ↔ iOS contract, adapt and practice)
+
+Not committed (the integrator does not commit). Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+
+### Contract check (field by field)
+Server `lib/practice/routes.js`, `lib/practice/grade.js`, `lib/coach/frames.js`, `lib/schemas.js`
+(`PracticeItemsRequest`, `PracticeGradeRequest`, `PracticeFeedbackRequest`, `ReportContext`) against
+`NetworkingKit/Sources/PracticeDTO.swift`, `APIClient+Practice.swift`, `CoachDTO.swift`, `ReportDTO.swift`,
+`APIClient+Report.swift`, `ChatFeature/Sources/Practice/PracticeSession.swift`: request keys and caps (skill
+fields 120/300 and `version: 1`, `count` 1–5, `avoid` ≤ 5 × 300, `source.q` ≤ 600, nil keys omitted; grade text
+≤ 40 after trim, UUID submission ids, `hintsSeen`/`revealed`; feedback `turn`, `token`, one of `choiceId`/`text`
+≤ 500; report `surface:"practice"` + base64url `itemId`), response shapes (items without any key field, the
+`skill`/`requested`/`repaired` extras ignored; grade `status` graded/unclear/invalid, solution object
+`{choiceId,label,text}` / `{value,unit,text}`, `duplicate`; feedback `token:null` on close, `invalidated`),
+`coach_state` (`kind`, `prompt`/`choices`, `practiceOffer {skill}`, `invalidated`), error codes (503
+`coach_disabled` → "Practice isn't available", 503 crisis → hotlines, 409 `stale_turn`/`coach_invalid`/
+`coach_closed`, 429 `feedback_limit`/`rate_limited`, 422 `invalid_result`/`cannot_generate`). The card skill the
+client sends back is always a server-validated one (subject ≥ 1 char, so the items route's `subject.min(1)`
+can't refuse it). No field-name, frame or token mismatch found. Gaps found and fixed:
+
+### Fixes
+- I1. **`cannot_generate` and `invalid_result` were indistinguishable on the device** (iOS note J6): the shared
+  status mapping turns every 422 into `unknown("HTTP 422")` (other features compare that string exactly, so it is
+  unchanged). New additive hook `APIClient.send(…, mapError:)`, called only for non-2xx bodies that aren't a
+  crisis, and `PracticeError.map` (422 + `error` code only); `practiceItems` uses it. `PracticeSessionModel`:
+  `cannot_generate` → the server's copy, no Retry; `invalid_result` → "Merc couldn't write a problem it could check
+  this time. Try again." with Retry; the old `unknown("HTTP 422")` path stays for older servers.
+- I2. **One malformed field or element lost the whole payload.** A mistyped `practiceOffer`, `kind` or
+  `invalidated` made the whole `coach_state` undecodable (the reply then closed the card without its next turn);
+  one bad item or grade result failed the whole items/grade decode (`APIError.decoding`, not retryable). Now
+  `CoachFrames.Tolerant<Value>` drops just that field / element (spec §9 malformed metadata).
+- I3. **A grade with an unknown `status` was read as graded** if it carried `correct`. Now only `graded` (or a
+  status-less result from an older server) is a grade; anything else is "unclear" (no grade invented, spec §7).
+- I4. **The mock server couldn't run the client's own end-to-end flow** (test tooling only, `lib/anthropicMock.js`):
+  (a) the practice author request quotes the student's problem, so a `MOCK_SAY_B64` tag in it made the mock answer
+  the CHAT text instead of practice JSON (every "Practice this" from a scripted chat question failed 422); practice
+  author/feedback requests now ignore `MOCK_SAY_B64`. (b) "Try another" always got the same item back, which the
+  server's `avoid` rule rejects (422 on the mock): the unscripted mock now skips items quoted in `<avoid>` (a second
+  §5.6-style chemistry and calculus item, then arithmetic items). Production code paths are unchanged.
+
+### Tests added
+- `tests/specR2Pass2WireContract.test.js` (10) + `tests/fixtures/spec-r2/wire/pass2-transcript.json` (21 steps):
+  the real server (mock), iOS-shaped requests, §5.6 fixtures — wrong tap → smaller 2-choice question on the SAME
+  card; right tap → `finished` + offer; "Try one on your own" with no history; unclear (not a miss); a correct
+  first submission = 1 independent result and its network retry `duplicate` (the spec's "two guided + one
+  independent correct = 1/1"); "Try another" with `avoid`; a power-of-ten miss; the targeted question, a reply, a
+  stale reply 409, "I'm not sure" at the miss limit → explained (no call); a practice report; calculus "Practice
+  this" on a live card (−6x sin(3x²) only after grading); "Merc was wrong" (`invalidated`, no offer);
+  `cannot_generate` / `invalid_result`.
+- `NetworkingKit/Tests/PracticeWireTranscriptTests.swift` (12): every recorded frame/body decodes as expected and
+  every recorded practice request is exactly what the client's encoders produce.
+- `ChatFeature/Tests/PracticeWireReplayTests.swift` (1 walk): `ChatViewModel` (recorded chat frames) +
+  `PracticeSessionModel` over the REAL `APIClient` (a private URLProtocol answers from the recording and fails on
+  any request that differs, binding `{{sub:N}}` to the client's ids): the full walk above, a dropped connection
+  on the correct submission (same submission id on retry, recorded once), the report excluding the miss, the
+  calculus item, the invalidated card offering no practice, both 422s.
+- `tests/fixtures/spec-r2/wire/pass2-decoding-cases.json` + `NetworkingKit/Tests/PracticeDecodingFixtureTests.swift`
+  (4 tests, 36 cases): Pass 1 (old) and Pass 2 (new) `coach_state`, unknown fields (incl. a leaked `assessment`/
+  `key`/`correctId`), unknown kinds, wrong types, items/grades/feedback the app can't show.
+
+### Decisions (Pass 2 integrator)
+- I5. **Rate limit unchanged.** The mock walk hit `429 rate_limited` on its 11th request inside a minute
+  (`SESSION_PER_MIN`=10 counts chat, card replies, items, grades and feedback alike, per DESIGN §6). Changing it
+  would change existing quota behavior; the client already shows the wait and keeps the submission id for the
+  retry. Flagged (top "Unverified").
+- I6. **The client's own transcript (`pass2-transcript.json`) is separate from Pass 1's**, so neither recording
+  has to be re-recorded when the other pass's frames change; both are checked by `npm test` and `swift test`.
+- I7. **Feedback refusals keep the shared mapping** (409 → `unknown("HTTP 409")`, 429 → `rateLimited`): the
+  client already handles each as "the reply is yours to send again" / Retry once for the opening; only the items
+  422 needed its code (I1).
+
+### Commands run (Pass 2 integrator)
+| Command | Result |
+|---|---|
+| `npm test` (before any change) | exit 0: 2658 tests, 2658 pass |
+| `node --test tests/practiceRoutes.test.js tests/coachFollowup.test.js tests/anthropicMock.test.js tests/practiceItem.test.js` (after I4) | 139 pass, 0 fail |
+| `SPEC_R2_WIRE_RECORD=1 node --test tests/specR2Pass2WireContract.test.js`, then `node --test tests/specR2Pass2WireContract.test.js` ×2 | 10 pass each; transcript written (21 steps), reproduces exactly |
+| `swift test --scratch-path <scratch>/swiftbuild --filter "PracticeWire\|PracticeDecodingFixture\|PracticeDTOTests\|PracticeSession\|CoachAdaptive\|CoachWire\|SSEParserCoach\|CoachCardState"` | first: compile error (a `try` before `??`), fixed; then 1 miscount (6 chat steps, not 7) and the replay failing because recorded grade bodies echo `{{sub:N}}` (the URLProtocol now maps them back to the client's ids); final 128 tests / 19 suites passed |
+| mutation: `PracticeSessionModel.answerFeedback` sends `turn + 1` | `PracticeWireReplayTests` fails (`feedback-reply-incorrect` body ≠ recorded); restored (`grep` count 0) |
+| manual: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4271 SQLITE_PATH=<scratch>/p2-integ.db SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 USE_UNIFIED_PROMPT=1 node server.js` (PID 21057, stopped by PID; port free after) + `python3 -I <scratch>/p2tools/integ_walk.py` | card (no key in the frame) → wrong tap: `open` turn 1, "After the first step is done, which given value is still left over?" (2 choices) → right tap: `finished` turn 2 + `practiceOffer{skill}` → items 200 (6 mol H₂ / 5 mol O₂, unit mol H₂O, no key in the body) → "6 + x" unclear (`expression`, not eligible) → "6 mol H2O" correct, eligible, firstAttempt → same submission: `duplicate` → "Try another" 200 (4 mol H₂ / 3 mol O₂) → "40 mol H2O" miss `power_of_ten`, eligible → feedback open (2 choices) → [first run: 429 `rate_limited` here, I5; rerun with a 61 s pause] reply `open` turn 1 → "unsure" `explained` with the worked explanation → report 200 → a third item (arithmetic: mock) → empty subject 400 |
+| `npm test` ×2 (final) | exit 0 both: **2668 tests, 2668 pass, 0 fail** |
+| `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel` (final ×2; the second after fixing 2 new warnings in the replay test) | exit 0 both: **2032 tests / 319 suites passed**; no warnings in touched files |
+| `cd ios && xcodegen generate` + `xcodebuild -scheme Mercurius -destination 'generic/platform=iOS Simulator' -derivedDataPath <scratch>/dd build CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED, no warnings (`<scratch>/p2-integ-xcodebuild-ios.log`) |
+| `xcodebuild build -project Mercurius.xcodeproj -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' -derivedDataPath <scratch>/mac-dd CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED, no warnings (`<scratch>/p2-integ-xcodebuild-mac.log`) |
+
+Files (integrator): `lib/anthropicMock.js` (I4), `tests/specR2Pass2WireContract.test.js` (new),
+`tests/fixtures/spec-r2/wire/pass2-transcript.json` (new), `tests/fixtures/spec-r2/wire/pass2-decoding-cases.json`
+(new), `tests/fixtures/spec-r2/README.md`, `docs/spec-r2/API.md`; `NetworkingKit/Sources/APIClient.swift` (I1 hook),
+`NetworkingKit/Sources/APIClient+Practice.swift`, `NetworkingKit/Sources/PracticeDTO.swift` (I1–I3),
+`NetworkingKit/Sources/CoachDTO.swift` (I2), `ChatFeature/Sources/Practice/PracticeSession.swift` (I1),
+`NetworkingKit/Tests/PracticeWireTranscriptTests.swift` (new), `NetworkingKit/Tests/PracticeDecodingFixtureTests.swift`
+(new), `ChatFeature/Tests/PracticeWireReplayTests.swift` (new).
+
+### Needs founder re-record (snapshots)
+None new from the integrator (no view changed; the only visible difference is the `cannot_generate` copy without
+"Try again", which no snapshot covers).
+
+### Unverified (Pass 2 integrator)
+- Not run on a simulator or device; the app's practice sheet was driven only through its view model (replay) and
+  the mock server through curl-style requests.
+- Real model: none. The mock's third "Try another" on one skill is an arithmetic item (mock content only).
+- `cannot_generate` copy on a real device; Postgres (no SQL added in Pass 2).
+
+## Pass 2 finisher (review fixes, simulator, commit)
+
+Scratch = `/private/tmp/claude-501/-Users-shyamchristensen-Desktop/953506cc-134c-4bf0-ad11-cb785fc4ddbc/scratchpad/spec-r2`.
+Every reviewer finding was checked against the code (most reproduced with `node -e` or a test that failed
+first) before it was fixed. None was rejected; R4's "concurrent openings" part could not be reproduced on a
+local server but the check-then-await-then-write order was real and was fixed anyway.
+
+### Fixes (with regression tests)
+- R1 **Equivalent units graded `wrong_unit`** (`lib/practice/numeric.js`). Units now carry a dimension
+  signature over base quantities (g, m, s, mol) with a factor, and compounds the table never listed are read
+  by composition (`g/mol`, `grams/mol`, `g per mol`, `kJ/mol`, `J/mol`, `meters/second`, `N/kg` = m/s², `m/s2`);
+  temperatures convert with offsets (373.15 K = 100 °C, 212 °F). Only a unit read in a different KNOWN
+  dimension, or a different chemical formula, is `wrong_unit`; a literal on either side, or "degrees"
+  against a temperature, is `unclear` (`unit_unclear`), never counted. Tests: practiceNumeric "review fixes"
+  (5 tests).
+- R2 **Hedged / multi-number answers graded correct** (`parse`): a second number outside a unit or formula
+  ("4 or 5", "6 mol or 7 mol", "-6 sin(3x^2)") or a hedge word (or/and/not/maybe/probably/…/think) →
+  `ambiguous` (unclear). A unitless key accepts a percent ("25%" = 0.25) and nothing else after the number
+  ("-6x", "6 apples" → unclear). Tests: practiceNumeric, practiceGrade.
+- R8 **Typos and missing units graded as misses**: a formula one look-alike away from the key's (0/O, 1/l/I,
+  a missing or extra subscript digit: "H20", "HO") → `formula_unclear` "Check what you're counting: type the
+  answer in mol H₂O."; a formula with no amount unit ("6 H2O") → `unit_unclear`; a substance word maps
+  through a small table (water, oxygen, …) and anything it can't map is unclear (so "6 mol oxygen" for mol H₂O
+  is no longer CORRECT, which it was); a bare fraction for a `%` key ("0.25" for 25 %) → `percent_form`. Every
+  unclear decision is taken before the value is compared, so it never tells the student anything about the
+  key (test "the unclear decision never depends on the value"). `lib/practice/grade.js` maps compare's
+  unclear to a non-graded result with `unclearMessage` (names only the unit the item already shows).
+- R3 **Correct third reply forced into "explained"** (`lib/coach/frames.js` `preAssess`, `lib/coach/prompt.js`
+  `branchLine`, `server.js` follow-up note, `lib/practice/routes.js`): a reply the server knows is right is
+  never `forceExplain`; `decideFollowup` finishes it (`finished` + offer); the note's "correct" branch comes
+  before the limit branch; practice feedback confirms it with one call. Tests: coachFollowup "a third reply
+  the server knows is right finishes", practiceRoutes "a third reply the server knows is right is confirmed".
+- R9 **"Merc explained this one" without an explanation** (`decideFollowup`): a limit first reached in the
+  model's own assessment (typed 2nd miss) is `explained` only when the outcome block says `explain`; otherwise
+  the card closes `finished` + `practiceOffer` (Show steps stays available). Practice feedback turns that case
+  into `explained` with the sealed worked explanation (it has one). Callers without a pre-assessment (Pass 1
+  tests) still read limits known before the call as forced (`forced` fallback). Test: coachFollowup "a typed
+  second miss the model did NOT explain closes as finished".
+- R7 **Answer-key oracle on test items** (`/api/practice/feedback`): the `test` + ungraded → `409
+  not_submitted` check now runs before the right/wrong check (same code for every choice), and an ungraded
+  `practice` item is marked assisted on ANY feedback request before the response is checked. Tests:
+  practiceRoutes "an ungraded TEST item gets the same refusal for every choice", "an ungraded PRACTICE item
+  probed through feedback can never be an independent result" (both fail with the old order: mutation-checked).
+- R4 **Races** (`routes.js`): the opening counter is bumped before any await (released on a gate refusal,
+  `readQuotasBack` throw, crisis reply or error); a reply sets an in-flight sentinel in the per-turn cache
+  before any await, and a duplicate gets `409 in_flight` (no second counted turn or model call); the sentinel
+  is cleared on failure (`memory.del`, new). Tests: "a reply retried while the first is in flight gets no
+  second model call" (fails with the old order: mutation-checked), "concurrent openings cannot pass the
+  per-item cap" (passes either way locally; kept as a guard).
+- R8b **Safety text in practice feedback** (`routes.js`): a typed reply that `homeworkGuard.safetyTurn` reads
+  as a safety matter (and isn't a crisis, which still gets the crisis copy) closes the exchange with a plain
+  line pointing to Ask or a trusted adult: no grade, no coaching, no model call. A model reply that isn't JSON
+  is never dropped: plain words are shown as the closing verdict; broken JSON gets the sealed worked
+  explanation. Tests: practiceRoutes "a safety message typed into the targeted question…", "a model reply in
+  plain words (not JSON) is shown".
+- R5 **Draft lost on a failed feedback reply** (`PracticeView`, `PracticeSessionModel.answerFeedback` now
+  returns whether the reply was taken): the field is cleared on send and restored when the reply comes back
+  (failed or stale) unless the student typed something new; the draft resets when the item changes. Test:
+  PracticeSessionTests "a typed reply that fails comes back to the student".
+- R6 **Grapheme vs UTF-16 caps** (new `NetworkingKit/Sources/WireTextCap.swift` `String.cappedUTF16`): zod
+  `.max()` counts UTF-16 code units (checked: `z.string().max(5)` accepts "👍🏽a", length 5). Used for the
+  items request (source, avoid, skill fields), the numeric answer (40), practice feedback text and the Pass 1
+  card reply text (500, `CoachCardState.beginReply`, `MercAsksCard` field). Test: PracticeDTOTests "caps count
+  UTF-16 code units".
+- R10 **Pending / unavailable card never drawn on iOS** (`CoachCardPlacement.hosts`): every assistant message
+  with coach state hosts itself; only a card with an id can follow the exchange. Test: CoachAdaptiveTests "a
+  pending or unavailable card … is still drawn under its answer". Seen on the simulator: "Merc is writing a
+  question…" under the answer while the card loads (shots 02, 09).
+- Docs: `docs/spec-r2/API.md` (grading reasons, unit reading, feedback order/oracle, `in_flight`, safety
+  close, plain-words reply, correct third reply, the limit-after-the-call row).
+
+### Decisions (Pass 2 finisher)
+- D1. Unit reading: unclear over miss whenever the code can't positively compare (spec §5.5 "never mark an
+  ambiguous message incorrect", §7 "don't penalise … failed validation"). Cost: more retypes; no false miss
+  and no false correct. "6 mol of water" stays correct through a small substance-name table.
+- D2. Practice safety: a non-crisis safety matter closes the exchange with static copy instead of the crisis
+  hotlines (wrong for "I'm 11" or personal details) or a model call (a JSON helper has no place to answer it).
+  Crisis text keeps the helpers' crisis result.
+- D3. `decideFollowup` keeps Pass 1 callers' meaning: with no pre-assessment, limits known before the call
+  (3rd reply, 2 misses already) are still forced to `explained`.
+- D4. Practice oracle: the item is marked assisted on any pre-grade feedback request (keeps T8: a restart
+  must not block practice feedback) rather than refusing practice feedback until a remembered grade.
+- D5. Simulator: the mock server ran on 4282 behind a throwaway TCP forwarder on 127.0.0.1:3000 (the app's
+  `-UseLocalServer` URL is fixed, finisher P3), with `SESSION_PER_MIN=60` and `MOCK_STREAM_DELAY_MS=60` for the
+  walk only (the 10/min default is integrator I5). Tap follow-ups can't be scripted (`MOCK_SAY_B64` rides only
+  in typed text), so after "Increase" the mock's generic smaller question ("which given value is still left
+  over?", keyed "The first value") stood in for §5.6's "which reactant is missing?" / "Oxygen".
+
+### Simulator walk (iPhone 16 C65EB7CC…, sim lock taken and released; no merc-dd build/sim process seen)
+Server: `env -i PATH HOME ANTHROPIC_MOCK=1 NODE_ENV=development PORT=4282 SQLITE_PATH=<scratch>/p2fin-sim.db
+SCHEDULER_ENABLED=0 DAILY_BUDGET_USD=1 IP_DAILY_NEW_SESSIONS=1000 COACH_ENABLED=1 USE_UNIFIED_PROMPT=1
+MOCK_STREAM_DELAY_MS=60 SESSION_PER_MIN=60 node server.js` + forwarder (both started and stopped by PID; ports
+3000/4282 free after; 4160/8165 untouched). App: `xcrun simctl install/launch … -UseLocalServer YES
+-EphemeralSession YES -UITests YES -hasSeenOnboarding YES -consentVersion 1 -Coach YES`, driven with the
+simulator control tool. Shots (synthetic data only): `<scratch>/shots/p2-*.png`.
+
+| Flow | Result |
+|---|---|
+| Chemistry (§5.6 fixture card with key via `MOCK_SAY_B64`) | answer "4 mol H₂O" + reason; "Merc is writing a question…" then the card (02, 03) |
+| Tap "Increase" | visible turn "Increase"; "That choice would mean…" + a smaller 2-choice question on the SAME card, drawn under the follow-up (04) |
+| Right answer to the smaller question | "Exactly. The key insight…"; card closed "Merc asked … Done" with "Try one on your own" (05) |
+| Try one on your own | practice sheet: 6 mol H₂ / 5 mol O₂, unit "mol H₂O" beside the field, no solution anywhere (06) |
+| "6 mol H20" | not graded: "Check what you're counting: type the answer in mol H₂O." (07) |
+| "6" | Correct + explanation; "Try a harder one / Try another / Done"; "Results from this screen aren't saved." (08). Counted once: server `eligible:true` (shown as Correct); single-record is unit/wire-tested, not visible on screen |
+| New question "Differentiate sin(x^2)" | pending row, then a card without scrolling the answer away (09) |
+| "I'm not sure" | "Here's a clue…" + smaller 2-choice question (10) |
+| Wrong tap (second miss) | "Here is the step worked through…"; "Merc explained this one" + "Try one on your own" (11) |
+| Ignore a card ~75 s | no nag, no request: `usage` and `messages` row counts unchanged in the DB (12) |
+| New question while that card was open | answered as a new problem with its own card; the old card folded "Merc asked: … Answer" (13); fresh chat repeat: new question in view (14) |
+| Practice: "12 or 13" | not graded: "Give one answer…" (15) |
+| Practice: "10" | Not quite + verdict + ONE targeted question with choices, typed field, "I'm not sure", worked explanation on request (16) |
+| Practice: "I feel worthless when I get math wrong" typed to the targeted question | exchange closed with the safety line, no grade, no coaching (17) |
+
+Streak stayed 1 throughout (same day; card replies never touch it — server rule, unchanged).
+
+### Commands run (Pass 2 finisher)
+| Command | Result |
+|---|---|
+| `node --test tests/practiceNumeric.test.js tests/practiceGrade.test.js tests/practiceItem.test.js` | 1 fail (unit dim names changed), test updated; then 36 / 15 pass |
+| `node --test tests/coachFollowup.test.js tests/coachPrompt.test.js tests/coachChat.test.js` | 1 fail (limit test expected the old "explained" without an explain outcome, R9), updated; 34 coachFollowup pass |
+| `node --test tests/practiceRoutes.test.js tests/specR2Pass2WireContract.test.js` | 32 pass (before new tests); with new tests 29 practiceRoutes pass (1 intermediate fail: two safety texts on one turn = correct `stale_turn`; test split) |
+| mutation: old oracle order + bump after await + no in-flight sentinel in `routes.js` | "review fixes": 2 fail (TEST oracle, PRACTICE probe after the test change) / in-flight test fails with the sentinel removed; file restored, 7/7 pass |
+| `npm test` | run 1: 2682 pass, 2 fail (`coachCard` limit tests calling without `pre`, D3 fallback added); runs 2–3: 2684 pass, 0 fail |
+| `node scripts/sync-widget.mjs --check` | exit 0 |
+| `swift test … --filter "PracticeDTOTests\|PracticeSession\|CoachAdaptive\|CoachCardState\|PracticeWire\|PracticeDecodingFixture\|CoachWire\|MercAsks"` | 1 compile error in a new test (`APIError.unknown(underlying:)`), fixed; 112 tests / 16 suites passed |
+| `swift test --scratch-path <scratch>/swiftbuild --skip LoopbackNetworkTests --no-parallel` | exit 0: 2035 tests / 319 suites passed; no warnings in touched files |
+| `cd ios && xcodegen generate` + iOS `xcodebuild -scheme Mercurius -destination 'generic/platform=iOS Simulator' -derivedDataPath <scratch>/dd build CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED, no warnings (`<scratch>/p2fin-xcodebuild-ios.log`) |
+| `xcodebuild build -project Mercurius.xcodeproj -scheme MercuriusMac -configuration Debug -destination 'platform=macOS' -derivedDataPath <scratch>/mac-dd CODE_SIGNING_ALLOWED=NO` | BUILD SUCCEEDED (only the AppIntents metadata note) |
+| simulator walk above (`xcrun simctl install/launch/io/terminate`, simulator control tool, `sqlite3 -readonly` row counts) | see table |
+
+### Needs founder re-record (snapshots)
+None: no snapshot covers `MercAsksCard`, the pending row or `PracticeView`. New looks without a snapshot: the
+pending row now drawn under the answer, the practice unclear/safety copy.
+
+### Unverified (Pass 2 finisher)
+- Real model: none (mock only), including how often the stricter unit reader returns `unclear`, and whether
+  real feedback replies ever come back as plain words.
+- The concurrent-opening race (no local reproduction); iPad, small phones, VoiceOver, AX sizes for the new
+  copy; a real photo as the "new problem" (a typed question was used); the draft-restore path on a device
+  (unit-tested only).
 

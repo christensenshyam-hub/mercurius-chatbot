@@ -13,3 +13,25 @@ client's exact shape, the frames the server sent back, minted ids and tokens as 
 `tests/specR2WireContract.test.js` records and checks it; the Swift suites
 `NetworkingKit/Tests/CoachWireTranscriptTests.swift` and `ChatFeature/Tests/CoachWireReplayTests.swift`
 replay it. Re-record with `SPEC_R2_WIRE_RECORD=1 node --test tests/specR2WireContract.test.js`.
+
+Pass 2 (spec §5.4, §7):
+
+- `followup-*.json`: a keyed card (`"key"` in its block) and, per student reply, the scripted
+  follow-up text (ending with its `<merc_outcome>` block) and the expected `coach_state`
+  (`tests/coachFollowup.test.js` walks each one on the real server): chemistry (miss → smaller
+  question → correct → practice offer), calculus (3x → "what happens to the exponent?" → "subtract
+  one"), correct right away, "I'm not sure" then a second miss (worked explanation), typed misses,
+  partial and unclear replies, "Merc was wrong" (`invalidated`), and a follow-up that tries a second
+  card (dropped).
+- `practice-chem-6h2-5o2.json` / `practice-calc-cos3x2.json`: the §5.6 transfer items (hidden keys
+  6 mol H₂O and −6x sin(3x²)), their skills and source problems, and the expected grading of typical
+  answers (`tests/practiceItem.test.js`, `tests/practiceGrade.test.js`). The mock model's unscripted
+  practice branch (`lib/anthropicMock.js`) writes the same two items for the matching skills.
+
+`wire/pass2-transcript.json`: the Pass 2 recorded transcript (adapt and practice; see
+`tests/specR2Pass2WireContract.test.js`, re-record with
+`SPEC_R2_WIRE_RECORD=1 node --test tests/specR2Pass2WireContract.test.js`), replayed by
+`NetworkingKit/Tests/PracticeWireTranscriptTests.swift` and `ChatFeature/Tests/PracticeWireReplayTests.swift`.
+`wire/pass2-decoding-cases.json`: synthetic client decoding cases (old and new formats, malformed
+metadata, unknown fields) for `coach_state`, practice items, grades and feedback
+(`NetworkingKit/Tests/PracticeDecodingFixtureTests.swift`).

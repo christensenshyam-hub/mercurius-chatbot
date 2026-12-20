@@ -1,0 +1,33 @@
+{
+  "description": "Synthetic spec §5.4/§5.6 follow-up fixture: the scripted card (with its sealed key) and each reply's scripted model text and expected coach_state. Never a production response. Partly correct and unclear typed replies: neither is a miss; each continues the same card (a partial reply asks about the missing connection, an unclear one asks what they meant).",
+  "question": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms?",
+  "card": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?\",\"choices\":[{\"id\":\"a\",\"label\":\"Increase\"},{\"id\":\"b\",\"label\":\"Stay the same\"},{\"id\":\"c\",\"label\":\"Decrease\"}],\"key\":\"b\",\"skill\":{\"subject\":\"Chemistry\",\"topic\":\"Stoichiometry\",\"skill\":\"Limiting reactants\",\"objective\":\"Determine product yield when two reactant amounts are known.\"}}</merc_asks>",
+  "steps": [
+    {
+      "reply": {
+        "text": "it stays because of the ratio"
+      },
+      "visible": "it stays because of the ratio",
+      "model": "The ratio matters, yes. Which reactant does the ratio say runs out?\n\n<merc_outcome>{\"v\":1,\"assessment\":\"partial\",\"outcome\":\"continue\",\"prompt\":\"Which reactant runs out first?\"}</merc_outcome>",
+      "expect": {
+        "status": "open",
+        "turn": 1,
+        "kind": "short_text",
+        "prompt": "Which reactant runs out first?",
+        "practiceOffer": false
+      }
+    },
+    {
+      "reply": {
+        "text": "the blue one"
+      },
+      "visible": "the blue one",
+      "model": "I'm not sure which one you mean. Can you name the reactant?\n\n<merc_outcome>{\"v\":1,\"assessment\":\"unclear\",\"outcome\":\"continue\",\"prompt\":\"Which reactant do you mean, hydrogen or oxygen?\"}</merc_outcome>",
+      "expect": {
+        "status": "open",
+        "turn": 2,
+        "practiceOffer": false
+      }
+    }
+  ]
+}
