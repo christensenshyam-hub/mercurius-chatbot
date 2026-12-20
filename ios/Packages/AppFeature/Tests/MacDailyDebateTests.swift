@@ -137,6 +137,42 @@ struct MacDailyDebateTests {
         #expect(shell.activeDebate == nil)
     }
 
+    @Test("Settings' Delete my data stops a debate game still running before the server delete")
+    func eraseStopsGame() {
+        let center = makeCenter([Self.on])
+        let shell = makeShell(center: center)
+        shell.openDailyDebate(.today)
+        // What the open DailyDebateView holds (its send may outlive the view).
+        let game = center.makeGame(.today)
+        #expect(!game.isStopped)
+        shell.beforeSettingsErase()
+        #expect(game.isStopped)
+        #expect(shell.activeDebate == nil)
+    }
+
+    @Test("⌘5 reloads while the card offers Try again (a deploy), on Today")
+    func menuReloads() async {
+        let restarting = DailyDebateToday(enabled: true, nextInSec: 3600, available: false, reason: "restarting",
+                                          puzzle: Self.puzzle, canStart: false)
+        let center = makeCenter([restarting, Self.on])
+        let shell = makeShell(center: center)
+        await center.activate(true)
+        #expect(shell.showsDailyDebateCommand)
+        #expect(shell.dailyDebateCommandTarget == nil)
+        #expect(shell.dailyDebateCommandReloads)
+        #expect(shell.dailyDebateCommandEnabled)
+        #expect(shell.dailyDebateCommandTitle == "Reload Daily Debate")
+
+        shell.show(.unit(MercuriusCurriculum.units[1].id))
+        shell.openDailyDebateFromMenu()
+        #expect(shell.selection == .today)
+        #expect(shell.activeDebate == nil)
+        await center.refresh()   // waits for the reload the menu started
+        #expect(shell.dailyDebateCommandTarget == .today)
+        #expect(!shell.dailyDebateCommandReloads)
+        #expect(shell.dailyDebateCommandTitle == "Daily Debate")
+    }
+
     @Test("View ▸ Daily Debate is in the menu only while the server says on, and opens the card's action")
     func menuItem() async {
         // No center (tests, previews): no item.

@@ -88,7 +88,11 @@ enum DailyDebateCopy {
 
     // Mac (Today's card, the game in the detail column)
     static let macResultHelp = "See your result"
-    static func macOpenHelp(_ action: String) -> String { "\(action): open today's debate" }
+    /// The card's buttons' tooltips, by what each opens.
+    static let macOpenTodayHelp = "Open today's debate"
+    static func macFinishHelp(_ number: Int) -> String { "Finish Daily Debate #\(number)" }
+    static func macPlayTodayHelp(_ number: Int) -> String { "Play Daily Debate #\(number) instead" }
+    static let macRetryHelp = "Load today's debate again (⌘5)"
     static let macDone = "Done"
     /// The way back's tooltip: Escape takes it too, unless a round is on its
     /// way to Merc.

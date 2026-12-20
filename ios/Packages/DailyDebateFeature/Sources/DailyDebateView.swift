@@ -111,6 +111,20 @@ public struct DailyDebateView: View {
 
     /// Night's focus ring around the side the arrow keys picked, while the
     /// sides have the keyboard.
+    /// Night's focus ring around both sides while they have the keyboard
+    /// and no side is picked yet (WCAG 2.4.7): focus shows without
+    /// pre-picking a side, which a single Return would then take.
+    @ViewBuilder
+    private var macSidesGroupRing: some View {
+        if sidesFocused, keyedSide == nil, !model.isStarting {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .inset(by: -6 - night.focusRingWidth / 2)
+                .stroke(Night.focusRing, lineWidth: night.focusRingWidth)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     @ViewBuilder
     private func macKeyedSideRing(_ side: DailyDebateSide) -> some View {
         if sidesFocused, keyedSide == side, !model.isStarting {
@@ -222,6 +236,7 @@ public struct DailyDebateView: View {
                 }
                 .frame(maxWidth: 420)
                 #if os(macOS)
+                .overlay { macSidesGroupRing }
                 .macSideKeys(focused: $sidesFocused, isEnabled: !model.isStarting,
                              onMove: { keyedSide = DailyDebateMacKeys.movedSide(keyedSide, by: $0) },
                              onChoose: {

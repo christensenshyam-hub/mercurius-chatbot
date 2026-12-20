@@ -11,7 +11,8 @@ import NetworkingKit
 /// Today's hero keeps Return (its Up next button) and the one prominent
 /// button: the card's actions are secondary capsules, reached with Tab, or
 /// with View ▸ Daily Debate (⌘5), which opens what the card's first action
-/// opens.
+/// opens (or, while the card offers Try again, reloads: View ▸ Reload Daily
+/// Debate).
 public struct DailyDebateTodayCard: View {
     private let center: DailyDebateCenter
     private let onOpen: (DailyDebateTarget) -> Void
@@ -121,18 +122,20 @@ public struct DailyDebateTodayCard: View {
             if let primary = model.primary {
                 NightSecondaryButton(primary.title, systemImage: "arrow.right") { onOpen(primary.target) }
                     .disabled(!primary.isEnabled)
-                    .help(DailyDebateCopy.macOpenHelp(primary.title))
+                    .help(primary.help)
                     .accessibilityIdentifier(primary.identifier)
             }
             if let secondary = model.secondary {
                 NightTextButton(secondary.title) { onOpen(secondary.target) }
                     .disabled(!secondary.isEnabled)
+                    .help(secondary.help)
                     .accessibilityIdentifier(secondary.identifier)
             }
             if model.offersRetry {
                 NightTextButton(DailyDebateCopy.tryAgain) {
                     Task { await center.refresh() }
                 }
+                .help(DailyDebateCopy.macRetryHelp)
                 .accessibilityIdentifier("dailyDebate.retry")
             }
         }
@@ -159,6 +162,9 @@ struct DailyDebateTodayCardModel: Equatable {
         let target: DailyDebateTarget
         let isEnabled: Bool
         let identifier: String
+        /// The tooltip, by what the button opens (Finish #N opens the
+        /// earlier debate, not today's).
+        let help: String
     }
 
     let eyebrow: String
@@ -195,23 +201,24 @@ struct DailyDebateTodayCardModel: Equatable {
             eyebrow = DailyDebateCopy.eyebrow(number, rematch: rematch)
             body = .teaser(teaser)
             primary = Action(title: DailyDebateCopy.play, target: .today, isEnabled: canPlay,
-                             identifier: "dailyDebate.play")
+                             identifier: "dailyDebate.play", help: DailyDebateCopy.macOpenTodayHelp)
         case .finishEarlier(let open, let todayNumber):
             eyebrow = DailyDebateCopy.numbered(open.puzzleNumber)
             body = .tiles(open.tiles)
             detail = DailyDebateCopy.finishEarlierDetail
             primary = Action(title: DailyDebateCopy.finish(open.puzzleNumber),
                              target: .earlier(puzzleNumber: open.puzzleNumber, side: open.side),
-                             isEnabled: canPlay, identifier: "dailyDebate.finish")
+                             isEnabled: canPlay, identifier: "dailyDebate.finish",
+                             help: DailyDebateCopy.macFinishHelp(open.puzzleNumber))
             secondary = todayNumber.map {
                 Action(title: DailyDebateCopy.playToday($0), target: .todayOverEarlier, isEnabled: canPlay,
-                       identifier: "dailyDebate.playToday")
+                       identifier: "dailyDebate.playToday", help: DailyDebateCopy.macPlayTodayHelp($0))
             }
         case .inProgress(let number, let tiles):
             eyebrow = DailyDebateCopy.numbered(number)
             body = .tiles(tiles)
             primary = Action(title: DailyDebateCopy.resume, target: .today, isEnabled: canPlay,
-                             identifier: "dailyDebate.resume")
+                             identifier: "dailyDebate.resume", help: DailyDebateCopy.macOpenTodayHelp)
         case .played(let number, let tiles, let score, _):
             eyebrow = DailyDebateCopy.numbered(number)
             body = .result(tiles: tiles, score: score)
@@ -251,6 +258,11 @@ struct DailyDebateTodayCardModel: Equatable {
         guard let primary, primary.isEnabled else { return nil }
         return primary.target
     }
+
+    /// ⌘5 reloads instead (View ▸ Reload Daily Debate): the card's Try again
+    /// (a failed load, a deploy), which without Full Keyboard Access is
+    /// otherwise out of the keyboard's reach.
+    var menuReloads: Bool { menuTarget == nil && offersRetry }
 }
 
 public extension DailyDebateCenter {
@@ -259,6 +271,11 @@ public extension DailyDebateCenter {
     /// is hidden).
     var macMenuTarget: DailyDebateTarget? {
         DailyDebateTodayCardModel(card)?.menuTarget
+    }
+
+    /// ⌘5 reloads `/today` instead of opening (the card offers Try again).
+    var macMenuReloads: Bool {
+        DailyDebateTodayCardModel(card)?.menuReloads ?? false
     }
 }
 #endif

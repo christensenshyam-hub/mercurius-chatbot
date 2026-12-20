@@ -46,6 +46,16 @@ public final class DailyDebateCenter {
     /// Bumped when this process records the block, so the card and the
     /// entry hide at once (the marker itself lives in `UserDefaults`).
     private var ageBlockMark = 0
+    /// Bumped by `stopGames()` (Delete my data, consent withdrawn): a game
+    /// made before the bump is stopped, so a round or start still on its way
+    /// can't resend, resync or land under the next identity.
+    @ObservationIgnored private(set) var gameEpoch = 0
+    /// The games made so far (weakly), to cancel their requests on a stop.
+    @ObservationIgnored private var games: [WeakGame] = []
+
+    private struct WeakGame {
+        weak var game: DailyDebateGameModel?
+    }
 
     /// A foreground refetches when the last answer is older than this.
     static let staleAfter: Duration = .seconds(60)
@@ -115,6 +125,7 @@ public final class DailyDebateCenter {
     public func deactivate() {
         isActive = false
         rolloverTask?.cancel()
+        stopGames()
     }
 
     /// The app came to the foreground: a new "viewed" may count, and a stale
@@ -191,15 +202,18 @@ public final class DailyDebateCenter {
     /// without waiting for the next `/today`.
     /// A POST answered `404 disabled` (switched off since the last
     /// `/today`): hide the card and the entry now, as `/today` would.
-    func didSeeDisabled() {
+    func didSeeDisabled(epoch: Int) {
+        guard epoch == gameEpoch else { return }
         today = .disabled
         failure = nil
         rolloverTask?.cancel()
         store.save(.disabled)
     }
 
-    func didUpdate(attempt: DailyDebateAttempt) {
-        guard var current = today, current.puzzle?.number == attempt.puzzleNumber else { return }
+    func didUpdate(attempt: DailyDebateAttempt, epoch: Int) {
+        // A game stopped by an erase (or a consent withdrawal) never writes
+        // the old identity's attempt into the new one's card or store.
+        guard epoch == gameEpoch, var current = today, current.puzzle?.number == attempt.puzzleNumber else { return }
         current.attempt = attempt
         today = current
         store.save(current)
@@ -252,6 +266,7 @@ public final class DailyDebateCenter {
     /// center is on (consent kept), today's debate loads again at once under
     /// the new identity, so the card and the entry come back.
     public func reset() {
+        stopGames()
         generation += 1
         rolloverTask?.cancel()
         inFlight = nil
@@ -272,7 +287,22 @@ public final class DailyDebateCenter {
 
     /// A game for `target`.
     public func makeGame(_ target: DailyDebateTarget) -> DailyDebateGameModel {
-        DailyDebateGameModel(target: target, center: self)
+        let game = DailyDebateGameModel(target: target, center: self, epoch: gameEpoch)
+        games.removeAll { $0.game == nil }
+        games.append(WeakGame(game: game))
+        return game
+    }
+
+    /// Stop every game made so far: its round or start still on its way is
+    /// cancelled, and whatever answer still arrives is dropped (no resend,
+    /// no resync, nothing written to the card or the store). Settings calls
+    /// this before Delete my data reaches the server, as it stops a lesson
+    /// reply; `reset()` and `deactivate()` call it too.
+    public func stopGames() {
+        gameEpoch += 1
+        let stopping = games.compactMap(\.game)
+        games.removeAll()
+        for game in stopping { game.cancelWork() }
     }
 }
 

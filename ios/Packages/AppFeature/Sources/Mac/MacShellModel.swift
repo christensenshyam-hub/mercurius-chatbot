@@ -379,10 +379,33 @@ public final class MacShellModel {
         dailyDebate?.isVisible ?? false
     }
 
-    /// View ▸ Daily Debate (⌘5).
+    /// ⌘5 reloads instead of opening: the card offers Try again (a failed
+    /// load, a deploy), which the keyboard can't otherwise reach without
+    /// Full Keyboard Access. The item reads "Reload Daily Debate" then.
+    public var dailyDebateCommandReloads: Bool {
+        guard !commandsBlocked, dailyDebateCommandTarget == nil else { return false }
+        return dailyDebate?.macMenuReloads ?? false
+    }
+
+    /// The ⌘5 item's title.
+    public var dailyDebateCommandTitle: String {
+        dailyDebateCommandReloads ? "Reload Daily Debate" : "Daily Debate"
+    }
+
+    /// Whether View ▸ Daily Debate (⌘5) does anything right now.
+    public var dailyDebateCommandEnabled: Bool {
+        dailyDebateCommandTarget != nil || dailyDebateCommandReloads
+    }
+
+    /// View ▸ Daily Debate (⌘5): open, or reload on Today (where the card
+    /// shows the answer).
     public func openDailyDebateFromMenu() {
-        guard let target = dailyDebateCommandTarget else { return }
-        openDailyDebate(target)
+        if let target = dailyDebateCommandTarget {
+            openDailyDebate(target)
+        } else if dailyDebateCommandReloads, let center = dailyDebate {
+            show(.today)
+            Task { await center.refresh() }
+        }
     }
 
     /// The open lesson hands over how to stop its reply in flight.
@@ -414,8 +437,12 @@ public final class MacShellModel {
     func stopActivityForErase() {
         if activeLesson != nil { lessonStop?() }
         lessonStop = nil
-        // A debate open on the erased session's attempt closes too: its
-        // device copy goes with the reset (`DailyDebateCenter.reset`).
+        // A debate's round or start still on its way stops too (the Settings
+        // window opens over an open debate on the Mac): no resend, resync or
+        // late answer under the new ID. Closing the view alone doesn't stop
+        // the game's own task. Its device copy goes with the reset
+        // (`DailyDebateCenter.reset`).
+        dailyDebate?.stopGames()
         closeActivity()
     }
 

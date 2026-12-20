@@ -153,9 +153,12 @@ struct MacShellView: View {
         // it, not only its Done.
         .onChange(of: shell.activeUnitTest?.id) { _, _ in env.certificates.justEarned = nil }
         .onChange(of: shell.activeLesson?.id) { _, _ in env.certificates.justEarned = nil }
-        // No reminder banners while a lesson or unit check fills the detail
-        // column (retention audit finding 17): they go quietly to the list.
-        .onChange(of: shell.activeLesson != nil || shell.activeUnitTest != nil, initial: true) { _, covered in
+        // No reminder banners while a lesson, unit check or Daily Debate
+        // fills the detail column (retention audit finding 17): they go
+        // quietly to the list. A tapped banner would open a lesson and close
+        // the debate mid-round.
+        .onChange(of: shell.activeLesson != nil || shell.activeUnitTest != nil || shell.activeDebate != nil,
+                  initial: true) { _, covered in
             NotificationRouter.shared.isInLesson = covered
         }
         // The window closed (the app can stay running without one): no
@@ -870,10 +873,10 @@ func settingsSheet(
         scheduler: scheduler,
         sessionDeleter: env.apiClient,
         onConsentWithdrawn: onConsentWithdrawn,
-        // The Settings window can erase while a lesson or unit check is open
-        // in the main window (on the iPhone Settings can't be reached then):
-        // its reply in flight stops before the server delete, and the
-        // lesson closes, so nothing of the erased session stays on screen or
+        // The Settings window can erase while a lesson, unit check or Daily
+        // Debate is open in the main window (on the iPhone Settings can't be
+        // reached then): its reply or round in flight stops before the
+        // server delete, and it closes, so nothing of the erased session stays on screen or
         // goes back to the server under the new ID.
         beforeErase: { shell.beforeSettingsErase() },
         afterReset: { shell.afterSettingsReset() },

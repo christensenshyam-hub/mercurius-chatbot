@@ -28,6 +28,7 @@ struct DailyDebateMacTests {
         #expect(card.body == .teaser("Does a letter help?"))
         #expect(card.primary?.title == "Play")
         #expect(card.primary?.target == .today)
+        #expect(card.primary?.help == "Open today's debate")
         #expect(card.primary?.isEnabled == true)
         #expect(card.secondary == nil)
         #expect(!card.offersRetry)
@@ -66,6 +67,9 @@ struct DailyDebateMacTests {
         #expect(card.secondary?.title == "Play #14")
         #expect(card.secondary?.target == .todayOverEarlier)
         #expect(card.menuTarget == .earlier(puzzleNumber: 13, side: .against))
+        // Each tooltip says what its button opens: Finish #13 isn't today's.
+        #expect(card.primary?.help == "Finish Daily Debate #13")
+        #expect(card.secondary?.help == "Play Daily Debate #14 instead")
 
         let noToday = try #require(model(.finishEarlier(open, todayNumber: nil)))
         #expect(noToday.secondary == nil)
@@ -100,6 +104,11 @@ struct DailyDebateMacTests {
         let failed = try #require(model(.failed))
         #expect(failed.offersRetry)
         #expect(failed.menuTarget == nil)
+        // ⌘5 reloads where the card offers Try again, and only there.
+        #expect(failed.menuReloads)
+        #expect(restarting.menuReloads)
+        #expect(!resting.menuReloads)
+        #expect(!tomorrow.menuReloads)
 
         let loading = try #require(model(.loading))
         #expect(loading.body == .loading)

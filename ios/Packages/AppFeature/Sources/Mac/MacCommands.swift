@@ -88,9 +88,11 @@ public struct MacCommands: Commands {
                 .disabled(shell.commandsBlocked)
             // A dark feature adds no menu item.
             if shell.showsDailyDebateCommand {
-                Button("Daily Debate") { shell.openDailyDebateFromMenu() }
-                    .keyboardShortcut(Self.dailyDebateKey)
-                    .disabled(shell.dailyDebateCommandTarget == nil)
+                Button(shell.dailyDebateCommandTitle) {
+                    shell.openDailyDebateFromMenu()
+                }
+                .keyboardShortcut(Self.dailyDebateKey)
+                .disabled(!shell.dailyDebateCommandEnabled)
             }
             Divider()
         }

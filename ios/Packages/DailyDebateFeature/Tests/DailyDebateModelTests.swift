@@ -490,3 +490,147 @@ struct DailyDebateGameTests {
         #expect(!model.canSend)
     }
 }
+
+/// The session id Settings' reset swaps (a new identity).
+@MainActor
+final class SessionBox {
+    var id = "old-session"
+}
+
+/// Delete my data while a round is on its way (the Mac's Settings window
+/// opens over an open debate): nothing of the erased session goes out under
+/// the new id, and no late answer lands in the new identity's card or store.
+@MainActor
+@Suite("Daily Debate: erasing while a round is on its way")
+struct DailyDebateEraseTests {
+
+    func setUp(_ api: FakeDebating, store: DailyDebateStore,
+               box: SessionBox) async -> (DailyDebateCenter, DailyDebateGameModel) {
+        await api.script(today: [.success(Fixture.today(attempt: Fixture.attempt(), canStart: false))])
+        let center = DailyDebateCenter(api: api, store: store, sessionId: { box.id },
+                                       timeZone: { "America/Chicago" })
+        await center.activate(true)
+        let model = center.makeGame(.today)
+        model.sleep = { _ in }
+        await model.load()
+        #expect(model.stage == .debating)
+        return (center, model)
+    }
+
+    /// Settings' order: `beforeErase` stops the games, the server delete,
+    /// a new id, then the reset.
+    func erase(_ center: DailyDebateCenter, _ box: SessionBox) {
+        center.stopGames()
+        box.id = "new-session"
+        center.reset()
+    }
+
+    @Test("No resend or resync under the new id: the new identity's one attempt stays untaken")
+    func noResendUnderNewId() async {
+        let api = FakeDebating()
+        let store = Fixture.store()
+        let box = SessionBox()
+        let (center, model) = await setUp(api, store: store, box: box)
+        await api.setRoundDelay(.milliseconds(300))
+        // The new identity's /today; then what would follow without the
+        // stop: in_flight (an auto-resend), no_attempt (a resync), and a
+        // /start that would take the new identity's attempt.
+        await api.script(today: [.success(Fixture.today())],
+                         start: [.success(.init(attempt: Fixture.attempt(), puzzle: Fixture.puzzle,
+                                                resumed: false))],
+                         round: [.failure(.inFlight(retryAfter: 1)), .failure(.noAttempt)])
+        model.draft = "The erased learner's argument"
+        let send = Task { await model.send() }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(model.isSending)
+        erase(center, box)
+        #expect(model.isStopped)
+        await send.value
+        try? await Task.sleep(for: .milliseconds(100))   // the reset's reload
+        #expect(await api.roundSessionIds == ["old-session"])
+        #expect(await api.sentStarts.isEmpty)
+        #expect(center.today?.attempt == nil)
+        #expect(center.card.content == .unplayed(number: 14, teaser: Fixture.puzzle.teaser, rematch: false))
+        #expect(store.cachedToday?.attempt == nil)
+        #expect(store.draft(puzzle: 14, round: 1) == "")
+    }
+
+    @Test("A scored answer that lands after the reset writes nothing to the new card or store")
+    func lateAnswerDropped() async {
+        let api = FakeDebating()
+        let store = Fixture.store()
+        let box = SessionBox()
+        let (center, model) = await setUp(api, store: store, box: box)
+        await api.setRoundDelay(.milliseconds(300))
+        await api.script(today: [.success(Fixture.today())],
+                         round: [.success(Fixture.scored(round: 1, tile: .green, tilesSoFar: []))])
+        model.draft = "The erased learner's argument"
+        let send = Task { await model.send() }
+        try? await Task.sleep(for: .milliseconds(50))
+        // The reset alone (the iPhone's Settings, a consent withdrawal's
+        // erase) stops the game too.
+        box.id = "new-session"
+        center.reset()
+        await send.value
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(model.tiles.isEmpty)
+        #expect(center.today?.attempt == nil)
+        #expect(store.cachedToday?.attempt == nil)
+        #expect(store.draft(puzzle: 14, round: 1) == "")
+    }
+
+    @Test("Consent withdrawn mid-round: no resend")
+    func consentWithdrawn() async {
+        let api = FakeDebating()
+        let box = SessionBox()
+        let (center, model) = await setUp(api, store: Fixture.store(), box: box)
+        await api.setRoundDelay(.milliseconds(300))
+        await api.script(round: [.failure(.transport(.timeout)),
+                                 .success(Fixture.scored(round: 1, tile: .green, tilesSoFar: []))])
+        model.draft = "Words"
+        let send = Task { await model.send() }
+        try? await Task.sleep(for: .milliseconds(50))
+        center.deactivate()
+        await send.value
+        #expect(await api.roundSessionIds.count == 1)
+        #expect(model.tiles.isEmpty)
+    }
+
+    @Test("A send keeps the session id it started with, resends included")
+    func sessionIdPinned() async {
+        let api = FakeDebating()
+        let box = SessionBox()
+        let (_, model) = await setUp(api, store: Fixture.store(), box: box)
+        await api.setRoundDelay(.milliseconds(150))
+        await api.script(round: [.failure(.transport(.timeout)),
+                                 .success(Fixture.scored(round: 1, tile: .green, tilesSoFar: []))])
+        model.draft = "Words"
+        let send = Task { await model.send() }
+        try? await Task.sleep(for: .milliseconds(50))
+        box.id = "minted-meanwhile"
+        await send.value
+        #expect(await api.roundSessionIds == ["old-session", "old-session"])
+        #expect(model.tiles == [.green])
+    }
+
+    @Test("A game made after the reset plays normally")
+    func newGameAfterReset() async {
+        let api = FakeDebating()
+        let box = SessionBox()
+        let (center, old) = await setUp(api, store: Fixture.store(), box: box)
+        await api.script(today: [.success(Fixture.today(attempt: Fixture.attempt(), canStart: false))])
+        erase(center, box)
+        try? await Task.sleep(for: .milliseconds(50))
+        let model = center.makeGame(.today)
+        model.sleep = { _ in }
+        await model.load()
+        #expect(old.isStopped)
+        #expect(!model.isStopped)
+        await api.script(round: [.success(Fixture.scored(round: 1, tile: .yellow, tilesSoFar: []))])
+        model.draft = "Fresh"
+        await model.send()
+        #expect(model.tiles == [.yellow])
+        #expect(center.today?.attempt?.tiles == [.yellow])
+        #expect(await api.roundSessionIds == ["new-session"])
+    }
+}
