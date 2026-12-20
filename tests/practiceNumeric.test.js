@@ -207,3 +207,53 @@ describe('review fixes: what grading cannot validate is unclear, never a miss (s
     assert.equal(n.parse('6 mol or 7 mol').reason, 'ambiguous');
   });
 });
+
+// Final whole-branch review (server-security F1, F2, F6).
+describe('final review: tolerance defaults and unit reading', () => {
+  const grade = (text, key) => n.compare(n.parse(text), key);
+  const notGraded = (r) => r.correct === false && r.unclear === true;
+
+  test('a whole-number key with no tolerance is exact (years, counts, arithmetic)', () => {
+    const year = { value: 1787, unit: '' };
+    assert.deepEqual(grade('1787', year), { correct: true });
+    assert.equal(grade('1776', year).correct, false);
+    assert.equal(grade('1800', year).correct, false);
+    const product = { value: 255, unit: '' };
+    for (const wrong of ['253', '254', '256', '257']) assert.equal(grade(wrong, product).correct, false, wrong);
+    // An equivalent unit still converts exactly.
+    assert.deepEqual(grade('0.1 kg', { value: 100, unit: 'g' }), { correct: true });
+    assert.deepEqual(n.normalizeTolerance(1787, {}), { abs: 0, rel: 0 });
+    // A non-integer key keeps the default rounding allowance; an explicit tolerance always wins.
+    assert.deepEqual(n.normalizeTolerance(0.25, {}), { abs: 0, rel: n.DEFAULT_REL });
+    assert.deepEqual(grade('18.02', { value: 18, unit: 'g/mol', tolerance: { abs: 0.1 } }), { correct: true });
+  });
+
+  test('product units (N·m, N m, N·s) read by their dimensions', () => {
+    assert.deepEqual(grade('12 N·m', { value: 12, unit: 'J' }), { correct: true });
+    assert.deepEqual(grade('12 N m', { value: 12, unit: 'J' }), { correct: true });
+    assert.deepEqual(grade('12 J', { value: 12, unit: 'N·m' }), { correct: true });
+    assert.deepEqual(grade('6 kg·m/s', { value: 6, unit: 'N·s' }), { correct: true });
+    assert.deepEqual(grade('12 N m', { value: 12, unit: 'N m' }), { correct: true });
+    // A dimensionally different answer is not "the same unit with a substance".
+    assert.equal(grade('12 N', { value: 12, unit: 'N·m' }).correct, false);
+    assert.equal(grade('6 N', { value: 6, unit: 'N·s' }).correct, false);
+    // An amount of an element is still an amount of a substance, never mol·N.
+    assert.equal(n.unitInfo('mol N').dim, 'amount^1');
+    assert.equal(n.unitInfo('mol H2').dim, 'amount^1');
+  });
+
+  test('millimolar is not millimetres, and a temperature change is never a counted miss', () => {
+    assert.equal(n.unitInfo('mM').dim, 'amount^1·length^-3');
+    assert.deepEqual(grade('500 mM', { value: 0.5, unit: 'M' }), { correct: true });
+    assert.deepEqual(grade('500 mM', { value: 0.5, unit: 'mol/L' }), { correct: true });
+    assert.deepEqual(grade('0.5 M', { value: 500, unit: 'mM' }), { correct: true });
+    assert.equal(n.unitInfo('mm').dim, 'length^1');
+    // ΔT: 10 K is a 10 °C change. Which one the item meant can't be told: not graded.
+    assert.ok(notGraded(grade('10 K', { value: 10, unit: '°C' })));
+    // Absolute temperatures still convert.
+    assert.deepEqual(grade('373.15 K', { value: 100, unit: '°C' }), { correct: true });
+    // A plain wrong temperature in the same unit is still a miss.
+    assert.equal(grade('12 °C', { value: 10, unit: '°C' }).correct, false);
+    assert.ok(!notGraded(grade('12 °C', { value: 10, unit: '°C' })));
+  });
+});

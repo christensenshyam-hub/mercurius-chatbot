@@ -317,7 +317,9 @@ public struct ChatView: View {
         #if os(macOS)
         return nil
         #else
-        guard model.coachEnabled else { return nil }
+        // Coaching off: saved cards are still drawn, read-only (final review
+        // data-safety F1). Only the actions are gated on the flag.
+        guard model.coachEnabled else { return .readOnlyActions }
         return CoachCardActions(
             answerChoice: { [model] id, choice in model.answerCard(messageId: id, choiceId: choice) },
             answerText: { [model] id, text in model.answerCard(messageId: id, text: text) },
@@ -1530,7 +1532,8 @@ struct MessageListView: View {
             }()
             let presentation = MercAsksPresentation.make(
                 card: card, isActive: message.id == activeCoachMessageId,
-                canInteract: canInteract, canRetry: canRetryCard(message.id))
+                canInteract: canInteract, canRetry: canRetryCard(message.id),
+                readOnly: coachActions.readOnly)
             if presentation.style != .hidden {
                 MercAsksCard(messageId: message.id, card: card, presentation: presentation,
                              actions: coachActions, isRetrying: cardsRetrying.contains(message.id))

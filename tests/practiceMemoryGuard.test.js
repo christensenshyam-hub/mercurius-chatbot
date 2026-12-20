@@ -56,6 +56,7 @@ describe('memory.guard', () => {
 const SID = 'guard_0123456789abcdef01234';
 const TAG = token.sessionTag(SID);
 let hold = null;          // a promise the next rate check waits on
+let reached = null;       // resolved when a request reaches the rate check (no fixed sleeps)
 let modelReply = null;    // () => Promise<string>
 let calls = 0;
 let server;
@@ -71,7 +72,7 @@ before(async () => {
     chatLimiter: (req, res, next) => next(),
     asyncRoute: (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next),
     coachOn: () => true,
-    refuseIfRateLimited: async () => { if (hold) await hold; return false; },
+    refuseIfRateLimited: async () => { if (reached) reached.resolve(); if (hold) await hold; return false; },
     refuseUnseenSession: async () => false,
     readQuotasBack: async () => {},
     gate: () => false,
@@ -91,7 +92,7 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
 });
 after(() => new Promise((resolve) => server.close(resolve)));
-beforeEach(() => { memory._resetForTest(); hold = null; modelReply = null; calls = 0; });
+beforeEach(() => { memory._resetForTest(); hold = null; reached = null; modelReply = null; calls = 0; });
 
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 const post = (route, payload) => fetch(`${base}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
@@ -107,8 +108,9 @@ describe('DELETE /api/session while a practice request is in flight', () => {
     const it = sealed();
     const gate = deferred();
     hold = gate.promise;
+    reached = deferred();
     const pending = post('/api/practice/grade', { sessionId: SID, submissions: [{ itemToken: it.itemToken, submissionId: 'sub-guard-0001', response: { text: '12' } }] });
-    await new Promise((r) => setTimeout(r, 30));
+    await reached.promise;         // the request is parked at the rate check (was a 30 ms sleep; flaked under load)
     memory.forgetSession(TAG);        // what DELETE /api/session does
     gate.resolve();
     const r = await pending;
@@ -137,9 +139,10 @@ describe('DELETE /api/session while a practice request is in flight', () => {
     assert.equal(open.json.status, 'open');
     // The reply: hold the model call, delete, then let it finish.
     const model = deferred();
-    modelReply = () => model.promise;
+    const inModel = deferred();
+    modelReply = () => { inModel.resolve(); return model.promise; };
     const pending = post('/api/practice/feedback', { sessionId: SID, itemToken: it.itemToken, response: { text: '13' }, turn: 0, token: open.json.token, text: 'the rows times the jars' });
-    await new Promise((r) => setTimeout(r, 30));
+    await inModel.promise;         // the model call is running (was a 30 ms sleep; flaked under load)
     assert.equal(calls, 2);
     memory.forgetSession(TAG);
     model.resolve(JSON.stringify({ v: 1, assessment: 'partial', outcome: 'continue', verdict: 'Part of that is right.', question: 'What is 3 times 4?' }));

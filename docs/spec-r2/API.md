@@ -141,7 +141,7 @@ then `[DONE]`; JSON clients get `409` with the same `error`.
 | code | when |
 |---|---|
 | `coach_invalid` | bad signature, another session's token, ids don't match the token, a `choiceId` not on the card |
-| `stale_token` | the token is older than 7 days |
+| `stale_token` | the token is older than 7 days (a `retryToken`: older than 10 minutes, the life of its per-answer retry count; final review F4) |
 | `stale_turn` | `turn` ≠ the token's turn, or that (card, turn) already took a reply (server memory 10 min) |
 | `coach_closed` | the token's card is no longer open (`explained`/`finished`) |
 | `duplicate_submission` | the same `submissionId` again (double tap, network retry of a taken reply) |
@@ -590,7 +590,7 @@ P3S4).
 | `coach_reply_total` | `status` open \| finished \| explained \| invalidated | one per card reply answered (`coach_state`) |
 | `coach_retry_total` | `status` open \| none \| unavailable | one per "Retry question" that reached the model |
 | `coach_card_ready_seconds` (histogram) | `status` as `coach_card_total` | server time from receiving the turn to writing its `coach` frame |
-| `practice_total` | `route`, `status` (Pass 2) | practice outcomes |
+| `practice_total` | `route`, `status` (Pass 2) | practice outcomes; for `route="grade"` the status is `graded` \| `unclear` \| `invalid`, never right or wrong (spec §10, final review) |
 
 **Differs from Passes 1–3:** `coach_card_total` used to count every coaching frame, so a card
 reply's `coach_state{open}` and a successful "Retry question" were counted as cards that opened

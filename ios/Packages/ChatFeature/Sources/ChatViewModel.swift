@@ -377,7 +377,12 @@ public final class ChatViewModel {
     /// model. Only the user turn is ever persisted before the reply, so offer
     /// Retry instead of an unanswered question with no way forward.
     private func markInterruptedIfTrailingUserTurn() {
-        guard messages.last?.role == .user else { return }
+        guard let last = messages.last, last.role == .user else { return }
+        // A card reply whose card is no longer waiting for it (the server
+        // refused it, or the card moved on) has nothing to replay: resending
+        // it would go out as a brand-new question made of the choice text.
+        // The card already shows where it stands, so the composer is free.
+        if last.isCoachReply, interruptedCardReply(last) == nil { return }
         holdRetry(for: nil)
         phase = .failed(reason: "Merc's reply was interrupted.", isRetryable: true)
     }
@@ -411,10 +416,16 @@ public final class ChatViewModel {
 
     /// A loaded thread's coaching state: its recorded style, and its one
     /// active card — the latest answer's, if that card is still open.
+    /// The active card is the NEWEST open one, wherever it sits: a card
+    /// that stays open after Merc's follow-up (its reply kept the exchange
+    /// going) is no longer on the latest assistant message. Any older card
+    /// still open is set aside (folded, one tap from live again), so no card
+    /// comes back open but dead (final review composer F1).
     private func adoptCoachState(of convo: StoredConversation?) {
         threadTutoring = convo?.tutoring.flatMap(TutoringStyle.init(rawValue:))
-        let latestAnswer = messages.last { $0.role == .assistant }
-        activeCoachMessageId = latestAnswer?.coach?.status == .open ? latestAnswer?.id : nil
+        let open = messages.indices.filter { messages[$0].role == .assistant && messages[$0].coach?.status == .open }
+        activeCoachMessageId = open.last.map { messages[$0].id }
+        for idx in open.dropLast() { messages[idx].coach?.release() }
     }
 
     /// What a photo-only user turn says, on screen and on the wire.
@@ -925,9 +936,20 @@ public final class ChatViewModel {
     /// that expected none is dropped; a card whose request is no longer the
     /// newest, or that was released meanwhile, lands inactive and never
     /// takes focus; a repeated frame changes nothing.
-    private func applyCoachEvent(_ event: CoachEvent, to assistantId: UUID, requestId: String?) {
-        guard let idx = messages.firstIndex(where: { $0.id == assistantId }),
-              let current = messages[idx].coach else { return }
+    private func applyCoachEvent(_ event: CoachEvent, to assistantId: UUID, requestId: String?,
+                                 conversationId requestConversationId: UUID? = nil) {
+        // The student moved to another thread (New chat, History) while the
+        // card was on its way: it lands in its own thread's store, inactive
+        // (final review data-safety F2).
+        guard let idx = messages.firstIndex(where: { $0.id == assistantId }) else {
+            applyStoredCoachEvent(event, to: assistantId, in: requestConversationId)
+            return
+        }
+        // The thread was reopened before the card came: its saved answer is
+        // still waiting for it (`restored()` hides a pending card on load).
+        guard let current = messages[idx].coach
+                ?? storedCoach(of: assistantId, in: requestConversationId).flatMap({ $0.status == .pending ? $0 : nil })
+        else { return }
         if let id = event.messageId, let known = messages[idx].serverMessageId, id != known { return }
         let isCurrent = requestId == nil || requestId == latestRequestId
         let next = current.receiving(event, isCurrent: isCurrent)
@@ -950,11 +972,58 @@ public final class ChatViewModel {
         }
     }
 
+    /// The saved card of a message in `conversationId` (any thread).
+    private func storedCoach(of messageId: UUID, in conversationId: UUID?) -> CoachCardState? {
+        guard let store, let conversationId else { return nil }
+        let record = store.loadMessages(conversationId: conversationId).first { $0.id == messageId }
+        return MessageMeta.decode(record?.meta)?.coach
+    }
+
+    /// Change the saved card of a message that is not on screen (its thread
+    /// was left), in its own thread. Returns the new state.
+    @discardableResult
+    private func updateStoredCoach(of messageId: UUID, in conversationId: UUID?,
+                                   _ change: (inout MessageMeta) -> Void) -> CoachCardState? {
+        guard let store, let conversationId, conversationId != self.conversationId,
+              let record = store.loadMessages(conversationId: conversationId).first(where: { $0.id == messageId }),
+              var meta = MessageMeta.decode(record.meta) else { return nil }
+        let before = meta
+        change(&meta)
+        guard meta != before else { return nil }
+        store.update(StoredMessage(id: record.id, role: record.role, content: record.content,
+                                   createdAt: record.createdAt, meta: meta.encoded()),
+                     in: conversationId)
+        return meta.coach
+    }
+
+    /// A late `coach` frame for an answer whose thread the student left.
+    /// It is no longer the current request, so it lands inactive; its study
+    /// bank encounter is recorded under that thread.
+    private func applyStoredCoachEvent(_ event: CoachEvent, to assistantId: UUID, in conversationId: UUID?) {
+        var landed: CoachCardState?
+        updateStoredCoach(of: assistantId, in: conversationId) { meta in
+            guard let current = meta.coach else { return }
+            if let id = event.messageId, let known = meta.serverMessageId, id != known { return }
+            landed = current.receiving(event, isCurrent: false)
+            meta.coach = landed
+            if meta.serverMessageId == nil { meta.serverMessageId = event.messageId }
+        }
+        if let card = landed, card.bankEligible, let skill = card.skill, let study = studyTopics, study.savesTopics {
+            study.recordEncounter(skill: skill, conversationId: conversationId, messageId: assistantId)
+        }
+    }
+
     /// A `coach_state` frame: the reply moved its card (the same card, never
     /// a new one).
-    private func applyCoachState(_ event: CoachStateEvent, cardMessageId: UUID?) {
+    private func applyCoachState(_ event: CoachStateEvent, cardMessageId: UUID?,
+                                 conversationId requestConversationId: UUID? = nil) {
         let id = cardMessageId ?? messages.last { $0.coach?.card?.cardId == event.cardId }?.id
         guard let id else { return }
+        if !messages.contains(where: { $0.id == id }) {
+            // The thread was left after the reply's answer: move the saved card.
+            updateStoredCoach(of: id, in: requestConversationId) { meta in meta.coach?.apply(event) }
+            return
+        }
         updateCard(id) { $0.apply(event) }
         if event.status == .finished || event.status == .explained {
             // `invalidated`: "Merc was wrong" closed it (the server files that
@@ -1002,8 +1071,13 @@ public final class ChatViewModel {
     }
 
     /// The card's stream ended (or failed) after the answer: the answer
-    /// stays exactly as it is; only the card is affected.
-    private func endCardStream(assistantId: UUID, cardMessageId: UUID?, reason: String) {
+    /// stays exactly as it is; only the card is affected. A card reply whose
+    /// turn never got its `coach_state` was not taken by the server (it
+    /// releases the submission when the turn doesn't complete): the card is
+    /// open again with the same submission, never shown "Done" (final review
+    /// composer F4). A refusal of the reply itself closes it.
+    private func endCardStream(assistantId: UUID, cardMessageId: UUID?, reason: String,
+                               replyRejected: Bool = false) {
         if let idx = messages.firstIndex(where: { $0.id == assistantId }), let current = messages[idx].coach {
             let next = current.endingWithoutCard(reason: reason)
             if next != current {
@@ -1015,7 +1089,9 @@ public final class ChatViewModel {
                 }
             }
         }
-        if let cardMessageId { updateCard(cardMessageId) { $0.replyEnded() } }
+        if let cardMessageId {
+            updateCard(cardMessageId) { replyRejected ? $0.replyRejected() : $0.replyFailed() }
+        }
     }
 
     /// Change one message's card and save it. The active sequence follows:
@@ -1222,8 +1298,25 @@ public final class ChatViewModel {
               message.role == .assistant, let card = message.coach,
               let skill = card.practiceSkill else { return nil }
         let source: PracticeLaunch.Source = card.isClosed ? .tryOnYourOwn : .practiceThis
-        return PracticeLaunch(skill: skill, sourceQuestion: precedingUserTurn(before: message), source: source,
+        return PracticeLaunch(skill: skill, sourceQuestion: practiceSourceQuestion(for: message), source: source,
                               sourceMessageId: message.id, sourceConversationId: conversationId)
+    }
+
+    /// The problem a fresh item must not reuse. A photographed question has
+    /// no text of its own ("[Shared an image]", or just a caption), so the
+    /// server's "not the student's own problem" check would have nothing to
+    /// compare: Merc's answer, which restates and solves it, goes with it
+    /// (final review spec-conformance F2).
+    func practiceSourceQuestion(for answer: ChatMessage) -> String? {
+        let asked = precedingUserTurn(before: answer)
+        guard let idx = messages.firstIndex(where: { $0.id == answer.id }),
+              let user = messages[..<idx].last(where: { $0.role == .user }) else { return asked }
+        let photoTurn = user.image != nil || asked == Self.photoOnlyContent
+        guard photoTurn else { return asked }
+        let caption = asked == Self.photoOnlyContent ? nil : asked
+        let solved = BlockParser.plainText(answer.content).trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = [caption, solved.isEmpty ? nil : solved].compactMap { $0 }
+        return parts.isEmpty ? asked : parts.joined(separator: "\n")
     }
 
     // MARK: - Spec R2 Pass 3: the study bank from the chat
@@ -1301,6 +1394,10 @@ public final class ChatViewModel {
         if let other = activeCoachMessageId, other != messageId { updateCard(other) { $0.release() } }
         updateCard(messageId) { $0.reactivate() }
         activeCoachMessageId = messageId
+        // The student chose this card: a card still on its way for an
+        // earlier question lands inactive instead of taking focus back
+        // (final review composer F7).
+        latestRequestId = nil
     }
 
     /// "Retry question" is offered for a missing card while its answer is
@@ -1345,6 +1442,7 @@ public final class ChatViewModel {
               messages[now].coach?.status == .unavailable,
               let next = CoachCardState.pending.receiving(event, isCurrent: true),
               next.status == .open else { return }
+        if let other = activeCoachMessageId, other != messageId { updateCard(other) { $0.release() } }
         messages[now].coach = next
         activeCoachMessageId = messageId
         persistUpdate(of: messages[now])
@@ -1530,6 +1628,9 @@ public final class ChatViewModel {
                 ? LastRequest(responseMode: .balanced, injectedUserTurn: nil, image: nil)
                 : nil
         }
+        // Never replay a card reply as an ordinary question (see
+        // markInterruptedIfTrailingUserTurn).
+        if lastUser.isCoachReply, interruptedCardReply(lastUser) == nil { return nil }
         return LastRequest(responseMode: lastResponseMode,
                            injectedUserTurn: nil,
                            image: lastUser.image,
@@ -2122,6 +2223,9 @@ public final class ChatViewModel {
         // does next, and no failure may touch the answer.
         var answerDone = false
         let requestId = options.requestId
+        // The thread this request belongs to: a card that arrives after the
+        // student left it is saved there (final review data-safety F2).
+        let requestConversationId = conversationId
         defer { if let requestId { cardTasks[requestId] = nil } }
         let cardMessageId = options.coach.flatMap { reply in
             messages.last { $0.coach?.card?.cardId == reply.cardId }?.id
@@ -2152,10 +2256,12 @@ public final class ChatViewModel {
                     switch event {
                     case .coach(let coach):
                         guard belongs(coach.requestId) else { continue }
-                        applyCoachEvent(coach, to: assistantId, requestId: requestId)
+                        applyCoachEvent(coach, to: assistantId, requestId: requestId,
+                                        conversationId: requestConversationId)
                     case .coachState(let state):
                         guard belongs(state.requestId) else { continue }
-                        applyCoachState(state, cardMessageId: cardMessageId)
+                        applyCoachState(state, cardMessageId: cardMessageId,
+                                        conversationId: requestConversationId)
                     case .complete(let response):
                         completeAfterAnswer(assistantId: assistantId, response: response,
                                             cardMessageId: cardMessageId)
@@ -2164,8 +2270,12 @@ public final class ChatViewModel {
                         }
                         if options.coach == nil { recordSessionSignals(response) }
                         return
-                    case .refusal, .streamError, .coachRejected:
+                    case .refusal, .streamError:
                         endCardStream(assistantId: assistantId, cardMessageId: cardMessageId, reason: "error")
+                        return
+                    case .coachRejected:
+                        endCardStream(assistantId: assistantId, cardMessageId: cardMessageId, reason: "error",
+                                      replyRejected: true)
                         return
                     case .delta, .status, .answerDone:
                         continue

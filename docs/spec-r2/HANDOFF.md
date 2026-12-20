@@ -1,6 +1,6 @@
 # Spec R2 handoff (Answer → Understand → Practice → Review)
 
-For the founders. Branch `spec-r2` in `/Users/shyamchristensen/Developer/merc-spec-r2`, four local
+For the founders. Branch `spec-r2` in `/Users/shyamchristensen/Developer/merc-spec-r2`, five local
 commits on top of `main` 398206b (nothing pushed, deployed or published):
 
 | Commit subject | What |
@@ -9,6 +9,7 @@ commits on top of `main` 398206b (nothing pushed, deployed or published):
 | Spec R2 pass 2: Adapt and practice | the card reacts to the reply; "Practice this" / "Try one on your own"; server grading |
 | Spec R2 pass 3: Study and Progress | opt-in saved topics on the device, Quick review, Build a test, Choose a topic, Progress |
 | Spec R2 pass 4: Launch | onboarding lands on Ask, pilot recorder, metrics, launch kit, this handoff |
+| Spec R2: final review fixes | whole-branch review: 2 major + 22 minor fixes (card focus after reload, exact whole-number grading, cards readable with coaching off, late cards saved to their thread, units, token/memory limits); see `PROGRESS.md` "Final review (whole branch)" |
 
 Use `git log --stat 398206b..spec-r2` for the exact file list of each pass. The running log with every
 decision, command and result is `PROGRESS.md` (repo root); the design is `docs/spec-r2/DESIGN.md`; the
@@ -161,15 +162,23 @@ recording use a local server with your own key (`launch/capture-checklist.md`).
 
 ## 4. Tests and builds
 
-Latest runs (Pass 4 finisher; exact commands and logs in `PROGRESS.md`):
+Latest runs (final review finisher; exact commands and logs in `PROGRESS.md` "Final review (whole branch)"):
 
 | Check | Result |
 |---|---|
-| `npm test` (node --test) ×2 | 2779 / 2779 pass both runs |
-| `cd ios/Packages && swift test --skip LoopbackNetworkTests --no-parallel` | 2164 tests / 339 suites passed |
-| iOS build (`xcodebuild -scheme Mercurius … CODE_SIGNING_ALLOWED=NO`) | succeeded, 0 warnings |
-| Mac build (`-scheme MercuriusMac`) | succeeded (only the AppIntents metadata note) |
-| Simulator walk, iPhone 16, mock server | clean install on/off, interrupted first run, 398206b → spec-r2 upgrade, coach → Move on → next question, Study → Quick review → Progress, legacy features reachable, largest text size + dark: all passed |
+| `npm test` (node --test) | 2796 / 2796 pass (run alone, twice); one run during a parallel `swift build` had a timing flake in `homeworkGuardRedos` (890 ms > 500 ms; untouched file; passes alone) |
+| `cd ios/Packages && swift test --skip LoopbackNetworkTests --no-parallel` | 2178 tests / 343 suites passed (after the Retry fix below) |
+| iOS build (`xcodebuild -scheme Mercurius … CODE_SIGNING_ALLOWED=NO`) | succeeded; 3 warnings in `LessonPlayer/ActivityViews.swift` (untouched; visible on a clean derived-data compile) |
+| Mac build (`-scheme MercuriusMac`) | succeeded (the same 3 LessonPlayer warnings + the AppIntents metadata note) |
+| Simulator smoke check on the final-review build (6 flows: card, choice, new question, relaunch + History, Study, coaching off) | all passed; found one bug (a refused card reply came back after relaunch with a Retry that re-sent the choice as a new question), fixed with a regression test |
+| Simulator walk, iPhone 16, mock server (Pass 4 finisher) | clean install on/off, interrupted first run, 398206b → spec-r2 upgrade, coach → Move on → next question, Study → Quick review → Progress, legacy features reachable, largest text size + dark: all passed |
+
+Fixed in the final whole-branch review: a still-open card that came back dead after a relaunch,
+whole-number practice answers graded with a 1 % allowance (1776 accepted for 1787), saved cards hidden
+when coaching is rolled back, a late card lost when the student opened another chat, product and
+millimolar units, temperature changes, feedback and retry limits that reset, a grade counter that logged
+right/wrong, long non-Latin cards that could not be answered, an old client's reply cut when it merely
+mentioned the card tag. Deferred items and two founder decisions are listed there.
 
 Failures fixed in Pass 4's review: device pilot counts that disagreed with the server ("Merc was wrong"
 and "Retry question"), a first reply counted twice across a relaunch, answers to "Show steps" counted as

@@ -127,10 +127,20 @@ public struct StudyView: View {
                 }
             }
         } else {
-            Text(StudyCopy.emptyStudy)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                Text(StudyCopy.emptyStudy)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                // Spec §7: Build a test is one of the three starting points,
+                // with nothing saved too (its typed-topic path, and the test
+                // option that holds feedback until the end). Final review
+                // spec-conformance F4.
+                BrandButton(StudyCopy.buildTestLabel, style: .secondary, isEnabled: available) {
+                    buildSubject = nil
+                    showBuildTest = true
+                }
+            }
         }
     }
 

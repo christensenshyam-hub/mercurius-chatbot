@@ -2246,3 +2246,113 @@ listed in "Pass 4 iOS".
   `DemoWireReplayTests`, not through the camera UI).
 - `return_session` via a date change and the recorder in Console.app.
 - Every real-model claim (accuracy, card quality, latency, coverage, request counts with repairs); Postgres.
+
+## Final review (whole branch)
+
+A whole-branch review of `spec-r2` (Passes 1–4 on 398206b) confirmed 2 MAJOR and 26 minor findings (no
+CRITICAL). The finisher fixed both majors and 22 minors (small and safe); the other 4 are deferred
+below with reasons. Regression tests were written with the fixes: the 14 server tests
+(`tests/specR2FinalReview.test.js`) and the 3 new numeric tests failed on the pre-fix code (run against a
+stash of the fixes: 12 of 14 failed; the 2 that passed are the "keeps today's path" controls), and the
+iOS view-model tests failed on the pre-fix `ChatViewModel.swift` / `CoachCardState.swift` (F1 ×2, F3,
+F4 failed, then the old code crashed the run).
+
+### Fixed
+
+| Id | Severity | Fix | Test |
+|---|---|---|---|
+| composer-and-flow-F1 | major | `adoptCoachState` makes the NEWEST open card active (not only one on the last assistant message); any older open card is set aside (folded, Answer) | `ChatViewModelFinalReviewTests` "composer F1" ×2 |
+| server-security-F1 | major | no tolerance on a whole-number key = exact (`normalizeTolerance`); non-integer keys keep the 1 % allowance; the author prompt says so | `practiceNumeric` "final review" (1787 vs 1776/1800, 255 vs 253–257) |
+| data-safety-F1 | minor | coaching off: saved cards are drawn read-only (`CoachCardActions.readOnlyActions`, presentation `.readOnly` / `.closed`); only the actions are gated on the flag | `CoachCardFinalReviewTests` readOnlyPresentation |
+| data-safety-F2 | minor | a card (or `coach_state`) that arrives after New chat / History is written to its own thread's store (inactive) and its study encounter is recorded under that thread; a thread reopened before the card came takes it from the stored `pending` state | "data-safety F2" |
+| data-safety-F3 | minor | `DiskFallbackStudyBankStore`: when `StudyBank.store` can't open, an erase still removes the file (+ `-wal`/`-shm`) | `StudyBankFinalReviewTests` fallbackEraseRemovesFile |
+| data-safety-F4 | minor | `scrubCoachText`: for a non-coach_v1 request the finished reply is cut only for a real stray block (closed tag around a JSON object); a reply that mentions `<merc_asks>` stays as streamed | `specR2FinalReview` scrub ×4 |
+| data-safety-F5 | minor | the study store's sync never deletes a session record this build couldn't decode; "Delete my data" still does | `StudyBankFinalReviewTests` undecodableSessionSurvivesSave |
+| composer-and-flow-F3 | minor | `CoachCardState.apply` accepts a `coach_state` on a card released while its reply was answered: new turn + token, stays set aside | "composer F3" ×2 |
+| composer-and-flow-F4 | minor | a card reply's stream that drops/errors after `answer_done` reopens the card with its submission (`replyFailed`), never "Done"; a `coach_rejected` there still closes it | "composer F4" |
+| composer-and-flow-F5 | minor | `retryCardQuestion` releases the active card before taking focus | "composer F5" |
+| composer-and-flow-F7 | minor | an explicit reactivation clears `latestRequestId`, so a card still loading for an earlier question lands inactive | "composer F7" |
+| spec-conformance-F1 (chip part) | minor | the card chips (`show_steps`, `explain_simply`, `just_answer`) route `direct` in any thread style; `explain_more` and TYPED requests in a guide-first thread keep today's path (founder decision below) | `specR2FinalReview` routing ×3 |
+| spec-conformance-F2 | minor | "Practice this" / "Try one on your own" on a photographed question sends the caption + Merc's answer text as `source.q` (`practiceSourceQuestion`) | "spec-conformance F2" |
+| spec-conformance-F4 | minor | Study's empty state shows "Build a test" (existing copy), so the typed-topic path and test mode are reachable with nothing saved | build only (view; no view test harness) |
+| spec-conformance-F6 | minor | `practice_total{route="grade"}` counts `graded` / `unclear` / `invalid`, never right or wrong; API.md + measurement.md updated | `specR2FinalReview` metrics |
+| spec-conformance-F7 | minor | Spec R2 banner on `docs/basics/CLIENTS.md` and `docs/basics/PR.md` | – (docs) |
+| server-security-F2 | minor | product units (`N·m`, `N m`, `N·s`, `kg m`) read by dimension (`product()`); an amount head (`mol N`) is still a substance | `practiceNumeric` products |
+| server-security-F3 | minor | each feedback exchange gets its own id in the sealed state (`x`), part of the reply cache key | `specR2FinalReview` second exchange |
+| server-security-F4 | minor | retry tokens verify for 10 minutes only (`COACH_RETRY_MAX_AGE_SEC` = dedupe TTL; `verify({maxAgeSec})`), so the 2-per-answer cap can't be waited out | `specR2FinalReview` retry token |
+| server-security-F5 | minor | practice memory keeps feedback-opening counts, assisted and graded marks for the item token's 30 days (`LONG_TTL_MS`, per-entry TTL; still ≤ 20,000 entries) | `specR2FinalReview` memory |
+| server-security-F6 | minor | `mM` / `µM` / `nM` are case-significant (millimolar, never millimetres); a temperature answer in another scale that matches only as a CHANGE (10 K for a 10 °C ΔT) is `unit_unclear`, never a miss | `practiceNumeric` mM + ΔT |
+| server-security-F7 | minor | only an item's FIRST graded submission is remembered by id (no memory per repeat submission) | `specR2FinalReview` repeat grades |
+| server-security-F9 | minor | a card reply whose request ends in a 5xx (a DB write, photo reattach… before the model call) releases its submission + turn marks (`res.once('finish')`) | `specR2FinalReview` (source check: no DB-failure injection in the harness) |
+| server-security-F10 | minor | card token context (`src.q`/`src.a`) clipped by UTF-8 bytes, so a long CJK/Devanagari card fits `MAX_TOKEN_CHARS` (ASCII unchanged) | `specR2FinalReview` CJK token |
+
+### Deferred (with reasons)
+
+- **composer-and-flow-F2** (a short typed answer in the seconds between a reply's `answer_done` and its
+  `coach_state` goes as a new question): needs a queued/bound composer reply design. F3's fix removes the
+  worst consequence (the card's token now advances, so reactivating it works).
+- **composer-and-flow-F8** (no "Retry question" when the client drops after `answer_done` before the card):
+  needs a wire change (a retry token on `answer_done`) in API.md + both sides; the answer is kept.
+- **server-security-F8** (card tokens of an earlier turn accepted again after the 10-minute dedupe or a
+  restart): needs a durable per-card high-water turn (DB) or a shorter card-token life, which would break
+  reactivating old cards. Each replay is still a counted chat turn. The `dedupe.js` comment that understated
+  it is corrected.
+- **spec-conformance-F5** (the guide-first prefix for coach_v1 clients still names a "Socratic" button):
+  changing it re-records the prompt golden (`specR2PromptGolden`, decision S4) and adds a cache variant; kept
+  in `docs/spec-r2/FOLLOW-UPS.md`.
+- **server-security-F5/F7 restart part**: practice memory is still process-local, so a restart forgets
+  counts and marks (already in FOLLOW-UPS); the TTL and flooding parts are fixed.
+
+### Founder decisions (not changed)
+
+- **Typed "just give me the answer" in a "Guide me first" thread** (spec-conformance F1): spec §5.1 says
+  respect it; decisions 1–2 keep a guide-first thread on today's Socratic pipeline, whose homework rule
+  never gives the answer on request, and every upgrader's old thread is guide-first. The tapped chips are
+  now honoured; the typed request needs a founder call on the homework policy ("where permitted", §9).
+- **Retry tokens now expire after 10 minutes**: a student who comes back later to a "Merc's question
+  didn't load" card gets no new card from Retry question (the answer is untouched). Confirm that is fine.
+
+### Commands and results (this finisher)
+
+| Check | Result |
+|---|---|
+| red check: `node --test tests/specR2FinalReview.test.js tests/practiceNumeric.test.js` on a stash of the fixes | 12 of 14 new server tests + the 3 numeric tests failed (expected) |
+| `node --test tests/specR2FinalReview.test.js` | 14 / 14 pass |
+| `npm test` (run 1, alone) | 2796 / 2796 pass |
+| `npm test` (run 2, while `swift build` ran) | 2795 / 2796: `homeworkGuardRedos` "< 500 ms total" took 890 ms under CPU load (file untouched); 172 / 172 on an immediate rerun alone |
+| `npm test` (run 3, alone) | 2796 / 2796 pass |
+| red check: `swift test --filter "ChatViewModelFinalReviewTests\|CoachCardFinalReviewTests"` with HEAD's `ChatViewModel.swift` + `CoachCardState.swift` | composer F1 ×2, F3, F4 failed, then the old code crashed the run (expected) |
+| `cd ios/Packages && swift test --skip LoopbackNetworkTests --no-parallel --filter FinalReview` | 12 tests / 3 suites passed |
+| `cd ios/Packages && swift test --skip LoopbackNetworkTests --no-parallel` | 2176 tests / 342 suites passed |
+| `cd ios && xcodegen generate` | project created |
+| iOS build (`-scheme Mercurius`, simulator C65EB7CC…, `CODE_SIGNING_ALLOWED=NO`, derived data in the scratchpad) | BUILD SUCCEEDED; 3 warnings, all in `LessonPlayer/ActivityViews.swift` (untouched by spec-r2 and this finisher; shown by a clean derived-data compile) |
+| Mac build (`-scheme MercuriusMac`, Debug, `platform=macOS`, `CODE_SIGNING_ALLOWED=NO`) | BUILD SUCCEEDED; the same 3 LessonPlayer warnings + the AppIntents metadata note |
+| `git diff --check` | clean |
+
+Not run: the simulator walk (no UI flow changed except Study's empty state and read-only cards with
+coaching off), snapshot/UI tests, any real model. No snapshot re-record is needed (no snapshot covers
+`StudyView` or the card).
+
+### Final review addendum: flaky deletion test (main session, 2026-12-20 ~07:00 CST)
+
+- An independent `npm test` of f1566dd, run while `swift test` was going, failed 1/2779: `tests/practiceMemoryGuard.test.js` "a grade held before it writes, then Delete my data" ("the graded mark did not come back"). Cause: a test race, not a product bug. The test slept 30 ms and assumed the request had reached the held rate check. Under load the request arrived after `forgetSession`, which made it a new post-delete request.
+- Fix (test only): the rate-check hook resolves a `reached` promise, and the test waits on that. The feedback test waits on an `inModel` promise in place of its 30 ms sleep.
+- Results: that file passed 5/5 runs idle and 5/5 runs with 6 CPU-burning processes running; `npm test` passed 2796/2796. `swift test` on f1566dd (my independent run): 2164 tests passed.
+
+### Simulator smoke check of d3085e1 + Retry fix (main session, 2026-12-20 ~07:10 CST)
+
+- Walk on simulator C65EB7CC with the mock server (COACH_ENABLED=1, `-UseLocalServer YES -EphemeralSession YES`). All six flows passed:
+  1. answer first, then one card;
+  2. a tapped choice updates the card in place;
+  3. a new question while a card is open gets its own card, and the older card folds;
+  4. after a relaunch and after reopening from History, the newest card is active;
+  5. Study's empty state shows Build a test; save topics, then a Quick review is graded;
+  6. with `-Coach NO`, saved cards are read-only, the answer is intact, a new question gets Socratic, and Study says practice is unavailable while saved topics are kept.
+- Not checked: a card still loading (the mock delivers instantly); replying to a card after a relaunch (`-EphemeralSession` gives a new session, so the server correctly refuses the token); the server-side `COACH_ENABLED=0` route on the simulator.
+- Bug found and fixed: after a relaunch, a card reply the server had refused came back with a plain Retry. Retry then sent the choice text ("The method") as a brand-new question. Cause: `markInterruptedIfTrailingUserTurn` treated every trailing student turn as an interrupted send, and `fallbackRequestFromVisibleThread` rebuilt it without the card context. Fix (`ChatViewModel.swift`): a trailing card reply whose card is no longer waiting for it gets no Retry, and is never replayed as a question. A reply cut off mid-flight (the card is still waiting) still offers Retry and resends as the same card reply.
+- Tests: `RefusedCardReplyRelaunchTests` (2). The refused case failed without the fix (phase was retryable; 1 request resent) and passes with it. The control passes both ways.
+- Commands:
+  - `swift test --skip LoopbackNetworkTests --no-parallel`: 2178 tests in 343 suites passed.
+  - iOS build (C65EB7CC): BUILD SUCCEEDED.
+  - Mac Debug build: BUILD SUCCEEDED.
+- Small observations, not fixed (pre-existing): History previews show raw markdown (`**Short answer first.**`); a brand-new chat is labelled "in 0s".

@@ -1,5 +1,10 @@
 # Basics track: iPhone and Mac
 
+> **Spec R2 note:** this describes the 2.3.x app, where free chat is the Socratic tutor and Basics
+> learners are kept out of it. On the R2 build with coaching on (`COACH_ENABLED=1`), every learner,
+> Basics included, lands on Ask's answer-first chat (PROGRESS.md decision 13; `docs/spec-r2/DESIGN.md`
+> §8). Lessons themselves are unchanged.
+
 Branch `feat/basics-clients`, on top of `feat/mac-night-studio` (PR #48: the iPhone app of PR #43 plus the Mac app in Night Studio). Not pushed.
 
 The founder asked for "a separate 'easy' curriculum that can just teach people the basics of how to use AI … (think of a grandma wanting to learn how to use ChatGPT)." The server half is `feat/basics-server` (`docs/basics/SERVER.md` there). This branch is the client half: the Basics course in the iPhone app and the Mac app, beside the existing course, which the apps now call **Deep dive** where the two sit side by side.

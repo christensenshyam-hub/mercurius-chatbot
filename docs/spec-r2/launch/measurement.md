@@ -79,7 +79,8 @@ unset ADMIN_PASSWORD
 - **Time to first token**: admin stats `ttft` (usage `first_token_ms`; `streamed` = not held back,
   which includes answer-first turns and lessons together).
 - **Practice volume**: admin stats `topRoutesByCost` (calls on `/api/practice/items`,
-  `/api/practice/feedback`, `/api/coach/retry`) and `practice_total{route,status}`.
+  `/api/practice/feedback`, `/api/coach/retry`) and `practice_total{route,status}` (grades are
+  counted as `graded`, never right or wrong: spec §10 keeps grades out of analytics).
 - **Retention**: admin stats D1 / D7 / D30 (all users, by product day; true day-N, not "within a
   week").
 

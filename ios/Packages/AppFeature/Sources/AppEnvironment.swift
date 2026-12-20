@@ -328,6 +328,8 @@ public final class AppEnvironment: ObservableObject {
             return try SwiftDataStudyBankStore()
         } catch {
             log.error("Study bank store failed to open: \(String(describing: error), privacy: .public)")
+            // An erase this run still removes the file (final review data-safety F3).
+            if let url = try? SwiftDataStudyBankStore.defaultURL() { return DiskFallbackStudyBankStore(url: url) }
             return InMemoryStudyBankStore()
         }
         #endif

@@ -21,6 +21,14 @@ struct CoachCardActions {
     var saveForReview: ((UUID) -> Void)? = nil
     /// Pass 3: the card's skill is already saved.
     var isSavedForReview: (UUID) -> Bool = { _ in false }
+    /// Coaching is off (`COACH_ENABLED=0`, a rollback): saved cards stay
+    /// readable, inert (final review data-safety F1).
+    var readOnly = false
+
+    /// What a saved card can do while coaching is off: nothing.
+    static let readOnlyActions = CoachCardActions(
+        answerChoice: { _, _ in }, answerText: { _, _ in }, directHelp: { _ in }, moveOn: { _ in },
+        reactivate: { _ in }, retryQuestion: nil, practiceThis: nil, saveForReview: nil, readOnly: true)
 }
 
 /// How one card is drawn right now. Decided by the list from the model's
@@ -36,6 +44,8 @@ struct MercAsksPresentation: Equatable {
         case folded
         /// Closed: the prompt, with what became of it.
         case closed
+        /// Coaching is off: "Merc asked: …", with nothing to tap.
+        case readOnly
         /// "Merc's question didn't load" with "Retry question".
         case retry
         /// Nothing at all.
@@ -44,7 +54,14 @@ struct MercAsksPresentation: Equatable {
 
     let style: Style
 
-    static func make(card: CoachCardState, isActive: Bool, canInteract: Bool, canRetry: Bool) -> MercAsksPresentation {
+    static func make(card: CoachCardState, isActive: Bool, canInteract: Bool, canRetry: Bool,
+                     readOnly: Bool = false) -> MercAsksPresentation {
+        if readOnly {
+            // Coaching was rolled back: every saved question stays readable
+            // ("cards stay readable", CoachFlag), none can be answered.
+            guard card.card != nil, !card.isInvalidated else { return .init(style: .hidden) }
+            return .init(style: card.isClosed ? .closed : .readOnly)
+        }
         switch card.status {
         case .pending: return .init(style: .pending)
         case .open: return .init(style: .full(interactive: isActive && canInteract))
@@ -91,6 +108,8 @@ struct MercAsksCard: View {
             retryRow
         case .folded:
             foldedRow
+        case .readOnly:
+            readOnlyRow
         case .closed:
             closedCard
         case .full(let interactive):
@@ -206,6 +225,19 @@ struct MercAsksCard: View {
             // Pass 3: the topic can still be saved after the card was set aside.
             saveChip
         }
+    }
+
+    private var readOnlyRow: some View {
+        HStack(alignment: .center, spacing: BrandSpacing.sm) {
+            mercIcon
+            Text(Self.foldedLabel(prompt: card.card?.prompt ?? ""))
+                .font(BrandFont.caption)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Self.foldedLabel(prompt: InlineMarkdown.spoken(card.card?.prompt ?? "")))
     }
 
     private var closedCard: some View {

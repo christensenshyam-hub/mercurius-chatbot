@@ -104,7 +104,7 @@ const coachPrompt = require('./lib/coach/prompt');
 const coachToken = require('./lib/coach/token');
 const coachDedupe = require('./lib/coach/dedupe');
 const { parseCard } = require('./lib/coach/card');
-const { cutCoachText } = require('./lib/coach/cutStage');
+const { cutCoachText, scrubCoachText } = require('./lib/coach/cutStage');
 const coachFrames = require('./lib/coach/frames');
 const { buildCoachFrame } = coachFrames;
 const practiceRoutes = require('./lib/practice/routes');
@@ -2267,6 +2267,11 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     coachDedupe.forget(coachReply.sid, coachReply.submissionKey);
     coachDedupe.forget(coachReply.sid, coachReply.turnKey);
   };
+  // Any failure that ends in a server error before the reply went out (a
+  // DB write, a photo reattach, anything thrown between the marks above and
+  // the model call) frees the card too: its Retry, same submission, is
+  // answered instead of "already in" for 10 minutes (final review F9).
+  if (coachReply) res.once('finish', () => { if (res.statusCode >= 500) releaseCoachSubmission(); });
   // A crisis hand-off in the reply: no card, and a card it answers closes.
   const coachCloses = (reply) => isCrisisReply(reply) || homeworkGuard.crisisReply(reply);
   // A sensitive turn never offers "Retry question" for a missing card: it
@@ -3109,7 +3114,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         // blank line before it goes too); then the card, validated in code.
         let coachBlock = pipeline.coach ? pipeline.coach.block() : null;
         if (!pipeline.coach && !isCurriculumMsg && !refused) {
-          const scrub = cutCoachText(fullText);
+          const scrub = scrubCoachText(fullText, { eligible: coachEligible });
           if (scrub.block) { fullText = scrub.text; coachBlock = scrub.block; }
         }
         if (coachBlock && !refused) fullText = fullText.trimEnd();
@@ -3282,7 +3287,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // the answer guard after them.
       // Spec R2: a free-chat reply's coach block is cut before the transforms
       // (the stream's cut stage, one-shot), so it never reaches the reply.
-      const cut = !refused && !isCurriculumMsg ? cutCoachText(replyText) : { text: replyText, block: null };
+      const cut = !refused && !isCurriculumMsg ? scrubCoachText(replyText, { eligible: coachEligible }) : { text: replyText, block: null };
       let reflowed = refused
         ? REFUSAL_COPY
         : transformReply(isBasicsLesson ? basicsVoiceText(cut.text) : cut.text, replyTransforms);
@@ -3703,6 +3708,10 @@ app.get('/api/coach/config', (_req, res) => {
 //   409 coach_invalid | stale_token · 422 no_question · 429 retry_limit or
 //   a quota · 503 coach_disabled or a rail · 504 timeout
 const COACH_RETRY_TIMEOUT_MS = 20_000;
+// A retry token lives only as long as the per-answer retry count does
+// (lib/coach/dedupe TTL), so the "at most 2 per answer" cap can't be reset
+// by waiting it out (final review F4). A restart still forgets the count.
+const COACH_RETRY_MAX_AGE_SEC = Math.floor(coachDedupe.TTL_MS / 1000);
 const COACH_RETRY_SYSTEM = helperSystem(coachPrompt.retrySystemPrompt);
 const coachMaterial = (text) => String(text || '').replace(/<\/?(?:student_question|tutor_answer|merc_asks)>/gi, '');
 app.post('/api/coach/retry', chatLimiter, validate(CoachRetryRequest, { endpoint: '/api/coach/retry', hasMessages: false }), asyncRoute(async (req, res) => {
@@ -3710,7 +3719,7 @@ app.post('/api/coach/retry', chatLimiter, validate(CoachRetryRequest, { endpoint
     return res.status(503).json({ error: 'coach_disabled', message: "Merc's questions are off right now." });
   }
   const { sessionId, messageId, retryToken, requestId } = req.validated;
-  const v = coachToken.verify(retryToken, { sessionId, typ: 'retry' });
+  const v = coachToken.verify(retryToken, { sessionId, typ: 'retry', maxAgeSec: COACH_RETRY_MAX_AGE_SEC });
   if (!v.ok || v.payload.mid !== messageId) {
     const code = v.ok ? 'coach_invalid' : v.error;
     return res.status(409).json({ error: code, message: COACH_REFUSAL_COPY[code] || COACH_REFUSAL_COPY.coach_invalid });

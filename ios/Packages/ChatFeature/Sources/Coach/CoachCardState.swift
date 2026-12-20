@@ -181,9 +181,14 @@ public struct CoachCardState: Equatable, Sendable, Codable {
     }
 
     /// The server moved this card (`coach_state`). Stale or foreign states
-    /// change nothing; the same turn never applies twice.
+    /// change nothing; the same turn never applies twice. A card the student
+    /// set aside while its reply was being answered still takes the new turn
+    /// and token (it stays set aside): otherwise reactivating it would send
+    /// a turn the server already took (final review composer F3).
     public mutating func apply(_ event: CoachStateEvent) {
-        guard let card, card.cardId == event.cardId, status == .awaitingReply || status == .open else { return }
+        guard let card, card.cardId == event.cardId,
+              status == .awaitingReply || status == .open || status == .released else { return }
+        let setAside = status == .released
         switch event.status {
         case .open:
             guard event.turn > card.turn else { return }
@@ -198,7 +203,7 @@ public struct CoachCardState: Equatable, Sendable, Codable {
                 : (event.kind == .twoInterpretations && choices.count == 2 ? .twoInterpretations : .singleChoice)
             self.card = CoachCardPayload(cardId: card.cardId, turn: event.turn, kind: kind,
                                          prompt: event.prompt ?? card.prompt, choices: choices)
-            status = .open
+            status = setAside ? .released : .open
         case .finished, .explained:
             guard event.turn >= card.turn else { return }
             status = event.status == .finished ? .finished : .explained
