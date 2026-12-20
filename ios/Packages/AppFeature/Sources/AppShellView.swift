@@ -281,6 +281,12 @@ struct AppShellView: View {
         .fullScreenCover(item: $debateTarget) { target in
             DailyDebateView(center: env.dailyDebate, target: target) { debateTarget = nil }
         }
+        // A tapped Daily Debate reminder: today's debate, once nothing
+        // covers the shell and the game has loaded.
+        .onAppear { presentPendingDailyDebate() }
+        .onChange(of: env.pendingDailyDebate) { _, _ in presentPendingDailyDebate() }
+        .onChange(of: env.dailyDebate.isVisible) { _, _ in presentPendingDailyDebate() }
+        .onChange(of: isShellCovered) { _, _ in presentPendingDailyDebate() }
         .fullScreenCover(item: $activeLesson, onDismiss: lessonWindowDismissed) { lesson in
             lessonCover(lesson)
         }
@@ -338,6 +344,7 @@ struct AppShellView: View {
                 gamificationStore: gamificationStore,
                 nextLessonId: progress.nextLessonId(in: trackStore.track),
                 certificates: env.certificates,
+                showsDailyDebate: env.dailyDebate.isVisible,
                 onDone: { showProgress = false }
             )
             // Its Done button reads in Night's indigo; the reminder
@@ -789,6 +796,29 @@ struct AppShellView: View {
     /// `NotificationRouter.isInLesson`, reminder banners.
     static func isShellCovered(lessonOpen: Bool, unitTestOpen: Bool, unitTestQueued: Bool) -> Bool {
         lessonOpen || unitTestOpen || unitTestQueued
+    }
+
+    /// Open today's debate for a tapped Daily Debate reminder. Waits while a
+    /// lesson or unit check is open rather than pulling the student out;
+    /// closes the chat's sheets first, as a lesson link does.
+    private func presentPendingDailyDebate() {
+        guard env.pendingDailyDebate else { return }
+        switch DailyDebateLinkRoute.resolve(gateShowing: false, visible: env.dailyDebate.isVisible,
+                                            answered: env.dailyDebate.today != nil, covered: isShellCovered) {
+        case .wait: return
+        case .drop: env.pendingDailyDebate = false
+        case .open:
+            env.pendingDailyDebate = false
+            guard debateTarget == nil else { return }
+            let sheetUp = showChatHistory || showProgress || selectedTab != .curriculum
+            showChatHistory = false
+            showProgress = false
+            chatSheetsDismissToken += 1
+            Task { @MainActor in
+                if sheetUp { try? await Task.sleep(for: .milliseconds(600)) }
+                debateTarget = .today
+            }
+        }
     }
 
     private static var isUITesting: Bool {
