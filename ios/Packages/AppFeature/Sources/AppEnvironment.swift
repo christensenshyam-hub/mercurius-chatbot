@@ -243,15 +243,34 @@ public final class AppEnvironment: ObservableObject {
 
     /// The Keychain the session id lives in. DEBUG `-EphemeralSession` keeps
     /// it in memory instead, so screenshot runs (the Mac's `-MacSnapshot`)
-    /// never create or read a real Keychain item on the machine.
+    /// never create or read a real Keychain item on the machine. DEBUG
+    /// `-EphemeralSessionId <id>` does the same, starting from that id, so a
+    /// device check can relaunch into the same (mock server) session — a
+    /// Daily Debate resumed after a quit — still without a Keychain item.
     static func makeKeychain(arguments: [String]) -> KeychainStore {
         #if DEBUG
+        if let id = seededSessionId(arguments: arguments) {
+            let keychain = EphemeralKeychain()
+            try? keychain.set(id, for: SessionIdentity.keychainKey)
+            return keychain
+        }
         if arguments.contains(ephemeralSessionArgument) { return EphemeralKeychain() }
         #endif
         return Keychain()
     }
 
     static let ephemeralSessionArgument = "-EphemeralSession"
+    static let ephemeralSessionIdArgument = "-EphemeralSessionId"
+
+    /// The id after `-EphemeralSessionId`, when it is one the server takes
+    /// (`SessionIdentity.isValid`); nil otherwise.
+    static func seededSessionId(arguments: [String]) -> String? {
+        guard let flag = arguments.firstIndex(of: ephemeralSessionIdArgument), flag + 1 < arguments.count else {
+            return nil
+        }
+        let id = arguments[flag + 1]
+        return SessionIdentity.isValid(id) ? id : nil
+    }
 
     /// DEBUG `-UseLocalServer` with `-LocalServerPort 4150`: a local server
     /// on another port than 3000 (a second mock server beside the usual one).

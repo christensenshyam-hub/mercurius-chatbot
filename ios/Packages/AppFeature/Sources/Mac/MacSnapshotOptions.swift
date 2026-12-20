@@ -57,6 +57,10 @@ public struct MacSnapshotOptions: Equatable, Sendable {
     /// sidebar), and an inactive picture is a problem. `-MacSnapshotActivate
     /// NO` leaves the keyboard where it was and accepts an inactive window.
     public var activates = true
+    /// `-MacSnapshotScript <file>`: run the file's steps (`MacSnapshotStep`)
+    /// — keys, typing, several pictures — instead of the one picture after
+    /// the delay, then quit. For device checks that drive a flow by keyboard.
+    public var scriptPath: URL?
 
     /// What was asked for but couldn't be honoured, in words, for the
     /// harness to print (`MacSnapshot: problem …`) — a script can fail on it
@@ -77,7 +81,7 @@ public struct MacSnapshotOptions: Equatable, Sendable {
         "-MacSnapshot", "-MacSnapshotName", "-MacSnapshotDelay", "-MacSnapshotSize",
         "-MacSnapshotAppearance", "-MacSnapshotWindow", "-MacSnapshotOnScreen",
         "-MacSnapshotDumpControls", "-MacSnapshotType", "-MacSnapshotSubmit",
-        "-MacSnapshotOpaque", "-MacSnapshotActivate",
+        "-MacSnapshotOpaque", "-MacSnapshotActivate", "-MacSnapshotScript",
     ]
 
     public init(directory: URL) {
@@ -149,6 +153,9 @@ public struct MacSnapshotOptions: Equatable, Sendable {
         }
         opaque = Self.isYes(value("MacSnapshotOpaque"))
         if let raw = value("MacSnapshotActivate") { activates = Self.isYes(raw) }
+        if let path = value("MacSnapshotScript"), !path.isEmpty {
+            scriptPath = URL(fileURLWithPath: path)
+        }
     }
 
     /// The options in this process's own launch arguments.
@@ -191,6 +198,132 @@ public struct MacSnapshotOptions: Equatable, Sendable {
     private static func format(_ number: Double) -> String {
         number == number.rounded() ? String(Int(number)) : String(number)
     }
+}
+
+/// One step of a `-MacSnapshotScript` file. One step a line; blank lines
+/// and lines starting with `#` are skipped:
+///
+/// - `wait <seconds>` — let the app work (a reply, a transition).
+/// - `shot <name>` — photograph the main window as `<name>.png`.
+/// - `key <combo>` — a real key event to the app (menus see it first, as a
+///   key equivalent; then the key window's first responder):
+///   `return`, `escape`, `tab`, `space`, `up`, `down`, `left`, `right`, or a
+///   letter or digit, after any of `cmd+`, `option+`, `shift+`, `ctrl+`.
+/// - `type <text>` — each character as a key event to the key window.
+/// - `focus` — make the window's first editable text field or text view the
+///   first responder (the composer).
+/// - `say <text>` — print `SAY <text>` (a marker in the log).
+/// - `field` — print the focused text's contents and the window's first
+///   responder's class as `FIELD <text> responder <class>`.
+/// - `click <x> <y>` — a left click at that point of the window's content,
+///   in points from its top-left corner (for a control the keyboard doesn't
+///   reach without Full Keyboard Access, such as Copy).
+/// - `pasteboard` — print the pasteboard's text as `PASTEBOARD <text>`, only
+///   once the app has changed it (never the Mac's own). Whatever was there
+///   before the script is put back when it ends.
+/// - `controls` — print the window's AppKit controls (`CONTROL …` lines).
+/// - `menu <title>` — print that menu bar menu's items as `MENU <title>
+///   <key> enabled|disabled` (is an item there, and on?).
+public enum MacSnapshotStep: Equatable, Sendable {
+    case wait(Double)
+    case shot(String)
+    case key(Key)
+    case type(String)
+    case focus
+    case say(String)
+    case field
+    case controls
+    case menu(String)
+    case click(x: Double, y: Double)
+    case pasteboard
+
+    /// A key and its modifiers, as `NSEvent.keyEvent` takes them.
+    public struct Key: Equatable, Sendable {
+        public var characters: String
+        public var keyCode: UInt16
+        public var command = false
+        public var option = false
+        public var shift = false
+        public var control = false
+        /// Arrow keys carry the function and numeric-pad flags.
+        public var isArrow = false
+    }
+
+    /// The steps in `text`, and a problem for each line that isn't one.
+    public static func parse(_ text: String) -> (steps: [MacSnapshotStep], problems: [String]) {
+        var steps: [MacSnapshotStep] = []
+        var problems: [String] = []
+        for (index, raw) in text.components(separatedBy: .newlines).enumerated() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            let word = line.prefix { !$0.isWhitespace }
+            let rest = line.dropFirst(word.count).trimmingCharacters(in: .whitespaces)
+            switch String(word) {
+            case "wait":
+                if let seconds = Double(rest), seconds >= 0, seconds.isFinite { steps.append(.wait(seconds)); continue }
+            case "shot":
+                if !rest.isEmpty, !rest.contains("/") { steps.append(.shot(rest)); continue }
+            case "key":
+                if let key = parseKey(rest) { steps.append(.key(key)); continue }
+            case "type":
+                if !rest.isEmpty { steps.append(.type(rest)); continue }
+            case "click":
+                let numbers = rest.split(separator: " ").compactMap { Double($0) }
+                if numbers.count == 2, numbers.allSatisfy({ $0 >= 0 && $0.isFinite }) {
+                    steps.append(.click(x: numbers[0], y: numbers[1])); continue
+                }
+            case "pasteboard" where rest.isEmpty: steps.append(.pasteboard); continue
+            case "menu":
+                if !rest.isEmpty { steps.append(.menu(rest)); continue }
+            case "say":
+                steps.append(.say(rest)); continue
+            case "focus" where rest.isEmpty: steps.append(.focus); continue
+            case "field" where rest.isEmpty: steps.append(.field); continue
+            case "controls" where rest.isEmpty: steps.append(.controls); continue
+            default: break
+            }
+            problems.append("MacSnapshotScript line \(index + 1) isn't a step: '\(line)'")
+        }
+        return (steps, problems)
+    }
+
+    /// `cmd+5`, `option+return`, `down`, `a`.
+    public static func parseKey(_ combo: String) -> Key? {
+        var parts = combo.lowercased().split(separator: "+").map(String.init)
+        guard let name = parts.popLast(), !name.isEmpty else { return nil }
+        var key: Key
+        switch name {
+        case "return": key = Key(characters: "\r", keyCode: 36)
+        case "escape": key = Key(characters: "\u{1b}", keyCode: 53)
+        case "tab": key = Key(characters: "\t", keyCode: 48)
+        case "space": key = Key(characters: " ", keyCode: 49)
+        case "left": key = Key(characters: "\u{F702}", keyCode: 123, isArrow: true)
+        case "right": key = Key(characters: "\u{F703}", keyCode: 124, isArrow: true)
+        case "down": key = Key(characters: "\u{F701}", keyCode: 125, isArrow: true)
+        case "up": key = Key(characters: "\u{F700}", keyCode: 126, isArrow: true)
+        default:
+            guard name.count == 1, let code = letterKeyCodes[name] else { return nil }
+            key = Key(characters: name, keyCode: code)
+        }
+        for modifier in parts {
+            switch modifier {
+            case "cmd": key.command = true
+            case "option": key.option = true
+            case "shift": key.shift = true
+            case "ctrl": key.control = true
+            default: return nil
+            }
+        }
+        return key
+    }
+
+    /// ANSI key codes for the letters and digits.
+    private static let letterKeyCodes: [String: UInt16] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+        "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
+        "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "o": 31,
+        "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46,
+    ]
 }
 
 /// What the harness checks in its own picture before it writes it, so a

@@ -27,6 +27,47 @@ Plan decision 12: the Mac gets the game too, accepting that an iPhone and a Mac 
 
 Start the mock server as in `IOS.md` (a free port in 4100-4199), then launch the Debug Mac app with `-UseLocalServer YES -LocalServerPort <port> -DailyDebateDemo YES`. Today shows the card once `/today` answers.
 
+### The device check, by keyboard, without touching the Mac's Keychain
+
+The screenshot harness runs a script of steps (`-MacSnapshotScript <file>`; the steps are listed on `MacSnapshotStep`), and `-EphemeralSessionId <id>` gives the launch an in-memory session at that id, so a second launch with the same id is the same student (relaunch → resume) and nothing is written to the login keychain. Every launch:
+
+```sh
+ios/build/mac-dd/Build/Products/Debug/Mercurius.app/Contents/MacOS/Mercurius \
+  -UseLocalServer YES -LocalServerPort <port> -DailyDebateDemo YES -UITests YES \
+  -EphemeralSessionId macCheck0001aaaaaaaaaaaaaaaaaaaaaa -ApplePersistenceIgnoreState YES \
+  -consentVersion 1 -hasSeenOnboarding YES -EnterShell YES \
+  -MacSnapshot <shots dir> -MacSnapshotScript <steps.txt> -MacSnapshotDelay 6
+```
+
+A game by keyboard, for example:
+
+```text
+shot today-card
+menu View
+key cmd+5
+wait 2.5
+key down
+key down
+shot against-keyed
+key return
+wait 3
+type Being paid turns chores into a job, and family members help each other.
+key return
+wait 5
+# … four more rounds …
+key return
+wait 3
+shot result
+click 760 613
+pasteboard
+```
+
+`click 760 613` is Copy on a 1280×800 window (points from the top-left); `pasteboard` prints the share text once the app has changed the pasteboard, and the Mac's own pasteboard is put back when the script ends. Under `-UITests` the local store (drafts) is emptied at each launch, so a relaunch resumes from the server's attempt, not the draft.
+
+Checked this way on 2026-12-20 (macOS 27.2, Debug, unsigned, mock server): the card and View ▸ Daily Debate (⌘5) show while on and are gone while off (⌘5 then does nothing); a side picked by ↓ ↓ Return; five rounds sent by Return; Return on the result; Copy's share text; Escape back to Today with the unsent draft still there when ⌘5 reopens the game; a relaunch mid-game shows Resume and opens round 3; a relaunch after finishing shows the score and opens the result, with no way to play again (`/start` for the same number comes back `resumed: true`, side unchanged).
+
+Found and fixed then: the side picker's focus request didn't take when the game opened, so the arrow keys worked but no ring showed which side Return would take. Focus is now asked for again after a beat, and the keyed side's ring no longer waits for SwiftUI focus (it still needs the keys to have reached the picker).
+
 ## Not checked here
 
-Real share targets on the Mac, VoiceOver on the Mac game, and the finish flow against the real model (the mock only).
+Real share targets on the Mac (the share sheet itself), VoiceOver on the Mac game, Escape while a round is on its way (it should not leave), a draft kept across a relaunch (the check runs under `-UITests`), and the finish flow against the real model (the mock only).
