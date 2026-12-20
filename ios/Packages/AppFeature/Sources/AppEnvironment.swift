@@ -197,13 +197,14 @@ public final class AppEnvironment: ObservableObject {
         self.certificates = CertificateCenter.make(
             progress: progress,
             defaults: Self.makeDefaults(suite: Self.uiTestCertificateSuite, arguments: arguments))
-        self.dailyDebate = DailyDebateCenter(
+        let dailyDebate = DailyDebateCenter(
             api: apiClient,
             store: DailyDebateStore(
                 defaults: Self.makeDefaults(suite: Self.uiTestDailyDebateSuite, arguments: arguments)),
             sessionId: { try identity.current() },
             ageBlock: Self.dailyDebateAgeBlock(ageBlockStore)
         )
+        self.dailyDebate = dailyDebate
         if isUITesting {
             // Every UI test anchors on Home's CTAs; a card would push them
             // down. Their logic is covered by the AppFeature unit tests.
@@ -219,6 +220,7 @@ public final class AppEnvironment: ObservableObject {
             tracks: tracks,
             lastActivityStore: lastActivityStore,
             chatStore: chatStore,
+            dailyDebate: dailyDebate,
             makeChatModel: {
                 ChatViewModel(
                     apiClient: client,

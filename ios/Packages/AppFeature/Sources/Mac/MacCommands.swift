@@ -12,7 +12,8 @@ import NetworkingKit
 ///   a lesson has no mode, and switching from one would close it.
 /// - View: Today / Learning Path / Chat (⌘1 / ⌘2 / ⌘3, the sidebar's
 ///   destinations, as in Mail or Finder) and Progress (⌘4, the Progress
-///   sheet) above the sidebar commands.
+///   sheet) above the sidebar commands; Daily Debate (⌘5) only while the
+///   server says it's on (Today shows its card).
 /// - Help: Mercurius Help (⌘?) opens the Help window; the support site,
 ///   feedback and support email follow.
 ///
@@ -85,6 +86,12 @@ public struct MacCommands: Commands {
             Button("Progress") { shell.showProgress() }
                 .keyboardShortcut(Self.progressKey)
                 .disabled(shell.commandsBlocked)
+            // A dark feature adds no menu item.
+            if shell.showsDailyDebateCommand {
+                Button("Daily Debate") { shell.openDailyDebateFromMenu() }
+                    .keyboardShortcut(Self.dailyDebateKey)
+                    .disabled(shell.dailyDebateCommandTarget == nil)
+            }
             Divider()
         }
 
@@ -124,6 +131,9 @@ public struct MacCommands: Commands {
     /// ⌘4: View ▸ Progress, after the three destinations (the toolbar's
     /// Progress button; the streak left the toolbar for it).
     static let progressKey = KeyboardShortcut("4", modifiers: .command)
+
+    /// ⌘5: View ▸ Daily Debate, after Progress (only while it's on).
+    static let dailyDebateKey = KeyboardShortcut("5", modifiers: .command)
 
     /// The mode items work only on the free chat in front (a lesson's
     /// command target has no mode), and never behind the gate or mid-erase.

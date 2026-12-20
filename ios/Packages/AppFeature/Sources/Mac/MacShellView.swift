@@ -3,6 +3,7 @@ import SwiftUI
 import DesignSystem
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import EngagementFeature
 import NetworkingKit
 import PersistenceKit
@@ -230,6 +231,11 @@ struct MacShellView: View {
         } else if let unit = shell.activeUnitTest {
             unitTestView(unit)
                 .id(unit.id)
+        } else if let target = shell.activeDebate {
+            // The same screens as the iPhone's (Night on the Mac), with Done
+            // in the toolbar (Escape) and Return to send.
+            DailyDebateView(center: env.dailyDebate, target: target) { shell.closeActivity() }
+                .id(target)
         } else {
             switch shell.selection ?? .today {
             case .today:
@@ -269,7 +275,9 @@ struct MacShellView: View {
             onNewChat: { shell.newChat() },
             onShowProgress: { shell.showProgress() },
             chatMode: shell.currentChatMode,
-            onThinkItThrough: { shell.newChat(draft: $0) }
+            onThinkItThrough: { shell.newChat(draft: $0) },
+            dailyDebate: env.dailyDebate,
+            onOpenDailyDebate: { shell.openDailyDebate($0) }
         )
     }
 
