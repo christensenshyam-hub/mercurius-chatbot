@@ -43,4 +43,25 @@ Kept to the minimum; each is a few lines:
 - `SettingsSheet.swift` / `Mac/MacShellView.swift`: `dailyDebate?.reset()` in the Delete-my-data / reset path.
 - `Package.swift`, `ArchitectureTests` (manifest fixture, `featureModules`).
 
-Not in this PR: reminders, the `mercurius://daily-debate` deep link and `ReminderEnabler` (PR D), the Mac card in `MacTodayView` (PR E), the optional achievement.
+Not in this PR: the Mac card in `MacTodayView` (PR E), the optional achievement. Reminders and the deep link are PR D (below).
+
+## Reminders and the deep link (PR D)
+
+| Piece | File |
+|---|---|
+| Stored switch + its own time (default 5:00 PM); the ask's answer | `PersistenceKit/Sources/ReminderStore.swift` (`debateEnabled`, `debateHour`, `debateMinute`), `DailyDebateStore.reminderOfferAnswered` |
+| The `mercurius.debate.<day>` family: one a day for 7 days, today's dropped once nothing is left to play; stale delivered ones removed | `EngagementFeature/Sources/ReminderPlanner+DailyDebate.swift`, `NotificationScheduler` (`dailyDebate` closure, `applyDailyDebate`, `cancel`) |
+| `mercurius://daily-debate` (the reminder's tap target, also a URL) | `EngagementFeature/Sources/DailyDebateDeepLink.swift`, `NotificationRouter.onOpenDailyDebate`, `AppEntryView` / `AppShellView` (`DailyDebateLinkRoute`) |
+| Switch + time in the Progress hub (only while the game is on) | `RemindersSection(showsDailyDebate:)`, `ProgressHubView(showsDailyDebate:)` |
+| What today means for the reminder (`off` / `open` / `skipToday`) | `DailyDebateFeature/Sources/DailyDebateReminders.swift` (same inputs as the Home card) |
+| The ask on a finished result (once, after the first finished debate) | `DailyDebateReminderAsk.swift`, `DailyDebateReminderCard.swift`, `DailyDebateResultView` |
+| Wiring (hooks into `ReminderEnabler`, planner input, routing) | `AppFeature/Sources/DailyDebateReminderWiring.swift`, `AppEntryView.wireDailyDebateReminders()` |
+
+Rules:
+
+- Never fires while the game is off (`/today` says off, not launched, never seen on, consent not current) or today's debate is done (also closed, or resting). Re-planned when the game's day changes, on every launch/foreground, and on every reminder change.
+- The ask shows only on a finished result, once (Remind me / Not now / iOS says no all count as an answer; a "no" already given in iOS Settings hides it without recording an answer), never while the reminder is on, never under `-UITests` unless `-DailyDebateReminderOffer`. An accepted ask tallies `notification_opted_in`.
+- `ReminderEnabler.disableAll` (Delete my data, consent withdrawal) turns it off; Delete my data also forgets the ask's answer.
+- A tapped reminder opens today's debate over Home, or over the shell once no lesson or unit check is open; it waits for the gate and the first load, and is dropped if the game is off.
+- The Mac: the planner runs (and plans nothing, the switch can't be turned on there), the link is ignored until PR E adds the Mac screens.
+- `FirstFinishReminderCard` (#117, open) is the model for the card; the two can share one view once #117 lands.
