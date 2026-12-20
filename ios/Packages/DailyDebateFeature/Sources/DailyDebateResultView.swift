@@ -21,6 +21,8 @@ struct DailyDebateResultView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var entered = false
+    /// The reminder ask (after the first finished debate, once).
+    @State private var reminderAsk: DailyDebateReminderAsk?
 
     private var attempt: DailyDebateAttempt? { model.attempt }
     private var streak: Int { model.currentStreak ?? center.stats?.currentStreak ?? 0 }
@@ -64,6 +66,16 @@ struct DailyDebateResultView: View {
                     .font(BrandFont.roundedCaption)
                     .foregroundStyle(BrandColor.textSecondary)
 
+                if let reminderAsk {
+                    DailyDebateReminderCard(
+                        phase: reminderAsk.phase,
+                        time: Binding(get: { DailyDebateReminderCard.date(for: reminderAsk.time) },
+                                      set: { reminderAsk.time = DailyDebateReminderCard.time(from: $0) }),
+                        onAccept: { Task { await reminderAsk.accept() } },
+                        onDecline: { reminderAsk.decline() }
+                    )
+                }
+
                 actions
                     .frame(maxWidth: 420)
             }
@@ -75,6 +87,11 @@ struct DailyDebateResultView: View {
             withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { entered = true }
         }
         .task(id: attempt?.score) { renderShareImage() }
+        .task(id: attempt?.status) {
+            let ask = reminderAsk ?? DailyDebateReminderAsk(center: center)
+            reminderAsk = ask
+            await ask.decide(complete: attempt?.status == .complete)
+        }
     }
 
     private func coachingRow(title: String, text: String, icon: String) -> some View {
