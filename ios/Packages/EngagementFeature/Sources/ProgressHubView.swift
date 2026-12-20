@@ -20,6 +20,9 @@ public struct ProgressHubView: View {
     /// The certificates (the Certificates row). Optional so a host without
     /// them shows the hub as before.
     private let certificates: CertificateCenter?
+    /// The Daily Debate reminder's switch in Reminders (only while the game
+    /// is on).
+    private let showsDailyDebate: Bool
     private let onDone: () -> Void
 
     public init(
@@ -30,6 +33,7 @@ public struct ProgressHubView: View {
         gamificationStore: GamificationStore? = nil,
         nextLessonId: String? = nil,
         certificates: CertificateCenter? = nil,
+        showsDailyDebate: Bool = false,
         onDone: @escaping () -> Void
     ) {
         self.streakStore = streakStore
@@ -39,6 +43,7 @@ public struct ProgressHubView: View {
         self.gamificationStore = gamificationStore
         self.nextLessonId = nextLessonId
         self.certificates = certificates
+        self.showsDailyDebate = showsDailyDebate
         self.onDone = onDone
     }
 
@@ -70,7 +75,8 @@ public struct ProgressHubView: View {
                     // the title).
                     AchievementsGalleryView(store: achievementStore)
                     RemindersSection(store: reminderStore, scheduler: scheduler,
-                                     streakStore: streakStore, nextLessonId: nextLessonId)
+                                     streakStore: streakStore, nextLessonId: nextLessonId,
+                                     showsDailyDebate: showsDailyDebate)
                 }
                 .padding(BrandSpacing.lg)
             }

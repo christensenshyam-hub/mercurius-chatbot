@@ -8,7 +8,8 @@ import UserNotifications
 /// the student is inside a lesson or a unit check, where "a lesson is
 /// waiting" would only interrupt the one they're doing (retention audit
 /// 2026-12-16, finding 17) — and turns a tapped reminder into "open this
-/// lesson" via `onOpenLesson`.
+/// lesson" via `onOpenLesson`, or a tapped Daily Debate reminder into "open
+/// the game" via `onOpenDailyDebate`.
 ///
 /// The app must install `shared` as the center's delegate before launch
 /// finishes, or a tap that cold-launches the app is never delivered. A tap
@@ -24,6 +25,14 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
     }
 
     private var heldLessonId: String?
+
+    /// Called on the main actor when a Daily Debate reminder is tapped
+    /// (`DailyDebateDeepLink`). Held like a lesson until it is set.
+    public var onOpenDailyDebate: (() -> Void)? {
+        didSet { deliverHeldDailyDebate() }
+    }
+
+    private var heldDailyDebate = false
 
     /// Whether a lesson or unit check fills the screen. Set by the shell on
     /// the main actor; read by `willPresent`, which the system may call off
@@ -69,6 +78,11 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
         if let lessonId {
             Task { @MainActor in self.open(lessonId) }
         }
+        let opensDailyDebate = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            && DailyDebateDeepLink.matches(userInfo: response.notification.request.content.userInfo)
+        if opensDailyDebate {
+            Task { @MainActor in self.openDailyDebate() }
+        }
         completionHandler()
     }
 
@@ -78,6 +92,20 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
         } else {
             heldLessonId = lessonId
         }
+    }
+
+    private func openDailyDebate() {
+        if let onOpenDailyDebate {
+            onOpenDailyDebate()
+        } else {
+            heldDailyDebate = true
+        }
+    }
+
+    private func deliverHeldDailyDebate() {
+        guard let onOpenDailyDebate, heldDailyDebate else { return }
+        heldDailyDebate = false
+        onOpenDailyDebate()
     }
 
     private func deliverHeldLesson() {
