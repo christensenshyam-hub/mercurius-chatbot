@@ -239,12 +239,12 @@ test('under 13 found mid-debate (D9): the 7-day block, and nothing of that debat
   assert.match(js, /This browser stays blocked for \$\{AGE_BLOCK_DAYS\} days\./);
 });
 
-test('the privacy page says what Daily Debate keeps, in the founder-approved words (2026-12-20)', () => {
+test('the privacy page says what Daily Debate keeps, in the founder-approved words (2026-12-20), two sentences corrected to match the code (2026-12-21)', () => {
   const html = read('privacy.html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
   for (const l of [
     "Daily Debate. Your arguments and Merc's replies are kept for 90 days; your side, tiles and score for 400 days.",
-    'We keep anonymous daily totals for Daily Debate (how many people played and how the votes split). They are not linked to any person or device.',
-    "On the website, Daily Debate uses the same anonymous random id your browser already has for Mercurius. We don't use extra cookies, third-party scripts or analytics.",
+    'We keep anonymous daily totals for Daily Debate (how many times it was opened, how many results were shared and how many reminders were turned on). They are not linked to any person or device.',
+    "On the website, Daily Debate makes an anonymous random id and keeps it in this browser to hold your debates together. We don't use extra cookies, third-party scripts or analytics.",
     'To limit abuse, we count how many web debates are started from each network each day. We store a scrambled (hashed) form of the network address, never a session id, and delete it after 2 days.',
     'The website also keeps an unsent argument in this browser until it is sent or deleted.',
     "Daily Debate: your arguments and Merc's replies 90 days",
