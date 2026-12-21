@@ -24,7 +24,7 @@ const ADS_V = '3';
 const TOKENIZER_V = '1';
 // /debate only: Daily Debate on the web (docs/marketing-site.md, "Daily Debate").
 const DEBATE_CSS_V = '1';
-const DEBATE_JS_V = '1';
+const DEBATE_JS_V = '2';
 // Homepage only: its scroll film (home.css, motion.js) and the self-hosted libraries it runs on
 // (gsap.js + scrolltrigger.js, and lenis.js for smooth wheel scrolling on desktop; all vendored by
 // scripts/vendor-gsap.mjs, and each version is its library's release).
