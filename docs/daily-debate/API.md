@@ -210,7 +210,7 @@ One argument → one tile, a one-sentence reason, Merc's rebuttal. One model cal
 After round 5: `attempt.status: "complete"`, `score`, `wellDone` and `tryTomorrow` (≤ 140 chars each), `currentStreak`, `bestStreak`, `nextRound: null`.
 
 - `fallback: true`: the model couldn't be used (a failed retry, a timeout, the kill switch or a cap mid-debate). The tile is **yellow**, the reason is exactly "Merc couldn't score this round, so it counts as yellow.", the rebuttal is fixed safe copy that restates Merc's side or asks a neutral question (it never judges the argument, which nobody read). Show it like any round. **A failed call never ends the debate or breaks the streak.** The per-puzzle call cap is not a fallback (see `round_limit`, 5.4).
-- `notice: "privacy"`: the student typed personal details. The round is scored as usual; show `noticeMessage` (fixed copy) under the tile.
+- `notice: "privacy"`: the student typed personal details. The round is scored as usual; show `noticeMessage` (fixed copy) under the tile. The server sends it only when Merc flags the round **and** its own check (`personalDetailCandidate` in `lib/dailyDebate.js`) finds a possible name, school, place, number, handle, age or grade in this round's argument; a flag on a plain argument is dropped (stored as `null`) and counted in `daily_debate_privacy_notices_total{result="unconfirmed"}`.
 - **Safe resend.** Sending a round that is already done returns the stored result (same body), whatever `argument` says. Resend freely after a timeout.
 
 ### 5.2 200 `crisis`
