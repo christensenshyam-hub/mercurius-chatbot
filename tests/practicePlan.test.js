@@ -12,6 +12,7 @@
 const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
+const { scriptedStream } = require('./support/scriptedStream');
 
 const schemas = require('../lib/schemas');
 const token = require('../lib/coach/token');
@@ -66,6 +67,16 @@ function deps() {
         const text = typeof next === 'function' ? await next(o) : next;
         if (text === undefined) throw new Error('no scripted reply');
         return { text: typeof text === 'string' ? text : JSON.stringify(text) };
+      },
+      // /api/practice/items streams its calls.
+      streamMessage: (o) => {
+        calls.push(o);
+        const next = replies.shift();
+        return scriptedStream(async () => {
+          const text = typeof next === 'function' ? await next(o) : next;
+          if (text === undefined) throw new Error('no scripted reply');
+          return text;
+        }, { signal: o.signal });
       },
     },
     helperSystem: (s) => s,

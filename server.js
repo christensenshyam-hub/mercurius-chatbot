@@ -3155,6 +3155,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
             block: salvage ? null : coachBlock,
             failure: salvage ? 'missing' : null,
             refused,
+            stopReason,
             closed: coachCloses(reply),
             quiet: coachQuiet(reply),
             answer: fullText,
@@ -3317,7 +3318,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       const jsonCoach = coachFramed
         ? (() => {
           return buildCoachFrame({
-            route: coachRoute, block: cut.block, failure: null, refused, answer: reply, question: coachQuestion,
+            route: coachRoute, block: cut.block, failure: null, refused, stopReason: response.stop_reason, answer: reply, question: coachQuestion,
             requestId, messageId: jsonMessageId, sessionId, coachReply,
             closed: coachCloses(reply), quiet: coachQuiet(reply),
           });

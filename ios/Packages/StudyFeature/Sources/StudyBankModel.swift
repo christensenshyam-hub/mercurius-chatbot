@@ -195,6 +195,32 @@ public final class StudyBankModel: StudyTopicSaving {
         return id
     }
 
+    /// A topic's skill that isn't in the bank yet ("Choose a topic", a
+    /// starter): its id is minted now, but it is saved only once questions
+    /// for it arrive (`adoptSkill`), so a set that fails to load leaves no
+    /// subject in Saved subjects or Progress.
+    public struct PendingSkill: Equatable, Sendable {
+        public let id: UUID
+        public let skill: CoachSkill
+        public let origin: StudySkill.Origin
+
+        public init(id: UUID = UUID(), skill: CoachSkill, origin: StudySkill.Origin) {
+            self.id = id
+            self.skill = skill
+            self.origin = origin
+        }
+    }
+
+    /// Save a pending topic skill on `shelf` under its own id, or find the
+    /// same skill already there (saved meanwhile: its id comes back). Nil
+    /// after an erase since `epoch`, or when there is nothing to save.
+    public func adoptSkill(_ pending: PendingSkill, on shelf: Shelf, epoch: Int) -> UUID? {
+        guard epoch == self.epoch else { return nil }
+        var id: UUID?
+        mutate(shelf) { id = $0.saveSkill(pending.skill, now: now(), origin: pending.origin, id: pending.id) }
+        return id
+    }
+
     /// Record one graded attempt (and cache its item) on `shelf`, unless an
     /// erase happened since `epoch`. Duplicate submissions change nothing.
     @discardableResult

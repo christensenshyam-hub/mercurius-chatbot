@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
+const { scriptedStream } = require('./support/scriptedStream');
 
 const schemas = require('../lib/schemas');
 const token = require('../lib/coach/token');
@@ -164,7 +165,10 @@ before(async () => {
     gate: () => false,
     quotaErrorHandled: () => false,
     sendCrisisResult: (res) => res.status(503).json({ error: 'crisis' }),
-    claudeCall: { createMessage: async () => ({ text: await modelReply() }) },
+    claudeCall: {
+      createMessage: async () => ({ text: await modelReply() }),
+      streamMessage: (o) => scriptedStream(() => modelReply(), { signal: o.signal }),
+    },
     helperSystem: (s) => s,
     helperModel: 'mock-helper',
     firstTextOf: (r) => r.text,

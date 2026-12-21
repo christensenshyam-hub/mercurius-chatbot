@@ -2413,3 +2413,129 @@ feedback, then Explain more and Save topics. Log quiet once idle.
   60 Hz loop ran. Not claimed fixed. Its "Jump to latest landed mid-answer"
   part matches the lazy-height swings above.
 - Real-model replies were not used (mock only).
+
+## Real-model bugs: Study practice sets, missing card (2026-12-20, uncommitted)
+
+### BUG 1: "Practice this week's questions" and "Choose a topic" failed on the real model
+Evidence (usage ledger of the demo run): `/api/practice/items` on the helper model
+(`claude-haiku-4-5`, HELPER_MODEL default) took 4.1 s / 345 tokens and 4.6 s / 413 for one item,
+14.3 s / 1,388 and 14.9 s / 1,507 for five (~0.9 s + 9.3 ms a token). Causes, from the code:
+- ONE `AbortSignal.timeout(20_000)` covered the first call AND its repair. A five-item set left the
+  repair ~5 s; it was aborted (5,677 / 5,082 ms rows, same trace id), and the catch then answered
+  `504` and threw the first call's valid items away.
+- Quick review (a five-item plan, max_tokens 2,400) hit the full 20 s three times (rows 12, 29, 30;
+  input 2,754 / 2,896 tokens): a non-streaming call that is aborted records 0 output tokens (nothing
+  comes back), so "0 tokens" means "not finished", not "nothing written". WHY those plans ran past
+  20 s when one-skill five-item sets on the same cap took 14–15 s is NOT known: no real-model run
+  has been made since (see "Review response" below). The fix below no longer depends on it.
+- The app mapped the 504 to `APIError.server` ("The server hit an error"), not the server's copy.
+- `StudyLauncher.startTopic` saved the skill (`ensureSkill`) before any question was asked for.
+- The mock answers at once, so no test saw any of it.
+
+Fixes:
+- `lib/practice/routes.js`: both items calls are STREAMED (`claudeCall.streamMessage`), so a call
+  that runs out of time keeps the text it had written; the ledger row now records the tokens
+  written before an abort and `first_token_ms`, and every call logs `practice items call`
+  (ms, firstTokenMs, chars, stopReason, timedOut) for the next real-model look.
+- `ITEMS_TIMING`: a deadline per call, 3 s + 10 ms per max_tokens token, clamped to 20–27 s; the
+  repair gets what is left of 45 s for the request (≥ 18 s) and is skipped under 5 s, and after a
+  first call that sent nothing at all (a stalled upstream: "took too long" at 27 s, not 45 s). A
+  cut-off reply (deadline or max_tokens) keeps its complete items and the repair is told "cut off".
+  A repair that times out or fails on the API (`claudeCall.isUpstreamError`) or a quota serves the
+  first call's valid items (`short: true`, a warn log with the error class); any other repair error
+  (a TypeError…) is a 502 with the error metric. `504 timeout` only when nothing valid came back and
+  a call ran out of time.
+- The student leaving (the response closes) stops the call in flight (`stream.abort()`, ledger
+  `client_abort`) and no repair starts (`practice_total{items,client_gone}`).
+- `lib/practice/item.js` `readReply`: a reply cut off mid-array keeps its complete items.
+- iOS: `PracticeError.timedOut(message:)` from a 504 `{"error":"timeout"}` (items and plan), shown
+  as the server's own "That took too long. Try again." with Retry. Items and plan requests run on
+  their own URLSession (`APIClient.longRequestSession`, `APIEnvironment.longRequestTimeout` 55 s
+  idle, 110 s whole request), so the shared session's 30 s / 60 s limits can't cut them off.
+- iOS: a topic's skill new to its shelf is a `StudyBankModel.PendingSkill`, saved (`adoptSkill`)
+  only when its first questions arrive; a failed set saves no subject; Retry saves it with its
+  questions; the same skill saved meanwhile is reused (slots move to its id).
+
+### BUG 2: no card after the second question in an Ask chat
+The saved reply ("How do I check if an AI answer is true?", 196 output tokens) ends with a visible
+question ("Try it on something real: what's one answer a chatbot gave you recently…?") and has
+no `<merc_asks>` block: the model asked inline and omitted the block. Not the cut stage or the
+validator (the reply is too short to hold a block, and `parseCard(null)` is "missing"). Likely
+prompt cause, not changed here (needs a real-model eval): global rule 6 says end with one question,
+and only "after an answered schoolwork or concept question" is that question the block; an
+AI-literacy how-to answer falls between that and the appendix's "none" cases. Fixed in code: no
+block + an answer whose last line is a question → `status:"none"` (`lib/coach/frames.js`
+`endsWithQuestion`), not "Merc's question didn't load" + a Retry that adds a second question. A
+failed block, a cut-off card stream, or a reply that stopped at max_tokens (only `end_turn` counts)
+still gets Retry. A STOPGAP: it also drops a schoolwork card (and its Study bank entry) when the
+model leaves the block out after a closing check-in like "Does that make sense?". Watch
+`card{none,model}` after shipping; the real fix is the prompt (rule 6 vs. the card instructions)
+with a real-model eval. Not limited to non-schoolwork routes: the server can't tell schoolwork from
+an AI-literacy question without the block (every card route is `answer_first`, `bank:true`).
+
+### Tests
+- `tests/practiceItemsDeadline.test.js` (new): the route in-process on a fake clock (setTimeout +
+  Date mocked, AbortSignal.timeout rebuilt on the mocked timer), the model a scripted stream at the
+  measured pace: a 15 s set with a 6.7 s repair, a 23 s Quick review plan, a plan slower than its
+  deadline (the items finished by 27 s kept, the repair writes the rest), a hung repair (four items
+  served), a hung first call (504 at 27 s, no repair), a max_tokens cut, the student leaving during
+  the first call and during the repair, a repair refused by the API (short set) and a TypeError in
+  the repair (502). These pin the route's handling of a slow model, not the real model's pace.
+- `tests/support/scriptedStream.js`: a `streamMessage` stand-in for the stubbed-deps practice tests
+  (`practicePlan`, `practiceMemoryGuard`, `specR2FinalReview`).
+- `tests/practiceItem.test.js` (cut reply), `tests/coachCard.test.js` (inline question → none only
+  on `end_turn`).
+- Swift: `PracticeError` 504 mapping; `practiceItemsOutlastSessionLimits` (a `.delayed`
+  StubURLProtocol reply held 3 s against a scaled 1 s idle / 2 s whole-request session and a 5.5 s
+  long-request limit: items and plan arrive, a health check held as long times out); the practice
+  copy; `StudyTopicPendingSkillTests` (5 tests).
+- npm test 2811/2811; swift test 2204/2204 (`--skip LoopbackNetworkTests --no-parallel`); iOS
+  simulator build succeeded. No simulator walk and no real-model run (mock and fake timers only).
+
+### Review response (2026-12-20)
+- Real-model check NOT done: running one real Quick review and one "Choose a topic" set needs the
+  Anthropic key for a local server, and the session's auto mode refused the search for it. To do
+  (a few cents): start a local server with the key and HELPER_MODEL unset, run both sets from the
+  app, then read `usage` (`output_tokens`, `duration_ms`, `first_token_ms`, `status`) and the
+  `practice items call` log lines (stopReason, timedOut, whether a repair ran). If plans stop at
+  max_tokens, look at the plan prompt and ITEMS_MAX_TOKENS_PER_ITEM (450).
+- Streaming instead of a longer deadline (the reviewer's "better still"): done; a slow stretch now
+  costs the item being written, not the set.
+- Long-request session instead of a per-request timeoutInterval: done, with a held-response test.
+- Client gone: done (abort on response close; no repair).
+- Bug 2 none-rule: kept as a stopgap, now only on `end_turn`.
+- Repair catch: short set only for upstream/quota errors and timeouts; everything else rethrown.
+
+
+### Real-model verification (2026-12-20 22:12–22:25, local server on port 3000, real models)
+Server restarted from this working tree (TUTOR_MODEL=claude-sonnet-5-5; practice items run on the
+helper model, `claude-haiku-4-5`), app rebuilt and walked on the simulator. Ledger rows 36–43+:
+- Quick review (old prompt): first call 16.5 s / 1,560 tokens (1 of 5 valid), repair 18.7 s / 1,604
+  (2 of 4) → **loaded in ~35 s, 3 of 5**, no error. Answered 1 (correct).
+- Choose a topic "Biology, cell organelles" (old prompt): 18.2 s / 1,675 + repair 9.8 s / 869 →
+  **4 of 5 in ~28 s**. Answered 1.
+- So the deadline fix holds (no 504, no "server hit an error"), but sets came back SHORT because
+  most first-call items failed validation. Direct replays of the same prompts (scratchpad script,
+  item.validateItem on each item) showed why:
+  1. `statesLabel` matched words exactly, so "Lysosomes contain…" did not state the label
+     "Lysosome" (3 of 5 in one Biology reply). **Fixed**: singular/plural fold (`singular()` in
+     `lib/practice/item.js`); the same reply now validates 4 of 5. The hint check uses the same
+     function, so a hint naming "lysosomes" for "Lysosome" is now dropped (tested).
+  2. Plan items (Quick review) had sentence-long choices: labels over MAX_LABEL 120 (`shape`) and
+     explanations paraphrasing a 15-word label (`explanation`). **Prompt tightened**
+     (`PRACTICE_AUTHOR_PROMPT`): choices at most 12 words / under 100 characters, the answer
+     without its reason; the explanation repeats the correct choice's text word for word. Direct
+     replays: plan 5/5 then 4/5 valid (was 1/5 and 2/4 through the app); Biology 4/5.
+- Also new: a `practice items result` log line (got, want, repaired, timedOut, reasons).
+- Quick review after the plural fix (old prompt): 25.1 s / 2,346 tokens first call (close to the
+  2,400 cap and the 27 s deadline: this is what the old 20 s timeout killed), repair 15.2 s →
+  4 of 5 in ~40 s. Topic after the plural fix: 15.6 s + 5.0 s repair → 4 of 5 in ~21 s.
+- Remaining risk: a 5-item plan writes ~2,300 tokens in ~25 s; with the shorter choices the
+  replay plan wrote 1,743 tokens in 17.6 s. Watch `practice items result` reasons and
+  `stopReason:max_tokens` before shipping. Prompt change not covered by an eval run.
+- Tests: `tests/practiceItem.test.js` +2 (plural label, plural hint). npm test 2813/2813.
+- After BOTH fixes (server PID 26050): "Biology, cell organelles" → **5 of 5 in 15.2 s, one call, no
+  repair** (1,512 tokens, reasons []). Answered 1 (wrong on purpose path: feedback 1.9 s).
+  Content note: that item's stem says "tubes and sacs with ribosomes attached" (rough ER) but keys
+  smooth ER (detox): a helper-model accuracy slip the validator can't catch. Report-a-problem exists.
+- Spend this check: ~$0.15 (ledger $0.094 + six direct replay calls). Bug 2 not re-run.

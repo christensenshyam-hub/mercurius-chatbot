@@ -61,16 +61,22 @@ public final class StudyLauncher {
 
     /// A skill with no saved history ("Choose a topic", a starter): topic
     /// practice, labelled as such. Saved when saving is on, else this run
-    /// only. A typed topic naming a person or a school is never saved.
+    /// only. A typed topic naming a person or a school is never saved. A
+    /// skill new to its shelf is saved only once questions for it arrive
+    /// (`StudyBankModel.PendingSkill`): a set that fails to load (the model
+    /// took too long, nothing valid) leaves no subject behind.
     public func startTopic(_ skill: CoachSkill, origin: StudySkill.Origin, count: Int = reviewSize,
                            feedback: Bool = true) {
+        guard StudyBankData.isSavable(skill) else { return }
         let shelf: StudyBankModel.Shelf = TopicParser.hasPersonalDetails(skill) ? .transient : bank.shelf(for: skill)
-        guard let id = bank.ensureSkill(skill, on: shelf, origin: origin) else { return }
+        let existing = bank.bank(shelf).skill(matching: skill)?.id
+        let pending = existing == nil ? StudyBankModel.PendingSkill(skill: skill, origin: origin) : nil
+        guard let id = existing ?? pending?.id else { return }
         let entries = Array(repeating: StudyPlanEntry(skillId: id, skill: skill), count: count)
         let name = skill.skill.isEmpty ? skill.subject : "\(skill.subject) · \(skill.skill)"
         present(StudySessionModel(kind: .topicPractice, title: "\(StudyCopy.topicPracticeLabel): \(name)",
                                   scope: StudyScope(skillIds: [id]), feedback: feedback, entries: entries,
-                                  basis: origin == .starter ? .starter : .topic,
+                                  basis: origin == .starter ? .starter : .topic, pendingSkill: pending,
                                   shelf: shelf, bank: bank, service: service, reporting: reporting,
                                   sessionIdProvider: sessionIdProvider))
     }

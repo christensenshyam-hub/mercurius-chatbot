@@ -696,6 +696,8 @@ public final class PracticeSessionModel {
     public static let unavailable = "Practice isn't available right now. Your chat still works."
     public static let gradeFailure = "Couldn't check that answer. Try again."
     public static let feedbackFailure = "Merc's question didn't load. Try again."
+    /// The server's own copy for a set that took too long (lib/practice/routes COPY.timeout).
+    public static let tookTooLong = "That took too long. Try again."
 
     public static func failure(for error: Error) -> Phase {
         switch error {
@@ -707,6 +709,10 @@ public final class PracticeSessionModel {
             return .failed(reason: message ?? cannotGenerate, retryable: false)
         case PracticeError.invalidResult:
             return .failed(reason: noValidItem, retryable: true)
+        case PracticeError.timedOut(let message):
+            // The model took too long (504 `timeout`): the server's own copy,
+            // never "The server hit an error". Another try usually works.
+            return .failed(reason: message ?? tookTooLong, retryable: true)
         case APIError.unknown(let underlying) where underlying.contains("422"):
             return .failed(reason: noValidItem, retryable: true)
         case APIError.server(let status) where status == 503:

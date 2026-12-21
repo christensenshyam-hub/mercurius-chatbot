@@ -33,13 +33,16 @@ class FakePracticeService: PracticeServing, @unchecked Sendable {
     var failGrades = false
     /// Items per request at most (a short result).
     var maxItems = 5
+    /// Every items / plan request fails with this (e.g. the server's 504 timeout).
+    var itemsError: Error?
 
     var gradeCallCount: Int { lock.withLock { gradeCalls.count } }
     var itemCallCount: Int { lock.withLock { itemRequests.count } }
 
     func practiceItems(_ request: PracticeItemsRequest) async throws -> PracticeItemsResponse {
-        let items: [PracticeItem] = lock.withLock {
+        let items: [PracticeItem] = try lock.withLock {
             itemRequests.append(request)
+            if let itemsError { throw itemsError }
             if failingSubjects.contains(request.skill.subject) { return [] }
             return (0..<min(request.count, maxItems)).map { _ in
                 counter += 1
@@ -118,6 +121,7 @@ final class FakePlanService: FakePracticeService, PracticePlanServing, @unchecke
         let items: [PracticePlanResponse.Item] = try lock.withLock {
             planRequests.append(request)
             if planUnsupported { throw APIError.invalidRequest(reason: "practice_one_of_skill_or_plan") }
+            if let itemsError { throw itemsError }
             var out: [PracticePlanResponse.Item] = []
             for (index, entry) in request.plan.enumerated() where !failingSubjects.contains(entry.skill.subject) {
                 for _ in 0..<min(entry.count, maxItems) {

@@ -213,6 +213,14 @@ struct PracticeWireTranscriptDecodingTests {
         // Only the items route's 422 is read this way.
         #expect(PracticeError.map(statusCode: 409, data: try Pass2Transcript.bodyData("feedback-reply-stale")) == nil)
         #expect(PracticeError.map(statusCode: 422, data: Data(#"{"error":"no_question"}"#.utf8)) == nil)
+        // The items route's 504: its own "took too long" copy (lib/practice/routes COPY.timeout),
+        // never the shared "The server hit an error".
+        let timeout = Data(#"{"error":"timeout","message":"That took too long. Try again."}"#.utf8)
+        #expect(PracticeError.map(statusCode: 504, data: timeout) == .timedOut(message: "That took too long. Try again."))
+        #expect(PracticeError.map(statusCode: 504, data: Data(#"{"error":"timeout"}"#.utf8)) == .timedOut(message: nil))
+        #expect(PracticeError.map(statusCode: 504, data: Data("<html>Gateway Timeout</html>".utf8)) == nil, "a proxy's 504")
+        #expect(PracticeError.map(statusCode: 422, data: timeout) == nil)
+        #expect(PracticeError.map(statusCode: 504, data: Data(#"{"error":"invalid_result"}"#.utf8)) == nil)
         #expect(try Pass2Transcript.status("report-item") == 200)
     }
 }

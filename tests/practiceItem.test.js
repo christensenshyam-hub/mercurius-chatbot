@@ -115,6 +115,18 @@ describe('the model reply and the wire shape', () => {
     assert.equal(readReply('{"items": 3}').status, 'malformed');
   });
 
+  test('readReply: a reply cut off by max_tokens keeps the items written before the cut', () => {
+    const tricky = { ...chem(), explanation: 'Braces {like} these, "quotes" and ] stay inside the string: 6 mol H₂O.' };
+    const full = JSON.stringify({ items: [chem(), tricky, calc()] });
+    const cut = full.slice(0, full.lastIndexOf('"explanation"'));
+    const r = readReply(cut);
+    assert.equal(r.status, 'items');
+    assert.deepEqual(r.items, [chem(), tricky]);
+    assert.deepEqual(readReply('```json\n' + full.slice(0, full.indexOf('},{') + 1)).items, [chem()]);
+    assert.equal(readReply('{"items":[{"responseType":"numeric","question":"Wha').status, 'malformed', 'nothing complete');
+    assert.equal(readReply('{"status":"cannot_gen').status, 'malformed');
+  });
+
   test('choices are shuffled server-side and re-lettered; the key follows its label', () => {
     const v = validateItem(calc()).item;
     const s = shuffleItem(v);
@@ -131,5 +143,34 @@ describe('the model reply and the wire shape', () => {
     const pn = publicItem({ itemToken: 's1.x', itemId: 'id', origin: 'practice', item: num, skill: CHEM.skill });
     assert.equal(pn.unit, 'mol H₂O');
     assert.ok(!JSON.stringify(pn).includes('explanation') && !JSON.stringify(pn).includes('"answer"'));
+  });
+});
+
+// 2026-12-20 real-model run (claude-haiku-4-5, "Biology, cell organelles"):
+// 3 of 5 items were rejected as 'explanation' only because the explanation
+// used the plural of a one-word label ("Lysosomes contain…" for "Lysosome").
+describe('explanation names the label in the plural', () => {
+  const { statesLabel } = require('../lib/practice/item');
+  const organelle = (label, explanation) => ({
+    responseType: 'single_choice',
+    question: 'A plant cell is unable to break down waste proteins and damaged organelles. Which organelle is most likely not working?',
+    choices: [{ id: 'a', label: 'Ribosome' }, { id: 'b', label }, { id: 'c', label: 'Golgi apparatus' }, { id: 'd', label: 'Smooth endoplasmic reticulum' }],
+    correctId: 'b',
+    explanation,
+  });
+
+  test('a plural (or -ies) explanation states a singular label', () => {
+    assert.equal(statesLabel('Lysosomes contain digestive enzymes that break down waste.', 'Lysosome'), true);
+    assert.equal(statesLabel('Centrioles organize the spindle fibers.', 'Centriole'), true);
+    assert.equal(statesLabel('Golgi bodies package proteins.', 'Golgi body'), true);
+    assert.equal(statesLabel('Mitochondria make ATP.', 'Lysosome'), false);
+    const r = validateItem(organelle('Lysosome', 'Lysosomes contain digestive enzymes that break down waste materials, damaged proteins, and old organelles.'));
+    assert.equal(r.ok, true, JSON.stringify(r));
+  });
+
+  test('a hint that names the plural of the answer is still dropped', () => {
+    const r = validateItem({ ...organelle('Lysosome', 'Lysosomes contain digestive enzymes that break down waste materials.'), hint: 'Think about lysosomes.' });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.item.hint, null);
   });
 });

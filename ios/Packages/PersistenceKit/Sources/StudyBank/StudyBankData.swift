@@ -418,29 +418,39 @@ public struct StudyBankData: Codable, Equatable, Sendable {
     }
 
     /// Save a skill with no chat source (a chosen topic, a starter topic,
-    /// the individual Save action). Returns its id.
+    /// the individual Save action). Returns its id. `id`: the id a NEW skill
+    /// gets (one minted before it was saved, e.g. topic practice that saves
+    /// its skill only once questions arrive); the same skill already saved
+    /// keeps its own.
     @discardableResult
     public mutating func saveSkill(_ payload: CoachSkill, now: Date, origin: StudySkill.Origin,
-                                   prioritized: Bool = false) -> UUID? {
-        guard let id = upsertSkill(payload, now: now, origin: origin) else { return nil }
+                                   prioritized: Bool = false, id newId: UUID? = nil) -> UUID? {
+        guard let id = upsertSkill(payload, now: now, origin: origin, newId: newId) else { return nil }
         if prioritized, let s = skills.firstIndex(where: { $0.id == id }) { skills[s].prioritized = true }
         return id
     }
 
-    private mutating func upsertSkill(_ payload: CoachSkill, now: Date, origin: StudySkill.Origin) -> UUID? {
+    /// Whether `payload` names something to save (a subject, topic or skill).
+    public static func isSavable(_ payload: CoachSkill) -> Bool {
+        !clean(payload.subject, limit: 120).isEmpty || !clean(payload.topic, limit: 120).isEmpty
+            || !clean(payload.skill, limit: 120).isEmpty
+    }
+
+    private mutating func upsertSkill(_ payload: CoachSkill, now: Date, origin: StudySkill.Origin,
+                                      newId: UUID? = nil) -> UUID? {
         let subject = Self.clean(payload.subject, limit: 120)
         let topic = Self.clean(payload.topic, limit: 120)
         let skillName = Self.clean(payload.skill, limit: 120)
         let objective = Self.clean(payload.objective, limit: 300)
-        guard !subject.isEmpty || !topic.isEmpty || !skillName.isEmpty else { return nil }
+        guard Self.isSavable(payload) else { return nil }
         let key = Self.dedupeKey(subject: subject, topic: topic, skill: skillName)
         if let idx = skills.firstIndex(where: { $0.dedupeKey == key }) {
             skills[idx].lastUsedAt = max(skills[idx].lastUsedAt, now)
             if skills[idx].objective.isEmpty, !objective.isEmpty { skills[idx].objective = objective }
             return skills[idx].id
         }
-        let skill = StudySkill(subject: subject.isEmpty ? Self.unassignedSubject : subject, topic: topic,
-                               skill: skillName, objective: objective, createdAt: now, origin: origin)
+        let skill = StudySkill(id: newId ?? UUID(), subject: subject.isEmpty ? Self.unassignedSubject : subject,
+                               topic: topic, skill: skillName, objective: objective, createdAt: now, origin: origin)
         skills.append(skill)
         return skill.id
     }

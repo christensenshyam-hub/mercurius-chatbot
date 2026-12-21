@@ -15,9 +15,18 @@ public protocol PracticeServing: Sendable {
 }
 
 extension APIClient: PracticeServing {
+    /// How long the app waits for `POST /api/practice/items` in production
+    /// (`APIEnvironment.longRequestTimeout`, on `longRequestSession`). The
+    /// server gives a set up to 45 s (lib/practice/routes ITEMS_TOTAL_MS: a
+    /// first call of up to 27 s, then at most one repair call) and sends
+    /// nothing meanwhile; a five-question set takes ~15 s on the real model.
+    /// Above the server's budget, so the server's own "took too long"
+    /// answer arrives first.
+    public static let practiceItemsTimeout: TimeInterval = APIEnvironment.production.longRequestTimeout
+
     public func practiceItems(_ request: PracticeItemsRequest) async throws -> PracticeItemsResponse {
         let raw: PracticeFrames.RawItems = try await send(
-            method: "POST", path: "/api/practice/items", body: request,
+            method: "POST", path: "/api/practice/items", body: request, long: true,
             mapError: { PracticeError.map(statusCode: $0, data: $1) })
         return PracticeFrames.items(raw)
     }

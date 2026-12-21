@@ -13,6 +13,7 @@
 const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
+const { scriptedStream } = require('./support/scriptedStream');
 
 const schemas = require('../lib/schemas');
 const token = require('../lib/coach/token');
@@ -78,13 +79,16 @@ before(async () => {
     gate: () => false,
     quotaErrorHandled: () => false,
     sendCrisisResult: (res) => res.status(503).json({ error: 'crisis' }),
-    claudeCall: { createMessage: async () => { calls += 1; return { text: await modelReply() }; } },
+    claudeCall: {
+      createMessage: async () => { calls += 1; return { text: await modelReply() }; },
+      streamMessage: (o) => { calls += 1; return scriptedStream(() => modelReply(), { signal: o.signal }); },
+    },
     helperSystem: (s) => s,
     helperModel: 'mock-helper',
     firstTextOf: (r) => r.text,
     isCrisisReply: () => false,
     crisisSignal: () => false,
-    logger: { forRequest: () => ({ error() {}, warn() {} }) },
+    logger: { forRequest: () => ({ error() {}, warn() {}, info() {} }) },
     metrics: { practiceTotal: { inc() {} } },
     db: { sessionExists: async () => true },
   });

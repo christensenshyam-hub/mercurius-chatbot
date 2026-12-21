@@ -201,6 +201,26 @@ describe('buildCoachFrame', () => {
     }
   });
 
+  test('no block after an answer that ends with its own question → none: no "didn\'t load", no Retry for a second question', () => {
+    // As a real-model reply did (2026-12-20, "How do I check if an AI answer
+    // is true?"): the question went into the answer and no block followed.
+    const answer = 'Check the **specific claim**, not the whole answer, against a source that isn\'t the AI.\n\nTry it on something real: what\'s one answer a chatbot gave you recently that you could test this way?';
+    const ended = { ...common, stopReason: 'end_turn', route: answerFirst, block: null };
+    const f = frames.buildCoachFrame({ ...ended, answer });
+    assert.deepEqual([f.type, f.status, f.retryToken], ['coach', 'none', undefined]);
+    assert.deepEqual(frames.frameMetricLabels(f, { route: answerFirst }), { series: 'card', status: 'none', reason: 'model' });
+    for (const tail of ['…test this way?**', 'Which one fits better?"', 'What do you think? ']) {
+      assert.equal(frames.buildCoachFrame({ ...ended, answer: `Intro.\n\n${tail}` }).status, 'none', tail);
+    }
+    // A question earlier in the answer, a block that failed, or a card stream cut off: still "Retry question".
+    assert.equal(frames.buildCoachFrame({ ...ended, answer: 'Why? Because O₂ runs out first.' }).reason, 'missing');
+    assert.equal(frames.buildCoachFrame({ ...ended, answer, block: { tag: 'merc_asks', raw: '{' } }).reason, 'malformed');
+    assert.equal(frames.buildCoachFrame({ ...ended, answer, failure: 'missing' }).reason, 'missing');
+    // A reply cut off at max_tokens (or of unknown end) may not have reached its block: still "Retry question".
+    assert.equal(frames.buildCoachFrame({ ...ended, answer, stopReason: 'max_tokens' }).reason, 'missing');
+    assert.equal(frames.buildCoachFrame({ ...common, answer, route: answerFirst, block: null }).reason, 'missing');
+  });
+
   test('coach_followup advances the SAME card; the third reply explains and closes it', () => {
     const open = frames.buildCoachFrame({ ...common, route: answerFirst, block: { tag: 'merc_asks', raw: card() } });
     let payload = token.verify(open.token, { sessionId: 'sess' }).payload;

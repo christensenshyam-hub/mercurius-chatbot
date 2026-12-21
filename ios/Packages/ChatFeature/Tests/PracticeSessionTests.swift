@@ -543,6 +543,16 @@ struct PracticeSessionTests {
         let emptyModel = makeSession(empty)
         await emptyModel.start()
         #expect(emptyModel.phase == .failed(reason: PracticeSessionModel.noValidItem, retryable: true))
+
+        // The model took too long (504 timeout): the server's own copy, with Retry,
+        // never "The server hit an error".
+        let slow = StubPracticeService()
+        slow.itemResults = [.failure(PracticeError.timedOut(message: "That took too long. Try again."))]
+        let slowModel = makeSession(slow)
+        await slowModel.start()
+        #expect(slowModel.phase == .failed(reason: "That took too long. Try again.", retryable: true))
+        #expect(PracticeSessionModel.failure(for: PracticeError.timedOut(message: nil))
+            == .failed(reason: PracticeSessionModel.tookTooLong, retryable: true))
     }
 
     @Test("A grade for a different submission is ignored (never a made-up grade)")

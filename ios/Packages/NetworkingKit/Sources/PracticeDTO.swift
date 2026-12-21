@@ -128,10 +128,13 @@ public struct PracticeItemsResponse: Equatable, Sendable {
 /// mapping keeps only `HTTP 422`). `POST /api/practice/items` answers 422
 /// `invalid_result` (nothing valid this time, `retryable: true`) or
 /// `cannot_generate` (the model says the skill can't be made into a
-/// checkable exercise: another topic, not another try).
+/// checkable exercise: another topic, not another try), or 504 `timeout`
+/// (the model took too long; the shared mapping would call it a server
+/// error: "The server hit an error").
 public enum PracticeError: Error, Equatable, Sendable {
     case invalidResult(message: String?)
     case cannotGenerate(message: String?)
+    case timedOut(message: String?)
 
     private struct Body: Decodable {
         let error: String?
@@ -140,12 +143,14 @@ public enum PracticeError: Error, Equatable, Sendable {
 
     /// Nil for anything else: the shared mapping (`APIClient.validate`) applies.
     static func map(statusCode: Int, data: Data) -> PracticeError? {
-        guard statusCode == 422, let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
+        guard statusCode == 422 || statusCode == 504,
+              let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
         let message = body.message?.trimmingCharacters(in: .whitespacesAndNewlines)
         let copy = message?.isEmpty == false ? message : nil
-        switch body.error {
-        case "invalid_result": return .invalidResult(message: copy)
-        case "cannot_generate": return .cannotGenerate(message: copy)
+        switch (statusCode, body.error) {
+        case (422, "invalid_result"): return .invalidResult(message: copy)
+        case (422, "cannot_generate"): return .cannotGenerate(message: copy)
+        case (504, "timeout"): return .timedOut(message: copy)
         default: return nil
         }
     }

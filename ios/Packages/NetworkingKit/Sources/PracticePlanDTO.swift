@@ -82,7 +82,7 @@ public protocol PracticePlanServing: PracticeServing {
 extension APIClient: PracticePlanServing {
     public func practicePlan(_ request: PracticePlanRequest) async throws -> PracticePlanResponse {
         let raw: PracticeFrames.RawItems = try await send(
-            method: "POST", path: "/api/practice/items", body: request,
+            method: "POST", path: "/api/practice/items", body: request, long: true,
             mapError: { PracticeError.map(statusCode: $0, data: $1) })
         return PracticeFrames.planItems(raw, entries: request.plan.count)
     }

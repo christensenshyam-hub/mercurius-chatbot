@@ -66,7 +66,7 @@ public final class StudySessionModel: PracticeItemDriving {
     public private(set) var shortfall = 0
     public private(set) var reportOutcome: ChatViewModel.ReportOutcome?
 
-    public let entries: [StudyPlanEntry]
+    public private(set) var entries: [StudyPlanEntry]
     public let level: PracticeLevel?
     /// What the set is based on (Pass 3 `basis`: saved evidence, a typed
     /// topic, a starter), so the server writes for it honestly.
@@ -81,6 +81,9 @@ public final class StudySessionModel: PracticeItemDriving {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var itemSkill: [String: UUID] = [:]
     @ObservationIgnored private var lastError: Error?
+    /// Topic practice on a skill not saved yet: saved when its first
+    /// questions arrive (`adoptPendingSkill`), never by a failed load.
+    @ObservationIgnored private var pendingSkill: StudyBankModel.PendingSkill?
     @ObservationIgnored var now: () -> Date = Date.init
     @ObservationIgnored var makeId: () -> String = { UUID().uuidString }
 
@@ -93,6 +96,7 @@ public final class StudySessionModel: PracticeItemDriving {
     /// A new session.
     public init(kind: StudySession.Kind, title: String, scope: StudyScope, feedback: Bool, entries: [StudyPlanEntry],
                 level: PracticeLevel? = nil, basis: PracticePlanRequest.Basis? = nil,
+                pendingSkill: StudyBankModel.PendingSkill? = nil,
                 shelf: StudyBankModel.Shelf, bank: StudyBankModel?,
                 service: PracticeServing, reporting: Reporting?,
                 sessionIdProvider: @escaping @Sendable () throws -> String) {
@@ -101,6 +105,7 @@ public final class StudySessionModel: PracticeItemDriving {
         self.entries = entries
         self.level = level
         self.basis = basis
+        self.pendingSkill = pendingSkill
         self.shelf = shelf
         self.bank = bank
         self.epoch = bank?.epoch ?? 0
@@ -219,7 +224,8 @@ public final class StudySessionModel: PracticeItemDriving {
                     let items = response.items.filter { $0.planIndex == index }.map(\.item)
                         .filter { !served.contains(PracticeSessionModel.stem($0)) }
                         .filter { !(seen[group.0.skillId]?.contains(PracticeSessionModel.stem($0)) ?? false) }
-                    batches[group.0.skillId, default: []] += Array(items.prefix(group.1))
+                    let key = items.isEmpty ? group.0.skillId : adoptPendingSkill(group.0.skillId)
+                    batches[key, default: []] += Array(items.prefix(group.1))
                 }
             } catch {
                 if case APIError.crisisSupport = error {
@@ -257,7 +263,7 @@ public final class StudySessionModel: PracticeItemDriving {
             let items = await fetch(entry: entry, count: count)
             if phase == .support { return }
             if Task.isCancelled { return }
-            batches[entry.skillId] = items
+            batches[items.isEmpty ? entry.skillId : adoptPendingSkill(entry.skillId)] = items
             placedSlots = place(batches: batches, used: &used, from: placedSlots, upTo: entries.count, final: false)
             if !states.isEmpty, phase == .loading { phase = .ready }
         }
@@ -295,6 +301,20 @@ public final class StudySessionModel: PracticeItemDriving {
             }
         }
         return got
+    }
+
+    /// The first questions for a pending topic skill arrived: save the skill
+    /// now (its id, or the id of the same skill if it was saved meanwhile,
+    /// and then every slot moves to that one). Any other skill: unchanged.
+    private func adoptPendingSkill(_ skillId: UUID) -> UUID {
+        guard let pending = pendingSkill, pending.id == skillId, let bank,
+              let id = bank.adoptSkill(pending, on: shelf, epoch: epoch) else { return skillId }
+        pendingSkill = nil
+        if id != skillId {
+            entries = entries.map { $0.skillId == skillId ? StudyPlanEntry(skillId: id, skill: $0.skill) : $0 }
+            session.scope.skillIds = session.scope.skillIds.map { $0 == skillId ? id : $0 }
+        }
+        return id
     }
 
     /// Put arrived items into their slots, in plan order, stopping at the

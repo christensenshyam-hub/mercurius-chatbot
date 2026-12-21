@@ -12,6 +12,12 @@ import Foundation
 public final class APIClient: Sendable {
     let environment: APIEnvironment
     let urlSession: URLSession
+    /// The session for requests the server may work on longer than
+    /// `requestTimeout` with nothing sent meanwhile (`send(long: true)`):
+    /// idle timeout `environment.longRequestTimeout`, whole-request cap
+    /// twice that. A per-request `timeoutInterval` on `urlSession` would
+    /// leave it unclear whether the session's 30 s / 60 s limits win.
+    let longRequestSession: URLSession
     /// The one session every chat stream runs on, so a turn reuses the last
     /// turn's connection (TCP + TLS) instead of opening its own. Its
     /// delegate routes each stream's callbacks (`SSEStreamRouter`).
@@ -50,6 +56,10 @@ public final class APIClient: Sendable {
         config.timeoutIntervalForResource = environment.requestTimeout * 2
         config.waitsForConnectivity = false
         self.urlSession = URLSession(configuration: config)
+        let longConfig = (config.copy() as? URLSessionConfiguration) ?? config
+        longConfig.timeoutIntervalForRequest = environment.longRequestTimeout
+        longConfig.timeoutIntervalForResource = environment.longRequestTimeout * 2
+        self.longRequestSession = URLSession(configuration: longConfig)
         let router = SSEStreamRouter()
         self.streamRouter = router
         self.streamSession = URLSession(
@@ -133,9 +143,14 @@ public final class APIClient: Sendable {
         path: String,
         body: Body?,
         headers: [String: String] = [:],
+        long: Bool = false,
         mapError: (@Sendable (_ statusCode: Int, _ data: Data) -> Error?)? = nil
     ) async throws -> Response {
         var request = try buildRequest(method: method, path: path)
+        // A route the server may legitimately spend longer on than
+        // `requestTimeout` (practice items: two model calls, up to 45 s)
+        // runs on `longRequestSession`.
+        if long { request.timeoutInterval = environment.longRequestTimeout }
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }
@@ -149,7 +164,7 @@ public final class APIClient: Sendable {
             }
         }
 
-        return try await perform(request: request, mapError: mapError)
+        return try await perform(request: request, session: long ? longRequestSession : urlSession, mapError: mapError)
     }
 
     // MARK: - Session id header
@@ -187,6 +202,7 @@ public final class APIClient: Sendable {
 
     private func perform<Response: Decodable>(
         request: URLRequest,
+        session: URLSession,
         mapError: (@Sendable (Int, Data) -> Error?)? = nil
     ) async throws -> Response {
         let data: Data
@@ -196,7 +212,7 @@ public final class APIClient: Sendable {
         let metrics = TaskMetricsRecorder()
 
         do {
-            (data, response) = try await urlSession.data(for: request, delegate: metrics)
+            (data, response) = try await session.data(for: request, delegate: metrics)
         } catch let urlError as URLError {
             throw Self.mapURLError(urlError, pathSatisfied: pathSatisfied(), phase: metrics.phase)
         } catch is CancellationError {

@@ -232,7 +232,20 @@ limit (`429 rate_limited`); JSON bodies, `.strict()` (an unknown key is `400`).
   `422 {"error":"cannot_generate"}`. Never a made-up item.
 - Cost: one helper call = one counted helper turn (`gate kind helper`); the repair is a follow-up call
   (dollar rails, no turn). Crisis text in the skill or source → the helpers' `503 {"error":"crisis"}`.
-  `504 timeout` (20 s), `502 api_error`, quota refusals as every helper route.
+  `504 timeout`, `502 api_error`, quota refusals as every helper route.
+- Deadlines (`lib/practice/routes.js` `ITEMS_TIMING`, sized from the real helper model's pace: ~0.9 s
+  to start, ~9.3 ms an output token; a five-item set is ~1,450 tokens, ~15 s): both calls are
+  streamed (`claudeCall.streamMessage`), so a call that runs out of time keeps the items it had
+  finished. Each call has its own deadline, 3 s + 10 ms per max_tokens token, never under 20 s nor
+  over 27 s; the repair gets what is left of 45 s for the whole request, and is not tried after a
+  first call that sent nothing at all (a stalled upstream). A reply cut off by its deadline or by
+  max_tokens keeps its complete items, and the repair asks only for the rest. A repair that runs
+  out of time, or fails on the API or a quota, never takes the first call's valid items away
+  (`short: true`); any other repair failure is a `502`. `504 timeout` only when nothing valid came
+  back and a call ran out of time. A student who leaves (the response closes) stops the call at once
+  and no repair starts. The app waits 55 s for this route on its own URLSession
+  (`APIEnvironment.longRequestTimeout`, idle and whole-request limits 55 s / 110 s) and shows the
+  504's own copy.
 
 ### `POST /api/practice/grade` (deterministic, no model call)
 
@@ -359,8 +372,8 @@ Everything here is additive: a Pass 2 request gets exactly the Pass 2 response (
 - With `plan`, the top-level `count`, `avoid`, `level` and `source` are refused (`400`): they live in
   the entries; "Practice this" (`source`) stays a one-skill request.
 - A 10-question test is two plan calls of 5 (the second's entries carry the first's stems in
-  `avoid`); a 20-question test is not offered (four counted turns out of a 60-turn day, and the 20 s
-  item timeout; spec §7 "Offer 20 only if … comfortably support it").
+  `avoid`); a 20-question test is not offered (four counted turns out of a 60-turn day, and up to
+  45 s a set of five on the real model; spec §7 "Offer 20 only if … comfortably support it").
 - Grading, eligibility, feedback and reports are unchanged: a plan item is an ordinary sealed item.
 
 ### `basis` (both forms; optional)
@@ -473,6 +486,13 @@ duplicates, leaked keys, unknown fields) and the `coach` frame's study-bank payl
   and answer come from the server's own record and the per-answer cap is bound to a message the
   server issued (a client can no longer invent message ids for unlimited follow-up calls). An
   `unavailable` frame on a sensitive turn is sent as `status:"none"` instead (no Retry).
+- No block at all after a reply that ended on its own (`stop_reason` `end_turn`) and whose last
+  line is a question (the model asked inside the reply instead of the block, seen with the real
+  model on an AI-literacy "how do I…" answer) is `status:"none"` too, counted
+  `none{reason="model"}`: the question is already there, and "Retry question" would add a second
+  one. A stopgap until the prompt fix; it also drops a schoolwork card whose block the model left
+  out after a closing check-in question. A block that failed, a card stream cut off, or a reply cut
+  off at max_tokens stays `unavailable`.
 
 ## Model output grammar (server-internal)
 
