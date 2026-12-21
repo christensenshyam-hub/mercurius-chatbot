@@ -150,6 +150,29 @@ describe('parseRound: strict, rejects and never repairs', () => {
     assert.deepEqual(dd.parseRound(JSON.stringify({ ...closing, notice: null }), { round: 5 }), { kind: 'scored', ...closing, notice: null });
   });
 
+  test('the hard caps sit above the prompt targets, so a slightly long reply is kept', () => {
+    // GATE 1, real-model screen 2026-12-20: 133 of the 142 first tries that
+    // failed after fcf4861 were only too long (reason over 160 or rebuttal
+    // over 300; longest seen 181 and 347). The prompt still asks for 120 and
+    // 240; the caps only stop a reply that is far off.
+    assert.equal(dd.MAX_REASON_CHARS, 200);
+    assert.equal(dd.MAX_REBUTTAL_CHARS, 360);
+    assert.equal(dd.MAX_COACH_CHARS, 140, 'coaching lines never overshot (longest 126): unchanged');
+    assert.equal(dd.parseRound(JSON.stringify({ ...ok, reason: 'a'.repeat(200) }), { round: 1 }).reason.length, 200);
+    assert.equal(dd.parseRound(JSON.stringify({ ...ok, reason: 'a'.repeat(201) }), { round: 1 }), null);
+    assert.equal(dd.parseRound(JSON.stringify({ ...ok, rebuttal: 'b'.repeat(360) }), { round: 1 }).rebuttal.length, 360);
+    assert.equal(dd.parseRound(JSON.stringify({ ...ok, rebuttal: 'b'.repeat(361) }), { round: 1 }), null);
+    // The two longest saved first tries, verbatim (round 2 and round 4 of
+    // the full screen): both fell to a retry under the old caps.
+    const longReason = '{"tile":"green","reason":"You answered my last point directly with a real distinction, chosen versus forced work, plus an example; a stronger case would address why the family\'s shared benefit doesn\'t count.","rebuttal":"Fair hit: parents did choose their role, and kids didn\'t. But you also chose nothing about living in that bathroom, and it\'s your home too, so keeping it clean is your share, not a wage job. If being forced is what makes work payable, should kids be paid for homework too?"}';
+    const longRebuttal = '{"tile":"yellow","reason":"You gave a real new point about accessibility and busy parents, but it skips my worry about learners and gives no example.","rebuttal":"Fair hit: for someone who can\'t type or read a screen, a voice assistant is a real tool, not laziness. But the motion is about people in general, and the hands-free benefit for a few doesn\'t answer what happens to everyone who could easily do the thinking themselves. Where do you draw the line between help someone needs and effort someone skips?"}';
+    const a = dd.parseRound(longReason, { round: 2 });
+    assert.equal(a && a.reason.length, 181);
+    const b = dd.parseRound(longRebuttal, { round: 4 });
+    assert.equal(b && b.rebuttal.length, 347);
+    assert.equal(b.tile, 'yellow');
+  });
+
   test('every off-shape reply is null', () => {
     const bad = [
       null, '', 'not json', '[]', '"green"',
@@ -161,9 +184,9 @@ describe('parseRound: strict, rejects and never repairs', () => {
       JSON.stringify({ ...ok, score: 90 }),
       JSON.stringify({ tile: 'green', reason: ok.reason }),
       JSON.stringify({ ...ok, reason: '' }),
-      JSON.stringify({ ...ok, reason: 'a'.repeat(161) }),
+      JSON.stringify({ ...ok, reason: 'a'.repeat(dd.MAX_REASON_CHARS + 1) }),
       JSON.stringify({ ...ok, reason: 'Two lines.\nNot allowed.' }),
-      JSON.stringify({ ...ok, rebuttal: 'b'.repeat(301) }),
+      JSON.stringify({ ...ok, rebuttal: 'b'.repeat(dd.MAX_REBUTTAL_CHARS + 1) }),
       JSON.stringify({ ...ok, rebuttal: 'Para one.\n\nPara two.' }),
       JSON.stringify({ ...ok, rebuttal: '**Claim:** bold markdown' }),
       JSON.stringify({ ...ok, rebuttal: '<b>html</b>' }),
