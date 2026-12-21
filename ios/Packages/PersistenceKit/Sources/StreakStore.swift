@@ -25,6 +25,19 @@ public final class StreakStore {
     /// before this field existed (treated as not fresh).
     public private(set) var lastUpdatedAt: Date?
 
+    /// The day's streak save, to celebrate once: set by `update(streak:)`
+    /// when a served chat or lesson turn confirms a server day that wasn't
+    /// confirmed before (the first save of the day). Never set by `seed`,
+    /// never persisted — a relaunch doesn't celebrate again. The toast
+    /// clears it with `clearBump(_:)`.
+    public private(set) var pendingBump: StreakBump?
+
+    /// Whether a save may be celebrated right now. The host points it at the
+    /// learner's course: Basics shows no streak (BEGINNER_GUIDE §2.5), but
+    /// its chat turns still move the server's streak, so a Basics learner's
+    /// save is recorded without a toast. Defaults to always.
+    @ObservationIgnored public var celebratesSaves: @MainActor () -> Bool = { true }
+
     @ObservationIgnored private let defaults: UserDefaults
     private enum Key {
         static let current = "engagement.streak.current"
@@ -76,6 +89,24 @@ public final class StreakStore {
     /// the server's day rather than the evening before it.
     public var confirmedToday: Bool {
         Self.isConfirmed(on: Date(), stamp: lastUpdatedAt, calendar: .current)
+    }
+
+    /// Whether a chat right now would leave the streak where it is: today is
+    /// confirmed on the local calendar OR on the server's
+    /// (`serverStreakTimeZone`). What Home and the Progress hero read before
+    /// saying "today's saved" — and, when false, before promising that one
+    /// chat today grows the streak. Local alone isn't enough: a Pacific
+    /// learner whose 10 PM chat landed on the next New York day can't grow
+    /// the streak again until 9 PM the next local day, so a "one chat today
+    /// makes it a 2-day streak" line all that day would be false.
+    public var savedToday: Bool {
+        Self.isSavedToday(stamp: lastUpdatedAt, now: Date(), local: .current)
+    }
+
+    /// `savedToday` with the clock and local calendar explicit.
+    nonisolated public static func isSavedToday(stamp: Date?, now: Date, local: Calendar) -> Bool {
+        isConfirmed(on: now, stamp: stamp, calendar: local)
+            || isConfirmed(on: now, stamp: stamp, calendar: serverCalendar)
     }
 
     /// The start (in the local calendar) of the day the streak was last
@@ -190,16 +221,45 @@ public final class StreakStore {
     /// "now" is genuinely when the server confirmed the streak was alive. For
     /// the launch fetch of the raw session row, use `seed(streak:lastSessionDate:)`
     /// instead, which anchors freshness to the server's own recency.
+    ///
+    /// The first update of a server day (in `serverStreakTimeZone`, read as
+    /// `confirmedDay` and `saveDeadline` read it) also publishes
+    /// `pendingBump`, unless `celebratesSaves` says no. A later update the
+    /// same day doesn't: that day is already saved.
     public func update(streak: Int) {
+        update(streak: streak, now: Date())
+    }
+
+    func update(streak: Int, now: Date) {
         guard streak > 0 else { return }
+        let alreadySavedToday = Self.isConfirmed(on: now, stamp: lastUpdatedAt, calendar: Self.serverCalendar)
         current = streak
-        lastUpdatedAt = Date()
+        lastUpdatedAt = now
+        if !alreadySavedToday, celebratesSaves() {
+            pendingBump = StreakBump(days: streak)
+        }
         defaults.set(current, forKey: Key.current)
         defaults.set(lastUpdatedAt, forKey: Key.updatedAt)
         if streak > best {
             best = streak
             defaults.set(best, forKey: Key.best)
         }
+    }
+
+    /// Clear the celebrated save once its toast is done. Head-guarded like
+    /// `AchievementStore.clearLastEarned`: the toast is attached at several
+    /// layers, and a late clear for an older save must not swallow a newer
+    /// one.
+    public func clearBump(_ bump: StreakBump) {
+        guard pendingBump?.id == bump.id else { return }
+        pendingBump = nil
+    }
+
+    /// A Gregorian calendar in `serverStreakTimeZone`: the server's days.
+    nonisolated static var serverCalendar: Calendar {
+        var server = Calendar(identifier: .gregorian)
+        server.timeZone = serverStreakTimeZone
+        return server
     }
 
     /// Seed the cache from the launch fetch of `GET /api/session`. The
@@ -247,8 +307,22 @@ public final class StreakStore {
         current = 0
         best = 0
         lastUpdatedAt = nil
+        pendingBump = nil
         defaults.removeObject(forKey: Key.current)
         defaults.removeObject(forKey: Key.best)
         defaults.removeObject(forKey: Key.updatedAt)
+    }
+}
+
+/// A day's streak save to celebrate (`StreakStore.pendingBump`): the
+/// streak the save reached. Each save gets its own id, so a toast clearing
+/// an older one can't clear a newer one.
+public struct StreakBump: Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public let days: Int
+
+    public init(id: UUID = UUID(), days: Int) {
+        self.id = id
+        self.days = days
     }
 }

@@ -14,6 +14,10 @@ struct HomeState: Equatable {
     /// A streak the server confirmed recently; 0 otherwise. Always 0 on
     /// Basics.
     let streak: Int
+    /// The streak was confirmed today: today's chat or lesson is done, so
+    /// Merc says the day is saved instead of asking for it. Always false on
+    /// Basics.
+    var streakSavedToday: Bool = false
     let week: WeeklyPlan
     /// The path's frontier. Nil once every lesson and unit check is done.
     let next: MercuriusCurriculum.PathStop?
@@ -71,6 +75,7 @@ struct HomeState: Equatable {
     @MainActor
     static func build(
         streak: Int,
+        streakSavedToday: Bool = false,
         progress: CurriculumProgressStore,
         track: CurriculumTrack = .deepDive,
         lastChat: LastChat? = nil,
@@ -92,6 +97,7 @@ struct HomeState: Equatable {
         return HomeState(
             track: track,
             streak: track == .basics ? 0 : max(streak, 0),
+            streakSavedToday: track == .basics ? false : streakSavedToday,
             week: WeeklyPlan.compute(progress: progress, track: track, now: now, calendar: calendar),
             next: next,
             resumesNext: resumesNext,
@@ -258,14 +264,26 @@ struct HomeState: Equatable {
     /// Merc's opening line. `hour` is the local hour (0–23). A live streak
     /// leads, then the line about the next stop (in place of the hello), so
     /// the streak never hides where to go next (retention audit finding 9).
+    /// Once today is saved it says so rather than asking for today again;
+    /// on Day 1, not yet saved today, it names what keeps the streak going.
     func greeting(hour: Int) -> String {
         if track == .basics { return basicsGreeting(hour: hour) }
         let (hello, line) = pathLine(hour: hour)
         if streak > 1 {
+            if streakSavedToday {
+                return "Day \(streak) — today's streak is saved. \(line)"
+            }
             return "Day \(streak) — let's keep your streak alive! \(line)"
         }
-        return [hello, line].compactMap { $0 }.joined(separator: " ")
+        let greeting = [hello, line].compactMap { $0 }.joined(separator: " ")
+        if streak == 1 && !streakSavedToday {
+            return "\(greeting) \(Self.dayOneStake)"
+        }
+        return greeting
     }
+
+    /// The Day-1 stake: a streak begun on an earlier day, not yet saved today.
+    static let dayOneStake = "One chat or lesson today makes it a 2-day streak."
 
     /// The greeting's two halves: a hello (nil where the line needs none)
     /// and what it says about the next stop.

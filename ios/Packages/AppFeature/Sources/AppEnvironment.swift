@@ -166,6 +166,9 @@ public final class AppEnvironment: ObservableObject {
         let tracks = CurriculumTrackStore(preferences: Self.curriculumProgressPreferences)
         Self.applyDebugTrack(tracks, arguments: arguments)
         self.trackStore = tracks
+        // Basics shows no streak (BEGINNER_GUIDE §2.5), but its turns still
+        // move the server's streak: a Basics learner's save isn't toasted.
+        streakStore.celebratesSaves = { [tracks] in tracks.track == .deepDive }
         self.lessonPlayerFlag = LessonPlayerFlag(preferences: Self.curriculumProgressPreferences, arguments: arguments)
         self.lessonAttempts = LessonAttemptStore(preferences: Self.curriculumProgressPreferences)
         self.progressSync = CurriculumProgressSync(
