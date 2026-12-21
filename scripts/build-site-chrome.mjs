@@ -39,14 +39,17 @@ const MOTION_V = '4';
 // when it plays intro.js is preloaded, so the shot starts with the first paint instead of queueing
 // behind the page's images (home.css drops the curtain 0.3 s after its first frame if it hasn't).
 // No layout. ?introdebug forces it, except under reduced motion or forced colours.
-const INTRO_V = '2';
+// It plays on every visit, reloads and Back included (founder's call, 2026-12-20). Nothing on the
+// page writes sessionStorage['mercurius-intro'] any more: the gate still reads it only so the check
+// scripts (check-tokenizer) can turn the shot off for their own tabs.
+const INTRO_V = '3';
 const INTRO_GATE = "(function(d,w){try{var h=d.documentElement,m=w.matchMedia,n=navigator,c=n.connection,q=location.search,"
-  + "e=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0],s;"
+  + "s;"
   + "if(!m||!m('(prefers-reduced-motion: no-preference)').matches||m('(forced-colors: active)').matches)return;"
   + "try{s=sessionStorage.getItem('mercurius-intro')}catch(x){}"
   + "if(!/[?&]introdebug/.test(q)&&(location.hash||/[?&]tokenizer=/.test(q)||m('(prefers-reduced-data: reduce)').matches"
   + "||(c&&(c.saveData||/2g|3g/.test(c.effectiveType)||c.rtt>150))"
-  + "||(e&&/reload|back_forward/.test(e.type))||innerWidth<320||innerHeight<480"
+  + "||innerWidth<320||innerHeight<480"
   + "||/bot|crawl|spider|slurp|facebookexternalhit|embedly|preview/i.test(n.userAgent)||s))return;"
   + "h.classList.add('intro');"
   + `var l=d.createElement('link');l.rel='preload';l.as='script';l.href='/intro.js?v=${INTRO_V}';d.head.appendChild(l)}catch(x){}})(document,window)`;
