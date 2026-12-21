@@ -181,7 +181,7 @@ test('consent first: no viewed tally, no session id and no side picker before th
 
 test('an unfinished earlier debate can be finished from the resting / full / come-back notes', () => {
   assert.match(page, /<button type="button" class="btn btn-primary" id="dd-note-finish" hidden><\/button>/);
-  assert.equal((js.match(/\{ finish: t\.openAttempt \}/g) || []).length, 2);
+  assert.equal((js.match(/\{ finish: t\.openAttempt(?: \}|, )/g) || []).length, 2);
 });
 
 test('the countdown stops whenever the gate or the picker takes over, and on every load', () => {
@@ -239,16 +239,61 @@ test('under 13 found mid-debate (D9): the 7-day block, and nothing of that debat
   assert.match(js, /This browser stays blocked for \$\{AGE_BLOCK_DAYS\} days\./);
 });
 
-test('the privacy page says what Daily Debate keeps, in the founder-approved words (2026-12-20)', () => {
+test('the privacy page says what Daily Debate keeps, in the founder-approved words (2026-12-20), two sentences corrected to match the code (2026-12-21)', () => {
   const html = read('privacy.html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
   for (const l of [
     "Daily Debate. Your arguments and Merc's replies are kept for 90 days; your side, tiles and score for 400 days.",
-    'We keep anonymous daily totals for Daily Debate (how many people played and how the votes split). They are not linked to any person or device.',
-    "On the website, Daily Debate uses the same anonymous random id your browser already has for Mercurius. We don't use extra cookies, third-party scripts or analytics.",
+    'We keep anonymous daily totals for Daily Debate (how many times it was opened, how many results were shared and how many reminders were turned on). They are not linked to any person or device.',
+    "On the website, Daily Debate makes an anonymous random id and keeps it in this browser to hold your debates together. We don't use extra cookies, third-party scripts or analytics.",
     'To limit abuse, we count how many web debates are started from each network each day. We store a scrambled (hashed) form of the network address, never a session id, and delete it after 2 days.',
     'The website also keeps an unsent argument in this browser until it is sent or deleted.',
     "Daily Debate: your arguments and Merc's replies 90 days",
     'Daily Debate: your side, tiles and score 400 days',
     'Effective: December 21, 2026',
   ]) assert.ok(html.includes(l), `privacy.html says: ${l}`);
+});
+
+// ── Fixes from the end-to-end run before launch (2026-12-21) ──────────────
+
+test('a crisis reply keeps the support copy but not the message: no draft, an empty box', () => {
+  // The draft was saved while typing; restore() used to put the sentence back in
+  // the box and leave it in localStorage, so a reload (or the next person on a
+  // shared computer) got it back without the support copy.
+  const branch = (/if \(r\.ok && d\.outcome === 'crisis'\) \{\n([\s\S]*?)\n    \}\n/.exec(js) || [])[1] || '';
+  assert.ok(branch, 'the crisis branch is a block');
+  assert.match(branch, /saveDraft\(a, ''\);/);
+  assert.match(branch, /input\.value = '';/);
+  assert.match(branch, /restore\(d\.message \|\| CRISIS_LINE, 'crisis', ''\);/);
+  assert.ok(branch.indexOf("saveDraft(a, '')") < branch.indexOf('restore('), 'the draft goes before showPlay() could reload it');
+  // restore() puts back what it is given (the argument by default, nothing after a crisis).
+  assert.match(js, /const restore = \(msg, kind, keep = text\) => \{ showPlay\(\); input\.value = keep;/);
+});
+
+test('the control that takes focus after a round is scrolled into view, not left below the fold', () => {
+  const fn = (/function focusInView\(el, block\) \{\n([\s\S]*?)\n  \}\n/.exec(js) || [])[1] || '';
+  assert.ok(fn, 'focusInView exists');
+  // Its block (the form or the result row) is brought into view first, then focus without a second jump.
+  assert.match(fn, /b\.scrollIntoView\(\{ block: 'nearest', behavior: reduceMotion\(\) \? 'auto' : 'smooth' \}\)/);
+  assert.ok(fn.indexOf('scrollIntoView') < fn.indexOf("el.focus({ preventScroll: true })"));
+  // focusInView is the only place that focuses with preventScroll.
+  assert.equal((js.match(/preventScroll: true/g) || []).length, 1);
+  // After a scored round, after restore() (errors, crisis), and on showPlay({ focus }).
+  assert.match(js, /if \(a\.status === 'complete'\) focusInView\(\$\('dd-see-result'\), \$\('dd-finish'\)\);\n\s+else focusInView\(input, \$\('dd-form'\)\);/);
+  assert.match(js, /alertBox\(msg, kind\); focusInView\(input, \$\('dd-form'\)\); \};/);
+  assert.match(js, /if \(focus\) \{ if \(finished\) focusInView\(\$\('dd-see-result'\), \$\('dd-finish'\)\); else focusInView\(\$\('dd-input'\), \$\('dd-form'\)\); \}/);
+  // The old pattern (scroll the last thread item, then focus the box below it) is gone.
+  assert.doesNotMatch(js, /lastElementChild;\n\s+if \(last && last\.scrollIntoView\)/);
+});
+
+test('the "starts soon" and "come back tomorrow" notes show the countdown; other notes don\'t', () => {
+  assert.match(page, /<p class="dd-next" id="dd-note-next" hidden><span id="dd-note-next-label"><\/span> <time id="dd-note-countdown"><\/time><\/p>/);
+  // note() hides the line unless asked, so offline / couldn't load / resting never show a stale time.
+  assert.match(js, /\$\('dd-note-next'\)\.hidden = !next;/);
+  assert.match(js, /note\('Daily Debate starts soon', [^\n]*\{ next: 'Opens in' \}\);\n\s+startCountdown\(t\.nextInSec, \$\('dd-note-countdown'\)\);/);
+  assert.match(js, /note\('Come back tomorrow', [^\n]*next: 'Next debate in' \}\);\n\s+startCountdown\(t\.nextInSec, \$\('dd-note-countdown'\)\);/);
+  // No countdown runs without somewhere to show it.
+  assert.doesNotMatch(js, /startCountdown\([^)]*, null\)/);
+  // The note's wording is unchanged.
+  assert.match(js, /'The first debate isn\\'t open yet\. Until then, try Mercurius in the app\.'/);
+  assert.match(js, /'There\\'s nothing to play here today\. A new debate starts at midnight\.'/);
 });

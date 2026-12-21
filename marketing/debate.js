@@ -199,6 +199,15 @@
     return p.rematch && p.rematchOf ? `#${p.number} · Rematch of #${p.rematchOf}` : `#${p.number} · Five rounds against Merc`;
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Focus a control and keep it on screen: scroll its block (the form, or the
+  // See-your-result row) into view first, as little as needed, so the newest
+  // verdict or alert just above it stays in view too. Focusing with
+  // preventScroll alone left the focused box below the fold after each round.
+  function focusInView(el, block) {
+    const b = block || el;
+    if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    el.focus({ preventScroll: true });
+  }
 
   // ── Network ──────────────────────────────────────────────────────────────
   async function api(path, { method = 'GET', body = null, timeout = TODAY_TIMEOUT_MS, session = false } = {}) {
@@ -235,10 +244,14 @@
   const offline = () => typeof navigator.onLine === 'boolean' && !navigator.onLine;
 
   // ── Notes: off, resting, not started, couldn't load ─────────────────────
-  function note(title, text, { retry = false, app = true, finish = null } = {}) {
+  // `next`: the countdown line's words ("Opens in" / "Next debate in"), for the
+  // notes that wait for a midnight; the caller starts the countdown into #dd-note-countdown.
+  function note(title, text, { retry = false, app = true, finish = null, next = null } = {}) {
     stopCountdown(); thinking(false);
     $('dd-note-title').textContent = title;
     $('dd-note-text').textContent = text;
+    $('dd-note-next').hidden = !next;
+    $('dd-note-next-label').textContent = next || '';
     $('dd-note-status').textContent = '';
     // An earlier unfinished debate can still be finished while today's can't start (plan §5).
     $('dd-note-finish').hidden = !finish;
@@ -279,8 +292,8 @@
 
     if (t.reason === 'not_started') {
       setMeta('One topic a day. Five rounds against Merc.');
-      note('Daily Debate starts soon', 'The first debate isn\'t open yet. Until then, try Mercurius in the app.');
-      startCountdown(t.nextInSec, null);
+      note('Daily Debate starts soon', 'The first debate isn\'t open yet. Until then, try Mercurius in the app.', { next: 'Opens in' });
+      startCountdown(t.nextInSec, $('dd-note-countdown'));
       return;
     }
     if (ageBlocked()) { showUnderThirteen({ focus }); return; }
@@ -306,8 +319,8 @@
     if (!t.puzzle) { noteOff(); return; }
     S.puzzle = t.puzzle; setMeta(metaFor(t.puzzle));
     if (!t.canStart) {
-      note('Come back tomorrow', 'There\'s nothing to play here today. A new debate starts at midnight.', { finish: t.openAttempt });
-      startCountdown(t.nextInSec, null);
+      note('Come back tomorrow', 'There\'s nothing to play here today. A new debate starts at midnight.', { finish: t.openAttempt, next: 'Next debate in' });
+      startCountdown(t.nextInSec, $('dd-note-countdown'));
       return;
     }
     // Without consent the session id wasn't sent, so ask again once the gate
@@ -546,7 +559,7 @@
     }
     show('dd-play');
     markViewed();
-    if (focus) { if (finished) $('dd-see-result').focus(); else $('dd-input').focus({ preventScroll: true }); }
+    if (focus) { if (finished) focusInView($('dd-see-result'), $('dd-finish')); else focusInView($('dd-input'), $('dd-form')); }
   }
   let lastAnnounced = null;
   function updateCount() {
@@ -617,7 +630,7 @@
   function handleRound(r, round, text) {
     const a = S.attempt, input = $('dd-input');
     const d = r.data || {};
-    const restore = (msg, kind) => { showPlay(); input.value = text; updateCount(); alertBox(msg, kind); input.focus({ preventScroll: true }); };
+    const restore = (msg, kind, keep = text) => { showPlay(); input.value = keep; updateCount(); alertBox(msg, kind); focusInView(input, $('dd-form')); };
 
     if (r.ok && d.outcome === 'scored') {
       const rr = { round: d.round, argument: d.argument, rebuttal: d.rebuttal, tile: d.tile, reason: d.reason, fallback: d.fallback, notice: d.notice, noticeMessage: d.noticeMessage };
@@ -631,13 +644,18 @@
       showPlay({ popLast: true });
       const tile = TILE_NAME[rr.tile] || 'Yellow';
       $('dd-live').textContent = `Round ${rr.round}: ${tile}. ${rr.reason || ''} Merc says: ${rr.rebuttal || ''}${rr.noticeMessage ? ' ' + rr.noticeMessage : ''}`;
-      const last = $('dd-thread').lastElementChild;
-      if (last && last.scrollIntoView) last.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
-      if (a.status === 'complete') $('dd-see-result').focus({ preventScroll: true });
-      else input.focus({ preventScroll: true });
+      // The new verdict sits just above the form (or the result button), so both end up in view.
+      if (a.status === 'complete') focusInView($('dd-see-result'), $('dd-finish'));
+      else focusInView(input, $('dd-form'));
       return;
     }
-    if (r.ok && d.outcome === 'crisis') { restore(d.message || CRISIS_LINE, 'crisis'); return; }
+    if (r.ok && d.outcome === 'crisis') {
+      // Keep the support copy, not the message: no draft and an empty box, so a
+      // reload (or the next person on a shared computer) never gets it back.
+      saveDraft(a, ''); input.value = '';
+      restore(d.message || CRISIS_LINE, 'crisis', '');
+      return;
+    }
     if (r.ok && d.outcome === 'under13') {
       // Under 13 found mid-debate (D9, API.md §5.3): the server has deleted this
       // debate's messages; this browser gets the 7-day block and drops the draft
