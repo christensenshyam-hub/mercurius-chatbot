@@ -1991,6 +1991,8 @@ module.exports = {
   //     → { claimed: true, claimedAt } | { claimed: false, done: round }
   //       | { claimed: false, inFlight: true, ageMs }
   //   ddReleaseRound(sessionId, n, round, claimedAt) → true when released
+  //   ddDeleteRounds(sessionId, n) → rows deleted (every round of one
+  //     attempt, done or pending: the under-13 delete, D9)
   //   ddCompleteRound(sessionId, n, round, claimedAt, result) → true when saved
   //   ddUpdateAttempt(sessionId, n, expectedTiles, fields) → true when the
   //     attempt still had expectedTiles (compare-and-set) and was updated
@@ -2055,6 +2057,10 @@ module.exports = {
       [sessionId, num(n), num(round), num(claimedAt)],
     );
     return k > 0;
+  },
+
+  async ddDeleteRounds(sessionId, n) {
+    return execCount('DELETE FROM daily_debate_rounds WHERE session_id = ? AND puzzle_number = ?', [sessionId, num(n)]);
   },
 
   async ddCompleteRound(sessionId, n, round, claimedAt, r) {

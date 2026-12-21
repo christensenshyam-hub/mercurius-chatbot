@@ -461,4 +461,16 @@ describe('privacyNoticeCheck: what happens to Merc\'s privacy flag', () => {
     assert.deepEqual(dd.privacyNoticeCheck({ flagged: true, argument: plain, topicTitle: title, dropNoDetail: true }), { notice: null, result: 'dropped' });
     assert.deepEqual(dd.privacyNoticeCheck({ flagged: true, argument: detail, topicTitle: title, dropNoDetail: true }), { notice: 'privacy', result: 'shown' });
   });
+
+  test('at most once per debate (D22): once a notice was shown in this attempt, a later flag is skipped and counted as a repeat', () => {
+    for (const dropNoDetail of [false, true]) {
+      for (const argument of [detail, plain]) {
+        assert.deepEqual(dd.privacyNoticeCheck({ flagged: true, argument, topicTitle: title, dropNoDetail, shownBefore: true }), { notice: null, result: 'repeat' });
+      }
+      // No flag is still nothing to count, shown before or not.
+      assert.deepEqual(dd.privacyNoticeCheck({ flagged: false, argument: detail, topicTitle: title, dropNoDetail, shownBefore: true }), { notice: null, result: null });
+    }
+    // Not shown before (the default): unchanged.
+    assert.deepEqual(dd.privacyNoticeCheck({ flagged: true, argument: plain, topicTitle: title, shownBefore: false }), { notice: 'privacy', result: 'shown_no_detail' });
+  });
 });

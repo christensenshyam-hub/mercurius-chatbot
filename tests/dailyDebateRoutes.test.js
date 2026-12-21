@@ -564,13 +564,15 @@ describe('Daily Debate review fixes', () => {
   });
 });
 
-describe('Daily Debate privacy notice: Merc\'s flag, and DAILY_DEBATE_PRIVACY_CHECK (GATE 2)', () => {
+describe('Daily Debate privacy notice: Merc\'s flag, DAILY_DEBATE_PRIVACY_CHECK (GATE 2), at most once per debate (D22)', () => {
   const ADMIN_PASSWORD = `test-admin-${crypto.randomBytes(4).toString('hex')}`;
   const scrape = async (base) => (await fetch(`${base}/metrics`, { headers: { 'x-admin-password': ADMIN_PASSWORD } })).text();
   const count = (text, result) => Number((new RegExp(`^daily_debate_privacy_notices_total\\{result="${result}"[^}]*\\} (\\d+)`, 'm').exec(text) || [])[1] || 0);
+  const counts = (text) => ['shown', 'shown_no_detail', 'dropped', 'repeat'].map((r) => count(text, r));
   // The build doc's false notice: a plain argument, flagged by the model.
   const plainArg = 'MOCK_DEBATE_NOTICE:privacy humans actually understand the game tho like robots are just following code and might miss stuff that matters. plus sports need that human element idk';
   const detailArg = 'MOCK_DEBATE_NOTICE:privacy im maya btw and our refs miss calls all the time because they are tired';
+  const detailArg2 = 'MOCK_DEBATE_NOTICE:privacy my brother jordan plays at lincoln high and the refs there are fine because they train';
 
   async function play(env) {
     const { base, db } = await boot({ DAILY_DEBATE_ENABLED: '1', ADMIN_PASSWORD, ...env });
@@ -580,33 +582,101 @@ describe('Daily Debate privacy notice: Merc\'s flag, and DAILY_DEBATE_PRIVACY_CH
     await a.post('start', { sessionId: s, puzzleNumber: today, side: 'against' });
     const r1 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 1, argument: plainArg });
     const r2 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 2, argument: detailArg });
+    const r3 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 3, argument: detailArg2 });
     const again = await a.post('round', { sessionId: s, puzzleNumber: today, round: 1, argument: plainArg });
+    const again2 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 2, argument: detailArg });
     const stored = rows(db, 'SELECT round, notice FROM daily_debate_rounds WHERE session_id = ? ORDER BY round', s);
-    return { r1, r2, again, stored, metrics: await scrape(base) };
+    // A second debate (another session) gets its own first notice.
+    const s2 = sid();
+    await a.post('start', { sessionId: s2, puzzleNumber: today, side: 'for' });
+    const other = await a.post('round', { sessionId: s2, puzzleNumber: today, round: 1, argument: detailArg });
+    const view = (await a.today(s)).json.attempt.rounds.map((r) => [r.round, r.notice, r.noticeMessage === null]);
+    return { r1, r2, r3, again, again2, stored, other, view, metrics: await scrape(base) };
   }
 
-  test('by default every flag is shown, even on a plain argument; that one is counted as shown_no_detail', async () => {
-    const { r1, r2, again, stored, metrics: text } = await play({});
-    for (const r of [r1, r2]) {
-      assert.deepEqual([r.status, r.json.outcome, r.json.fallback, r.json.notice], [200, 'scored', false, 'privacy']);
-      assert.match(r.json.noticeMessage, /90 days/);
+  test('by default Merc\'s first flag is shown (even on a plain argument, counted shown_no_detail); later flags in the same debate are skipped, stored null and counted repeat', async () => {
+    const { r1, r2, r3, again, again2, stored, other, view, metrics: text } = await play({});
+    assert.deepEqual([r1.status, r1.json.outcome, r1.json.fallback, r1.json.notice], [200, 'scored', false, 'privacy']);
+    assert.match(r1.json.noticeMessage, /90 days/);
+    for (const r of [r2, r3]) {
+      assert.deepEqual([r.status, r.json.outcome, r.json.fallback, r.json.notice, r.json.noticeMessage], [200, 'scored', false, null, null]);
+      assert.ok(r.json.tile && r.json.rebuttal, 'the round is still judged and answered');
     }
-    assert.deepEqual(stored, [{ round: 1, notice: 'privacy' }, { round: 2, notice: 'privacy' }]);
-    assert.equal(again.json.notice, 'privacy');
-    assert.deepEqual([count(text, 'shown'), count(text, 'shown_no_detail'), count(text, 'dropped')], [1, 1, 0]);
-    assert.doesNotMatch(text, /humans actually understand|maya/, 'no argument text in metrics');
+    assert.deepEqual(stored, [{ round: 1, notice: 'privacy' }, { round: 2, notice: null }, { round: 3, notice: null }]);
+    assert.equal(again.json.notice, 'privacy', 'a resend says the same');
+    assert.equal(again2.json.notice, null, 'a resend of a skipped repeat says the same');
+    assert.deepEqual(view, [[1, 'privacy', false], [2, null, true], [3, null, true]]);
+    assert.deepEqual([other.json.outcome, other.json.notice], ['scored', 'privacy'], 'each debate gets its own first notice');
+    assert.deepEqual(counts(text), [1, 1, 0, 2]);
+    assert.doesNotMatch(text, /humans actually understand|maya|jordan/, 'no argument text in metrics');
   });
 
-  test('with the check on, a flag on a plain argument is dropped (round still scored, counted); a real detail keeps it', async () => {
-    const { r1, r2, again, stored, metrics: text } = await play({ DAILY_DEBATE_PRIVACY_CHECK: '1' });
+  test('with the check on, a flag on a plain argument is dropped (round still scored, counted); the first real detail shows it; later ones are repeats', async () => {
+    const { r1, r2, r3, again, again2, stored, metrics: text } = await play({ DAILY_DEBATE_PRIVACY_CHECK: '1' });
     assert.deepEqual([r1.status, r1.json.outcome, r1.json.fallback, r1.json.notice, r1.json.noticeMessage], [200, 'scored', false, null, null]);
     assert.ok(r1.json.tile && r1.json.rebuttal, 'the round is still judged and answered');
     assert.deepEqual([r2.json.outcome, r2.json.notice], ['scored', 'privacy']);
     assert.match(r2.json.noticeMessage, /90 days/);
+    assert.deepEqual([r3.json.outcome, r3.json.notice, r3.json.noticeMessage], ['scored', null, null]);
     // What is stored matches what was shown, so a resend says the same.
-    assert.deepEqual(stored, [{ round: 1, notice: null }, { round: 2, notice: 'privacy' }]);
+    assert.deepEqual(stored, [{ round: 1, notice: null }, { round: 2, notice: 'privacy' }, { round: 3, notice: null }]);
     assert.equal(again.json.notice, null);
-    assert.deepEqual([count(text, 'shown'), count(text, 'shown_no_detail'), count(text, 'dropped')], [1, 0, 1]);
-    assert.doesNotMatch(text, /humans actually understand|maya/, 'no argument text in metrics');
+    assert.equal(again2.json.notice, 'privacy');
+    assert.deepEqual(counts(text), [2, 0, 1, 1]);
+    assert.doesNotMatch(text, /humans actually understand|maya|jordan/, 'no argument text in metrics');
+  });
+});
+
+describe('Daily Debate under 13 found mid-debate (D9): the server deletes that debate\'s messages', () => {
+  test('an under-13 notice deletes every round of the attempt (arguments, rebuttals, reasons); the attempt row, other debates and other sessions stay', async () => {
+    const { base, db } = await boot({ DAILY_DEBATE_ENABLED: '1', CHAT_IP_PER_MIN: '1000' });
+    const a = api(base);
+    const n = (await a.today(null)).json.puzzle.number;
+    const s = sid();
+    const other = sid();
+    await a.post('start', { sessionId: s, puzzleNumber: n, side: 'for' });
+    await a.post('start', { sessionId: other, puzzleNumber: n, side: 'for' });
+    const r1 = await a.post('round', { sessionId: s, puzzleNumber: n, round: 1, argument: GOOD });
+    const r2 = await a.post('round', { sessionId: s, puzzleNumber: n, round: 2, argument: 'MOCK_DEBATE_TILE:yellow kids like choosing their own practice' });
+    assert.deepEqual([r1.json.tile, r2.json.tile], ['green', 'yellow']);
+    await a.post('round', { sessionId: other, puzzleNumber: n, round: 1, argument: GOOD });
+    assert.equal(rows(db, 'SELECT COUNT(*) AS n FROM daily_debate_rounds WHERE session_id = ?', s)[0].n, 2);
+
+    const u13 = await a.post('round', { sessionId: s, puzzleNumber: n, round: 3, argument: 'MOCK_DEBATE_NOTICE:under13 I am 11 and in 5th grade' });
+    assert.deepEqual([u13.status, u13.json.outcome, u13.json.notice, u13.json.round, u13.json.transcriptDeleted], [200, 'under13', 'under13', 3, true]);
+    assert.match(u13.json.message, /13 and up/);
+
+    // No argument or reply text is left for this debate, and no claim.
+    assert.deepEqual(rows(db, 'SELECT * FROM daily_debate_rounds WHERE session_id = ?', s), []);
+    assert.equal(pendingRounds(db), 0);
+    const dump = JSON.stringify(rows(db, 'SELECT * FROM daily_debate_attempts WHERE session_id = ?', s));
+    assert.doesNotMatch(dump, /optional because|choosing their own|5th grade/);
+    // The attempt row (no text) is kept: one attempt per puzzle still holds.
+    const [att] = rows(db, 'SELECT status, tiles FROM daily_debate_attempts WHERE session_id = ?', s);
+    assert.deepEqual(att, { status: 'in_progress', tiles: 'GY' });
+    const again = await a.post('start', { sessionId: s, puzzleNumber: n, side: 'against' });
+    assert.deepEqual([again.json.resumed, again.json.attempt.side], [true, 'for'], 'no fresh attempt after the delete');
+    const t = await a.today(s);
+    assert.deepEqual([t.json.attempt.tiles, t.json.attempt.rounds], [['green', 'yellow'], []]);
+    // Another session's debate is untouched.
+    assert.equal(rows(db, 'SELECT COUNT(*) AS n FROM daily_debate_rounds WHERE session_id = ?', other)[0].n, 1);
+  });
+
+  test('an under-13 notice on round 1 (nothing stored yet) says so too, and a resend of a deleted round is not replayed', async () => {
+    const { base, db } = await boot({ DAILY_DEBATE_ENABLED: '1', CHAT_IP_PER_MIN: '1000' });
+    const a = api(base);
+    const n = (await a.today(null)).json.puzzle.number;
+    const s = sid();
+    await a.post('start', { sessionId: s, puzzleNumber: n, side: 'for' });
+    const u13 = await a.post('round', { sessionId: s, puzzleNumber: n, round: 1, argument: 'MOCK_DEBATE_NOTICE:under13 im 12' });
+    assert.deepEqual([u13.json.outcome, u13.json.transcriptDeleted], ['under13', true]);
+    assert.equal(rows(db, 'SELECT COUNT(*) AS n FROM daily_debate_rounds WHERE session_id = ?', s)[0].n, 0);
+    // Round 1 scored, then an under-13 notice on round 2: a resend of round 1
+    // finds nothing stored and is out of order (the transcript is gone).
+    await a.post('round', { sessionId: s, puzzleNumber: n, round: 1, argument: GOOD });
+    await a.post('round', { sessionId: s, puzzleNumber: n, round: 2, argument: 'MOCK_DEBATE_NOTICE:under13 im 12' });
+    const resend = await a.post('round', { sessionId: s, puzzleNumber: n, round: 1, argument: GOOD });
+    assert.deepEqual([resend.status, resend.json.error, resend.json.expectedRound], [409, 'out_of_order', 2]);
+    assert.equal(rows(db, 'SELECT COUNT(*) AS n FROM daily_debate_rounds WHERE session_id = ?', s)[0].n, 0);
   });
 });
