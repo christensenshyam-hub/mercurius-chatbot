@@ -220,7 +220,6 @@
   const QS = location.search;
   const DEBUG = /[?&]introdebug\b/.test(QS);
   const HOLD = /[?&]introdebug=hold\b/.test(QS);
-  const KEY = 'mercurius-intro';
   const END = 5;
   const BEATS = {
     B0: [0, 0.4], B1: [0.3, 0.86], B1a: [0.86, 1.1], B2: [1.1, 1.62], B2a: [1.62, 1.85], B3: [1.85, 2.05], B4: [2.05, 2.35],
@@ -230,7 +229,6 @@
   const CALM = '(prefers-reduced-motion: no-preference)';
   const quiet = () => Boolean(navigator.connection && navigator.connection.saveData) || mq('(prefers-reduced-data: reduce)');
   const allowed = () => mq(CALM) && !mq('(forced-colors: active)') && !quiet();
-  const store = () => { try { sessionStorage.setItem(KEY, '1'); } catch (e) { /* private mode: plays once per view */ } };
 
   const main = doc.querySelector('main.home');
   const slot = main && main.querySelector('[data-hero-merc]');
@@ -1238,7 +1236,6 @@
   let go = html.classList.contains('intro');
   if (go && !allowed()) go = false;
   if (go && !DEBUG && (doc.hidden || window.scrollY !== 0 || location.hash || !curtainUp())) go = false;
-  if (html.classList.contains('intro')) store();
   try {
     if (go) start(false); else late();
   } catch (e) {

@@ -12,10 +12,11 @@ Code: `lib/dailyDebate.js` (pure rules: numbering, the score, the validator, fal
 |---|---|---|
 | `DAILY_DEBATE_ENABLED` | off | Off: `GET /today` answers `enabled: false` (no topic), every POST answers `404 disabled`. |
 | `DAILY_DEBATE_WEB_ENABLED` | off | Web play, on top of `DAILY_DEBATE_ENABLED` (the master switch: with it off nothing plays, web included). Off: a **web** request gets the disabled answers above, and so does any round of a debate the web started (whatever that request says it is); the apps are unaffected. |
+| `DAILY_DEBATE_PRIVACY_CHECK` | off | Off: Merc's first privacy flag in a debate shows the notice (at most once per debate, 5.1). On: a flag is also dropped when the argument holds no possible personal detail (5.1). **Founder decision**: it changes who sees the privacy notice. |
 
-`1` or `true` turns a flag on. Both are read on every request (no restart needed when Railway restarts with a new value; changing a Railway var restarts anyway).
+`1` or `true` turns a flag on. All are read on every request (no restart needed when Railway restarts with a new value; changing a Railway var restarts anyway).
 
-**Launch day.** Puzzle #1 is `LAUNCH_DAY` in `lib/dailyDebate.js` (now `2027-01-11`, a placeholder the founder sets in the launch PR and never changes after). Before it, `/today` answers `reason: "not_started"`. `DAILY_DEBATE_LAUNCH_DAY=YYYY-MM-DD` moves it for local runs and tests only; a deployed server (`NODE_ENV=production` or any Railway environment) ignores it.
+**Launch day.** Puzzle #1 is `LAUNCH_DAY` in `lib/dailyDebate.js` (`2026-12-21`, set at the web launch; permanent, never changed). Before it, `/today` answers `reason: "not_started"`. `DAILY_DEBATE_LAUNCH_DAY=YYYY-MM-DD` moves it for local runs and tests only; a deployed server (`NODE_ENV=production` or any Railway environment) ignores it.
 
 ---
 
@@ -55,8 +56,8 @@ No model call. Creates no session. `Cache-Control: no-store`. Rate-limited per I
 
 ```json
 { "enabled": true, "webEnabled": false, "timeZone": "America/Chicago", "zoneFallback": false,
-  "day": "2027-01-09", "nextInSec": 31877, "limits": { "rounds": 5, "argumentMaxChars": 400 },
-  "available": false, "reason": "not_started", "startsOn": "2027-01-11",
+  "day": "2026-12-20", "nextInSec": 31877, "limits": { "rounds": 5, "argumentMaxChars": 400 },
+  "available": false, "reason": "not_started", "startsOn": "2026-12-21",
   "puzzle": null, "attempt": null, "openAttempt": null, "canStart": false,
   "stats": { "played": 0, "averageScore": null, "currentStreak": 0, "bestStreak": 0, "distribution": { "green": 0, "yellow": 0, "gray": 0 } } }
 ```
@@ -69,7 +70,7 @@ No model call. Creates no session. `Cache-Control: no-store`. Rate-limited per I
   "webEnabled": true,
   "timeZone": "America/Los_Angeles",
   "zoneFallback": false,
-  "day": "2027-01-24",
+  "day": "2027-01-03",
   "nextInSec": 51751,
   "limits": { "rounds": 5, "argumentMaxChars": 400 },
   "available": true,
@@ -195,9 +196,9 @@ One argument → one tile, a one-sentence reason, Merc's rebuttal. One model cal
   "outcome": "scored",
   "round": 3,
   "argument": "…",
-  "rebuttal": "≤ 300 chars, plain text, may contain single line breaks",
+  "rebuttal": "≤ 360 chars, plain text, may contain single line breaks",
   "tile": "yellow",
-  "reason": "≤ 160 chars, one sentence",
+  "reason": "≤ 200 chars, one sentence",
   "fallback": false,
   "notice": null,
   "noticeMessage": null,
@@ -210,8 +211,8 @@ One argument → one tile, a one-sentence reason, Merc's rebuttal. One model cal
 After round 5: `attempt.status: "complete"`, `score`, `wellDone` and `tryTomorrow` (≤ 140 chars each), `currentStreak`, `bestStreak`, `nextRound: null`.
 
 - `fallback: true`: the model couldn't be used (a failed retry, a timeout, the kill switch or a cap mid-debate). The tile is **yellow**, the reason is exactly "Merc couldn't score this round, so it counts as yellow.", the rebuttal is fixed safe copy that restates Merc's side or asks a neutral question (it never judges the argument, which nobody read). Show it like any round. **A failed call never ends the debate or breaks the streak.** The per-puzzle call cap is not a fallback (see `round_limit`, 5.4).
-- `notice: "privacy"`: the student typed personal details. The round is scored as usual; show `noticeMessage` (fixed copy) under the tile.
-- **Safe resend.** Sending a round that is already done returns the stored result (same body), whatever `argument` says. Resend freely after a timeout.
+- `notice: "privacy"`: the student typed personal details. The round is scored as usual; show `noticeMessage` (fixed copy) under the tile. It comes from Merc's flag. **At most once per debate** (founder decision D22, 2026-12-20): once an attempt has shown the notice, a later flag in the same attempt is skipped (`notice: null`, `noticeMessage: null`, stored as `null`, so a resend says the same). By default Merc's first flag is shown. With `DAILY_DEBATE_PRIVACY_CHECK` on, a flag is dropped (stored as `null`) when the server's own check (`personalDetailCandidate` in `lib/dailyDebate.js`) finds no possible name, school, place, number, handle, age, grade, family or health detail in this round's argument; a dropped flag was never shown, so a later flag can still be the debate's one notice. Each flag is counted in `daily_debate_privacy_notices_total{result="shown"|"shown_no_detail"|"dropped"|"repeat"}` (`repeat` = skipped because this debate already showed it). The notice wording is unchanged.
+- **Safe resend.** Sending a round that is already done returns the stored result (same body), whatever `argument` says. Resend freely after a timeout. After an under-13 notice (§5.3) every round of that attempt, a resend included, returns the same `under13` body instead.
 
 ### 5.2 200 `crisis`
 
@@ -223,9 +224,9 @@ Show `message` verbatim (the same `CRISIS_COPY` as the rest of the app). Nothing
 ### 5.3 200 `under13`
 
 ```json
-{ "outcome": "under13", "notice": "under13", "message": "Mercurius is made for ages 13 and up, …", "round": 3 }
+{ "outcome": "under13", "notice": "under13", "message": "Mercurius is made for ages 13 and up, …", "round": 3, "transcriptDeleted": true }
 ```
-Show `message`. The round is not used. Clients apply their own under-13 handling (the apps' age block; the web's 7-day block in `localStorage`).
+Show `message`. The round is not used. **The server deletes this debate's messages** (founder decision D9, 2026-12-20): every `daily_debate_rounds` row of the attempt (the student's arguments, Merc's rebuttals and reasons, round-5 coaching, this round's claim), for every client. The attempt row stays (side, tiles, status, counts; no text), so one attempt per puzzle still holds, and `/today`'s `attempt.rounds` comes back `[]` while `tiles` keep their colours. The attempt is **marked** first (`under13_at`, a time, no text). From then on **every** round of that attempt (a resend of this round, a resend of an earlier deleted round, the next round, from any client, with or without the client-side block) gets this same body, with its own `round`, before anything is claimed, stored or sent to the model; each such reply also re-runs the delete. So a resend after a timeout is safe and never re-runs a round without the context that found the age. A crisis in the student's own words is still answered with the crisis body first. `transcriptDeleted` is `false` only if the delete failed (logged, no text); the round's claim is then released as usual, and the next request for that attempt tries the delete again. The attempt is not closed (`status` stays `in_progress`, so no "closed when a later one started" copy); it closes the usual way when a later puzzle starts. Clients also apply their own under-13 handling: the 7-day Daily Debate block on both (the apps' age block; the web's `merc_age_blocked_at` in `localStorage`), showing the existing under-13 `message`.
 
 ### 5.4 Errors
 
@@ -238,7 +239,7 @@ Show `message`. The round is not used. Clients apply their own under-13 handling
 | 410 | `closed` | The attempt closed when a later puzzle started. Body: `attempt`. |
 | 503 | `restarting` | Deploy. `retryAfterSec: 5`. Resend. |
 | 503 | `busy` | Too many calls in flight. `retryAfterSec: 60`, `retryable: true`. Resend. (Nothing was charged to the round, and no model-call slot is spent.) |
-| 429 | `round_limit` | This session spent its 10 model calls on this puzzle (only reachable by rounds that ended with no tile: repeated under-13 notices or crisis replies). The round is not used, `retryable: false`, `message`: "This debate can't take any more arguments today. A new one starts tomorrow." Show it and disable the input; the attempt stays open (it closes when a later one starts). |
+| 429 | `round_limit` | This session spent its 10 model calls on this puzzle (only reachable by rounds that ended with no tile: crisis replies from the model; an under-13 notice spends at most one call, since the attempt is then marked). The round is not used, `retryable: false`, `message`: "This debate can't take any more arguments today. A new one starts tomorrow." Show it and disable the input; the attempt stays open (it closes when a later one starts). |
 | 429 | `rate_limited` | Per-session limiter. |
 | 400 | `invalid_session` / `invalid_request` | Bad body (including an empty or > 400-char argument). |
 
@@ -340,8 +341,8 @@ Debate calls use **no** chat or lesson turn and are **not** in `SESSION_DAILY_US
 
 | Table | Key | Holds | Kept | Erased by Delete my data |
 |---|---|---|---|---|
-| `daily_debate_attempts` | (session_id, puzzle_number) | topic id, side, status, tiles, fallback bitmask, score, model-call count, surface, start/finish times | 400 days | yes |
-| `daily_debate_rounds` | (session_id, puzzle_number, round) | argument, rebuttal, reason, tile, notice, fallback, round-5 coaching | 90 days (`MESSAGE_RETENTION_DAYS`) | yes |
+| `daily_debate_attempts` | (session_id, puzzle_number) | topic id, side, status, tiles, fallback bitmask, score, model-call count, surface, start/finish times, `under13_at` (when an under-13 notice ended it, D9; no text) | 400 days | yes |
+| `daily_debate_rounds` | (session_id, puzzle_number, round) | argument, rebuttal, reason, tile, notice, fallback, round-5 coaching | 90 days (`MESSAGE_RETENTION_DAYS`); all of an attempt's rows at once when Merc finds the student is under 13 (5.3) | yes |
 | `daily_debate_outages` | puzzle_number | first seen, reason. No session id. | 400 days | n/a |
 | `daily_debate_tallies` | (day, event, client) | a count. No session id, no address. | 400 days | n/a |
 | `usage` (existing) | | kind `debate` / `debate_web` rows per call; `debate_web_start` network rows (hashed address, the day, no session id; deleted after 2 days) | as today | yes (session rows) |
@@ -367,6 +368,7 @@ Topics: edit a **future** number only, then `node scripts/daily-debate-topics-lo
 ## 13. For the founder
 
 - **Switch coupling.** `DAILY_DEBATE_WEB_ENABLED` is read as an extra off switch for the web on top of the master `DAILY_DEBATE_ENABLED`, so one switch turns everything off. A web-only soft launch (web on, apps off) is therefore not possible: turning the web on needs `DAILY_DEBATE_ENABLED=1`, which also shows the card in any app build that has the feature. Confirm that reading, or ask for each surface to have its own switch.
+- **Privacy notice on plain arguments (GATE 2).** Merc now and then flags a plain argument for the privacy notice (one robot-referees round in the real-model screen). `DAILY_DEBATE_PRIVACY_CHECK=1` drops such a flag when the server's check finds no possible detail; it ships **off**, so Merc's first flag in each debate is shown (at most once per debate, D22). The check is tuned for recall (a hand-written corpus of lowercase details in `tests/dailyDebate.test.js`), but a regex can still miss a detail Merc caught, and then that student wouldn't see the notice. Turn it on only with a deliberate yes; `shown_no_detail` on the metric shows how often it would act.
 - **Topics held back.** `chatbots-not-friends` (Merc could argue to a teen that chatbots may act like a friend) and `data-for-free-apps` (Merc could argue that trading personal data for apps is a fair deal) were taken off the schedule (#6 and #27 are now `self-driving-cars` and `robots-boring-jobs`). Both stay in the candidates; put either back only with a deliberate yes.
 - **Website players in DAU and D1/D7.** A website debate call (kind `debate_web`) counts as activity, so each fresh web session id joins the main DAU and the D1/D7 cohorts like an app player (decision 16 was written before the web scope). A browser can mint ids freely, so web players may pull D1/D7 down. The admin card shows the app · web split of debate DAU so the effect is visible. Keep counting them, or exclude `debate_web` from the main funnel (add it to `NON_ACTIVITY_KINDS` in `db.js`)?
 - **Decision 16's "debate only" bucket is deferred.** The plan adds a "debate only" bucket to #112's D1-by-day-0 split; #112 is not merged into this branch, so that bucket is not built. Until #112 lands, `perDay.debateOnly` on the Daily Debate admin card is the stand-in; add the bucket in a follow-up once #112 merges.

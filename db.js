@@ -368,8 +368,13 @@ async function initSchema() {
         product_day TEXT NOT NULL,
         started_at BIGINT NOT NULL,
         completed_at BIGINT,
+        under13_at BIGINT,
         PRIMARY KEY (session_id, puzzle_number)
       );
+      -- under13_at: when Merc found the player under 13 mid-debate (founder
+      -- decision D9). No text: the rounds are deleted; this marker alone makes
+      -- every later round or resend of the attempt answer under13 again.
+      ALTER TABLE daily_debate_attempts ADD COLUMN IF NOT EXISTS under13_at BIGINT DEFAULT NULL;
       CREATE INDEX IF NOT EXISTS idx_daily_debate_attempts_puzzle ON daily_debate_attempts(puzzle_number);
       CREATE INDEX IF NOT EXISTS idx_daily_debate_attempts_started ON daily_debate_attempts(started_at);
       -- The debate transcript: the same rules as chat messages (kept
@@ -565,6 +570,7 @@ async function initSchema() {
         product_day TEXT NOT NULL,
         started_at INTEGER NOT NULL,
         completed_at INTEGER,
+        under13_at INTEGER,
         PRIMARY KEY (session_id, puzzle_number),
         FOREIGN KEY (session_id) REFERENCES sessions(session_id)
       );
@@ -643,6 +649,9 @@ async function initSchema() {
     // block above.
     if (!usageCols.includes('first_token_ms')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN first_token_ms INTEGER DEFAULT NULL');
     if (!usageCols.includes('held_back')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN held_back INTEGER DEFAULT NULL');
+    // daily_debate_attempts.under13_at (D9) — see the pg block above.
+    const ddAttemptCols = sqliteDb.prepare('PRAGMA table_info(daily_debate_attempts)').all().map(c => c.name);
+    if (!ddAttemptCols.includes('under13_at')) sqliteDb.exec('ALTER TABLE daily_debate_attempts ADD COLUMN under13_at INTEGER DEFAULT NULL');
   }
 
   // Privacy: the name columns are dead (no reader or writer remains in the
@@ -787,6 +796,7 @@ function ddAttemptRow(r) {
     productDay: r.product_day,
     startedAt: num(r.started_at),
     completedAt: numOrNull(r.completed_at),
+    under13At: numOrNull(r.under13_at),
   };
 }
 function ddRoundRow(r) {
@@ -1991,6 +2001,10 @@ module.exports = {
   //     → { claimed: true, claimedAt } | { claimed: false, done: round }
   //       | { claimed: false, inFlight: true, ageMs }
   //   ddReleaseRound(sessionId, n, round, claimedAt) → true when released
+  //   ddMarkUnder13(sessionId, n, now) → true when the attempt was marked
+  //     (under13_at, no text; the first mark's time is kept: D9)
+  //   ddDeleteRounds(sessionId, n) → rows deleted (every round of one
+  //     attempt, done or pending: the under-13 delete, D9)
   //   ddCompleteRound(sessionId, n, round, claimedAt, result) → true when saved
   //   ddUpdateAttempt(sessionId, n, expectedTiles, fields) → true when the
   //     attempt still had expectedTiles (compare-and-set) and was updated
@@ -2055,6 +2069,18 @@ module.exports = {
       [sessionId, num(n), num(round), num(claimedAt)],
     );
     return k > 0;
+  },
+
+  async ddMarkUnder13(sessionId, n, now = Date.now()) {
+    const k = await execCount(
+      'UPDATE daily_debate_attempts SET under13_at = COALESCE(under13_at, ?) WHERE session_id = ? AND puzzle_number = ?',
+      [num(now), sessionId, num(n)],
+    );
+    return k > 0;
+  },
+
+  async ddDeleteRounds(sessionId, n) {
+    return execCount('DELETE FROM daily_debate_rounds WHERE session_id = ? AND puzzle_number = ?', [sessionId, num(n)]);
   },
 
   async ddCompleteRound(sessionId, n, round, claimedAt, r) {
