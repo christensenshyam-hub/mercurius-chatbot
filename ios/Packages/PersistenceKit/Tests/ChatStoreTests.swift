@@ -424,11 +424,35 @@ struct SummaryPreviewTests {
                 == "Try this. Which is a token? A) cat B) dog")
         #expect(preview("Well done! [LESSON_COMPLETE]") == "Well done!")
         #expect(preview("[CHECK]What do you think?[/CHECK]") == "What do you think?")
+        #expect(preview("[BASICS: Unit 1, Lesson 2] Let's begin.") == "Let's begin.")
+        #expect(preview("Yes. [SOURCE: NOAA — noaa.gov]") == "Yes.")
+        #expect(preview("Yes. [SOURCE: NOAA — noaa.gov](https://noaa.gov)") == "Yes.")
+    }
+
+    @Test("Only real markers go: all-caps link text and bracketed words stay")
+    func capsBrackets() {
+        #expect(preview("See [NASA](https://nasa.gov) today") == "See NASA today")
+        #expect(preview("Pick [A] or [B]") == "Pick [A] or [B]")
+        #expect(preview("The [FAQ] says [TODO: later]") == "The [FAQ] says [TODO: later]")
     }
 
     @Test("An interrupted reply's unclosed bold leaves no stray asterisks")
     func unclosed() {
         #expect(preview("**Short answer first.** Then **the reas") == "Short answer first. Then the reas")
+        #expect(preview("Then __the reas") == "Then the reas")
+    }
+
+    @Test("Double asterisks and underscores in code or mid-word are not stripped")
+    func strongDelimitersKept() {
+        #expect(preview("`__init__` is special") == "__init__ is special")
+        #expect(preview("Use `a**b` for powers") == "Use a**b for powers")
+        #expect(preview("In Python x**2 squares x") == "In Python x**2 squares x")
+    }
+
+    @Test("Intraword asterisks read as emphasis, as the chat bubble renders them")
+    func intrawordEmphasis() {
+        #expect(preview("2*3*4 = 24") == "234 = 24")
+        #expect(preview("2 * 3 * 4 = 24") == "2 * 3 * 4 = 24")
     }
 
     @Test("Ordinary text is unchanged; a photo turn keeps its words")
@@ -452,5 +476,16 @@ struct SummaryPreviewTests {
         #expect(!out.contains("*"))
         #expect(out.hasSuffix("…"))
         #expect(out.count == SummaryText.previewMaxLength + 1)
+    }
+
+    @Test("Only the head of a long reply is cleaned, bold cut mid-way included")
+    func longSourceIsCut() {
+        let words = String(repeating: "word ", count: 400)
+        let out = preview("**" + words + "**")
+        #expect(!out.contains("*"))
+        #expect(out.count == SummaryText.previewMaxLength + 1)
+        // A cut that drops text still says so, even when what's left is short.
+        let gap = "Intro" + String(repeating: "\n", count: SummaryText.previewSourceLimit) + "Tail"
+        #expect(preview(gap) == "Intro…")
     }
 }

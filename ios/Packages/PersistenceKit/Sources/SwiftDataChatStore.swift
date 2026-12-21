@@ -257,14 +257,24 @@ enum SummaryText {
         return truncate(content, to: titleMaxLength)
     }
 
+    /// How much of a message `preview` cleans: plenty for a 100-character
+    /// line, and it keeps History and the Mac sidebar from Markdown-parsing
+    /// every long reply in full on each `listConversations()`.
+    static let previewSourceLimit = 1_000
+
     /// The latest message as one line of plain text: a reply's Markdown and
     /// card markers are written for the chat bubble, not for a one-line
     /// snippet ("**Short answer first.**" must read "Short answer first.").
     static func preview(from content: String?) -> String {
         guard let content else { return "" }
-        let plain = plainText(content)
+        let cutIndex = content.index(content.startIndex, offsetBy: previewSourceLimit,
+                                     limitedBy: content.endIndex) ?? content.endIndex
+        let isCut = cutIndex < content.endIndex
+        let plain = plainText(String(content[..<cutIndex]))
         guard !plain.isEmpty else { return "" }
-        return truncate(plain, to: previewMaxLength)
+        let line = truncate(plain, to: previewMaxLength)
+        // The cut dropped text even if what survived fits the line.
+        return isCut && !line.hasSuffix("…") ? line + "…" : line
     }
 
     /// `text` without Markdown or the reply's control markers: blocks_v1
@@ -272,7 +282,8 @@ enum SummaryText {
     /// (`[LESSON_COMPLETE]`, `[CURRICULUM: …]`), code fences, headings,
     /// list and quote markers, then inline emphasis (an unclosed `**` too),
     /// code ticks and links. Whitespace runs (line breaks included) become
-    /// single spaces.
+    /// single spaces. Emphasis reads as the chat bubble's Markdown renderer
+    /// reads it, so `2*3*4` loses its asterisks there and here alike.
     static func plainText(_ text: String) -> String {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).compactMap { raw -> String? in
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -283,17 +294,54 @@ enum SummaryText {
                 .replacingOccurrences(of: #"^(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+"#, with: "",
                                       options: .regularExpression)
         }
-        let unmarked = lines.joined(separator: "\n")
-            .replacingOccurrences(of: #"\[/?[A-Z_]+(:[^\]]*)?\]"#, with: "", options: .regularExpression)
+        let unmarked = droppingUnclosedStrong(
+            lines.joined(separator: "\n")
+                .replacingOccurrences(of: markerPattern, with: "", options: .regularExpression)
+        )
         let inline = (try? AttributedString(markdown: unmarked,
                                             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             .map { String($0.characters) } ?? unmarked
-        // An unclosed `**`/`__` (a reply cut off mid-stream) is not emphasis
-        // to the parser; a lone `*` may be arithmetic, so it stays.
         return inline
-            .replacingOccurrences(of: #"\*\*|__"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Only the markers a reply really carries, so an all-caps word in
+    /// brackets ("[NASA](https://nasa.gov)", "pick [A] or [B]") stays text:
+    /// blocks_v1 card tags, the lesson outcome tokens, and the tagged
+    /// `[CURRICULUM: …]` / `[BASICS: …]` / `[SOURCE: …]` forms (a source the
+    /// model wrote as a link takes its URL with it).
+    static let markerPattern: String = {
+        let cards = #"\[/?(?:CHECK|KEY|EX|Q)\]"#
+        let lesson = LessonMarker.allTokens.map(NSRegularExpression.escapedPattern(for:))
+        let tagged = #"\[(?:CURRICULUM|BASICS|SOURCE):[^\]\n]*\](?:\([^)\s]*\))?"#
+        return ([cards] + lesson + [tagged]).joined(separator: "|")
+    }()
+
+    private static let strongDelimiterOrCode = try! NSRegularExpression(pattern: #"`[^`\n]*`|\*\*|__"#)
+
+    /// Drops the last `**` (or `__`) when it has no partner: a reply cut off
+    /// mid-stream ("Then **the reas"), or a preview source cut mid-bold. The
+    /// parser leaves such a delimiter as literal text. Only an opener goes
+    /// (at the start or after a non-alphanumeric), so `x**2` keeps its power
+    /// sign, and delimiters inside code spans neither count nor change
+    /// ("`__init__`").
+    static func droppingUnclosedStrong(_ text: String) -> String {
+        let ns = text as NSString
+        let hits = strongDelimiterOrCode.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        var drop: [NSRange] = []
+        for delimiter in ["**", "__"] {
+            let ranges = hits.map(\.range).filter { ns.substring(with: $0) == delimiter }
+            guard ranges.count % 2 == 1, let last = ranges.last else { continue }
+            if last.location > 0 {
+                let before = ns.substring(with: NSRange(location: last.location - 1, length: 1))
+                if before.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains) { continue }
+            }
+            drop.append(last)
+        }
+        let out = NSMutableString(string: ns)
+        for range in drop.sorted(by: { $0.location > $1.location }) { out.deleteCharacters(in: range) }
+        return out as String
     }
 
     private static func truncate(_ text: String, to limit: Int) -> String {
