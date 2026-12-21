@@ -55,7 +55,7 @@ struct MacSnapshotOptionsTests {
             "-MacSnapshotSize", "1440x900", "-MacSnapshotAppearance", "dark", "-MacSnapshotWindow", "main",
             "-MacSnapshotOnScreen", "YES", "-MacSnapshotDumpControls", "YES",
             "-MacSnapshotType", "Why?|Really?", "-MacSnapshotSubmit", "YES", "-MacSnapshotOpaque", "YES",
-            "-MacSnapshotActivate", "NO",
+            "-MacSnapshotActivate", "NO", "-MacSnapshotScript", "/tmp/steps.txt",
         ]))
         #expect(parsed.name == "chat-typing")
         #expect(parsed.delay == 6.5)
@@ -67,7 +67,57 @@ struct MacSnapshotOptionsTests {
         #expect(parsed.submitsTypedText)
         #expect(parsed.opaque)
         #expect(!parsed.activates)
+        #expect(parsed.scriptPath?.path == "/tmp/steps.txt")
         #expect(parsed.problems.isEmpty)
+    }
+
+    @Test("A script's steps parse; comments and blank lines are skipped; anything else is a problem")
+    func scriptSteps() throws {
+        let (steps, problems) = MacSnapshotStep.parse("""
+        # open the game
+        shot today
+        menu View
+
+        key cmd+5
+        wait 2.5
+        key down
+        key option+return
+        type One or two sentences.
+        focus
+        field
+        click 760 613
+        pasteboard
+        say round 1
+        controls
+        jump
+        wait soon
+        shot a/b
+        key cmd+
+        key hyper+a
+        click 1
+        """)
+        #expect(steps == [
+            .shot("today"), .menu("View"),
+            .key(MacSnapshotStep.Key(characters: "5", keyCode: 23, command: true)),
+            .wait(2.5),
+            .key(MacSnapshotStep.Key(characters: "\u{F701}", keyCode: 125, isArrow: true)),
+            .key(MacSnapshotStep.Key(characters: "\r", keyCode: 36, option: true)),
+            .type("One or two sentences."), .focus, .field, .click(x: 760, y: 613), .pasteboard,
+            .say("round 1"), .controls,
+        ])
+        #expect(problems.count == 6)
+        #expect(problems.first == "MacSnapshotScript line 16 isn't a step: 'jump'")
+    }
+
+    @Test("Keys: named keys, letters and digits, after any modifiers")
+    func scriptKeys() {
+        #expect(MacSnapshotStep.parseKey("escape")?.keyCode == 53)
+        #expect(MacSnapshotStep.parseKey("up")?.isArrow == true)
+        #expect(MacSnapshotStep.parseKey("cmd+shift+a") == MacSnapshotStep.Key(characters: "a", keyCode: 0,
+                                                                                 command: true, shift: true))
+        #expect(MacSnapshotStep.parseKey("ctrl+tab")?.control == true)
+        #expect(MacSnapshotStep.parseKey("") == nil)
+        #expect(MacSnapshotStep.parseKey("f13") == nil)
     }
 
     @Test("Sizes are <width>x<height> in points")

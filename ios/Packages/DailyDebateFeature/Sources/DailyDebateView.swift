@@ -13,6 +13,12 @@ public struct DailyDebateView: View {
 
     @State private var showStats = false
     @FocusState private var composerFocused: Bool
+    #if os(macOS)
+    /// The side the arrow keys picked (Return takes it).
+    @State private var keyedSide: DailyDebateSide?
+    @FocusState private var sidesFocused: Bool
+    @NightSettings private var night
+    #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -39,10 +45,17 @@ public struct DailyDebateView: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
+                #if os(macOS)
+                // The Mac's way back, where a lesson keeps its Done.
+                ToolbarItem(placement: .navigation) {
+                    macDoneButton
+                }
+                #else
                 ToolbarItem(placement: .cancellationAction) {
                     Button(DailyDebateCopy.close, action: onClose)
                         .accessibilityIdentifier("dailyDebate.close")
                 }
+                #endif
                 if center.stats != nil {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
@@ -59,6 +72,9 @@ public struct DailyDebateView: View {
         .task { await model.load() }
         .sheet(isPresented: $showStats) {
             DailyDebateStatsView(stats: center.stats ?? .empty, onClose: { showStats = false })
+                #if os(macOS)
+                .frame(minWidth: 420, idealWidth: 480, minHeight: 440, idealHeight: 520)
+                #endif
         }
         .sheet(isPresented: Binding(
             get: { model.crisisMessage != nil },
@@ -69,8 +85,60 @@ public struct DailyDebateView: View {
                     .padding(BrandSpacing.xl)
             }
             .background(BrandColor.background.ignoresSafeArea())
+            #if os(macOS)
+            .frame(minWidth: 460, idealWidth: 520, minHeight: 480, idealHeight: 600)
+            #endif
         }
     }
+
+    #if os(macOS)
+    /// Done, in the window's toolbar. Escape takes it unless a round or a
+    /// start is on its way (`DailyDebateMacKeys.escapeLeaves`).
+    private var macDoneButton: some View {
+        let escapeLeaves = DailyDebateMacKeys.escapeLeaves(isSending: model.isSending,
+                                                           isStarting: model.isStarting)
+        return Button(action: onClose) {
+            Label(DailyDebateCopy.macDone, systemImage: "chevron.backward")
+        }
+        // A toolbar button's own look (the detail column's views use
+        // borderless buttons).
+        .buttonStyle(.automatic)
+        .keyboardShortcut(escapeLeaves ? .cancelAction : nil)
+        .help(DailyDebateCopy.macDoneHelp(escapeLeaves: escapeLeaves))
+        .accessibilityLabel(DailyDebateCopy.macDoneSpoken)
+        .accessibilityIdentifier("dailyDebate.close")
+    }
+
+    /// Night's focus ring around both sides while they have the keyboard
+    /// and no side is picked yet (WCAG 2.4.7): focus shows without
+    /// pre-picking a side, which a single Return would then take.
+    @ViewBuilder
+    private var macSidesGroupRing: some View {
+        if sidesFocused, keyedSide == nil, !model.isStarting {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .inset(by: -6 - night.focusRingWidth / 2)
+                .stroke(Night.focusRing, lineWidth: night.focusRingWidth)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Night's focus ring around the side the arrow keys picked. Not tied
+    /// to `sidesFocused`: SwiftUI doesn't always give the sides
+    /// the focus they ask for when the game opens in the detail column, yet
+    /// the arrow keys still reach them — and `keyedSide` only moves when
+    /// they do. So the side Return would take always wears the ring.
+    @ViewBuilder
+    private func macKeyedSideRing(_ side: DailyDebateSide) -> some View {
+        if keyedSide == side, !model.isStarting {
+            Capsule()
+                .inset(by: -3 - night.focusRingWidth / 2)
+                .stroke(Night.focusRing, lineWidth: night.focusRingWidth)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+    #endif
 
     @ViewBuilder
     private var stageView: some View {
@@ -123,6 +191,7 @@ public struct DailyDebateView: View {
                                 isEnabled: !model.isStarting) {
                         Task { await model.finishEarlier() }
                     }
+                    .macDefaultAction()
                     .accessibilityIdentifier("dailyDebate.finishFirst")
                     if let todayNumber {
                         BrandButton(DailyDebateCopy.playToday(todayNumber), style: .ghost,
@@ -161,12 +230,37 @@ public struct DailyDebateView: View {
                                   isEnabled: !model.isStarting) {
                             Task { await model.choose(side) }
                         }
+                        #if os(macOS)
+                        .overlay { macKeyedSideRing(side) }
+                        #endif
                         .accessibilityHint(DailyDebateCopy.sideHint(side))
                         .accessibilityIdentifier("dailyDebate.side.\(side.rawValue)")
                     }
                 }
                 .frame(maxWidth: 420)
+                #if os(macOS)
+                .overlay { macSidesGroupRing }
+                .onChange(of: sidesFocused) { _, focused in
+                    // The keyboard went elsewhere: Return no longer takes
+                    // the keyed side, so it stops wearing the ring.
+                    if !focused { keyedSide = nil }
+                }
+                .macSideKeys(focused: $sidesFocused, isEnabled: !model.isStarting,
+                             onMove: { keyedSide = DailyDebateMacKeys.movedSide(keyedSide, by: $0) },
+                             onChoose: {
+                                 guard let side = keyedSide else { return false }
+                                 Task { await model.choose(side) }
+                                 return true
+                             })
+                #endif
                 .frame(maxWidth: .infinity)
+                #if os(macOS)
+                Text(DailyDebateCopy.macSideKeys)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
+                #endif
                 if model.isStarting {
                     ProgressView().frame(maxWidth: .infinity)
                 }
@@ -233,6 +327,7 @@ public struct DailyDebateView: View {
                     }
                     if model.attempt?.status == .complete {
                         DuoButton(DailyDebateCopy.seeScore, style: .reward) { model.showResult() }
+                            .macDefaultAction()
                             .frame(maxWidth: 420)
                             .frame(maxWidth: .infinity)
                             .padding(.top, BrandSpacing.sm)
@@ -261,8 +356,20 @@ public struct DailyDebateView: View {
             .onChange(of: model.isSlow) { _, slow in if slow { announce(DailyDebateCopy.slow) } }
             .onChange(of: model.sendError) { _, error in if let error { announce(error) } }
             .onChange(of: model.notice) { _, notice in if let notice { announce(notice) } }
-            .onChange(of: model.isSending) { _, _ in scrollToEnd(proxy) }
-            .onAppear { scrollToEnd(proxy, animated: false) }
+            .onChange(of: model.isSending) { _, sending in
+                scrollToEnd(proxy)
+                #if os(macOS)
+                // The field was off while Merc scored the round: the
+                // keyboard goes back to it for the next one.
+                if !sending { composerFocused = true }
+                #endif
+            }
+            .onAppear {
+                scrollToEnd(proxy, animated: false)
+                #if os(macOS)
+                composerFocused = true
+                #endif
+            }
         }
     }
 
@@ -328,12 +435,20 @@ public struct DailyDebateView: View {
                                 .strokeBorder(BrandColor.border, lineWidth: 1))
                     )
                     .focused($composerFocused)
+                    #if os(macOS)
+                    .textFieldStyle(.plain)
+                    // Return sends, as in the chat and a lesson (Option-Return
+                    // is the field's own line break).
+                    .onSubmit { Task { await model.send() } }
+                    #endif
                     .disabled(model.isSending)
                     .accessibilityLabel(model.nextRound.map(DailyDebateCopy.roundLabel) ?? DailyDebateCopy.name)
                     .accessibilityHint(DailyDebateCopy.composerHint)
                     .accessibilityIdentifier("dailyDebate.composer")
                 Button {
+                    #if os(iOS)
                     composerFocused = false
+                    #endif
                     Task { await model.send() }
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
@@ -348,7 +463,11 @@ public struct DailyDebateView: View {
                 .accessibilityIdentifier("dailyDebate.send")
             }
             HStack {
+                #if os(macOS)
+                Text("\(DailyDebateCopy.composerHint) \(DailyDebateCopy.macComposerKeys)")
+                #else
                 Text(DailyDebateCopy.composerHint)
+                #endif
                 Spacer(minLength: BrandSpacing.sm)
                 // Counted as the server counts (code points), so an emoji
                 // with a skin tone shows as the 2 it costs.
@@ -383,6 +502,7 @@ public struct DailyDebateView: View {
                 VStack(spacing: BrandSpacing.sm) {
                     if let retry {
                         BrandButton(DailyDebateCopy.tryAgain, style: .primary, action: retry)
+                            .macDefaultAction()
                             .accessibilityIdentifier("dailyDebate.retryLoad")
                     }
                     BrandButton(DailyDebateCopy.close, style: .ghost, action: onClose)

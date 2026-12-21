@@ -86,6 +86,23 @@ enum DailyDebateCopy {
     static let close = "Close"
     static let crisisClose = "Back to the debate"
 
+    // Mac (Today's card, the game in the detail column)
+    static let macResultHelp = "See your result"
+    /// The card's buttons' tooltips, by what each opens.
+    static let macOpenTodayHelp = "Open today's debate"
+    static func macFinishHelp(_ number: Int) -> String { "Finish Daily Debate #\(number)" }
+    static func macPlayTodayHelp(_ number: Int) -> String { "Play Daily Debate #\(number) instead" }
+    static let macRetryHelp = "Load today's debate again (⌘5)"
+    static let macDone = "Done"
+    /// The way back's tooltip: Escape takes it too, unless a round is on its
+    /// way to Merc.
+    static func macDoneHelp(escapeLeaves: Bool) -> String {
+        escapeLeaves ? "Done: back to Today (Esc)" : "Done: back to Today"
+    }
+    static let macDoneSpoken = "Done. Back to Today."
+    static let macComposerKeys = "Return sends. Option-Return starts a new line."
+    static let macSideKeys = "Use the arrow keys to pick a side, then press Return."
+
     // Stats
     static let statsTitle = "Daily Debate stats"
     static let played = "Played"

@@ -72,17 +72,18 @@ public struct MacHelpView: View {
 
     // MARK: - On a Mac
 
-    private struct Shortcut: Identifiable {
+    struct Shortcut: Identifiable {
         let keys: String
         let action: String
         var id: String { action }
     }
 
-    private static let shortcuts: [Shortcut] = [
+    static let shortcuts: [Shortcut] = [
         Shortcut(keys: "Return", action: "Send your message"),
         Shortcut(keys: "⇧ Return", action: "New line in your message"),
         Shortcut(keys: "⌘N", action: "New chat"),
         Shortcut(keys: "⌘1  ⌘2  ⌘3", action: "Today, Learning Path, Chat"),
+        Shortcut(keys: "⌘5", action: "View ▸ Daily Debate (while its card is on Today)"),
         Shortcut(keys: "⌥⌘1  ⌥⌘2  ⌥⌘3", action: "Socratic, Debate or Discussion mode (in a chat)"),
         Shortcut(keys: "⌘R", action: "Retry a reply that didn't arrive"),
         Shortcut(keys: "⇧⌘E", action: "Ask Merc to explain more"),

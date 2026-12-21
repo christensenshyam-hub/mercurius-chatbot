@@ -11,13 +11,20 @@ actor FakeDebating: DailyDebating {
     var rounds: [Result<DailyDebateRoundOutcome, DailyDebateFailure>] = []
     private(set) var sentRounds: [(round: Int, argument: String)] = []
     private(set) var sentStarts: [(number: Int, side: DailyDebateSide)] = []
+    /// The session id each start and round carried, in order.
+    private(set) var startSessionIds: [String] = []
+    private(set) var roundSessionIds: [String] = []
     private(set) var todayCalls = 0
     private(set) var tallies: [DailyDebateTallyEvent] = []
     private(set) var zones: [String] = []
     /// How long each `/today` takes (to overlap two loads).
     var todayDelay: Duration?
 
+    /// How long each round takes (to erase while one is on its way).
+    var roundDelay: Duration?
+
     func setTodayDelay(_ delay: Duration?) { todayDelay = delay }
+    func setRoundDelay(_ delay: Duration?) { roundDelay = delay }
 
     func script(today: [Result<DailyDebateToday, DailyDebateFailure>] = [],
                 start: [Result<DailyDebateStartResult, DailyDebateFailure>] = [],
@@ -38,6 +45,7 @@ actor FakeDebating: DailyDebating {
     func startDailyDebate(sessionId: String, puzzleNumber: Int, side: DailyDebateSide,
                           timeZone: String) async throws -> DailyDebateStartResult {
         sentStarts.append((puzzleNumber, side))
+        startSessionIds.append(sessionId)
         guard !starts.isEmpty else { throw DailyDebateFailure.transport(.offline) }
         return try starts.removeFirst().get()
     }
@@ -45,6 +53,8 @@ actor FakeDebating: DailyDebating {
     func submitDailyDebateRound(sessionId: String, puzzleNumber: Int, round: Int, argument: String,
                                 timeZone: String) async throws -> DailyDebateRoundOutcome {
         sentRounds.append((round, argument))
+        roundSessionIds.append(sessionId)
+        if let roundDelay { try? await Task.sleep(for: roundDelay) }
         guard !rounds.isEmpty else { throw DailyDebateFailure.transport(.offline) }
         return try rounds.removeFirst().get()
     }

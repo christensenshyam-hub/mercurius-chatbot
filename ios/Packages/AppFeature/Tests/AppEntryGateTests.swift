@@ -236,6 +236,27 @@ struct DailyDebateGateTests {
         #expect(AppEnvironment.dailyDebateAgeBlock(store).isActive())
     }
 
+    #if DEBUG
+    @Test("-EphemeralSessionId starts an in-memory session at that id; a bad id is ignored")
+    func seededSession() throws {
+        let id = "emacCheck0001aaaaaaaaaaaaaaaaaaaa"
+        #expect(AppEnvironment.seededSessionId(arguments: ["-EphemeralSessionId", id]) == id)
+        #expect(AppEnvironment.seededSessionId(arguments: ["-EphemeralSessionId", "not valid!"]) == nil)
+        #expect(AppEnvironment.seededSessionId(arguments: ["-EphemeralSessionId"]) == nil)
+        #expect(AppEnvironment.seededSessionId(arguments: []) == nil)
+
+        let keychain = AppEnvironment.makeKeychain(arguments: ["-EphemeralSessionId", id])
+        #expect(keychain is EphemeralKeychain, "never the machine's Keychain")
+        #expect(try SessionIdentity(keychain: keychain).current() == id)
+        // Two launches with the same id are the same session (relaunch → resume).
+        let again = AppEnvironment.makeKeychain(arguments: ["-EphemeralSessionId", id])
+        #expect(try SessionIdentity(keychain: again).current() == id)
+        // A bad id falls back to a fresh in-memory one only with -EphemeralSession.
+        #expect(AppEnvironment.makeKeychain(arguments: ["-EphemeralSessionId", "bad id", "-EphemeralSession", "YES"])
+                is EphemeralKeychain)
+    }
+    #endif
+
     @Test("-LocalServerPort picks another local port; nonsense keeps localhost:3000")
     func localPort() {
         #expect(AppEnvironment.localEnvironment(port: 4150).baseURL.absoluteString == "http://localhost:4150")

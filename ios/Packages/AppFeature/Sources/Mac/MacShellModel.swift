@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import EngagementFeature
 import NetworkingKit
 import PersistenceKit
@@ -51,6 +52,14 @@ public final class MacShellModel {
     /// The unit check filling the detail column. Qualified because Foundation
     /// also exports a `Unit` type.
     var activeUnitTest: CurriculumFeature.Unit?
+
+    /// The Daily Debate filling the detail column, under Today's row. nil
+    /// when none is open.
+    var activeDebate: DailyDebateTarget?
+
+    /// Daily Debate's shared state (`AppEnvironment.dailyDebate`), for View ▸
+    /// Daily Debate. nil in tests that don't need it.
+    let dailyDebate: DailyDebateCenter?
 
     /// The consent gate is showing in the window. Set by the shell; the menu
     /// commands do nothing while it is true.
@@ -123,8 +132,10 @@ public final class MacShellModel {
         tracks: CurriculumTrackStore? = nil,
         lastActivityStore: LastActivityStore,
         chatStore: ChatStore?,
+        dailyDebate: DailyDebateCenter? = nil,
         makeChatModel: @escaping @MainActor () -> ChatViewModel
     ) {
+        self.dailyDebate = dailyDebate
         self.progress = progress
         self.tracks = tracks
         self.lastActivityStore = lastActivityStore
@@ -184,6 +195,7 @@ public final class MacShellModel {
         guard !isGated else { return }
         activeLesson = nil
         activeUnitTest = nil
+        activeDebate = nil
         selection = .unit(Self.pathUnitId(frontier: progress.frontier(in: track), track: track))
     }
 
@@ -239,6 +251,7 @@ public final class MacShellModel {
     private func route(to destination: Destination) {
         activeLesson = nil
         activeUnitTest = nil
+        activeDebate = nil
         selection = destination
         if case .unit(let unitId) = destination { follow(unitId) }
         guard case .chat(let id?) = destination, id != chatModel.conversationId || isOpeningThread else { return }
@@ -299,6 +312,7 @@ public final class MacShellModel {
         progress.markOpened(lesson.id)
         lastActivityStore.touch()
         activeUnitTest = nil
+        activeDebate = nil
         follow(lesson.id)
         if let unit = CurriculumTrack.unit(containingLesson: lesson.id) {
             selection = .unit(unit.id)
@@ -310,6 +324,7 @@ public final class MacShellModel {
     func openUnitTest(_ unit: CurriculumFeature.Unit) {
         lastActivityStore.touch()
         activeLesson = nil
+        activeDebate = nil
         selection = .unit(unit.id)
         activeUnitTest = unit
     }
@@ -323,14 +338,74 @@ public final class MacShellModel {
         case nil:
             activeLesson = nil
             activeUnitTest = nil
+            activeDebate = nil
             selection = .unit(Self.pathUnitId(frontier: nil, track: track))
         }
     }
 
-    /// Close the lesson or check, back to its unit's page.
+    /// Close the lesson, check or debate, back to its unit's page (Today
+    /// for a debate).
     func closeActivity() {
         activeLesson = nil
         activeUnitTest = nil
+        activeDebate = nil
+    }
+
+    // MARK: - Daily Debate
+
+    /// Today's Daily Debate card, or View ▸ Daily Debate (⌘5): the debate in
+    /// the detail column, under Today's row, closing any open lesson or
+    /// check. Never behind the gate, and never while Settings erases (the
+    /// debate would reach the server under the old ID).
+    public func openDailyDebate(_ target: DailyDebateTarget) {
+        guard !commandsBlocked else { return }
+        activeLesson = nil
+        activeUnitTest = nil
+        selection = .today
+        activeDebate = target
+    }
+
+    /// View ▸ Daily Debate (⌘5): what the Today card's first action opens.
+    /// nil (the item is off) while there is nothing to open. The item isn't
+    /// in the menu at all while the card is hidden (`showsDailyDebateCommand`).
+    public var dailyDebateCommandTarget: DailyDebateTarget? {
+        guard !commandsBlocked else { return nil }
+        return dailyDebate?.macMenuTarget
+    }
+
+    /// Whether View ▸ Daily Debate is in the menu: only while Today shows
+    /// the card (the server said on). A dark feature adds no menu item.
+    public var showsDailyDebateCommand: Bool {
+        dailyDebate?.isVisible ?? false
+    }
+
+    /// ⌘5 reloads instead of opening: the card offers Try again (a failed
+    /// load, a deploy), which the keyboard can't otherwise reach without
+    /// Full Keyboard Access. The item reads "Reload Daily Debate" then.
+    public var dailyDebateCommandReloads: Bool {
+        guard !commandsBlocked, dailyDebateCommandTarget == nil else { return false }
+        return dailyDebate?.macMenuReloads ?? false
+    }
+
+    /// The ⌘5 item's title.
+    public var dailyDebateCommandTitle: String {
+        dailyDebateCommandReloads ? "Reload Daily Debate" : "Daily Debate"
+    }
+
+    /// Whether View ▸ Daily Debate (⌘5) does anything right now.
+    public var dailyDebateCommandEnabled: Bool {
+        dailyDebateCommandTarget != nil || dailyDebateCommandReloads
+    }
+
+    /// View ▸ Daily Debate (⌘5): open, or reload on Today (where the card
+    /// shows the answer).
+    public func openDailyDebateFromMenu() {
+        if let target = dailyDebateCommandTarget {
+            openDailyDebate(target)
+        } else if dailyDebateCommandReloads, let center = dailyDebate {
+            show(.today)
+            Task { await center.refresh() }
+        }
     }
 
     /// The open lesson hands over how to stop its reply in flight.
@@ -362,6 +437,12 @@ public final class MacShellModel {
     func stopActivityForErase() {
         if activeLesson != nil { lessonStop?() }
         lessonStop = nil
+        // A debate's round or start still on its way stops too (the Settings
+        // window opens over an open debate on the Mac): no resend, resync or
+        // late answer under the new ID. Closing the view alone doesn't stop
+        // the game's own task. Its device copy goes with the reset
+        // (`DailyDebateCenter.reset`).
+        dailyDebate?.stopGames()
         closeActivity()
     }
 
@@ -411,6 +492,7 @@ public final class MacShellModel {
         if gated {
             activeLesson = nil
             activeUnitTest = nil
+            activeDebate = nil
             showsProgress = false
             modeRequest = nil
             selection = .today

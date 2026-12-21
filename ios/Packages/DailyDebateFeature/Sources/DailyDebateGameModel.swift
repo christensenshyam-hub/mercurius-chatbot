@@ -60,7 +60,8 @@ public final class DailyDebateGameModel {
     public var draft: String = "" {
         didSet {
             if draft.unicodeScalars.count > maxChars { draft = Self.capped(draft, to: maxChars) }
-            if let number = attempt?.puzzleNumber, let round = attempt?.nextRound {
+            // A stopped game never writes into the next identity's store.
+            if !isStopped, let number = attempt?.puzzleNumber, let round = attempt?.nextRound {
                 center.store.setDraft(draft, puzzle: number, round: round)
             }
         }
@@ -72,10 +73,34 @@ public final class DailyDebateGameModel {
     /// send or a deploy, before showing Retry.
     @ObservationIgnored var autoResends = 2
     @ObservationIgnored var sleep: @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    /// The center's `gameEpoch` when this game was made.
+    @ObservationIgnored let epoch: Int
+    /// The send or start on its way (`cancelWork()` cancels it).
+    @ObservationIgnored private var work: Task<Void, Never>?
 
-    init(target: DailyDebateTarget, center: DailyDebateCenter) {
+    init(target: DailyDebateTarget, center: DailyDebateCenter, epoch: Int = 0) {
         self.target = target
         self.center = center
+        self.epoch = epoch
+    }
+
+    /// Stopped by the center (Delete my data, consent withdrawn): nothing
+    /// more goes to the server, and no answer still on its way lands.
+    public var isStopped: Bool { epoch != center.gameEpoch }
+
+    /// Cancel the send or start on its way (the center's `stopGames()`).
+    func cancelWork() {
+        work?.cancel()
+        work = nil
+    }
+
+    /// Run a send or start as the game's own task, so a stop can cancel it
+    /// even though the view that asked for it is already gone.
+    private func run(_ body: @escaping @MainActor () async -> Void) async {
+        let task = Task { @MainActor in await body() }
+        work = task
+        await task.value
+        if work == task { work = nil }
     }
 
     // MARK: - Derived
@@ -145,6 +170,7 @@ public final class DailyDebateGameModel {
         switch target {
         case .today, .todayOverEarlier:
             if forceRefresh || center.today == nil || center.failure != nil { await center.refresh() }
+            guard !isStopped else { return }
             guard let today = center.today else {
                 stage = .failed(message: center.failure?.userMessage ?? DailyDebateCopy.loadFailed)
                 return
@@ -189,8 +215,9 @@ public final class DailyDebateGameModel {
 
     /// Take an attempt from the server and land on the right screen.
     func adopt(_ attempt: DailyDebateAttempt) {
+        guard !isStopped else { return }
         self.attempt = attempt
-        center.didUpdate(attempt: attempt)
+        center.didUpdate(attempt: attempt, epoch: epoch)
         switch attempt.status {
         case .complete:
             stage = .result
@@ -227,18 +254,27 @@ public final class DailyDebateGameModel {
     }
 
     private func start(number: Int, side: DailyDebateSide) async {
+        guard !isStopped else { return }
+        // Set before the first suspension, so a second tap sees it.
         isStarting = true
         defer { isStarting = false }
+        await run { await self.performStart(number: number, side: side) }
+    }
+
+    private func performStart(number: Int, side: DailyDebateSide) async {
         do {
             let sid = try center.sessionId()
             let result = try await center.api.startDailyDebate(sessionId: sid, puzzleNumber: number, side: side,
                                                                timeZone: center.timeZone())
+            guard !isStopped else { return }
             if let puzzle = result.puzzle { self.puzzle = puzzle }
             adopt(result.attempt)
             if !result.closedPuzzles.isEmpty { Task { await center.refresh() } }
         } catch let failure as DailyDebateFailure {
+            guard !isStopped else { return }
             handleStartFailure(failure)
         } catch {
+            guard !isStopped else { return }
             stage = .failed(message: DailyDebateCopy.loadFailed)
         }
     }
@@ -252,7 +288,7 @@ public final class DailyDebateGameModel {
             stage = .blocked(message: failure.userMessage)
             // Switched off since the last /today: hide the card and the
             // entry now, not at the next foreground.
-            center.didSeeDisabled()
+            center.didSeeDisabled(epoch: epoch)
         case .resting, .dailyLimit, .consentRequired, .roundLimit, .invalidRequest, .noAttempt:
             stage = .blocked(message: failure.userMessage)
         case .outOfOrder, .inFlight, .restarting, .busy, .rateLimited, .transport:
@@ -271,7 +307,15 @@ public final class DailyDebateGameModel {
     /// finished round with its stored result); anything else keeps the draft
     /// and offers Retry.
     public func send() async {
-        guard canSend, let attempt, let round = attempt.nextRound else { return }
+        guard canSend, !isStopped, let attempt, let round = attempt.nextRound else { return }
+        // One session id for the whole send, resends and resync included:
+        // never re-read, so nothing of this send can go out under an ID
+        // minted after it started (Delete my data).
+        let sid: String
+        do { sid = try center.sessionId() } catch {
+            sendError = DailyDebateCopy.loadFailed
+            return
+        }
         let argument = trimmedDraft
         isSending = true
         isSlow = false
@@ -289,24 +333,35 @@ public final class DailyDebateGameModel {
             isSlow = false
             pendingArgument = nil
         }
+        await run {
+            await self.submit(argument, round: round, puzzleNumber: attempt.puzzleNumber, sessionId: sid)
+        }
+    }
+
+    /// The round's POST, with its automatic resends; drops out at once if
+    /// the game is stopped meanwhile.
+    private func submit(_ argument: String, round: Int, puzzleNumber: Int, sessionId sid: String) async {
         var resends = 0
         while true {
             do {
-                let sid = try center.sessionId()
                 let outcome = try await center.api.submitDailyDebateRound(
-                    sessionId: sid, puzzleNumber: attempt.puzzleNumber, round: round, argument: argument,
+                    sessionId: sid, puzzleNumber: puzzleNumber, round: round, argument: argument,
                     timeZone: center.timeZone())
+                guard !isStopped else { return }
                 apply(outcome, round: round)
                 return
             } catch let failure as DailyDebateFailure {
+                guard !isStopped else { return }
                 if let wait = failure.autoRetryWait, resends < autoResends {
                     resends += 1
                     await sleep(.seconds(wait))
+                    guard !isStopped, !Task.isCancelled else { return }
                     continue
                 }
-                await handleRoundFailure(failure, round: round)
+                await handleRoundFailure(failure, round: round, sessionId: sid)
                 return
             } catch {
+                guard !isStopped else { return }
                 sendError = DailyDebateCopy.loadFailed
                 return
             }
@@ -316,7 +371,7 @@ public final class DailyDebateGameModel {
     public func retrySend() async { await send() }
 
     func apply(_ outcome: DailyDebateRoundOutcome, round: Int) {
-        guard var attempt else { return }
+        guard !isStopped, var attempt else { return }
         switch outcome {
         case .scored(let row, let summary):
             attempt.apply(row, summary: summary)
@@ -326,7 +381,7 @@ public final class DailyDebateGameModel {
             if let streak = summary.currentStreak { currentStreak = streak }
             if let best = summary.bestStreak { bestStreak = best }
             setDraftQuietly(attempt.nextRound.map { center.store.draft(puzzle: attempt.puzzleNumber, round: $0) } ?? "")
-            center.didUpdate(attempt: attempt)
+            center.didUpdate(attempt: attempt, epoch: epoch)
             if attempt.status == .complete {
                 // The card's tiles and the stats (played, average, streak).
                 Task { await center.refresh() }
@@ -349,12 +404,13 @@ public final class DailyDebateGameModel {
         }
     }
 
-    private func handleRoundFailure(_ failure: DailyDebateFailure, round: Int) async {
+    private func handleRoundFailure(_ failure: DailyDebateFailure, round: Int, sessionId: String) async {
         switch failure {
         case .outOfOrder, .noAttempt:
             // Out of step (another device tab, a resend that already landed):
-            // take the server's attempt again, idempotently.
-            await resync()
+            // take the server's attempt again, idempotently, under the
+            // send's own session id.
+            await resync(sessionId: sessionId)
         case .closed:
             attempt?.status = .closed
             stage = .blocked(message: failure.userMessage)
@@ -363,7 +419,7 @@ public final class DailyDebateGameModel {
             inputLocked = true
         case .disabled:
             stage = .blocked(message: failure.userMessage)
-            center.didSeeDisabled()
+            center.didSeeDisabled(epoch: epoch)
         default:
             sendError = failure.userMessage
         }
@@ -371,17 +427,20 @@ public final class DailyDebateGameModel {
 
     /// Fetch the attempt again through `/start` (idempotent: it never
     /// changes the side or starts anything new).
-    private func resync() async {
-        guard let attempt else { return }
+    private func resync(sessionId: String) async {
+        guard !isStopped, !Task.isCancelled, let attempt else { return }
         do {
             let result = try await center.api.startDailyDebate(
-                sessionId: try center.sessionId(), puzzleNumber: attempt.puzzleNumber, side: attempt.side,
+                sessionId: sessionId, puzzleNumber: attempt.puzzleNumber, side: attempt.side,
                 timeZone: center.timeZone())
+            guard !isStopped else { return }
             if let puzzle = result.puzzle { self.puzzle = puzzle }
             adopt(result.attempt)
         } catch let failure as DailyDebateFailure {
+            guard !isStopped else { return }
             sendError = failure.userMessage
         } catch {
+            guard !isStopped else { return }
             sendError = DailyDebateCopy.loadFailed
         }
     }
