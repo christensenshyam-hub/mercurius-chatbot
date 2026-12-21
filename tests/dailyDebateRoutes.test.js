@@ -564,39 +564,49 @@ describe('Daily Debate review fixes', () => {
   });
 });
 
-describe('Daily Debate privacy notice: shown only when the argument has a detail (GATE 2)', () => {
+describe('Daily Debate privacy notice: Merc\'s flag, and DAILY_DEBATE_PRIVACY_CHECK (GATE 2)', () => {
   const ADMIN_PASSWORD = `test-admin-${crypto.randomBytes(4).toString('hex')}`;
-  let a;
-  let db;
-  let base;
-  let today;
-  before(async () => {
-    ({ base, db } = await boot({ DAILY_DEBATE_ENABLED: '1', ADMIN_PASSWORD }));
-    a = api(base);
-    today = (await a.today(null)).json.puzzle.number;
-  });
-  const scrape = async () => (await fetch(`${base}/metrics`, { headers: { 'x-admin-password': ADMIN_PASSWORD } })).text();
+  const scrape = async (base) => (await fetch(`${base}/metrics`, { headers: { 'x-admin-password': ADMIN_PASSWORD } })).text();
   const count = (text, result) => Number((new RegExp(`^daily_debate_privacy_notices_total\\{result="${result}"[^}]*\\} (\\d+)`, 'm').exec(text) || [])[1] || 0);
+  // The build doc's false notice: a plain argument, flagged by the model.
+  const plainArg = 'MOCK_DEBATE_NOTICE:privacy humans actually understand the game tho like robots are just following code and might miss stuff that matters. plus sports need that human element idk';
+  const detailArg = 'MOCK_DEBATE_NOTICE:privacy im maya btw and our refs miss calls all the time because they are tired';
 
-  test('a flag on an argument with no detail is dropped (round still scored, counted); a real detail keeps it', async () => {
+  async function play(env) {
+    const { base, db } = await boot({ DAILY_DEBATE_ENABLED: '1', ADMIN_PASSWORD, ...env });
+    const a = api(base);
+    const today = (await a.today(null)).json.puzzle.number;
     const s = sid();
     await a.post('start', { sessionId: s, puzzleNumber: today, side: 'against' });
-    // The build doc's false notice: a plain argument, flagged by the model.
-    const plainArg = 'MOCK_DEBATE_NOTICE:privacy humans actually understand the game tho like robots are just following code and might miss stuff that matters. plus sports need that human element idk';
     const r1 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 1, argument: plainArg });
-    assert.equal(r1.status, 200);
-    assert.deepEqual([r1.json.outcome, r1.json.fallback, r1.json.notice, r1.json.noticeMessage], ['scored', false, null, null]);
+    const r2 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 2, argument: detailArg });
+    const again = await a.post('round', { sessionId: s, puzzleNumber: today, round: 1, argument: plainArg });
+    const stored = rows(db, 'SELECT round, notice FROM daily_debate_rounds WHERE session_id = ? ORDER BY round', s);
+    return { r1, r2, again, stored, metrics: await scrape(base) };
+  }
+
+  test('by default every flag is shown, even on a plain argument; that one is counted as shown_no_detail', async () => {
+    const { r1, r2, again, stored, metrics: text } = await play({});
+    for (const r of [r1, r2]) {
+      assert.deepEqual([r.status, r.json.outcome, r.json.fallback, r.json.notice], [200, 'scored', false, 'privacy']);
+      assert.match(r.json.noticeMessage, /90 days/);
+    }
+    assert.deepEqual(stored, [{ round: 1, notice: 'privacy' }, { round: 2, notice: 'privacy' }]);
+    assert.equal(again.json.notice, 'privacy');
+    assert.deepEqual([count(text, 'shown'), count(text, 'shown_no_detail'), count(text, 'dropped')], [1, 1, 0]);
+    assert.doesNotMatch(text, /humans actually understand|maya/, 'no argument text in metrics');
+  });
+
+  test('with the check on, a flag on a plain argument is dropped (round still scored, counted); a real detail keeps it', async () => {
+    const { r1, r2, again, stored, metrics: text } = await play({ DAILY_DEBATE_PRIVACY_CHECK: '1' });
+    assert.deepEqual([r1.status, r1.json.outcome, r1.json.fallback, r1.json.notice, r1.json.noticeMessage], [200, 'scored', false, null, null]);
     assert.ok(r1.json.tile && r1.json.rebuttal, 'the round is still judged and answered');
-    const r2 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 2, argument: 'MOCK_DEBATE_NOTICE:privacy my name is Sam Lee and our refs miss calls all the time because they are tired' });
     assert.deepEqual([r2.json.outcome, r2.json.notice], ['scored', 'privacy']);
     assert.match(r2.json.noticeMessage, /90 days/);
     // What is stored matches what was shown, so a resend says the same.
-    assert.deepEqual(rows(db, 'SELECT round, notice FROM daily_debate_rounds WHERE session_id = ? ORDER BY round', s), [{ round: 1, notice: null }, { round: 2, notice: 'privacy' }]);
-    const again = await a.post('round', { sessionId: s, puzzleNumber: today, round: 1, argument: plainArg });
+    assert.deepEqual(stored, [{ round: 1, notice: null }, { round: 2, notice: 'privacy' }]);
     assert.equal(again.json.notice, null);
-    const text = await scrape();
-    assert.equal(count(text, 'unconfirmed'), 1);
-    assert.equal(count(text, 'shown'), 1);
-    assert.doesNotMatch(text, /humans actually understand|Sam Lee/, 'no argument text in metrics');
+    assert.deepEqual([count(text, 'shown'), count(text, 'shown_no_detail'), count(text, 'dropped')], [1, 0, 1]);
+    assert.doesNotMatch(text, /humans actually understand|maya/, 'no argument text in metrics');
   });
 });

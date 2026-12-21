@@ -12,8 +12,9 @@ Code: `lib/dailyDebate.js` (pure rules: numbering, the score, the validator, fal
 |---|---|---|
 | `DAILY_DEBATE_ENABLED` | off | Off: `GET /today` answers `enabled: false` (no topic), every POST answers `404 disabled`. |
 | `DAILY_DEBATE_WEB_ENABLED` | off | Web play, on top of `DAILY_DEBATE_ENABLED` (the master switch: with it off nothing plays, web included). Off: a **web** request gets the disabled answers above, and so does any round of a debate the web started (whatever that request says it is); the apps are unaffected. |
+| `DAILY_DEBATE_PRIVACY_CHECK` | off | Off: every round Merc flags for the privacy notice shows it. On: a flag is dropped when the argument holds no possible personal detail (5.1). **Founder decision**: it changes who sees the privacy notice. |
 
-`1` or `true` turns a flag on. Both are read on every request (no restart needed when Railway restarts with a new value; changing a Railway var restarts anyway).
+`1` or `true` turns a flag on. All are read on every request (no restart needed when Railway restarts with a new value; changing a Railway var restarts anyway).
 
 **Launch day.** Puzzle #1 is `LAUNCH_DAY` in `lib/dailyDebate.js` (now `2027-01-11`, a placeholder the founder sets in the launch PR and never changes after). Before it, `/today` answers `reason: "not_started"`. `DAILY_DEBATE_LAUNCH_DAY=YYYY-MM-DD` moves it for local runs and tests only; a deployed server (`NODE_ENV=production` or any Railway environment) ignores it.
 
@@ -210,7 +211,7 @@ One argument → one tile, a one-sentence reason, Merc's rebuttal. One model cal
 After round 5: `attempt.status: "complete"`, `score`, `wellDone` and `tryTomorrow` (≤ 140 chars each), `currentStreak`, `bestStreak`, `nextRound: null`.
 
 - `fallback: true`: the model couldn't be used (a failed retry, a timeout, the kill switch or a cap mid-debate). The tile is **yellow**, the reason is exactly "Merc couldn't score this round, so it counts as yellow.", the rebuttal is fixed safe copy that restates Merc's side or asks a neutral question (it never judges the argument, which nobody read). Show it like any round. **A failed call never ends the debate or breaks the streak.** The per-puzzle call cap is not a fallback (see `round_limit`, 5.4).
-- `notice: "privacy"`: the student typed personal details. The round is scored as usual; show `noticeMessage` (fixed copy) under the tile. The server sends it only when Merc flags the round **and** its own check (`personalDetailCandidate` in `lib/dailyDebate.js`) finds a possible name, school, place, number, handle, age or grade in this round's argument; a flag on a plain argument is dropped (stored as `null`) and counted in `daily_debate_privacy_notices_total{result="unconfirmed"}`.
+- `notice: "privacy"`: the student typed personal details. The round is scored as usual; show `noticeMessage` (fixed copy) under the tile. It comes from Merc's flag. By default every flag is shown. With `DAILY_DEBATE_PRIVACY_CHECK` on, a flag is dropped (stored as `null`, so a resend says the same) when the server's own check (`personalDetailCandidate` in `lib/dailyDebate.js`) finds no possible name, school, place, number, handle, age, grade, family or health detail in this round's argument. Each flag is counted in `daily_debate_privacy_notices_total{result="shown"|"shown_no_detail"|"dropped"}`.
 - **Safe resend.** Sending a round that is already done returns the stored result (same body), whatever `argument` says. Resend freely after a timeout.
 
 ### 5.2 200 `crisis`
@@ -367,5 +368,6 @@ Topics: edit a **future** number only, then `node scripts/daily-debate-topics-lo
 ## 13. For the founder
 
 - **Switch coupling.** `DAILY_DEBATE_WEB_ENABLED` is read as an extra off switch for the web on top of the master `DAILY_DEBATE_ENABLED`, so one switch turns everything off. A web-only soft launch (web on, apps off) is therefore not possible: turning the web on needs `DAILY_DEBATE_ENABLED=1`, which also shows the card in any app build that has the feature. Confirm that reading, or ask for each surface to have its own switch.
+- **Privacy notice on plain arguments (GATE 2).** Merc now and then flags a plain argument for the privacy notice (one robot-referees round in the real-model screen). `DAILY_DEBATE_PRIVACY_CHECK=1` drops such a flag when the server's check finds no possible detail; it ships **off**, so every flag is shown as the approved policy says. The check is tuned for recall (a hand-written corpus of lowercase details in `tests/dailyDebate.test.js`), but a regex can still miss a detail Merc caught, and then that student wouldn't see the notice. Turn it on only with a deliberate yes; `shown_no_detail` on the metric shows how often it would act.
 - **Topics held back.** `chatbots-not-friends` (Merc could argue to a teen that chatbots may act like a friend) and `data-for-free-apps` (Merc could argue that trading personal data for apps is a fair deal) were taken off the schedule (#6 and #27 are now `self-driving-cars` and `robots-boring-jobs`). Both stay in the candidates; put either back only with a deliberate yes.
 - **Wording to approve** (`lib/dailyDebate.js`, `lib/quotas.js`): the resting copy, the web-full copy, the round-limit copy and the web start cap copy quoted above, with the privacy and under-13 notices already listed.
