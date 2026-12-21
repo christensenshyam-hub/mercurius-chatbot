@@ -13,7 +13,7 @@
 // Checks:
 //   - a first visit plays the shot and ends in the normal page: no overlay,
 //     no curtain, exactly one Merc, back in .film-merc; a second visit in the
-//     same session doesn't play;
+//     same session plays it again (it plays on every visit);
 //   - one Merc per frame: stepping seek() every 1/60 s, there is exactly one
 //     svg.merc-svg, in the overlay or (once he has landed) in .film-merc;
 //     after the shot his markup is the generated markup (the rig at rest);
@@ -24,7 +24,7 @@
 //     identically (same state, same pixels), with focus back on him;
 //   - the normal page, with no shot, for deep links (/#demo, /#reels, /#cta,
 //     ?tokenizer=), reduced motion (also with ?introdebug), forced colours,
-//     a reload, Save-Data, a connection Chrome rates slow (3G, or a round
+//     Save-Data, a connection Chrome rates slow (3G, or a round
 //     trip over 150 ms), no JS, with intro.js blocked (the curtain gone
 //     within 0.5 s of the first paint) and with intro.js late (it arrives
 //     after the curtain has dropped: it never covers the page); Chrome's
@@ -310,9 +310,8 @@ async function firstVisit() {
     check(`${v.label} first visit: it ends by itself in the normal page (no overlay or curtain, one Merc in .film-merc)`, ended && normal(b) && !/\bintro\b/.test(b.cls), show(b));
     check(`${v.label} first visit: no horizontal overflow after it`, b.overflow <= 0, String(b.overflow));
     await p.nav(PAGE);
-    await sleep(300);
     const c = await p.state();
-    check(`${v.label} second visit in the same session: no shot, the normal page`, normal(c) && !/intro/.test(c.cls), show(c));
+    check(`${v.label} second visit in the same session: the shot plays again`, playing(c), show(c));
     await done(p, `${v.label} first visit`);
   }
 }
@@ -538,16 +537,15 @@ async function bypasses() {
     await done(p, 'fresh 150');
   }
   {
-    // A reload never plays it, even with the session flag gone.
+    // A reload plays it again (it plays on every visit).
     const p = await openPage();
     await p.nav(PAGE);
-    await p.js("(sessionStorage.removeItem('mercurius-intro'), true)");
+    await untilEnded(p);
     const l = p.once('Page.loadEventFired');
     await p.send('Page.reload');
     await l;
-    await sleep(300);
     const s = await p.state();
-    check('a reload (session flag cleared): no shot, the normal page', normal(s) && !/intro/.test(s.cls), show(s));
+    check('a reload after the shot has played: the shot plays again', playing(s), show(s));
     await done(p, 'reload');
   }
   {

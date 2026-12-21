@@ -32,6 +32,7 @@ const logger = require('./lib/logger');
 const lessonPlayer = require('./lib/lessonPlayer');
 const webApp = require('./lib/webApp');
 const dailyDebateRoutes = require('./lib/dailyDebateRoutes');
+const dailyDebateAdmin = require('./lib/dailyDebateAdmin');
 const {
   validate,
   ChatRequest,
@@ -3645,6 +3646,24 @@ app.get('/api/admin/stats', adminLimiter, requireAdmin, asyncRoute(async (req, r
 app.get('/api/admin/daily-stats', adminLimiter, requireAdmin, asyncRoute(async (req, res) => {
   const limit = Math.min(400, Math.max(1, Number(req.query.days) || 30));
   return res.json({ ok: true, days: await db.listDailySnapshots({ limit }) });
+}));
+
+// Daily Debate numbers (lib/dailyDebateAdmin.js has the definitions):
+// players per puzzle, app / web split, completion, average score, tile mix,
+// fallback rate, day-2 / day-7 returns, the anonymous tallies, debate spend.
+// Counts only; readable while the game is switched off.
+app.get('/api/admin/daily-debate/stats', adminLimiter, requireAdmin, asyncRoute(async (req, res) => {
+  const stats = await dailyDebateAdmin.getStats({
+    db,
+    days: req.query.days,
+    flags: {
+      enabled: dailyDebateRoutes.debateEnabled(),
+      webEnabled: dailyDebateRoutes.webEnabled(),
+      webSwitch: dailyDebateRoutes.webSwitchOn(),
+    },
+  });
+  res.set('Cache-Control', 'no-store');
+  return res.json({ ok: true, ...stats });
 }));
 
 app.get('/api/admin/kill-switch', adminLimiter, requireAdmin, (_req, res) => {

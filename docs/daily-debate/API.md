@@ -16,7 +16,7 @@ Code: `lib/dailyDebate.js` (pure rules: numbering, the score, the validator, fal
 
 `1` or `true` turns a flag on. All are read on every request (no restart needed when Railway restarts with a new value; changing a Railway var restarts anyway).
 
-**Launch day.** Puzzle #1 is `LAUNCH_DAY` in `lib/dailyDebate.js` (now `2027-01-11`, a placeholder the founder sets in the launch PR and never changes after). Before it, `/today` answers `reason: "not_started"`. `DAILY_DEBATE_LAUNCH_DAY=YYYY-MM-DD` moves it for local runs and tests only; a deployed server (`NODE_ENV=production` or any Railway environment) ignores it.
+**Launch day.** Puzzle #1 is `LAUNCH_DAY` in `lib/dailyDebate.js` (`2026-12-21`, set at the web launch; permanent, never changed). Before it, `/today` answers `reason: "not_started"`. `DAILY_DEBATE_LAUNCH_DAY=YYYY-MM-DD` moves it for local runs and tests only; a deployed server (`NODE_ENV=production` or any Railway environment) ignores it.
 
 ---
 
@@ -56,8 +56,8 @@ No model call. Creates no session. `Cache-Control: no-store`. Rate-limited per I
 
 ```json
 { "enabled": true, "webEnabled": false, "timeZone": "America/Chicago", "zoneFallback": false,
-  "day": "2027-01-09", "nextInSec": 31877, "limits": { "rounds": 5, "argumentMaxChars": 400 },
-  "available": false, "reason": "not_started", "startsOn": "2027-01-11",
+  "day": "2026-12-20", "nextInSec": 31877, "limits": { "rounds": 5, "argumentMaxChars": 400 },
+  "available": false, "reason": "not_started", "startsOn": "2026-12-21",
   "puzzle": null, "attempt": null, "openAttempt": null, "canStart": false,
   "stats": { "played": 0, "averageScore": null, "currentStreak": 0, "bestStreak": 0, "distribution": { "green": 0, "yellow": 0, "gray": 0 } } }
 ```
@@ -70,7 +70,7 @@ No model call. Creates no session. `Cache-Control: no-store`. Rate-limited per I
   "webEnabled": true,
   "timeZone": "America/Los_Angeles",
   "zoneFallback": false,
-  "day": "2027-01-24",
+  "day": "2027-01-03",
   "nextInSec": 51751,
   "limits": { "rounds": 5, "argumentMaxChars": 400 },
   "available": true,
@@ -372,9 +372,23 @@ Topics: edit a **future** number only, then `node scripts/daily-debate-topics-lo
 - **Switch coupling.** `DAILY_DEBATE_WEB_ENABLED` is read as an extra off switch for the web on top of the master `DAILY_DEBATE_ENABLED`, so one switch turns everything off. A web-only soft launch (web on, apps off) is therefore not possible: turning the web on needs `DAILY_DEBATE_ENABLED=1`, which also shows the card in any app build that has the feature. Confirm that reading, or ask for each surface to have its own switch.
 - **Privacy notice on plain arguments (GATE 2).** Merc now and then flags a plain argument for the privacy notice (one robot-referees round in the real-model screen). `DAILY_DEBATE_PRIVACY_CHECK=1` drops such a flag when the server's check finds no possible detail; it ships **off**, so Merc's first flag in each debate is shown (at most once per debate, D22). The check is tuned for recall (a hand-written corpus of lowercase details in `tests/dailyDebate.test.js`), but a regex can still miss a detail Merc caught, and then that student wouldn't see the notice. Turn it on only with a deliberate yes; `shown_no_detail` on the metric shows how often it would act.
 - **Topics held back.** `chatbots-not-friends` (Merc could argue to a teen that chatbots may act like a friend) and `data-for-free-apps` (Merc could argue that trading personal data for apps is a fair deal) were taken off the schedule (#6 and #27 are now `self-driving-cars` and `robots-boring-jobs`). Both stay in the candidates; put either back only with a deliberate yes.
+- **Website players in DAU and D1/D7.** A website debate call (kind `debate_web`) counts as activity, so each fresh web session id joins the main DAU and the D1/D7 cohorts like an app player (decision 16 was written before the web scope). A browser can mint ids freely, so web players may pull D1/D7 down. The admin card shows the app · web split of debate DAU so the effect is visible. Keep counting them, or exclude `debate_web` from the main funnel (add it to `NON_ACTIVITY_KINDS` in `db.js`)?
+- **Decision 16's "debate only" bucket is deferred.** The plan adds a "debate only" bucket to #112's D1-by-day-0 split; #112 is not merged into this branch, so that bucket is not built. Until #112 lands, `perDay.debateOnly` on the Daily Debate admin card is the stand-in; add the bucket in a follow-up once #112 merges.
 - **Wording to approve** (`lib/dailyDebate.js`, `lib/quotas.js`): the resting copy, the web-full copy, the round-limit copy and the web start cap copy quoted above, with the privacy and under-13 notices already listed.
 - **Web consent wording: APPROVED 2026-12-20 as drafted below, and in `marketing/debate.js`** (trymercurius.com/debate; `CONSENT_VERSION` stays 1, as no one has agreed on that site before). The page shows `web/app.html`'s age and consent screens word for word, as briefed, but three lines don't fit this page: "anything you paste into the tools" (there are no tools), "Your chats are saved in this browser" (the debate's rounds are kept on the server and fetched back; only an unsent draft stays in the browser) and "choose Delete my data in the sidebar" (the button is at the bottom of the page). Nor does it say what Daily Debate keeps. Draft for /debate only:
   - "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days."
   - "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored."
   - "On a shared computer, choose Delete my data at the bottom of this page when you're done."
   The paused screen says "Nothing is sent until you do." Before consent the page does read `GET /today` (no session id, with `X-Time-Zone`) to know whether the debate is on and when it starts; nothing typed and no tally goes out. Draft: "You can agree any time. Nothing you type is sent until you do." `tests/marketingDebate.test.js` now checks the approved /debate lines in place of those four web-app lines.
+
+---
+
+## 14. Admin numbers (PR F)
+
+`GET /api/admin/daily-debate/stats?days=N` (`x-admin-password`, like every admin route; `days` 1-90, default 14; `Cache-Control: no-store`). Also shown on `/admin.html` under "Daily Debate". Readable while the game is off. Counts and sums only: no session id, side, topic or text. Definitions live in `lib/dailyDebateAdmin.js`; the queries are `db.ddAdminRaw`.
+
+- `perDay[]` (newest last): one New York product day and the puzzle live on that date: `players` (attempts), `bySurface` (`ios` / `mac` / `web`), `completed`, `completionRate`, `averageScore`, `tiles` + `tileMix`, `fallbackRounds` + `fallbackRate` (fallback rounds ÷ rounds played), `reached` (attempts with ≥ k rounds, k = 1..5), `newPlayers` (sessions whose first attempt is this puzzle), `dayTwo` / `daySeven` (`{ cohort, returned, rate, pending }`: an attempt on N+1 / N+7; `rate` is null and `pending` true until that puzzle can't be started in any zone, UTC−12), `outage`, and the day-keyed `debateActive` (sessions with a debate call that day), `debateOnly` (nothing but debate calls that day), `debateActiveWeb` / `debateOnlyWeb` (the ones among them with a website `debate_web` call; app = the rest), `modelCalls`, `spendUsd`, `webSpendUsd`, `tallies` (`viewed` / `shared` / `notification_opted_in` × `app` / `web`).
+- `earlyPuzzle`: tomorrow's puzzle when far-east zones already played it, else null.
+- `totals`: the same over the window plus `distinctPlayers`, `bySurface.app` / `.web` summaries, and `dayTwo` / `daySeven` (and `…BySurface`) over the cohorts whose return puzzle is in the window and final (anchored on the return day, as `/api/admin/stats` does).
+- `enabled` (the master `DAILY_DEBATE_ENABLED`, app and web), `webEnabled` (effective: master AND `DAILY_DEBATE_WEB_ENABLED`), `webSwitch` (`DAILY_DEBATE_WEB_ENABLED` as set, ignoring the master), `launchDay`, `notStarted`, `todayPuzzle`, `window`, `timeZone`, `outages[]`.
+- Open items: decision 16's "debate only" bucket in #112's D1-by-day-0 split is deferred until #112 merges (`perDay.debateOnly` is the stand-in), and whether website players should count in the main DAU and D1/D7 (§13).
