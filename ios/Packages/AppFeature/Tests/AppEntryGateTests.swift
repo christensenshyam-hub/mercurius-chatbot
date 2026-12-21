@@ -4,6 +4,7 @@ import CurriculumFeature
 import EngagementFeature
 import NetworkingKit
 @testable import AppFeature
+@testable import DailyDebateFeature
 
 @Suite("AppEntryView gate decision")
 struct AppEntryGateTests {
@@ -211,6 +212,28 @@ struct DailyDebateGateTests {
                                                   arguments: ["-UITests", "YES", "-DailyDebateDemo"]))
         #expect(!AppEnvironment.dailyDebateMayLoad(consentCurrent: false, arguments: ["-DailyDebateDemo"]))
         #endif
+    }
+
+    @Test("Under 13 mid-debate sets the gate's own 7-day AgeBlock, and the gate's block shuts Daily Debate (D9)")
+    func ageBlockIsTheGates() {
+        let suite = "test.dailyDebateAgeBlock.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let store = AgeBlockStore(defaults: defaults)
+        let block = AppEnvironment.dailyDebateAgeBlock(store)
+        #expect(!block.isActive())
+        block.record()
+        #expect(store.isActive())
+        #expect(block.isActive())
+        #expect(OnboardingFlow.initialStep(for: .gateOnly, ageBlocked: store.isActive()) == .underThirteen)
+        // Seven days on, it lifts for both.
+        #expect(!store.isActive(now: Date().addingTimeInterval(TimeInterval(AgeBlock.coolOffDays) * 86_400 + 60)))
+
+        let other = AgeBlockStore(defaults: defaults)
+        defaults.removeObject(forKey: AgeBlock.storageKey)
+        #expect(!AppEnvironment.dailyDebateAgeBlock(other).isActive())
+        other.record()
+        #expect(AppEnvironment.dailyDebateAgeBlock(store).isActive())
     }
 
     @Test("-LocalServerPort picks another local port; nonsense keeps localhost:3000")

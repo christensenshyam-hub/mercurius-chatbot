@@ -190,9 +190,10 @@ public final class AppEnvironment: ObservableObject {
         self.reminderCardStore = ReminderCardStore(
             defaults: Self.makeDefaults(suite: Self.uiTestReminderCardSuite, arguments: arguments))
         // `-KeepAgeBlock` lets a UI test relaunch into the block it just made.
-        self.ageBlockStore = AgeBlockStore(
+        let ageBlockStore = AgeBlockStore(
             defaults: Self.makeDefaults(suite: Self.uiTestAgeBlockSuite, arguments: arguments,
                                         wipe: !arguments.contains(Self.keepAgeBlockArgument)))
+        self.ageBlockStore = ageBlockStore
         self.certificates = CertificateCenter.make(
             progress: progress,
             defaults: Self.makeDefaults(suite: Self.uiTestCertificateSuite, arguments: arguments))
@@ -200,7 +201,8 @@ public final class AppEnvironment: ObservableObject {
             api: apiClient,
             store: DailyDebateStore(
                 defaults: Self.makeDefaults(suite: Self.uiTestDailyDebateSuite, arguments: arguments)),
-            sessionId: { try identity.current() }
+            sessionId: { try identity.current() },
+            ageBlock: Self.dailyDebateAgeBlock(ageBlockStore)
         )
         if isUITesting {
             // Every UI test anchors on Home's CTAs; a card would push them
@@ -261,6 +263,14 @@ public final class AppEnvironment: ObservableObject {
     /// under `-UITests`, and opens straight after the gate, so the flow can be
     /// driven on the mock server (`-UseLocalServer -LocalServerPort <n>`).
     static let dailyDebateDemoArgument = "-DailyDebateDemo"
+
+    /// Daily Debate's view of the app's 7-day under-13 block: the same
+    /// `AgeBlock` marker the gate's "12 or younger" sets, so an under-13
+    /// answer mid-debate (founder decision D9) blocks the device as the
+    /// gate would, and the gate's block keeps Daily Debate shut too.
+    static func dailyDebateAgeBlock(_ store: AgeBlockStore) -> DailyDebateAgeBlock {
+        DailyDebateAgeBlock(isActive: { store.isActive() }, record: { store.record() })
+    }
 
     /// Whether Daily Debate may use the network: consent current, and not a
     /// (network-free) UI test unless the demo asks for it.

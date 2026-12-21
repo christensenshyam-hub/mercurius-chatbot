@@ -86,6 +86,22 @@ public final class DailyDebateStore {
 
     static func draftKey(_ puzzle: Int, _ round: Int) -> String { "\(puzzle).\(round)" }
 
+    // MARK: - Under 13
+
+    /// Under 13 found mid-debate (founder decision D9): forget what the
+    /// device holds of that debate's messages, as the server deletes them.
+    /// Every draft of the puzzle goes, and the cached attempt keeps its
+    /// tiles (no text) with an empty transcript, as `/today` now answers.
+    public func forgetTranscript(puzzle: Int) {
+        drafts = drafts.filter { !$0.key.hasPrefix("\(puzzle).") }
+        defaults.set(drafts, forKey: Key.drafts)
+        guard var today = cachedToday, var attempt = today.attempt, attempt.puzzleNumber == puzzle,
+              !attempt.rounds.isEmpty else { return }
+        attempt.rounds = []
+        today.attempt = attempt
+        save(today, now: cachedAt ?? Date())
+    }
+
     // MARK: - Reset
 
     /// "Delete my data": forget the cached state and every draft.

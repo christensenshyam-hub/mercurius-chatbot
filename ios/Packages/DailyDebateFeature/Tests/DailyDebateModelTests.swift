@@ -275,15 +275,77 @@ struct DailyDebateGameTests {
         #expect(model.draft.isEmpty)
     }
 
-    @Test("Under 13: the server's copy, round not used")
+    @Test("Under 13 mid-debate (D9): the server's copy, the 7-day block, and the debate's messages forgotten")
     func under13() async {
         let api = FakeDebating()
-        let model = await game(api, today: Fixture.today(attempt: Fixture.attempt(), canStart: false))
-        await api.script(round: [.success(.under13(message: "Made for 13 and up", round: 1))])
+        let store = Fixture.store()
+        let block = FakeAgeBlock()
+        await api.script(today: [.success(Fixture.today(attempt: Fixture.attempt(tiles: [.green]), canStart: false))])
+        let center = Fixture.center(api, store: store, ageBlock: block)
+        await center.activate(true)
+        let model = center.makeGame(.today)
+        model.sleep = { _ in }
+        await model.load()
+        #expect(model.stage == .debating)
+        #expect(center.isVisible)
+        store.setDraft("a later round's draft", puzzle: 14, round: 3)
+        store.setDraft("another debate's draft", puzzle: 13, round: 2)
+
+        await api.script(round: [.success(.under13(message: "Made for 13 and up", round: 2))])
         model.draft = "I'm 12"
         await model.send()
-        #expect(model.notice == "Made for 13 and up")
-        #expect(model.nextRound == 1)
+
+        // The server's under-13 copy in place of the debate (no new wording).
+        #expect(model.stage == .blocked(message: "Made for 13 and up"))
+        #expect(model.notice == nil)
+        // The app's 7-day age block is set: no card, no entry, no request.
+        #expect(block.records == 1)
+        #expect(center.isAgeBlocked)
+        #expect(!center.isVisible)
+        // What the device held of the debate's messages is gone; the tiles
+        // stay, as on the server (API.md §5.3).
+        #expect(model.attempt?.rounds.isEmpty == true)
+        #expect(model.tiles == [.green])
+        #expect(model.draft.isEmpty)
+        #expect(store.draft(puzzle: 14, round: 2).isEmpty)
+        #expect(store.draft(puzzle: 14, round: 3).isEmpty)
+        #expect(store.draft(puzzle: 13, round: 2) == "another debate's draft")
+        #expect(store.cachedToday?.attempt?.rounds.isEmpty == true)
+        #expect(store.cachedToday?.attempt?.tiles == [.green])
+        #expect(center.today?.attempt?.rounds.isEmpty == true)
+        #expect(await api.sentRounds.map(\.round) == [2])
+
+        let calls = await api.todayCalls
+        await center.refresh()
+        await center.foreground()
+        #expect(await api.todayCalls == calls)
+        await model.retryLoad()
+        #expect(model.stage == .blocked(message: DailyDebateFailure.under13Fallback))
+        #expect(await api.sentStarts.isEmpty)
+    }
+
+    @Test("The 7-day age block keeps Daily Debate shut; once it ends, it loads again")
+    func ageBlocked() async {
+        let api = FakeDebating()
+        let block = FakeAgeBlock(active: true)
+        await api.script(today: [.success(Fixture.today())])
+        let center = Fixture.center(api, ageBlock: block)
+        await center.activate(true)
+        #expect(await api.todayCalls == 0)
+        #expect(!center.isVisible)
+        let model = center.makeGame(.today)
+        await model.load()
+        #expect(model.stage == .blocked(message: DailyDebateFailure.under13Fallback))
+        let earlier = center.makeGame(.earlier(puzzleNumber: 13, side: .for))
+        await earlier.load()
+        #expect(earlier.stage == .blocked(message: DailyDebateFailure.under13Fallback))
+        #expect(await api.sentStarts.isEmpty)
+        #expect(block.records == 0)
+
+        block.active = false
+        await center.foreground()
+        #expect(await api.todayCalls == 1)
+        #expect(center.isVisible)
     }
 
     @Test("Round limit locks the composer; closed blocks the debate")

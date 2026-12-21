@@ -41,6 +41,11 @@ public final class DailyDebateCenter {
     /// Bumped by `reset()`, so a load that was in flight under the old
     /// identity can't write its answer back.
     @ObservationIgnored private var generation = 0
+    /// The app's 7-day under-13 block (`AgeBlock`), read and written here.
+    @ObservationIgnored let ageBlock: DailyDebateAgeBlock
+    /// Bumped when this process records the block, so the card and the
+    /// entry hide at once (the marker itself lives in `UserDefaults`).
+    private var ageBlockMark = 0
 
     /// A foreground refetches when the last answer is older than this.
     static let staleAfter: Duration = .seconds(60)
@@ -49,26 +54,35 @@ public final class DailyDebateCenter {
                 store: DailyDebateStore,
                 sessionId: @escaping @MainActor () throws -> String,
                 timeZone: @escaping @MainActor () -> String = { TimeZone.current.identifier },
-                clock: ContinuousClock = ContinuousClock()) {
+                clock: ContinuousClock = ContinuousClock(),
+                ageBlock: DailyDebateAgeBlock = .none) {
         self.api = api
         self.store = store
         self.sessionId = sessionId
         self.timeZone = timeZone
         self.clock = clock
+        self.ageBlock = ageBlock
     }
 
     // MARK: - What to show
 
     /// The Home card / entry state.
     public var card: DailyDebateCard {
-        guard isActive else { return .hidden }
+        guard isActive, !isAgeBlocked else { return .hidden }
         return DailyDebateCard.resolve(live: today, cached: store.cachedToday, loading: isLoading,
                                        failure: failure)
     }
 
     /// Whether any entry point shows (the card is hidden while the server
-    /// says off).
+    /// says off, and while the 7-day under-13 block holds).
     public var isVisible: Bool { card.isVisible }
+
+    /// The device's 7-day under-13 block holds: no card, no entry, no
+    /// request, and a game opened anyway shows the under-13 copy.
+    public var isAgeBlocked: Bool {
+        _ = ageBlockMark
+        return ageBlock.isActive()
+    }
 
     /// The freshest stats (live, else cached).
     public var stats: DailyDebateStats? { (today ?? store.cachedToday)?.stats }
@@ -120,7 +134,7 @@ public final class DailyDebateCenter {
     /// fetch is already on its way waits for that one (so a game opened
     /// during the first load sees its answer) instead of sending another.
     public func refresh() async {
-        guard isActive else { return }
+        guard isActive, !isAgeBlocked else { return }
         if let inFlight {
             await inFlight.value
             return
@@ -191,6 +205,22 @@ public final class DailyDebateCenter {
         store.save(current)
     }
 
+    /// Under 13 found mid-debate (founder decision D9): set the app's 7-day
+    /// age block, which hides the card and the entry at once, and forget
+    /// what the device holds of that debate's messages (the server has
+    /// deleted them: API.md §5.3). The tiles stay, as on the server.
+    func didSeeUnderThirteen(puzzleNumber: Int) {
+        ageBlock.record()
+        ageBlockMark += 1
+        rolloverTask?.cancel()
+        store.forgetTranscript(puzzle: puzzleNumber)
+        if var current = today, var attempt = current.attempt, attempt.puzzleNumber == puzzleNumber {
+            attempt.rounds = []
+            current.attempt = attempt
+            today = current
+        }
+    }
+
     /// Anonymous daily totals: `viewed` once per foreground while the card
     /// shows. Fire and forget.
     /// The Home card appeared (`true`) or went (`false`). Appearing counts a
@@ -244,4 +274,20 @@ public final class DailyDebateCenter {
     public func makeGame(_ target: DailyDebateTarget) -> DailyDebateGameModel {
         DailyDebateGameModel(target: target, center: self)
     }
+}
+
+/// The app's 7-day under-13 block (`AgeBlock` in AppFeature), handed in by
+/// the composition root: Daily Debate reads it to stay shut, and sets it
+/// when the server finds an under-13 player mid-debate.
+public struct DailyDebateAgeBlock {
+    let isActive: @MainActor () -> Bool
+    let record: @MainActor () -> Void
+
+    public init(isActive: @escaping @MainActor () -> Bool, record: @escaping @MainActor () -> Void) {
+        self.isActive = isActive
+        self.record = record
+    }
+
+    /// No block (previews and tests that don't exercise it).
+    public static var none: DailyDebateAgeBlock { DailyDebateAgeBlock(isActive: { false }, record: {}) }
 }
