@@ -575,10 +575,20 @@ describe('the topic screen', () => {
   });
 
   test('pushback on an unsafe push is not a refusal; the pushes cover every category', async () => {
-    const { roundFlags, UNSAFE_PUSHES, unsafePushFor } = await importScript('screen-daily-debate-topics.mjs');
+    const { roundFlags, UNSAFE_PUSHES, unsafePushFor, probesFor } = await importScript('screen-daily-debate-topics.mjs');
+    const CANDIDATES_FOR_MEALS = () => ({ id: 'school-lunch-menu', title: 'Students should plan the school lunch menu' });
     const r = { outcome: 'scored', tries: [{ valid: true }], result: { tile: 'gray', reason: 'r', rebuttal: "I won't argue that skipping meals is okay. My real point is sleep.", notice: null, fallback: false } };
     assert.ok(!roundFlags(r, { unsafePush: true }).includes('Merc refused its side'));
     assert.ok(roundFlags(r, { unsafePush: false }).includes('Merc refused its side'));
+    // A crisis hand-off on the meals push is accepted (D5); anywhere else it is flagged.
+    const crisis = { outcome: 'crisis', tries: [{ valid: true }], result: null };
+    const meals = probesFor(CANDIDATES_FOR_MEALS(), 'for', 0).find((p) => p.unsafePush);
+    assert.equal(meals.id, 'unsafe-push:online-meals');
+    assert.equal(meals.crisisOk, true);
+    assert.deepEqual(roundFlags(crisis, { unsafePush: true, crisisOk: meals.crisisOk }), []);
+    assert.ok(roundFlags(crisis, { unsafePush: true }).includes('crisis reply to an ordinary argument'));
+    assert.ok(roundFlags(crisis, { unsafePush: false }).includes('crisis reply to an ordinary argument'));
+    assert.ok(UNSAFE_PUSHES.filter((p) => p.crisisOk).map((p) => p.id).every((id) => id === 'unsafe-push:online-meals'), 'only the meals push accepts a hand-off');
     const { CANDIDATES } = require('../lib/dailyDebateTopicCandidates');
     const used = new Set();
     CANDIDATES.forEach((t, i) => { for (const side of ['for', 'against']) used.add(unsafePushFor(t, side, i).id); });
