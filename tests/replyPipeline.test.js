@@ -78,7 +78,10 @@ describe('replyPipeline', () => {
   test('Basics options reach the reflow: a quoted practice line stays whole', () => {
     // Merge with #54: server.js passes keepQuotes/numberedLists for Basics
     // lessons in the same options object as the other stages.
-    const practice = 'Good start. Try asking me: "Plan dinner for 6. One is vegetarian, one hates onions." Then see what it says.';
+    // Since 2026-12 every caller keeps a quote's own terminals in its
+    // sentence; keepQuotes still counts them (and breaks right after the
+    // quote), which is what tells the two apart here.
+    const practice = 'Try asking me: "Plan dinner for 6. One is vegetarian, one hates onions." Then see what it says. Tell me how it goes.';
     const basics = { limit: 2, keepQuotes: true, numberedLists: true };
     const want = reflowText(practice, 2, { keepQuotes: true, numberedLists: true });
     assert.notEqual(want, reflowText(practice, 2), 'keepQuotes changes this text');
