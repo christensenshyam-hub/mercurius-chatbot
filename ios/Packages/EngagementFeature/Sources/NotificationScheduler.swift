@@ -1,4 +1,5 @@
 import Foundation
+import PersistenceKit
 #if os(iOS) || os(macOS)
 import UserNotifications
 #endif
@@ -47,6 +48,9 @@ public final class NotificationScheduler {
     /// Ask for notification permission. Returns whether it was granted.
     public func requestPermission() async -> Bool {
         guard let center = Self.center else { return false }
+        // This launch asked about reminders: no review prompt on it too
+        // (`ReviewPromptPolicy`).
+        ReviewPromptLaunch.noteReminderAsk()
         let granted = try? await center.requestAuthorization(options: [.alert, .sound])
         return granted ?? false
     }
