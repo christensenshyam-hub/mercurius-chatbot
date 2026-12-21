@@ -366,6 +366,20 @@
     showGate(ageBlocked() ? 'underThirteen' : (existingSession() ? 'age' : 'meet'), { focus });
   }
   function showUnderThirteen({ focus = true } = {}) { stopCountdown(); setMeta('One topic a day. Five rounds against Merc.'); showGate('underThirteen', { focus }); }
+  // Under 13, from the age step or a mid-debate `under13` answer: forget
+  // consent, block this browser for 7 days, and keep nothing of a debate here:
+  // the unsent draft, the box, the threads and the last announcement on the
+  // page, and the rounds held in memory. The server deletes that debate's
+  // messages itself (founder decision D9, API.md §5.3); the next /today, after
+  // the block, brings back the tiles with no rounds.
+  function blockUnderThirteen() {
+    ls.del(K.consent); ls.set(K.ageBlock, String(Date.now())); ls.del(K.draft);
+    const input = $('dd-input'); input.value = ''; input.dataset.k = '';
+    $('dd-thread').replaceChildren(); $('dd-done-thread').replaceChildren();
+    $('dd-live').textContent = ''; alertBox('');
+    S.attempt = null; S.result = null; S.today = null; S.pending = null;
+    showUnderThirteen();
+  }
   $('dd-gate-card').addEventListener('change', (e) => {
     if (e.target.id === 'dd-age') $('dd-age-go').disabled = !e.target.value;
     if (e.target.id === 'dd-consent') $('dd-agree').disabled = !e.target.checked;
@@ -377,7 +391,7 @@
     else if (a === 'age') {
       const age = +$('dd-age').value;
       if (age >= MIN_AGE) showGate('disclosure');
-      else { ls.del(K.consent); ls.set(K.ageBlock, String(Date.now())); showUnderThirteen(); }
+      else blockUnderThirteen();
     } else if (a === 'agree' && $('dd-consent').checked) showGate('limits');
     else if (a === 'notNow') { ls.del(K.consent); showGate('paused'); }
     else if (a === 'review') showGate('disclosure');
@@ -622,11 +636,11 @@
     }
     if (r.ok && d.outcome === 'crisis') { restore(d.message || CRISIS_LINE, 'crisis'); return; }
     if (r.ok && d.outcome === 'under13') {
-      // The web app's under-13 handling (API.md §5.3 leaves it to the client): forget
-      // consent, block this browser for 7 days, and show its under-13 screen, which
-      // already says what the server's message says, plus the block.
-      ls.del(K.consent); ls.set(K.ageBlock, String(Date.now())); saveDraft(a, '');
-      showUnderThirteen();
+      // Under 13 found mid-debate (D9, API.md §5.3): the server has deleted this
+      // debate's messages; this browser gets the 7-day block and drops the draft
+      // and the thread too. The under-13 screen already says what the server's
+      // message says, plus the block.
+      blockUnderThirteen();
       return;
     }
     if (r.network) {

@@ -451,7 +451,13 @@ never computes the puzzle number, the score or the streak.
   (`merc_consent_version`, `merc_age_blocked_at`, `merc_session_id`, the same
   anonymous id format): welcome, age, consent, limits. Under 13 stops at "Mercurius is for
   ages 13 and up" and blocks this browser for 7 days; the age itself is never
-  stored or sent. A mid-debate `under13` answer from the API does the same.
+  stored or sent. A mid-debate `under13` answer from the API does the same
+  (founder decision D9): the server has already deleted that debate's messages
+  (API.md §5.3), and the page sets the 7-day block, drops the unsent draft
+  (`merc_dd_draft`), empties the box and both threads, and forgets the rounds it
+  held. After the block, `/today` brings back the tiles with no rounds and the
+  debate resumes at the next round. The id stays, so Delete my data stays
+  reachable.
   `tests/marketingDebate.test.js` fails if a gate line here drifts from
   `web/app.html`. (localStorage is per site, so consent given on the
   Railway-hosted `/app` doesn't carry over to trymercurius.com.)

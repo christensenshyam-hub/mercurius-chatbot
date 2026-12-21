@@ -202,3 +202,26 @@ test('a dropped connection mid-round keeps the argument and says what happened',
   assert.match(js, /r\.timeout \? "Merc didn't answer in time\. Your argument is still here: send it again\."/);
   assert.match(js, /"Couldn't reach Merc\. Your argument is still here: check your connection and send it again\."/);
 });
+
+test('under 13 found mid-debate (D9): the 7-day block, and nothing of that debate kept in this browser', () => {
+  // One helper for both ways in: the age step and the API's mid-debate under13 answer.
+  const fn = (/function blockUnderThirteen\(\) \{\n([\s\S]*?)\n  \}\n/.exec(js) || [])[1] || '';
+  assert.ok(fn, 'blockUnderThirteen exists');
+  // The block and the gate: consent forgotten, merc_age_blocked_at set now (7 days), the under-13 screen.
+  assert.match(fn, /ls\.del\(K\.consent\); ls\.set\(K\.ageBlock, String\(Date\.now\(\)\)\);/);
+  assert.match(fn, /showUnderThirteen\(\);\s*$/);
+  // The unsent argument: the stored draft (every puzzle and round) and the box.
+  assert.match(fn, /ls\.del\(K\.draft\)/);
+  assert.match(fn, /input\.value = ''; input\.dataset\.k = '';/);
+  // What the server has deleted isn't left on the page or in memory either.
+  assert.match(fn, /\$\('dd-thread'\)\.replaceChildren\(\); \$\('dd-done-thread'\)\.replaceChildren\(\);/);
+  assert.match(fn, /\$\('dd-live'\)\.textContent = '';/);
+  assert.match(fn, /S\.attempt = null; S\.result = null; S\.today = null; S\.pending = null;/);
+  // Both callers use it, and nothing else sets the block.
+  assert.match(js, /if \(r\.ok && d\.outcome === 'under13'\) \{\n(?:\s+\/\/[^\n]*\n)*\s+blockUnderThirteen\(\);\n\s+return;/);
+  assert.match(js, /if \(age >= MIN_AGE\) showGate\('disclosure'\);\n\s+else blockUnderThirteen\(\);/);
+  assert.equal((js.match(/ls\.set\(K\.ageBlock/g) || []).length, 1);
+  // The block outlasts a reload, and the under-13 screen says it lasts 7 days (copy unchanged).
+  assert.match(js, /AGE_BLOCK_DAYS = 7/);
+  assert.match(js, /This browser stays blocked for \$\{AGE_BLOCK_DAYS\} days\./);
+});
