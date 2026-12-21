@@ -272,11 +272,10 @@ describe('airyReflow keepQuotes', () => {
   const { MAX_HELD_QUOTE_CHARS } = require('../lib/airyReflow');
   const PRACTICE = 'Here is one idea. Try asking me: "Plan dinner for 6. One is vegetarian, one hates anything green." Then we go on. And more here.';
 
-  test('off by default: a terminal inside the open quote is not a sentence end (2026-12)', () => {
-    // Before 2026-12 the default mode split after "6." inside the quote.
+  test('off by default: the same text splits inside the quote, exactly as before', () => {
     assert.equal(
       reflowText(PRACTICE, 2),
-      'Here is one idea. Try asking me: "Plan dinner for 6. One is vegetarian, one hates anything green."\n\nThen we go on. And more here.',
+      'Here is one idea. Try asking me: "Plan dinner for 6.\n\nOne is vegetarian, one hates anything green." Then we go on.\n\nAnd more here.',
     );
   });
 
@@ -404,11 +403,24 @@ describe('airyReflow quoted terminals mid-sentence', () => {
     assert.equal(reflowText('One. A post saying "It is fine." is not proof. Two.', 2), 'One. A post saying "It is fine." is not proof.\n\nTwo.');
   });
 
-  test('a terminal inside an open quotation is not a sentence end', () => {
+  test('on purpose: a terminal INSIDE an open quote still counts (only keepQuotes holds it)', () => {
+    // Only the last quoted question, the one the closing quote follows, is
+    // mid-sentence. Holding every in-quote terminal would make quoted
+    // sentences count as zero, so a long quote or a stray quote would turn
+    // the reflow off for the rest of the line (review of eb49d4c).
     assert.equal(reflowText('One. Ask "Is it true? Who says?" first. Two. Three.', 2),
-      'One. Ask "Is it true? Who says?" first.\n\nTwo. Three.');
+      'One. Ask "Is it true?\n\nWho says?" first. Two.\n\nThree.');
     assert.equal(reflowText('One. Ask “Is it true? Who says?” first. Two. Three.', 2),
-      'One. Ask “Is it true? Who says?” first.\n\nTwo. Three.');
+      'One. Ask “Is it true?\n\nWho says?” first. Two.\n\nThree.');
+    assert.equal(reflowText('Here. The post says "AI is new. Teachers worry. Students cheat. Some ban it. Others do not."', 2),
+      'Here. The post says "AI is new.\n\nTeachers worry. Students cheat.\n\nSome ban it. Others do not."');
+  });
+
+  test('on purpose: a stray or unbalanced straight quote never switches the reflow off', () => {
+    assert.equal(reflowText('Use a 2" pipe. It fits well. Then cut it. Then sand it. Done here.', 1),
+      'Use a 2" pipe.\n\nIt fits well.\n\nThen cut it.\n\nThen sand it.\n\nDone here.');
+    assert.equal(reflowText('He wrote "hello. Then left. Then came back. Then slept.', 1),
+      'He wrote "hello.\n\nThen left.\n\nThen came back.\n\nThen slept.');
   });
 
   test('a quoted question that really ends the sentence still counts', () => {
@@ -423,14 +435,7 @@ describe('airyReflow quoted terminals mid-sentence', () => {
     assert.equal(reflowText('One. Two? yes. Three.', 2), 'One. Two?\n\nyes. Three.');
   });
 
-  test('a newline or a long quote ends the hold', () => {
-    // An unbalanced quote never holds past its line.
-    assert.equal(reflowText('He said "wait. Then.\nOne. Two. Three.', 2), 'He said "wait. Then.\nOne.\n\nTwo. Three.');
-    // A quote longer than MAX_HELD_QUOTE_CHARS reflows as usual.
-    const { MAX_HELD_QUOTE_CHARS } = require('../lib/airyReflow');
-    const long = 'x'.repeat(MAX_HELD_QUOTE_CHARS + 1);
-    assert.equal(reflowText(`Intro. "${long}. More words here. Even more." End.`, 2),
-      `Intro. "${long}.\n\nMore words here. Even more."\n\nEnd.`);
+  test('the lower-case word must be on the same line', () => {
     // A closing quote and a lower-case word on the NEXT line: still an end
     // (the second sentence, so its newline becomes the paragraph break).
     assert.equal(reflowText('One. She asked "Is it true?"\nthen left. Two.', 2), 'One. She asked "Is it true?"\n\nthen left. Two.');

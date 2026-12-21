@@ -195,6 +195,44 @@ describe('eval-pacing metrics', () => {
     assert.equal(maxParagraphSentences('One. Two. Three.\n1. Item.'), 3);
   });
 
+  test('countSentences: a quoted question mid-sentence is not a sentence end, as in the reflow (2026-12)', async () => {
+    const { countSentences } = await modP;
+    // The 2026-12-20 repro: a closing quote, then a lower-case word.
+    assert.equal(countSentences('Good habit. Ask yourself "Is this source reliable?" before you share it.'), 2);
+    assert.equal(countSentences('Ask yourself “Is this source reliable?” before you share it.'), 1);
+    assert.equal(countSentences("Ask 'Is this reliable?' before you share."), 1);
+    assert.equal(countSentences('Shouting "Stop!" rarely works. A post saying "It is fine." is not proof.'), 2);
+    // A quoted question that really ends the sentence still counts.
+    assert.equal(countSentences('She asked "Is it true?" Then she left.'), 2);
+    assert.equal(countSentences('She asked "Is it true?"'), 1);
+    // The lower-case word must be on the same line.
+    assert.equal(countSentences('She asked "Is it true?"\nthen left.'), 2);
+    // No closing quote: a terminal before a lower-case word still counts.
+    assert.equal(countSentences('Two? yes.'), 2);
+  });
+
+  test('maxParagraphSentences agrees with the reflow on quoted questions (review of eb49d4c)', async () => {
+    const { maxParagraphSentences, evaluateCriteria, computeMetrics } = await modP;
+    const { reflowText } = require('../lib/airyReflow');
+    const cases = [
+      'Good habit. Ask yourself "Is this source reliable?" before you share it. Then check the date. Done.',
+      'One. Ask "Is it true? Who says?" first. Two. Three.',
+      'Here. The post says "AI is new. Teachers worry. Students cheat. Some ban it. Others do not."',
+      'You did well. You asked "what does this mean?" and then "by when?" to get the date. That works.',
+      'Use a 2" pipe. It fits well. Then cut it. Then sand it. Done here.',
+    ];
+    const replies = cases.map((text) => {
+      const out = reflowText(text, 2);
+      assert.ok(maxParagraphSentences(out) <= 2, `${JSON.stringify(out)} scores ${maxParagraphSentences(out)}`);
+      return { user: 'q', responseMode: 'concise', raw: out, metrics: computeMetrics(out) };
+    });
+    const airyC = evaluateCriteria([{ id: 'socratic-1', mode: 'socratic', sessionId: 's', replies }])
+      .find((c) => c.name.startsWith('airy paragraphs'));
+    assert.equal(airyC.pass, true, airyC.value);
+    // The repro is one paragraph of exactly two sentences.
+    assert.equal(maxParagraphSentences(reflowText(cases[0], 2)), 2);
+  });
+
   test('airy paragraphs criterion: chat ≤2, curriculum ≤3', async () => {
     const { computeMetrics, evaluateCriteria } = await modP;
     const packed = 'One. Two. Three.'; // 3-sentence paragraph

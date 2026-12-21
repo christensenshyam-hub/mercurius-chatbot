@@ -214,12 +214,19 @@ function trimTrailingDecoration(text) {
   return String(text ?? '').trim().replace(/[*_`"'”’»)\]\s]+$/g, '');
 }
 
+/** A closing quote after a terminal, then the sentence going on in lower
+ *  case on the same line: not a sentence end. Same rule as the server's
+ *  reflow (lib/airyReflow.js, 2026-12), so the pacing gate measures what the
+ *  reflow emits ('Ask yourself "Is this source reliable?" before you share'). */
+const QUOTED_MID_SENTENCE_RE = /^[*_`"'”’»)\]]*["'”’»][*_`"'”’»)\]]*[ \t]+\p{Ll}/u;
+
 export function countSentences(text) {
   const t = stripMarkers(text);
   if (!t) return 0;
   // A sentence ends at .!?… followed by whitespace/end — the lookahead
   // keeps decimals ("3.5") and "U.S" mid-token splits from counting.
-  const terminals = t.match(/[.!?…]+(?=[\s"'”’)*\]]|$)/g) || [];
+  const terminals = [...t.matchAll(/[.!?…]+(?=[\s"'”’)*\]]|$)/g)]
+    .filter((m) => !QUOTED_MID_SENTENCE_RE.test(t.slice(m.index + m[0].length)));
   const endsClean = /[.!?…][*_`"'”’»)\]\s]*$/.test(t);
   // A trailing fragment with no terminal punctuation is still a sentence.
   return terminals.length + (endsClean ? 0 : 1);
