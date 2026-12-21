@@ -113,4 +113,17 @@ struct StudyShellTests {
         #expect(AppShellView.showsStudyTabs(coachOn: false, hasSavedStudy: true))
         #expect(!AppShellView.showsStudyTabs(coachOn: false, hasSavedStudy: false))
     }
+
+    @Test("Home opened from a tab returns there with Done; an action tab returns to Ask")
+    func homeReturnTab() {
+        // Learn AI's Home button → Home → Done lands on Learn AI again.
+        #expect(AppShellView.Tab.curriculum.homeReturn == .curriculum)
+        for tab in [AppShellView.Tab.chat, .study, .progress] {
+            #expect(tab.homeReturn == tab)
+        }
+        // History and New chat are actions, never a place to land.
+        #expect(AppShellView.Tab.history.homeReturn == .chat)
+        #expect(AppShellView.Tab.newChat.homeReturn == .chat)
+        #expect(HomeView.doneTitle == "Done")
+    }
 }

@@ -65,10 +65,12 @@ struct AppShellView: View {
     let initialLesson: Lesson?
     let initialUnitTest: CurriculumFeature.Unit?
 
-    /// Called when the user taps the Home button in the chat header.
+    /// Called when the user taps the Home button in the chat header or the
+    /// learning path's bar, with the tab they left (`Tab.homeReturn`).
     /// `AppEntryView` wires this to flip `hasEnteredApp` back to
-    /// false, which returns the user to `HomeView`.
-    let onGoHome: @MainActor () -> Void
+    /// false, which returns the user to `HomeView`, whose Done button
+    /// brings them back to that tab.
+    let onGoHome: @MainActor (Tab) -> Void
 
     /// Called by Settings when the user withdraws the data-use agreement.
     /// `AppEntryView` wires this to reset `consentVersion`, which re-mounts
@@ -162,6 +164,11 @@ struct AppShellView: View {
 
         /// Shown only with the Spec R2 tab bar.
         var needsStudyTabs: Bool { self == .study || self == .progress }
+
+        /// The tab Home's Done button returns to when Home was opened from
+        /// this one: itself, or Chat/Ask for an action tab (which is never
+        /// a place to land).
+        var homeReturn: Tab { isDestination ? self : .chat }
     }
 
     /// Spec R2 Pass 3 (spec §4): Ask · Study · Progress · Learn AI while
@@ -196,7 +203,7 @@ struct AppShellView: View {
         initialTab: Tab = .chat,
         initialLesson: Lesson? = nil,
         initialUnitTest: CurriculumFeature.Unit? = nil,
-        onGoHome: @escaping @MainActor () -> Void,
+        onGoHome: @escaping @MainActor (Tab) -> Void,
         onConsentWithdrawn: (@MainActor () -> Void)? = nil
     ) {
         self.apiClient = apiClient
@@ -637,7 +644,7 @@ struct AppShellView: View {
             headerAccessory: {
                 AnyView(StreakChip(streakStore: streakStore, action: { showProgress = true }))
             },
-            onGoHome: onGoHome,
+            onGoHome: { onGoHome(selectedTab.homeReturn) },
             dismissSheetsToken: chatSheetsDismissToken,
             askHeaderAccessory: askHeaderAccessory
         )
@@ -664,7 +671,7 @@ struct AppShellView: View {
             // shows a Label's icon alone (on iOS 26 even with
             // .titleAndIcon), so Basics spells the pair out.
             trailingBarItem: AnyView(
-                Button(action: onGoHome) {
+                Button(action: { onGoHome(selectedTab.homeReturn) }) {
                     if trackStore.track == .basics {
                         HStack(spacing: 6) {
                             Image(systemName: "house")

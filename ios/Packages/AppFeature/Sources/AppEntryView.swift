@@ -36,8 +36,10 @@ import SettingsFeature
 /// 3. **App shell** — `hasEnteredApp`. The main `TabView`. Shown once the
 ///    user taps a CTA (or finishes the full first-run flow, which routes
 ///    straight in), or on a cold launch within `LaunchResume.window` of the
-///    student's last activity. The chat header carries a Home button that
-///    flips `hasEnteredApp` back to false so the user always has a way back.
+///    student's last activity. The chat header and the learning path's bar
+///    carry a Home button that flips `hasEnteredApp` back to false; Home
+///    opened that way shows a Done button that returns to the tab the user
+///    left (`homeReturnTab`), so Home is never a dead end.
 ///
 /// The animations are declared once at this view's root so the
 /// child views can each use a bare `.transition(.opacity)` and
@@ -164,6 +166,11 @@ struct AppEntryView: View {
     /// A tab a link asked for while the shell is already up (Spec R2: a
     /// launch enters the shell on Ask, so `entryTab` may be read already).
     @State private var requestedTab: AppShellView.Tab?
+    /// The tab the user left when they tapped a Home button inside the
+    /// shell: Home's Done button goes back there. Nil when Home is the way
+    /// in (a launch, the first run), where Home shows no Done button.
+    /// Cleared whenever the shell is entered.
+    @State private var homeReturnTab: AppShellView.Tab?
     @State private var entryUnitTest: CurriculumFeature.Unit?
 
     /// Re-plans the reminders; shared with the shell's Progress hub.
@@ -303,6 +310,8 @@ struct AppEntryView: View {
                 await env.seedStreakIfNeeded()
             }
             .onChange(of: hasEnteredApp) { _, entered in
+                // Home's Done only offers the way back from this one visit.
+                if entered { homeReturnTab = nil }
                 guard !showsGate else { return }
                 Task {
                     if entered {
@@ -429,7 +438,8 @@ struct AppEntryView: View {
                 initialTab: entryTab,
                 initialLesson: entryLesson,
                 initialUnitTest: entryUnitTest,
-                onGoHome: {
+                onGoHome: { returnTab in
+                    homeReturnTab = returnTab
                     hasEnteredApp = false
                     entryLesson = nil
                     entryUnitTest = nil
@@ -477,7 +487,14 @@ struct AppEntryView: View {
                 },
                 notice: homeNotice(streak: state.streak),
                 onAcceptNotice: { acceptNotice(homeNotice(streak: state.streak)) },
-                onDismissNotice: { dismissNotice(homeNotice(streak: state.streak)) }
+                onDismissNotice: { dismissNotice(homeNotice(streak: state.streak)) },
+                // Opened from the shell: back to the tab the student left.
+                onDone: homeReturnTab.map { tab in
+                    {
+                        entryTab = tab
+                        hasEnteredApp = true
+                    }
+                }
             )
             // Read once each time Home shows, not on every body pass: it
             // fetches the thread. Nothing can add a chat while Home is up.

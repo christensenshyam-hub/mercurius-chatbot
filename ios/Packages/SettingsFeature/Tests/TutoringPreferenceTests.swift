@@ -46,4 +46,13 @@ struct TutoringPreferenceTests {
         #expect(!answerFirst.body.contains("by default"))
         #expect(SettingsView.tutoringFooter.contains("Guide me first"))
     }
+
+    @Test("The footer names the chat's own control (the Ask / Guide me first choice), not the removed pills")
+    func footerNamesTheCurrentControl() {
+        let footer = SettingsView.tutoringFooter
+        // On a phone the choice is the "Mode: Ask" menu, whose items are
+        // Ask and Guide me first: the footer uses those names.
+        #expect(footer.contains("choose Ask or Guide me first at the top of that chat"))
+        #expect(!footer.localizedCaseInsensitiveContains("pill"))
+    }
 }

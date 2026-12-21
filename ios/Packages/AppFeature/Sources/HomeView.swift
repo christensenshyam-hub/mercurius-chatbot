@@ -55,6 +55,10 @@ struct HomeView: View {
     private let notice: HomeNotice?
     private let onAcceptNotice: () -> Void
     private let onDismissNotice: () -> Void
+    /// Home opened from the Home button in Ask's (Chat's) or Learn AI's
+    /// header: the Done button that returns there. Nil when Home is the way
+    /// in (a launch), where there is nothing to go back to.
+    private let onDone: (() -> Void)?
 
     init(
         state: HomeState,
@@ -64,7 +68,8 @@ struct HomeView: View {
         onStartPendingCheck: @escaping () -> Void = {},
         notice: HomeNotice? = nil,
         onAcceptNotice: @escaping () -> Void = {},
-        onDismissNotice: @escaping () -> Void = {}
+        onDismissNotice: @escaping () -> Void = {},
+        onDone: (() -> Void)? = nil
     ) {
         self.state = state
         self.onStartNext = onStartNext
@@ -74,7 +79,13 @@ struct HomeView: View {
         self.notice = notice
         self.onAcceptNotice = onAcceptNotice
         self.onDismissNotice = onDismissNotice
+        self.onDone = onDone
     }
+
+    /// The way back when Home was opened from inside the app: "Done", in
+    /// the bar's trailing spot, as Settings and the Progress hub close.
+    static let doneTitle = "Done"
+    static let doneHint = "Goes back to where you were"
 
     // MARK: - State
 
@@ -108,8 +119,19 @@ struct HomeView: View {
                 content
             }
 #if os(iOS)
-            .toolbar(.hidden, for: .navigationBar)
+            // The bar shows only to hold Done; Home as the way in stays
+            // bar-free.
+            .toolbar(onDone == nil ? .hidden : .visible, for: .navigationBar)
 #endif
+            .toolbar {
+                if let onDone {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(Self.doneTitle, action: onDone)
+                            .accessibilityHint(Self.doneHint)
+                            .accessibilityIdentifier("home.done")
+                    }
+                }
+            }
         }
         .tint(BrandAppearance.tint)
     }
@@ -554,6 +576,10 @@ private func previewState(streak: Int = 0) -> HomeState {
 
 #Preview("Streak ended") {
     HomeView(state: previewState(), onStartNext: {}, onStartChat: {}, notice: .streakEnded(days: 5))
+}
+
+#Preview("Opened from Learn AI") {
+    HomeView(state: previewState(), onStartNext: {}, onStartChat: {}, onDone: {})
 }
 
 #Preview("Accessibility XXL") {

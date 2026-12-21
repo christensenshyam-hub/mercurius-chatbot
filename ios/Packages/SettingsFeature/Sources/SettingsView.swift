@@ -217,7 +217,7 @@ public struct SettingsView: View {
     static let tutoringFooter =
         "Answer first: Merc gives the answer, then asks one quick question about how it works. "
         + "Guide me first: Merc helps you work it out before showing the answer. "
-        + "You can switch any chat with the pills above it."
+        + "To switch one chat, choose Ask or Guide me first at the top of that chat."
 
     @ViewBuilder
     private var sessionSection: some View {
