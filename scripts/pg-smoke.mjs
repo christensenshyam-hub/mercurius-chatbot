@@ -571,6 +571,11 @@ await step('C8b Daily Debate: attempt, round claim / take-over / done / release,
   assert.equal(await db.ddUseModelCall(D, 7, 2), true, 'a refunded slot can be used again');
   assert.equal(await db.ddRefundModelCall(D, 99), false, 'no attempt, nothing to refund');
   assert.deepEqual((await db.ddAttempts(D)).map((x) => x.puzzleNumber), [6, 7]);
+  assert.equal((await db.ddAttempt(D, 6)).under13At, null);
+  assert.equal(await db.ddMarkUnder13(D, 6, now - 5), true);
+  assert.equal(await db.ddMarkUnder13(D, 6, now), true);
+  assert.equal((await db.ddAttempt(D, 6)).under13At, now - 5, 'the first under-13 mark is kept');
+  assert.equal(await db.ddMarkUnder13(D, 99, now), false, 'no attempt, nothing marked');
   assert.equal(await db.ddRecordOutage(7, 'kill_switch', now), true);
   assert.equal(await db.ddRecordOutage(7, 'spend_cap', now), false);
   assert.deepEqual(await db.ddOutageNumbers(1, 10), [7]);
@@ -589,6 +594,17 @@ await step('C8b Daily Debate: attempt, round claim / take-over / done / release,
   assertNum(await db.purgeDailyDebateAttemptsBefore(0), 'purge attempts');
   assertNum(await db.purgeDailyDebateOutagesBefore(0), 'purge outages');
   assertNum(await db.purgeDailyDebateTalliesBefore(0), 'purge tallies');
+  // Admin numbers (PR F): every aggregate query on this driver, typed numbers back.
+  const days = require(path.join(ROOT, 'lib', 'productDay.js')).daysEndingAt(now, 3);
+  const adm = await db.ddAdminRaw({ fromN: 1, toN: 10, cohortFromN: 1, days, fromDay: '2026-12-01', toDay: '2026-12-31' });
+  const p7 = adm.puzzles.find((x) => x.n === 7);
+  assert.ok(p7 && p7.client === 'web' && p7.started === 1 && p7.green === 1 && p7.rounds === 1 && p7.reached[0] === 1, JSON.stringify(adm.puzzles));
+  assert.ok(adm.cohorts.some((x) => x.n === 6 && x.cohort === 1 && x.back2 === 1 && x.back7 === 0), JSON.stringify(adm.cohorts));
+  assert.equal(adm.players, 1);
+  assert.ok(adm.activity.some((x) => x.debateActive === 1 && Math.abs(x.webUsd - 0.02) < 1e-9), JSON.stringify(adm.activity));
+  assert.ok(adm.tallies.some((x) => x.event === 'viewed' && x.count === 2));
+  assert.deepEqual(adm.outages.map((x) => x.n), [7]);
+  assertNum(adm.outages[0].firstSeenAt, 'outage.firstSeenAt');
   const erased = await db.deleteSession(D);
   assert.equal(erased.deleted.daily_debate_attempts, 2);
   assert.equal(erased.deleted.daily_debate_rounds, 1);

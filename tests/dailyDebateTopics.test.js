@@ -1,8 +1,8 @@
 'use strict';
 
 // Daily Debate topics: the lint every candidate must pass, the schedule
-// (a map keyed by puzzle number, 60 provisional topics pending founder
-// sign-off), Rematches, and the lock that freezes live and past numbers.
+// (a map keyed by puzzle number, 60 topics founder-approved 2026-12-20),
+// Rematches, and the lock that freezes live and past numbers.
 
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,7 +31,7 @@ function textsOf(t) {
   return [t.title, t.teaser, t.opening.for, t.opening.against, t.fallbackRebuttal.for, t.fallbackRebuttal.against];
 }
 
-describe('topic candidates (80 drafts, pending founder sign-off)', () => {
+describe('topic candidates (80 drafts, 60 of them scheduled and approved)', () => {
   test('80 drafts with unique, stable kebab-case ids', () => {
     assert.equal(CANDIDATES.length, 80);
     const ids = CANDIDATES.map((t) => t.id);
@@ -82,7 +82,7 @@ describe('topic candidates (80 drafts, pending founder sign-off)', () => {
   });
 });
 
-describe('the schedule (60 provisional topics, keyed by puzzle number)', () => {
+describe('the schedule (60 founder-approved topics, keyed by puzzle number)', () => {
   test('numbers 1..60, each a known candidate, none twice', () => {
     const nums = Object.keys(topics.SCHEDULE).map(Number).sort((a, b) => a - b);
     assert.deepEqual(nums, Array.from({ length: 60 }, (_, i) => i + 1));
@@ -115,10 +115,14 @@ describe('the schedule (60 provisional topics, keyed by puzzle number)', () => {
     assert.equal(topics.topicsRemaining(400), 0);
   });
 
-  test('the code says the list is pending founder sign-off', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'dailyDebateTopics.js'), 'utf8');
-    assert.match(src, /PENDING FOUNDER SIGN-OFF/);
-    assert.match(fs.readFileSync(path.join(__dirname, '..', 'lib', 'dailyDebateTopicCandidates.js'), 'utf8'), /PENDING FOUNDER SIGN-OFF/);
+  test('the code records the founder\'s sign-off of all 60 (2026-12-20), and nothing still says pending', () => {
+    for (const file of ['dailyDebateTopics.js', 'dailyDebateTopicCandidates.js']) {
+      const src = fs.readFileSync(path.join(__dirname, '..', 'lib', file), 'utf8');
+      assert.match(src, /Founder-approved 2026-12-20 \(all 60\)/, file);
+      assert.doesNotMatch(src, /PENDING FOUNDER SIGN-OFF/i, file);
+      assert.doesNotMatch(src, /pending founder (or teacher )?sign-off/i, file);
+    }
+    assert.equal(Object.keys(topics.SCHEDULE).length, 60);
   });
 });
 
