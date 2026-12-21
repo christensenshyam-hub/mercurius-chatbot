@@ -1,6 +1,7 @@
 import Foundation
 import OSLog
 import CurriculumFeature
+import DailyDebateFeature
 import EngagementFeature
 import DesignSystem
 import NetworkingKit
@@ -70,6 +71,12 @@ public final class AppEnvironment: ObservableObject {
     /// them).
     public let certificates: CertificateCenter
 
+    /// Daily Debate: the server's last answer, the countdown, the Home card
+    /// and the Curriculum entry. Talks to the server only once consent is
+    /// current (`AppEntryView` activates it); hidden while the server says
+    /// off. Settings' resets erase it.
+    public let dailyDebate: DailyDebateCenter
+
     /// A lesson a tapped reminder (or a `mercurius://lesson/<id>` link) asked
     /// to open. The shell presents it and clears it.
     @Published public var pendingLessonId: String?
@@ -96,7 +103,7 @@ public final class AppEnvironment: ObservableObject {
         var environment = environment
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-UseLocalServer") {
-            environment = .local
+            environment = Self.localEnvironment(port: UserDefaults.standard.integer(forKey: "LocalServerPort"))
         }
         #endif
 
@@ -183,12 +190,20 @@ public final class AppEnvironment: ObservableObject {
         self.reminderCardStore = ReminderCardStore(
             defaults: Self.makeDefaults(suite: Self.uiTestReminderCardSuite, arguments: arguments))
         // `-KeepAgeBlock` lets a UI test relaunch into the block it just made.
-        self.ageBlockStore = AgeBlockStore(
+        let ageBlockStore = AgeBlockStore(
             defaults: Self.makeDefaults(suite: Self.uiTestAgeBlockSuite, arguments: arguments,
                                         wipe: !arguments.contains(Self.keepAgeBlockArgument)))
+        self.ageBlockStore = ageBlockStore
         self.certificates = CertificateCenter.make(
             progress: progress,
             defaults: Self.makeDefaults(suite: Self.uiTestCertificateSuite, arguments: arguments))
+        self.dailyDebate = DailyDebateCenter(
+            api: apiClient,
+            store: DailyDebateStore(
+                defaults: Self.makeDefaults(suite: Self.uiTestDailyDebateSuite, arguments: arguments)),
+            sessionId: { try identity.current() },
+            ageBlock: Self.dailyDebateAgeBlock(ageBlockStore)
+        )
         if isUITesting {
             // Every UI test anchors on Home's CTAs; a card would push them
             // down. Their logic is covered by the AppFeature unit tests.
@@ -235,6 +250,36 @@ public final class AppEnvironment: ObservableObject {
     }
 
     static let ephemeralSessionArgument = "-EphemeralSession"
+
+    /// DEBUG `-UseLocalServer` with `-LocalServerPort 4150`: a local server
+    /// on another port than 3000 (a second mock server beside the usual one).
+    static func localEnvironment(port: Int) -> APIEnvironment {
+        guard (1...65535).contains(port), port != 3000,
+              let url = URL(string: "http://localhost:\(port)") else { return .local }
+        return APIEnvironment(baseURL: url)
+    }
+
+    /// DEBUG `-DailyDebateDemo`: Daily Debate talks to the (local) server even
+    /// under `-UITests`, and opens straight after the gate, so the flow can be
+    /// driven on the mock server (`-UseLocalServer -LocalServerPort <n>`).
+    static let dailyDebateDemoArgument = "-DailyDebateDemo"
+
+    /// Daily Debate's view of the app's 7-day under-13 block: the same
+    /// `AgeBlock` marker the gate's "12 or younger" sets, so an under-13
+    /// answer mid-debate (founder decision D9) blocks the device as the
+    /// gate would, and the gate's block keeps Daily Debate shut too.
+    static func dailyDebateAgeBlock(_ store: AgeBlockStore) -> DailyDebateAgeBlock {
+        DailyDebateAgeBlock(isActive: { store.isActive() }, record: { store.record() })
+    }
+
+    /// Whether Daily Debate may use the network: consent current, and not a
+    /// (network-free) UI test unless the demo asks for it.
+    static func dailyDebateMayLoad(consentCurrent: Bool, arguments: [String]) -> Bool {
+        let hooks = testHookArguments(arguments)
+        guard consentCurrent else { return false }
+        if hooks.contains(dailyDebateDemoArgument) { return true }
+        return !hooks.contains(uiTestArgument)
+    }
 
     /// DEBUG, for screenshots: `-CurriculumTrack basics|deepDive` picks the
     /// course at launch, `-BasicsReadingSize standard|larger|largest` sets
@@ -358,6 +403,7 @@ public final class AppEnvironment: ObservableObject {
     static let uiTestReminderCardSuite = "com.mayoailiteracy.mercurius.uitests.reminderCard"
     static let uiTestAgeBlockSuite = "com.mayoailiteracy.mercurius.uitests.ageBlock"
     static let uiTestCertificateSuite = "com.mayoailiteracy.mercurius.uitests.certificate"
+    static let uiTestDailyDebateSuite = "com.mayoailiteracy.mercurius.uitests.dailyDebate"
     static let keepAgeBlockArgument = "-KeepAgeBlock"
 
     static func makeCurriculumProgressPreferences(arguments: [String]) -> PreferenceStore {

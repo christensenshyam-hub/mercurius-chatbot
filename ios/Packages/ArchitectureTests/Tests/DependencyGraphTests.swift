@@ -95,6 +95,8 @@ private let featureModules: Set<String> = [
     "ChatFeature",
     "CurriculumFeature",
     "SettingsFeature",
+    // Daily Debate: infra only, so the Mac app can reuse it as it is.
+    "DailyDebateFeature",
 ]
 
 /// Infra / core modules that features are allowed to depend on.

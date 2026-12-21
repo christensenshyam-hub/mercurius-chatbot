@@ -874,7 +874,9 @@ func settingsSheet(
         // The Mac doesn't run the lesson player, but the store is shared.
         lessonAttempts: env.lessonAttempts,
         // Today's reminder offer can come back after a reset.
-        homeOffers: env.reminderCardStore
+        homeOffers: env.reminderCardStore,
+        // Daily Debate's on-device copy goes with the rest.
+        dailyDebate: env.dailyDebate
     )
 }
 #endif

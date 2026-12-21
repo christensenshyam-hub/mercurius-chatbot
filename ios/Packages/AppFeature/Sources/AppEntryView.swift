@@ -5,6 +5,7 @@ import NetworkingKit
 import PersistenceKit
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import EngagementFeature
 import SettingsFeature
 
@@ -77,6 +78,15 @@ struct AppEntryView: View {
         )
     }
 
+    /// Daily Debate may reach the server: consent recorded (like the
+    /// lesson player's config), and not a network-free UI test.
+    private var dailyDebateMayLoad: Bool {
+        AppEnvironment.dailyDebateMayLoad(
+            consentCurrent: Self.reminderReplan(consentVersion: consentVersion,
+                                                clearedThisLaunch: gateClearedThisLaunch) == .plan,
+            arguments: ProcessInfo.processInfo.arguments)
+    }
+
     /// Pure gate decision (covered by AppEntryGateTests).
     static func showsGate(consentVersion: Int, hasSeenOnboarding: Bool, clearedThisLaunch: Bool) -> Bool {
         !clearedThisLaunch
@@ -146,6 +156,9 @@ struct AppEntryView: View {
     @State private var scheduler = NotificationScheduler()
     @Environment(\.scenePhase) private var scenePhase
 
+    /// The Daily Debate a Home card tap opened (full screen over Home).
+    @State private var debateTarget: DailyDebateTarget?
+
     /// Where iOS stands on notifications, for the Home reminder card. Nil
     /// until checked.
     @State private var notificationPermission: ReminderCardStore.Permission?
@@ -212,6 +225,18 @@ struct AppEntryView: View {
                 await env.lessonPlayerFlag.refresh(using: { try await env.apiClient.lessonPlayerConfig() },
                                                    isNotServed: LessonPlayerFlag.isNotServed)
             }
+            // Daily Debate's `/today`: only once consent is recorded, never
+            // from the gate. Withdrawing consent switches it off again.
+            .task(id: dailyDebateMayLoad) {
+                await env.dailyDebate.activate(dailyDebateMayLoad)
+                #if DEBUG && os(iOS)
+                if dailyDebateMayLoad, !showsGate,
+                   ProcessInfo.processInfo.arguments.contains(AppEnvironment.dailyDebateDemoArgument),
+                   env.dailyDebate.isVisible {
+                    debateTarget = .today
+                }
+                #endif
+            }
             .onAppear {
                 // Every re-plan reads this week's lessons, so the weekly
                 // nudges skip a week whose goal is met (AUD-36). It counts
@@ -249,6 +274,7 @@ struct AppEntryView: View {
                 if phase == .active {
                     Task { await refreshNotificationPermission() }
                     if !showsGate { Task { await env.reseedStreakIfStale() } }
+                    Task { await env.dailyDebate.foreground() }
                 }
             }
             .onChange(of: env.streakStore.lastUpdatedAt) { _, _ in refreshReminders() }
@@ -324,6 +350,9 @@ struct AppEntryView: View {
             scheduler: scheduler,
             onConsentWithdrawn: {
                 ReminderEnabler.disableAll(store: env.reminderStore, scheduler: scheduler)
+                // No Daily Debate call before consent is given again (the
+                // reset just queued a reload under the new identity).
+                env.dailyDebate.deactivate()
                 consentVersion = 0
                 gateClearedThisLaunch = false
                 env.lastActivityStore.lastTab = nil
@@ -378,6 +407,9 @@ struct AppEntryView: View {
                 // reminders go too, not just while the gate shows.
                 onConsentWithdrawn: {
                     ReminderEnabler.disableAll(store: env.reminderStore, scheduler: scheduler)
+                    // No Daily Debate call before consent is given again (the
+                    // reset just queued a reload under the new identity).
+                    env.dailyDebate.deactivate()
                     consentVersion = 0
                     gateClearedThisLaunch = false
                     hasEnteredApp = false
@@ -410,8 +442,14 @@ struct AppEntryView: View {
                 },
                 notice: homeNotice(streak: state.streak),
                 onAcceptNotice: { acceptNotice(homeNotice(streak: state.streak)) },
-                onDismissNotice: { dismissNotice(homeNotice(streak: state.streak)) }
+                onDismissNotice: { dismissNotice(homeNotice(streak: state.streak)) },
+                dailyDebateCard: env.dailyDebate.isVisible
+                    ? AnyView(DailyDebateHomeCard(center: env.dailyDebate) { debateTarget = $0 })
+                    : nil
             )
+            .fullScreenCover(item: $debateTarget) { target in
+                DailyDebateView(center: env.dailyDebate, target: target) { debateTarget = nil }
+            }
             // Read once each time Home shows, not on every body pass: it
             // fetches the thread. Nothing can add a chat while Home is up.
             .onAppear {

@@ -1,0 +1,520 @@
+import SwiftUI
+import DesignSystem
+import NetworkingKit
+
+/// The Daily Debate screen: the topic, For or Against, five rounds with a
+/// tile and a one-line reason after each, then the result. Presented over
+/// Home or the Curriculum tab; `onClose` takes it away. Leaving mid-debate is
+/// safe: the server keeps the attempt and the device keeps the draft.
+public struct DailyDebateView: View {
+    @State private var model: DailyDebateGameModel
+    private let center: DailyDebateCenter
+    private let onClose: () -> Void
+
+    @State private var showStats = false
+    @FocusState private var composerFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    public init(center: DailyDebateCenter, target: DailyDebateTarget, onClose: @escaping () -> Void) {
+        _model = State(initialValue: center.makeGame(target))
+        self.center = center
+        self.onClose = onClose
+    }
+
+    init(model: DailyDebateGameModel, center: DailyDebateCenter, onClose: @escaping () -> Void) {
+        _model = State(initialValue: model)
+        self.center = center
+        self.onClose = onClose
+    }
+
+    public var body: some View {
+        NavigationStack {
+            ZStack {
+                BrandColor.background.ignoresSafeArea()
+                stageView
+            }
+            .navigationTitle(model.number.map(DailyDebateCopy.numbered) ?? DailyDebateCopy.name)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(DailyDebateCopy.close, action: onClose)
+                        .accessibilityIdentifier("dailyDebate.close")
+                }
+                if center.stats != nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            showStats = true
+                        } label: {
+                            Label(DailyDebateCopy.stats, systemImage: "chart.bar")
+                        }
+                        .accessibilityIdentifier("dailyDebate.stats")
+                    }
+                }
+            }
+        }
+        .tint(BrandAppearance.tint)
+        .task { await model.load() }
+        .sheet(isPresented: $showStats) {
+            DailyDebateStatsView(stats: center.stats ?? .empty, onClose: { showStats = false })
+        }
+        .sheet(isPresented: Binding(
+            get: { model.crisisMessage != nil },
+            set: { if !$0 { model.crisisMessage = nil } }
+        )) {
+            ScrollView {
+                CrisisSupportView(closeTitle: DailyDebateCopy.crisisClose) { model.crisisMessage = nil }
+                    .padding(BrandSpacing.xl)
+            }
+            .background(BrandColor.background.ignoresSafeArea())
+        }
+    }
+
+    @ViewBuilder
+    private var stageView: some View {
+        switch model.stage {
+        case .loading:
+            VStack(spacing: BrandSpacing.md) {
+                MercMascot(.thinking, size: 96, activity: .aiThinking)
+                ProgressView()
+                    .accessibilityLabel(DailyDebateCopy.loading)
+            }
+        case .finishFirst(let earlier, let todayNumber):
+            finishFirst(earlier, todayNumber: todayNumber)
+        case .pickSide:
+            pickSide
+        case .debating:
+            debate
+        case .result:
+            DailyDebateResultView(model: model, center: center, onShowStats: { showStats = true })
+        case .blocked(let message):
+            stateMessage(message, mercState: .sleep, retry: nil)
+        case .failed(let message):
+            stateMessage(message, mercState: .thinking) { Task { await model.retryLoad() } }
+        }
+    }
+
+    // MARK: - Finish first
+
+    /// An earlier debate is still open: starting today's would close it for
+    /// good, so finishing it comes first (API.md §3.3).
+    private func finishFirst(_ earlier: DailyDebateOpenAttempt, todayNumber: Int?) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                Text(DailyDebateCopy.numbered(earlier.puzzleNumber))
+                    .font(BrandFont.roundedCaption)
+                    .foregroundStyle(BrandColor.accentText)
+                    .accessibilityAddTraits(.isHeader)
+                if let title = earlier.title {
+                    Text(title)
+                        .font(BrandFont.roundedTitle)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                DebateTileRow(earlier.tiles.kinds, size: 26, spacing: 6)
+                Text(DailyDebateCopy.finishEarlierDetail)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: BrandSpacing.sm) {
+                    BrandButton(DailyDebateCopy.finish(earlier.puzzleNumber), style: .primary,
+                                isEnabled: !model.isStarting) {
+                        Task { await model.finishEarlier() }
+                    }
+                    .accessibilityIdentifier("dailyDebate.finishFirst")
+                    if let todayNumber {
+                        BrandButton(DailyDebateCopy.playToday(todayNumber), style: .ghost,
+                                    isEnabled: !model.isStarting) {
+                            model.playTodayInstead()
+                        }
+                        .accessibilityIdentifier("dailyDebate.playTodayInstead")
+                    }
+                }
+                .frame(maxWidth: 420)
+                .frame(maxWidth: .infinity)
+            }
+            .padding(BrandSpacing.xl)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    // MARK: - Pick a side
+
+    private var pickSide: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                motionHeader(showsSides: false)
+                Text(DailyDebateCopy.pickSidePrompt)
+                    .font(BrandFont.roundedTitle3)
+                    .foregroundStyle(BrandColor.text)
+                    .accessibilityAddTraits(.isHeader)
+                Text(DailyDebateCopy.pickSideDetail)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: BrandSpacing.md) {
+                    ForEach(DailyDebateSide.allCases, id: \.self) { side in
+                        DuoButton(DailyDebateCopy.sideButton(side), style: side == .for ? .primary : .secondary,
+                                  isEnabled: !model.isStarting) {
+                            Task { await model.choose(side) }
+                        }
+                        .accessibilityHint(DailyDebateCopy.sideHint(side))
+                        .accessibilityIdentifier("dailyDebate.side.\(side.rawValue)")
+                    }
+                }
+                .frame(maxWidth: 420)
+                .frame(maxWidth: .infinity)
+                if model.isStarting {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+            .padding(BrandSpacing.xl)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func motionHeader(showsSides: Bool) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            if let puzzle = model.puzzle, puzzle.rematch {
+                Text(DailyDebateCopy.rematchLabel(of: puzzle.rematchOf))
+                    .font(BrandFont.roundedCaption)
+                    .foregroundStyle(BrandColor.accentText)
+            }
+            Text(model.puzzle?.title ?? "")
+                .font(BrandFont.roundedTitle)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if showsSides, let side = model.studentSide {
+                Text(DailyDebateCopy.sidesLine(student: side))
+                    .font(BrandFont.roundedCaption)
+                    .foregroundStyle(BrandColor.textSecondary)
+            } else if let teaser = model.puzzle?.teaser {
+                Text(teaser)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - The debate
+
+    private var debate: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: BrandSpacing.md) {
+                    motionHeader(showsSides: true)
+                    DebateTileRow(model.tiles.kinds, size: 26, spacing: 6)
+                        .padding(.bottom, BrandSpacing.xs)
+
+                    if let opener = model.opener {
+                        MercLine(text: opener)
+                    }
+                    ForEach(model.attempt?.rounds ?? []) { round in
+                        StudentLine(text: round.argument)
+                        RoundVerdict(round: round, animate: round.round == model.revealedRound && !reduceMotion)
+                        MercLine(text: round.rebuttal)
+                    }
+                    if let pending = model.pendingArgument {
+                        StudentLine(text: pending)
+                        waiting.id("waiting")
+                    }
+                    if let notice = model.notice {
+                        NoticeCard(text: notice, onDismiss: model.inputLocked ? nil : { model.dismissNotice() })
+                    }
+                    if let error = model.sendError, !model.isSending {
+                        errorCard(error)
+                    }
+                    if model.attempt?.status == .complete {
+                        DuoButton(DailyDebateCopy.seeScore, style: .reward) { model.showResult() }
+                            .frame(maxWidth: 420)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, BrandSpacing.sm)
+                            .accessibilityIdentifier("dailyDebate.seeScore")
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
+                }
+                .padding(BrandSpacing.lg)
+                .frame(maxWidth: 680, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if model.isOpen, !model.inputLocked {
+                    composer
+                }
+            }
+            .onChange(of: model.attempt?.rounds.count) { _, _ in scrollToEnd(proxy) }
+            // VoiceOver: focus stays on Send, so say what changed further up.
+            .onChange(of: model.revealedRound) { _, round in
+                guard let round, let row = model.attempt?.rounds.first(where: { $0.round == round }) else { return }
+                announce(DailyDebateCopy.roundScoredAnnouncement(
+                    round: round, tile: DebateTilePalette.spokenName(row.tile.kind), reason: row.reason,
+                    finished: model.attempt?.status == .complete))
+            }
+            .onChange(of: model.isSlow) { _, slow in if slow { announce(DailyDebateCopy.slow) } }
+            .onChange(of: model.sendError) { _, error in if let error { announce(error) } }
+            .onChange(of: model.notice) { _, notice in if let notice { announce(notice) } }
+            .onChange(of: model.isSending) { _, _ in scrollToEnd(proxy) }
+            .onAppear { scrollToEnd(proxy, animated: false) }
+        }
+    }
+
+    private func announce(_ line: String) {
+        AccessibilityNotification.Announcement(line).post()
+    }
+
+    private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        if animated && !reduceMotion {
+            withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("bottom", anchor: .bottom) }
+        } else {
+            proxy.scrollTo("bottom", anchor: .bottom)
+        }
+    }
+
+    private var waiting: some View {
+        HStack(alignment: .center, spacing: BrandSpacing.md) {
+            MercMascot(.thinking, size: 64, mood: .thinking, activity: .aiThinking)
+            Text(model.isSlow ? DailyDebateCopy.slow : DailyDebateCopy.thinking)
+                .font(BrandFont.roundedCaption)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func errorCard(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            Text(message)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            BrandButton(DailyDebateCopy.retry, style: .secondary, isEnabled: model.canSend) {
+                Task { await model.retrySend() }
+            }
+            .fixedSize()
+            .accessibilityIdentifier("dailyDebate.retrySend")
+        }
+        .padding(BrandSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).fill(BrandColor.surface))
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            if let round = model.nextRound {
+                Text(DailyDebateCopy.roundLabel(round))
+                    .font(BrandFont.roundedCaption)
+                    .foregroundStyle(BrandColor.accentText)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            }
+            HStack(alignment: .bottom, spacing: BrandSpacing.sm) {
+                TextField(DailyDebateCopy.composerPlaceholder, text: $model.draft, axis: .vertical)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1...3 : 1...5)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.text)
+                    .padding(.horizontal, BrandSpacing.md)
+                    .padding(.vertical, BrandSpacing.sm)
+                    .background(
+                        RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                            .fill(BrandColor.surfaceElevated)
+                            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                                .strokeBorder(BrandColor.border, lineWidth: 1))
+                    )
+                    .focused($composerFocused)
+                    .disabled(model.isSending)
+                    .accessibilityLabel(model.nextRound.map(DailyDebateCopy.roundLabel) ?? DailyDebateCopy.name)
+                    .accessibilityHint(DailyDebateCopy.composerHint)
+                    .accessibilityIdentifier("dailyDebate.composer")
+                Button {
+                    composerFocused = false
+                    Task { await model.send() }
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 34))
+                        .foregroundStyle(model.canSend ? BrandColor.accent : BrandColor.textSecondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.canSend)
+                .accessibilityLabel(DailyDebateCopy.send)
+                .accessibilityHint(DailyDebateCopy.sendHint)
+                .accessibilityIdentifier("dailyDebate.send")
+            }
+            HStack {
+                Text(DailyDebateCopy.composerHint)
+                Spacer(minLength: BrandSpacing.sm)
+                // Counted as the server counts (code points), so an emoji
+                // with a skin tone shows as the 2 it costs.
+                Text(DailyDebateCopy.counter(model.draftLength, of: model.maxChars))
+                    .monospacedDigit()
+                    .accessibilityLabel(DailyDebateCopy.counterSpoken(model.draftLength, of: model.maxChars))
+            }
+            .font(BrandFont.caption)
+            .foregroundStyle(BrandColor.textSecondary)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        }
+        .padding(.horizontal, BrandSpacing.lg)
+        .padding(.vertical, BrandSpacing.sm)
+        .frame(maxWidth: 680)
+        .frame(maxWidth: .infinity)
+        .background(BrandColor.background.opacity(0.97).ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(BrandColor.border).frame(height: 1) }
+    }
+
+    // MARK: - Blocked / failed
+
+    private func stateMessage(_ message: String, mercState: MercState, retry: (() -> Void)?) -> some View {
+        ScrollView {
+            VStack(spacing: BrandSpacing.lg) {
+                MercMascot(mercState, size: 120)
+                Text(message)
+                    .font(BrandFont.roundedBodyEmphasized)
+                    .foregroundStyle(BrandColor.text)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("dailyDebate.stateMessage")
+                VStack(spacing: BrandSpacing.sm) {
+                    if let retry {
+                        BrandButton(DailyDebateCopy.tryAgain, style: .primary, action: retry)
+                            .accessibilityIdentifier("dailyDebate.retryLoad")
+                    }
+                    BrandButton(DailyDebateCopy.close, style: .ghost, action: onClose)
+                }
+                .frame(maxWidth: 320)
+            }
+            .padding(BrandSpacing.xl)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+// MARK: - Transcript pieces
+
+/// Merc's line, with his small badge.
+private struct MercLine: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: BrandSpacing.sm) {
+            MercMascot(.idle, size: 34, presentation: .bust, emphasis: .badge, idleLife: false)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.assistantBubbleText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(BrandSpacing.md)
+                .background(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                    .fill(BrandColor.assistantBubble))
+            Spacer(minLength: BrandSpacing.xl)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(DailyDebateCopy.mercSpeaker): \(text)")
+    }
+}
+
+/// The student's argument.
+private struct StudentLine: View {
+    let text: String
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: BrandSpacing.xxl)
+            Text(text)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.userBubbleText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(BrandSpacing.md)
+                .background(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                    .fill(LinearGradient(colors: [BrandColor.userBubbleTop, BrandColor.userBubbleBottom],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing)))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(DailyDebateCopy.youSpeaker): \(text)")
+    }
+}
+
+/// A round's tile and its one-sentence reason (and the privacy notice). The
+/// tile that just landed flips in, unless Reduce Motion is on.
+private struct RoundVerdict: View {
+    let round: DailyDebateRound
+    let animate: Bool
+    @State private var flipped = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: BrandSpacing.md) {
+            DebateTileView(round.tile.kind, size: 34)
+                .rotation3DEffect(.degrees(animate && !flipped ? 90 : 0), axis: (x: 1, y: 0, z: 0))
+                .onAppear {
+                    guard animate else { return }
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.7).delay(0.1)) { flipped = true }
+                }
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Text(DailyDebateCopy.roundLabel(round.round))
+                    .font(BrandFont.roundedCaption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                Text(round.reason)
+                    .font(BrandFont.bodyEmphasized)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let notice = round.noticeMessage {
+                    Text(notice)
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, BrandSpacing.xxs)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(BrandSpacing.md)
+        .background(
+            RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                .fill(BrandColor.surface)
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                    .strokeBorder(BrandColor.border, lineWidth: 1))
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            "\(DailyDebateCopy.roundLabel(round.round)): \(DebateTilePalette.spokenName(round.tile.kind)). "
+                + round.reason + (round.noticeMessage.map { " \($0)" } ?? ""))
+    }
+}
+
+/// Fixed copy from the server (under 13, the round limit).
+private struct NoticeCard: View {
+    let text: String
+    let onDismiss: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: BrandSpacing.sm) {
+            Image(systemName: "info.circle")
+                .foregroundStyle(BrandColor.accentText)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let onDismiss {
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(DailyDebateCopy.dismiss)
+            }
+        }
+        .padding(.leading, BrandSpacing.md)
+        .padding(.vertical, BrandSpacing.xs)
+        .background(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).fill(BrandColor.surface))
+        .accessibilityIdentifier("dailyDebate.notice")
+    }
+}
