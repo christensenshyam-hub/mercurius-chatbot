@@ -34,4 +34,33 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
         return true
     }
+
+    // Home Screen quick actions. One that cold-launches the app arrives in
+    // the connection options; the router holds it until the entry view is
+    // listening. One chosen while the app is running reaches the scene
+    // delegate below.
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        if let item = options.shortcutItem {
+            AppShortcutRouter.shared.open(shortcutItemType: item.type)
+        }
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = QuickActionSceneDelegate.self
+        return configuration
+    }
+}
+
+/// Receives a quick action chosen while the app is already running. SwiftUI
+/// still owns the window; this class only adds the quick-action callback.
+final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func windowScene(
+        _ windowScene: UIWindowScene,
+        performActionFor shortcutItem: UIApplicationShortcutItem,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        completionHandler(AppShortcutRouter.shared.open(shortcutItemType: shortcutItem.type))
+    }
 }

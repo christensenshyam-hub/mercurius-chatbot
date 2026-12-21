@@ -247,6 +247,9 @@ struct AppShellView: View {
         }
         // A reminder tapped while the shell is already up.
         .onChange(of: pendingLessonId) { _, _ in presentPendingLesson() }
+        // An App Shortcut or quick action asking for a tab (also read on
+        // appear: onReceive delivers the current value first).
+        .onReceive(AppShortcutRouter.shared.requestedTabChanges) { _ in presentRequestedTab() }
         #if os(iOS) || os(macOS)
         // No reminder banners while a lesson or unit check is on screen
         // (retention audit finding 17): they go quietly to the list. Only
@@ -393,6 +396,17 @@ struct AppShellView: View {
             try? await Task.sleep(for: delay)
             handleStartLesson(lesson)
         }
+    }
+
+    /// Show the tab an App Shortcut asked for, closing the sheets over it.
+    /// An open lesson or unit check stays: the student's work in it comes
+    /// first, and the tab is underneath when they close it.
+    private func presentRequestedTab() {
+        guard let tab = AppShortcutRouter.shared.takeRequestedTab() else { return }
+        showChatHistory = false
+        showProgress = false
+        chatSheetsDismissToken += 1
+        selectedTab = tab
     }
 
     /// How long `presentPendingLesson` waits before presenting. A sheet
