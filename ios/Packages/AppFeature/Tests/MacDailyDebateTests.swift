@@ -8,6 +8,7 @@ import EngagementFeature
 import DailyDebateFeature
 import NetworkingKit
 import PersistenceKit
+import SwiftUI
 
 /// Daily Debate in the Mac window (PR E): the debate opens in the detail
 /// column under Today's row, closes like a lesson, never opens behind the
@@ -46,9 +47,9 @@ struct MacDailyDebateTests {
 
     private let progress = CurriculumProgressStore(preferences: InMemoryPreferenceStore())
 
-    private func makeCenter(_ answers: [DailyDebateToday]) -> DailyDebateCenter {
+    private func makeCenter(_ answers: [DailyDebateToday], ageBlock: DailyDebateAgeBlock = .none) -> DailyDebateCenter {
         DailyDebateCenter(api: StubDebating(answers), store: DailyDebateStore(defaults: freshDefaults("mac.debate")),
-                          sessionId: { "s" }, timeZone: { "America/Chicago" })
+                          sessionId: { "s" }, timeZone: { "America/Chicago" }, ageBlock: ageBlock)
     }
 
     private func makeShell(center: DailyDebateCenter? = nil, gated: Bool = false) -> MacShellModel {
@@ -197,6 +198,40 @@ struct MacDailyDebateTests {
         #expect(shell.dailyDebateCommandTarget == nil)
         shell.openDailyDebateFromMenu()
         #expect(shell.activeDebate == nil)
+    }
+
+    @Test("The 7-day under-13 block (D9) takes View ▸ Daily Debate out of the Mac's menu; ⌘5 opens nothing")
+    func ageBlockHidesMenuItem() async {
+        var blocked = false
+        let center = makeCenter([Self.on, Self.on],
+                                ageBlock: DailyDebateAgeBlock(isActive: { blocked }, record: { blocked = true }))
+        let shell = makeShell(center: center)
+        await center.activate(true)
+        #expect(shell.showsDailyDebateCommand)
+        #expect(shell.dailyDebateCommandTarget == .today)
+
+        // The block holds (the gate's "12 or younger", or a round that came
+        // back under13): no item, no reload, and ⌘5 opens nothing.
+        blocked = true
+        #expect(!shell.showsDailyDebateCommand)
+        #expect(shell.dailyDebateCommandTarget == nil)
+        #expect(!shell.dailyDebateCommandReloads)
+        #expect(!shell.dailyDebateCommandEnabled)
+        shell.openDailyDebateFromMenu()
+        #expect(shell.activeDebate == nil)
+
+        // Seven days on, the next foreground brings it back.
+        blocked = false
+        await center.foreground()
+        #expect(shell.showsDailyDebateCommand)
+        #expect(shell.dailyDebateCommandTarget == .today)
+    }
+
+    @Test("Help ▸ On a Mac lists ⌘5 for View ▸ Daily Debate (founder decision 13)")
+    func helpListsDailyDebateKey() {
+        let line = MacHelpView.shortcuts.first { $0.keys == "⌘5" }
+        #expect(line?.action.contains("Daily Debate") == true)
+        #expect(MacCommands.dailyDebateKey == KeyboardShortcut("5", modifiers: .command))
     }
 
     @Test("The Mac's Settings window resets the same Daily Debate the window shows; the menu reads it too")
