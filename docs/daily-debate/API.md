@@ -16,7 +16,7 @@ Code: `lib/dailyDebate.js` (pure rules: numbering, the score, the validator, fal
 
 `1` or `true` turns a flag on. All are read on every request (no restart needed when Railway restarts with a new value; changing a Railway var restarts anyway).
 
-**Launch day.** Puzzle #1 is `LAUNCH_DAY` in `lib/dailyDebate.js` (now `2027-01-11`, a placeholder the founder sets in the launch PR and never changes after). Before it, `/today` answers `reason: "not_started"`. `DAILY_DEBATE_LAUNCH_DAY=YYYY-MM-DD` moves it for local runs and tests only; a deployed server (`NODE_ENV=production` or any Railway environment) ignores it.
+**Launch day.** Puzzle #1 is `LAUNCH_DAY` in `lib/dailyDebate.js` (`2026-12-21`, set at the web launch; permanent, never changed). Before it, `/today` answers `reason: "not_started"`. `DAILY_DEBATE_LAUNCH_DAY=YYYY-MM-DD` moves it for local runs and tests only; a deployed server (`NODE_ENV=production` or any Railway environment) ignores it.
 
 ---
 
@@ -56,8 +56,8 @@ No model call. Creates no session. `Cache-Control: no-store`. Rate-limited per I
 
 ```json
 { "enabled": true, "webEnabled": false, "timeZone": "America/Chicago", "zoneFallback": false,
-  "day": "2027-01-09", "nextInSec": 31877, "limits": { "rounds": 5, "argumentMaxChars": 400 },
-  "available": false, "reason": "not_started", "startsOn": "2027-01-11",
+  "day": "2026-12-20", "nextInSec": 31877, "limits": { "rounds": 5, "argumentMaxChars": 400 },
+  "available": false, "reason": "not_started", "startsOn": "2026-12-21",
   "puzzle": null, "attempt": null, "openAttempt": null, "canStart": false,
   "stats": { "played": 0, "averageScore": null, "currentStreak": 0, "bestStreak": 0, "distribution": { "green": 0, "yellow": 0, "gray": 0 } } }
 ```
@@ -70,7 +70,7 @@ No model call. Creates no session. `Cache-Control: no-store`. Rate-limited per I
   "webEnabled": true,
   "timeZone": "America/Los_Angeles",
   "zoneFallback": false,
-  "day": "2027-01-24",
+  "day": "2027-01-03",
   "nextInSec": 51751,
   "limits": { "rounds": 5, "argumentMaxChars": 400 },
   "available": true,

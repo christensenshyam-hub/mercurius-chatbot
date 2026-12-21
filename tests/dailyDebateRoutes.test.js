@@ -101,6 +101,24 @@ describe('Daily Debate ships dark', () => {
   });
 });
 
+describe('Daily Debate before launch day (a zone still on the day before #1)', () => {
+  test('/today says not_started with the launch day, never an error; a start is refused as not live', async () => {
+    const a = api((await boot({ DAILY_DEBATE_ENABLED: '1', DAILY_DEBATE_WEB_ENABLED: '1', DAILY_DEBATE_LAUNCH_DAY: '2099-01-01' })).base);
+    for (const extra of [{}, { Origin: WEB_ORIGIN }]) {
+      const t = await a.today(sid(), extra);
+      assert.equal(t.status, 200);
+      assert.deepEqual(
+        [t.json.enabled, t.json.available, t.json.reason, t.json.startsOn, t.json.puzzle, t.json.canStart],
+        [true, false, 'not_started', '2099-01-01', null, false],
+      );
+      assert.equal(t.json.stats.played, 0);
+      assert.ok(t.json.nextInSec >= 1);
+    }
+    const r = await a.post('start', { sessionId: sid(), puzzleNumber: 1, side: 'for', consentVersion: 1 }, { Origin: WEB_ORIGIN });
+    assert.deepEqual([r.status, r.json.error, r.json.reason], [409, 'not_live', 'not_today']);
+  });
+});
+
 describe('Daily Debate: a game end to end', () => {
   let a;
   let db;

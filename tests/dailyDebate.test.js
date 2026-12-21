@@ -119,6 +119,20 @@ describe('puzzle numbers: local midnight, the server clock, the device zone', ()
     assert.deepEqual(productDay.__zoneCacheSizes(), before);
   });
 
+  test('the real launch day: #1 is Dec 21, 2026; a zone still on Dec 20 is before launch, not an error', () => {
+    const deployed = { NODE_ENV: 'production' };
+    assert.equal(dd.LAUNCH_DAY, '2026-12-21');
+    assert.equal(dd.launchDay(deployed), '2026-12-21');
+    const at = Date.UTC(2026, 11, 21, 5, 10); // 00:10 in New York on the 21st, 23:10 in Chicago on the 20th
+    assert.deepEqual([dd.puzzleToday('America/New_York', at, deployed).number, dd.puzzleToday('America/New_York', at, deployed).dayKey], [1, '2026-12-21']);
+    assert.deepEqual([dd.puzzleToday('America/Chicago', at, deployed).number, dd.puzzleToday('America/Chicago', at, deployed).dayKey], [0, '2026-12-20']);
+    assert.equal(dd.puzzleToday('America/Chicago', at, deployed).nextInSec, 50 * 60);
+    assert.equal(dd.puzzleToday('Etc/GMT+12', at, deployed).number, 0);
+    assert.equal(dd.puzzleToday('Pacific/Kiritimati', at, deployed).number, 1);
+    assert.equal(dd.puzzleNumberForDay('2027-01-03', deployed), 14);
+    assert.equal(require('../lib/dailyDebateTopics').topicFor(1).topic.id, 'homework-optional');
+  });
+
   test('the launch-day override is for local runs only; a deployed server ignores it', () => {
     assert.equal(dd.launchDay({ DAILY_DEBATE_LAUNCH_DAY: '2026-01-01' }), '2026-01-01');
     assert.equal(dd.launchDay({ DAILY_DEBATE_LAUNCH_DAY: '2026-01-01', NODE_ENV: 'production' }), dd.LAUNCH_DAY);
