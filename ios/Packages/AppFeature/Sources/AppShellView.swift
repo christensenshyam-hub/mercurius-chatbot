@@ -349,7 +349,8 @@ struct AppShellView: View {
                     onDelete: { id in
                         chatModel.deleteConversation(id: id)
                     },
-                    ordinaryChatLabel: chatModel.coachEnabled ? "Ask" : ChatMode.socratic.displayName
+                    coach: chatModel.coachEnabled,
+                    newChatTutoring: chatModel.newChatTutoring
                 )
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

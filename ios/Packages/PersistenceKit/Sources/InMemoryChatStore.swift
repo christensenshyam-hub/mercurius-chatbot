@@ -120,7 +120,8 @@ public final class InMemoryChatStore: ChatStore {
             preview: SummaryText.preview(from: last?.content),
             messageCount: sorted.count,
             createdAt: box.createdAt,
-            updatedAt: box.updatedAt
+            updatedAt: box.updatedAt,
+            tutoring: box.tutoring
         )
     }
 }

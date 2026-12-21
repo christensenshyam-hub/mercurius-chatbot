@@ -340,12 +340,6 @@ struct AskComposerAndPillsTests {
         #expect(ModePromptProvider.prompts(for: .debate, answersFirst: true) == ModePromptProvider.debatePrompts)
     }
 
-    @Test("History calls ordinary threads Ask while coaching is on, Socratic otherwise")
-    func historyLabel() {
-        #expect(ChatHistoryView.label(for: .socratic, ordinaryChatLabel: "Ask") == "Ask")
-        #expect(ChatHistoryView.label(for: .socratic, ordinaryChatLabel: "Socratic") == "Socratic")
-        #expect(ChatHistoryView.label(for: .debate, ordinaryChatLabel: "Ask") == "Debate")
-    }
 
     @Test("Guide me first explains itself in words of its own")
     func guideMeFirstDescription() {

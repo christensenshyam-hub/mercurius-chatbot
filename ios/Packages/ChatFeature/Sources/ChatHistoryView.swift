@@ -33,8 +33,8 @@ public struct ChatHistoryView: View {
     /// The last `load()`; nil until the first one.
     @State private var loaded: [ConversationSummary]?
 
-    /// Filter pill state. `nil` = "All".
-    @State private var filter: ChatMode? = nil
+    /// Filter pill state: a label from `label(for:)`. `nil` = "All".
+    @State private var filter: String? = nil
 
     /// Free-text search over each conversation's title + preview snippet.
     @State private var searchText: String = ""
@@ -43,31 +43,58 @@ public struct ChatHistoryView: View {
     /// Optional so absence drives presentation via `.confirmationDialog`.
     @State private var pendingDelete: ConversationSummary? = nil
 
-    /// What an ordinary (`socratic`) thread is called. Spec R2 with
-    /// coaching on: "Ask" (it may answer first or guide first); otherwise
-    /// "Socratic", as before.
-    private let ordinaryChatLabel: String
+    /// Spec R2 coaching is on: an ordinary (`socratic`) thread is called by
+    /// its tutoring style, "Ask" or "Guide me first", as the mode selector
+    /// calls it; otherwise "Socratic", as before.
+    private let coach: Bool
+
+    /// The style an ordinary thread with no recorded style and no messages
+    /// opens in (`ChatViewModel.newChatTutoring`).
+    private let newChatTutoring: TutoringStyle
 
     public init(
         load: @escaping @MainActor () -> [ConversationSummary],
         onSelect: @escaping @MainActor (UUID) -> Void,
         onDelete: @escaping @MainActor (UUID) -> Void,
-        ordinaryChatLabel: String = ChatMode.socratic.displayName
+        coach: Bool = false,
+        newChatTutoring: TutoringStyle = .answerFirst
     ) {
         self.load = load
         self.onSelect = onSelect
         self.onDelete = onDelete
-        self.ordinaryChatLabel = ordinaryChatLabel
+        self.coach = coach
+        self.newChatTutoring = newChatTutoring
     }
 
-    /// A mode's name in History.
-    static func label(for mode: ChatMode, ordinaryChatLabel: String) -> String {
-        mode == .socratic ? ordinaryChatLabel : mode.displayName
+    /// A thread's mode name in History: the mode selector's pill for it.
+    /// An ordinary thread's style follows `ChatViewModel.currentTutoring`:
+    /// its recorded style; with none, a thread saved before Spec R2 (it has
+    /// messages) guides first and an empty one takes the new-chat default.
+    /// A mode this build doesn't know shows its raw name.
+    static func label(for conversation: ConversationSummary, coach: Bool,
+                      newChatTutoring: TutoringStyle = .answerFirst) -> String {
+        guard let mode = ChatMode(rawValue: conversation.mode) else { return conversation.mode.capitalized }
+        let style = conversation.tutoring.flatMap(TutoringStyle.init(rawValue:))
+            ?? (conversation.messageCount == 0 ? newChatTutoring : .guideFirst)
+        return ModeSelectorView.selected(mode: mode, answersFirst: style == .answerFirst, coach: coach).title
     }
 
-    private func label(_ mode: ChatMode) -> String {
-        Self.label(for: mode, ordinaryChatLabel: ordinaryChatLabel)
+    private func label(_ conversation: ConversationSummary) -> String {
+        Self.label(for: conversation, coach: coach, newChatTutoring: newChatTutoring)
     }
+
+    /// When a thread was last active, for its row: "Just now" for the first
+    /// minute (and for a time a little ahead of the clock), never "in 0s".
+    static func timestamp(for date: Date, relativeTo now: Date) -> String {
+        guard now.timeIntervalSince(date) >= 60 else { return "Just now" }
+        return timestampFormatter.localizedString(for: date, relativeTo: now)
+    }
+
+    private static let timestampFormatter: RelativeDateTimeFormatter = {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .abbreviated
+        return f
+    }()
 
     public var body: some View {
         let conversations = filteredConversations
@@ -118,19 +145,20 @@ public struct ChatHistoryView: View {
     /// only with modes that currently have at least one saved
     /// conversation so the filter doesn't surface useless rows.
     private var filterMenu: some View {
-        let availableModes = Set((loaded ?? []).compactMap { ChatMode(rawValue: $0.mode) })
+        let present = Set((loaded ?? []).map(label))
+        let available = ModeSelectorView.pills(coach: coach).map(\.title).filter(present.contains)
 
         return Menu {
             Button("All modes", action: { filter = nil })
-            if !availableModes.isEmpty {
+            if !available.isEmpty {
                 Divider()
-                ForEach(ChatMode.allCases.filter(availableModes.contains)) { mode in
-                    Button(label(mode), action: { filter = mode })
+                ForEach(available, id: \.self) { name in
+                    Button(name, action: { filter = name })
                 }
             }
         } label: {
             HStack(spacing: BrandSpacing.xs) {
-                Text(filter.map(label) ?? "All modes")
+                Text(filter ?? "All modes")
                     .font(BrandFont.subheading)
                     .foregroundStyle(BrandColor.text)
                 Image(systemName: "chevron.down")
@@ -139,13 +167,13 @@ public struct ChatHistoryView: View {
             }
         }
         .accessibilityLabel("Filter by mode")
-        .accessibilityValue(filter.map(label) ?? "All modes")
+        .accessibilityValue(filter ?? "All modes")
     }
 
     private var filteredConversations: [ConversationSummary] {
         var result = loaded ?? []
         if let filter {
-            result = result.filter { $0.mode == filter.rawValue }
+            result = result.filter { label($0) == filter }
         }
         return result.filter { ChatHistorySearch.matches($0, query: searchText) }
     }
@@ -162,7 +190,7 @@ public struct ChatHistoryView: View {
                 Button {
                     onSelect(convo.id)
                 } label: {
-                    ChatHistoryRow(conversation: convo, ordinaryChatLabel: ordinaryChatLabel)
+                    ChatHistoryRow(conversation: convo, modeLabel: label(convo))
                 }
                 .buttonStyle(.plain)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -204,7 +232,7 @@ public struct ChatHistoryView: View {
 
     private var emptyTitle: String {
         if isSearching { return "No chats match your search" }
-        return filter == nil ? "No previous chats yet" : "No \(filter!.displayName) chats yet"
+        return filter.map { "No \($0) chats yet" } ?? "No previous chats yet"
     }
 
     private var emptySubtitle: String {
@@ -233,20 +261,14 @@ enum ChatHistorySearch {
 
 private struct ChatHistoryRow: View {
     let conversation: ConversationSummary
-    let ordinaryChatLabel: String
-
-    private static let timestampFormatter: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .abbreviated
-        return f
-    }()
+    let modeLabel: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             HStack(spacing: BrandSpacing.sm) {
                 modeChip
                 Spacer()
-                Text(Self.timestampFormatter.localizedString(for: conversation.updatedAt, relativeTo: Date()))
+                Text(ChatHistoryView.timestamp(for: conversation.updatedAt, relativeTo: Date()))
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .accessibilityLabel("Last updated \(conversation.updatedAt.formatted())")
@@ -272,7 +294,7 @@ private struct ChatHistoryRow: View {
     }
 
     private var modeChip: some View {
-        Text(displayMode)
+        Text(modeLabel)
             .font(BrandFont.caption)
             .fontWeight(.semibold)
             .foregroundStyle(BrandColor.accentText)
@@ -282,15 +304,9 @@ private struct ChatHistoryRow: View {
             .clipShape(Capsule())
     }
 
-    private var displayMode: String {
-        ChatMode(rawValue: conversation.mode).map {
-            ChatHistoryView.label(for: $0, ordinaryChatLabel: ordinaryChatLabel)
-        } ?? conversation.mode.capitalized
-    }
-
     private var accessibleSummary: String {
         // VoiceOver-friendly: mode, title, message count, recency.
-        "\(displayMode) Mode chat. \(conversation.title). \(conversation.messageCount) messages. Updated \(conversation.updatedAt.formatted())"
+        "\(modeLabel) Mode chat. \(conversation.title). \(conversation.messageCount) messages. Updated \(conversation.updatedAt.formatted())"
     }
 }
 

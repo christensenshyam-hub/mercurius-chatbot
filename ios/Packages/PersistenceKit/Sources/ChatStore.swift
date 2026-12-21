@@ -48,6 +48,9 @@ public struct ConversationSummary: Identifiable, Equatable, Sendable, Hashable {
     public let messageCount: Int
     public let createdAt: Date
     public let updatedAt: Date
+    /// `ConversationRecord.tutoring` (Spec R2): how an ordinary thread
+    /// teaches, `TutoringStyle.rawValue`; nil when none is recorded.
+    public let tutoring: String?
 
     public init(
         id: UUID,
@@ -56,7 +59,8 @@ public struct ConversationSummary: Identifiable, Equatable, Sendable, Hashable {
         preview: String,
         messageCount: Int,
         createdAt: Date,
-        updatedAt: Date
+        updatedAt: Date,
+        tutoring: String? = nil
     ) {
         self.id = id
         self.mode = mode
@@ -65,6 +69,7 @@ public struct ConversationSummary: Identifiable, Equatable, Sendable, Hashable {
         self.messageCount = messageCount
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.tutoring = tutoring
     }
 }
 

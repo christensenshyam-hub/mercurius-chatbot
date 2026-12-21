@@ -233,7 +233,8 @@ public final class SwiftDataChatStore: ChatStore {
             preview: SummaryText.preview(from: last?.content),
             messageCount: sortedMessages.count,
             createdAt: record.createdAt,
-            updatedAt: record.updatedAt
+            updatedAt: record.updatedAt,
+            tutoring: record.tutoring
         )
     }
 }
@@ -256,11 +257,43 @@ enum SummaryText {
         return truncate(content, to: titleMaxLength)
     }
 
+    /// The latest message as one line of plain text: a reply's Markdown and
+    /// card markers are written for the chat bubble, not for a one-line
+    /// snippet ("**Short answer first.**" must read "Short answer first.").
     static func preview(from content: String?) -> String {
-        guard let content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return ""
+        guard let content else { return "" }
+        let plain = plainText(content)
+        guard !plain.isEmpty else { return "" }
+        return truncate(plain, to: previewMaxLength)
+    }
+
+    /// `text` without Markdown or the reply's control markers: blocks_v1
+    /// tags (`[KEY]`, `[/Q]` …) and their `ANS:` key line, lesson tags
+    /// (`[LESSON_COMPLETE]`, `[CURRICULUM: …]`), code fences, headings,
+    /// list and quote markers, then inline emphasis (an unclosed `**` too),
+    /// code ticks and links. Whitespace runs (line breaks included) become
+    /// single spaces.
+    static func plainText(_ text: String) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).compactMap { raw -> String? in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("ANS:") || line.hasPrefix("```") || line.hasPrefix("~~~") { return nil }
+            // A thematic break ("---", "***", "___").
+            if line.count >= 3, Set(line.filter { $0 != " " }).count == 1, "-*_".contains(line.first!) { return nil }
+            return line
+                .replacingOccurrences(of: #"^(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+"#, with: "",
+                                      options: .regularExpression)
         }
-        return truncate(content, to: previewMaxLength)
+        let unmarked = lines.joined(separator: "\n")
+            .replacingOccurrences(of: #"\[/?[A-Z_]+(:[^\]]*)?\]"#, with: "", options: .regularExpression)
+        let inline = (try? AttributedString(markdown: unmarked,
+                                            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            .map { String($0.characters) } ?? unmarked
+        // An unclosed `**`/`__` (a reply cut off mid-stream) is not emphasis
+        // to the parser; a lone `*` may be arithmetic, so it stays.
+        return inline
+            .replacingOccurrences(of: #"\*\*|__"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func truncate(_ text: String, to limit: Int) -> String {

@@ -866,6 +866,11 @@ public final class ChatViewModel {
         return messages.isEmpty ? tutoringDefaultProvider() : .guideFirst
     }
 
+    /// The style a new ordinary chat starts with (Settings' explicit
+    /// preference, else answer first). Chat History names an empty thread
+    /// with no recorded style by it.
+    public var newChatTutoring: TutoringStyle { tutoringDefaultProvider() }
+
     /// The pill the mode selector shows as selected with coaching on: Ask or
     /// Guide me first for an ordinary thread.
     public var answersFirst: Bool { currentMode == .socratic && currentTutoring == .answerFirst }
