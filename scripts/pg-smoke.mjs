@@ -571,6 +571,11 @@ await step('C8b Daily Debate: attempt, round claim / take-over / done / release,
   assert.equal(await db.ddUseModelCall(D, 7, 2), true, 'a refunded slot can be used again');
   assert.equal(await db.ddRefundModelCall(D, 99), false, 'no attempt, nothing to refund');
   assert.deepEqual((await db.ddAttempts(D)).map((x) => x.puzzleNumber), [6, 7]);
+  assert.equal((await db.ddAttempt(D, 6)).under13At, null);
+  assert.equal(await db.ddMarkUnder13(D, 6, now - 5), true);
+  assert.equal(await db.ddMarkUnder13(D, 6, now), true);
+  assert.equal((await db.ddAttempt(D, 6)).under13At, now - 5, 'the first under-13 mark is kept');
+  assert.equal(await db.ddMarkUnder13(D, 99, now), false, 'no attempt, nothing marked');
   assert.equal(await db.ddRecordOutage(7, 'kill_switch', now), true);
   assert.equal(await db.ddRecordOutage(7, 'spend_cap', now), false);
   assert.deepEqual(await db.ddOutageNumbers(1, 10), [7]);
