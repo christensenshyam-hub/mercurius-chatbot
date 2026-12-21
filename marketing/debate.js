@@ -370,8 +370,8 @@
   // consent, block this browser for 7 days, and keep nothing of a debate here:
   // the unsent draft, the box, the threads and the last announcement on the
   // page, and the rounds held in memory. The server deletes that debate's
-  // messages itself (founder decision D9, API.md §5.3); the next /today, after
-  // the block, brings back the tiles with no rounds.
+  // messages itself (founder decision D9, API.md §5.3) and answers any later
+  // round of that debate with under13 again, which lands back here.
   function blockUnderThirteen() {
     ls.del(K.consent); ls.set(K.ageBlock, String(Date.now())); ls.del(K.draft);
     const input = $('dd-input'); input.value = ''; input.dataset.k = '';

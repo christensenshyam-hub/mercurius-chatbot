@@ -334,7 +334,7 @@ Debate calls use **no** chat or lesson turn and are **not** in `SESSION_DAILY_US
 - Before any POST, pass the **same consent + 13+ gate as `web/app.html`**: same `localStorage` keys (`merc_consent_version` ≥ 1, `merc_age_blocked_at` 7-day under-13 block, `merc_session_id`), same consent wording. Under 13 cannot play. Send `consentVersion: 1` on `/start`.
 - No cookies, no third-party scripts, no analytics SDKs, nothing that identifies a person. `fetch` without credentials.
 - Delete my data on the web: `DELETE /api/session` with `X-Session-Id`, then clear the same keys the web app clears.
-- Under 13 mid-debate (§5.3, D9): set `merc_age_blocked_at`, forget consent, show the gate's under-13 screen, and keep nothing of that debate in the browser (the `merc_dd_draft` draft, the box, the threads, the rounds in memory). The server has deleted its messages.
+- Under 13 mid-debate (§5.3, D9): set `merc_age_blocked_at`, forget consent, show the gate's under-13 screen, and keep nothing of that debate in the browser (the `merc_dd_draft` draft, the box, the threads, the rounds in memory). The server has deleted its messages and answers any later round of that debate with `under13` again, which does the same.
 - Built in `marketing/debate.html` + `debate.js` + `debate.css` (PR W); how it behaves and how to run it against a local server: `docs/marketing-site.md`, "Daily Debate".
 
 ---
