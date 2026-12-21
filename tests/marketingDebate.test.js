@@ -69,7 +69,7 @@ test('debate.js never writes HTML from a string, sets no cookies and sends no cr
     ['merc_age_blocked_at', 'merc_consent_version', 'merc_dd_draft', 'merc_session_id']);
 });
 
-test('the gate is the web app\'s: same constants and every line of its wording', () => {
+test('the gate is the web app\'s: same constants and its wording, but for the approved /debate lines', () => {
   for (const c of ['CONSENT_VERSION = 1', 'MIN_AGE = 13', 'AGE_CHOICES = [12, 13, 14, 15, 16, 17, 18]', 'AGE_BLOCK_DAYS = 7']) {
     assert.ok(webApp.includes(c), `web/app.html has ${c}`);
     assert.ok(js.includes(c), `debate.js has ${c}`);
@@ -83,14 +83,10 @@ test('the gate is the web app\'s: same constants and every line of its wording',
     "Come back when you're 13. This browser stays blocked for ${AGE_BLOCK_DAYS} days. Your age itself isn't saved. If it's a mistake, ask a teacher or parent.",
     'Before you start',
     "Here's exactly what happens with what you type.",
-    "Your messages, and anything you paste into the tools, are sent through our server to Anthropic's Claude to generate replies. Our server keeps your chat messages for 90 days.",
-    "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together.",
-    "Your chats are saved in this browser. On a shared computer, choose Delete my data in the sidebar when you're done.",
     'Read the privacy policy',
     "I understand my messages are sent to Anthropic's Claude to generate replies",
     'Agree and continue',
     'Mercurius is paused',
-    'You can agree any time. Nothing is sent until you do.',
     'Review the agreement',
     "What Mercurius can't do",
     'Three things to keep in mind every time you chat.',
@@ -101,6 +97,23 @@ test('the gate is the web app\'s: same constants and every line of its wording',
   for (const l of lines) {
     assert.ok(webApp.includes(l), `web/app.html still says: ${l}`);
     assert.ok(js.includes(l), `debate.js says: ${l}`);
+  }
+  // The web app's lines that don't fit /debate (tools, chats saved here, a
+  // sidebar) are replaced by the founder-approved /debate wording (2026-12-20).
+  const replaced = [
+    ["Your messages, and anything you paste into the tools, are sent through our server to Anthropic's Claude to generate replies. Our server keeps your chat messages for 90 days.",
+      "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days."],
+    ["There's no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together.",
+      "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored."],
+    ["Your chats are saved in this browser. On a shared computer, choose Delete my data in the sidebar when you're done.",
+      "On a shared computer, choose Delete my data at the bottom of this page when you're done."],
+    ['You can agree any time. Nothing is sent until you do.',
+      'You can agree any time. Nothing you type is sent until you do.'],
+  ];
+  for (const [app, debate] of replaced) {
+    assert.ok(webApp.includes(app), `web/app.html still says: ${app}`);
+    assert.ok(!js.includes(app), `debate.js no longer says: ${app}`);
+    assert.ok(js.includes(debate), `debate.js says the approved: ${debate}`);
   }
   // Nothing is POSTed before the gate: /start sends consentVersion and checks consent first.
   assert.match(js, /async function start\(number, side\) \{\n\s+if \(!consented\(\)\) \{ openGate/);
@@ -224,4 +237,18 @@ test('under 13 found mid-debate (D9): the 7-day block, and nothing of that debat
   // The block outlasts a reload, and the under-13 screen says it lasts 7 days (copy unchanged).
   assert.match(js, /AGE_BLOCK_DAYS = 7/);
   assert.match(js, /This browser stays blocked for \$\{AGE_BLOCK_DAYS\} days\./);
+});
+
+test('the privacy page says what Daily Debate keeps, in the founder-approved words (2026-12-20)', () => {
+  const html = read('privacy.html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  for (const l of [
+    "Daily Debate. Your arguments and Merc's replies are kept for 90 days; your side, tiles and score for 400 days.",
+    'We keep anonymous daily totals for Daily Debate (how many people played and how the votes split). They are not linked to any person or device.',
+    "On the website, Daily Debate uses the same anonymous random id your browser already has for Mercurius. We don't use extra cookies, third-party scripts or analytics.",
+    'To limit abuse, we count how many web debates are started from each network each day. We store a scrambled (hashed) form of the network address, never a session id, and delete it after 2 days.',
+    'The website also keeps an unsent argument in this browser until it is sent or deleted.',
+    "Daily Debate: your arguments and Merc's replies 90 days",
+    'Daily Debate: your side, tiles and score 400 days',
+    'Effective: December 21, 2026',
+  ]) assert.ok(html.includes(l), `privacy.html says: ${l}`);
 });

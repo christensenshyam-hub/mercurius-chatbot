@@ -446,8 +446,8 @@ never computes the puzzle number, the score or the streak.
   (404), the page shows "Daily Debate is coming soon" with the `/get` link and
   sends nothing else (no POST). If the API can't be reached it says it couldn't
   load, with Try again and the app link (offline: "You're offline").
-- **The web app's gate, unchanged.** Before any POST a visitor passes
-  `web/app.html`'s first-run steps with its exact words and keys
+- **The web app's gate.** Before any POST a visitor passes
+  `web/app.html`'s first-run steps with its words and keys
   (`merc_consent_version`, `merc_age_blocked_at`, `merc_session_id`, the same
   anonymous id format): welcome, age, consent, limits. Under 13 stops at "Mercurius is for
   ages 13 and up" and blocks this browser for 7 days; the age itself is never
@@ -459,9 +459,25 @@ never computes the puzzle number, the score or the streak.
   from any browser state, gets the same `under13` answer (and the block again),
   so it can't be continued; `/today` shows its tiles with no rounds. The id
   stays, so Delete my data stays reachable.
-  `tests/marketingDebate.test.js` fails if a gate line here drifts from
-  `web/app.html`. (localStorage is per site, so consent given on the
-  Railway-hosted `/app` doesn't carry over to trymercurius.com.)
+  The page's own wording, approved by the founder for /debate (2026-12-20),
+  replaces the web app's three disclosure lines that don't fit it (tools,
+  chats saved in this browser, a sidebar) and its paused line:
+  "Your arguments are sent through our server to Anthropic's Claude to score
+  them and write Merc's replies. Our server keeps your debate messages for 90
+  days, and your side, tiles and score for 400 days." / "There's no account.
+  Mercurius uses an anonymous ID stored in this browser to keep your debates
+  together. Your device's time zone is sent so a new debate starts at your
+  midnight; it isn't stored." / "On a shared computer, choose Delete my data
+  at the bottom of this page when you're done." Paused: "You can agree any
+  time. Nothing you type is sent until you do." `CONSENT_VERSION` stays 1 on
+  the page and the server: no one has agreed on this site before.
+  `tests/marketingDebate.test.js` fails if any other gate line drifts from
+  `web/app.html`, or the approved lines change. (localStorage is per site, so
+  consent given on the Railway-hosted `/app` doesn't carry over to
+  trymercurius.com.)
+- **Privacy page:** `marketing/privacy.html` has a Daily Debate item under
+  "What we collect" and two rows in "How long we keep it", in the founder's
+  approved words; the same test checks them.
 - **Flow:** topic and teaser, For or Against (locked once started), then five
   rounds: a 400-character box with a live count and "One or two sentences works
   best.", Merc's typing dots and a gently bobbing Merc while he answers

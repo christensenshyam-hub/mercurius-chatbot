@@ -7,6 +7,9 @@
  *
  * Gates, as the web app's (web/app.html): the same 13+ age screen and consent
  * steps, words and localStorage keys, before any POST. Under 13 stops here.
+ * Only the three disclosure lines and the paused line are this page's own,
+ * as the founder approved them for /debate (2026-12-20); CONSENT_VERSION
+ * stays 1 (localStorage is per site, and no one agreed on this site before).
  *
  * Safety: every string from the server (topics, Merc's replies, reasons,
  * notices) is set with textContent. This file never writes HTML from a string.
@@ -333,16 +336,16 @@
       h('p', { text: `Come back when you're 13. This browser stays blocked for ${AGE_BLOCK_DAYS} days. Your age itself isn't saved. If it's a mistake, ask a teacher or parent.` })];
     if (step === 'disclosure') return [title('Before you start'), h('p', { text: "Here's exactly what happens with what you type." }),
       h('ul', { class: 'dd-glist' },
-        h('li', { text: "Your messages, and anything you paste into the tools, are sent through our server to Anthropic's Claude to generate replies. Our server keeps your chat messages for 90 days." }),
-        h('li', { text: "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together." }),
-        h('li', { text: "Your chats are saved in this browser. On a shared computer, choose Delete my data in the sidebar when you're done." })),
+        h('li', { text: "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days." }),
+        h('li', { text: "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored." }),
+        h('li', { text: "On a shared computer, choose Delete my data at the bottom of this page when you're done." })),
       h('p', null, h('a', { href: PRIVACY_URL, target: '_blank', rel: 'noopener noreferrer', text: 'Read the privacy policy' })),
       // Labelled by its <label for> as well as by wrapping, so every screen reader names it by the sentence.
       h('label', { class: 'dd-check', for: 'dd-consent' }, h('input', { type: 'checkbox', id: 'dd-consent' }), h('span', { text: "I understand my messages are sent to Anthropic's Claude to generate replies" })),
       h('div', { class: 'cta-row' },
         h('button', { type: 'button', class: 'btn btn-secondary', 'data-gate': 'notNow', text: 'Not now' }),
         h('button', { type: 'button', class: 'btn btn-primary', 'data-gate': 'agree', id: 'dd-agree', disabled: true, text: 'Agree and continue' }))];
-    if (step === 'paused') return [title('Mercurius is paused'), h('p', { text: 'You can agree any time. Nothing is sent until you do.' }), one('Review the agreement', 'review')];
+    if (step === 'paused') return [title('Mercurius is paused'), h('p', { text: 'You can agree any time. Nothing you type is sent until you do.' }), one('Review the agreement', 'review')];
     if (step === 'limits') return [title("What Mercurius can't do"), h('p', { text: 'Three things to keep in mind every time you chat.' }),
       h('ul', { class: 'dd-glist' },
         h('li', { text: "It can be wrong. Check important claims against a real source." }),
