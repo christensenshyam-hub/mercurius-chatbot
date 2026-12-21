@@ -17,6 +17,13 @@ public final class DailyDebateStore {
     /// When it was saved (wall clock; only says how old the copy is).
     public private(set) var cachedAt: Date?
 
+    /// The result screen's reminder ask has been answered ("Remind me", "Not
+    /// now", or iOS said no): it isn't asked again. "Delete my data" clears
+    /// it, so a fresh start is asked again after its first debate.
+    public var reminderOfferAnswered: Bool {
+        didSet { defaults.set(reminderOfferAnswered, forKey: Key.reminderOfferAnswered) }
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
     /// Drafts per "puzzle.round", e.g. "14.3".
     @ObservationIgnored private var drafts: [String: String]
@@ -25,7 +32,8 @@ public final class DailyDebateStore {
         static let today = "dailyDebate.today"
         static let cachedAt = "dailyDebate.cachedAt"
         static let drafts = "dailyDebate.drafts"
-        static let all = [today, cachedAt, drafts]
+        static let reminderOfferAnswered = "dailyDebate.reminderOfferAnswered"
+        static let all = [today, cachedAt, drafts, reminderOfferAnswered]
     }
 
     /// Drafts older than this many puzzles behind the newest are dropped.
@@ -41,6 +49,7 @@ public final class DailyDebateStore {
         }
         cachedAt = defaults.object(forKey: Key.cachedAt) as? Date
         drafts = (defaults.dictionary(forKey: Key.drafts) as? [String: String]) ?? [:]
+        reminderOfferAnswered = defaults.bool(forKey: Key.reminderOfferAnswered)
     }
 
     /// Keep `today` as the last known state. A "switched off" answer clears
@@ -104,11 +113,14 @@ public final class DailyDebateStore {
 
     // MARK: - Reset
 
-    /// "Delete my data": forget the cached state and every draft.
+    /// "Delete my data": forget the cached state, every draft and the
+    /// answer to the reminder ask.
     public func reset() {
         clearCache()
         drafts = [:]
         defaults.removeObject(forKey: Key.drafts)
+        reminderOfferAnswered = false
+        defaults.removeObject(forKey: Key.reminderOfferAnswered)
     }
 
     private func clearCache() {

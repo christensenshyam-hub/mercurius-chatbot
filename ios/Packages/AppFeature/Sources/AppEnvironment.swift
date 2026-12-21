@@ -81,6 +81,11 @@ public final class AppEnvironment: ObservableObject {
     /// to open. The shell presents it and clears it.
     @Published public var pendingLessonId: String?
 
+    /// A tapped Daily Debate reminder (or a `mercurius://daily-debate` link)
+    /// asked to open today's debate. Home or the shell presents it and
+    /// clears it (`DailyDebateLinkRoute`).
+    @Published public var pendingDailyDebate = false
+
     #if os(macOS)
     /// The Mac window's navigation state and shared chat model, which the
     /// menu bar and the Settings window act on too.
@@ -197,10 +202,16 @@ public final class AppEnvironment: ObservableObject {
         self.certificates = CertificateCenter.make(
             progress: progress,
             defaults: Self.makeDefaults(suite: Self.uiTestCertificateSuite, arguments: arguments))
+        let dailyDebateStore = DailyDebateStore(
+            defaults: Self.makeDefaults(suite: Self.uiTestDailyDebateSuite, arguments: arguments))
+        // UI tests anchor on the result's Share and Stats: no reminder ask
+        // under them unless DEBUG `-DailyDebateReminderOffer` wants it.
+        if isUITesting, !Self.testHookArguments(arguments).contains(Self.dailyDebateReminderOfferArgument) {
+            dailyDebateStore.reminderOfferAnswered = true
+        }
         self.dailyDebate = DailyDebateCenter(
             api: apiClient,
-            store: DailyDebateStore(
-                defaults: Self.makeDefaults(suite: Self.uiTestDailyDebateSuite, arguments: arguments)),
+            store: dailyDebateStore,
             sessionId: { try identity.current() },
             ageBlock: Self.dailyDebateAgeBlock(ageBlockStore)
         )
@@ -271,6 +282,9 @@ public final class AppEnvironment: ObservableObject {
     static func dailyDebateAgeBlock(_ store: AgeBlockStore) -> DailyDebateAgeBlock {
         DailyDebateAgeBlock(isActive: { store.isActive() }, record: { store.record() })
     }
+
+    /// DEBUG: keep the result screen's reminder ask under `-UITests`.
+    static let dailyDebateReminderOfferArgument = "-DailyDebateReminderOffer"
 
     /// Whether Daily Debate may use the network: consent current, and not a
     /// (network-free) UI test unless the demo asks for it.
