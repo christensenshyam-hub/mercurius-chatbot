@@ -1449,17 +1449,31 @@ public final class ChatViewModel {
             // plant a failure over what it set.
             if Task.isCancelled { return }
 
-            // Stream ended without a `.complete` event. If we saw deltas,
-            // commit whatever we have; otherwise treat as failure.
-            if sawAnyDelta {
+            // Stream ended without a `.complete` event. The server always
+            // ends a finished reply with one, so this is a reply cut off
+            // mid-stream (a dropped connection, a server restart).
+            //
+            // One exception: a lesson whose deltas already carried the pass
+            // marker. The marker proves the outcome, so a legacy stream that
+            // drops after it but before `.complete` still finishes the lesson
+            // (celebration, progress) and saves what was said.
+            if sawAnyDelta, isLessonConversation, sawPassMarkerThisTurn {
                 finalizeFromDeltas(assistantId: assistantId)
-                // A legacy stream can drop after the pass marker but before
-                // `.complete`; honor the completion we saw in the deltas.
-                if isLessonConversation, sawPassMarkerThisTurn {
-                    onLessonComplete?()
-                    lessonCompletionEvents += 1
-                }
+                onLessonComplete?()
+                lessonCompletionEvents += 1
                 phase = .idle
+            } else if sawAnyDelta {
+                // Otherwise the half-sentence is not a finished reply: never
+                // save it as one. Fail the turn like a mid-stream network
+                // error — the streamed text stays on the failed bubble (not
+                // persisted), Retry replays `lastRequest`, and moving on
+                // instead keeps it as an interrupted turn
+                // (`settleTrailingFailedReply`).
+                markCurrentFailed(
+                    reason: APIError.connectionLost.userFacingMessage(clock: clock),
+                    isRetryable: true,
+                    assistantId: assistantId
+                )
             } else {
                 markCurrentFailed(
                     reason: "The server closed the connection without a response.",

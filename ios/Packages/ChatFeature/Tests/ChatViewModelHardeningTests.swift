@@ -261,10 +261,12 @@ struct DeltaCoalescingTests {
         for piece in [" two", " three", " four"] { await client.emit(.delta(text: piece)) }
         await poll("burst flushed") { model.messages.last?.content == "One two three four" }
 
+        // A close without `.complete` is a cut-off reply: it fails, and the
+        // failed bubble keeps every word that had arrived.
         await client.finish()
         await settle(model)
         #expect(model.messages.last?.content == "One two three four")
-        #expect(model.messages.last?.status == .idle)
+        #expect(model.messages.last?.status == .failed(reason: "The connection dropped. Try again."))
     }
 
     @Test("A pass marker split across deltas still completes a truncated lesson stream, and never shows")
