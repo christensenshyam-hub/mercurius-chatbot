@@ -34,9 +34,9 @@ Code: `lib/dailyDebate.js` (pure rules: numbering, the score, the validator, fal
 
 **Surface.** `ios` / `mac` are "the app". `web` is the website: it needs `DAILY_DEBATE_WEB_ENABLED`, a `consentVersion` on `/start`, its own budget and its own per-network start cap. An attempt remembers the surface that started it (`client`), and its rounds are billed as `debate_web` if either the attempt or the request is web.
 
-**What the web gates bind.** A browser can't drop its `Origin`, so the web's switch, start cap, budget and `consentVersion` hold for anything the website (or any browser) sends. A non-browser script that omits `Origin` and says `client: "ios"` is treated as the app and skips them; what bounds it is the network's debate bucket (`IP_DAILY_DEBATE_USD`), the network's new sessions (`IP_DAILY_NEW_SESSIONS`), the 10-call cap per puzzle and the day's `DAILY_DEBATE_BUDGET_USD`. Size those knowing the web caps can be skipped by a script.
+**What the web gates bind.** A browser can't drop its `Origin` (an opaque context such as a sandboxed iframe or a `file://` page sends `Origin: null`, which also counts as web and never gets CORS headers on these routes), so any request with an `Origin` is web, and the web's switch, start cap, budget and `consentVersion` hold for anything the website (or any browser) sends. A non-browser script that omits `Origin` and says `client: "ios"` is treated as the app and skips them; what bounds it is the network's debate bucket (`IP_DAILY_DEBATE_USD`), the network's new sessions (`IP_DAILY_NEW_SESSIONS`), the 10-call cap per puzzle and the day's `DAILY_DEBATE_BUDGET_USD`. Size those knowing the web caps can be skipped by a script.
 
-**CORS.** `/api/daily-debate/*` admits `DAILY_DEBATE_WEB_ORIGINS` (default `https://trymercurius.com,https://www.trymercurius.com`) even when `ALLOWED_ORIGIN` is set; every other route keeps `ALLOWED_ORIGIN`'s rule. Allowed request headers include `x-session-id`, `x-time-zone`, `x-client`. No cookies are used: call `fetch` without `credentials`. **If the founder ever sets `ALLOWED_ORIGIN`, it must include `https://trymercurius.com` for anything else the site calls** (e.g. `DELETE /api/session` for Delete my data). The marketing site's CSP `connect-src` must allow the API origin.
+**CORS.** `/api/daily-debate/*`, and `DELETE /api/session` (Delete my data on `/debate`, with its preflight), admit `DAILY_DEBATE_WEB_ORIGINS` (default `https://trymercurius.com,https://www.trymercurius.com`) even when `ALLOWED_ORIGIN` is set; every other route (`GET /api/session` included) keeps `ALLOWED_ORIGIN`'s rule. Allowed request headers include `x-session-id`, `x-time-zone`, `x-client`. No cookies are used: call `fetch` without `credentials`. The debate page's CSP (a meta tag written by `scripts/build-site-chrome.mjs`; the site has no `_headers`) allows `connect-src` to the production API, and to `localhost` / `127.0.0.1` for local testing only.
 
 ---
 
@@ -313,7 +313,7 @@ Debate calls use **no** chat or lesson turn and are **not** in `SESSION_DAILY_US
 3. Keep an unsent draft per `(puzzleNumber, round)` on the device so a force-quit loses nothing.
 4. Resends are safe (`/start` and `/round`). On a timeout (35 s), `in_flight`, `busy` or `restarting`, wait `retryAfterSec` then resend the same body.
 5. A `/today` failure shows a friendly retry state ("Couldn't load today's debate", Try again), never an empty screen. Offline: show the cached last state with Play disabled.
-6. Tiles use fixed colours everywhere (also in share images): green `#22C55E`, yellow `#F2B53C`, gray (new neutral token, PR C). Not adaptive tokens.
+6. Tiles use fixed colours everywhere (also in share images): green `#22C55E`, yellow `#F2B53C`, gray `#8A8FA8` (`DebateTilePalette.grayHex`, PR C), each with its glyph in the night ink. Not adaptive tokens. `tests/marketingDebate.test.js` pins the same hexes for the web.
 7. Show `reason` under each tile right after the round. Show `noticeMessage`, crisis `message` and under-13 `message` verbatim; never the model's own words for those.
 8. No XP row and no leaderboard anywhere.
 9. **Share text** (the only shareable text; a unit test in each client asserts it never contains the side, the topic or anything the student typed):
@@ -331,9 +331,11 @@ Debate calls use **no** chat or lesson turn and are **not** in `SESSION_DAILY_US
 
 **Web (trymercurius.com)**
 - Page is `noindex`, not linked from nav, not in the sitemap. While `/today` says `enabled: false` (either flag off) show a calm "coming soon, play Mercurius in the app" state with the App Store link, and make no POSTs.
-- Before any POST, pass the **same consent + 13+ gate as `web/app.html`**: same `localStorage` keys (`merc_consent_version` ≥ 1, `merc_age_blocked_at` 7-day under-13 block, `merc_session_id`), same consent wording. Under 13 cannot play. Send `consentVersion: 1` on `/start`.
+- Before any POST, pass the **same consent + 13+ gate as `web/app.html`**: same `localStorage` keys (`merc_consent_version` ≥ 1, `merc_age_blocked_at` 7-day under-13 block, `merc_session_id`), same consent wording except the three disclosure lines and the paused line the founder approved for /debate (§13). Under 13 cannot play. Send `consentVersion: 1` on `/start`.
 - No cookies, no third-party scripts, no analytics SDKs, nothing that identifies a person. `fetch` without credentials.
 - Delete my data on the web: `DELETE /api/session` with `X-Session-Id`, then clear the same keys the web app clears.
+- Under 13 mid-debate (§5.3, D9): set `merc_age_blocked_at`, forget consent, show the gate's under-13 screen, and keep nothing of that debate in the browser (the `merc_dd_draft` draft, the box, the threads, the rounds in memory). The server has deleted its messages and answers any later round of that debate with `under13` again, which does the same.
+- Built in `marketing/debate.html` + `debate.js` + `debate.css` (PR W); how it behaves and how to run it against a local server: `docs/marketing-site.md`, "Daily Debate".
 
 ---
 
@@ -373,6 +375,11 @@ Topics: edit a **future** number only, then `node scripts/daily-debate-topics-lo
 - **Website players in DAU and D1/D7.** A website debate call (kind `debate_web`) counts as activity, so each fresh web session id joins the main DAU and the D1/D7 cohorts like an app player (decision 16 was written before the web scope). A browser can mint ids freely, so web players may pull D1/D7 down. The admin card shows the app · web split of debate DAU so the effect is visible. Keep counting them, or exclude `debate_web` from the main funnel (add it to `NON_ACTIVITY_KINDS` in `db.js`)?
 - **Decision 16's "debate only" bucket is deferred.** The plan adds a "debate only" bucket to #112's D1-by-day-0 split; #112 is not merged into this branch, so that bucket is not built. Until #112 lands, `perDay.debateOnly` on the Daily Debate admin card is the stand-in; add the bucket in a follow-up once #112 merges.
 - **Wording to approve** (`lib/dailyDebate.js`, `lib/quotas.js`): the resting copy, the web-full copy, the round-limit copy and the web start cap copy quoted above, with the privacy and under-13 notices already listed.
+- **Web consent wording: APPROVED 2026-12-20 as drafted below, and in `marketing/debate.js`** (trymercurius.com/debate; `CONSENT_VERSION` stays 1, as no one has agreed on that site before). The page shows `web/app.html`'s age and consent screens word for word, as briefed, but three lines don't fit this page: "anything you paste into the tools" (there are no tools), "Your chats are saved in this browser" (the debate's rounds are kept on the server and fetched back; only an unsent draft stays in the browser) and "choose Delete my data in the sidebar" (the button is at the bottom of the page). Nor does it say what Daily Debate keeps. Draft for /debate only:
+  - "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days."
+  - "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored."
+  - "On a shared computer, choose Delete my data at the bottom of this page when you're done."
+  The paused screen says "Nothing is sent until you do." Before consent the page does read `GET /today` (no session id, with `X-Time-Zone`) to know whether the debate is on and when it starts; nothing typed and no tally goes out. Draft: "You can agree any time. Nothing you type is sent until you do." `tests/marketingDebate.test.js` now checks the approved /debate lines in place of those four web-app lines.
 
 ---
 
