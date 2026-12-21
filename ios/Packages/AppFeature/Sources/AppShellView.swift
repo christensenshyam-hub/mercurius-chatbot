@@ -83,6 +83,10 @@ struct AppShellView: View {
     /// opened from the streak chip in the chat header.
     @State private var showProgress: Bool = false
 
+    /// The certificate opened from the finished Basics path, which has no
+    /// streak chip to lead to Progress ▸ Certificates.
+    @State private var pathCertificate: CertificateKind?
+
     @Environment(\.requestReview) private var requestReview
 
     /// The certificates (the Progress hub's row, the course-complete card).
@@ -337,6 +341,11 @@ struct AppShellView: View {
             // switches tint themselves.
             .tint(BrandAppearance.tint)
         }
+        // The finished Basics path's "See your certificate". Never at once
+        // with Progress: the path's streak chip is Deep dive only.
+        .sheet(item: $pathCertificate) { kind in
+            CertificateSheet(center: env.certificates, kind: kind, onClose: { pathCertificate = nil })
+        }
         // Achievement-unlocked toasts surface over the whole shell.
         .achievementToasts(achievementStore)
         // Brief, factual progress nudges (standby; inert unless the feature is on).
@@ -534,6 +543,11 @@ struct AppShellView: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .accessibilityShowsLargeContentViewer()
             ),
+            // The finished Basics path offers its certificate here, since
+            // Basics has no streak chip leading to Progress.
+            onOpenBasicsCertificate: env.certificates.status(.basics)?.isEarned == true
+                ? { pathCertificate = .basics }
+                : nil,
             topBar: { EmptyView() }
         )
     }
