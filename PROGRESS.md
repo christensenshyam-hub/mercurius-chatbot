@@ -2539,3 +2539,40 @@ helper model, `claude-haiku-4-5`), app rebuilt and walked on the simulator. Ledg
   Content note: that item's stem says "tubes and sacs with ribosomes attached" (rough ER) but keys
   smooth ER (detox): a helper-model accuracy slip the validator can't catch. Report-a-problem exists.
 - Spend this check: ~$0.15 (ledger $0.094 + six direct replay calls). Bug 2 not re-run.
+
+
+### Polish fixes integrated (2026-12-21, local only, no push)
+Three reviewed fix branches cherry-picked onto spec-r2 in order, no conflicts (branches kept,
+their worktrees removed):
+- **History list** (`spec-r2-fix-history`, 564a61d + 60db7bd → 62c73ed, 0041b89): previews are plain
+  text (Markdown parsed; only the real reply markers stripped — card tags, `LessonMarker` tokens,
+  `[CURRICULUM:]`/`[BASICS:]`/`[SOURCE:]` — so all-caps link text and `[A]`/`[B]` stay); only the
+  first 1,000 characters are cleaned; a stray unclosed `**`/`__` dropped only when it opens an
+  unpaired run. Rows carry the real mode tag (recorded tutoring style, Guide me first/Ask fallback)
+  and "Just now" for fresh chats.
+- **Home way back** (`spec-r2-fix-home-nav`, bac942a → 6b0460d): Home opened from Ask or Learn AI
+  shows Done, which re-enters the shell on the tab you left (`Tab.homeReturn`); Settings footer no
+  longer says "pills". Open nit from review: the visible nav bar costs ~44 pt, which can tip a
+  mini-class phone into Home's compact layout (not checked on a mini).
+- **Reflow** (`spec-r2-fix-reflow`, eb49d4c + cf12a6f → 0cb4f11, 9c83118): a `. ! ? …` followed by a
+  closing quote and a lower-case word on the same line is not a sentence end; the open-quote hold was
+  removed again (quoted sentences count, Basics unchanged); `scripts/eval-pacing.mjs countSentences`
+  applies the same rule so the airy gate measures what the reflow outputs.
+
+Checks run on the integrated head (9c83118):
+| Check | Result |
+|---|---|
+| `ANTHROPIC_MOCK=1 npm test` | 2822 tests, 2822 pass, 0 fail |
+| `swift test` (ios/Packages, parallel) | 2233 tests / 352 suites, 8 issues: 4 in LoopbackNetworkTests (macOS 27.2 SYN harness, known), 1 in PracticeWireReplayTests, 3 in CoachWireReplayTests |
+| `swift test --filter "PracticeWireReplayTests\|CoachWireReplayTests"` ×3 | 7 tests / 3 suites passed each time (the parallel failures are timing flakes, already seen in review) |
+| `swift test --no-parallel` | 2233 tests, only the 4 LoopbackNetworkTests issues |
+| `swift test --skip LoopbackNetworkTests --no-parallel` | **2228 tests / 351 suites passed** |
+| `xcodebuild -scheme Mercurius build` (iPhone 16 sim, derived data `~/Developer/dd-specr2-polish/DerivedData`) | BUILD SUCCEEDED, no warnings in touched files (project.yml unchanged, no xcodegen) |
+
+Visual check (iPhone 16 sim C65EB7CC, mock server on :3000 with COACH_ENABLED=1, app launched with
+`-UseLocalServer YES -EphemeralSession YES`; shots in `~/Developer/dd-specr2-polish/shots/`):
+- `01-history-list.png`: new Ask chat "What is photosynthesis?" tagged **Ask**, "Just now", preview
+  "Short answer first. For …" with no `**`; older chats tagged Guide me first / Ask, "5h ago".
+- `02-home-from-learn-ai-done.png`: Home opened from Learn AI's Home button shows **Done** top right.
+- `03-done-back-to-learn-ai.png`: Done returns to the Learn AI tab (Lessons, Basics).
+Not checked visually: Home opened from Ask, the legacy (coaching off) layout, a mini-size phone.
