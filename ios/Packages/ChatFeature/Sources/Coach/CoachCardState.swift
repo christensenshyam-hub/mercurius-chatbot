@@ -397,3 +397,29 @@ enum CoachCardPlacement {
         return drawn
     }
 }
+
+/// The card drawn under the latest message because it followed the
+/// exchange there (`CoachCardPlacement`), if any. The list watches it: the
+/// card arriving under the same latest message — Merc's follow-up just
+/// finished — took it from above the follow-up, which moved every line of
+/// that follow-up up by the card's height (`MessageScrollPolicy.cardFollowedExchange`).
+/// A card arriving under its own answer is not a move (it scrolls nothing),
+/// and neither is a new latest message (a send, or a thread loaded in place).
+struct LatestCardHost: Equatable, Sendable {
+    let latestId: UUID?
+    let followedOwner: UUID?
+
+    init(messages: [ChatMessage]) {
+        latestId = messages.last?.id
+        if let latestId, let owner = CoachCardPlacement.hosts(in: messages)[latestId], owner != latestId {
+            followedOwner = owner
+        } else {
+            followedOwner = nil
+        }
+    }
+
+    func cardMovedIn(from old: LatestCardHost) -> Bool {
+        latestId != nil && latestId == old.latestId
+            && followedOwner != nil && followedOwner != old.followedOwner
+    }
+}

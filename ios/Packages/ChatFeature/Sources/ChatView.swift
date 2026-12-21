@@ -679,6 +679,7 @@ struct LessonCoach: Equatable {
 /// a lazy stack only estimates until they render — its offset and height
 /// then jump as it corrects them, which breaks following and holding a
 /// reply. Lazy in free chat, where threads are long and replies short.
+/// (`MessageListView.threadIsLazy` decides which.)
 private struct ThreadStack<Content: View>: View {
     let lazy: Bool
     @ViewBuilder let content: Content
@@ -699,6 +700,22 @@ private struct ThreadStack<Content: View>: View {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) { content }
         }
         #endif
+    }
+}
+
+/// The "Jump to latest" pill fades in once its strip is in place (the strip
+/// itself never animates: see `MessageListView.layoutChanged`).
+private struct PillFadeIn: ViewModifier {
+    let animated: Bool
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown || !animated ? 1 : 0)
+            .onAppear {
+                guard animated else { return }
+                withAnimation(.easeOut(duration: 0.2)) { shown = true }
+            }
     }
 }
 
@@ -732,6 +749,8 @@ final class MessageListScrollState {
         return MessageScrollPolicy()
     }()
     var coach = CoachCardPresence()
+    /// Jump to latest's follow-up scrolls (`MessageScrollPolicy.settleAtBottom`).
+    var settleTask: Task<Void, Never>?
     /// The coach card's full height. Its position comes from the content
     /// offset instead: a lazy row that a jump scrolls away stops reporting
     /// its frame, so a remembered frame can claim it is still on screen.
@@ -928,7 +947,8 @@ struct MessageListView: View {
                 }
                 #endif
                 ScrollView {
-                    ThreadStack(lazy: !lessonStyle) {
+                    ThreadStack(lazy: Self.threadIsLazy(lessonStyle: lessonStyle,
+                                                        drawsCoachCards: coachActions != nil)) {
                         if let threadTitle {
                             Text(threadTitle)
                                 .font(BrandFont.roundedTitle3)
@@ -997,7 +1017,9 @@ struct MessageListView: View {
                             .onGeometryChange(for: CGFloat.self) { geo in
                                 geo.frame(in: .named(messageListSpace)).minY
                             } action: { minY in
-                                if message.id == messages.last?.id { scroll.policy.latestMessageMoved(minY: minY) }
+                                if message.id == messages.last?.id {
+                                    perform(scroll.policy.latestMessageMoved(minY: minY), proxy: proxy)
+                                }
                             }
                             #else
                             let isFocal = message.id == focalAssistantId
@@ -1028,7 +1050,9 @@ struct MessageListView: View {
                             .onGeometryChange(for: CGFloat.self) { geo in
                                 geo.frame(in: .named(messageListSpace)).minY
                             } action: { minY in
-                                if message.id == messages.last?.id { scroll.policy.latestMessageMoved(minY: minY) }
+                                if message.id == messages.last?.id {
+                                    perform(scroll.policy.latestMessageMoved(minY: minY), proxy: proxy)
+                                }
                             }
                             // Spec R2: the answer's "Merc asks" card, right
                             // under it (or, once the student replied, under
@@ -1168,7 +1192,7 @@ struct MessageListView: View {
                 if showsJumpPill {
                     jumpToLatestPill(proxy: proxy)
                         .frame(maxWidth: .infinity)
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+                        .modifier(PillFadeIn(animated: !reduceMotion))
                 }
             }
             // The list and the strip together: whether the pill fits is
@@ -1196,10 +1220,10 @@ struct MessageListView: View {
                 _ = scroll.policy.latestMessageChanged(isNewReply: false)
                 for _ in 0..<8 {
                     try? await Task.sleep(for: .milliseconds(100))
-                    guard !Task.isCancelled, scroll.policy.isFollowing else { return }
-                    let geometry = scroll.policy.geometry
-                    if geometry.contentHeight > 0, geometry.isAtBottom { return }
-                    perform(.scrollToBottom(animated: false), proxy: proxy)
+                    guard !Task.isCancelled else { return }
+                    let action = scroll.policy.settleAtBottom()
+                    guard action != .none else { return }
+                    perform(action, proxy: proxy)
                 }
             }
             .onChange(of: messages.last?.id) { _, newValue in
@@ -1219,6 +1243,14 @@ struct MessageListView: View {
             .onChange(of: threadEnd) { _, end in
                 perform(scroll.policy.footerChanged(latestIsBareFailure: end.latestIsBareFailure),
                         proxy: proxy)
+            }
+            // Spec R2: Merc's follow-up finished and the "Merc asks" card
+            // left from above it to below it, moving every line of it up by
+            // the card's height. A reply being read at its first line goes
+            // back there.
+            .onChange(of: coachActions == nil ? nil : LatestCardHost(messages: messages)) { old, new in
+                guard let old, let new, new.cardMovedIn(from: old) else { return }
+                perform(scroll.policy.cardFollowedExchange(), proxy: proxy)
             }
             // VoiceOver hears a reply land or fail wherever its focus is
             // (AUD-23).
@@ -1302,7 +1334,49 @@ struct MessageListView: View {
         syncCoachPresence()
         let shows = !messages.isEmpty && scroll.policy.showsJumpPill
         if shows != showsJumpPill {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { showsJumpPill = shows }
+            // The strip comes and goes at once, not animated: an animated
+            // strip resizes the list over 0.2 s while the policy already has
+            // the new height, so a scroll to the end issued for the new
+            // height (the strip leaving at the end) landed past the end on
+            // the list's in-between frame. The pill itself fades in
+            // (`PillFadeIn`).
+            showsJumpPill = shows
+        }
+    }
+
+    /// Whether the thread is a lazy stack. Not in lessons, and not where
+    /// "Merc asks" cards are drawn (the iPhone's Ask chat, Spec R2): there,
+    /// as in a lesson, the rows are few and very tall (an answer, then a
+    /// card about 550 pt tall), and a lazy stack only estimates the rows it
+    /// hasn't drawn — from the tall ones it has. On the simulator with real
+    /// layouts its reported height swung by hundreds of points each time
+    /// the reading area changed (1,031 ↔ 1,456 pt; 3,575 ↔ 7,620 pt with a
+    /// long question): the "Jump to latest" strip, judged on that height,
+    /// showed and hid every frame (the faint pill above the composer), a
+    /// scroll to the end landed in estimated space past the real end (the
+    /// blank list after a card reply, until the reply finished), and the
+    /// student's own Merc reply streamed into a row that was never drawn.
+    /// The Mac draws no cards and keeps the lazy stack.
+    static func threadIsLazy(lessonStyle: Bool, drawsCoachCards: Bool) -> Bool {
+        !lessonStyle && !drawsCoachCards
+    }
+
+    /// The "Jump to latest" pill's jump. A lazy stack only estimates the
+    /// rows it hasn't drawn, so the glide can land short (mid-answer): once
+    /// it is done, the end is checked a few times and reached without
+    /// animation, unless the student scrolls first.
+    private func jumpToLatest(proxy: ScrollViewProxy) {
+        perform(scroll.policy.jumpToLatest(), proxy: proxy)
+        scroll.settleTask?.cancel()
+        scroll.settleTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            for _ in 0..<8 {
+                guard !Task.isCancelled else { return }
+                let action = scroll.policy.settleAtBottom()
+                guard action != .none else { return }
+                perform(action, proxy: proxy)
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
     }
 
@@ -1337,7 +1411,7 @@ struct MessageListView: View {
     private func jumpToLatestPill(proxy: ScrollViewProxy) -> some View {
         // Night Studio: a pill of floating chrome (§5.4).
         Button {
-            perform(scroll.policy.jumpToLatest(), proxy: proxy)
+            jumpToLatest(proxy: proxy)
         } label: {
             Label("Jump to latest", systemImage: "arrow.down")
                 .nightFont(.calloutStrong)
@@ -1356,7 +1430,7 @@ struct MessageListView: View {
     #else
     private func jumpToLatestPill(proxy: ScrollViewProxy) -> some View {
         Button {
-            perform(scroll.policy.jumpToLatest(), proxy: proxy)
+            jumpToLatest(proxy: proxy)
         } label: {
             Label("Jump to latest", systemImage: "arrow.down")
                 .font(BrandFont.caption.weight(.semibold))

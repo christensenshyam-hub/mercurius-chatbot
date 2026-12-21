@@ -2356,3 +2356,60 @@ coaching off), snapshot/UI tests, any real model. No snapshot re-record is neede
   - iOS build (C65EB7CC): BUILD SUCCEEDED.
   - Mac Debug build: BUILD SUCCEEDED.
 - Small observations, not fixed (pre-existing): History previews show raw markdown (`**Short answer first.**`); a brand-new chat is labelled "in 0s".
+
+## Scroll fixes after the real-reply sim run (2026-12-20, uncommitted)
+
+Bugs seen on the iPhone 16 sim with real replies: (A) a card choice tap with
+the composer focused sent nothing and the list jumped to the top; Jump to
+latest then landed mid-answer. (B) after a wrong-answer choice the list went
+blank (scrolled past the end) and stayed blank. Also: a faint pill above the
+composer in many screenshots.
+
+### Root cause (reproduced on the sim, mock server on its own port)
+Temporary DEBUG logging of every layout, policy action and scroll phase
+(removed again) showed the Ask chat's `LazyVStack` misreporting its height:
+it only estimates rows it hasn't drawn, from the ones it has, and Spec R2's
+Ask rows are few and very tall (a long answer, then a ~545 pt card). Its
+height swung 1,031 ↔ 1,456 pt (3,575 ↔ 7,620 pt after a long question) each
+time the reading area changed, so:
+- the Jump to latest strip, judged on that height, showed and hid every
+  frame (~60 Hz, indefinitely): the faint "half-hidden" pill;
+- a scroll to the end landed in estimated space past the real end. After a
+  choice, the intro's collapse and the re-estimate left the offset 453 pt
+  past a 584 pt thread (Bug B's blank list); after a long question the
+  streaming reply's row was never drawn and the list stayed blank until it
+  finished.
+Lessons already use an eager stack for exactly this reason (`ThreadStack`).
+
+### Fixes
+- `MessageListView.threadIsLazy`: the thread is eager wherever "Merc asks"
+  cards are drawn (the iPhone's Ask chat), as in lessons; the Mac (no cards)
+  keeps the lazy stack. Trade-off: a very long Ask thread lays out every row.
+- The Jump to latest strip appears and goes without animating the list's
+  height (an animated strip made a scroll to the end land past the end on
+  the in-between frame); the pill fades in on its own (`PillFadeIn`).
+- `MessageScrollPolicy`: a shrink under the offset that leaves the list past
+  its end goes back to the end; reading-area changes never scroll mid-drag
+  or when the end stayed put; `settleAtBottom()` re-checks Jump to latest.
+- Card follows the exchange (`LatestCardHost`, `cardFollowedExchange()`): a
+  held reply goes back to its first line; a followed reply is held only when
+  this move pushed its first line off the top (top in view before the move,
+  past the threshold after it, not already held). A long reply the student
+  followed to its end (e.g. after Jump to latest) is left alone.
+- iOS 17 (no scroll phases): coming back from past the end (the shrink
+  correction, a rubber-band) is not read as a scroll up; a scroll down
+  through a held reply ends the hold; the hold's own scroll is skipped.
+
+### Verified on the sim (mock replies, after the fix)
+Long question with the composer focused (hardware keyboard): reply held at
+its first line, no blank, no flicker; Jump to latest lands on the card;
+choice taps with the composer focused register; a wrong answer shows the
+feedback with the follow-up card; a correct one folds the card under the
+feedback, then Explain more and Save topics. Log quiet once idle.
+
+### Not reproduced
+- Bug A (a choice tap that sends nothing): every choice tap registered, with
+  and without composer focus, on the lazy-stack build and after the fix, even while the
+  60 Hz loop ran. Not claimed fixed. Its "Jump to latest landed mid-answer"
+  part matches the lazy-height swings above.
+- Real-model replies were not used (mock only).
