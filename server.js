@@ -32,6 +32,7 @@ const logger = require('./lib/logger');
 const lessonPlayer = require('./lib/lessonPlayer');
 const webApp = require('./lib/webApp');
 const dailyDebateRoutes = require('./lib/dailyDebateRoutes');
+const dailyDebateAdmin = require('./lib/dailyDebateAdmin');
 const {
   validate,
   ChatRequest,
@@ -1518,13 +1519,22 @@ const dailyDebateCorsOptions = {
   ...corsOptions,
   origin: (origin, callback) => {
     if (origin && DAILY_DEBATE_WEB_ORIGINS.includes(origin)) return callback(null, true);
+    // An opaque browser context (sandboxed iframe, file://, data:) sends
+    // `Origin: null`; no real Daily Debate page is one, so it never gets
+    // CORS headers here, even with ALLOWED_ORIGIN unset.
+    if (origin === 'null') return callback(null, false);
     return corsOptions.origin(origin, callback);
   },
 };
 
 const defaultCors = cors(corsOptions);
 const dailyDebateCors = cors(dailyDebateCorsOptions);
-app.use((req, res, next) => (req.path.startsWith('/api/daily-debate/') ? dailyDebateCors : defaultCors)(req, res, next));
+// Delete my data on trymercurius.com/debate is DELETE /api/session from the
+// marketing site, so that one method (and its preflight) admits the same web
+// origins. GET /api/session and every other route keep ALLOWED_ORIGIN's rule.
+const isWebSessionDelete = (req) => req.path === '/api/session'
+  && (req.method === 'DELETE' || (req.method === 'OPTIONS' && String(req.get('access-control-request-method') || '').toUpperCase() === 'DELETE'));
+app.use((req, res, next) => (req.path.startsWith('/api/daily-debate/') || isWebSessionDelete(req) ? dailyDebateCors : defaultCors)(req, res, next));
 
 // Request tracing — assign correlation ID to every request
 app.use((req, res, next) => {
@@ -3636,6 +3646,24 @@ app.get('/api/admin/stats', adminLimiter, requireAdmin, asyncRoute(async (req, r
 app.get('/api/admin/daily-stats', adminLimiter, requireAdmin, asyncRoute(async (req, res) => {
   const limit = Math.min(400, Math.max(1, Number(req.query.days) || 30));
   return res.json({ ok: true, days: await db.listDailySnapshots({ limit }) });
+}));
+
+// Daily Debate numbers (lib/dailyDebateAdmin.js has the definitions):
+// players per puzzle, app / web split, completion, average score, tile mix,
+// fallback rate, day-2 / day-7 returns, the anonymous tallies, debate spend.
+// Counts only; readable while the game is switched off.
+app.get('/api/admin/daily-debate/stats', adminLimiter, requireAdmin, asyncRoute(async (req, res) => {
+  const stats = await dailyDebateAdmin.getStats({
+    db,
+    days: req.query.days,
+    flags: {
+      enabled: dailyDebateRoutes.debateEnabled(),
+      webEnabled: dailyDebateRoutes.webEnabled(),
+      webSwitch: dailyDebateRoutes.webSwitchOn(),
+    },
+  });
+  res.set('Cache-Control', 'no-store');
+  return res.json({ ok: true, ...stats });
 }));
 
 app.get('/api/admin/kill-switch', adminLimiter, requireAdmin, (_req, res) => {
