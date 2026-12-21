@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import CurriculumFeature
 #if os(iOS) || os(macOS)
 import UserNotifications
 import EngagementFeature
@@ -8,8 +9,8 @@ import EngagementFeature
 /// Home's one-time offers and notes (`HomeNotice`), and whether each was
 /// answered:
 ///
-/// - the weekly-nudge card, offered after the student's first finished
-///   lesson. "Your path" marks it handled only when the student flips its
+/// - the weekly-nudge card, offered once the student has engaged (a
+///   finished or started lesson, or a recent chat). "Your path" marks it handled only when the student flips its
 ///   reminder switch there, not just for showing it (retention audit
 ///   finding 3);
 /// - the daily streak reminder, offered once when a streak reaches 2 days;
@@ -88,9 +89,11 @@ final class ReminderCardStore {
 
     /// Offered once to a student whose reminders are all off (the weekly
     /// nudges and the daily streak reminder: one who said yes to the daily
-    /// one isn't asked again for more), after onboarding and their first
-    /// finished lesson (a moment that went well, not the middle of a
-    /// choice). An authorized install is asked too, since nudges it never
+    /// one isn't asked again for more), after onboarding, once they have
+    /// engaged (`hasEngaged`: a finished lesson, a lesson in progress, or a
+    /// recent chat with Merc — not only a finished lesson, since a student
+    /// who chats or is part way through a lesson is just as likely to come
+    /// back). An authorized install is asked too, since nudges it never
     /// chose stay off. Not when iOS notifications are off — Home shouldn't
     /// ask for what iOS Settings has refused — and not before the
     /// permission is known (`nil`).
@@ -99,12 +102,23 @@ final class ReminderCardStore {
         dailyEnabled: Bool,
         handled: Bool,
         onboardingComplete: Bool,
-        hasFinishedLesson: Bool,
+        hasEngaged: Bool,
         permission: Permission?
     ) -> Bool {
-        guard !weeklyEnabled, !dailyEnabled, !handled, onboardingComplete, hasFinishedLesson,
+        guard !weeklyEnabled, !dailyEnabled, !handled, onboardingComplete, hasEngaged,
               let permission else { return false }
         return permission != .denied
+    }
+
+    /// Whether the student has engaged enough for the weekly-nudge offer
+    /// (`shows`): a lesson finished on either track, a lesson in progress
+    /// (started, not finished), or a recent chat (`hasRecentChat`: Home's
+    /// "Pick up your last chat").
+    @MainActor
+    static func hasEngaged(progress: CurriculumProgressStore, hasRecentChat: Bool) -> Bool {
+        if hasRecentChat { return true }
+        if progress.totalCompleted(in: .deepDive) + progress.totalCompleted(in: .basics) > 0 { return true }
+        return progress.inProgress.keys.contains { progress.state(of: $0) == .inProgress }
     }
 
     /// The daily streak reminder, offered once: a live streak of at least
@@ -118,6 +132,45 @@ final class ReminderCardStore {
     ) -> Bool {
         guard streak >= 2, !dailyEnabled, !handled, let permission else { return false }
         return permission != .denied
+    }
+
+    /// The reminder offered on the lesson-complete sheet of the student's
+    /// very first finished lesson (both tracks counted): the moment that
+    /// went well, a day before Home would next be opened. The Deep dive is
+    /// offered the daily streak reminder (Home's `.streakReminder`), Basics
+    /// the weekly nudges (`.weeklyReminders`: Basics has no streak). The
+    /// same once-only flags as Home's cards, so an offer answered here is
+    /// never asked again there, and the other way round.
+    ///
+    /// Nil unless this completion is the first one ever
+    /// (`isFirstCompletion` and one lesson finished in all); with any
+    /// reminder already on; once that offer was answered; for UI tests
+    /// (`isQuiet`); and while iOS notifications are off or not yet known.
+    static func firstFinishOffer(
+        totalCompletedAfter: Int,
+        isFirstCompletion: Bool,
+        isBasics: Bool,
+        weeklyEnabled: Bool,
+        dailyEnabled: Bool,
+        handled: Bool,
+        streakOfferHandled: Bool,
+        isQuiet: Bool,
+        permission: Permission?
+    ) -> HomeNotice? {
+        guard isFirstCompletion, totalCompletedAfter == 1, !weeklyEnabled, !dailyEnabled, !isQuiet,
+              let permission, permission != .denied else { return nil }
+        if isBasics { return handled ? nil : .weeklyReminders }
+        return streakOfferHandled ? nil : .streakReminder
+    }
+
+    /// Records the answer to a first-finish offer in the flag Home's card
+    /// for the same reminder reads.
+    func markFirstFinishOfferHandled(_ offer: HomeNotice) {
+        switch offer {
+        case .streakReminder: markStreakOfferHandled()
+        case .weeklyReminders: markHandled()
+        case .streakEnded: break
+        }
     }
 
     static func notificationPermission() async -> Permission {

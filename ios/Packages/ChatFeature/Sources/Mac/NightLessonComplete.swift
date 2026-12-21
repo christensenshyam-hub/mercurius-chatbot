@@ -4,30 +4,8 @@ import DesignSystem
 
 // MARK: - What the host hands the card
 
-/// This week's count after the completion, for the complete card's week
-/// row. `MacShellView` passes it (ChatFeature can't see the curriculum's
-/// weekly plan); nil hides the row.
-public struct NightLessonWeek: Equatable, Sendable {
-    /// Lessons first completed this week, this one included when it counts.
-    public let done: Int
-    public let goal: Int
-    /// This lesson's completion is one of `done` (first completed this week),
-    /// so the ring lights one more arc as the card arrives.
-    public let includesThisLesson: Bool
-
-    public init(done: Int, goal: Int, includesThisLesson: Bool) {
-        self.done = done
-        self.goal = goal
-        self.includesThisLesson = includesThisLesson
-    }
-
-    /// The count the ring starts from.
-    var before: Int { includesThisLesson ? max(done - 1, 0) : done }
-}
-
-private struct NightLessonWeekKey: EnvironmentKey {
-    static let defaultValue: NightLessonWeek? = nil
-}
+// `NightLessonWeek` and `\.nightLessonWeek` live in `LessonWeek.swift`,
+// shared with the iPhone's sheet.
 
 /// What the lesson itself knows for its complete card: the objective (the
 /// credential headline) and the `[KEY]` ideas Merc gave in its thread.
@@ -40,15 +18,6 @@ struct NightLessonRecap: Equatable {
 
 private struct NightLessonRecapKey: EnvironmentKey {
     static let defaultValue = NightLessonRecap.empty
-}
-
-public extension EnvironmentValues {
-    /// The Mac's lesson-complete card: this week's count after the
-    /// completion (`MacShellView`).
-    var nightLessonWeek: NightLessonWeek? {
-        get { self[NightLessonWeekKey.self] }
-        set { self[NightLessonWeekKey.self] = newValue }
-    }
 }
 
 extension EnvironmentValues {
@@ -115,17 +84,14 @@ enum NightCompleteCopy {
         return (shown, ideas.count - shown.count)
     }
 
-    // The week
+    // The week (shared with the iPhone's sheet: `LessonWeekCopy`)
     static func weekHeadline(done: Int, goal: Int) -> String {
-        done > goal ? "\(done) this week" : "\(done) of \(goal) this week"
+        LessonWeekCopy.weekHeadline(done: done, goal: goal)
     }
 
     /// The stopping cue: true at any hour (no "call it a night").
     static func weekDetail(done: Int, goal: Int) -> String {
-        let left = goal - done
-        if left <= 0 { return "Weekly goal met. Anything more is a bonus." }
-        if left == 1 { return "One more meets this week's goal. Or stop here for today." }
-        return "\(left) more meet this week's goal. Or stop here for today."
+        LessonWeekCopy.weekDetail(done: done, goal: goal)
     }
 
     // Up next
@@ -578,7 +544,10 @@ struct NightLessonComplete: View {
             .contentShape(Circle())
         if let share {
             ShareLink(item: share.image,
-                      preview: SharePreview("Lesson complete · \(lessonTitle)", image: share.preview)) {
+                      subject: Text(LessonShareCard.shareSubject(lessonTitle: lessonTitle)),
+                      message: Text(LessonShareCard.shareMessage(lessonTitle: lessonTitle)),
+                      preview: SharePreview(LessonShareCard.shareSubject(lessonTitle: lessonTitle),
+                                            image: share.preview)) {
                 icon
             }
             .buttonStyle(.plain)
