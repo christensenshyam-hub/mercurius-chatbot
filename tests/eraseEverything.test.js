@@ -15,7 +15,7 @@
  * (the photo is linked to its turn for re-attach), a Deep-dive lesson turn,
  * a Basics lesson turn, a helper call, the lesson checklist (Deep-dive and
  * Basics lessons and units), a content report, an XP event and a mode
- * switch. Then it calls DELETE /api/session/:id, the path the iOS app's
+ * switch, and a Daily Debate (a start and a round). Then it calls DELETE /api/session/:id, the path the iOS app's
  * button and the web widget use, and checks:
  *   - every table with a session_id column holds no row for the session;
  *   - no text or blob column of any table still contains the id;
@@ -63,6 +63,8 @@ function bootServer(env = {}) {
     SESSION_PER_MIN: '100',
     GAMIFICATION_ENABLED: '1',
     IMAGE_STORAGE_DRIVER: 'db',
+    DAILY_DEBATE_ENABLED: '1',
+    DAILY_DEBATE_LAUNCH_DAY: '2026-01-01',
     ...env,
   });
   const srv = { proc, dbPath, base: null };
@@ -155,6 +157,16 @@ async function seedEverything(base, sessionId) {
     }),
   });
   steps.push(['lesson checklist', { status: progress.status, json: await progress.json().catch(() => null) }]);
+  // A Daily Debate: today's puzzle, a side, one round.
+  const today = await (await fetch(`${base}/api/daily-debate/today`, { headers: { 'X-Time-Zone': 'UTC' } })).json();
+  const puzzleNumber = today.puzzle.number;
+  const debateHeaders = { ...JSON_HEADERS, 'X-Time-Zone': 'UTC' };
+  const debate = async (route, body) => {
+    const res = await fetch(`${base}/api/daily-debate/${route}`, { method: 'POST', headers: debateHeaders, body: JSON.stringify(body) });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+  steps.push(['Daily Debate start', await debate('start', { sessionId, puzzleNumber, side: 'for', client: 'ios' })]);
+  steps.push(['Daily Debate round', await debate('round', { sessionId, puzzleNumber, round: 1, argument: 'Homework should be optional because rested students learn more.' })]);
   for (const [what, r] of steps) assert.equal(r.status, 200, `${what}: ${JSON.stringify(r.json)}`);
   return { imageId };
 }
@@ -167,8 +179,8 @@ async function settled(dbPath, sessionId) {
       lessonEvents: sqlite.prepare('SELECT COUNT(*) AS n FROM lesson_events WHERE session_id = ?').get(sessionId).n,
       linkedPhotos: sqlite.prepare('SELECT COUNT(*) AS n FROM images WHERE session_id = ? AND turn_key IS NOT NULL').get(sessionId).n,
     })),
-    // Photo + chat + 2 lessons + quiz; a lesson event per lesson; the photo linked.
-    (n) => n.usage >= 5 && n.lessonEvents >= 2 && n.linkedPhotos >= 1,
+    // Photo + chat + 2 lessons + quiz + a debate round; a lesson event per lesson; the photo linked.
+    (n) => n.usage >= 6 && n.lessonEvents >= 2 && n.linkedPhotos >= 1,
   );
 }
 
@@ -192,7 +204,7 @@ describe('DELETE /api/session/:id erases everything tied to the session', () => 
     const rows = rowsBySessionTable(srv.dbPath, student);
     assert.deepEqual(
       Object.keys(rows).sort(),
-      ['curriculum_progress', 'images', 'lesson_events', 'messages', 'progression', 'reports', 'sessions', 'usage', 'xp_ledger'],
+      ['curriculum_progress', 'daily_debate_attempts', 'daily_debate_rounds', 'images', 'lesson_events', 'messages', 'progression', 'reports', 'sessions', 'usage', 'xp_ledger'],
       'a new session-keyed table must be seeded above and erased by db.deleteSession',
     );
     for (const [table, n] of Object.entries(rows)) assert.ok(n > 0, `${table} was seeded (${JSON.stringify(rows)})`);
@@ -207,7 +219,7 @@ describe('DELETE /api/session/:id erases everything tied to the session', () => 
     assert.equal(res.status, 200);
     const json = await res.json();
     assert.equal(json.ok, true);
-    for (const table of ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'xp_ledger', 'progression', 'sessions']) {
+    for (const table of ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'daily_debate_attempts', 'daily_debate_rounds', 'xp_ledger', 'progression', 'sessions']) {
       assert.ok(json.deleted[table] > 0, `${table}: ${JSON.stringify(json.deleted)}`);
     }
   });

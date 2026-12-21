@@ -23,9 +23,9 @@ you read it.
    the ID in the `X-Session-Id` header (not the older `/api/session/:id`
    form, which puts the ID in a URL that access logs may keep) calls
    `db.deleteSession`, which removes every session-keyed table in one
-   transaction (messages, images, reports, usage, lesson_events,
-   curriculum_progress, the gamification tables if present, then the
-   sessions row). Never hand-write `DELETE` SQL: it would miss tables.
+   transaction (Daily Debate rounds and attempts, messages, images,
+   reports, usage, lesson_events, curriculum_progress, the gamification
+   tables if present, then the sessions row). Never hand-write `DELETE` SQL: it would miss tables.
 5. **Log the date.** One row per request in a private log *outside this
    repo* (the repo is public). Never put the ID or the sender's email
    address in the log; the email thread is the record of who asked.
@@ -94,6 +94,8 @@ FROM (
   UNION ALL SELECT session_id FROM usage
   UNION ALL SELECT session_id FROM lesson_events
   UNION ALL SELECT session_id FROM curriculum_progress
+  UNION ALL SELECT session_id FROM daily_debate_attempts
+  UNION ALL SELECT session_id FROM daily_debate_rounds
 ) AS t
 WHERE substr(session_id, 1, length('PREFIX')) = 'PREFIX'
 GROUP BY session_id;

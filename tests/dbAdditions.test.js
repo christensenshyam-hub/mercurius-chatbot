@@ -135,7 +135,7 @@ describe('usage ledger', () => {
     const got = await db.networkUsageSince(net, t0);
     assert.ok(Math.abs(got.usd - 0.75) < 1e-9, `every call billed today (${got.usd})`);
     assert.deepEqual([got.images, got.imageBytes], [2, 1000]);
-    const none = { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0 };
+    const none = { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0, debateUsd: 0, webDebateStarts: 0 };
     assert.deepEqual(await db.networkUsageSince('net_never_seen', t0), none);
     assert.deepEqual(await db.networkUsageSince(null, t0), none, 'no hash, no query');
     const rows = await db.queryRaw('SELECT bytes FROM usage WHERE ip_hash = ? ORDER BY ts', [net]);
@@ -443,5 +443,41 @@ describe('production refuses to boot without DATABASE_URL', () => {
       assert.equal(r.status, 0, `NODE_ENV=${NODE_ENV || '(unset)'}: ${r.stderr}`);
       assert.match(r.stdout, /loaded/);
     }
+  });
+});
+
+describe('Daily Debate model-call slots', () => {
+  test('a slot is spent up to the cap, and a refund gives one back (never below 0)', async () => {
+    const s = sid();
+    await db.getOrCreateSession(s);
+    assert.equal(await db.ddInsertAttempt({ sessionId: s, puzzleNumber: 3, topicId: 'dogs-vs-cats', side: 'for', client: 'ios', productDay: '2026-12-18', startedAt: Date.now() }), true);
+    for (let i = 0; i < 3; i++) assert.equal(await db.ddUseModelCall(s, 3, 2), i < 2);
+    assert.equal(await db.ddRefundModelCall(s, 3), true);
+    assert.equal((await db.ddAttempt(s, 3)).modelCalls, 1);
+    assert.equal(await db.ddUseModelCall(s, 3, 2), true, 'the refunded slot is usable again');
+    assert.equal(await db.ddRefundModelCall(s, 3), true);
+    assert.equal(await db.ddRefundModelCall(s, 3), true);
+    assert.equal(await db.ddRefundModelCall(s, 3), false, 'never below zero');
+    assert.equal((await db.ddAttempt(s, 3)).modelCalls, 0);
+  });
+});
+
+describe('Daily Debate under-13 marker (D9)', () => {
+  test('ddMarkUnder13 sets under13_at once (the first time is kept); ddDeleteRounds removes every round of that attempt only', async () => {
+    const s = sid();
+    await db.getOrCreateSession(s);
+    const row = { sessionId: s, puzzleNumber: 4, topicId: 'dogs-vs-cats', side: 'for', client: 'ios', productDay: '2026-12-18', startedAt: Date.now() };
+    assert.equal(await db.ddInsertAttempt(row), true);
+    assert.equal(await db.ddInsertAttempt({ ...row, puzzleNumber: 5 }), true);
+    assert.equal((await db.ddAttempt(s, 4)).under13At, null);
+    await db.ddClaimRound(s, 4, 1, 'arg one', { now: 1000 });
+    await db.ddClaimRound(s, 5, 1, 'arg other', { now: 1000 });
+    assert.equal(await db.ddMarkUnder13(s, 4, 2000), true);
+    assert.equal(await db.ddMarkUnder13(s, 4, 3000), true);
+    assert.equal((await db.ddAttempt(s, 4)).under13At, 2000);
+    assert.equal((await db.ddAttempt(s, 5)).under13At, null);
+    assert.equal(await db.ddMarkUnder13(s, 99, 3000), false);
+    assert.equal(await db.ddDeleteRounds(s, 4), 1);
+    assert.equal((await db.ddClaimRound(s, 5, 1, 'x', { now: 1001 })).inFlight, true, 'the other attempt keeps its claim');
   });
 });

@@ -63,6 +63,10 @@ describe('limits: env parsing', () => {
       IP_DAILY_REPORTS: 200,
       IP_MAX_INFLIGHT: 40,
       MAX_INFLIGHT: 80,
+      IP_DAILY_DEBATE_USD: 5,
+      DAILY_DEBATE_BUDGET_USD: 10,
+      DAILY_DEBATE_WEB_BUDGET_USD: 5,
+      IP_DAILY_DEBATE_WEB_STARTS: 3,
     });
   });
 
