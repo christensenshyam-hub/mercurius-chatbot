@@ -21,6 +21,9 @@ public struct ProgressHubView: View {
     /// them shows the hub as before.
     private let certificates: CertificateCenter?
     private let onDone: () -> Void
+    /// The learner's course, for the course row ("12 of 37 lessons" and the
+    /// next milestone). Injected at the app's root; absent, no row.
+    @Environment(\.courseProgressSource) private var courseSource
 
     public init(
         streakStore: StreakStore,
@@ -48,6 +51,13 @@ public struct ProgressHubView: View {
                 VStack(spacing: BrandSpacing.xl) {
                     // Streak hero leads the profile.
                     StreakHeroView(streakStore: streakStore)
+
+                    // Where the learner is in their course, and what's next.
+                    // Hidden for a "Just chat" student with no lessons yet.
+                    if let input = courseSource?.read(),
+                       let summary = CourseProgressSummary.derive(input) {
+                        CourseProgressRow(summary: summary)
+                    }
 
                     // Earned and not-yet-earned certificates, with what's
                     // left (a push to the list).

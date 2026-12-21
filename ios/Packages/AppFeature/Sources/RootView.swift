@@ -61,6 +61,14 @@ public struct RootView: View {
     #endif
 
     public var body: some View {
+        rootContent
+            // The Progress hub's course row reads the learner's course from
+            // here, whichever shell (or debug preview) presents the hub.
+            .environment(\.courseProgressSource,
+                         .live(progress: env.progressStore, tracks: env.trackStore))
+    }
+
+    @ViewBuilder private var rootContent: some View {
         #if DEBUG
         if let card = InteractiveLaunchOptions.current.gallery {
             // `-InteractiveGallery <slug>`: one card alone (both platforms).
