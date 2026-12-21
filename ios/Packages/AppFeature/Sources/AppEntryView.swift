@@ -221,6 +221,10 @@ struct AppEntryView: View {
                 scheduler.weekProgress = { [progress = env.progressStore, tracks = env.trackStore] in
                     Self.weekProgress(WeeklyPlan.compute(progress: progress, track: tracks.track))
                 }
+                // ...and the student's next lesson, so they name it.
+                scheduler.nextUp = { [progress = env.progressStore, tracks = env.trackStore] in
+                    ReminderPlanner.NextUp.resolve(progress: progress, track: tracks.track)
+                }
                 #if os(iOS) || os(macOS)
                 // Before this, a reminder tapped at cold launch is held by
                 // the router; setting the handler delivers it.
@@ -253,6 +257,7 @@ struct AppEntryView: View {
             }
             .onChange(of: env.streakStore.lastUpdatedAt) { _, _ in refreshReminders() }
             .onChange(of: env.progressStore.revision) { _, _ in refreshReminders() }
+            .onChange(of: env.trackStore.track) { _, _ in refreshReminders() }
             // Withdrawing consent cancels at once; agreeing re-plans.
             .onChange(of: consentVersion) { _, _ in refreshReminders() }
             .onChange(of: gateClearedThisLaunch) { _, _ in refreshReminders() }
