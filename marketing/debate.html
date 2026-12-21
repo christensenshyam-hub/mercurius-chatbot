@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://mercurius-chatbot-production.up.railway.app; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0A1130" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="apple-itunes-app" content="app-id=6773192313" />
+
+  <title>Daily Debate — Mercurius AI</title>
+  <meta name="description" content="One topic a day, five rounds against Merc. Make your case, see how each argument lands, and come back tomorrow for the next one." />
+  <meta name="robots" content="noindex" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Daily Debate — Mercurius AI" />
+  <meta property="og:description" content="One topic a day. Five rounds against Merc." />
+  <meta property="og:image" content="https://trymercurius.com/assets/brand/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="The Mercurius logo, Merc inside a question mark, over the line: Learn how AI really works." />
+  <meta property="og:url" content="https://trymercurius.com/debate" />
+  <meta property="og:site_name" content="Mercurius AI" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Daily Debate — Mercurius AI" />
+  <meta name="twitter:description" content="One topic a day. Five rounds against Merc." />
+  <meta name="twitter:image" content="https://trymercurius.com/assets/brand/og-card.png" />
+
+  <link rel="icon" type="image/png" sizes="48x48" href="/assets/brand/favicon-48.png" />
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/brand/apple-touch-icon.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap" />
+  <link rel="stylesheet" href="/styles.css?v=20" />
+  <link rel="stylesheet" href="/debate.css?v=1" />
+</head>
+
+<body class="page-debate">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">
+        <img src="/assets/brand/mercurius-logo.svg" alt="Mercurius home" width="140" height="65" />
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <ul class="nav-list">
+          <li><a href="/features.html">Features</a></li>
+          <li><a href="/modes.html">Modes</a></li>
+          <li><a href="/how-it-works.html">How it works</a></li>
+          <li><a href="/audience.html">Who it's for</a></li>
+          <li><a href="/reels.html">Reels</a></li>
+        </ul>
+      </nav>
+      <a class="btn btn-primary btn-small header-cta" href="https://apps.apple.com/app/id6773192313" target="_blank" rel="noopener noreferrer">Get the app</a>
+      <details class="nav-menu" data-nav-menu>
+        <summary><span class="nav-menu-icon" aria-hidden="true"></span>Menu</summary>
+        <div class="nav-menu-panel">
+          <nav aria-label="Primary">
+            <ul class="nav-list">
+              <li><a href="/features.html">Features</a></li>
+              <li><a href="/modes.html">Modes</a></li>
+              <li><a href="/how-it-works.html">How it works</a></li>
+              <li><a href="/audience.html">Who it's for</a></li>
+              <li><a href="/reels.html">Reels</a></li>
+            </ul>
+          </nav>
+          <a class="btn btn-primary" href="https://apps.apple.com/app/id6773192313" target="_blank" rel="noopener noreferrer">Get the app</a>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <!-- Daily Debate on the web (docs/marketing-site.md, "Daily Debate").
+       Not linked from the nav, not in sitemap.xml, noindex. Everything inside
+       #dd-app is driven by debate.js from the API (docs/daily-debate/API.md);
+       every server string is set as text, never as markup. -->
+  <main id="main" class="dd">
+    <section class="dd-stage" aria-labelledby="dd-title">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="container dd-wrap">
+        <div class="dd-head">
+          <div class="dd-head-copy">
+            <h1 id="dd-title" class="dd-title">Daily <em>Debate</em></h1>
+            <p class="dd-meta" id="dd-meta">One topic a day. Five rounds against Merc.</p>
+          </div>
+          <img class="dd-merc" id="dd-merc" src="/assets/brand/merc.svg" alt="" width="96" height="120" aria-hidden="true" />
+        </div>
+
+        <div id="dd-app" class="dd-app">
+          <noscript>
+            <div class="dd-card">
+              <h2 class="dd-h2">Daily Debate needs JavaScript</h2>
+              <p>Turn on JavaScript to play here, or play Mercurius in the app.</p>
+              <div class="cta-row"><a class="btn btn-primary" href="/get">Get Mercurius on the App Store</a></div>
+            </div>
+          </noscript>
+
+          <!-- Loading: shown only if /today takes longer than a moment. -->
+          <div class="dd-view dd-loading" id="dd-loading" hidden>
+            <p class="dd-wait" role="status">
+              <span class="dd-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span id="dd-loading-text">Loading today's debate…</span>
+            </p>
+          </div>
+
+          <!-- Off, resting, not started, couldn't load, offline: one calm card. -->
+          <div class="dd-view" id="dd-note" hidden>
+            <div class="dd-card">
+              <h2 class="dd-h2" id="dd-note-title" tabindex="-1"></h2>
+              <p id="dd-note-text"></p>
+              <p class="dd-next" id="dd-note-next" hidden><span id="dd-note-next-label"></span> <time id="dd-note-countdown"></time></p>
+              <div class="cta-row">
+                <button type="button" class="btn btn-primary" id="dd-note-finish" hidden></button>
+                <button type="button" class="btn btn-primary" id="dd-note-retry" hidden>Try again</button>
+                <a class="btn btn-secondary" id="dd-note-app" href="/get">Get the app</a>
+              </div>
+              <p class="dd-status" id="dd-note-status" role="status"></p>
+            </div>
+          </div>
+
+          <!-- The web app's first-run gate (web/app.html): age, then consent. -->
+          <div class="dd-view" id="dd-gate" hidden>
+            <div class="dd-card dd-gate" id="dd-gate-card" aria-labelledby="dd-gate-title" role="group"></div>
+          </div>
+
+          <!-- Topic and side. -->
+          <div class="dd-view" id="dd-pick" hidden>
+            <div class="dd-card dd-open" id="dd-open" hidden>
+              <p class="dd-open-text" id="dd-open-text"></p>
+              <div class="cta-row">
+                <button type="button" class="btn btn-secondary" id="dd-open-finish"></button>
+              </div>
+              <p class="fineprint">Starting today's debate closes it.</p>
+            </div>
+            <div class="dd-card">
+              <p class="eyebrow" id="dd-pick-eyebrow">Today's topic</p>
+              <h2 class="dd-topic" id="dd-topic" tabindex="-1"></h2>
+              <p class="dd-teaser" id="dd-teaser"></p>
+              <fieldset class="dd-sides">
+                <legend class="dd-legend">Pick your side. Merc argues the other one.</legend>
+                <div class="dd-side-row">
+                  <button type="button" class="dd-side" data-side="for" aria-pressed="false"><span class="dd-side-name">For</span><span class="dd-side-sub">I agree</span></button>
+                  <button type="button" class="dd-side" data-side="against" aria-pressed="false"><span class="dd-side-name">Against</span><span class="dd-side-sub">I disagree</span></button>
+                </div>
+              </fieldset>
+              <p class="fineprint dd-once">One try a day: once you start, your side is locked in.</p>
+              <div class="cta-row">
+                <button type="button" class="btn btn-primary" id="dd-start" disabled>Start the debate</button>
+              </div>
+              <p class="dd-status" id="dd-pick-status" role="status"></p>
+            </div>
+          </div>
+
+          <!-- Five rounds. -->
+          <div class="dd-view" id="dd-play" hidden>
+            <div class="dd-card dd-play">
+              <div class="dd-playhead">
+                <p class="dd-play-topic" id="dd-play-topic"></p>
+                <p class="dd-play-side" id="dd-play-side"></p>
+              </div>
+              <ol class="dd-tiles" id="dd-play-tiles" aria-label="Your tiles so far"></ol>
+              <ol class="dd-thread" id="dd-thread"></ol>
+              <div class="dd-alert" id="dd-alert" role="alert" hidden></div>
+              <form class="dd-form" id="dd-form" novalidate>
+                <label class="dd-label" for="dd-input" id="dd-round-label"></label>
+                <textarea class="dd-input" id="dd-input" rows="4" maxlength="400" aria-describedby="dd-hint dd-count" autocomplete="off" spellcheck="true"></textarea>
+                <div class="dd-formfoot">
+                  <p class="dd-hint" id="dd-hint">One or two sentences works best.</p>
+                  <p class="dd-count" id="dd-count">0/400</p>
+                </div>
+                <div class="cta-row">
+                  <button type="submit" class="btn btn-primary" id="dd-send" disabled>Send argument</button>
+                </div>
+              </form>
+              <div class="cta-row dd-finish" id="dd-finish" hidden>
+                <button type="button" class="btn btn-primary" id="dd-see-result">See your result</button>
+              </div>
+              <p class="sr-only" id="dd-live" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <!-- The result. -->
+          <div class="dd-view" id="dd-done" hidden>
+            <div class="dd-card dd-done">
+              <p class="eyebrow" id="dd-done-eyebrow"></p>
+              <h2 class="dd-score" id="dd-score-heading" tabindex="-1"><span id="dd-score"></span><span class="dd-score-of">/100</span></h2>
+              <ol class="dd-tiles dd-tiles--big" id="dd-done-tiles" aria-label="Your five tiles"></ol>
+              <dl class="dd-coach">
+                <div><dt>You did well</dt><dd id="dd-well"></dd></div>
+                <div><dt>Try tomorrow</dt><dd id="dd-try"></dd></div>
+              </dl>
+              <p class="dd-streak" id="dd-streak"></p>
+              <p class="dd-next" id="dd-next">Next debate in <time id="dd-countdown"></time></p>
+              <div class="cta-row" id="dd-play-today" hidden><button type="button" class="btn btn-secondary" id="dd-play-today-btn">Play today's debate</button></div>
+              <div class="cta-row dd-share-row">
+                <button type="button" class="btn btn-primary" id="dd-share">Share result</button>
+                <button type="button" class="btn btn-secondary" id="dd-copy">Copy result</button>
+                <button type="button" class="btn btn-secondary" id="dd-image">Share image</button>
+              </div>
+              <p class="dd-status" id="dd-share-status" role="status"></p>
+              <details class="dd-more">
+                <summary>Your stats</summary>
+                <dl class="dd-stats" id="dd-stats"></dl>
+              </details>
+              <details class="dd-more">
+                <summary>Read your debate</summary>
+                <ol class="dd-thread" id="dd-done-thread"></ol>
+              </details>
+              <p class="fineprint">Want more of Merc? <a href="/get">Get Mercurius on the App Store</a>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="dd-erase" id="dd-erase-row" hidden>
+          <button type="button" class="dd-erase-btn" id="dd-erase">Delete my data</button>
+        </div>
+        <p class="dd-status dd-erase-status" id="dd-erase-status" role="status"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <a class="footer-logo" href="/"><img src="/assets/brand/mercurius-wordmark.svg" alt="Mercurius home" width="120" height="23" /></a>
+        <p class="footer-tagline">Guided, not given.</p>
+      </div>
+      <nav class="footer-nav" aria-label="Footer">
+        <ul>
+          <li><a href="/features.html">Features</a></li>
+          <li><a href="/modes.html">Modes</a></li>
+          <li><a href="/how-it-works.html">How it works</a></li>
+          <li><a href="/audience.html">Who it's for</a></li>
+          <li><a href="/trust.html">Responsibility</a></li>
+          <li><a href="/reels.html">Reels</a></li>
+          <li><a href="/privacy.html">Privacy</a></li>
+          <li><a href="/terms.html">Terms</a></li>
+          <li><a href="/support.html">Support</a></li>
+        </ul>
+      </nav>
+      <p class="footer-copy">© <span id="year">2026</span> Mercurius AI.</p>
+    </div>
+  </footer>
+
+  <script src="/script.js?v=12" defer></script>
+  <script src="/debate.js?v=2" defer></script>
+</body>
+</html>

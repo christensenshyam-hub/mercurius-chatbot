@@ -5,8 +5,9 @@ import PersistenceKit
 import UIKit
 #endif
 
-/// Reminder controls for the Progress hub and onboarding: the weekly nudges
-/// and the daily streak reminder (+ its time). Each switch turns on only its
+/// Reminder controls for the Progress hub and onboarding: the weekly nudges,
+/// the daily streak reminder (+ its time) and, while the game is on, the
+/// Daily Debate reminder (+ its own time, through the same picker). Each switch turns on only its
 /// own reminder, through `ReminderEnabler`, which asks for notification
 /// permission on enable.
 ///
@@ -28,6 +29,12 @@ public struct RemindersSection: View {
     private let nextLessonId: String?
     /// One plain weekly switch, no streak switch (onboarding).
     private let plain: Bool
+    /// The Daily Debate reminder's switch and time: only while the game is
+    /// on (the host knows; hidden while the feature is off).
+    private let showsDailyDebate: Bool
+    /// The Daily Debate switch was turned on here (permission granted): the
+    /// host tallies the opt-in and marks the result screen's ask answered.
+    private let onDailyDebateEnabled: (@MainActor () -> Void)?
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -52,13 +59,17 @@ public struct RemindersSection: View {
         scheduler: NotificationScheduler,
         streakStore: StreakStore? = nil,
         nextLessonId: String? = nil,
-        plain: Bool = false
+        plain: Bool = false,
+        showsDailyDebate: Bool = false,
+        onDailyDebateEnabled: (@MainActor () -> Void)? = nil
     ) {
         self.store = store
         self.scheduler = scheduler
         self.streakStore = streakStore
         self.nextLessonId = nextLessonId
         self.plain = plain
+        self.showsDailyDebate = showsDailyDebate
+        self.onDailyDebateEnabled = onDailyDebateEnabled
     }
 
     /// The words on the switches.
@@ -69,6 +80,12 @@ public struct RemindersSection: View {
         static let dailyDetail = "Only while you have a streak going."
         static let plainTitle = "Remind me to practice"
         static let plainDetail = "Twice a week: Sunday at 6 PM and Wednesday at 7 PM."
+        static let debateTitle = "Daily Debate reminder"
+        static let debateDetail = "Once a day at your time. None on days you've already played."
+        static let debateTimeLabel = "Debate time"
+        /// The streak picker's spoken name once a second picker sits below
+        /// it (its visible label stays "Time").
+        static let streakTimeSpoken = "Streak reminder time"
     }
 
     public var body: some View {
@@ -86,13 +103,17 @@ public struct RemindersSection: View {
             }
 
             if !plain && store.enabled && authorized {
-                DatePicker(
-                    "Time",
-                    selection: Binding(get: { timeAsDate() }, set: { setTime($0) }),
-                    displayedComponents: .hourAndMinute
-                )
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.text)
+                timePicker("Time", selection: Binding(get: { timeAsDate() }, set: { setTime($0) }))
+                    .accessibilityLabel(showsDailyDebate ? Copy.streakTimeSpoken : "Time")
+            }
+
+            if !plain && showsDailyDebate {
+                toggle(.dailyDebate, title: Copy.debateTitle, detail: Copy.debateDetail)
+
+                if store.debateEnabled && authorized {
+                    timePicker(Copy.debateTimeLabel,
+                               selection: Binding(get: { debateTimeAsDate() }, set: { setDebateTime($0) }))
+                }
             }
 
             if Self.showsSettingsHelp(enableRefused: permissionDenied, systemDenied: systemDenied,
@@ -162,7 +183,15 @@ public struct RemindersSection: View {
 
     /// A reminder this form offers is switched on in the app's preferences.
     private var reminderWanted: Bool {
-        plain ? store.weeklyEnabled : (store.weeklyEnabled || store.enabled)
+        plain ? store.weeklyEnabled
+            : (store.weeklyEnabled || store.enabled || (showsDailyDebate && store.debateEnabled))
+    }
+
+    /// The one time picker every reminder's time uses.
+    private func timePicker(_ label: String, selection: Binding<Date>) -> some View {
+        DatePicker(label, selection: selection, displayedComponents: .hourAndMinute)
+            .font(BrandFont.body)
+            .foregroundStyle(BrandColor.text)
     }
 
     private var settingsHelp: some View {
@@ -203,6 +232,7 @@ public struct RemindersSection: View {
         switch kind {
         case .weekly: return store.weeklyEnabled
         case .daily: return store.enabled
+        case .dailyDebate: return store.debateEnabled
         }
     }
 
@@ -213,6 +243,7 @@ public struct RemindersSection: View {
             switch kind {
             case .weekly: store.weeklyEnabled = false
             case .daily: store.enabled = false
+            case .dailyDebate: store.debateEnabled = false
             }
             refreshSchedule()
             return
@@ -228,6 +259,7 @@ public struct RemindersSection: View {
             )
             authorized = granted
             permissionDenied = !granted
+            if granted, kind == .dailyDebate { onDailyDebateEnabled?() }
             systemDenied = await scheduler.notificationsDenied()
             pending.remove(kind)
         }
@@ -240,6 +272,20 @@ public struct RemindersSection: View {
         if store.enabled {
             refreshSchedule()
         }
+    }
+
+    private func setDebateTime(_ date: Date) {
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+        store.debateHour = comps.hour ?? ReminderStore.defaultDebateHour
+        store.debateMinute = comps.minute ?? 0
+        if store.debateEnabled {
+            refreshSchedule()
+        }
+    }
+
+    private func debateTimeAsDate() -> Date {
+        Calendar.current.date(bySettingHour: store.debateHour, minute: store.debateMinute, second: 0, of: Date())
+            ?? Date()
     }
 
     private func refreshSchedule() {

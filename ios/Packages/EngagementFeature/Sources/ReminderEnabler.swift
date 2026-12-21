@@ -12,6 +12,8 @@ public enum ReminderEnabler {
         case weekly
         /// The daily streak reminder.
         case daily
+        /// The Daily Debate reminder (its own time, `ReminderStore.debateHour`).
+        case dailyDebate
     }
 
     /// Ask for notification permission and, if granted, turn on `kind` — only
@@ -30,19 +32,42 @@ public enum ReminderEnabler {
         switch kind {
         case .weekly: store.weeklyEnabled = true
         case .daily: store.enabled = true
+        case .dailyDebate: store.debateEnabled = true
         }
         refresh(store: store, scheduler: scheduler, streakStore: streakStore, nextLessonId: nextLessonId)
         return true
     }
 
-    /// Turn every reminder off and cancel everything pending, daily and
-    /// weekly. Both preferences are stored as false rather than removed, so no
-    /// later re-plan can read them back as anything else.
+    /// Turn every reminder off and cancel everything pending: daily, weekly
+    /// and Daily Debate. The preferences are stored as false rather than
+    /// removed, so no later re-plan can read them back as anything else.
     @MainActor
     public static func disableAll(store: ReminderStore, scheduler: NotificationScheduler) {
         store.enabled = false
         store.weeklyEnabled = false
+        store.debateEnabled = false
         scheduler.cancel()
+    }
+
+    /// The Daily Debate reminder at `hour:minute`, from the result screen's
+    /// ask: asks for permission and, if granted, stores the time and turns
+    /// that reminder on (only that one), then re-plans. On denial nothing is
+    /// stored.
+    @MainActor
+    public static func enableDailyDebate(
+        hour: Int,
+        minute: Int,
+        store: ReminderStore,
+        scheduler: NotificationScheduler,
+        streakStore: StreakStore?,
+        nextLessonId: String? = nil
+    ) async -> Bool {
+        guard await scheduler.requestPermission() else { return false }
+        store.debateHour = min(max(hour, 0), 23)
+        store.debateMinute = min(max(minute, 0), 59)
+        store.debateEnabled = true
+        refresh(store: store, scheduler: scheduler, streakStore: streakStore, nextLessonId: nextLessonId)
+        return true
     }
 
     /// Re-plan every reminder from the stored preferences. The daily reminder

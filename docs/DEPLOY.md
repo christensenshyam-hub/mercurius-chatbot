@@ -223,6 +223,7 @@ is the founder's call, and it is not done.
 | `MAX_INFLIGHT` | concurrent Claude calls for the whole process; beyond it requests get `503 busy`, not a queue | `80` |
 | `DAILY_DEBATE_ENABLED` | Daily Debate for the apps (`/api/daily-debate/*`, docs/daily-debate/API.md). Ships off | `0` |
 | `DAILY_DEBATE_WEB_ENABLED` | Daily Debate on trymercurius.com too (needs the flag above as well; its own off switch) | `0` |
+| `DAILY_DEBATE_PRIVACY_CHECK` | Drop Merc's privacy notice when the argument holds no possible personal detail (founder's call: changes who sees the notice; docs/daily-debate/API.md 5.1) | `0` |
 | `DAILY_DEBATE_BUDGET_USD` | the day's spend on all debate calls; past it the debate rests (streak-safe) and lessons are untouched. Raise `DAILY_BUDGET_USD` by the same amount | `10` |
 | `DAILY_DEBATE_WEB_BUDGET_USD` | the day's spend on web debate calls, inside the budget above | `5` |
 | `IP_DAILY_DEBATE_USD` | one network's debate spend per day, its own bucket (not in `IP_DAILY_USD`) | `5` |

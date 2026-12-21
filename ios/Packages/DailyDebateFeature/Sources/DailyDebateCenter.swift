@@ -57,6 +57,10 @@ public final class DailyDebateCenter {
         weak var game: DailyDebateGameModel?
     }
 
+    /// The reminder ask on the result screen, wired by the host (nil: no
+    /// ask). See `DailyDebateReminderHooks`.
+    @ObservationIgnored public var reminderHooks: DailyDebateReminderHooks?
+
     /// A foreground refetches when the last answer is older than this.
     static let staleAfter: Duration = .seconds(60)
 
@@ -252,6 +256,15 @@ public final class DailyDebateCenter {
 
     /// A tap on Share or Copy.
     func noteShared() { tally(.shared) }
+
+    /// The reminder ask was accepted and permission granted.
+    func noteReminderOptIn() { tally(.notificationOptedIn) }
+
+    /// Whether the result screen's reminder ask was answered (device only).
+    var reminderOfferAnswered: Bool {
+        get { store.reminderOfferAnswered }
+        set { store.reminderOfferAnswered = newValue }
+    }
 
     private func tally(_ event: DailyDebateTallyEvent) {
         let api = api

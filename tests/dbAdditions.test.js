@@ -461,3 +461,23 @@ describe('Daily Debate model-call slots', () => {
     assert.equal((await db.ddAttempt(s, 3)).modelCalls, 0);
   });
 });
+
+describe('Daily Debate under-13 marker (D9)', () => {
+  test('ddMarkUnder13 sets under13_at once (the first time is kept); ddDeleteRounds removes every round of that attempt only', async () => {
+    const s = sid();
+    await db.getOrCreateSession(s);
+    const row = { sessionId: s, puzzleNumber: 4, topicId: 'dogs-vs-cats', side: 'for', client: 'ios', productDay: '2026-12-18', startedAt: Date.now() };
+    assert.equal(await db.ddInsertAttempt(row), true);
+    assert.equal(await db.ddInsertAttempt({ ...row, puzzleNumber: 5 }), true);
+    assert.equal((await db.ddAttempt(s, 4)).under13At, null);
+    await db.ddClaimRound(s, 4, 1, 'arg one', { now: 1000 });
+    await db.ddClaimRound(s, 5, 1, 'arg other', { now: 1000 });
+    assert.equal(await db.ddMarkUnder13(s, 4, 2000), true);
+    assert.equal(await db.ddMarkUnder13(s, 4, 3000), true);
+    assert.equal((await db.ddAttempt(s, 4)).under13At, 2000);
+    assert.equal((await db.ddAttempt(s, 5)).under13At, null);
+    assert.equal(await db.ddMarkUnder13(s, 99, 3000), false);
+    assert.equal(await db.ddDeleteRounds(s, 4), 1);
+    assert.equal((await db.ddClaimRound(s, 5, 1, 'x', { now: 1001 })).inFlight, true, 'the other attempt keeps its claim');
+  });
+});
