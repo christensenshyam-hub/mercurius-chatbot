@@ -110,13 +110,18 @@ public enum DailyDebateReminderOffer {
 
 extension DailyDebateCenter {
     /// Today, for the reminder planner (`.off` hides every reminder,
-    /// `.unknown` leaves them as they are).
+    /// `.unknown` leaves them as they are). `.off` while the app's 7-day
+    /// under-13 block holds (founder decision D9): no "today's debate is
+    /// open" reminder for a device Daily Debate is shut on. Reading
+    /// `isAgeBlocked` makes recording the block an observed change, so the
+    /// host's `onChange(of: reminderDay)` clears the reminders at once.
     public var reminderDay: DailyDebateReminderDay {
         reminderDay(localDay: DailyDebateReminderDay.dayKey(Date()))
     }
 
     func reminderDay(localDay: String) -> DailyDebateReminderDay {
-        DailyDebateReminderDay.resolve(isActive: isActive, live: today, cached: store.cachedToday,
+        if isAgeBlocked { return .off }
+        return DailyDebateReminderDay.resolve(isActive: isActive, live: today, cached: store.cachedToday,
                                        failure: failure, localDay: localDay,
                                        liveIsCurrent: (secondsUntilNext() ?? 0) > 0)
     }

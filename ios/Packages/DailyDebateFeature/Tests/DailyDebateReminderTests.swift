@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Observation
 import NetworkingKit
 import PersistenceKit
 @testable import DailyDebateFeature
@@ -104,6 +105,43 @@ struct DailyDebateReminderDayTests {
         #expect(abs(next.timeIntervalSinceNow - 3600) < 5)
         center.deactivate()
         #expect(center.reminderDay(localDay: Self.fixtureDay) == .unknown)
+    }
+
+    @Test("Under 13 found mid-debate (D9): the 7-day block turns the reminders off at once, and they come back when it lifts")
+    @MainActor
+    func ageBlockTurnsRemindersOff() async throws {
+        let api = FakeDebating()
+        let open = Fixture.today(attempt: Fixture.attempt(), canStart: false)
+        await api.script(today: [.success(open), .success(open)])
+        let block = FakeAgeBlock()
+        let center = Fixture.center(api, ageBlock: block)
+        await center.activate(true)
+        #expect(center.reminderDay(localDay: Self.fixtureDay) == .open)
+
+        // Recording the block is an observed change of reminderDay, so the
+        // host's onChange(of:) refreshes (and clears) the reminders.
+        var changed = false
+        withObservationTracking {
+            _ = center.reminderDay
+        } onChange: {
+            changed = true
+        }
+        center.didSeeUnderThirteen(puzzleNumber: open.attempt?.puzzleNumber ?? 1)
+        #expect(changed)
+        #expect(block.records == 1)
+        #expect(center.reminderDay(localDay: Self.fixtureDay) == .off)
+        #expect(center.reminderDay == .off)
+
+        // The 7 days are up: back to what today's answer says.
+        block.active = false
+        #expect(center.reminderDay(localDay: Self.fixtureDay) == .open)
+    }
+
+    @Test("A device already under the gate's block gets no Daily Debate reminder, even before an answer")
+    @MainActor
+    func gateBlockKeepsRemindersOff() {
+        let center = Fixture.center(FakeDebating(), ageBlock: FakeAgeBlock(active: true))
+        #expect(center.reminderDay(localDay: Self.fixtureDay) == .off)
     }
 }
 
