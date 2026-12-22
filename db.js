@@ -4,6 +4,42 @@ const logger = require('./lib/logger');
 const { PROGRESS_STATUS_RANK, INT4_MAX } = require('./lib/schemas');
 const productDay = require('./lib/productDay');
 
+// The call log's columns on the usage ledger (R2 fixes, docs/r2-fixes/
+// CALL_LOG.md; written by lib/claudeCall, null on every row that is not a
+// model call and on rows from before them). One list for both drivers' ALTERs
+// and for recordUsage, so a column can't be in one and missing in another.
+//   call_type        what the call was for (lib/callLog CALL_TYPES)
+//   prompt_version   8 hex of the system prompt's static part's sha256, after
+//                    the prompt's name when it has one (card-1.0123abcd)
+//   effort, thinking the settings sent ('default' thinking = none sent)
+//   max_tokens       the output cap sent
+//   request_id       Anthropic's id for the request
+//   ttft_ms          a stream's first text, from sending the request to the
+//                    API (first_token_ms is the student's, see initSchema)
+//   first_event_ms   a stream's first event of any kind, same start
+//   thinking_tokens  of output_tokens, how many were thinking
+//   stop_reason      as the API gave it
+//   validation       the server's check of the reply: a short code
+//   retry_count      which of our own tries this was (0 = the first)
+//   sdk_retries      how many times the SDK sent this call again by itself
+//   device_hash      HMAC of the session id; only beside a session id
+const CALL_LOG_COLUMNS = Object.freeze([
+  ['call_type', 'TEXT'],
+  ['prompt_version', 'TEXT'],
+  ['effort', 'TEXT'],
+  ['thinking', 'TEXT'],
+  ['max_tokens', 'INTEGER'],
+  ['request_id', 'TEXT'],
+  ['ttft_ms', 'INTEGER'],
+  ['first_event_ms', 'INTEGER'],
+  ['thinking_tokens', 'INTEGER'],
+  ['stop_reason', 'TEXT'],
+  ['validation', 'TEXT'],
+  ['retry_count', 'INTEGER'],
+  ['sdk_retries', 'INTEGER'],
+  ['device_hash', 'TEXT'],
+].map((c) => Object.freeze(c)));
+
 // ─── Database abstraction: PostgreSQL (production) or SQLite (local dev) ───
 const DATABASE_URL = process.env.DATABASE_URL;
 const USE_PG = !!DATABASE_URL;
@@ -281,6 +317,8 @@ async function initSchema() {
       -- Additive and nullable: a build without them never names them.
       ALTER TABLE usage ADD COLUMN IF NOT EXISTS first_token_ms INTEGER DEFAULT NULL;
       ALTER TABLE usage ADD COLUMN IF NOT EXISTS held_back INTEGER DEFAULT NULL;
+      -- The call log (CALL_LOG_COLUMNS above): additive and nullable too.
+      ${CALL_LOG_COLUMNS.map(([name, type]) => `ALTER TABLE usage ADD COLUMN IF NOT EXISTS ${name} ${type} DEFAULT NULL;`).join('\n      ')}
 
       -- One row of aggregates per product day (STREAK_TZ), written by the
       -- scheduler once the day is over and rewritten idempotently (keyed on
@@ -343,6 +381,33 @@ async function initSchema() {
         PRIMARY KEY (session_id, item_id)
       );
       CREATE INDEX IF NOT EXISTS idx_curriculum_progress_session ON curriculum_progress(session_id);
+
+      -- Practice sets being written, or written in the last 24 h
+      -- (lib/practice/jobs.js). items: sealed tokens only. request: what was
+      -- asked for, which can hold the student's own problem, so it is cleared
+      -- when the job ends. The FK is there for the same reason as
+      -- curriculum_progress': nothing can be written for an erased session.
+      CREATE TABLE IF NOT EXISTS practice_jobs (
+        job_id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES sessions(session_id),
+        request_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('running', 'done', 'failed', 'cancelled')),
+        requested INTEGER NOT NULL,
+        request TEXT,
+        items TEXT NOT NULL DEFAULT '[]',
+        dropped TEXT NOT NULL DEFAULT '[]',
+        error TEXT,
+        crisis INTEGER NOT NULL DEFAULT 0,
+        turn_used INTEGER NOT NULL DEFAULT 0,
+        lease_owner TEXT,
+        lease_until BIGINT NOT NULL DEFAULT 0,
+        deadline_at BIGINT NOT NULL,
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL,
+        UNIQUE (session_id, request_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_practice_jobs_running ON practice_jobs(status, lease_until);
+      CREATE INDEX IF NOT EXISTS idx_practice_jobs_created ON practice_jobs(created_at);
     `);
   } else {
     sqliteDb.exec(`
@@ -433,7 +498,8 @@ async function initSchema() {
         answered INTEGER DEFAULT NULL,
         bytes INTEGER DEFAULT NULL,
         first_token_ms INTEGER DEFAULT NULL,
-        held_back INTEGER DEFAULT NULL
+        held_back INTEGER DEFAULT NULL,
+        ${CALL_LOG_COLUMNS.map(([name, type]) => `${name} ${type} DEFAULT NULL`).join(',\n        ')}
       );
       CREATE INDEX IF NOT EXISTS idx_usage_ts ON usage(ts);
       CREATE INDEX IF NOT EXISTS idx_usage_session ON usage(session_id, ts);
@@ -479,6 +545,28 @@ async function initSchema() {
         FOREIGN KEY (session_id) REFERENCES sessions(session_id)
       );
       CREATE INDEX IF NOT EXISTS idx_curriculum_progress_session ON curriculum_progress(session_id);
+      CREATE TABLE IF NOT EXISTS practice_jobs (
+        job_id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('running', 'done', 'failed', 'cancelled')),
+        requested INTEGER NOT NULL,
+        request TEXT,
+        items TEXT NOT NULL DEFAULT '[]',
+        dropped TEXT NOT NULL DEFAULT '[]',
+        error TEXT,
+        crisis INTEGER NOT NULL DEFAULT 0,
+        turn_used INTEGER NOT NULL DEFAULT 0,
+        lease_owner TEXT,
+        lease_until INTEGER NOT NULL DEFAULT 0,
+        deadline_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (session_id, request_id),
+        FOREIGN KEY (session_id) REFERENCES sessions(session_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_practice_jobs_running ON practice_jobs(status, lease_until);
+      CREATE INDEX IF NOT EXISTS idx_practice_jobs_created ON practice_jobs(created_at);
     `);
     // Migrate existing SQLite DB: add new columns if missing
     const cols = sqliteDb.prepare('PRAGMA table_info(sessions)').all().map(c => c.name);
@@ -521,6 +609,10 @@ async function initSchema() {
     // block above.
     if (!usageCols.includes('first_token_ms')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN first_token_ms INTEGER DEFAULT NULL');
     if (!usageCols.includes('held_back')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN held_back INTEGER DEFAULT NULL');
+    // The call log's columns — see CALL_LOG_COLUMNS.
+    for (const [name, type] of CALL_LOG_COLUMNS) {
+      if (!usageCols.includes(name)) sqliteDb.exec(`ALTER TABLE usage ADD COLUMN ${name} ${type} DEFAULT NULL`);
+    }
   }
 
   // Privacy: the name columns are dead (no reader or writer remains in the
@@ -584,6 +676,12 @@ function num(v) {
 // lesson_events.unit or reports.resolved_at).
 function numOrNull(v) {
   return v == null ? null : num(v);
+}
+
+// A practice_jobs row with its BIGINT columns as numbers (pg gives strings).
+function practiceJobRow(row) {
+  if (!row) return null;
+  return { ...row, lease_until: num(row.lease_until), deadline_at: num(row.deadline_at), created_at: num(row.created_at), updated_at: num(row.updated_at) };
 }
 
 // Run one mutation and return how many rows it touched (pg rowCount / SQLite
@@ -1412,6 +1510,9 @@ module.exports = {
   //   usageSummarySince does not count it as a call or an error.
   //   `firstTokenMs` / `heldBack` (streamed chat/lesson turns only): see the
   //   schema notes in initSchema.
+  //   The call log's fields (CALL_LOG_COLUMNS) are optional and come from
+  //   lib/claudeCall. `device_hash` is dropped with the session id: a row
+  //   that settles after an erasure, or that never had an id, carries none.
   //   usageSummarySince(tsMs)           → { calls, usd, byRoute: [{ route,
   //                                       calls, usd }], errors: [{ route,
   //                                       error_kind, count }] } for the admin
@@ -1428,12 +1529,19 @@ module.exports = {
       const tsRaw = Number(row.ts);
       const ts = Number.isFinite(tsRaw) && tsRaw > 0 ? Math.round(tsRaw) : Date.now();
       const cost = Number(pick('costUsd', 'cost_usd'));
+      const sessionId = wasErased(pick('sessionId', 'session_id')) ? null : str(pick('sessionId', 'session_id'));
+      const camel = (name) => name.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+      const callLog = CALL_LOG_COLUMNS.map(([name, type]) => {
+        if (name === 'device_hash' && sessionId === null) return null;
+        const value = pick(camel(name), name);
+        return type === 'INTEGER' ? optNonNegInt(value) : str(value);
+      });
+      const columns = ['ts', 'session_id', 'ip_hash', 'route', 'kind', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'status', 'error_kind', 'duration_ms', 'trace_id', 'answered', 'bytes', 'first_token_ms', 'held_back', ...CALL_LOG_COLUMNS.map(([name]) => name)];
       await query(
-        `INSERT INTO usage (ts, session_id, ip_hash, route, kind, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, status, error_kind, duration_ms, trace_id, answered, bytes, first_token_ms, held_back)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO usage (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
         [
           ts,
-          wasErased(pick('sessionId', 'session_id')) ? null : str(pick('sessionId', 'session_id')),
+          sessionId,
           str(pick('ipHash', 'ip_hash')),
           str(row.route, 'unknown'),
           str(row.kind, 'unknown'),
@@ -1451,6 +1559,7 @@ module.exports = {
           optInt(row.bytes),
           optNonNegInt(pick('firstTokenMs', 'first_token_ms')),
           flag(pick('heldBack', 'held_back')),
+          ...callLog,
         ],
       );
       return true;
@@ -1771,6 +1880,7 @@ module.exports = {
   //                                  product day, because a restart still
   //                                  reads today's rows back
   //   purgeLessonEventsBefore(tsMs)  lesson_events.ts < tsMs
+  //   purgePracticeJobsBefore(tsMs)  practice_jobs.created_at < tsMs
   //   inactiveSessionIds(beforeTsMs, limit = 200)
   //                                  → session ids with last_active < before,
   //                                    least-recent first, so the scheduler
@@ -1802,6 +1912,10 @@ module.exports = {
     return purgeBatched('purgeLessonEventsBefore', 'lesson_events', 'id', 'ts < ?', [num(tsMs)]);
   },
 
+  async purgePracticeJobsBefore(tsMs) {
+    return purgeBatched('purgePracticeJobsBefore', 'practice_jobs', 'job_id', 'created_at < ?', [num(tsMs)]);
+  },
+
   async inactiveSessionIds(beforeTsMs, limit = 200) {
     try {
       const lim = Math.round(Number(limit));
@@ -1814,6 +1928,76 @@ module.exports = {
       logger.error({ err: e }, 'inactiveSessionIds failed');
       throw e;
     }
+  },
+
+  // ─── Practice jobs (lib/practice/jobs.js) ───
+  // Every write but the insert is one conditional UPDATE, and says whether it
+  // changed the row: only the process that holds the lease of a running job
+  // can write to it, and a claim works only on a lease that is over.
+  /** → true when the row is new; false when this request already made one. */
+  async createPracticeJob({ jobId, sessionId, requestId, requested, request, owner, leaseUntil, deadlineAt, now }) {
+    return (await execCount(
+      `INSERT INTO practice_jobs (job_id, session_id, request_id, status, requested, request, lease_owner, lease_until, deadline_at, created_at, updated_at)
+       VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id, request_id) DO NOTHING`,
+      [jobId, sessionId, requestId, requested, request, owner, leaseUntil, deadlineAt, now, now],
+    )) > 0;
+  },
+
+  async getPracticeJob(jobId) {
+    return practiceJobRow(await queryOne('SELECT * FROM practice_jobs WHERE job_id = ?', [jobId]));
+  },
+
+  async findPracticeJob(sessionId, requestId) {
+    return practiceJobRow(await queryOne('SELECT * FROM practice_jobs WHERE session_id = ? AND request_id = ?', [sessionId, requestId]));
+  },
+
+  async claimPracticeJob(jobId, owner, now, leaseUntil) {
+    return (await execCount(
+      "UPDATE practice_jobs SET lease_owner = ?, lease_until = ?, updated_at = ? WHERE job_id = ? AND status = 'running' AND lease_until < ?",
+      [owner, leaseUntil, now, jobId, now],
+    )) > 0;
+  },
+
+  async renewPracticeJob(jobId, owner, leaseUntil) {
+    return (await execCount(
+      "UPDATE practice_jobs SET lease_until = ? WHERE job_id = ? AND lease_owner = ? AND status = 'running'",
+      [leaseUntil, jobId, owner],
+    )) > 0;
+  },
+
+  async releasePracticeJob(jobId, owner, turnUsed) {
+    return (await execCount(
+      "UPDATE practice_jobs SET lease_owner = NULL, lease_until = 0, turn_used = ? WHERE job_id = ? AND lease_owner = ? AND status = 'running'",
+      [turnUsed ? 1 : 0, jobId, owner],
+    )) > 0;
+  },
+
+  async savePracticeJob(jobId, owner, { items, dropped, turnUsed, leaseUntil, now }) {
+    return (await execCount(
+      "UPDATE practice_jobs SET items = ?, dropped = ?, turn_used = ?, lease_until = ?, updated_at = ? WHERE job_id = ? AND lease_owner = ? AND status = 'running'",
+      [items, dropped, turnUsed ? 1 : 0, leaseUntil, now, jobId, owner],
+    )) > 0;
+  },
+
+  async finishPracticeJob(jobId, owner, { status, error, crisis, now }) {
+    return (await execCount(
+      "UPDATE practice_jobs SET status = ?, error = ?, crisis = ?, request = NULL, lease_owner = NULL, lease_until = 0, updated_at = ? WHERE job_id = ? AND lease_owner = ? AND status = 'running'",
+      [status, error, crisis ? 1 : 0, now, jobId, owner],
+    )) > 0;
+  },
+
+  /** Any process may cancel, for the session that owns the job. */
+  async cancelPracticeJob(jobId, sessionId, now) {
+    return (await execCount(
+      "UPDATE practice_jobs SET status = 'cancelled', request = NULL, lease_owner = NULL, lease_until = 0, updated_at = ? WHERE job_id = ? AND session_id = ? AND status = 'running'",
+      [now, jobId, sessionId],
+    )) > 0;
+  },
+
+  /** Running jobs nobody is working on, oldest first. */
+  async idlePracticeJobs(now, limit) {
+    const rows = await query("SELECT job_id FROM practice_jobs WHERE status = 'running' AND lease_until < ? ORDER BY created_at LIMIT ?", [now, limit]);
+    return rows.map((r) => r.job_id);
   },
 
   // ─── Health ───
@@ -1854,7 +2038,7 @@ module.exports = {
   // cascade. Returns the per-table row counts for an auditable receipt.
   async deleteSession(sessionId) {
     // Child tables first (FK order), then the parent `sessions` row.
-    const base = ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress'];
+    const base = ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'practice_jobs'];
     const optional = ['xp_ledger', 'progression', 'student_memory'];
     noteErased(sessionId);
 

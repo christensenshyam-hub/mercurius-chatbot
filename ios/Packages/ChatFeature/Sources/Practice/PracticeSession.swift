@@ -355,6 +355,18 @@ public struct PracticeItemState: Equatable, Sendable {
     }
 }
 
+/// A question that is ready for a student who was waiting for it: spoken
+/// once by VoiceOver, without moving its focus.
+public struct PracticeArrival: Equatable, Sendable {
+    public let itemId: String
+    public let text: String
+
+    public init(itemId: String, text: String) {
+        self.itemId = itemId
+        self.text = text
+    }
+}
+
 /// The practice screen's model: one fresh, independent item at a time
 /// (Spec R2 Pass 2 "Practice this" / "Try one on your own"). It starts
 /// generating the moment the screen opens; there is nothing to finish
@@ -383,8 +395,14 @@ public final class PracticeSessionModel {
     public private(set) var notice: String?
     /// What happened to the last report.
     public private(set) var reportOutcome: ChatViewModel.ReportOutcome?
+    /// Graded answers the device couldn't save yet, oldest first.
+    private var unsaved: [PracticeAttempt] = []
+    /// A checked answer isn't saved: the screen says so and offers another try.
+    public var saveFailed: Bool { !unsaved.isEmpty }
     /// The level of the item on screen.
     public private(set) var level: PracticeLevel?
+    /// The question that just came (spoken once).
+    public private(set) var arrival: PracticeArrival?
 
     @ObservationIgnored private let service: PracticeServing
     @ObservationIgnored private let reporting: Reporting?
@@ -394,6 +412,10 @@ public final class PracticeSessionModel {
     @ObservationIgnored let telemetry: CoachTelemetry?
     @ObservationIgnored private var servedStems: [String] = []
     @ObservationIgnored private var loadGeneration = 0
+    /// The question being written (`PracticeJobRun`), and what was asked.
+    @ObservationIgnored private var run: PracticeJobRun?
+    @ObservationIgnored private var hasLeft = false
+    @ObservationIgnored var jobPolicy = PracticeJobPolicy()
     @ObservationIgnored private var started = false
     @ObservationIgnored var now: () -> Date = Date.init
     @ObservationIgnored var makeId: () -> String = { UUID().uuidString }
@@ -430,14 +452,47 @@ public final class PracticeSessionModel {
         await loadItem(level: harder ? .challenge : nil)
     }
 
+    /// "Try again" after a failure: the same request. A job that is still
+    /// going is picked up where it is.
+    public func retry() async {
+        await loadItem(level: level, sameJob: true)
+    }
+
+    /// The student closed the screen: the question is stopped on the server,
+    /// and dropped if it still comes.
+    public func leave() {
+        guard !hasLeft else { return }
+        hasLeft = true
+        loadGeneration += 1
+        run?.cancel()
+        run = nil
+        if phase == .loading { phase = .failed(reason: Self.genericFailure, retryable: true) }
+    }
+
+    /// The app is on screen again: ask for the job as it is now, and go on
+    /// with it if the connection was given up meanwhile.
+    public func returnedToForeground() async {
+        guard let run, !hasLeft else { return }
+        if phase == .loading {
+            run.wake()
+        } else if case .failed = phase, run.jobId != nil {
+            await retry()
+        }
+    }
+
     private func archive(_ state: PracticeItemState) {
         guard !completed.contains(where: { $0.item.itemId == state.item.itemId }) else { return }
         completed.append(state)
     }
 
     /// A newer load wins: an older one's item, arriving late, is dropped.
-    private func loadItem(level: PracticeLevel?) async {
+    private func loadItem(level: PracticeLevel?, sameJob: Bool = false) async {
         started = true
+        hasLeft = false
+        if !sameJob {
+            run?.cancel()
+            run = nil
+        }
         loadGeneration += 1
         let generation = loadGeneration
         current = nil
@@ -455,21 +510,62 @@ public final class PracticeSessionModel {
             return
         }
         do {
+            if let jobs = service as? PracticeJobService {
+                do {
+                    try await loadByJob(jobs, request: request, generation: generation)
+                    return
+                } catch PracticeError.jobsUnsupported {
+                    run = nil   // an older server: ask it the older way
+                }
+                guard generation == loadGeneration else { return }
+            }
             let response = try await service.practiceItems(request)
             guard generation == loadGeneration, !Task.isCancelled else { return }
-            let served = Set(servedStems)
-            guard let item = response.items.first(where: { !served.contains(Self.stem($0)) }) else {
-                phase = .failed(reason: Self.noValidItem, retryable: true)
-                return
-            }
-            servedStems.append(Self.stem(item))
-            current = PracticeItemState(item: item)
-            phase = .ready
+            if !show(response.items) { phase = .failed(reason: Self.noValidItem, retryable: true) }
         } catch {
             guard generation == loadGeneration else { return }
-            if Self.isCancellation(error) { return }
+            if Self.isCancellation(error) {
+                if run != nil { leave() }
+                return
+            }
             phase = Self.failure(for: error)
         }
+    }
+
+    /// One question as a job (docs/r2-fixes/CONTRACT-PASS1.md section 4).
+    private func loadByJob(_ service: PracticeJobService, request: PracticeItemsRequest, generation: Int) async throws {
+        let run: PracticeJobRun
+        if let going = self.run, !going.isOver, !going.isCancelled {
+            run = going
+        } else {
+            run = PracticeJobRun(service: service, request: PracticeJobRequest(request, requestId: UUID().uuidString),
+                                 policy: jobPolicy)
+            self.run = run
+        }
+        try await run.open()
+        let end = try await run.follow { [weak self] items in
+            guard let self, generation == self.loadGeneration else { return false }
+            guard self.results.isCurrent else {   // erased meanwhile
+                self.leave()
+                return false
+            }
+            return !self.show(items.map(\.item))
+        }
+        guard generation == loadGeneration else { return }
+        self.run = nil
+        // It ended, and nothing that could be shown had come.
+        if let end { throw end.error }
+    }
+
+    /// Show the first question not served here before. False: none of them.
+    private func show(_ items: [PracticeItem]) -> Bool {
+        let served = Set(servedStems)
+        guard results.isCurrent, let item = items.first(where: { !served.contains(Self.stem($0)) }) else { return false }
+        servedStems.append(Self.stem(item))
+        current = PracticeItemState(item: item)
+        phase = .ready
+        arrival = PracticeArrival(itemId: item.itemId, text: Self.questionReady)
+        return true
     }
 
     public static func stem(_ item: PracticeItem) -> String {
@@ -528,8 +624,9 @@ public final class PracticeSessionModel {
             correct: result.outcome == .correct, eligible: result.eligible, submittedAt: now(),
             launchSource: launch.source, excluded: state.isExcluded,
             submissionId: state.submission?.submissionId, reason: result.reason, item: state.item)
-        results.record(attempt)
-        if state.isExcluded { results.exclude(itemId: state.item.itemId) }
+        unsaved.append(attempt)
+        retrySave()
+        if state.isExcluded { excludeResult(itemId: state.item.itemId) }
         // Spec R2 §10: the server's eligibility only (no grade is logged).
         if result.eligible, !state.isExcluded {
             telemetry?.record(.independentSubmission, once: attempt.submissionId ?? "item:\(attempt.itemId)",
@@ -537,6 +634,21 @@ public final class PracticeSessionModel {
         }
         state.markRecorded()
         current = state
+    }
+
+    /// Save what isn't saved yet (after each grade, and "Try saving again").
+    /// The attempt keeps its submission id, so it can't count twice.
+    public func retrySave() {
+        while let attempt = unsaved.first {
+            do { try results.record(attempt) } catch { return }
+            unsaved.removeFirst()
+        }
+    }
+
+    /// Out of every score, in the store and in an attempt still to be saved.
+    private func excludeResult(itemId: String) {
+        for i in unsaved.indices where unsaved[i].itemId == itemId { unsaved[i].excluded = true }
+        results.exclude(itemId: itemId)
     }
 
     // MARK: - After a miss
@@ -592,7 +704,7 @@ public final class PracticeSessionModel {
             current = now
             // Merc found the item itself wrong: it never counts (spec §5.4,
             // §7), and the screen offers a replacement.
-            if now.invalidatedByMerc, !wasExcluded, now.recorded { results.exclude(itemId: itemId) }
+            if now.invalidatedByMerc, !wasExcluded, now.recorded { excludeResult(itemId: itemId) }
             guard let next, let turnBefore else { return true }
             return next.turn > turnBefore || next.status != .open
         } catch {
@@ -627,7 +739,7 @@ public final class PracticeSessionModel {
         let firstReport = !state.reported
         state.markReported()
         current = state
-        if firstReport, state.recorded, !state.invalidatedByMerc { results.exclude(itemId: state.item.itemId) }
+        if firstReport, state.recorded, !state.invalidatedByMerc { excludeResult(itemId: state.item.itemId) }
         let outcome = await sendReport(for: state, reason: reason)
         reportOutcome = outcome
         return outcome
@@ -698,6 +810,11 @@ public final class PracticeSessionModel {
     public static let feedbackFailure = "Merc's question didn't load. Try again."
     /// The server's own copy for a set that took too long (lib/practice/routes COPY.timeout).
     public static let tookTooLong = "That took too long. Try again."
+    /// The server or its answer was at fault.
+    public static let couldNotWrite = "Merc couldn't write a question just now. Try again."
+    /// The questions were thrown away on the server (a day old).
+    public static let questionsGone = "Those questions aren't available any more. Try again for new ones."
+    static let questionReady = "Your question is ready."
 
     public static func failure(for error: Error) -> Phase {
         switch error {
@@ -713,6 +830,8 @@ public final class PracticeSessionModel {
             // The model took too long (504 `timeout`): the server's own copy,
             // never "The server hit an error". Another try usually works.
             return .failed(reason: message ?? tookTooLong, retryable: true)
+        case PracticeError.jobNotFound:
+            return .failed(reason: questionsGone, retryable: true)
         case APIError.unknown(let underlying) where underlying.contains("422"):
             return .failed(reason: noValidItem, retryable: true)
         case APIError.server(let status) where status == 503:
@@ -721,6 +840,9 @@ public final class PracticeSessionModel {
             return code == "coach_disabled"
                 ? .failed(reason: unavailable, retryable: false)
                 : .failed(reason: message, retryable: true)
+        case APIError.server, APIError.decoding, APIError.invalidModelOutput, APIError.unknown:
+            // What it means here, never "The server hit an error".
+            return .failed(reason: couldNotWrite, retryable: true)
         case let error as APIError:
             return .failed(reason: error.userFacingMessage, retryable: error.isRetryable)
         default:

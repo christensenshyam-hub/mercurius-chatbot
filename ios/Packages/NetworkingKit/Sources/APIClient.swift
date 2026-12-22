@@ -23,6 +23,10 @@ public final class APIClient: Sendable {
     /// delegate routes each stream's callbacks (`SSEStreamRouter`).
     let streamSession: URLSession
     let streamRouter: SSEStreamRouter
+    /// Practice job streams, with their own shorter limits
+    /// (`environment.practiceJobIdleTimeout`); the chat's stay as they are.
+    let practiceJobSession: URLSession
+    let practiceJobRouter: SSEStreamRouter
     let sessionIdentity: SessionIdentity
     /// Whether the device's network path is up (`NetworkPathMonitor`); nil
     /// until known. Injectable so tests don't depend on the host's network.
@@ -71,6 +75,18 @@ public final class APIClient: Sendable {
             delegate: router,
             delegateQueue: nil
         )
+        let jobRouter = SSEStreamRouter()
+        self.practiceJobRouter = jobRouter
+        self.practiceJobSession = URLSession(
+            configuration: Self.streamingConfiguration(
+                streamingTimeout: environment.practiceJobIdleTimeout,
+                wholeStream: environment.practiceJobIdleTimeout * 5,
+                protocolClasses: config.protocolClasses,
+                proxy: config.connectionProxyDictionary
+            ),
+            delegate: jobRouter,
+            delegateQueue: nil
+        )
         // Start watching the path now, so the first failure already knows
         // whether the device is online.
         NetworkPathMonitor.shared.start()
@@ -80,21 +96,23 @@ public final class APIClient: Sendable {
         // A session keeps its delegate until it is invalidated. Streams still
         // running finish first.
         streamSession.finishTasksAndInvalidate()
+        practiceJobSession.finishTasksAndInvalidate()
     }
 
     /// The streaming session's configuration: each stream's idle timeout
     /// (`streamingTimeout`, 60 s in production) and a whole-reply cap of four
     /// times that (240 s). The server lets a stream run up to 150 s; the cap
     /// must stay comfortably above that or a long, legitimate reply is cut
-    /// off as `.timeout`.
+    /// off as `.timeout`. `wholeStream` sets another cap (practice jobs).
     static func streamingConfiguration(
         streamingTimeout: TimeInterval,
+        wholeStream: TimeInterval? = nil,
         protocolClasses: [AnyClass]?,
         proxy: [AnyHashable: Any]?
     ) -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = streamingTimeout
-        config.timeoutIntervalForResource = streamingTimeout * 4
+        config.timeoutIntervalForResource = wholeStream ?? streamingTimeout * 4
         config.waitsForConnectivity = false
         // Disable response caching — SSE responses should never be cached,
         // and cache lookups can delay delivery.
@@ -228,12 +246,7 @@ public final class APIClient: Sendable {
         // A route's own refusal codes (e.g. practice's 422 `cannot_generate`),
         // read before the shared mapping, which keeps only the status. A
         // crisis body still outranks everything (`validate`).
-        if let mapError, !(200...299).contains(http.statusCode),
-           Self.errorBody(from: data)?.isCrisis != true,
-           let mapped = mapError(http.statusCode, data) {
-            throw mapped
-        }
-        try Self.validate(statusCode: http.statusCode, data: data)
+        try Self.validate(statusCode: http.statusCode, data: data, mapError: mapError)
         if Self.isInterceptedPage(http, data: data) {
             throw APIError.unreachableOnThisNetwork
         }
@@ -252,6 +265,15 @@ public final class APIClient: Sendable {
     // networking layers in other packages can share the same status-code
     // → `APIError` mapping. Keeps error UX consistent across every
     // network call in the app.
+
+    /// `validate` with a route's own refusals first.
+    static func validate(statusCode: Int, data: Data, mapError: ((Int, Data) -> Error?)?) throws {
+        if let mapError, !(200...299).contains(statusCode), errorBody(from: data)?.isCrisis != true,
+           let mapped = mapError(statusCode, data) {
+            throw mapped
+        }
+        try validate(statusCode: statusCode, data: data)
+    }
 
     public static func validate(statusCode: Int, data: Data) throws {
         if (200...299).contains(statusCode) { return }

@@ -88,6 +88,10 @@ describe('pickModel', () => {
     assert.equal(out.error, null);
   });
 
+  test('Haiku 5.5 is on the default allowlist', () => {
+    assert.equal(pickModel('claude-haiku-5-5', 'claude-sonnet-4-6').model, 'claude-haiku-5-5');
+  });
+
   test('rejects a requested model that is not on the allowlist', () => {
     const out = pickModel('gpt-5-turbo-ultra', 'claude-sonnet-4-6');
     assert.equal(out.model, null);

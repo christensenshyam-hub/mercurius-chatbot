@@ -47,6 +47,9 @@ public struct PracticeView: View {
             }
         }
         .task { await model.start() }
+        .onDisappear { model.leave() }
+        .onReturnToApp { await model.returnedToForeground() }
+        .announcing(model.arrival)
         .reportFeedbackAlert(reportFeedback)
     }
 
@@ -68,6 +71,8 @@ public struct PracticeView: View {
     public static let reportedNote = "Thanks. This problem won't count toward anything."
     public static let invalidatedNote = "Merc rechecked: this problem had a mistake in it. It won't count toward anything."
     public static let transientNote = "Results from this screen aren't saved."
+    public static let saveFailedNote = "Merc checked your answer, but it didn't save on this device."
+    public static let saveRetryLabel = "Try saving again"
     public static let thinkingCopy = "Merc is thinking…"
     public static let questionRetry = "Merc's question didn't load."
 
@@ -111,6 +116,7 @@ public struct PracticeView: View {
         case .ready:
             if let state = model.current {
                 PracticeItemPanel(state: state, notice: model.notice, driver: model)
+                if model.saveFailed { UnsavedAnswerNote { model.retrySave() } }
                 afterItem(state)
             }
         }
@@ -146,7 +152,7 @@ public struct PracticeView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if retryable {
-                BrandButton("Try again", style: .primary) { Task { await model.next() } }
+                BrandButton("Try again", style: .primary) { Task { await model.retry() } }
                     .frame(maxWidth: 240)
             }
         }
@@ -258,4 +264,58 @@ public struct PracticeView: View {
         .accessibilityHint("Tell us this problem looks wrong. It won't count, and you can get another.")
     }
 
+}
+
+extension View {
+    /// Run `action` when the app comes back from the background (not after a
+    /// glance at Control Center, which leaves connections alone).
+    public func onReturnToApp(_ action: @escaping @MainActor () async -> Void) -> some View {
+        modifier(ReturnToApp(action: action))
+    }
+
+    /// Say that a question is ready, once, leaving VoiceOver's focus where it is.
+    public func announcing(_ arrival: PracticeArrival?) -> some View {
+        onChange(of: arrival) { _, arrival in
+            if let arrival { AccessibilityNotification.Announcement(arrival.text).post() }
+        }
+    }
+}
+
+private struct ReturnToApp: ViewModifier {
+    let action: @MainActor () async -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var wasAway = false
+
+    func body(content: Content) -> some View {
+        content.onChange(of: scenePhase) { _, phase in
+            if phase == .background { wasAway = true }
+            guard phase == .active, wasAway else { return }
+            wasAway = false
+            Task { await action() }
+        }
+    }
+}
+
+/// A checked answer the device couldn't save: said plainly, with another try
+/// (Practice, and Study's sessions). Nothing else on the screen stops.
+public struct UnsavedAnswerNote: View {
+    let onRetry: () -> Void
+
+    public init(onRetry: @escaping () -> Void) {
+        self.onRetry = onRetry
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Label(PracticeView.saveFailedNote, systemImage: "exclamationmark.circle")
+                .font(BrandFont.caption)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(PracticeView.saveRetryLabel, action: onRetry)
+                .font(BrandFont.caption.weight(.semibold))
+                .foregroundStyle(BrandColor.accentText)
+                .frame(minHeight: 44)
+        }
+        .accessibilityElement(children: .contain)
+    }
 }

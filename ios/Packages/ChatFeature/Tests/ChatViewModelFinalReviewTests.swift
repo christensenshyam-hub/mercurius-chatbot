@@ -237,7 +237,7 @@ struct ChatViewModelFinalReviewTests {
         #expect(model.messages.first { $0.id == z }?.coach?.status == .open)
     }
 
-    @Test("data-safety F2: a card that arrives after New chat is saved in its own thread, with its study encounter")
+    @Test("data-safety F2: a card that arrives after New chat is saved in its own thread; unanswered, it saves no study topic")
     func lateCardAfterNewChat() async {
         let store = InMemoryChatStore()
         let client = CoachStreamClient()
@@ -262,8 +262,8 @@ struct ChatViewModelFinalReviewTests {
         let card = MessageMeta.decode(saved?.meta)?.coach
         #expect(card?.card?.cardId == "c1")
         #expect(card?.status == .inactive)
-        #expect(study.encounters.count == 1)
-        #expect(study.encounters.first?.1 == chemistryThread)
+        // R2 fixes pass 1: this expected an encounter for the arrival alone.
+        #expect(study.encounters.isEmpty)
         // Reopened from History, the card is there (folded, one tap from live).
         #expect(await model.openConversation(id: chemistryThread))
         #expect(model.messages.first { $0.id == answerId }?.coach?.isSetAside == true)

@@ -54,6 +54,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 
 const { spawnServer } = require('./support/spawnServer');
+const { canonicalSubject } = require('../lib/coach/subjects');
 
 const FIX = path.join(__dirname, 'fixtures', 'spec-r2');
 const TRANSCRIPT = path.join(FIX, 'wire', 'pass3-transcript.json');
@@ -69,7 +70,8 @@ const scripted = (question, card) => `${question} MOCK_SAY_B64:${b64(card)}`;
 const cardSkill = (f) => {
   const block = JSON.parse(/<merc_asks>([\s\S]*?)<\/merc_asks>/.exec(f.card)[1]);
   const { subject, topic, skill, objective } = block.skill;
-  return { version: 1, subject, topic, skill, objective };
+  // On a card the subject is always one of the server's own names.
+  return { version: 1, subject: canonicalSubject(subject), topic, skill, objective };
 };
 
 // An answer whose model-written skill names the student's teacher: the
@@ -436,7 +438,7 @@ describe('Spec R2 Pass 3 wire transcript (server side of the iOS contract)', () 
     assert.ok(!served.includes(s.body.items[0].question));
   });
 
-  test('§7 Build a test: 10 questions = two plan calls in test mode; the second avoids the first\'s stems', () => {
+  test('§7 Build a test: 10 questions = two plan requests in test mode; the second avoids the first\'s stems', () => {
     const a = step('test-plan-1');
     const b = step('test-plan-2');
     assert.deepEqual([a.status, b.status], [200, 200]);
@@ -447,12 +449,13 @@ describe('Spec R2 Pass 3 wire transcript (server side of the iOS contract)', () 
     for (const q of firstChem) assert.ok(b.request.plan[1].avoid.includes(q), 'chunk 2 avoids chunk 1');
     const all = [...a.body.items, ...b.body.items].map((i) => i.question);
     assert.equal(new Set(all).size, all.length, 'no question twice in the test');
-    // The mock re-writes the first review's chemistry question once it is
-    // past the five stems `avoid` carries: the app drops it (it was coached),
-    // so the test is one question shorter, honestly (StudyWireReplayTests).
+    // The first review's chemistry question is past the five stems `avoid`
+    // carries by now, and it was coached: it must not come back as new. (The
+    // mock wrote it again until each question had its own call; the app still
+    // drops one that does.)
     const firstReview = step('quick-review').body.items.find((i) => i.planIndex === 1).question;
     assert.ok(!b.request.plan[1].avoid.includes(firstReview));
-    assert.ok(b.body.items.some((i) => i.question === firstReview));
+    assert.ok(!all.includes(firstReview));
   });
 
   test('test mode: nothing before submission; one grade request; review opens the targeted question', () => {

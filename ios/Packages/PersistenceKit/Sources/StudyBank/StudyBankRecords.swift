@@ -11,6 +11,8 @@ import SwiftData
 public final class StudySkillRecord {
     @Attribute(.unique) public var id: UUID
     public var subject: String
+    /// Added with the fixed subject list; nil on older rows.
+    public var course: String?
     public var topic: String
     public var skill: String
     public var objective: String
@@ -26,6 +28,7 @@ public final class StudySkillRecord {
     init(_ value: StudySkill) {
         id = value.id
         subject = value.subject
+        course = value.course
         topic = value.topic
         skill = value.skill
         objective = value.objective
@@ -41,6 +44,7 @@ public final class StudySkillRecord {
 
     func update(from value: StudySkill) {
         if subject != value.subject { subject = value.subject }
+        if course != value.course { course = value.course }
         if topic != value.topic { topic = value.topic }
         if skill != value.skill { skill = value.skill }
         if objective != value.objective { objective = value.objective }
@@ -53,14 +57,12 @@ public final class StudySkillRecord {
         if origin != value.origin.rawValue { origin = value.origin.rawValue }
     }
 
+    /// Read through the fixed subject list, whatever the row was saved as.
     var value: StudySkill {
-        var skill = StudySkill(id: id, subject: subject, topic: topic, skill: self.skill, objective: objective,
-                               createdAt: createdAt, lastUsedAt: lastUsedAt, lastPracticedAt: lastPracticedAt,
-                               encounterCount: encounterCount, prioritized: prioritized,
-                               origin: StudySkill.Origin(rawValue: origin) ?? .chat)
-        skill.dedupeKey = dedupeKey
-        skill.assigned = assigned
-        return skill
+        StudySkill(id: id, subject: subject, course: course, topic: topic, skill: skill, objective: objective,
+                   createdAt: createdAt, lastUsedAt: lastUsedAt, lastPracticedAt: lastPracticedAt,
+                   encounterCount: encounterCount, prioritized: prioritized,
+                   origin: StudySkill.Origin(rawValue: origin) ?? .chat)
     }
 }
 

@@ -8,7 +8,7 @@
     "{{mid:N}}": "a server-minted messageId (answer_done / coach / coach_state)",
     "{{cid:N}}": "a server-minted cardId",
     "{{tok:N}}": "a server-signed card token (sent back with the next reply)",
-    "{{rtok:N}}": "a server-signed retry token (sent back to POST /api/coach/retry)"
+    "{{rtok:N}}": "a server-signed retry token (POST /api/coach/retry) from an answer whose card failed on a server before the card call; no frame carries one now"
   },
   "steps": [
     {
@@ -36,7 +36,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           }
         ],
         "sessionId": "{{sid}}",
@@ -70,6 +70,7 @@
             "cardId": "{{cid:1}}",
             "turn": 0,
             "kind": "single_choice",
+            "itemType": "concept",
             "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
             "choices": [
               {
@@ -78,11 +79,11 @@
               },
               {
                 "id": "b",
-                "label": "Stay the same"
+                "label": "Decrease"
               },
               {
                 "id": "c",
-                "label": "Decrease"
+                "label": "Stay the same"
               }
             ]
           },
@@ -122,7 +123,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           },
           {
             "role": "assistant",
@@ -155,7 +156,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.\n\n"
+          "text": "That choice would mean the result changes with every number, and here only one condition decides it.\n\n"
         },
         {
           "type": "answer_done",
@@ -171,12 +172,24 @@
           "cardId": "{{cid:1}}",
           "turn": 1,
           "status": "open",
+          "prompt": "After the first step is done, which given value is still left over?",
+          "kind": "single_choice",
+          "choices": [
+            {
+              "id": "a",
+              "label": "The first value"
+            },
+            {
+              "id": "b",
+              "label": "The second value"
+            }
+          ],
           "practiceOffer": null,
           "token": "{{tok:2}}"
         },
         {
           "type": "complete",
-          "reply": "Good thinking: that is the step that matters. The key idea is that the method stays the same while the numbers change.",
+          "reply": "That choice would mean the result changes with every number, and here only one condition decides it.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,
@@ -199,7 +212,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           },
           {
             "role": "assistant",
@@ -250,7 +263,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           },
           {
             "role": "assistant",
@@ -276,7 +289,7 @@
           "turn": 0,
           "submissionId": "{{sub:2}}",
           "token": "{{tok:1}}",
-          "choiceId": "b"
+          "choiceId": "c"
         }
       },
       "status": 200,
@@ -302,7 +315,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           },
           {
             "role": "assistant",
@@ -318,7 +331,7 @@
           },
           {
             "role": "user",
-            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
           }
         ],
         "sessionId": "{{sid}}",
@@ -352,25 +365,26 @@
             "cardId": "{{cid:2}}",
             "turn": 0,
             "kind": "single_choice",
+            "itemType": "concept",
             "prompt": "If the inside changed to x³, what factor would go in front of the cosine?",
             "choices": [
               {
                 "id": "a",
-                "label": "3x²"
-              },
-              {
-                "id": "b",
                 "label": "3x"
               },
               {
-                "id": "c",
+                "id": "b",
                 "label": "x³"
+              },
+              {
+                "id": "c",
+                "label": "3x²"
               }
             ]
           },
           "skill": {
             "version": 1,
-            "subject": "Calculus",
+            "subject": "Math",
             "topic": "Derivatives",
             "skill": "Chain rule",
             "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -403,7 +417,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
           },
           {
             "role": "assistant",
@@ -468,7 +482,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
           },
           {
             "role": "assistant",
@@ -558,7 +572,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
           },
           {
             "role": "assistant",
@@ -636,7 +650,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
           },
           {
             "role": "assistant",
@@ -688,7 +702,7 @@
           "practiceOffer": {
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -720,7 +734,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNhbGN1bHVzIiwidG9waWMiOiJEZXJpdmF0aXZlcyIsInNraWxsIjoiQ2hhaW4gcnVsZSIsIm9iamVjdGl2ZSI6IkRpZmZlcmVudGlhdGUgYSBjb21wb3NpdGUgdHJpZ29ub21ldHJpYyBmdW5jdGlvbiB3aXRoIHRoZSBjaGFpbiBydWxlLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
           },
           {
             "role": "assistant",
@@ -773,7 +787,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwic2tpbGwiOnsic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRGV0ZXJtaW5lIHByb2R1Y3QgeWllbGQgd2hlbiB0d28gcmVhY3RhbnQgYW1vdW50cyBhcmUga25vd24uIn19PC9tZXJjX2Fza3M+"
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           },
           {
             "role": "assistant",
@@ -887,9 +901,8 @@
           "v": 1,
           "requestId": "{{rid}}",
           "messageId": "{{mid:9}}",
-          "status": "unavailable",
-          "reason": "malformed",
-          "retryToken": "{{rtok:1}}"
+          "status": "none",
+          "reason": "dropped"
         },
         {
           "type": "complete",
@@ -910,7 +923,8 @@
       "path": "/api/coach/retry",
       "client": {
         "action": "retryQuestion",
-        "card": "malformed-card"
+        "card": "malformed-card",
+        "build": "older preview"
       },
       "request": {
         "sessionId": "{{sid}}",
@@ -928,11 +942,12 @@
           "cardId": "{{cid:3}}",
           "turn": 0,
           "kind": "single_choice",
+          "itemType": "concept",
           "prompt": "If one of the numbers in the problem doubled, which part of the answer would change first?",
           "choices": [
             {
               "id": "a",
-              "label": "The final result"
+              "label": "Nothing would change"
             },
             {
               "id": "b",
@@ -940,13 +955,13 @@
             },
             {
               "id": "c",
-              "label": "Nothing would change"
+              "label": "The final result"
             }
           ]
         },
         "skill": {
           "version": 1,
-          "subject": "General",
+          "subject": "Other",
           "topic": "Problem solving",
           "skill": "Checking a result",
           "objective": "Predict how a result changes when one given value changes."
@@ -961,7 +976,8 @@
       "path": "/api/coach/retry",
       "client": {
         "action": "retryQuestion",
-        "card": "malformed-card"
+        "card": "malformed-card",
+        "build": "older preview"
       },
       "request": {
         "sessionId": "{{sid}}",
@@ -979,11 +995,12 @@
           "cardId": "{{cid:4}}",
           "turn": 0,
           "kind": "single_choice",
+          "itemType": "concept",
           "prompt": "If one of the numbers in the problem doubled, which part of the answer would change first?",
           "choices": [
             {
               "id": "a",
-              "label": "The final result"
+              "label": "Nothing would change"
             },
             {
               "id": "b",
@@ -991,13 +1008,13 @@
             },
             {
               "id": "c",
-              "label": "Nothing would change"
+              "label": "The final result"
             }
           ]
         },
         "skill": {
           "version": 1,
-          "subject": "General",
+          "subject": "Other",
           "topic": "Problem solving",
           "skill": "Checking a result",
           "objective": "Predict how a result changes when one given value changes."
@@ -1012,7 +1029,8 @@
       "path": "/api/coach/retry",
       "client": {
         "action": "retryQuestion",
-        "card": "malformed-card"
+        "card": "malformed-card",
+        "build": "older preview"
       },
       "request": {
         "sessionId": "{{sid}}",
@@ -1066,9 +1084,8 @@
           "v": 1,
           "requestId": "{{rid}}",
           "messageId": "{{mid:10}}",
-          "status": "unavailable",
-          "reason": "malformed",
-          "retryToken": "{{rtok:2}}"
+          "status": "none",
+          "reason": "dropped"
         },
         {
           "type": "complete",

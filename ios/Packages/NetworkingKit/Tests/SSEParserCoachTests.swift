@@ -146,9 +146,24 @@ struct SSEParserCoachTests {
         } else { Issue.record("short_text opens without choices") }
     }
 
+    @Test("itemType is read when it is one this app knows, and never costs the card",
+          arguments: [(#""numeric""#, CoachItemType.numeric), (#""ai_literacy""#, .aiLiteracy), (#""drawing""#, nil), ("7", nil),
+                      ("null", nil)] as [(String, CoachItemType?)])
+    func itemType(_ sent: String, _ read: CoachItemType?) throws {
+        let json = #"{"type":"coach","v":1,"status":"open","card":{"cardId":"c","turn":0,"kind":"single_choice","itemType":"#
+            + sent + #","prompt":"Q","choices":[{"id":"a","label":"x"},{"id":"b","label":"y"}]},"token":"t"}"#
+        guard case .coach(let event)? = try parse(json), case .open(let card) = event.status else {
+            Issue.record("expected an open card"); return
+        }
+        #expect(card.itemType == read)
+    }
+
     @Test("status none and unavailable")
     func noneAndUnavailable() throws {
         #expect(try parse(#"{"type":"coach","v":1,"requestId":"r","messageId":"m","status":"none"}"#)
+            == .coach(CoachEvent(requestId: "r", messageId: "m", status: .none)))
+        // Two tries failed: the same silence (docs/r2-fixes/CONTRACT-PASS1.md section 3).
+        #expect(try parse(#"{"type":"coach","v":1,"requestId":"r","messageId":"m","status":"none","reason":"dropped"}"#)
             == .coach(CoachEvent(requestId: "r", messageId: "m", status: .none)))
         #expect(try parse(#"{"type":"coach","v":1,"status":"unavailable","reason":"unsafe"}"#)
             == .coach(CoachEvent(requestId: nil, messageId: nil, status: .unavailable(reason: "unsafe"))))

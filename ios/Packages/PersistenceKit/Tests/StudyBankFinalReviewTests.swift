@@ -33,7 +33,7 @@ struct StudyBankFinalReviewTests {
         bank.upsertSession(session)
         do {
             let store = try SwiftDataStudyBankStore(url: url)
-            store.save(bank)
+            try store.save(bank)
         }
         // A later build's session (here: a payload this build can't read).
         do {
@@ -48,7 +48,7 @@ struct StudyBankFinalReviewTests {
             var loaded = store.load()
             #expect(loaded.sessions.isEmpty, "this build can't read it")
             loaded.setPrioritized(true, skillId: skillId)
-            store.save(loaded)    // any write to the bank
+            try store.save(loaded)    // any write to the bank
         }
         let config = ModelConfiguration("StudyBank", schema: SwiftDataStudyBankStore.schema, url: url)
         let container = try ModelContainer(for: SwiftDataStudyBankStore.schema, configurations: [config])
@@ -57,7 +57,7 @@ struct StudyBankFinalReviewTests {
         // "Delete my data" still removes it.
         do {
             let store = try SwiftDataStudyBankStore(url: url)
-            store.deleteAll()
+            try store.deleteAll()
         }
         let after = try ModelContainer(for: SwiftDataStudyBankStore.schema, configurations: [config])
         #expect(try after.mainContext.fetch(FetchDescriptor<StudySessionRecord>()).isEmpty)
@@ -71,7 +71,7 @@ struct StudyBankFinalReviewTests {
         bank.recordEncounter(chem, conversationId: nil, messageId: UUID(), now: t0)
         do {
             let store = try SwiftDataStudyBankStore(url: url)
-            store.save(bank)
+            try store.save(bank)
         }
         #expect(FileManager.default.fileExists(atPath: url.path))
         // This launch the file didn't open: memory only, but an erase still reaches the file.
@@ -79,7 +79,7 @@ struct StudyBankFinalReviewTests {
         #expect(!fallback.isPersistent)
         #expect(fallback.load().isEmpty)
         fallback.save(bank)
-        fallback.deleteAll()
+        try fallback.deleteAll()
         #expect(fallback.load().isEmpty)
         for suffix in ["", "-wal", "-shm"] {
             #expect(!FileManager.default.fileExists(atPath: url.path + suffix), "\(suffix) removed")

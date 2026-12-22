@@ -15,6 +15,7 @@ public struct StudyView: View {
     @State private var showBuildTest = false
     @State private var buildSubject: String?
     @State private var pendingDiscard: StudySession?
+    @State private var changeFailed = false
 
     public init(launcher: StudyLauncher) {
         self.launcher = launcher
@@ -31,6 +32,16 @@ public struct StudyView: View {
         return session.itemOrder.firstIndex { session.outcomes[$0] == nil } ?? session.itemOrder.count
     }
 
+    /// `stillWriting`: the set was closed while its questions were coming, so
+    /// it may have more than are here.
+    static func resumeLine(_ session: StudySession, stillWriting: Bool) -> String {
+        if session.itemOrder.isEmpty { return StudyCopy.notStarted }
+        let next = resumeIndex(session)
+        if session.state == .submitted || (next >= session.itemOrder.count && !stillWriting) { return StudyCopy.seeResults }
+        return StudyCopy.resumeLine(position: next,
+                                    total: stillWriting ? session.requestedCount : session.itemOrder.count)
+    }
+
     public var body: some View {
         NavigationStack {
             ScrollView {
@@ -38,6 +49,7 @@ public struct StudyView: View {
                     if !available {
                         banner(StudyCopy.unavailable, systemImage: "exclamationmark.circle")
                     }
+                    if bank.hasUnsavedChanges { unsavedNote }
                     if bank.offersInvitation {
                         SaveTopicsInvitationCard(onSave: { bank.acceptSaving() },
                                                  onNotNow: { bank.declineSaving() })
@@ -84,16 +96,27 @@ public struct StudyView: View {
         .confirmationDialog(StudyCopy.discardTitle, isPresented: Binding(
             get: { pendingDiscard != nil }, set: { if !$0 { pendingDiscard = nil } }), titleVisibility: .visible) {
             Button("Discard", role: .destructive) {
-                if let session = pendingDiscard { bank.removeSession(id: session.id) }
+                if let session = pendingDiscard { changeFailed = !bank.removeSession(id: session.id) }
                 pendingDiscard = nil
             }
             Button("Keep", role: .cancel) { pendingDiscard = nil }
         } message: {
             Text(StudyCopy.discardMessage)
         }
+        .alert(StudyCopy.changeNotSaved, isPresented: $changeFailed) { Button("OK", role: .cancel) {} }
     }
 
     // MARK: - Sections
+
+    private var unsavedNote: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            banner(StudyCopy.unsavedChanges, systemImage: "exclamationmark.circle")
+            Button(StudyCopy.retrySavingLabel) { bank.retrySaving() }
+                .font(BrandFont.caption.weight(.semibold))
+                .foregroundStyle(BrandColor.accentText)
+                .frame(minHeight: 44)
+        }
+    }
 
     private var notSavingNote: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
@@ -159,10 +182,7 @@ public struct StudyView: View {
                                     .font(BrandFont.bodyEmphasized)
                                     .foregroundStyle(BrandColor.text)
                                     .multilineTextAlignment(.leading)
-                                Text(session.state == .submitted || Self.resumeIndex(session) >= session.itemOrder.count
-                                     ? StudyCopy.seeResults
-                                     : StudyCopy.resumeLine(position: Self.resumeIndex(session),
-                                                            total: session.itemOrder.count))
+                                Text(Self.resumeLine(session, stillWriting: bank.isStillWriting(id: session.id, on: shelf)))
                                     .font(BrandFont.caption)
                                     .foregroundStyle(BrandColor.textSecondary)
                             }
@@ -262,7 +282,9 @@ public struct StudyView: View {
                     .disabled(!available)
                     .accessibilityHint("Starts a new question on this skill")
                     .contextMenu {
-                        Button(StudyCopy.removeLabel, role: .destructive) { bank.removeSkill(id: skill.id) }
+                        Button(StudyCopy.removeLabel, role: .destructive) {
+                            changeFailed = !bank.removeSkill(id: skill.id)
+                        }
                     }
                 }
             }

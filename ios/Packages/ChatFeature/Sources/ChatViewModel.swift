@@ -135,6 +135,9 @@ public final class ChatViewModel {
     /// only these bring the "Save topics" invitation, and only these are
     /// saved when it is accepted. A thread restored from History has none.
     @ObservationIgnored private var liveStudyExchanges: Set<UUID> = []
+    /// Answers whose "Save for review" the device refused: the chip says so
+    /// and stays tappable.
+    public private(set) var reviewSaveFailed: Set<UUID> = []
     /// The newest request's id: a card whose request isn't this one arrived
     /// late and never takes over the newest problem.
     @ObservationIgnored private var latestRequestId: String?
@@ -967,14 +970,21 @@ public final class ChatViewModel {
         messages[idx].coach = next
         if messages[idx].serverMessageId == nil { messages[idx].serverMessageId = event.messageId }
         persistUpdate(of: messages[idx])
-        // Spec §6: an eligible new question's skill goes to the study bank
-        // (when the student chose to save topics). The server decides
-        // eligibility (`bankEligible`: never chit-chat, safety, a lesson, a
-        // card reply or a direct request); one encounter per answer.
+        // The invitation may be about this exchange once it is over. Its
+        // topic is not saved for having arrived: only the student's answer to
+        // the card (`noteCardAnswered`) or a tap on save does that.
         if let card = next, card.bankEligible, card.skill != nil { liveStudyExchanges.insert(assistantId) }
-        if let card = next, card.bankEligible, let skill = card.skill, let study = studyTopics, study.savesTopics {
-            study.recordEncounter(skill: skill, conversationId: conversationId, messageId: assistantId)
-        }
+    }
+
+    /// The server accepted the student's reply to this card: with "Save
+    /// topics" on, its skill goes to the study bank (spec §6). The server
+    /// decides eligibility (`bankEligible`: never chit-chat, safety, a
+    /// lesson or a direct request), and an answer Merc took back has no
+    /// skill left; one encounter per answer, however many replies.
+    private func noteCardAnswered(_ card: CoachCardState?, messageId: UUID, conversationId: UUID?) {
+        guard let card, card.bankEligible, let skill = card.skill, let study = studyTopics, study.savesTopics
+        else { return }
+        study.recordEncounter(skill: skill, conversationId: conversationId, messageId: messageId)
     }
 
     /// The saved card of a message in `conversationId` (any thread).
@@ -1002,19 +1012,14 @@ public final class ChatViewModel {
     }
 
     /// A late `coach` frame for an answer whose thread the student left.
-    /// It is no longer the current request, so it lands inactive; its study
-    /// bank encounter is recorded under that thread.
+    /// It is no longer the current request, so it lands inactive. Nothing
+    /// goes to the study bank: the student hasn't answered it.
     private func applyStoredCoachEvent(_ event: CoachEvent, to assistantId: UUID, in conversationId: UUID?) {
-        var landed: CoachCardState?
         updateStoredCoach(of: assistantId, in: conversationId) { meta in
             guard let current = meta.coach else { return }
             if let id = event.messageId, let known = meta.serverMessageId, id != known { return }
-            landed = current.receiving(event, isCurrent: false)
-            meta.coach = landed
+            meta.coach = current.receiving(event, isCurrent: false)
             if meta.serverMessageId == nil { meta.serverMessageId = event.messageId }
-        }
-        if let card = landed, card.bankEligible, let skill = card.skill, let study = studyTopics, study.savesTopics {
-            study.recordEncounter(skill: skill, conversationId: conversationId, messageId: assistantId)
         }
     }
 
@@ -1026,10 +1031,22 @@ public final class ChatViewModel {
         guard let id else { return }
         if !messages.contains(where: { $0.id == id }) {
             // The thread was left after the reply's answer: move the saved card.
-            updateStoredCoach(of: id, in: requestConversationId) { meta in meta.coach?.apply(event) }
+            var answered = false
+            let moved = updateStoredCoach(of: id, in: requestConversationId) { meta in
+                answered = meta.coach?.submission != nil
+                meta.coach?.apply(event)
+            }
+            if answered { noteCardAnswered(moved, messageId: id, conversationId: requestConversationId) }
             return
         }
+        // Only a reply of the student's counts as an answer, not a card the
+        // server moved for another reason.
+        let before = messages.first { $0.id == id }?.coach
         updateCard(id) { $0.apply(event) }
+        let after = messages.first { $0.id == id }?.coach
+        if before?.submission != nil, before != after {
+            noteCardAnswered(after, messageId: id, conversationId: conversationId)
+        }
         if event.status == .finished || event.status == .explained {
             // `invalidated`: "Merc was wrong" closed it (the server files that
             // close under `coach_reply_total{status="invalidated"}`).
@@ -1337,14 +1354,18 @@ public final class ChatViewModel {
     /// The card's skill is already in the saved bank.
     public func isSavedForReview(_ messageId: UUID) -> Bool {
         guard let skill = savableSkill(for: messageId), let study = studyTopics else { return false }
-        return study.isSaved(skill: skill)
+        return study.isSaved(skill: skill, messageId: messageId)
     }
 
     /// The individual Save action (spec §6): this one skill, whatever the
     /// automatic choice; first in review; its score untouched. No request.
     public func saveForReview(messageId: UUID) {
         guard let skill = savableSkill(for: messageId), let study = studyTopics else { return }
-        study.saveForReview(skill: skill, conversationId: conversationId, messageId: messageId)
+        if study.saveForReview(skill: skill, conversationId: conversationId, messageId: messageId) {
+            reviewSaveFailed.remove(messageId)
+        } else {
+            reviewSaveFailed.insert(messageId)
+        }
     }
 
     /// "Save topics for practice?" may show at the end of the thread: never
@@ -1364,15 +1385,17 @@ public final class ChatViewModel {
         }
     }
 
-    /// "Save topics": saving starts now, with the exchanges the invitation
-    /// was about: the ones the student had in this thread during this app
-    /// run. Older chats, and older exchanges of a thread reopened from
-    /// History, are never imported (spec §6).
+    /// "Save topics": saving starts now, with the cards the student answered
+    /// in this thread during this app run. One they left or dismissed isn't
+    /// saved for them (its own "Save for review" is still there). Older
+    /// chats, and older exchanges of a thread reopened from History, are
+    /// never imported (spec §6).
     public func acceptStudyInvitation() {
         guard let study = studyTopics else { return }
         study.acceptSaving()
         for message in messages where liveStudyExchanges.contains(message.id) {
-            guard let skill = savableSkill(for: message.id) else { continue }
+            guard message.coach.map({ $0.replies > 0 }) == true, let skill = savableSkill(for: message.id)
+            else { continue }
             study.recordEncounter(skill: skill, conversationId: conversationId, messageId: message.id)
         }
     }
@@ -1454,14 +1477,8 @@ public final class ChatViewModel {
         if let cardId = next.card?.cardId {
             telemetry?.record(.cardDisplayed, once: cardId, ["active": "yes", "retried": "yes"])
         }
-        // The retried card is this answer's card: the study bank treats it
-        // as the frame that never came (one encounter per answer).
-        if next.bankEligible, let skill = next.skill {
-            liveStudyExchanges.insert(messageId)
-            if let study = studyTopics, study.savesTopics {
-                study.recordEncounter(skill: skill, conversationId: conversationId, messageId: messageId)
-            }
-        }
+        // The retried card is this answer's card, as if its frame had come.
+        if next.bankEligible, next.skill != nil { liveStudyExchanges.insert(messageId) }
     }
 
     /// A failure before the server could count the request (offline, the

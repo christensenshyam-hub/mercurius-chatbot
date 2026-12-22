@@ -1,7 +1,7 @@
 {
   "description": "Spec R2 §5.6 calculus: 2x cos(x²) and a chain-rule card with a different inner function.",
   "question": "Differentiate sin(x²).",
-  "model": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If the inside changed to x³, what factor would go in front of the cosine?\",\"choices\":[{\"id\":\"a\",\"label\":\"3x²\"},{\"id\":\"b\",\"label\":\"3x\"},{\"id\":\"c\",\"label\":\"x³\"}],\"skill\":{\"subject\":\"Calculus\",\"topic\":\"Derivatives\",\"skill\":\"Chain rule\",\"objective\":\"Differentiate a composite trigonometric function with the chain rule.\"}}</merc_asks>",
+  "model": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If the inside changed to x³, what factor would go in front of the cosine?\",\"choices\":[{\"id\":\"a\",\"label\":\"3x²\"},{\"id\":\"b\",\"label\":\"3x\"},{\"id\":\"c\",\"label\":\"x³\"}],\"key\":\"a\",\"skill\":{\"subject\":\"Calculus\",\"topic\":\"Derivatives\",\"skill\":\"Chain rule\",\"objective\":\"Differentiate a composite trigonometric function with the chain rule.\"}}</merc_asks>",
   "expect": {
     "answerIncludes": [
       "2x cos(x²)",

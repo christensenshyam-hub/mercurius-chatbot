@@ -10,6 +10,7 @@ public struct SavedTopicsView: View {
 
     @State private var confirmClear = false
     @State private var editing: StudySkill?
+    @State private var changeFailed = false
 
     public init(bank: StudyBankModel) {
         self.bank = bank
@@ -39,15 +40,15 @@ public struct SavedTopicsView: View {
                             }
                         }
                         .swipeActions {
-                            Button(StudyCopy.removeLabel, role: .destructive) { bank.removeSkill(id: skill.id) }
+                            Button(StudyCopy.removeLabel, role: .destructive) { remove(skill) }
                             Button(StudyCopy.editLabel) { editing = skill }
                         }
                         .contextMenu {
                             Button(StudyCopy.editLabel) { editing = skill }
-                            Button(StudyCopy.removeLabel, role: .destructive) { bank.removeSkill(id: skill.id) }
+                            Button(StudyCopy.removeLabel, role: .destructive) { remove(skill) }
                         }
                         .accessibilityAction(named: StudyCopy.editLabel) { editing = skill }
-                        .accessibilityAction(named: StudyCopy.removeLabel) { bank.removeSkill(id: skill.id) }
+                        .accessibilityAction(named: StudyCopy.removeLabel) { remove(skill) }
                     }
                 } header: {
                     Text(subject)
@@ -55,7 +56,7 @@ public struct SavedTopicsView: View {
                     if subject == StudyBankData.unassignedSubject { Text(StudyCopy.unassignedNote) }
                 }
             }
-            if !bank.data.isEmpty {
+            if bank.hasSavedData {
                 Section {
                     Button(StudyCopy.clearLabel, role: .destructive) { confirmClear = true }
                 }
@@ -68,31 +69,37 @@ public struct SavedTopicsView: View {
         } message: {
             Text(StudyCopy.clearMessage)
         }
+        .alert(StudyCopy.changeNotSaved, isPresented: $changeFailed) { Button("OK", role: .cancel) {} }
         .sheet(item: $editing) { skill in
             EditSkillView(skill: skill) { subject, topic, name in
-                bank.editSkill(id: skill.id, subject: subject, topic: topic, skill: name)
                 editing = nil
+                changeFailed = !bank.editSkill(id: skill.id, subject: subject.rawValue, topic: topic, skill: name)
             } onCancel: {
                 editing = nil
             }
         }
     }
+
+    private func remove(_ skill: StudySkill) {
+        changeFailed = !bank.removeSkill(id: skill.id)
+    }
 }
 
 /// Correct a skill's subject, topic and name (spec §6 "Let the student
-/// correct the subject").
+/// correct the subject"). The subject is picked from the fixed list, so an
+/// edit can't start a second name for the same one.
 struct EditSkillView: View {
-    let onSave: (String, String, String) -> Void
+    let onSave: (StudySubject, String, String) -> Void
     let onCancel: () -> Void
 
-    @State private var subject: String
+    @State private var subject: StudySubject
     @State private var topic: String
     @State private var name: String
 
-    init(skill: StudySkill, onSave: @escaping (String, String, String) -> Void, onCancel: @escaping () -> Void) {
+    init(skill: StudySkill, onSave: @escaping (StudySubject, String, String) -> Void, onCancel: @escaping () -> Void) {
         self.onSave = onSave
         self.onCancel = onCancel
-        _subject = State(initialValue: skill.assigned ? skill.subject : "")
+        _subject = State(initialValue: StudySubject.canonical(skill.subject))
         _topic = State(initialValue: skill.topic)
         _name = State(initialValue: skill.skill)
     }
@@ -100,7 +107,9 @@ struct EditSkillView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Subject", text: $subject)
+                Picker(StudyCopy.subjectLabel, selection: $subject) {
+                    ForEach(StudySubject.allCases) { Text($0.rawValue).tag($0) }
+                }
                 TextField("Topic", text: $topic)
                 TextField("Skill", text: $name)
             }
@@ -109,7 +118,6 @@ struct EditSkillView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { onSave(subject, topic, name) }
-                        .disabled(subject.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }

@@ -36,6 +36,7 @@ const {
   ChatRequest,
   CoachRetryRequest,
   PracticeItemsRequest,
+  PracticeJobRequest,
   PracticeGradeRequest,
   PracticeFeedbackRequest,
   ModeRequest,
@@ -103,12 +104,14 @@ const coachIntent = require('./lib/coach/intent');
 const coachPrompt = require('./lib/coach/prompt');
 const coachToken = require('./lib/coach/token');
 const coachDedupe = require('./lib/coach/dedupe');
-const { parseCard } = require('./lib/coach/card');
-const { cutCoachText, scrubCoachText } = require('./lib/coach/cutStage');
+const { requestCard } = require('./lib/coach/cardCall');
+const { scrubCoachText } = require('./lib/coach/cutStage');
 const coachFrames = require('./lib/coach/frames');
+const { quietReply, quietQuestion } = require('./lib/coach/quiet');
 const { buildCoachFrame } = coachFrames;
+const { callConfig, callParams } = require('./lib/callConfig');
+const { streamTwice, callTwice } = require('./lib/secondTry');
 const practiceRoutes = require('./lib/practice/routes');
-const practiceMemory = require('./lib/practice/memory');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -1241,7 +1244,8 @@ function basicsStatic(wantsBlocks) {
 // Helper routes answer in JSON, so a rule-1 hand-off has a JSON form
 // (HELPER_CRISIS_RULE) and the safety block still goes LAST. These prompts are
 // under the cache minimum, so they go out as plain strings.
-const helperSystem = (prompt) => systemBlocks.composeStatic([prompt, HELPER_CRISIS_RULE, SAFETY_CORE]);
+// `crisisRule`: a route whose reply has a fixed shape says it in its own fields.
+const helperSystem = (prompt, crisisRule = HELPER_CRISIS_RULE) => systemBlocks.composeStatic([prompt, crisisRule, SAFETY_CORE]);
 const QUIZ_SYSTEM = helperSystem(QUIZ_PROMPT);
 const REPORT_CARD_SYSTEM = helperSystem(REPORT_CARD_PROMPT);
 const CONCEPT_MAP_SYSTEM = helperSystem(CONCEPT_MAP_PROMPT);
@@ -1275,7 +1279,9 @@ function firstTextOf(response) {
 // (lib/claudeCall: it uses no daily turn of its own), and an ask that gave
 // an answer counts it. An ask that was refused or came back empty used no
 // turn, so the next one is not a follow-up and counts it if it answers.
-async function generateFromHistory(sessionId, { historyLimit, minMessages, systemPrompt, userMessage, maxTokens, errorLabel, route, req, turn = null }) {
+// `callType` / `attempt` label the call for the log (lib/callLog), and
+// `requiredArray` names the array a usable reply must have.
+async function generateFromHistory(sessionId, { historyLimit, minMessages, systemPrompt, userMessage, maxTokens, errorLabel, route, req, turn = null, callType, attempt = 0, requiredArray = null }) {
   // Prefer free-chat turns (lesson turns are their own threads); when the
   // session has no chat yet — a widget student who went straight into a
   // lesson and hit "Quiz me" — fall back to everything, which is what the
@@ -1297,6 +1303,9 @@ async function generateFromHistory(sessionId, { historyLimit, minMessages, syste
     ip: req && req.ip,
     traceId: req && req.traceId,
     followUp: Boolean(turn && turn.counted),
+    callType,
+    attempt,
+    validates: true,
     params: {
       model: HELPER_MODEL,
       max_tokens: maxTokens,
@@ -1306,7 +1315,10 @@ async function generateFromHistory(sessionId, { historyLimit, minMessages, syste
   });
   if (turn && response && typeof response.accounting === 'function' && response.accounting().answered) turn.counted = true;
   const raw = firstTextOf(response);
-  if (isCrisisReply(raw)) return { ...CRISIS_RESULT };
+  if (isCrisisReply(raw)) {
+    response.reportValidation('crisis');
+    return { ...CRISIS_RESULT };
+  }
   let parsed;
   try {
     parsed = JSON.parse(raw);
@@ -1319,14 +1331,17 @@ async function generateFromHistory(sessionId, { historyLimit, minMessages, syste
     // returns a clean error instead of throwing a 500.
     const match = raw.match(/\{[\s\S]*\}/);
     if (!match) {
+      response.reportValidation('malformed');
       return { error: 'parse_error', message: `Could not generate ${errorLabel} — try after a longer conversation.` };
     }
     try {
       parsed = JSON.parse(match[0]);
     } catch (e2) {
+      response.reportValidation('malformed');
       return { error: 'parse_error', message: `Could not generate ${errorLabel} — try after a longer conversation.` };
     }
   }
+  response.reportValidation(!requiredArray || Array.isArray(parsed && parsed[requiredArray]) ? 'ok' : 'shape');
   return parsed;
 }
 
@@ -1724,7 +1739,16 @@ function noteRefusedTurn(req, res, error, reason) {
     .catch((e) => logger.warn({ err: e && e.message }, 'refused-turn ledger row failed'));
 }
 
-function gate(req, res, { kind = 'chat', sessionId = null, counted = true } = {}) {
+// Why no model call may be made right now, or null: the gate's first three
+// checks, for calls made after a request was admitted (the question under an
+// answer, a practice set that is already running, a second try of either).
+function callsBlocked() {
+  if (draining) return 'restarting';
+  if (killSwitch.isKilled()) return 'service_disabled';
+  return spendCap.isCeilingExceeded() ? 'spend_cap' : null;
+}
+
+function gate(req, res, { kind = 'chat', sessionId = null, counted = true, queued = false } = {}) {
   if (draining) {
     return sendRefusal(req, res, {
       status: 503,
@@ -1766,6 +1790,9 @@ function gate(req, res, { kind = 'chat', sessionId = null, counted = true } = {}
   // allowance.
   const verdict = quotas.check({ sessionId, ip: req.ip, kind, ...(counted ? {} : { counted: false }) });
   if (verdict.ok) return false;
+  // `queued`: work that waits for room (a practice job) isn't refused for the
+  // in-flight caps, only for the daily ones.
+  if (queued && verdict.error === 'busy') return false;
   return refuseWithVerdict(req, res, verdict);
 }
 
@@ -2035,7 +2062,6 @@ const hydrateNetworkQuota = dailyLedgerRead('network', async (ip, since, day) =>
 // explanation. A card reply the token says can't be taken is refused as one
 // SSE error frame (streaming) or a 409 envelope, with no state change.
 // ---------------------------------------------------------------------------
-const COACH_BLOCK_TOKENS = 220;
 const COACH_OUTCOME_TOKENS = 180;
 const COACH_RETRY_MAX = 2;
 const COACH_REFUSAL_COPY = {
@@ -2047,6 +2073,16 @@ const COACH_REFUSAL_COPY = {
 };
 function sendCoachRefusal(req, res, code) {
   return sendRefusal(req, res, { status: 409, error: code, message: COACH_REFUSAL_COPY[code] || COACH_REFUSAL_COPY.coach_invalid });
+}
+
+/** An AbortController that fires when the student goes away (Stop, the app closed, the connection dropped). */
+function abortWhenGone(req, res) {
+  const gone = new AbortController();
+  const note = () => { if (!res.writableFinished) gone.abort(); };
+  // On the socket too: a client that left during a DB await has already closed it.
+  if (res.destroyed || !req.socket || req.socket.destroyed) note();
+  else res.once('close', note);
+  return gone;
 }
 
 function readQuotasBack(req, sessionId) {
@@ -2274,10 +2310,29 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   if (coachReply) res.once('finish', () => { if (res.statusCode >= 500) releaseCoachSubmission(); });
   // A crisis hand-off in the reply: no card, and a card it answers closes.
   const coachCloses = (reply) => isCrisisReply(reply) || homeworkGuard.crisisReply(reply);
-  // A sensitive turn never offers "Retry question" for a missing card: it
-  // gets none (spec §5.1: no learning card on a personal or safety matter).
-  const coachQuiet = (reply) => coachCloses(reply)
-    || homeworkGuard.safetyTopic(routeLatest) || needsSafetyBudget(routeLatest);
+  // No learning card on a personal or safety matter either (spec §5.1), nor
+  // under a reply that declines or sends the student to someone (lib/coach/quiet).
+  const coachQuiet = (reply) => coachCloses(reply) || quietReply(reply)
+    || homeworkGuard.safetyTopic(routeLatest) || needsSafetyBudget(routeLatest) || quietQuestion(routeLatest);
+  // An answer-first turn runs on the model and settings of lib/callConfig;
+  // every other turn on the tutor model, as always.
+  const turnModel = answerFirst ? callConfig('answer').model : chosenModel;
+  // The question under a finished answer: its own call (lib/coach/cardCall),
+  // or why there is none. The answer is already the student's, so nothing
+  // here may throw.
+  const cardFor = async (reply, { refused, stopReason, signal }) => {
+    const reason = coachFrames.noCardReason({ route: coachRoute, sensitive: refused || coachQuiet(reply), stopReason, answer: reply });
+    if (reason) return { status: 'none', reason };
+    // The rails gate() checks before a turn (the quotas are checked by the call).
+    const off = callsBlocked();
+    if (off) return { status: 'dropped', rule: off };
+    try {
+      return await requestCard({ question: coachQuestion, answer: reply, signal, blocked: callsBlocked, route: '/api/chat', sessionId, ip: req.ip, traceId: req.traceId });
+    } catch (err) {
+      logger.forRequest(req).error({ err: err && err.message }, 'coach card call failed');
+      return { status: 'dropped', rule: 'error' };
+    }
+  };
 
   // Save the new user message to DB. If the student attached an image with no
   // text (image-only turn), persist a marker instead of an empty string —
@@ -2413,7 +2468,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     // v2: the quality preamble / mode rules / response-mode contract are
     // baked into the unified prompt, so qualityPrefix + EXPAND_MODE_NOTE are
     // intentionally not used — response_mode + the deep nudge live inside it.
-    staticText = v2Static(isWidget, chosenModel, answerFirst);
+    staticText = v2Static(isWidget, turnModel, answerFirst);
     dynamicText = [buildRuntimeContext({
       mode: effectiveMode,
       responseMode,
@@ -2424,7 +2479,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   } else {
     // Legacy per-mode prompts (flag off): the quality preamble first so the
     // model reads concision + format guidance before the pedagogy.
-    staticText = legacyStatic(mode, isWidget, chosenModel, answerFirst);
+    staticText = legacyStatic(mode, isWidget, turnModel, answerFirst);
     dynamicText = [
       clubContext.dynamicClubBlock({ capabilities, meetingContext, blogContext }),
       responseMode === 'deep' ? EXPAND_MODE_NOTE : '',
@@ -2550,14 +2605,10 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         : mode === 'debate'
           ? Math.max(responseBudget.maxTokens, DEBATE_MIN_TOKENS)
           : responseBudget.maxTokens);
-    // Spec R2: an answer-first turn writes its card block after the answer;
-    // the block gets its own room so the answer's budget is unchanged (and a
-    // "show the steps" request gets the balanced budget's room).
-    const maxTokens = coachRoute.card
-      ? baseMaxTokens + COACH_BLOCK_TOKENS
-      : coachRoute.policy === 'coach_followup'
-        // Pass 2: the follow-up's outcome block (and its next question).
-        ? baseMaxTokens + COACH_OUTCOME_TOKENS
+    // Spec R2: a card reply gets room for its outcome block (and the next
+    // question in it), a "show the steps" request the balanced budget's.
+    const maxTokens = coachRoute.policy === 'coach_followup'
+      ? baseMaxTokens + COACH_OUTCOME_TOKENS
       : coachRoute.policy === 'direct'
         ? Math.max(baseMaxTokens, RESPONSE_MODE_BUDGETS.balanced.maxTokens)
         : baseMaxTokens;
@@ -2580,11 +2631,21 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     const problemThread = photoReattach.textView(trimmed);
     const problemTurn = !isCurriculumMsg
       && HOMEWORK_THINKING
-      && modelRequest.thinksOnProblems(chosenModel)
+      && modelRequest.thinksOnProblems(turnModel)
       && !needsSafetyBudget(latestUserMessage.content)
-      && homeworkGuard.looksLikeProblemWork(problemThread, { hasImage: Boolean(attachedImage), broad: modelRequest.usesBetweenTools(chosenModel) });
+      && homeworkGuard.looksLikeProblemWork(problemThread, { hasImage: Boolean(attachedImage), broad: modelRequest.usesBetweenTools(turnModel) });
     const callIntent = problemTurn ? 'problem' : 'turn';
-    const modelParams = {
+    // Spec R2: an answer-first turn's model, effort, time limits and prompt
+    // name come from lib/callConfig, and its deadlines are ours, so the SDK
+    // doesn't retry it: lib/secondTry does, once, inside those deadlines.
+    // Every other turn's request is built as before.
+    const answerCfg = answerFirst ? callConfig(problemTurn ? 'answer_problem' : 'answer') : null;
+    const callLabels = answerCfg
+      ? { callType: answerCfg.callType, promptVersion: answerCfg.promptVersion, maxRetries: answerCfg.maxRetries }
+      : { callType: 'answer' };
+    const modelParams = answerCfg ? callParams(answerCfg.callType, {
+      system: systemForApi, messages: messagesForApi, maxTokens, temperature,
+    }) : {
       model: chosenModel,
       max_tokens: modelRequest.maxTokensFor(chosenModel, callIntent, maxTokens),
       ...modelRequest.requestFields(chosenModel, callIntent, { temperature, effort: TUTOR_EFFORT }),
@@ -2696,15 +2757,11 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     // claude-sonnet-5-5, no crisis message in the thread, not a safety topic,
     // and never in safety text.
     const tidyWriting = (t) => homeworkGuard.stripMenu(homeworkGuard.stripPreamble(homeworkGuard.oneQuestion(t), { refusals: cutRefusals && quoteTurn, writing: true }), { asides: cutRefusals });
-    // The student going away (Stop, the app closed, the connection dropped)
-    // stops the guard's second call. That call runs after the reply's stream
-    // has ended, so the stream's own abort can't reach it: it used to run to
-    // the end for nobody and be billed in full. (Checked on the socket too:
-    // a client gone during the DB awaits above has already closed it.)
-    const clientGone = new AbortController();
-    const noteClientGone = () => { if (!res.writableFinished) clientGone.abort(); };
-    if (res.destroyed || !req.socket || req.socket.destroyed) noteClientGone();
-    else res.once('close', noteClientGone);
+    // The student going away stops the guard's second call and the card call.
+    // Both run after the reply's stream has ended, so the stream's own abort
+    // can't reach them: they would run to the end for nobody and be billed in
+    // full.
+    const clientGone = abortWhenGone(req, res);
     const guardDraft = async (draft) => {
       // A reply that hands off to a crisis line or to emergency help is sent
       // as the model wrote it, whatever the turn looked like.
@@ -2725,6 +2782,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
             traceId: req.traceId,
             followUp: true,
             signal: clientGone.signal,
+            callType: 'quote_retry',
             params: {
               ...modelParams,
               system: systemBlocks.buildSystem({
@@ -2775,6 +2833,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           traceId: req.traceId,
           followUp: true,
           signal: clientGone.signal,
+          callType: 'answer_guard',
           params: {
             ...modelParams,
             system: systemBlocks.buildSystem({
@@ -2858,18 +2917,26 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // homework / writing hold-back below, holdBackTurn) writes its text
       // only after the answer guard, so its first token is the guarded reply.
       const turnTiming = { firstTokenMs: null, heldBack: holdBackTurn };
+      const openStream = (attempt = 0) => claudeCall.streamMessage({
+        route: '/api/chat',
+        kind: callKind,
+        sessionId,
+        ip: req.ip,
+        traceId: req.traceId,
+        signal: streamAbort.signal,
+        params: modelParams,
+        timing: turnTiming,
+        ...callLabels,
+        attempt,
+      });
+      // An answer-first turn's two time limits, for its second try: the first
+      // one is over once the model shows a sign of life (firstTokenTimer).
+      const limits = answerCfg ? { startBy: Date.now() + answerCfg.timeouts.firstTokenMs, endBy: Date.now() + answerCfg.timeouts.totalMs } : null;
       let stream;
       try {
-        stream = claudeCall.streamMessage({
-          route: '/api/chat',
-          kind: callKind,
-          sessionId,
-          ip: req.ip,
-          traceId: req.traceId,
-          signal: streamAbort.signal,
-          params: modelParams,
-          timing: turnTiming,
-        });
+        stream = answerCfg
+          ? streamTwice({ open: openStream, msLeft: () => Math.min(limits.startBy, limits.endBy) - Date.now(), blocked: callsBlocked, signal: streamAbort.signal })
+          : openStream();
       } catch (err) {
         releaseCoachSubmission();
         if (quotaErrorHandled(err, req, res)) return;
@@ -2947,12 +3014,22 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         idleTimer = setTimeout(() => { timedOut = true; streamAbort.abort(); }, STREAM_IDLE_MS);
       };
       touch();
-      const hardCap = setTimeout(() => { timedOut = true; streamAbort.abort(); }, STREAM_MAX_MS);
+      const hardCap = setTimeout(() => { timedOut = true; streamAbort.abort(); }, answerCfg ? Math.min(STREAM_MAX_MS, answerCfg.timeouts.totalMs) : STREAM_MAX_MS);
+      // An answer-first turn also has to start: its first text, or thinking
+      // that streams (a hard problem can think for longer than this), by then.
+      const firstTokenTimer = answerCfg
+        ? setTimeout(() => { timedOut = true; streamAbort.abort(); }, answerCfg.timeouts.firstTokenMs)
+        : null;
       // The watchdogs time the model's stream; the keepalive runs until the
       // final frames are written (see the 'end' handler).
+      const started = () => {
+        clearTimeout(firstTokenTimer);
+        if (limits) limits.startBy = Infinity;
+      };
       const stopWatchdogs = () => {
         if (idleTimer) clearTimeout(idleTimer);
         clearTimeout(hardCap);
+        clearTimeout(firstTokenTimer);
       };
       let timersStopped = false;
       const stopTimers = () => {
@@ -2988,14 +3065,15 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       const pipeline = createReplyPipeline({ ...replyTransforms, cutCoach: cutLive });
       const voice = isBasicsLesson ? createBasicsVoice() : null;
       // Spec R2 frames (coach_v1 answer-first turns only; DESIGN.md §3):
-      // `answer_done` the moment the answer is over (the block opened, or the
-      // stream ended), then one `coach` / `coach_state` frame, then
-      // `complete`. Every shipped parser ignores a frame type it doesn't know.
+      // `answer_done` the moment the answer is final (the stream ended, or a
+      // card reply's outcome block opened), then one `coach` / `coach_state`
+      // frame, then `complete`. Every shipped parser ignores a frame type it
+      // doesn't know.
       const messageId = coachFramed ? coachToken.newMessageId() : null;
       let answerDoneSent = false;
       // The answer's place in the thread: a new question may arrive (and be
-      // saved) while the card still streams, so the answer is saved with the
-      // time it was done, and history reads it before that question.
+      // saved) while the card is being written, so the answer is saved with
+      // the time it was done, and history reads it before that question.
       let answerDoneAt = null;
       const sendAnswerDone = () => {
         if (!coachFramed || answerDoneSent) return;
@@ -3026,12 +3104,21 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       let stopDetails = null;
       stream.on('streamEvent', (ev) => {
         touch();
+        if (ev && ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'thinking_delta' && ev.delta.thinking) started();
         if (ev && ev.type === 'message_delta' && ev.delta && ev.delta.stop_details) stopDetails = ev.delta.stop_details;
       });
+      // The voice and pipeline hold-backs, once there is no more to come.
+      const flushTail = () => {
+        const tail = (voice ? pipeline.push(voice.flush()) : '') + pipeline.flush();
+        if (!tail) return;
+        fullText += tail;
+        if (!holdBack) writeDelta(tail);
+      };
       let modelSpoke = false;
       stream.on('text', (text) => {
         touch();
         modelSpoke = true;
+        started();
         const out = pipeline.push(voice ? voice.push(text) : text);
         // Empty: held back (a sentence boundary, a [Q] block, a [SOURCE] tag,
         // a Basics line start, a possible coach tag) or inside a coach block.
@@ -3047,16 +3134,16 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       const finishTurn = async () => {
         // The model's stream is over, and so are its watchdogs. The keepalive
         // pings on until the 'complete' frame: a held-back turn's answer
-        // guard asks the model again after this point, and that rewrite can
-        // take as long as the first reply while the socket carries nothing
-        // else (a held-back turn streams no text at all). A quiet socket that
-        // long is what school proxies, cellular NATs and the app's 60 s idle
-        // timeout drop.
+        // guard, or an answer's card call, asks the model again after this
+        // point, and that can take as long as the first reply while the
+        // socket carries nothing else. A quiet socket that long is what
+        // school proxies, cellular NATs and the app's 60 s idle timeout drop.
         stopWatchdogs();
-        // Spec R2: once `answer_done` went out the answer is whole, so a
-        // failure while the card block was still streaming never takes it
-        // away. A watchdog timeout or an upstream error then ends the turn
-        // normally with the card 'unavailable'; a client that left (Stop,
+        // Spec R2: once `answer_done` went out the reply is the student's, so
+        // a failure while its block was still streaming never takes it away
+        // (nor does a time limit in the middle of the answer: see 'abort'). A
+        // watchdog timeout or an upstream error then ends the turn normally
+        // (a card reply without its outcome block); a client that left (Stop,
         // backgrounded) gets nothing more, but the answer is still saved.
         const answerKept = coachFramed && answerDoneSent && (stream.errored || stream.aborted);
         const salvage = answerKept && (timedOut || !stream.aborted);
@@ -3075,18 +3162,14 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
             const kept = fullText.trimEnd();
             linkPhoto(kept);
             try { await db.saveMessage(sessionId, 'assistant', kept, callKind, { at: answerDoneAt }); } catch (e) {
-              logger.forRequest(req).error({ err: e.message }, 'SSE assistant save failed (answer kept after the card stream ended)');
+              logger.forRequest(req).error({ err: e.message }, 'SSE assistant save failed (answer kept after the stream ended in its block)');
             }
           }
           return;
         }
         // Drain the voice and pipeline hold-backs so the tail reaches the
         // client too.
-        const tail = (voice ? pipeline.push(voice.flush()) : '') + pipeline.flush();
-        if (tail) {
-          fullText += tail;
-          if (!holdBack) writeDelta(tail);
-        }
+        flushTail();
         // Defense in depth: a prose client must never persist/receive block
         // markers even on a model slip (it was never instructed to emit
         // them). Streamed deltas can't be retro-scrubbed — clients' own
@@ -3110,14 +3193,15 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           const streamed = holdBack ? '' : fullText;
           writeDelta(streamed ? '\n\n' + REFUSAL_COPY : REFUSAL_COPY);
         }
-        // Spec R2: the reply is the answer alone (the block was cut, and the
-        // blank line before it goes too); then the card, validated in code.
+        // Spec R2: the reply is the answer alone (a block was cut, and the
+        // blank line before it goes too; so does a space where a time limit
+        // cut it off).
         let coachBlock = pipeline.coach ? pipeline.coach.block() : null;
         if (!pipeline.coach && !isCurriculumMsg && !refused) {
           const scrub = scrubCoachText(fullText, { eligible: coachEligible });
           if (scrub.block) { fullText = scrub.text; coachBlock = scrub.block; }
         }
-        if (coachBlock && !refused) fullText = fullText.trimEnd();
+        if ((coachBlock || salvage) && !refused) fullText = fullText.trimEnd();
         const assembled = refused ? REFUSAL_COPY : fullText;
         const rawReply = wantsBlocks ? assembled : scrubBlockMarkers(assembled);
         // Only curriculum lessons emit [LESSON_COMPLETE]; gate on mode so a
@@ -3131,6 +3215,9 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         recordLessonTurn(sessionId, lessonMeta, clientMessages, lessonOutcome.lessonComplete);
         if (lessonOutcome.lessonComplete) recordLessonProgress(sessionId, lessonMeta);
 
+        // The answer is final: the student can type while it is saved and
+        // the card is written.
+        sendAnswerDone();
         try {
           await db.saveMessage(sessionId, 'assistant', reply, callKind, { at: answerDoneAt });
         } catch (e) {
@@ -3145,20 +3232,20 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         const exposedUsage = process.env.EVAL_EXPOSE_USAGE === '1' && typeof stream.accounting === 'function' && stream.accounting()
           ? { usage: stream.accounting().usage }
           : {};
-        stopTimers();
         if (coachFramed) {
-          sendAnswerDone();
-          // A refusal or a crisis hand-off never carries a card, and closes
-          // a card it answers a reply to (spec §5.1).
+          // The answer's own ledger row doesn't wait for the card call.
+          if (!coachReply) stream.releaseLedger();
+          const card = await cardFor(reply, { refused, stopReason, signal: clientGone.signal });
+          // A refusal or a crisis hand-off closes a card it answers a reply
+          // to (spec §5.1).
           const frame = buildCoachFrame({
             route: coachRoute,
+            card,
             block: salvage ? null : coachBlock,
             failure: salvage ? 'missing' : null,
             refused,
-            stopReason,
             closed: coachCloses(reply),
-            quiet: coachQuiet(reply),
-            answer: fullText,
+            answer: reply,
             question: coachQuestion,
             requestId,
             messageId,
@@ -3166,11 +3253,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
             coachReply,
           });
           safeWrite(`data: ${JSON.stringify(frame)}\n\n`);
-          metrics.recordCoachFrame(
-            coachFrames.frameMetricLabels(frame, { route: coachRoute, closed: Boolean(refused || coachCloses(reply)) }),
-            { seconds: (Date.now() - turnStartedAt) / 1000 },
-          );
+          stream.reportValidation(coachFrames.validationCode(frame));
+          // A card dropped because the student left says nothing about cards.
+          if (!clientGone.signal.aborted) {
+            metrics.recordCoachFrame(coachFrames.frameMetricLabels(frame, { card }), { seconds: (Date.now() - turnStartedAt) / 1000 });
+          }
         }
+        stopTimers();
         safeWrite(`data: ${JSON.stringify({
           type: 'complete',
           reply,
@@ -3210,7 +3299,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         stopTimers();
         logger.forRequest(req).error({ err: err.message }, 'stream error');
         // Spec R2: after answer_done the 'end' handler finishes the turn with
-        // the answer kept and the card unavailable.
+        // the answer kept.
         if (coachFramed && answerDoneSent) return;
         releaseCoachSubmission();
         if (!res.writableEnded) {
@@ -3231,10 +3320,18 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // on every disconnect.
       stream.on('abort', () => {
         stopTimers();
+        // Spec R2: a time limit on an answer-first turn ends the answer where
+        // it is. With text on screen that is the answer: the 'end' handler
+        // saves it and sends 'complete', without a card call ('cut_off').
+        if (timedOut && coachFramed) {
+          // A throw here has nobody to catch it (finishTurn's has).
+          try { flushTail(); } catch (e) { logger.forRequest(req).error({ err: e.message }, 'SSE tail lost at the time limit'); }
+          if (fullText.trim()) sendAnswerDone();
+          if (answerDoneSent) return;
+        }
         // Only the watchdog owes the client an answer — on a client-initiated
         // abort the other end is already gone.
-        // (Spec R2: after answer_done the 'end' handler keeps the answer.)
-        if (timedOut && !res.writableEnded && !(coachFramed && answerDoneSent)) {
+        if (timedOut && !res.writableEnded) {
           safeWrite(`data: ${JSON.stringify({ type: 'error', code: 'timeout', error: 'That reply took too long. Try again.' })}\n\n`);
           try { res.end(); } catch (e) { logger.warn({ err: e.message }, 'SSE end failed'); }
         }
@@ -3248,7 +3345,8 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // end, writableFinished is true and this is a no-op.
       res.on('close', () => {
         if (!res.writableFinished) stream.abort();
-        // Nobody is left to ping (a client gone during the answer guard).
+        // Nobody is left to ping (a client gone during the answer guard or
+        // the card call).
         stopTimers();
       });
 
@@ -3258,14 +3356,33 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // -----------------------------------------------------------------------
       let response;
       try {
-        response = await claudeCall.createMessage({
+        const ask = (attempt = 0, limit = {}) => claudeCall.createMessage({
           route: '/api/chat',
           kind: callKind,
           sessionId,
           ip: req.ip,
           traceId: req.traceId,
           params: modelParams,
+          ...callLabels,
+          attempt,
+          ...limit,
+          validates: Boolean(coachReply),
         });
+        if (answerCfg) {
+          // The whole reply arrives at once here, so only the total limit
+          // applies (an answer-first turn's), to both tries together.
+          const { totalMs } = answerCfg.timeouts;
+          const signal = AbortSignal.timeout(totalMs);
+          const endBy = Date.now() + totalMs;
+          response = await callTwice({
+            call: (attempt) => ask(attempt, { signal, timeoutMs: totalMs }),
+            msLeft: () => endBy - Date.now(),
+            blocked: callsBlocked,
+            signal,
+          });
+        } else {
+          response = await ask();
+        }
       } catch (err) {
         releaseCoachSubmission();
         // A refusal at admission leaves the streak alone; an admitted call
@@ -3315,17 +3432,17 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // Spec R2 (coach_v1 clients only; they stream, so this is the JSON
       // twin of the stream's frames): the coaching frame rides as `coach`.
       const jsonMessageId = coachFramed ? coachToken.newMessageId() : null;
-      const jsonCoach = coachFramed
-        ? (() => {
-          return buildCoachFrame({
-            route: coachRoute, block: cut.block, failure: null, refused, stopReason: response.stop_reason, answer: reply, question: coachQuestion,
-            requestId, messageId: jsonMessageId, sessionId, coachReply,
-            closed: coachCloses(reply), quiet: coachQuiet(reply),
-          });
-        })()
-        : null;
-      // Counted like the stream's frame (no timing: nothing streams here).
-      if (jsonCoach) metrics.recordCoachFrame(coachFrames.frameMetricLabels(jsonCoach, { route: coachRoute, closed: Boolean(refused || coachCloses(reply)) }));
+      let jsonCoach = null;
+      if (coachFramed) {
+        const card = await cardFor(reply, { refused, stopReason: response.stop_reason, signal: clientGone.signal });
+        jsonCoach = buildCoachFrame({
+          route: coachRoute, card, block: cut.block, refused, closed: coachCloses(reply), answer: reply, question: coachQuestion,
+          requestId, messageId: jsonMessageId, sessionId, coachReply,
+        });
+        response.reportValidation(coachFrames.validationCode(jsonCoach));
+        // Counted like the stream's frame (no timing: nothing streams here).
+        if (!clientGone.signal.aborted) metrics.recordCoachFrame(coachFrames.frameMetricLabels(jsonCoach, { card }));
+      }
       return res.json({
         reply,
         sessionId,
@@ -3413,10 +3530,14 @@ app.post('/api/quiz', chatLimiter, validate(QuizRequest, { endpoint: '/api/quiz'
     // it, and every ask after that is a follow-up. (Marking every second ask
     // a follow-up let a quiz whose first ask was refused cost no turn.)
     const turn = { counted: false };
+    let asks = 0;
     const quizOnce = (userMessage) => generateFromHistory(sessionId, {
       route: '/api/quiz',
       req,
       turn,
+      callType: 'quiz',
+      attempt: asks++,
+      requiredArray: 'questions',
       historyLimit: HISTORY_LIMITS.QUIZ,
       minMessages: 4,
       systemPrompt: QUIZ_SYSTEM,
@@ -3484,6 +3605,7 @@ app.post('/api/report-card', chatLimiter, validate(ReportCardRequest, { endpoint
     const result = await generateFromHistory(sessionId, {
       route: '/api/report-card',
       req,
+      callType: 'report_card',
       historyLimit: HISTORY_LIMITS.REPORT,
       minMessages: 4,
       systemPrompt: REPORT_CARD_SYSTEM,
@@ -3527,6 +3649,8 @@ app.post('/api/unit-test/grade', chatLimiter, validate(UnitTestGradeRequest, { e
     const response = await claudeCall.createMessage({
       route: '/api/unit-test/grade',
       kind: 'helper',
+      callType: 'grader',
+      validates: true,
       sessionId,
       ip: req.ip,
       traceId: req.traceId,
@@ -3542,8 +3666,12 @@ app.post('/api/unit-test/grade', chatLimiter, validate(UnitTestGradeRequest, { e
       },
     });
     const raw = firstTextOf(response);
-    if (isCrisisReply(raw)) return res.json({ ...CRISIS_GRADE });
+    if (isCrisisReply(raw)) {
+      response.reportValidation('crisis');
+      return res.json({ ...CRISIS_GRADE });
+    }
     const result = parseUnitTestGrade(raw);
+    response.reportValidation(result ? 'ok' : 'malformed');
     if (!result) {
       return res.status(500).json({ error: 'parse_error', message: 'Could not grade your answer — please try again.' });
     }
@@ -3601,6 +3729,8 @@ app.post('/api/lesson-player/evaluate', chatLimiter, validate(LessonPlayerEvalua
     const response = await claudeCall.createMessage({
       route: '/api/lesson-player/evaluate',
       kind: 'helper',
+      callType: 'grader',
+      validates: true,
       sessionId,
       ip: req.ip,
       traceId: req.traceId,
@@ -3614,8 +3744,12 @@ app.post('/api/lesson-player/evaluate', chatLimiter, validate(LessonPlayerEvalua
       },
     });
     const raw = firstTextOf(response);
-    if (isCrisisReply(raw)) return res.json({ crisis: true, message: CRISIS_COPY });
+    if (isCrisisReply(raw)) {
+      response.reportValidation('crisis');
+      return res.json({ crisis: true, message: CRISIS_COPY });
+    }
     const result = lessonPlayerRubrics.parseEvaluation(raw, rubric);
+    response.reportValidation(result ? 'ok' : 'malformed');
     if (!result) {
       return res.status(422).json({ error: 'invalid_result', message: 'Couldn’t check your answer this time.' });
     }
@@ -3645,6 +3779,7 @@ app.post('/api/concept-map', chatLimiter, validate(ConceptMapRequest, { endpoint
     const result = await generateFromHistory(sessionId, {
       route: '/api/concept-map',
       req,
+      callType: 'concept_map',
       historyLimit: HISTORY_LIMITS.MAP,
       minMessages: 4,
       systemPrompt: CONCEPT_MAP_SYSTEM,
@@ -3695,26 +3830,23 @@ app.get('/api/coach/config', (_req, res) => {
   res.json({ ...config, enabled: config.enabled && ANSWER_FIRST_READY });
 });
 
-// POST /api/coach/retry — "Retry question" for an answer whose card was
-// missing, malformed or unsafe. The question and answer come only from the
-// signed `retryToken` of that answer's `coach` frame (status 'unavailable'):
-// the server minted it for that message, so the per-answer cap can't be
-// sidestepped with made-up message ids (the DESIGN.md {question, answer}
-// body is no longer accepted). One follow-up call (billed, no turn: the
-// answer already used it), at most COACH_RETRY_MAX per answer, counted only
-// once the call is admitted, inside the session's dollar rails. A crisis or
-// safety question gets no card. The answer itself is never touched; "Retry"
-// for the answer stays the existing chat retry.
+// POST /api/coach/retry — "Retry question", kept for the preview builds that
+// have the button. No frame asks for it any more (a card that fails twice is
+// just left out), so only an answer from before this server was deployed can
+// still carry a `retryToken`. The question and answer come only from that
+// signed token, so the per-answer cap can't be sidestepped with made-up
+// message ids. The card is the same call as the one after an answer
+// (lib/coach/cardCall): billed, no turn, at most COACH_RETRY_MAX per answer,
+// counted only once admitted, inside the session's dollar rails, and stopped
+// when the student leaves. A crisis or safety question gets no card. The
+// answer itself is never touched.
 //   200 the same `coach` object as the stream's frame (status 'open')
 //   409 coach_invalid | stale_token · 422 no_question · 429 retry_limit or
 //   a quota · 503 coach_disabled or a rail · 504 timeout
-const COACH_RETRY_TIMEOUT_MS = 20_000;
 // A retry token lives only as long as the per-answer retry count does
 // (lib/coach/dedupe TTL), so the "at most 2 per answer" cap can't be reset
 // by waiting it out (final review F4). A restart still forgets the count.
 const COACH_RETRY_MAX_AGE_SEC = Math.floor(coachDedupe.TTL_MS / 1000);
-const COACH_RETRY_SYSTEM = helperSystem(coachPrompt.retrySystemPrompt);
-const coachMaterial = (text) => String(text || '').replace(/<\/?(?:student_question|tutor_answer|merc_asks)>/gi, '');
 app.post('/api/coach/retry', chatLimiter, validate(CoachRetryRequest, { endpoint: '/api/coach/retry', hasMessages: false }), asyncRoute(async (req, res) => {
   if (!ANSWER_FIRST_READY || !coachConfig.isOn()) {
     return res.status(503).json({ error: 'coach_disabled', message: "Merc's questions are off right now." });
@@ -3738,62 +3870,40 @@ app.post('/api/coach/retry', chatLimiter, validate(CoachRetryRequest, { endpoint
   // A crisis or safety matter is never a card's subject (spec §5.1).
   const question = String(q || '');
   if (crisisSignal(question) || homeworkGuard.safetyTurn(question) || homeworkGuard.safetyTopic(question)
-    || needsSafetyBudget(question) || homeworkGuard.crisisReply(String(a || '')) || isCrisisReply(String(a || ''))) {
+    || needsSafetyBudget(question) || quietQuestion(question)
+    || homeworkGuard.crisisReply(String(a || '')) || isCrisisReply(String(a || '')) || quietReply(a)) {
     return res.status(422).json({ error: 'no_question', reason: 'none', message: "Merc couldn't come up with a question for this one." });
   }
   await readQuotasBack(req, sessionId);
   if (gate(req, res, { kind: 'helper', sessionId, counted: false })) return;
   // Admitted: this try counts toward the per-answer cap.
-  if (coachDedupe.bump(retrySid, retryKey) > COACH_RETRY_MAX) {
+  const tries = coachDedupe.bump(retrySid, retryKey);
+  if (tries > COACH_RETRY_MAX) {
     return res.status(429).json({ error: 'retry_limit', message: "Merc couldn't come up with a question for this one. Ask something new any time." });
   }
-  const signal = AbortSignal.timeout(COACH_RETRY_TIMEOUT_MS);
-  try {
-    const response = await claudeCall.createMessage({
-      route: '/api/coach/retry',
-      kind: 'helper',
-      sessionId,
-      ip: req.ip,
-      traceId: req.traceId,
-      followUp: true,
-      signal,
-      params: {
-        model: MODEL,
-        max_tokens: modelRequest.maxTokensFor(MODEL, 'grader', 400),
-        ...modelRequest.requestFields(MODEL, 'grader', { temperature: 0.4, effort: TUTOR_EFFORT }),
-        system: COACH_RETRY_SYSTEM,
-        messages: [{ role: 'user', content: `<student_question>\n${coachMaterial(q)}\n</student_question>\n<tutor_answer>\n${coachMaterial(a)}\n</tutor_answer>` }],
-      },
-    });
-    const raw = firstTextOf(response);
-    const cut = cutCoachText(raw);
-    const parsed = isCrisisReply(raw)
-      ? { status: 'none' }
-      : parseCard(cut.block && cut.block.tag === 'merc_asks' ? cut.block.raw : null, { answer: a, question: q });
-    if (parsed.status !== 'open') {
-      metrics.coachRetryTotal.inc({ status: parsed.status === 'none' ? 'none' : 'unavailable' });
-      return res.status(422).json({ error: 'no_question', reason: parsed.reason || 'none', message: "Merc couldn't come up with a question for this one." });
-    }
-    metrics.coachRetryTotal.inc({ status: 'open' });
-    return res.json(coachFrames.openCardFrame({ parsed, requestId: requestId || null, messageId, sessionId, question: q, answer: a, bankEligible: true }));
-  } catch (err) {
-    if (quotaErrorHandled(err, req, res)) return;
-    if (signal.aborted) return res.status(504).json({ error: 'timeout', message: 'That took too long. Try again.' });
-    logger.forRequest(req).error({ err: err.message }, 'coach retry error');
-    return res.status(502).json({ error: 'api_error', message: "Merc couldn't come up with a question right now." });
+  const card = await requestCard({
+    question: String(q || ''), answer: String(a || ''), signal: abortWhenGone(req, res).signal,
+    blocked: callsBlocked, route: '/api/coach/retry', sessionId, ip: req.ip, traceId: req.traceId,
+  });
+  if (card.rule === 'aborted') return; // nobody to answer
+  metrics.coachRetryTotal.inc({ status: card.status });
+  if (card.rule === 'timeout') return res.status(504).json({ error: 'timeout', message: 'That took too long. Try again.' });
+  if (card.status !== 'open') {
+    return res.status(422).json({ error: 'no_question', reason: card.status, message: "Merc couldn't come up with a question for this one." });
   }
+  return res.json(coachFrames.openCardFrame({ parsed: card, requestId: requestId || null, messageId, sessionId, question: q, answer: a, bankEligible: true }));
 }));
 
 // ---------------------------------------------------------------------------
 // Spec R2 Pass 2 — practice (lib/practice/routes; docs/spec-r2/API.md
 // "Practice"): POST /api/practice/items (one fresh item from a skill, no chat
-// history, one helper turn + at most one repair), /grade (deterministic, no
-// model call, independent eligibility from the sealed origin), /feedback
-// (after a graded miss: one Socratic question; the worked explanation on
-// request). 503 coach_disabled while COACH_ENABLED is off.
+// history, one helper turn), /jobs (a set as a job that survives a restart),
+// /grade (deterministic, no model call, independent eligibility from the
+// sealed origin), /feedback (after a graded miss: one Socratic question; the
+// worked explanation on request). 503 coach_disabled while COACH_ENABLED is off.
 // ---------------------------------------------------------------------------
-practiceRoutes.mount(app, {
-  schemas: { PracticeItemsRequest, PracticeGradeRequest, PracticeFeedbackRequest },
+const practice = practiceRoutes.mount(app, {
+  schemas: { PracticeItemsRequest, PracticeJobRequest, PracticeGradeRequest, PracticeFeedbackRequest },
   validate,
   chatLimiter,
   asyncRoute,
@@ -3806,13 +3916,23 @@ practiceRoutes.mount(app, {
   sendCrisisResult,
   claudeCall,
   helperSystem,
-  helperModel: HELPER_MODEL,
   firstTextOf,
   isCrisisReply,
   crisisSignal,
   logger,
   metrics,
   db,
+  quotas,
+  practiceBlocked: callsBlocked,
+  hydrateSession: (sessionId) => hydrateSessionQuota(sessionId),
+  sessionIdOf: (req) => { const id = req.get(SESSION_ID_HEADER); return isValidSessionId(id) ? id : null; },
+  jobLimiter: ipLimiter('practice-jobs', { windowMs: 60 * 1000, max: envInt('PRACTICE_JOBS_IP_PER_MIN', 300) }),
+  heartbeatMs: envInt('PRACTICE_JOB_HEARTBEAT_MS', 10_000),
+  jobTimes: {
+    jobMs: envInt('PRACTICE_JOB_MS', 120_000),
+    leaseMs: envInt('PRACTICE_JOB_LEASE_MS', 20_000),
+    sweepMs: envInt('PRACTICE_JOB_SWEEP_MS', 5_000),
+  },
 });
 
 // ---------------------------------------------------------------------------
@@ -3995,6 +4115,7 @@ async function prewarmCaches(ip = null) {
   // free-chat prefixes — a club session is exactly when the widget is busy.
   // The free-chat prefixes are the tutor model's own (its model notes on
   // claude-sonnet-5-5), the ones its turns read.
+  const answerModel = callConfig('answer').model;
   const variants = [
     { name: 'curriculum:blocks', text: curriculumStatic(true) },
     { name: 'curriculum:prose', text: curriculumStatic(false) },
@@ -4004,9 +4125,10 @@ async function prewarmCaches(ip = null) {
           { name: `legacy:${m}:app`, text: legacyStatic(m, false, MODEL) },
           { name: `legacy:${m}:widget`, text: legacyStatic(m, true, MODEL) },
         ])),
-    // Spec R2: the answer-first app prefix, only while COACH_ENABLED is on.
+    // Spec R2: the answer-first app prefix, only while COACH_ENABLED is on,
+    // on its own model and settings (lib/callConfig).
     ...(ANSWER_FIRST_READY && coachConfig.isOn()
-      ? [{ name: unified ? 'v2:app:answer_first' : 'legacy:socratic:app:answer_first', text: unified ? v2Static(false, MODEL, true) : legacyStatic('socratic', false, MODEL, true) }]
+      ? [{ name: unified ? 'v2:app:answer_first' : 'legacy:socratic:app:answer_first', answer: true, text: unified ? v2Static(false, answerModel, true) : legacyStatic('socratic', false, answerModel, true) }]
       : []),
   ];
   const warmed = [];
@@ -4017,21 +4139,24 @@ async function prewarmCaches(ip = null) {
       warmed.push({ variant: v.name, skipped: draining ? 'restarting' : killSwitch.isKilled() ? 'service_disabled' : 'spend_cap' });
       continue;
     }
+    const request = { system: systemBlocks.buildSystem({ staticText: v.text }), messages: [{ role: 'user', content: 'ok' }] };
     try {
       const msg = await claudeCall.createMessage({
         route: '/api/admin/prewarm',
         kind: 'helper',
+        callType: 'prewarm',
         sessionId: null,
         ip,
-        params: {
-          model: MODEL,
-          max_tokens: modelRequest.maxTokensFor(MODEL, 'prewarm', 1),
-          // The same thinking and effort as a tutor turn, so the prefix it
-          // writes is the one real traffic reads (no fields on claude-sonnet-4-6).
-          ...modelRequest.requestFields(MODEL, 'prewarm', { effort: TUTOR_EFFORT }),
-          system: systemBlocks.buildSystem({ staticText: v.text }),
-          messages: [{ role: 'user', content: 'ok' }],
-        },
+        // The same thinking and effort as a tutor turn, so the prefix it
+        // writes is the one real traffic reads (no fields on claude-sonnet-4-6).
+        params: v.answer
+          ? { ...callParams('answer', { ...request, maxTokens: 1 }), max_tokens: 1 }
+          : {
+            model: MODEL,
+            max_tokens: modelRequest.maxTokensFor(MODEL, 'prewarm', 1),
+            ...modelRequest.requestFields(MODEL, 'prewarm', { effort: TUTOR_EFFORT }),
+            ...request,
+          },
       });
       warmed.push({ variant: v.name, approxTokens: systemBlocks.staticSize(v.text).approxTokens, usage: msg && msg.usage });
     } catch (e) {
@@ -4114,6 +4239,20 @@ app.post('/api/admin/kill-switch', adminLimiter, requireAdmin, asyncRoute(async 
   return res.json({ ok: true, ...killSwitch.state() });
 }));
 
+// The JSON object in a helper's reply (fact-check, analyze, pre-briefing),
+// reported to the call log. Null without one; throws, like JSON.parse, on one
+// that doesn't parse.
+function jsonObjectIn(response, raw) {
+  const match = raw.match(/\{[\s\S]*\}/);
+  let result = null;
+  try {
+    if (match) result = JSON.parse(match[0]);
+  } finally {
+    response.reportValidation(result ? 'ok' : 'malformed');
+  }
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/factcheck — analyze a claim about AI
 // ---------------------------------------------------------------------------
@@ -4131,6 +4270,8 @@ app.post('/api/factcheck', chatLimiter, asyncRoute(async (req, res) => {
     const response = await claudeCall.createMessage({
       route: '/api/factcheck',
       kind: 'helper',
+      callType: 'factcheck',
+      validates: true,
       sessionId,
       ip: req.ip,
       traceId: req.traceId,
@@ -4143,10 +4284,13 @@ app.post('/api/factcheck', chatLimiter, asyncRoute(async (req, res) => {
       },
     });
     const raw = firstTextOf(response);
-    if (isCrisisReply(raw)) return sendCrisisResult(res);
-    const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) return res.status(500).json({ error: 'parse_error', message: 'Could not parse fact-check result.' });
-    return res.json(JSON.parse(match[0]));
+    if (isCrisisReply(raw)) {
+      response.reportValidation('crisis');
+      return sendCrisisResult(res);
+    }
+    const result = jsonObjectIn(response, raw);
+    if (!result) return res.status(500).json({ error: 'parse_error', message: 'Could not parse fact-check result.' });
+    return res.json(result);
   } catch (err) {
     if (quotaErrorHandled(err, req, res)) return;
     logger.forRequest(req).error({ err: err.message }, 'Factcheck error');
@@ -4170,6 +4314,8 @@ app.post('/api/analyze', chatLimiter, asyncRoute(async (req, res) => {
     const response = await claudeCall.createMessage({
       route: '/api/analyze',
       kind: 'helper',
+      callType: 'analyze',
+      validates: true,
       sessionId,
       ip: req.ip,
       traceId: req.traceId,
@@ -4182,10 +4328,13 @@ app.post('/api/analyze', chatLimiter, asyncRoute(async (req, res) => {
       },
     });
     const raw = firstTextOf(response);
-    if (isCrisisReply(raw)) return sendCrisisResult(res);
-    const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) return res.status(500).json({ error: 'parse_error', message: 'Could not parse analysis.' });
-    return res.json(JSON.parse(match[0]));
+    if (isCrisisReply(raw)) {
+      response.reportValidation('crisis');
+      return sendCrisisResult(res);
+    }
+    const result = jsonObjectIn(response, raw);
+    if (!result) return res.status(500).json({ error: 'parse_error', message: 'Could not parse analysis.' });
+    return res.json(result);
   } catch (err) {
     if (quotaErrorHandled(err, req, res)) return;
     logger.forRequest(req).error({ err: err.message }, 'Analyze error');
@@ -4213,6 +4362,8 @@ app.get('/api/pre-briefing', chatLimiter, asyncRoute(async (req, res) => {
     const response = await claudeCall.createMessage({
       route: '/api/pre-briefing',
       kind: 'helper',
+      callType: 'briefing',
+      validates: true,
       sessionId,
       ip: req.ip,
       traceId: req.traceId,
@@ -4224,9 +4375,9 @@ app.get('/api/pre-briefing', chatLimiter, asyncRoute(async (req, res) => {
       },
     });
     const raw = firstTextOf(response);
-    const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) return res.status(500).json({ error: 'parse_error', message: 'Could not generate briefing — check that meeting data exists.' });
-    return res.json(JSON.parse(match[0]));
+    const result = jsonObjectIn(response, raw);
+    if (!result) return res.status(500).json({ error: 'parse_error', message: 'Could not generate briefing — check that meeting data exists.' });
+    return res.json(result);
   } catch (err) {
     if (quotaErrorHandled(err, req, res)) return;
     logger.forRequest(req).error({ err: err.message }, 'pre-briefing error');
@@ -4589,6 +4740,8 @@ const deleteSession = asyncRoute(async (req, res) => {
     return res.status(400).json({ error: 'invalid_request', message: 'Invalid session id.' });
   }
   try {
+    // A practice set being written for the id stops now, before its row goes.
+    practice.forgetSession(sessionId);
     const result = await db.deleteSession(sessionId);
     // Memory too: today's turns, photos, dollars and reports for the id, and
     // the note that they were read back. The ledger rows they came from are
@@ -4601,8 +4754,9 @@ const deleteSession = asyncRoute(async (req, res) => {
     // card tokens themselves are stateless and bound to this id).
     coachDedupe.forgetSession(coachToken.sessionTag(sessionId));
     // Spec R2 Pass 2: the practice routes' memory for the id (graded items,
-    // submission results, feedback turns; lib/practice/memory).
-    practiceMemory.forgetSession(coachToken.sessionTag(sessionId));
+    // submission results, feedback turns; lib/practice/memory), and any job
+    // started while the rows were going.
+    practice.forgetSession(sessionId);
     // Log a hash, never the id itself — the logs are not the place a
     // student's bearer capability should live.
     logger.forRequest(req).warn({ sessionHash: claudeCall.hashIp(sessionId), deleted: result.deleted }, 'session erased on request');
@@ -4813,6 +4967,7 @@ db.initSchema().then(async () => {
           reportsBefore: (ts, o) => db.purgeReportsBefore(ts, o),
           usageBefore: (ts) => db.purgeUsageBefore(ts),
           networkCountsBefore: (ts) => db.purgeNetworkCountsBefore(ts),
+          practiceJobsBefore: (ts) => db.purgePracticeJobsBefore(ts),
           lessonEventsBefore: (ts) => db.purgeLessonEventsBefore(ts),
           dailyStatsBefore: (ts) => db.purgeDailyStatsBefore(ts),
           inactiveSessionIds: (before, limit) => db.inactiveSessionIds(before, limit),
@@ -4832,6 +4987,9 @@ db.initSchema().then(async () => {
   } catch (e) {
     logger.warn({ err: e.message }, 'spend hydrate failed — starting today at $0');
   }
+  // Practice sets a restart cut short: picked up now, or when the process
+  // that had them lets go (lib/practice/jobs).
+  practice.startJobs();
   server = app.listen(PORT, () => {
     // tutorEffort only where it is sent (a model that takes no temperature).
     const tutorEffort = modelRequest.acceptsSampling(MODEL) ? undefined : TUTOR_EFFORT;
@@ -4914,15 +5072,17 @@ function shutdown(signal, hardMs) {
   if (draining) return;
   draining = true;
   if (scheduler) scheduler.stop();
+  practice.drainJobs();
   logger.info({ signal, inflightSse }, 'graceful shutdown: draining');
   if (server) {
     server.close(() => logger.info('all connections closed'));
     if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
   }
   // Wait for every open model call (streaming or not), for open SSE responses
-  // still writing their final frames, and for ledger rows still being written.
+  // still writing their final frames, for practice jobs being handed over, and
+  // for ledger rows still being written.
   const poll = setInterval(() => {
-    if (inflightSse <= 0 && claudeCall.inflight() === 0 && claudeCall.pendingLedgerWrites() === 0) {
+    if (inflightSse <= 0 && practice.busy() === 0 && claudeCall.inflight() === 0 && claudeCall.pendingLedgerWrites() === 0) {
       clearInterval(poll);
       logger.info('drain complete');
       process.exit(0);

@@ -13,6 +13,9 @@
 // no turn) is a model call with answered = 0. These are counts of requests,
 // not dollars and not latency.
 //
+// An answer and the question under it are two calls (three when the question
+// fails its check once), and still one turn.
+//
 // It also checks the Pass 4 metric split (lib/coach/frames.js
 // frameMetricLabels): a card reply's coach_state and a "Retry question" no
 // longer land in coach_card_total, so card coverage can be read from it.
@@ -26,6 +29,8 @@ const crypto = require('node:crypto');
 
 const { spawnServer } = require('./support/spawnServer');
 const { waitFor } = require('./support/waitFor');
+const token = require('../lib/coach/token');
+const { retryToken } = require('../lib/coach/frames');
 
 const FIX = path.join(__dirname, 'fixtures', 'spec-r2');
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIX, name), 'utf8'));
@@ -34,6 +39,10 @@ const CALC = fixture('calculus-sinx2.json');
 const MALFORMED = fixture('malformed-card.json');
 
 const COACH = ['blocks_v1', 'platform_ios', 'coach_v1'];
+// The token key, so a test can mint a "Retry question" token as an older
+// server did.
+const COACH_SECRET = 'request-count-test-secret';
+token.setKey(COACH_SECRET);
 const ADMIN = `admin-${crypto.randomBytes(6).toString('hex')}`;
 const CHEM_SKILL = { version: 1, subject: 'Chemistry', topic: 'Stoichiometry', skill: 'Limiting reactants', objective: 'Find product yield when two reactant amounts are known.' };
 const CALC_SKILL = { version: 1, subject: 'Calculus', topic: 'Derivatives', skill: 'Chain rule', objective: 'Differentiate a function inside another function.' };
@@ -52,7 +61,7 @@ before(async () => {
   const captureFile = path.join(os.tmpdir(), `merc-reqcount-${tag}.jsonl`);
   files.push(dbPath, `${dbPath}-wal`, `${dbPath}-shm`, captureFile);
   const s = spawnServer({
-    SQLITE_PATH: dbPath, MOCK_CAPTURE_FILE: captureFile, USE_UNIFIED_PROMPT: '1', COACH_ENABLED: '1',
+    SQLITE_PATH: dbPath, MOCK_CAPTURE_FILE: captureFile, USE_UNIFIED_PROMPT: '1', COACH_ENABLED: '1', COACH_SECRET,
     ADMIN_PASSWORD: ADMIN, SESSION_PER_MIN: '1000', CHAT_IP_PER_MIN: '1000', IP_DAILY_NEW_SESSIONS: '1000',
   });
   const { base } = await s.ready;
@@ -147,15 +156,15 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
     before = await scrape();
   });
 
-  test('ordinary question: 1 model call, 1 counted turn, the card comes in the same call', async () => {
+  test('ordinary question: 2 model calls (the answer, then its card), 1 counted turn', async () => {
     const q = `${CHEM_FOLLOWUP.question} MOCK_SAY_B64:${b64(CHEM_FOLLOWUP.card)}`;
-    const m = await measure(s, 1, () => chat(body(s, q)));
+    const m = await measure(s, 2, () => chat(body(s, q)));
     const coach = one(m.result, 'coach');
     assert.equal(coach.status, 'open');
-    assert.deepEqual([m.calls, m.counted], [1, 1]);
-    assert.deepEqual(m.rows.map((r) => r.route), ['/api/chat']);
+    assert.deepEqual([m.calls, m.counted], [2, 1]);
+    assert.deepEqual(m.rows.map((r) => [r.route, r.kind, r.answered]), [['/api/chat', 'chat', 1], ['/api/chat', 'helper', 0]]);
     walk.history.push({ role: 'user', content: q }, { role: 'assistant', content: one(m.result, 'complete').reply });
-    walk.state = { messageId: coach.messageId, cardId: coach.card.cardId, turn: 0, token: coach.token };
+    walk.state = { messageId: coach.messageId, cardId: coach.card.cardId, turn: 0, token: coach.token, choices: coach.card.choices };
   });
 
   test('card ignored ("Move on" / no reply): 0 more calls while idle', async () => {
@@ -166,11 +175,11 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
     assert.equal(usage(s).length - u0, 0);
   });
 
-  test('a second question without touching the card: 1 call, 1 turn, its own card', async () => {
+  test('a second question without touching the card: 2 calls, 1 turn, its own card', async () => {
     const other = sid();
-    const m = await measure(other, 1, () => chat(body(other, `${CALC.question} MOCK_SAY_B64:${b64(CALC.model)}`)));
+    const m = await measure(other, 2, () => chat(body(other, `${CALC.question} MOCK_SAY_B64:${b64(CALC.model)}`)));
     assert.equal(one(m.result, 'coach').status, 'open');
-    assert.deepEqual([m.calls, m.counted], [1, 1]);
+    assert.deepEqual([m.calls, m.counted], [2, 1]);
   });
 
   test('two-reply coaching exchange: +2 model calls, +2 counted chat turns, no second card', async () => {
@@ -179,14 +188,17 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
     for (const step of CHEM_FOLLOWUP.steps) {
       const visible = `${step.visible} MOCK_SAY_B64:${b64(step.model)}`;
       const st = walk.state;
+      // The tap names its option; the server chose the option's letter.
+      const label = (/^I picked [A-D]\) (.+)$/.exec(step.visible) || [])[1];
+      const hit = (st.choices || []).find((c) => c.label === label);
       const m = await measure(s, 1, () => chat(body(s, visible, {
         history: walk.history,
-        extra: { coach: { messageId: st.messageId, cardId: st.cardId, turn: st.turn, submissionId: rid(), token: st.token, ...step.reply } },
+        extra: { coach: { messageId: st.messageId, cardId: st.cardId, turn: st.turn, submissionId: rid(), token: st.token, ...step.reply, ...(hit ? { choiceId: hit.id } : {}) } },
       })));
       assert.ok(!m.result.some((f) => f.type === 'coach'), 'never a second card');
       last = one(m.result, 'coach_state');
       walk.history.push({ role: 'user', content: visible }, { role: 'assistant', content: one(m.result, 'complete').reply });
-      walk.state = { ...st, turn: last.turn, token: last.token };
+      walk.state = { ...st, turn: last.turn, token: last.token, choices: last.choices || st.choices };
       total = { calls: total.calls + m.calls, counted: total.counted + m.counted };
       assert.deepEqual(m.rows.map((r) => r.route), ['/api/chat']);
     }
@@ -234,11 +246,11 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
     assert.deepEqual([x.calls, x.counted], [0, 0]);
   });
 
-  test('five-question review (plan 3/1/1, what the app sends): 1 helper call, 1 counted turn; grading all five: 0', async () => {
-    const m = await measure(s, 1, () => post('/api/practice/items', { sessionId: s, plan: [{ skill: CHEM_SKILL, count: 3 }, { skill: CALC_SKILL, count: 1 }, { skill: MATH_SKILL, count: 1 }], basis: 'saved' }));
+  test('five-question review (plan 3/1/1): 5 helper calls, one per question, 1 counted turn; grading all five: 0', async () => {
+    const m = await measure(s, 5, () => post('/api/practice/items', { sessionId: s, plan: [{ skill: CHEM_SKILL, count: 3 }, { skill: CALC_SKILL, count: 1 }, { skill: MATH_SKILL, count: 1 }], basis: 'saved' }));
     assert.equal(m.result.status, 200, JSON.stringify(m.result.json));
     assert.equal(m.result.json.items.length, 5);
-    assert.deepEqual([m.calls, m.counted], [1, 1]);
+    assert.deepEqual([m.calls, m.counted], [5, 1]);
     const g = await measure(s, 0, () => post('/api/practice/grade', {
       sessionId: s,
       submissions: m.result.json.items.map((i) => ({ itemToken: i.itemToken, submissionId: rid(), response: i.choices ? { choiceId: i.choices[0].id } : { text: '1' } })),
@@ -247,13 +259,14 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
     assert.deepEqual([g.calls, g.counted], [0, 0]);
   });
 
-  test('"Retry question" after a broken card: 1 follow-up call, 0 turns', async () => {
+  test('a card that fails twice: 3 calls, 1 turn; an older app\'s "Retry question": 1 more, 0 turns', async () => {
     const r = sid();
-    const first = await measure(r, 1, () => chat(body(r, `${MALFORMED.question} MOCK_SAY_B64:${b64(MALFORMED.model)}`)));
+    const first = await measure(r, 3, () => chat(body(r, `${MALFORMED.question} MOCK_SAY_B64:${b64(MALFORMED.model)}`)));
     const coach = one(first.result, 'coach');
-    assert.equal(coach.status, 'unavailable');
-    assert.deepEqual([first.calls, first.counted], [1, 1], 'the answer itself is the ordinary call');
-    const m = await measure(r, 1, () => post('/api/coach/retry', { sessionId: r, messageId: coach.messageId, retryToken: coach.retryToken }));
+    assert.deepEqual([coach.status, coach.reason, coach.retryToken], ['none', 'dropped', undefined]);
+    assert.deepEqual([first.calls, first.counted], [3, 1]);
+    const old = retryToken({ sessionId: r, messageId: coach.messageId, question: MALFORMED.question, answer: one(first.result, 'complete').reply });
+    const m = await measure(r, 1, () => post('/api/coach/retry', { sessionId: r, messageId: coach.messageId, retryToken: old }));
     assert.equal(m.result.status, 200, JSON.stringify(m.result.json));
     assert.equal(m.result.json.status, 'open');
     assert.deepEqual([m.calls, m.counted], [1, 0]);
@@ -265,14 +278,14 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
     const delta = (name, labels) => metricValue(after, name, labels) - metricValue(before, name, labels);
     // Cards that opened: chemistry + calculus (the retry is not a card frame).
     assert.equal(delta('coach_card_total', { status: 'open' }), 2);
-    assert.equal(delta('coach_card_total', { status: 'unavailable', reason: 'malformed' }), 1);
+    assert.equal(delta('coach_card_total', { status: 'none', reason: 'dropped' }), 1);
     assert.equal(delta('coach_card_total', { status: 'none', reason: 'not_asked' }), 1, '"Show steps" wanted no card');
     // The two replies: open (smaller question) then finished.
     assert.equal(delta('coach_reply_total', { status: 'open' }), 1);
     assert.equal(delta('coach_reply_total', { status: 'finished' }), 1);
     assert.equal(delta('coach_retry_total', { status: 'open' }), 1);
-    // One readiness observation per answer's coach frame (2 open + 1 unavailable + 1 none).
-    const count = (t) => ['open', 'unavailable', 'none'].reduce((n, st) => n + metricValue(t, 'coach_card_ready_seconds_count', { status: st }), 0);
+    // One readiness observation per answer's coach frame (2 open + 2 none).
+    const count = (t) => ['open', 'none'].reduce((n, st) => n + metricValue(t, 'coach_card_ready_seconds_count', { status: st }), 0);
     assert.equal(count(after) - count(before), 4);
     assert.ok(!/Chemistry|Limiting|Stoichiometry|chain rule/i.test(after.split('\n').filter((l) => l.startsWith('coach_')).join('\n')), 'no subject text in the coach series');
   });
@@ -280,19 +293,16 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
 
 describe('frameMetricLabels (pure)', () => {
   const { frameMetricLabels } = require('../lib/coach/frames');
-  const card = { card: true };
-  const noCard = { card: false };
   test('a coach frame is a card; a coach_state is a reply, never a card', () => {
-    assert.deepEqual(frameMetricLabels({ type: 'coach', status: 'open' }, { route: card }), { series: 'card', status: 'open', reason: 'none' });
-    assert.deepEqual(frameMetricLabels({ type: 'coach', status: 'unavailable', reason: 'malformed' }, { route: card }), { series: 'card', status: 'unavailable', reason: 'malformed' });
-    assert.deepEqual(frameMetricLabels({ type: 'coach_state', status: 'open' }, { route: card }), { series: 'reply', status: 'open' });
+    assert.deepEqual(frameMetricLabels({ type: 'coach', status: 'open' }, { card: { status: 'open' } }), { series: 'card', status: 'open', reason: 'none' });
+    assert.deepEqual(frameMetricLabels({ type: 'coach_state', status: 'open' }), { series: 'reply', status: 'open' });
     assert.deepEqual(frameMetricLabels({ type: 'coach_state', status: 'finished', invalidated: true }), { series: 'reply', status: 'invalidated' });
   });
-  test('"none" says why: the route wanted no card, a safety close, or the model chose none', () => {
-    assert.equal(frameMetricLabels({ type: 'coach', status: 'none' }, { route: noCard }).reason, 'not_asked');
-    assert.equal(frameMetricLabels({ type: 'coach', status: 'none' }, { route: card, closed: true }).reason, 'safety');
-    assert.equal(frameMetricLabels({ type: 'coach', status: 'none' }, { route: card }).reason, 'model');
-    assert.equal(frameMetricLabels({ type: 'coach', status: 'none' }).reason, 'not_asked');
+  test('"none" says why: no card was due, the model said none fits, or two tries failed', () => {
+    const none = { type: 'coach', status: 'none' };
+    for (const reason of ['not_asked', 'safety', 'cut_off', 'model']) assert.equal(frameMetricLabels(none, { card: { status: 'none', reason } }).reason, reason);
+    assert.equal(frameMetricLabels(none, { card: { status: 'none' } }).reason, 'model');
+    assert.equal(frameMetricLabels({ ...none, reason: 'dropped' }, { card: { status: 'dropped', rule: 'shape' } }).reason, 'dropped');
   });
   test('anything else is not counted', () => {
     assert.equal(frameMetricLabels(null), null);

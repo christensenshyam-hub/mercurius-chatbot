@@ -466,7 +466,7 @@ describe('refused rows and the quota read-backs', () => {
         assert.fail(`child initSchema failed:\n${String(e.stderr || e.message)}`);
       }
       const r = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
-      for (const c of ['first_token_ms', 'held_back']) assert.equal(r.cols.filter((n) => n === c).length, 1, `exactly one ${c}`);
+      for (const c of ['first_token_ms', 'held_back', 'call_type', 'prompt_version', 'effort', 'thinking', 'max_tokens', 'request_id', 'ttft_ms', 'first_event_ms', 'thinking_tokens', 'stop_reason', 'validation', 'retry_count', 'sdk_retries', 'device_hash']) assert.equal(r.cols.filter((n) => n === c).length, 1, `exactly one ${c}`);
       assert.ok(r.tables.includes('daily_stats'));
       assert.deepEqual(r.rows, [
         { session_id: 'legacy', first_token_ms: null, held_back: null },

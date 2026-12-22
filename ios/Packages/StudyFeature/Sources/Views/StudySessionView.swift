@@ -42,11 +42,14 @@ struct StudySessionView: View {
             }
         }
         .task { await model.start() }
+        .onDisappear { model.leave() }
+        .onReturnToApp { await model.returnedToForeground() }
+        .announcing(model.arrival)
         .confirmationDialog(StudyCopy.leaveTitle, isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Leave", role: .destructive) { close() }
             Button("Keep going", role: .cancel) {}
         } message: {
-            Text(StudyCopy.leaveTransient)
+            Text(model.losesCheckedAnswers ? StudyCopy.leaveUnsaved : StudyCopy.leaveTransient)
         }
         #if os(iOS)
         // An answer in progress is never lost to a stray swipe.
@@ -55,6 +58,7 @@ struct StudySessionView: View {
     }
 
     private func close() {
+        model.leave()
         if model.phase == .results { model.finish() }
         onClose()
     }
@@ -107,24 +111,25 @@ struct StudySessionView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 if retryable {
-                    BrandButton("Try again", style: .primary) { Task { await model.retryLoad() } }
+                    BrandButton(StudyCopy.tryAgain, style: .primary) { Task { await model.retryLoad() } }
                         .frame(maxWidth: 240)
                 }
-                BrandButton("Close", style: .ghost, action: onClose)
+                BrandButton("Close", style: .ghost, action: close)
                     .frame(maxWidth: 240)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, BrandSpacing.xl)
         case .support:
-            CrisisSupportView(closeTitle: "Close", onClose: onClose)
+            CrisisSupportView(closeTitle: "Close", onClose: close)
         case .ready:
             if let state = model.current {
-                if model.shortfall > 0, model.index == 0, !model.reviewing {
+                if model.shortfall > 0, model.index == 0 || model.isLastQuestion, !model.reviewing {
                     note(StudyCopy.shortSession(got: model.states.count, asked: model.entries.count),
                          systemImage: "info.circle")
                 }
                 PracticeItemPanel(state: state, notice: model.notice, driver: model,
                                   collectsOnly: !model.feedback && !model.reviewing)
+                if model.saveFailed { UnsavedAnswerNote { model.retrySave() } }
                 actions(for: state)
             }
         case .results:
@@ -159,11 +164,12 @@ struct StudySessionView: View {
             if model.reviewing {
                 BrandButton(StudyCopy.backToResults, style: .primary) { model.backToResults() }
             } else if model.feedback {
-                if model.canAdvance {
+                if model.isWaitingForNext {
+                    loadingMoreRow
+                } else if model.canAdvance {
+                    stalledRow
                     BrandButton(model.isLastQuestion ? StudyCopy.seeResults : StudyCopy.nextQuestion,
                                 style: .primary) { model.advance() }
-                } else if model.index == model.states.count - 1, model.loadingMore {
-                    loadingMoreRow
                 }
             } else {
                 testNavigation
@@ -185,13 +191,14 @@ struct StudySessionView: View {
                     BrandButton(StudyCopy.nextQuestion, style: .secondary) { model.advance() }
                 }
             }
-            if model.loadingMore {
+            if model.isWaitingForNext {
                 loadingMoreRow
             } else if model.index == model.states.count - 1 {
                 Text(StudyCopy.unansweredWarning)
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                stalledRow
                 BrandButton(StudyCopy.submitTest, style: .primary, isEnabled: !model.submitting) {
                     Task { await model.submitTest() }
                 }
@@ -205,14 +212,41 @@ struct StudySessionView: View {
         }
     }
 
+    /// The student reached a question that isn't written yet: not an error,
+    /// and not a dead end.
     private var loadingMoreRow: some View {
-        HStack(spacing: BrandSpacing.sm) {
-            ProgressView().controlSize(.small)
-            Text(StudyCopy.loadingMore)
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: BrandSpacing.sm) {
+                ProgressView().controlSize(.small)
+                Text(StudyCopy.loadingMore)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.text)
+            }
+            .frame(minHeight: 44)
+            .accessibilityElement(children: .combine)
+            Button(StudyCopy.stopWriting) { model.stopWriting() }
+                .font(BrandFont.caption.weight(.semibold))
+                .foregroundStyle(BrandColor.accentText)
+                .frame(minHeight: 44)
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    /// The next questions stopped coming: what happened, and another try. The
+    /// ones here still work.
+    @ViewBuilder
+    private var stalledRow: some View {
+        if let stalled = model.stalled, !model.hasNext {
+            VStack(alignment: .leading, spacing: 0) {
+                note(stalled.reason, systemImage: "exclamationmark.circle")
+                if stalled.retryable {
+                    Button(StudyCopy.tryAgain) { Task { await model.retryLoad() } }
+                        .font(BrandFont.caption.weight(.semibold))
+                        .foregroundStyle(BrandColor.accentText)
+                        .frame(minHeight: 44)
+                        .disabled(model.submitting)
+                }
+            }
+        }
     }
 
     // MARK: - Results
@@ -238,6 +272,7 @@ struct StudySessionView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if model.saveFailed { UnsavedAnswerNote { model.retrySave() } }
             if !model.feedback {
                 ForEach(Array(model.states.enumerated()), id: \.element.item.itemId) { offset, state in
                     reviewRow(offset: offset, state: state)

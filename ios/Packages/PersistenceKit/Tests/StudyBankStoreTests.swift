@@ -56,16 +56,15 @@ struct StudyBankDataTests {
         #expect(bank.skills.count == 2)
     }
 
-    @Test("Unclear classification is Unassigned, never a guessed subject")
+    @Test("A subject the list doesn't name is Other, never a guessed one; a named one is itself")
     func unassigned() {
         var bank = StudyBankData()
         bank.recordEncounter(CoachSkill(subject: "General", topic: "", skill: "", objective: ""),
                              conversationId: nil, messageId: UUID(), now: t0)
         bank.recordEncounter(CoachSkill(subject: "Biology", topic: "", skill: "", objective: ""),
                              conversationId: nil, messageId: UUID(), now: t0)
-        #expect(bank.skills.allSatisfy { !$0.assigned })
-        #expect(bank.skills.allSatisfy { $0.displaySubject == StudyBankData.unassignedSubject })
-        #expect(StudyBankData.isAssigned(subject: "Chemistry", topic: "Stoichiometry", skill: ""))
+        #expect(bank.skills.map(\.displaySubject) == ["Other", "Biology"])
+        #expect(bank.skills.map(\.assigned) == [false, true])
     }
 
     @Test("Deleting a chat: shared skills keep their other sources; unattempted items from it are invalidated")
@@ -166,7 +165,7 @@ struct StudyBankStoreTests {
                                         outcomes: ["i1": StudyOutcome(correct: true, counted: true)], createdAt: t0))
         do {
             let store = try SwiftDataStudyBankStore(url: url)
-            store.save(bank)
+            try store.save(bank)
         }
         let reopened = try SwiftDataStudyBankStore(url: url)
         #expect(reopened.load() == bank)
@@ -175,7 +174,7 @@ struct StudyBankStoreTests {
         // A later save that removes things deletes their rows.
         var next = bank
         next.removeSkill(id: a)
-        reopened.save(next)
+        try reopened.save(next)
         #expect(try SwiftDataStudyBankStore(url: url).load() == next)
     }
 
@@ -186,8 +185,8 @@ struct StudyBankStoreTests {
         var bank = StudyBankData()
         bank.recordEncounter(chem, conversationId: nil, messageId: UUID(), now: t0)
         let store = try SwiftDataStudyBankStore(url: url)
-        store.save(bank)
-        store.deleteAll()
+        try store.save(bank)
+        try store.deleteAll()
         #expect(try SwiftDataStudyBankStore(url: url).load().isEmpty)
     }
 

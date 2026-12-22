@@ -1,7 +1,7 @@
 {
   "description": "Spec R2 §11 handwritten algebra: \"3(x − 2) = 12\" then \"3x − 2 = 12\" — name the distribution error and show x = 6.",
   "question": "is this right? 3(x − 2) = 12, so 3x − 2 = 12",
-  "model": "**Not quite: the second line drops a factor.**\n\nCheck it: 3(x − 2) = 3x − 6, not 3x − 2, because the 3 multiplies both terms. Then 3x − 6 = 12 gives 3x = 18, so **x = 6**.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"In 4(x + 5), what does the 4 multiply?\",\"choices\":[{\"id\":\"a\",\"label\":\"Only the x\"},{\"id\":\"b\",\"label\":\"Both the x and the 5\"},{\"id\":\"c\",\"label\":\"Only the 5\"}],\"skill\":{\"subject\":\"Math\",\"topic\":\"Linear equations\",\"skill\":\"Distributive property\",\"objective\":\"Distribute a factor across every term in parentheses.\"}}</merc_asks>",
+  "model": "**Not quite: the second line drops a factor.**\n\nCheck it: 3(x − 2) = 3x − 6, not 3x − 2, because the 3 multiplies both terms. Then 3x − 6 = 12 gives 3x = 18, so **x = 6**.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"In 4(x + 5), what does the 4 multiply?\",\"choices\":[{\"id\":\"a\",\"label\":\"Only the x\"},{\"id\":\"b\",\"label\":\"Both the x and the 5\"},{\"id\":\"c\",\"label\":\"Only the 5\"}],\"key\":\"b\",\"skill\":{\"subject\":\"Math\",\"topic\":\"Linear equations\",\"skill\":\"Distributive property\",\"objective\":\"Distribute a factor across every term in parentheses.\"}}</merc_asks>",
   "expect": {
     "answerIncludes": [
       "3x − 6",

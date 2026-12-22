@@ -10,8 +10,8 @@ import NetworkingKit
 /// study bank at all (nil), and "Merc asks" never depends on it.
 @MainActor
 public protocol StudyTopicSaving: AnyObject {
-    /// The student chose "Save topics": eligible new questions' skills are
-    /// saved automatically.
+    /// The student chose "Save topics": the skill of a card they answer is
+    /// saved with no extra tap.
     var savesTopics: Bool { get }
     /// The one-time "Save topics for practice?" invitation may be shown
     /// (never answered, never dismissed).
@@ -19,16 +19,19 @@ public protocol StudyTopicSaving: AnyObject {
     func acceptSaving()
     /// "Not now": never asked again.
     func declineSaving()
-    /// An eligible new question's skill (the server marked its card
-    /// `bankEligible`). Saved only while saving is on; one encounter per
-    /// answer, whatever follows it.
+    /// The skill of a card the student answered (the server marked it
+    /// `bankEligible`). Never because a question was asked, a card arrived
+    /// or another topic was saved. Saved only while saving is on; one
+    /// encounter per answer, whatever follows it.
     func recordEncounter(skill: CoachSkill, conversationId: UUID?, messageId: UUID)
-    /// The skill is in the saved bank.
-    func isSaved(skill: CoachSkill) -> Bool
+    /// The skill is in the saved bank, or the one that answer was saved
+    /// under (the student may have changed its labels).
+    func isSaved(skill: CoachSkill, messageId: UUID) -> Bool
     /// The individual Save action ("Save for review"): saves this one skill
     /// whatever the automatic choice, and puts it first in review. Its
-    /// score is untouched.
-    func saveForReview(skill: CoachSkill, conversationId: UUID?, messageId: UUID)
+    /// score is untouched. False: the device couldn't save it.
+    @discardableResult
+    func saveForReview(skill: CoachSkill, conversationId: UUID?, messageId: UUID) -> Bool
     /// A chat was deleted: its answers' links go (and what only they
     /// supported). `messageIds` are the thread's local message ids, so a link
     /// saved without the conversation id (a practice sheet) goes too.
@@ -55,7 +58,7 @@ public struct SaveTopicsInvitationCard: View {
 
     // Copy (pinned by tests).
     public static let title = "Save topics for practice?"
-    public static let body = "Merc can keep a short label for the topics you ask about (like Chemistry · Limiting reactants) and your practice results, so Study can quiz you later. They stay on this device, never your chats or photos. You can turn this off or clear them any time in Study."
+    public static let body = "Merc can keep a short label for a topic (like Chemistry · Limiting reactants) when you answer his question or save it, and your practice results, so Study can quiz you later. They stay on this device, never your chats or photos. You can turn this off or clear them any time in Study."
     public static let saveLabel = "Save topics"
     public static let notNowLabel = "Not now"
 

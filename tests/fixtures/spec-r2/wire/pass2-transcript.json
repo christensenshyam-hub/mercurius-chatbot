@@ -57,6 +57,7 @@
             "cardId": "{{cid:1}}",
             "turn": 0,
             "kind": "single_choice",
+            "itemType": "concept",
             "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
             "choices": [
               {
@@ -65,11 +66,11 @@
               },
               {
                 "id": "b",
-                "label": "Stay the same"
+                "label": "Decrease"
               },
               {
                 "id": "c",
-                "label": "Decrease"
+                "label": "Stay the same"
               }
             ]
           },
@@ -744,25 +745,26 @@
             "cardId": "{{cid:2}}",
             "turn": 0,
             "kind": "single_choice",
+            "itemType": "concept",
             "prompt": "If the inside changed to x³, what factor would go in front of the cosine?",
             "choices": [
               {
                 "id": "a",
-                "label": "3x²"
-              },
-              {
-                "id": "b",
                 "label": "3x"
               },
               {
-                "id": "c",
+                "id": "b",
                 "label": "x³"
+              },
+              {
+                "id": "c",
+                "label": "3x²"
               }
             ]
           },
           "skill": {
             "version": 1,
-            "subject": "Calculus",
+            "subject": "Math",
             "topic": "Derivatives",
             "skill": "Chain rule",
             "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -796,7 +798,7 @@
         "sessionId": "{{sid}}",
         "skill": {
           "version": 1,
-          "subject": "Calculus",
+          "subject": "Math",
           "topic": "Derivatives",
           "skill": "Chain rule",
           "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -836,7 +838,7 @@
             ],
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -937,6 +939,7 @@
             "cardId": "{{cid:3}}",
             "turn": 0,
             "kind": "single_choice",
+            "itemType": "concept",
             "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
             "choices": [
               {
@@ -945,11 +948,11 @@
               },
               {
                 "id": "b",
-                "label": "Stay the same"
+                "label": "Decrease"
               },
               {
                 "id": "c",
-                "label": "Decrease"
+                "label": "Stay the same"
               }
             ]
           },

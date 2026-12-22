@@ -104,7 +104,7 @@ public struct ProgressSummary: Equatable, Sendable {
         var bySubject: [String: [SkillProgress]] = [:]
         for progress in all { bySubject[progress.skill.displaySubject, default: []].append(progress) }
         groups = bySubject.keys.sorted { lhs, rhs in
-            // "Unassigned" last; the rest alphabetically.
+            // "Other" last; the rest alphabetically.
             if lhs == StudyBankData.unassignedSubject { return false }
             if rhs == StudyBankData.unassignedSubject { return true }
             return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending

@@ -111,8 +111,8 @@ function cellsContaining(dbPath, sessionId) {
   });
 }
 
-async function post(base, route, body) {
-  const res = await fetch(`${base}${route}`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) });
+async function post(base, route, body, headers = {}) {
+  const res = await fetch(`${base}${route}`, { method: 'POST', headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(body) });
   return { status: res.status, json: await res.json().catch(() => null) };
 }
 
@@ -156,6 +156,11 @@ async function seedEverything(base, sessionId) {
   });
   steps.push(['lesson checklist', { status: progress.status, json: await progress.json().catch(() => null) }]);
   for (const [what, r] of steps) assert.equal(r.status, 200, `${what}: ${JSON.stringify(r.json)}`);
+  const job = await post(base, '/api/practice/jobs', {
+    requestId: crypto.randomUUID(), count: 2, basis: 'topic',
+    skill: { version: 1, subject: 'Math', topic: 'Arithmetic', skill: 'Multiplication', objective: 'Multiply two whole numbers.' },
+  }, { 'X-Session-Id': sessionId });
+  assert.ok([200, 201, 202].includes(job.status), `practice job: ${JSON.stringify(job.json)}`);
   return { imageId };
 }
 
@@ -167,14 +172,15 @@ async function settled(dbPath, sessionId) {
       lessonEvents: sqlite.prepare('SELECT COUNT(*) AS n FROM lesson_events WHERE session_id = ?').get(sessionId).n,
       linkedPhotos: sqlite.prepare('SELECT COUNT(*) AS n FROM images WHERE session_id = ? AND turn_key IS NOT NULL').get(sessionId).n,
     })),
-    // Photo + chat + 2 lessons + quiz; a lesson event per lesson; the photo linked.
-    (n) => n.usage >= 5 && n.lessonEvents >= 2 && n.linkedPhotos >= 1,
+    // Photo + chat + 2 lessons + quiz + 2 practice questions; a lesson event per lesson; the photo linked.
+    (n) => n.usage >= 7 && n.lessonEvents >= 2 && n.linkedPhotos >= 1,
   );
 }
 
 describe('DELETE /api/session/:id erases everything tied to the session', () => {
-  // Two chat turns a day: the seed uses both (the photo turn and the quiz).
-  const srv = bootServer({ SESSION_DAILY_CHAT_TURNS: '2' });
+  // Three chat turns a day: the seed uses all of them (the photo turn, the
+  // quiz and the practice job).
+  const srv = bootServer({ SESSION_DAILY_CHAT_TURNS: '3' });
   const student = newSid('erase');
   const bystander = newSid('keep');
   let seeded;
@@ -192,7 +198,7 @@ describe('DELETE /api/session/:id erases everything tied to the session', () => 
     const rows = rowsBySessionTable(srv.dbPath, student);
     assert.deepEqual(
       Object.keys(rows).sort(),
-      ['curriculum_progress', 'images', 'lesson_events', 'messages', 'progression', 'reports', 'sessions', 'usage', 'xp_ledger'],
+      ['curriculum_progress', 'images', 'lesson_events', 'messages', 'practice_jobs', 'progression', 'reports', 'sessions', 'usage', 'xp_ledger'],
       'a new session-keyed table must be seeded above and erased by db.deleteSession',
     );
     for (const [table, n] of Object.entries(rows)) assert.ok(n > 0, `${table} was seeded (${JSON.stringify(rows)})`);
@@ -207,7 +213,7 @@ describe('DELETE /api/session/:id erases everything tied to the session', () => 
     assert.equal(res.status, 200);
     const json = await res.json();
     assert.equal(json.ok, true);
-    for (const table of ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'xp_ledger', 'progression', 'sessions']) {
+    for (const table of ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'xp_ledger', 'progression', 'practice_jobs', 'sessions']) {
       assert.ok(json.deleted[table] > 0, `${table}: ${JSON.stringify(json.deleted)}`);
     }
   });
@@ -230,7 +236,7 @@ describe('DELETE /api/session/:id erases everything tied to the session', () => 
   });
 
   test("after: the server's memory has let go of the id (the same id starts a fresh day)", async () => {
-    // The seed used both of the day's chat turns. Without the erasure this
+    // The seed used all of the day's chat turns. Without the erasure this
     // id is refused (the bystander shows it); after it, the day's count is
     // gone with the ledger rows it would be read back from.
     const refused = await chat(srv.base, bystander, 'One more question?');

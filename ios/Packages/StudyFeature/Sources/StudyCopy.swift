@@ -1,4 +1,5 @@
 import Foundation
+import PersistenceKit
 
 /// Study and Progress copy, in one place and pinned by `StudyCopyTests`.
 /// Real values only, singular/plural aware; never an invented exam, streak,
@@ -33,9 +34,10 @@ public enum StudyCopy {
 
     /// A subject inside a sentence: a common word is lowercased ("3
     /// chemistry topics"); a name with capitals after its first letter keeps
-    /// them ("AP Chemistry", "US History", "Human Geography").
+    /// them ("AI literacy"), and so does "English".
     static func inSentence(_ subject: String) -> String {
-        guard subject.dropFirst().allSatisfy({ !$0.isUppercase }) else { return subject }
+        guard subject.dropFirst().allSatisfy({ !$0.isUppercase }), subject != StudySubject.english.rawValue
+        else { return subject }
         return subject.lowercased()
     }
 
@@ -68,9 +70,22 @@ public enum StudyCopy {
     public static let leaveTitle = "Leave this practice?"
     public static let leaveSaved = "Your answers so far are kept. Pick it up again from Study."
     public static let leaveTransient = "Topics aren't being saved, so this practice will be lost."
+    /// Checked answers this device refused to save.
+    public static let leaveUnsaved = "Your checked answers didn't save on this device. They'll be lost if the app closes before they can."
     public static let discardTitle = "Discard this practice?"
     public static let discardMessage = "Its questions and any answers not yet checked go. Results already counted stay."
-    public static let loadingMore = "Merc is writing the next questions…"
+    /// The student is done with the last question here; the next isn't ready.
+    public static let loadingMore = "Writing the next question…"
+    /// Beside it: stop the rest and use the questions already here.
+    public static let stopWriting = "Finish with these questions"
+    public static let tryAgain = "Try again"
+    /// Under "Unfinished practice", a set closed before its first question.
+    public static let notStarted = "Not started yet"
+
+    /// Spoken when a question the student was waiting for comes.
+    public static func questionReady(_ index: Int) -> String {
+        "Question \(index + 1) is ready."
+    }
     public static let notAnswered = "Not answered"
     public static let notGraded = "Not graded"
     public static let unansweredWarning = "Questions you skip aren't counted either way."
@@ -140,12 +155,18 @@ public enum StudyCopy {
 
     public static let savedTopicsTitle = "Saved topics"
     public static let savingToggle = "Save topics for practice"
-    public static let savingExplainer = "Saves a short subject, topic and skill for questions you ask, plus your practice results, on this device only. Never your chats, photos or names. Practice questions are written on our server from the topic alone."
+    public static let savingExplainer = "Saves a short subject, topic and skill when you answer Merc's question or a practice question, or when you tap Save. Your practice results and unfinished practice are kept too, on this device only. Never your chats, photos or names. Practice questions are written on our server from the topic and, when you practice from a chat, your question."
     public static let savingOffNote = "Turning this off stops new saving. What's already saved stays until you clear it."
     public static let clearLabel = "Clear saved topics"
     public static let clearTitle = "Clear saved topics?"
     public static let clearMessage = "This deletes every saved topic, practice result and unfinished practice on this device. Your chats aren't touched. This can't be undone."
     public static let removeLabel = "Remove"
     public static let editLabel = "Edit labels"
-    public static let unassignedNote = "Merc wasn't sure how to file these. Edit the labels to sort them."
+    public static let subjectLabel = "Subject"
+    public static let unassignedNote = "These don't fit another subject on the list. Edit the labels to move one."
+    /// A change the device refused; nothing changed.
+    public static let changeNotSaved = "That didn't save on this device, so nothing changed. Try again."
+    /// Changes waiting to be saved, with `retrySavingLabel`.
+    public static let unsavedChanges = "Some study changes aren't saved on this device yet."
+    public static let retrySavingLabel = "Try again"
 }

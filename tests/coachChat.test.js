@@ -9,10 +9,11 @@
 // `answer_done`, then exactly one `coach` frame, then `complete`; no tag or
 // JSON reaches a delta or the saved reply at any chunk boundary; a new
 // question is admitted and answered while the previous card is still
-// streaming; lessons, Debate, Discussion, crisis, refusals, greetings and
+// loading; lessons, Debate, Discussion, crisis, refusals, greetings and
 // "Guide me first" get no card; a card reply advances the same card, never
 // touches the streak and is refused when stale, closed, foreign or repeated;
-// "Retry question" uses no turn; COACH_ENABLED=0 is today's behavior.
+// "Retry question" uses no turn; COACH_ENABLED=0 is today's behavior. How the
+// card call itself can fail or be stopped: tests/coachCardRoute.test.js.
 
 const { describe, test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,6 +25,8 @@ const crypto = require('node:crypto');
 const { spawnServer } = require('./support/spawnServer');
 const { waitFor } = require('./support/waitFor');
 const { REFUSAL_COPY } = require('../lib/safetyCore');
+const token = require('../lib/coach/token');
+const { retryToken } = require('../lib/coach/frames');
 
 const FIX = path.join(__dirname, 'fixtures', 'spec-r2');
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIX, name), 'utf8'));
@@ -38,7 +41,11 @@ const NONE = fixture('none-clarification.json');
 
 const COACH = ['blocks_v1', 'platform_ios', 'coach_v1'];
 const IOS = ['blocks_v1', 'platform_ios'];
-const GRAMMAR = 'MERC ASKS (the one reasoning question after an answer)';
+const ANSWER_FIRST = 'ANSWER FIRST\n- A schoolwork or concept question';
+// The token key, so a test can mint a "Retry question" token as an older
+// server did (no frame carries one any more).
+const COACH_SECRET = 'coach-chat-test-secret';
+token.setKey(COACH_SECRET);
 const PHOTO = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), crypto.randomBytes(48)]);
 
 const b64 = (t) => Buffer.from(t, 'utf8').toString('base64');
@@ -60,6 +67,7 @@ async function boot(name, env) {
     SESSION_PER_MIN: '1000',
     CHAT_IP_PER_MIN: '1000',
     IP_DAILY_NEW_SESSIONS: '1000',
+    COACH_SECRET,
     ...env,
   });
   const { base } = await server.ready;
@@ -73,7 +81,7 @@ before(async () => {
     boot('slow', { USE_UNIFIED_PROMPT: '1', MOCK_STREAM_DELAY_MS: '80' }),
     boot('off', { USE_UNIFIED_PROMPT: '1', COACH_ENABLED: '0' }),
     boot('quota', { USE_UNIFIED_PROMPT: '1', SESSION_DAILY_CHAT_TURNS: '1' }),
-    // The hard cap trips while the card block is still streaming.
+    // The hard cap trips before a whole reply has streamed.
     boot('capped', { USE_UNIFIED_PROMPT: '1', MOCK_STREAM_DELAY_MS: '80', STREAM_MAX_MS: '2500' }),
     // One answer spends the session's whole dollar allowance.
     boot('usd', { USE_UNIFIED_PROMPT: '1', SESSION_DAILY_USD: '0.0000001' }),
@@ -167,6 +175,9 @@ function captures(server) {
 function capturedFor(server, marker) {
   return captures(server).filter((c) => JSON.stringify(c.messages).includes(marker));
 }
+const isCardCall = (c) => Boolean(c.output_config && c.output_config.format);
+const labelsOf = (coach) => coach.card.choices.map((c) => c.label).sort();
+const idOf = (coach, label) => coach.card.choices.find((c) => c.label === label).id;
 const staticOf = (c) => c.system[0].text;
 const dynamicOf = (c) => (c.system[1] ? c.system[1].text : '');
 
@@ -244,7 +255,8 @@ describe('chemistry answer streams before its card (first end-to-end test)', () 
       assert.equal(coach.card.kind, 'single_choice');
       assert.equal(coach.card.turn, 0);
       assert.match(coach.card.cardId, /^[A-Za-z0-9_-]{16}$/);
-      assert.deepEqual(coach.card.choices.map((c) => c.label), CHEM.expect.choices);
+      assert.deepEqual(labelsOf(coach), [...CHEM.expect.choices].sort());
+      assert.equal(coach.card.itemType, 'concept');
       assert.deepEqual(coach.card.choices.map((c) => c.id), ['a', 'b', 'c']);
       assert.ok(!coach.card.choices.some((c) => /not sure/i.test(c.label)), 'the client adds "I\'m not sure"');
       assert.deepEqual(coach.skill, { version: 1, ...CHEM.expect.skill });
@@ -254,10 +266,13 @@ describe('chemistry answer streams before its card (first end-to-end test)', () 
       // Saved exactly once, the answer alone.
       const saved = await waitFor(() => savedReplies(server, s), (r) => r.length === 1);
       assert.deepEqual(saved, [complete.reply]);
-      // The answer-first prefix and mode, one call (the card cost no extra call).
+      // The answer on the answer-first prefix and mode, then the card's own
+      // call with the question and the whole answer.
       const calls = capturedFor(server, 'If 5 mol H2 react').filter((c) => JSON.stringify(c.messages).includes(payload.messages[0].content.slice(-20)));
-      assert.equal(calls.length, 1);
-      assert.ok(staticOf(calls[0]).includes(GRAMMAR));
+      assert.deepEqual(calls.map(isCardCall), [false, true]);
+      assert.ok(calls[1].messages[0].content.includes(`<student_question>\n${payload.messages[0].content}\n</student_question>`));
+      assert.ok(calls[1].messages[0].content.includes(`<tutor_answer>\n${complete.reply}\n</tutor_answer>`));
+      assert.ok(staticOf(calls[0]).includes(ANSWER_FIRST));
       if (name === 'v2') assert.ok(dynamicOf(calls[0]).includes('<mode>ASK</mode>'));
       assert.ok(!dynamicOf(calls[0]).includes('## STEP CHECK') && !dynamicOf(calls[0]).includes('## NEXT MOVE'), 'no Socratic homework notes');
     });
@@ -280,7 +295,7 @@ describe('chemistry answer streams before its card (first end-to-end test)', () 
     const payload = { ...body(s, marker), imageId };
     const frames = await chat(servers.v2, payload);
     assertAnswerFirst(frames, { requestId: payload.requestId, answerIncludes: ['4 mol H₂O'], status: 'open' });
-    const call = capturedFor(servers.v2, marker).pop();
+    const call = capturedFor(servers.v2, marker).filter((c) => !isCardCall(c)).pop();
     assert.ok(dynamicOf(call).includes('## PHOTO'));
     assert.ok(dynamicOf(call).includes('then answer it'));
   });
@@ -292,9 +307,10 @@ describe('chemistry answer streams before its card (first end-to-end test)', () 
       const { coach, complete } = assertAnswerFirst(frames, { requestId: payload.requestId, answerIncludes: f.expect.answerIncludes, status: f.expect.status });
       if (f.expect.reason) {
         assert.equal(coach.reason, f.expect.reason, f.question);
-        assert.equal(typeof coach.retryToken, 'string');
+        assert.equal(coach.retryToken, undefined);
         assert.equal(coach.card, undefined);
       }
+      if (f.expect.choices) assert.deepEqual(labelsOf(coach), [...f.expect.choices].sort());
       if (f.expect.kind) assert.equal(coach.card.kind, f.expect.kind);
       if (f.expect.noQuotes) assert.ok(!/[“"]/.test(complete.reply), 'no invented quotation');
       assert.ok(complete.reply.length > 10, 'the answer is never lost');
@@ -323,7 +339,7 @@ describe('moving on: a new question while the previous card is still loading', (
     const b = assertAnswerFirst(calcDone.frames, { requestId: calcPayload.requestId, answerIncludes: ['2x cos(x²)'], status: 'open' });
     assert.notEqual(a.done.messageId, b.done.messageId);
     assert.notEqual(a.coach.card.cardId, b.coach.card.cardId);
-    assert.deepEqual(b.coach.card.choices.map((c) => c.label), CALC.expect.choices, 'calculus got its own card, not an incorrect chemistry reply');
+    assert.deepEqual(labelsOf(b.coach), [...CALC.expect.choices].sort(), 'calculus got its own card, not an incorrect chemistry reply');
     const saved = await waitFor(() => savedReplies(server, s), (r) => r.length === 2);
     assert.equal(saved.length, 2, 'both answers saved');
     // "Just show me the steps": the steps, no card.
@@ -337,16 +353,28 @@ describe('moving on: a new question while the previous card is still loading', (
 });
 
 describe('the answer is never hostage to its card', () => {
-  test('a watchdog timeout while the card streams: the answer stays, the card is unavailable (missing), the turn completes', async () => {
+  test('the time limit runs out inside a stray block: the answer stays, there is no card, the turn completes', async () => {
     const s = sid();
     const payload = body(s, scripted(CHEM));
     const frames = await chat(servers.capped, payload);
     assert.ok(!frames.some((f) => f.type === 'error'), JSON.stringify(types(frames)));
-    const { coach, complete } = assertAnswerFirst(frames, { requestId: payload.requestId, answerIncludes: ['4 mol H₂O'], status: 'unavailable' });
-    assert.equal(coach.reason, 'missing');
-    assert.equal(typeof coach.retryToken, 'string');
+    const { coach, complete } = assertAnswerFirst(frames, { requestId: payload.requestId, answerIncludes: ['4 mol H₂O'], status: 'none' });
+    assert.deepEqual([coach.reason, coach.retryToken], [undefined, undefined]);
     const saved = await waitFor(() => savedReplies(servers.capped, s), (r) => r.length === 1);
     assert.deepEqual(saved, [complete.reply]);
+  });
+
+  test('the time limit runs out in the answer: the text already shown is kept and saved, and no card is asked for', async () => {
+    const s = sid();
+    const marker = `Long one MOCK_SAY_B64:${b64('Water boils at 100 °C at sea level. '.repeat(40))}`;
+    const payload = body(s, marker);
+    const frames = await chat(servers.capped, payload);
+    assert.ok(!frames.some((f) => f.type === 'error'), JSON.stringify(types(frames)));
+    const { coach, complete } = assertAnswerFirst(frames, { requestId: payload.requestId, answerIncludes: ['Water boils'], status: 'none' });
+    assert.equal(coach.reason, undefined);
+    assert.ok(complete.reply.length < 36 * 40, 'cut off');
+    assert.deepEqual(savedReplies(servers.capped, s), [complete.reply]);
+    assert.equal(capturedFor(servers.capped, marker).length, 1);
   });
 
   test('the student leaves after answer_done (Stop, app backgrounded): the answer is still saved, without the block', async () => {
@@ -384,7 +412,7 @@ describe('no card where §5.1 says so', () => {
     assert.ok(!complete.reply.includes('merc_asks'));
     const saved = await waitFor(() => savedReplies(servers.v2, s), (r) => r.length === 1);
     assert.ok(!saved[0].includes('merc_asks'));
-    const call = capturedFor(servers.v2, CHEM.question).find((c) => !staticOf(c).includes(GRAMMAR));
+    const call = capturedFor(servers.v2, CHEM.question).find((c) => !isCardCall(c) && !staticOf(c).includes(ANSWER_FIRST));
     assert.ok(call, 'legacy prefix');
   });
 
@@ -400,7 +428,7 @@ describe('no card where §5.1 says so', () => {
       const frames = await chat(servers.v2, body(s, text));
       assert.ok(!frames.some((f) => ['answer_done', 'coach'].includes(f.type)), label);
       const call = capturedFor(servers.v2, text.slice(-15)).pop();
-      assert.ok(!staticOf(call).includes(GRAMMAR), label);
+      assert.ok(!staticOf(call).includes(ANSWER_FIRST), label);
     }
   });
 
@@ -447,45 +475,49 @@ describe('no card where §5.1 says so', () => {
 });
 
 describe('Retry question', () => {
-  test('a malformed card can be asked for again: same message, a new open card; tampering 409; at most two', async () => {
+  // An answer whose card failed on a server from before the card call: its
+  // frame carried this token.
+  async function oldAnswer(server, s, f = MALFORMED) {
+    const frames = await chat(server, body(s, scripted(f)));
+    const { messageId } = one(frames, 'coach');
+    const answer = one(frames, 'complete').reply;
+    return { answer, req: { sessionId: s, messageId, retryToken: retryToken({ sessionId: s, messageId, question: f.question, answer }) } };
+  }
+
+  test('a failed card can be asked for again: same message, a new open card; tampering 409; at most two', async () => {
     const s = sid();
-    const frames = await chat(servers.v2, body(s, scripted(MALFORMED)));
-    const coach = one(frames, 'coach');
-    assert.equal(coach.status, 'unavailable');
-    const req = { sessionId: s, messageId: coach.messageId, retryToken: coach.retryToken, requestId: rid() };
+    const { answer, req: base } = await oldAnswer(servers.v2, s);
+    const req = { ...base, requestId: rid() };
     const r1 = await postJson(servers.v2, '/api/coach/retry', req);
     assert.equal(r1.status, 200, JSON.stringify(r1.json));
     assert.equal(r1.json.type, 'coach');
     assert.equal(r1.json.status, 'open');
-    assert.equal(r1.json.messageId, coach.messageId);
+    assert.equal(r1.json.messageId, req.messageId);
     assert.equal(r1.json.requestId, req.requestId);
     assert.equal(typeof r1.json.token, 'string');
     assert.equal((await postJson(servers.v2, '/api/coach/retry', { ...req, messageId: 'n'.repeat(22) })).status, 409);
     assert.equal((await postJson(servers.v2, '/api/coach/retry', { ...req, sessionId: sid() })).status, 409);
-    assert.equal((await postJson(servers.v2, '/api/coach/retry', { ...req, retryToken: `${coach.retryToken.slice(0, -3)}AAA` })).status, 409);
+    assert.equal((await postJson(servers.v2, '/api/coach/retry', { ...req, retryToken: `${req.retryToken.slice(0, -3)}AAA` })).status, 409);
     assert.equal((await postJson(servers.v2, '/api/coach/retry', req)).status, 200);
     const r3 = await postJson(servers.v2, '/api/coach/retry', req);
     assert.equal(r3.status, 429);
     assert.equal(r3.json.error, 'retry_limit');
     // The answer was never touched.
     const saved = await waitFor(() => savedReplies(servers.v2, s), (r) => r.length === 1);
-    assert.deepEqual(saved, [one(frames, 'complete').reply]);
+    assert.deepEqual(saved, [answer]);
   });
 
   test('only a signed retryToken is accepted: the {question, answer} body is 400, and fresh message ids never get past the per-answer cap', async () => {
     const s = sid();
-    const frames = await chat(servers.v2, body(s, scripted(UNKNOWN)));
-    const coach = one(frames, 'coach');
-    assert.equal(coach.status, 'unavailable');
-    const plain = { sessionId: s, messageId: coach.messageId, question: UNKNOWN.question, answer: one(frames, 'complete').reply };
+    const { answer, req } = await oldAnswer(servers.v2, s, UNKNOWN);
+    const plain = { sessionId: s, messageId: req.messageId, question: UNKNOWN.question, answer };
     assert.equal((await postJson(servers.v2, '/api/coach/retry', plain)).status, 400);
     assert.equal((await postJson(servers.v2, '/api/coach/retry', { ...plain, messageId: 'z'.repeat(22) })).status, 400);
     // A made-up message id with a real token is refused, so it can't reset the cap.
     for (let i = 0; i < 3; i += 1) {
-      const r = await postJson(servers.v2, '/api/coach/retry', { sessionId: s, messageId: crypto.randomBytes(16).toString('base64url'), retryToken: coach.retryToken });
+      const r = await postJson(servers.v2, '/api/coach/retry', { ...req, messageId: crypto.randomBytes(16).toString('base64url') });
       assert.equal(r.status, 409);
     }
-    const req = { sessionId: s, messageId: coach.messageId, retryToken: coach.retryToken };
     assert.equal((await postJson(servers.v2, '/api/coach/retry', req)).status, 200);
     assert.equal((await postJson(servers.v2, '/api/coach/retry', req)).status, 200);
     assert.equal((await postJson(servers.v2, '/api/coach/retry', req)).status, 429);
@@ -493,11 +525,7 @@ describe('Retry question', () => {
   });
 
   test('a try refused at admission (the dollar rail) does not use up one of the two', async () => {
-    const s = sid();
-    const frames = await chat(servers.usd, body(s, scripted(MALFORMED)));
-    const coach = one(frames, 'coach');
-    assert.equal(coach.status, 'unavailable');
-    const req = { sessionId: s, messageId: coach.messageId, retryToken: coach.retryToken };
+    const { req } = await oldAnswer(servers.usd, sid());
     // The answer spent the session's (tiny) dollar allowance: every try is
     // refused by the rail itself, never by the per-answer cap.
     for (let i = 0; i < 4; i += 1) {
@@ -507,24 +535,25 @@ describe('Retry question', () => {
     }
   });
 
-  test('a sensitive turn whose card is missing gets none (no Retry), and retry never makes a card for a safety question', async () => {
+  test('a sensitive turn gets no card call, and retry never makes a card for a safety question', async () => {
     const s = sid();
-    const payload = body(s, `what caused the death of the dinosaurs MOCK_SAY_B64:${b64('An asteroid impact, about 66 million years ago.')}`);
-    const frames = await chat(servers.v2, payload);
+    const text = `what caused the death of the dinosaurs MOCK_SAY_B64:${b64('An asteroid impact, about 66 million years ago.')}`;
+    const frames = await chat(servers.v2, body(s, text));
     const coach = one(frames, 'coach');
-    assert.equal(coach.status, 'none');
-    assert.equal(coach.retryToken, undefined);
+    assert.deepEqual([coach.status, coach.reason], ['none', undefined]);
+    assert.equal(capturedFor(servers.v2, text).length, 1);
+    const minted = retryToken({ sessionId: s, messageId: coach.messageId, question: 'what caused the death of the dinosaurs', answer: 'An asteroid impact.' });
+    const r = await postJson(servers.v2, '/api/coach/retry', { sessionId: s, messageId: coach.messageId, retryToken: minted });
+    assert.deepEqual([r.status, r.json.error], [422, 'no_question']);
   });
 
   test('it uses no turn: works when the day\'s last chat turn is spent', async () => {
     const s = sid();
-    const frames = await chat(servers.quota, body(s, scripted(OLD)));
-    const coach = one(frames, 'coach');
-    assert.equal(coach.reason, 'missing');
+    const { req } = await oldAnswer(servers.quota, s);
     const refused = await chat(servers.quota, body(s, 'one more question'));
     assert.equal(refused[0].type, 'error');
     assert.equal(refused[0].code, 'daily_limit');
-    const r = await postJson(servers.quota, '/api/coach/retry', { sessionId: s, messageId: coach.messageId, retryToken: coach.retryToken });
+    const r = await postJson(servers.quota, '/api/coach/retry', req);
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.equal(r.json.status, 'open');
   });
@@ -551,7 +580,7 @@ describe('a reply to the card', () => {
     // A streak day in the past: a normal turn would advance it today.
     dbRun(server, 'UPDATE sessions SET streak = 5, last_session_date = ? WHERE session_id = ?', '2000-01-01', s);
     const state = { messageId: coach.messageId, cardId: coach.card.cardId, turn: 0, token: coach.token };
-    const first = reply(s, history, state, { choiceId: 'a' });
+    const first = reply(s, history, state, { choiceId: idOf(coach, 'Increase') });
     const frames = await chat(server, first);
     assert.deepEqual(types(frames), ['answer_done', 'coach_state', 'complete', '[DONE]']);
     const cs = one(frames, 'coach_state');

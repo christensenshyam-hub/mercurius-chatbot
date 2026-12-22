@@ -223,11 +223,13 @@ is the founder's call, and it is not done.
 | `MAX_INFLIGHT` | concurrent Claude calls for the whole process; beyond it requests get `503 busy`, not a queue | `80` |
 | `HELPER_MODEL` | model for the summarizing helpers (quiz, report card, concept map, briefing); the tutor/grader/fact-check/analyze stay on the tutor model (`TUTOR_MODEL`) | `claude-haiku-4-5` |
 | `EVAL_EXPOSE_USAGE` | eval servers only — puts settled usage on the SSE `complete` frame so `scripts/eval-pacing.mjs` can prove cache hits. Never set in production. | unset |
+| `PRACTICE_JOBS_IP_PER_MIN` | reads, streams and cancels of practice jobs per client IP per minute (creating one counts against `CHAT_IP_PER_MIN`) | `300` |
 | `SCHEDULER_ENABLED` | in-process daily digest + retention sweep (`lib/scheduler.js`); `0` disables. Off under `NODE_ENV=test`. | `1` |
 | `DIGEST_UTC_HOUR` | UTC hour after which the daily Discord digest posts once | `13` |
 | `RETENTION_UTC_HOUR` | UTC hour after which the daily retention sweep runs once | `8` |
 | `MESSAGE_RETENTION_DAYS` | chat/lesson transcripts older than this are deleted (`0`/`off` disables) | `90` |
 | `IMAGE_RETENTION_HOURS` | uploaded image bytes older than this are deleted (the photo's own turn and up to `PHOTO_REATTACH_TURNS` follow-ups are the only consumers). The image purge also runs every 5 minutes, whatever the hour, and an older image is never served or attached | `24` |
+| `PRACTICE_JOB_RETENTION_HOURS` | practice sets (`practice_jobs`: sealed questions) older than this are deleted, every 5 minutes with the image purge (`0`/`off` disables) | `24` |
 | `REPORT_RETENTION_DAYS` | content reports older than this are deleted, open or resolved. A report quotes a student's turn verbatim, so it is not kept indefinitely; it outlives the 90-day transcript because it is the review record for a flagged reply | `180` |
 | `USAGE_RETENTION_DAYS` / `LESSON_EVENTS_RETENTION_DAYS` | analytics rows (no content) older than this are deleted | `400` |
 | `NETWORK_COUNT_RETENTION_DAYS` | a network's sign-up and report rows (`usage` kinds `session` / `report`: hashed address and day only) older than this are deleted. Only today's read-back after a restart needs them, and today's are never deleted, whatever the value | `2` |

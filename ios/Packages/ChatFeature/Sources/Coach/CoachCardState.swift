@@ -202,7 +202,8 @@ public struct CoachCardState: Equatable, Sendable, Codable {
                 ? .shortText
                 : (event.kind == .twoInterpretations && choices.count == 2 ? .twoInterpretations : .singleChoice)
             self.card = CoachCardPayload(cardId: card.cardId, turn: event.turn, kind: kind,
-                                         prompt: event.prompt ?? card.prompt, choices: choices)
+                                         prompt: event.prompt ?? card.prompt, choices: choices,
+                                         itemType: event.prompt == nil ? card.itemType : nil)
             status = setAside ? .released : .open
         case .finished, .explained:
             guard event.turn >= card.turn else { return }

@@ -62,15 +62,15 @@ public final class StudyLauncher {
     /// A skill with no saved history ("Choose a topic", a starter): topic
     /// practice, labelled as such. Saved when saving is on, else this run
     /// only. A typed topic naming a person or a school is never saved. A
-    /// skill new to its shelf is saved only once questions for it arrive
-    /// (`StudyBankModel.PendingSkill`): a set that fails to load (the model
-    /// took too long, nothing valid) leaves no subject behind.
+    /// skill new to its shelf is saved with the first graded answer
+    /// (`PendingStudySkill`): a set that fails to load, or that nobody
+    /// answers, leaves no subject behind.
     public func startTopic(_ skill: CoachSkill, origin: StudySkill.Origin, count: Int = reviewSize,
                            feedback: Bool = true) {
         guard StudyBankData.isSavable(skill) else { return }
         let shelf: StudyBankModel.Shelf = TopicParser.hasPersonalDetails(skill) ? .transient : bank.shelf(for: skill)
         let existing = bank.bank(shelf).skill(matching: skill)?.id
-        let pending = existing == nil ? StudyBankModel.PendingSkill(skill: skill, origin: origin) : nil
+        let pending = existing == nil ? PendingStudySkill(skill: skill, origin: origin) : nil
         guard let id = existing ?? pending?.id else { return }
         let entries = Array(repeating: StudyPlanEntry(skillId: id, skill: skill), count: count)
         let name = skill.skill.isEmpty ? skill.subject : "\(skill.subject) · \(skill.skill)"
@@ -90,9 +90,18 @@ public final class StudyLauncher {
     /// A new session on these slots ("Retry missed skills", "Try a harder one").
     public func startFollowUp(from model: StudySessionModel, entries: [StudyPlanEntry], harder: Bool) {
         guard !entries.isEmpty else { return }
+        // Answers the device refused go first. If it still refuses, their
+        // topic isn't saved yet: the new set brings it along too.
+        model.retrySave()
+        let known = bank.bank(model.shelf)
+        let entries = entries.map { entry in
+            guard entry.skillId != model.pendingSkill?.id, known.skill(id: entry.skillId) == nil,
+                  let saved = known.skill(matching: entry.skill) else { return entry }
+            return StudyPlanEntry(skillId: saved.id, skill: entry.skill)
+        }
         present(StudySessionModel(kind: model.session.kind, title: model.session.title, scope: model.session.scope,
                                   feedback: true, entries: entries, level: harder ? .challenge : nil,
-                                  basis: model.basis, shelf: model.shelf, bank: bank, service: service, reporting: reporting,
+                                  basis: model.basis, pendingSkill: model.pendingSkill, shelf: model.shelf, bank: bank, service: service, reporting: reporting,
                                   sessionIdProvider: sessionIdProvider))
     }
 

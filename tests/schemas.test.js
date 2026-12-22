@@ -24,6 +24,9 @@ const {
   MAX_IMAGE_BYTES,
   ReportReason,
   ReportRequest,
+  PracticeJobRequest,
+  PracticeItemsRequest,
+  PRACTICE_PER_JOB,
   _legacyErrorCode,
 } = require('../lib/schemas');
 
@@ -391,6 +394,31 @@ describe('ReportRequest (Guideline 1.2)', () => {
     const out = ReportRequest.safeParse(body);
     assert.ok(out.success);
     assert.deepEqual(out.data, body);
+  });
+});
+
+describe('PracticeJobRequest', () => {
+  const skill = { version: 1, subject: 'Math', topic: 'Arithmetic', skill: 'Multiplication', objective: 'Multiply.' };
+  const requestId = '3f0b6e0e-6a53-4c5e-9d6e-0d2f4c1b7a90';
+  const ok = (body) => PracticeJobRequest.safeParse(body).success;
+
+  test('the items body without a sessionId, with a requestId', () => {
+    assert.equal(ok({ requestId, skill, count: 3, basis: 'topic' }), true);
+    assert.equal(ok({ requestId, plan: [{ skill, count: 2 }], mode: 'test' }), true);
+    assert.equal(ok({ skill }), false, 'requestId is required');
+    assert.equal(ok({ requestId: 'x', skill }), false);
+    assert.equal(ok({ requestId, sessionId: 'abcdef0123456789', skill }), false, 'the session goes in the header');
+    assert.equal(ok({ requestId }), false);
+    assert.equal(ok({ requestId, skill, plan: [{ skill, count: 1 }] }), false);
+  });
+
+  test('a job takes ten questions; one items request still takes five', () => {
+    const plan = (...counts) => counts.map((count, i) => ({ skill: { ...skill, skill: `Skill ${i}` }, count }));
+    assert.equal(PRACTICE_PER_JOB, 10);
+    assert.equal(ok({ requestId, plan: plan(5, 5) }), true);
+    assert.equal(ok({ requestId, plan: plan(5, 5, 1) }), false);
+    assert.equal(PracticeItemsRequest.safeParse({ sessionId: 'abcdef0123456789', plan: plan(5) }).success, true);
+    assert.equal(PracticeItemsRequest.safeParse({ sessionId: 'abcdef0123456789', plan: plan(5, 1) }).success, false);
   });
 });
 

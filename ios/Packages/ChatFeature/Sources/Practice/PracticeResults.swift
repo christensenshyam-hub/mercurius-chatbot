@@ -56,11 +56,20 @@ public struct PracticeAttempt: Equatable, Sendable, Codable, Identifiable {
 public protocol PracticeResultRecording: AnyObject {
     /// Results outlive this practice screen.
     var savesResults: Bool { get }
+    /// False once everything was erased ("Delete my data"): a question still
+    /// on its way is dropped.
+    var isCurrent: Bool { get }
     /// Record an attempt. Recording the same item again changes nothing
-    /// (spec §8: an outcome is recorded once).
-    func record(_ attempt: PracticeAttempt)
+    /// (spec §8: an outcome is recorded once). Throws when the device
+    /// couldn't save it: nothing was kept, and the same attempt may be
+    /// recorded again.
+    func record(_ attempt: PracticeAttempt) throws
     /// A reported item: excluded from scores pending resolution.
     func exclude(itemId: String)
+}
+
+extension PracticeResultRecording {
+    public var isCurrent: Bool { true }
 }
 
 /// Results held in memory for one practice screen (the study bank is off).

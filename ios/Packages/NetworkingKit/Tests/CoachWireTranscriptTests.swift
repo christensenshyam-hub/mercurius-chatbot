@@ -101,8 +101,10 @@ struct CoachWireTranscriptDecodingTests {
         #expect(card.cardId == "{{cid:1}}")
         #expect(card.turn == 0)
         #expect(card.kind == .singleChoice)
-        #expect(card.choices == [CoachChoice(id: "a", label: "Increase"), CoachChoice(id: "b", label: "Stay the same"),
-                                 CoachChoice(id: "c", label: "Decrease")])
+        // R2 fixes: the server mixes the options, so the right one isn't always in the same place.
+        #expect(card.choices == [CoachChoice(id: "a", label: "Increase"), CoachChoice(id: "b", label: "Decrease"),
+                                 CoachChoice(id: "c", label: "Stay the same")])
+        #expect(card.itemType == .concept)
         #expect(coach.token == "{{tok:1}}")
         #expect(coach.bankEligible)
         #expect(coach.skill == CoachSkill(subject: "Chemistry", topic: "Stoichiometry", skill: "Limiting reactants",
@@ -112,15 +114,20 @@ struct CoachWireTranscriptDecodingTests {
         #expect(!complete.reply.contains("merc_asks"))
     }
 
-    @Test("A card reply: the SAME card moves on (coach_state), with the next token")
+    @Test("A wrong tap: the SAME card moves on (coach_state) to a smaller question, with the next token")
     func replyMovesTheSameCard() throws {
         let events = try events("chemistry-reply-choice")
         let states = events.compactMap { event -> CoachStateEvent? in
             if case .coachState(let state) = event { return state }
             return nil
         }
-        #expect(states == [CoachStateEvent(requestId: Self.requestId, messageId: "{{mid:1}}", cardId: "{{cid:1}}",
-                                           turn: 1, status: .open, token: "{{tok:2}}")])
+        // R2 fixes: the server knows which option is right, so a wrong one gets a
+        // smaller question to answer (it was the same question once more).
+        #expect(states == [CoachStateEvent(
+            requestId: Self.requestId, messageId: "{{mid:1}}", cardId: "{{cid:1}}", turn: 1, status: .open,
+            prompt: "After the first step is done, which given value is still left over?",
+            choices: [CoachChoice(id: "a", label: "The first value"), CoachChoice(id: "b", label: "The second value")],
+            kind: .singleChoice, token: "{{tok:2}}")])
         #expect(!events.contains { if case .coach = $0 { return true } else { return false } })
     }
 
@@ -162,21 +169,25 @@ struct CoachWireTranscriptDecodingTests {
         }
     }
 
-    @Test("Malformed and unknown-field blocks: unavailable with a retry token; the answer is untouched")
-    func unavailable() throws {
-        for (name, retryToken) in [("malformed-card", "{{rtok:1}}"), ("unknown-fields-card", "{{rtok:2}}")] {
+    // R2 fixes: the student gets the answer and no word about a card that
+    // couldn't be written (it was "couldn't load the question" and a Retry
+    // button). An older server's `unavailable`: SSEParserCoachTests.
+    @Test("A card that fails twice: no card, no reason to show and nothing to retry; the answer is untouched")
+    func dropped() throws {
+        for name in ["malformed-card", "unknown-fields-card"] {
             let events = try events(name)
             guard case .coach(let coach)? = events.first(where: { if case .coach = $0 { true } else { false } }) else {
                 Issue.record("\(name): a coach frame"); continue
             }
-            #expect(coach.status == .unavailable(reason: "malformed"))
-            #expect(coach.retryToken == retryToken)
+            #expect(coach.status == .none)
+            #expect(coach.retryToken == nil && coach.token == nil && coach.skill == nil)
             guard case .complete(let complete)? = events.last else { Issue.record("\(name): complete"); continue }
             #expect(!complete.reply.isEmpty)
             #expect(!complete.reply.contains("merc_asks"))
         }
     }
 
+    // Only an older preview build still asks: no frame carries a retry token now.
     @Test("'Retry question' bodies decode as an open card for the same answer; the cap is a 429")
     func retryBodies() throws {
         for name in ["retry-question-1", "retry-question-2"] {
@@ -293,6 +304,7 @@ private func source(_ path: String) -> String? {
 
 private let schemasSource = source("lib/schemas.js")
 private let serverSource = source("server.js")
+private let callConfigSource = source("lib/callConfig.js")
 
 @Suite("Spec R2 contract with lib/schemas.js and server.js", .enabled(if: schemasSource != nil && serverSource != nil))
 struct CoachServerSourceContractTests {
@@ -316,6 +328,12 @@ struct CoachServerSourceContractTests {
         #expect(try enumValues("tutoring", in: chat) == Set(TutoringStyle.allCases.map(\.rawValue)))
         #expect(try enumValues("directive", in: chat)
                 == Set([CoachDirective.showSteps, .explainSimply, .justAnswer, .explainMore].map(\.rawValue)))
+    }
+
+    @Test("The card's item types are the ones the model may choose from")
+    func itemTypes() throws {
+        let list = CoachItemType.allCases.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        #expect(try #require(callConfigSource).contains("item_type: choiceOf(\(list)),"))
     }
 
     @Test("CoachReply's keys are the ones CoachReplyPayload encodes; the text cap matches")

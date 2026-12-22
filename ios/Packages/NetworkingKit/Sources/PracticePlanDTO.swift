@@ -29,10 +29,11 @@ public struct PracticePlanRequest: Encodable, Equatable, Sendable {
     public static let maxTotal = 5
 
     /// `entries` are (skill, count, avoid) in plan order; counts are clamped
-    /// so the total stays within the server's cap, and empty entries go.
+    /// so the total stays within the server's cap (a job's is higher), and
+    /// empty entries go.
     public init(sessionId: String, entries: [(skill: CoachSkill, count: Int, avoid: [String])], mode: PracticeMode,
-                level: PracticeLevel? = nil, basis: Basis? = nil) {
-        var remaining = Self.maxTotal
+                level: PracticeLevel? = nil, basis: Basis? = nil, maxTotal: Int = Self.maxTotal) {
+        var remaining = maxTotal
         var plan: [Entry] = []
         for entry in entries where remaining > 0 {
             let count = min(max(entry.count, 1), remaining)

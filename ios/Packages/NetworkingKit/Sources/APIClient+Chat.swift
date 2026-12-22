@@ -59,7 +59,8 @@ extension APIClient {
                 return
             }
 
-            let delegate = SSEDataDelegate(continuation: continuation, pathSatisfied: pathSatisfied)
+            let delegate = SSEDataDelegate(continuation: continuation, pathSatisfied: pathSatisfied,
+                                           parse: parseChatEvent)
             let task = streamSession.dataTask(with: request)
             streamRouter.register(delegate, for: task)
             task.resume()

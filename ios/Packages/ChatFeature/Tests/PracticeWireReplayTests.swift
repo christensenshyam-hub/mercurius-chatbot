@@ -130,6 +130,14 @@ final class Replay2URLProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let url = request.url else { return }
+        // This walk is the older route's, as the app takes it on a server
+        // without practice jobs (404). Jobs: PracticeJobWireReplayTests.
+        if url.path == "/api/practice/jobs" {
+            let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let body = request.httpBody ?? Self.read(request.httpBodyStream)
         let next: (step: String, dropConnection: Bool)? = Self.lock.withLock {
             Self.queue.isEmpty ? nil : Self.queue.removeFirst()

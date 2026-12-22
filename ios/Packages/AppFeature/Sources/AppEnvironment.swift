@@ -103,7 +103,8 @@ public final class AppEnvironment: ObservableObject {
         // instead of production. Never settable by users — only the launcher.
         var environment = environment
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-UseLocalServer") {
+        // UI tests too, so none of them can reach production (r2f-gate has the full version: `usesLocalServer`).
+        if ["-UseLocalServer", "-UITests", "-SeedDemoChat"].contains(where: ProcessInfo.processInfo.arguments.contains) {
             environment = .local
         }
         #endif

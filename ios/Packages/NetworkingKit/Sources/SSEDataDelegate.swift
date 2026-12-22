@@ -17,10 +17,15 @@ import Foundation
 /// `SSEDataDelegate`. Every callback arrives on the session's serial
 /// delegate queue (the session is made with `delegateQueue: nil`), so the
 /// state below needs no lock.
+///
+/// What the stream carries is the caller's: `parse` turns one payload into an
+/// event (chat, a practice job), nil for one to skip.
 final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
-    typealias Continuation = AsyncThrowingStream<ChatStreamEvent, Error>.Continuation
-
-    private let continuation: Continuation
+    /// Parse one payload and yield its event.
+    private let receive: (String) throws -> Void
+    private let finish: (Error?) -> Void
+    /// The route's own refusals, read before the shared status mapping.
+    private let mapError: (@Sendable (_ statusCode: Int, _ data: Data) -> Error?)?
     private let pathSatisfied: @Sendable () -> Bool?
     private var parser = SSEParser()
     private var buffer = Data()
@@ -32,8 +37,17 @@ final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
     /// the task completes).
     private var metricsPhase: ConnectionPhase = .unknown
 
-    init(continuation: Continuation, pathSatisfied: @escaping @Sendable () -> Bool?) {
-        self.continuation = continuation
+    init<Event: Sendable>(
+        continuation: AsyncThrowingStream<Event, Error>.Continuation,
+        pathSatisfied: @escaping @Sendable () -> Bool?,
+        mapError: (@Sendable (_ statusCode: Int, _ data: Data) -> Error?)? = nil,
+        parse: @escaping (String) throws -> Event?
+    ) {
+        self.receive = { payload in
+            if let event = try parse(payload) { continuation.yield(event) }
+        }
+        self.finish = { error in continuation.finish(throwing: error) }
+        self.mapError = mapError
         self.pathSatisfied = pathSatisfied
         super.init()
     }
@@ -47,11 +61,11 @@ final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
         receivedResponse = response as? HTTPURLResponse
-        // /api/chat answers every 2xx — a reply or a refusal frame — as
-        // text/event-stream. Anything else is a page a school filter or a
-        // captive portal put in our place (often after a redirect). Parsing
-        // it would end in "the server closed the connection"; stop here and
-        // name the network instead (AUD-32).
+        // Our streams answer every 2xx (a reply, a refusal frame, a practice
+        // job) as text/event-stream. Anything else is a page a school filter
+        // or a captive portal put in our place (often after a redirect).
+        // Parsing it would end in "the server closed the connection"; stop
+        // here and name the network instead (AUD-32).
         if let http = receivedResponse, (200...299).contains(http.statusCode),
            http.mimeType?.lowercased() != "text/event-stream" {
             intercepted = true
@@ -99,16 +113,16 @@ final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
         // The session is shared and outlives this stream: never invalidate
         // it here. `SSEStreamRouter` forgets this delegate after this call.
         if intercepted {
-            continuation.finish(throwing: APIError.unreachableOnThisNetwork)
+            finish(APIError.unreachableOnThisNetwork)
             return
         }
 
         // Non-success response: translate status to APIError.
         if let status = receivedResponse?.statusCode, !(200...299).contains(status) {
             do {
-                try APIClient.validate(statusCode: status, data: nonSuccessBody)
+                try APIClient.validate(statusCode: status, data: nonSuccessBody, mapError: mapError)
             } catch {
-                continuation.finish(throwing: error)
+                finish(error)
                 return
             }
         }
@@ -117,12 +131,11 @@ final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
             // Headers in hand means the stream had started, whatever the
             // metrics say; otherwise the metrics tell how far it got.
             let phase: ConnectionPhase = receivedResponse != nil ? .receivingResponse : metricsPhase
-            continuation.finish(throwing: APIClient.mapURLError(
-                urlError, pathSatisfied: pathSatisfied(), phase: phase))
+            finish(APIClient.mapURLError(urlError, pathSatisfied: pathSatisfied(), phase: phase))
             return
         }
         if let error {
-            continuation.finish(throwing: APIError.unknown(underlying: String(describing: error)))
+            finish(APIError.unknown(underlying: String(describing: error)))
             return
         }
 
@@ -130,7 +143,7 @@ final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
         if !buffer.isEmpty {
             drainBuffer(flushTrailing: true)
         }
-        continuation.finish()
+        finish(nil)
     }
 
     // MARK: - SSE framing
@@ -166,11 +179,9 @@ final class SSEDataDelegate: NSObject, URLSessionDataDelegate {
     private func dispatch(line: String) {
         guard let payload = parser.append(line: line) else { return }
         do {
-            if let event = try parseChatEvent(from: payload) {
-                continuation.yield(event)
-            }
+            try receive(payload)
         } catch {
-            continuation.finish(throwing: error)
+            finish(error)
         }
     }
 }

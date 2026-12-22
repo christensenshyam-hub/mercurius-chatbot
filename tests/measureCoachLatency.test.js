@@ -82,7 +82,7 @@ describe('measure-coach-latency.mjs', () => {
     assert.equal(calls() - c0, 0);
   });
 
-  test('against the mock: answer-first gets answer_done then a card; guide-first gets neither; one call per request', async () => {
+  test('against the mock: answer-first gets answer_done then a card; guide-first gets neither; two calls for an answer and its card, one otherwise', async () => {
     const out = path.join(os.tmpdir(), `merc-latency-out-${crypto.randomBytes(4).toString('hex')}.json`);
     files.push(out);
     const c0 = calls();
@@ -90,19 +90,21 @@ describe('measure-coach-latency.mjs', () => {
     assert.equal(r.code, 0, r.stderr);
     const data = JSON.parse(fs.readFileSync(out, 'utf8'));
     assert.equal(data.results.length, 10);
-    assert.equal(calls() - c0, 10, 'one model call per request');
+    const opened = data.results.filter((x) => x.cardStatus === 'open').length;
+    assert.equal(opened, 5);
+    assert.equal(calls() - c0, 10 + opened, 'one model call per request, and one per card');
     for (const x of data.results) {
       assert.equal(x.error, null, JSON.stringify(x));
       assert.ok(x.ttfaMs != null && x.completeMs >= x.ttfaMs, JSON.stringify(x));
       if (x.policy === 'answer_first') {
         assert.ok(x.answerDoneMs >= x.ttfaMs && x.cardMs >= x.answerDoneMs, JSON.stringify(x));
-        assert.ok(['open', 'none', 'unavailable'].includes(x.cardStatus));
+        assert.ok(['open', 'none'].includes(x.cardStatus));
       } else {
         assert.deepEqual([x.answerDoneMs, x.cardMs, x.cardStatus], [null, null, null]);
       }
     }
     assert.equal(data.summary.answer_first.n, 5);
-    assert.ok(data.summary.answer_first.cardStatuses.open >= 1);
+    assert.deepEqual(data.summary.answer_first.cardStatuses, { open: 5 });
     assert.match(r.stdout, /answer_first/);
     assert.ok(!/mol|sin\(|Frankenstein/.test(JSON.stringify(data.results)), 'no question or reply text in the raw output');
   });

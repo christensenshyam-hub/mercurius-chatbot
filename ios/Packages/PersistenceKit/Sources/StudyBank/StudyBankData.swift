@@ -25,7 +25,11 @@ public struct StudySkill: Codable, Equatable, Sendable, Identifiable {
     }
 
     public var id: UUID
+    /// A name from the fixed list (`StudySubject`).
     public var subject: String
+    /// The subject as it was written, when the list files it under another
+    /// name ("AP Calculus"): context for a practice request only.
+    public var course: String?
     public var topic: String
     public var skill: String
     public var objective: String
@@ -41,32 +45,57 @@ public struct StudySkill: Codable, Equatable, Sendable, Identifiable {
     public var encounterCount: Int
     /// "Save this for review": comes first in review, score untouched.
     public var prioritized: Bool
-    /// False when the classification was unclear ("Unassigned").
-    public var assigned: Bool
     public var origin: Origin
 
-    public init(id: UUID = UUID(), subject: String, topic: String, skill: String, objective: String,
-                createdAt: Date, lastUsedAt: Date? = nil, lastPracticedAt: Date? = nil,
+    /// Any subject may be passed: it is filed under its name on the fixed
+    /// list, so a row saved before the list reads back through it too.
+    public init(id: UUID = UUID(), subject: String, course: String? = nil, topic: String, skill: String,
+                objective: String, createdAt: Date, lastUsedAt: Date? = nil, lastPracticedAt: Date? = nil,
                 encounterCount: Int = 0, prioritized: Bool = false, origin: Origin = .chat) {
+        let labels = StudyLabels(subject: subject, topic: topic, skill: skill, course: course)
         self.id = id
-        self.subject = subject
-        self.topic = topic
-        self.skill = skill
+        self.subject = labels.subject.rawValue
+        self.course = labels.course
+        self.topic = labels.topic
+        self.skill = labels.skill
         self.objective = objective
-        self.dedupeKey = StudyBankData.dedupeKey(subject: subject, topic: topic, skill: skill)
+        self.dedupeKey = labels.dedupeKey
         self.createdAt = createdAt
         self.lastUsedAt = lastUsedAt ?? createdAt
         self.lastPracticedAt = lastPracticedAt
         self.encounterCount = encounterCount
         self.prioritized = prioritized
-        self.assigned = StudyBankData.isAssigned(subject: subject, topic: topic, skill: skill)
         self.origin = origin
     }
 
-    /// The payload a practice request sends for this skill.
+    /// The payload a practice request sends for this skill: the course as it
+    /// was written, so "AP Calculus" still gets AP Calculus questions.
     public var payload: CoachSkill {
-        CoachSkill(subject: subject, topic: topic, skill: skill, objective: objective)
+        let topicIsCourse = skill.isEmpty && course != nil && topic == course
+        return CoachSkill(subject: course ?? subject, topic: topicIsCourse ? "" : topic, skill: skill,
+                          objective: objective)
     }
+
+    /// The same topic in full, on a row saved in its short form: it takes the
+    /// subject, topic and skill the row was missing.
+    mutating func fillIn(from full: StudySkill) {
+        let short = StudyKey(dedupeKey)
+        guard short.isShort(for: StudyKey(full.dedupeKey)) else { return }
+        if short.isPhrase {
+            // Its course and objective were made from the phrase.
+            course = full.course
+            if !full.objective.isEmpty { objective = full.objective }
+        } else {
+            course = course ?? full.course
+        }
+        subject = full.subject
+        topic = full.topic
+        skill = full.skill
+        dedupeKey = full.dedupeKey
+    }
+
+    /// Filed under a real subject ("Other" is where the rest goes).
+    public var assigned: Bool { subject != StudyBankData.unassignedSubject }
 
     /// What the student sees for it: the skill, else the topic, else the subject.
     public var displayName: String {
@@ -75,8 +104,8 @@ public struct StudySkill: Codable, Equatable, Sendable, Identifiable {
         return subject
     }
 
-    /// The subject shown in lists ("Unassigned" when unclear).
-    public var displaySubject: String { assigned ? subject : StudyBankData.unassignedSubject }
+    /// The subject shown in lists.
+    public var displaySubject: String { subject }
 }
 
 /// A skill's link to the chat answer it came from (spec §6 "Source
@@ -299,6 +328,15 @@ public struct StudySession: Codable, Equatable, Sendable, Identifiable {
 
     /// Started, not finished, not thrown away: "Unfinished practice".
     public var isUnfinished: Bool { state == .active || state == .submitted }
+
+    /// A question that is gone leaves nothing behind in the session.
+    mutating func forget(itemId: String) {
+        itemOrder.removeAll { $0 == itemId }
+        responses[itemId] = nil
+        submissionIds[itemId] = nil
+        outcomes[itemId] = nil
+        position = min(position, itemOrder.count)
+    }
 }
 
 /// Everything in the bank. Pure: every mutation is a method here.
@@ -324,20 +362,13 @@ public struct StudyBankData: Codable, Equatable, Sendable {
 
     // MARK: - Labels
 
-    public static let unassignedSubject = "Unassigned"
+    /// Where a topic goes when its subject isn't one the list names (spec
+    /// §6: never a guessed subject).
+    public static let unassignedSubject = StudySubject.other.rawValue
 
-    /// Subject labels too broad or empty to file anything under.
+    /// Subject labels that say nothing: not worth keeping as written.
     static let vagueSubjects: Set<String> = ["", "general", "misc", "miscellaneous", "other", "unknown",
-                                             "none", "n/a", "homework", "school", "study", "unassigned"]
-
-    /// A skill is filed under its subject only when the subject is specific
-    /// and something narrower names it; otherwise it is "Unassigned" (spec
-    /// §6: treat ambiguous categorization as unassigned).
-    public static func isAssigned(subject: String, topic: String, skill: String) -> Bool {
-        let s = normalize(subject)
-        guard !vagueSubjects.contains(s) else { return false }
-        return !normalize(topic).isEmpty || !normalize(skill).isEmpty
-    }
+                                             "none", "n a", "homework", "school", "study", "unassigned"]
 
     /// Lowercased, punctuation-free, single-spaced.
     public static func normalize(_ text: String) -> String {
@@ -358,7 +389,7 @@ public struct StudyBankData: Codable, Equatable, Sendable {
     }
 
     public static func dedupeKey(subject: String, topic: String, skill: String) -> String {
-        [subject, topic, skill].map(normalize).joined(separator: "|")
+        StudyLabels(subject: subject, topic: topic, skill: skill).dedupeKey
     }
 
     /// Field lengths the practice route accepts (`lib/schemas.js`).
@@ -370,9 +401,52 @@ public struct StudyBankData: Codable, Equatable, Sendable {
 
     public func skill(id: UUID) -> StudySkill? { skills.first { $0.id == id } }
 
+    /// The skill an answer of Merc's was saved under, whatever its labels are
+    /// now.
+    public func skill(fromMessage messageId: UUID) -> StudySkill? {
+        sources.first { $0.messageId == messageId }.flatMap { skill(id: $0.skillId) }
+    }
+
+    /// The saved skill `payload` is: the same labels, or the same topic
+    /// written shorter (`StudyKey.isShort`: a card says "Chemistry,
+    /// Stoichiometry, Limiting reactants", a student types "limiting
+    /// reactants"). The shorter form counts only when one row fits, or one
+    /// row is shown under that very name.
     public func skill(matching payload: CoachSkill) -> StudySkill? {
-        let key = Self.dedupeKey(subject: payload.subject, topic: payload.topic, skill: payload.skill)
-        return skills.first { $0.dedupeKey == key }
+        let labels = StudyLabels(subject: payload.subject, topic: payload.topic, skill: payload.skill)
+        if let same = skills.first(where: { $0.dedupeKey == labels.dedupeKey }) { return same }
+        let key = StudyKey(labels.dedupeKey)
+        let fits = skills.filter { row in
+            let rowKey = StudyKey(row.dedupeKey)
+            return key.isShort(for: rowKey) || rowKey.isShort(for: key)
+        }
+        if fits.count == 1 { return fits[0] }
+        let named = fits.filter { StudyKey($0.dedupeKey).name == key.name }
+        return named.count == 1 ? named[0] : nil
+    }
+
+    /// The bank with every skill filed under the fixed list, and rows that
+    /// are now the same skill merged (what a store loads: rows saved before
+    /// the list are read through it). The oldest row stays, whatever the
+    /// order they come in; no attempt, item, source or session is lost. Done
+    /// twice, it changes nothing.
+    public func canonicalized() -> StudyBankData {
+        var out = self
+        out.skills = skills.map { row in
+            StudySkill(id: row.id, subject: row.subject, course: row.course, topic: row.topic, skill: row.skill,
+                       objective: row.objective, createdAt: row.createdAt, lastUsedAt: row.lastUsedAt,
+                       lastPracticedAt: row.lastPracticedAt, encounterCount: row.encounterCount,
+                       prioritized: row.prioritized, origin: row.origin)
+        }
+        var kept: [String: UUID] = [:]
+        for row in out.skills.sorted(by: { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }) {
+            if let target = kept[row.dedupeKey] {
+                out.mergeSkill(row.id, into: target)
+            } else {
+                kept[row.dedupeKey] = row.id
+            }
+        }
+        return out
     }
 
     // MARK: - Saving skills
@@ -381,32 +455,25 @@ public struct StudyBankData: Codable, Equatable, Sendable {
     /// answer (the answer and all its follow-ups), merged with the same
     /// skill saved before. Returns the skill's id, or nil when there is
     /// nothing usable to save.
+    ///
+    /// An answer that has its skill keeps it, whatever `payload` says now:
+    /// the student may have changed the labels, and the same answer never
+    /// brings the old ones back beside them.
     @discardableResult
     public mutating func recordEncounter(_ payload: CoachSkill, conversationId: UUID?, messageId: UUID?,
                                          now: Date, origin: StudySkill.Origin = .chat) -> UUID? {
-        guard let id = upsertSkill(payload, now: now, origin: origin) else { return nil }
-        let key = messageId?.uuidString
-        if let key, sources.contains(where: { $0.dedupeKey == key }) {
-            // The same answer again (a follow-up, a relaunch replay): no new
-            // encounter. If the classification moved, the source follows; a
-            // link saved without its chat's id learns it (so deleting the
+        if let messageId, let source = sources.firstIndex(where: { $0.messageId == messageId }),
+           let s = skills.firstIndex(where: { $0.id == sources[source].skillId }) {
+            // A link saved without its chat's id learns it (so deleting the
             // chat finds it).
-            if let idx = sources.firstIndex(where: { $0.dedupeKey == key }), sources[idx].conversationId == nil,
-               let conversationId {
-                sources[idx].conversationId = conversationId
-            }
-            if let idx = sources.firstIndex(where: { $0.dedupeKey == key }), sources[idx].skillId != id {
-                let old = sources[idx].skillId
-                sources[idx].skillId = id
-                if let s = skills.firstIndex(where: { $0.id == id }) { skills[s].encounterCount += 1 }
-                if let o = skills.firstIndex(where: { $0.id == old }) {
-                    skills[o].encounterCount = max(0, skills[o].encounterCount - 1)
-                }
-                pruneOrphan(skillId: old)
-            }
-            return id
+            if sources[source].conversationId == nil { sources[source].conversationId = conversationId }
+            skills[s].lastUsedAt = max(skills[s].lastUsedAt, now)
+            return skills[s].id
         }
+        guard let id = upsertSkill(payload, now: now, origin: origin) else { return nil }
         if messageId != nil || conversationId != nil {
+            // (A link still here points at a skill that is gone.)
+            if messageId != nil { sources.removeAll { $0.messageId == messageId } }
             sources.append(StudySource(skillId: id, conversationId: conversationId, messageId: messageId,
                                        createdAt: now))
         }
@@ -419,9 +486,9 @@ public struct StudyBankData: Codable, Equatable, Sendable {
 
     /// Save a skill with no chat source (a chosen topic, a starter topic,
     /// the individual Save action). Returns its id. `id`: the id a NEW skill
-    /// gets (one minted before it was saved, e.g. topic practice that saves
-    /// its skill only once questions arrive); the same skill already saved
-    /// keeps its own.
+    /// gets (one minted before it was saved: topic practice saves its skill
+    /// with the first graded answer); the same skill already saved keeps its
+    /// own.
     @discardableResult
     public mutating func saveSkill(_ payload: CoachSkill, now: Date, origin: StudySkill.Origin,
                                    prioritized: Bool = false, id newId: UUID? = nil) -> UUID? {
@@ -443,16 +510,18 @@ public struct StudyBankData: Codable, Equatable, Sendable {
         let skillName = Self.clean(payload.skill, limit: 120)
         let objective = Self.clean(payload.objective, limit: 300)
         guard Self.isSavable(payload) else { return nil }
-        let key = Self.dedupeKey(subject: subject, topic: topic, skill: skillName)
-        if let idx = skills.firstIndex(where: { $0.dedupeKey == key }) {
+        let new = StudySkill(id: newId ?? UUID(), subject: subject, topic: topic, skill: skillName,
+                             objective: objective, createdAt: now, origin: origin)
+        // By its id first: a skill saved under `newId` may have new labels.
+        let saved = skill(matching: CoachSkill(subject: subject, topic: topic, skill: skillName, objective: objective))
+        if let idx = skills.firstIndex(where: { $0.id == newId }) ?? skills.firstIndex(where: { $0.id == saved?.id }) {
+            if skills[idx].id != newId { skills[idx].fillIn(from: new) }
             skills[idx].lastUsedAt = max(skills[idx].lastUsedAt, now)
             if skills[idx].objective.isEmpty, !objective.isEmpty { skills[idx].objective = objective }
             return skills[idx].id
         }
-        let skill = StudySkill(id: newId ?? UUID(), subject: subject.isEmpty ? Self.unassignedSubject : subject,
-                               topic: topic, skill: skillName, objective: objective, createdAt: now, origin: origin)
-        skills.append(skill)
-        return skill.id
+        skills.append(new)
+        return new.id
     }
 
     /// "Save this for review": first in line, score untouched.
@@ -463,34 +532,51 @@ public struct StudyBankData: Codable, Equatable, Sendable {
 
     /// The student corrected the labels. A skill that now matches another
     /// merges into it (sources, items, attempts and sessions follow).
-    public mutating func editSkill(id: UUID, subject: String, topic: String, skill: String) {
-        guard let idx = skills.firstIndex(where: { $0.id == id }) else { return }
+    /// Returns the id the skill has now.
+    @discardableResult
+    public mutating func editSkill(id: UUID, subject: String, topic: String, skill: String) -> UUID? {
+        guard let idx = skills.firstIndex(where: { $0.id == id }) else { return nil }
         let subject = Self.clean(subject, limit: 120)
         let topic = Self.clean(topic, limit: 120)
         let skillName = Self.clean(skill, limit: 120)
-        guard !subject.isEmpty || !topic.isEmpty || !skillName.isEmpty else { return }
-        let key = Self.dedupeKey(subject: subject, topic: topic, skill: skillName)
-        if let other = skills.firstIndex(where: { $0.dedupeKey == key && $0.id != id }) {
-            let target = skills[other].id
-            skills[other].encounterCount += skills[idx].encounterCount
-            skills[other].prioritized = skills[other].prioritized || skills[idx].prioritized
-            skills[other].lastUsedAt = max(skills[other].lastUsedAt, skills[idx].lastUsedAt)
-            skills[other].lastPracticedAt = [skills[other].lastPracticedAt, skills[idx].lastPracticedAt]
-                .compactMap { $0 }.max()
-            for i in sources.indices where sources[i].skillId == id { sources[i].skillId = target }
-            for i in items.indices where items[i].skillId == id { items[i].skillId = target }
-            for i in attempts.indices where attempts[i].skillId == id { attempts[i].skillId = target }
-            for i in sessions.indices {
-                sessions[i].scope.skillIds = sessions[i].scope.skillIds.map { $0 == id ? target : $0 }
-            }
-            skills.remove(at: idx)
-            return
+        guard !subject.isEmpty || !topic.isEmpty || !skillName.isEmpty else { return id }
+        let labels = StudyLabels(subject: subject, topic: topic, skill: skillName)
+        if let other = skills.first(where: { $0.dedupeKey == labels.dedupeKey && $0.id != id }) {
+            mergeSkill(id, into: other.id)
+            return other.id
         }
-        skills[idx].subject = subject.isEmpty ? Self.unassignedSubject : subject
-        skills[idx].topic = topic
-        skills[idx].skill = skillName
-        skills[idx].dedupeKey = key
-        skills[idx].assigned = Self.isAssigned(subject: subject, topic: topic, skill: skillName)
+        // The course it was written as still fits only while the subject does.
+        let course = labels.subject.rawValue == skills[idx].subject ? skills[idx].course : nil
+        skills[idx].subject = labels.subject.rawValue
+        skills[idx].course = labels.course ?? course
+        skills[idx].topic = labels.topic
+        skills[idx].skill = labels.skill
+        skills[idx].dedupeKey = labels.dedupeKey
+        return id
+    }
+
+    /// `id` and `target` are the same skill: everything on `id` moves to
+    /// `target`, and `id` goes.
+    private mutating func mergeSkill(_ id: UUID, into target: UUID) {
+        guard id != target, let from = skills.firstIndex(where: { $0.id == id }),
+              let into = skills.firstIndex(where: { $0.id == target }) else { return }
+        let old = skills[from]
+        skills[into].encounterCount += old.encounterCount
+        skills[into].prioritized = skills[into].prioritized || old.prioritized
+        skills[into].lastUsedAt = max(skills[into].lastUsedAt, old.lastUsedAt)
+        skills[into].lastPracticedAt = [skills[into].lastPracticedAt, old.lastPracticedAt].compactMap { $0 }.max()
+        if skills[into].objective.isEmpty { skills[into].objective = old.objective }
+        if skills[into].course == nil { skills[into].course = old.course }
+        // A topic the student chose outlives its chat links; a chat one
+        // doesn't (`pruneOrphan`). The merged skill keeps the longer life.
+        if skills[into].origin == .chat { skills[into].origin = old.origin }
+        for i in sources.indices where sources[i].skillId == id { sources[i].skillId = target }
+        for i in items.indices where items[i].skillId == id { items[i].skillId = target }
+        for i in attempts.indices where attempts[i].skillId == id { attempts[i].skillId = target }
+        for i in sessions.indices {
+            sessions[i].scope.skillIds = sessions[i].scope.skillIds.map { $0 == id ? target : $0 }
+        }
+        skills.remove(at: from)
     }
 
     // MARK: - Deleting
@@ -562,21 +648,8 @@ public struct StudyBankData: Codable, Equatable, Sendable {
 
     private mutating func dropFromSessions(itemIds: Set<String>, skillId: UUID?) {
         for i in sessions.indices {
-            var session = sessions[i]
-            let before = session.itemOrder
-            if !itemIds.isEmpty {
-                session.itemOrder.removeAll { itemIds.contains($0) }
-                for id in itemIds {
-                    session.responses[id] = nil
-                    session.submissionIds[id] = nil
-                    session.outcomes[id] = nil
-                }
-            }
-            if let skillId { session.scope.skillIds.removeAll { $0 == skillId } }
-            if session.itemOrder != before {
-                session.position = min(session.position, session.itemOrder.count)
-            }
-            sessions[i] = session
+            for id in itemIds where sessions[i].itemOrder.contains(id) { sessions[i].forget(itemId: id) }
+            if let skillId { sessions[i].scope.skillIds.removeAll { $0 == skillId } }
         }
         sessions.removeAll { $0.itemOrder.isEmpty && $0.scope.skillIds.isEmpty }
     }
@@ -643,7 +716,53 @@ public struct StudyBankData: Codable, Equatable, Sendable {
         attempts.filter { $0.skillId == skillId }
     }
 
+    /// One graded answer, all of it or none: its skill (saved now if the bank
+    /// doesn't have it), the questions, the attempt and the session. Keyed by
+    /// the attempt's submission id: a repeat changes nothing at all.
+    @discardableResult
+    public mutating func commit(_ answer: StudyGradedAnswer, now: Date) -> StudyCommitOutcome {
+        if let done = attempts.first(where: { $0.submissionId == answer.attempt.submissionId }) {
+            return .duplicate(skillId: done.skillId)
+        }
+        let asked = answer.attempt.skillId
+        var saved: UUID? = asked
+        if let source = answer.source, let new = answer.skill {
+            saved = recordEncounter(new.skill, conversationId: source.conversationId, messageId: source.messageId,
+                                    now: now, origin: skill(matching: new.skill)?.origin ?? new.origin)
+        } else if let new = answer.skill {
+            saved = saveSkill(new.skill, now: now, origin: new.origin, id: new.id)
+        }
+        guard let skillId = saved, skill(id: skillId) != nil else { return .dropped }
+        let known = Set(skills.map(\.id))
+        upsertItems(answer.items.map { item in
+            var item = item
+            if item.skillId == asked { item.skillId = skillId }
+            return item
+        }.filter { known.contains($0.skillId) })
+        var attempt = answer.attempt
+        attempt.skillId = skillId
+        recordAttempt(attempt)
+        if answer.excluded { markReported(itemId: attempt.itemId) }
+        if var session = answer.session {
+            session.scope.skillIds = session.scope.skillIds.map { $0 == asked ? skillId : $0 }
+            storeSession(session)
+        }
+        return .recorded(skillId: skillId)
+    }
+
     // MARK: - Sessions
+
+    /// Save a session as far as the bank knows its questions and skills (a
+    /// removed skill's questions stay out). One with none left isn't saved.
+    public mutating func storeSession(_ session: StudySession) {
+        var session = session
+        let known = Set(items.map(\.id))
+        for id in session.itemOrder where !known.contains(id) { session.forget(itemId: id) }
+        let skillIds = Set(skills.map(\.id))
+        session.scope.skillIds.removeAll { !skillIds.contains($0) }
+        guard !session.itemOrder.isEmpty else { return }
+        upsertSession(session)
+    }
 
     public mutating func upsertSession(_ session: StudySession) {
         if let idx = sessions.firstIndex(where: { $0.id == session.id }) {

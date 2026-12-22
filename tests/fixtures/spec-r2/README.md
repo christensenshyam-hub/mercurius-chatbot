@@ -5,6 +5,11 @@ Scripted model text for the answer-first tests (fed to the mock through
 They are the human-readable test cases of spec §5.6 and §11. They are never
 production responses: nothing in lib/ or server.js reads this folder.
 
+The `<merc_asks>` block at the end of a `model` text does two jobs. The answer still carries it, so
+the cut stage is tested, and the mock plays the same block as the reply of the card call that follows
+(`lib/anthropicMock.js` cardText), so its card is the one that opens. A broken block stays broken on
+both tries. The server puts the options in its own order: tests find a choice by its label.
+
 `prompt-golden.json` is different: hashes and frames of every
 non-answer-first request recorded on 398206b (tests/specR2PromptGolden.test.js).
 

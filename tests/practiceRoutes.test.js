@@ -25,10 +25,21 @@ const sid = () => `pr_${crypto.randomBytes(12).toString('hex')}`;
 const rid = () => crypto.randomUUID();
 const MATH = { version: 1, subject: 'Math', topic: 'Arithmetic', skill: 'Multiplication', objective: 'Multiply two whole numbers.' };
 const item = (o = {}) => ({ responseType: 'numeric', question: 'What is 7 times 8?', answer: { value: 56, unit: '' }, explanation: '7 × 8 = 56.', ...o });
+// The model saying it can't, in the reply's own fields.
+const CANNOT = {
+  fit: 'cannot_generate', item_type: 'choice', question: '', option_a: null, option_b: null, option_c: null, option_d: null, key: null,
+  misconception_a: null, misconception_b: null, misconception_c: null, misconception_d: null,
+  numeric_value: null, numeric_unit: null, tolerance_abs: null, tolerance_rel: null, hint: '', explanation: '',
+};
 const script = (first, repair) => [
   first ? `MOCK_PRACTICE_B64:${b64(JSON.stringify(first))}` : '',
   repair ? `MOCK_PRACTICE_REPAIR_B64:${b64(JSON.stringify(repair))}` : '',
 ].filter(Boolean).join(' ');
+
+// The mock takes turns between its chemistry items: this scripts the fixture's
+// (6 mol H₂O) for the tests that grade it. No hint: the field is 600 characters.
+const { hint: _hint, ...CHEM_ITEM } = CHEM.item;
+const CHEM_SOURCE = { q: `${CHEM.source} ${script({ items: [CHEM_ITEM] })}` };
 
 const servers = {};
 const files = [];
@@ -121,7 +132,7 @@ describe('POST /api/practice/items', () => {
     assert.equal(new Set(r.json.items.map((i) => i.itemId)).size, 3);
   });
 
-  test('at most ONE bounded repair: invalid, then valid', async () => {
+  test('one silent second try: invalid, then valid', async () => {
     const s = sid();
     const marker = `rep_${crypto.randomBytes(3).toString('hex')}`;
     const r = await items(servers.on, s, { source: { q: `${marker} ${script({ items: [item({ explanation: '7 × 8 = 54.' })] }, { items: [item()] })}` } });
@@ -129,10 +140,10 @@ describe('POST /api/practice/items', () => {
     assert.deepEqual([r.json.items.length, r.json.repaired, r.json.short], [1, true, false]);
     const calls = callsWith(servers.on, marker);
     assert.equal(calls.length, 2);
-    assert.match(calls[1].messages[0].content, /could not be used \(explanation\)/);
+    assert.match(JSON.stringify(calls[1].messages), /could not be used: the explanation did not state the keyed answer/);
   });
 
-  test('still invalid after the repair → 422 invalid_result, exactly two calls, never a made-up item', async () => {
+  test('still invalid after the second try → 422 invalid_result, exactly two calls, never a made-up item', async () => {
     const s = sid();
     const marker = `bad_${crypto.randomBytes(3).toString('hex')}`;
     const bad = { items: [item({ answer: { value: '56', unit: '' } })] };
@@ -141,10 +152,16 @@ describe('POST /api/practice/items', () => {
     assert.equal(callsWith(servers.on, marker).length, 2);
   });
 
-  test('the supported failure state: cannot_generate → 422, no repair', async () => {
+  test('one question that corrects itself twice is a bad question (422, try again), not a server error', async () => {
+    const bad = { items: [item({ question: 'What is 7 times 9? No, instead: what is 7 times 8?' })] };
+    const r = await items(servers.on, sid(), { source: { q: script(bad, bad) } });
+    assert.deepEqual([r.status, r.json.error, r.json.retryable], [422, 'invalid_result', true]);
+  });
+
+  test('the supported failure state: cannot_generate → 422, no second try', async () => {
     const s = sid();
     const marker = `cg_${crypto.randomBytes(3).toString('hex')}`;
-    const r = await items(servers.on, s, { source: { q: `${marker} ${script({ status: 'cannot_generate', reason: 'needs a diagram' })}` } });
+    const r = await items(servers.on, s, { source: { q: `${marker} ${script(CANNOT)}` } });
     assert.deepEqual([r.status, r.json.error], [422, 'cannot_generate']);
     assert.equal(callsWith(servers.on, marker).length, 1);
   });
@@ -178,12 +195,12 @@ describe('POST /api/practice/items', () => {
   });
 });
 
-describe('charging (quotas): a helper turn per item request; repairs and the automatic feedback use none', () => {
+describe('charging (quotas): a helper turn per item request; second tries and the automatic feedback use none', () => {
   test('SESSION_DAILY_CHAT_TURNS=1', async () => {
     const s = sid();
     const marker = `q_${crypto.randomBytes(3).toString('hex')}`;
     const first = await items(servers.quota, s, { source: { q: `${marker} ${script({ items: [item({ explanation: 'wrong: 54' })] }, { items: [item()] })}` } });
-    assert.equal(first.status, 200, 'the repair needed no second turn');
+    assert.equal(first.status, 200, 'the second try needed no second turn');
     assert.equal(first.json.repaired, true);
     const second = await items(servers.quota, s);
     assert.equal(second.status, 429, 'the day\'s one turn is used');
@@ -207,7 +224,7 @@ describe('charging (quotas): a helper turn per item request; repairs and the aut
 describe('POST /api/practice/grade', () => {
   test('eligibility from the sealed origin; duplicates; foreign tokens', async () => {
     const s = sid();
-    const r = await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill, source: { q: CHEM.source } });
+    const r = await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill, source: CHEM_SOURCE });
     const it = r.json.items[0];
     const sub = { itemToken: it.itemToken, submissionId: rid(), response: { text: '6 mol' } };
     const g = await post(servers.on, '/api/practice/grade', { sessionId: s, submissions: [sub, sub, { ...sub, submissionId: rid() }] });
@@ -226,7 +243,7 @@ describe('POST /api/practice/grade', () => {
 
   test('DELETE /api/session forgets the session\'s grading memory', async () => {
     const s = `${sid()}abcdef`;
-    const r = await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill });
+    const r = await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill, source: CHEM_SOURCE });
     const it = r.json.items[0];
     assert.equal((await gradeOne(servers.on, s, it, { text: '4' })).firstAttempt, true);
     assert.equal((await gradeOne(servers.on, s, it, { text: '6' })).firstAttempt, false);
@@ -239,7 +256,7 @@ describe('POST /api/practice/grade', () => {
 describe('POST /api/practice/feedback (after grading only)', () => {
   async function missed(mode = 'practice', grade = true) {
     const s = sid();
-    const r = await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill, mode, source: { q: CHEM.source } });
+    const r = await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill, mode, source: CHEM_SOURCE });
     const it = r.json.items[0];
     if (grade) assert.equal((await gradeOne(servers.on, s, it, { text: '60' })).correct, false);
     return { s, it };
@@ -353,7 +370,7 @@ describe('POST /api/practice/feedback: review fixes', () => {
   }
   async function missedChem() {
     const s = sid();
-    const r = await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill, source: { q: CHEM.source } });
+    const r = await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill, source: CHEM_SOURCE });
     const it = r.json.items[0];
     assert.equal((await gradeOne(servers.on, s, it, { text: '60' })).correct, false);
     return { s, it };
@@ -375,7 +392,7 @@ describe('POST /api/practice/feedback: review fixes', () => {
 
   test('an ungraded PRACTICE item probed through feedback can never be an independent result', async () => {
     const s = sid();
-    const it = (await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill, source: { q: CHEM.source } })).json.items[0];
+    const it = (await post(servers.on, '/api/practice/items', { sessionId: s, skill: CHEM.skill, source: CHEM_SOURCE })).json.items[0];
     // Probing with the RIGHT answer used to answer 422 without marking anything.
     const probe = await feedback(servers.on, s, it, { text: '6' });
     assert.deepEqual([probe.status, probe.json.error], [422, 'nothing_to_coach']);

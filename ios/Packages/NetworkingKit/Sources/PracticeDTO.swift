@@ -135,6 +135,12 @@ public enum PracticeError: Error, Equatable, Sendable {
     case invalidResult(message: String?)
     case cannotGenerate(message: String?)
     case timedOut(message: String?)
+    /// This server has no practice jobs (404 or 405 when one is asked for).
+    case jobsUnsupported
+    /// The job is gone: over a day old, erased, or never this session's.
+    case jobNotFound
+
+    static let unavailableCopy = "Practice isn't available right now."
 
     private struct Body: Decodable {
         let error: String?

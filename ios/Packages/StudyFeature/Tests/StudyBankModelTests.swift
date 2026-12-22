@@ -41,7 +41,7 @@ struct StudyBankModelTests {
         #expect(!again.offersInvitation, "a relaunch doesn't ask again")
     }
 
-    @Test("Save topics: eligible new questions' skills are saved, one encounter per answer")
+    @Test("Save topics: the skills of cards the student answered are saved, one encounter per answer")
     func accept() {
         let (bank, _) = makeBank(choice: .unset)
         bank.acceptSaving()
@@ -77,26 +77,26 @@ struct StudyBankModelTests {
     }
 
     @Test("Declined: practice results are transient (this run only) and the screen says so")
-    func transientResults() {
+    func transientResults() throws {
         let (bank, _) = makeBank(store: InMemoryStudyBankStore(), choice: .off)
         let launch = PracticeLaunch(skill: calcSkill, sourceQuestion: nil, source: .study)
         let recorder = bank.practiceResults(for: launch)
         #expect(!recorder.savesResults)
-        recorder.record(practiceAttempt("i1", skill: calcSkill, source: .study))
+        try recorder.record(practiceAttempt("i1", skill: calcSkill, source: .study))
         #expect(bank.data.isEmpty)
         #expect(bank.transient.attempts.count == 1)
         #expect(ProgressSummary(data: bank.transient).totalIndependent == 1)
     }
 
     @Test("Practice this with saving on: the skill, its item and the attempt are saved once, linked to the answer")
-    func practiceThisSaved() {
+    func practiceThisSaved() throws {
         let (bank, _) = makeBank(choice: .on)
         let message = UUID()
         let launch = PracticeLaunch(skill: chemSkill, sourceQuestion: "6 mol H₂…", source: .practiceThis,
                                     sourceMessageId: message)
         let recorder = bank.practiceResults(for: launch)
-        recorder.record(practiceAttempt("i1"))
-        recorder.record(practiceAttempt("i1"))
+        try recorder.record(practiceAttempt("i1"))
+        try recorder.record(practiceAttempt("i1"))
         #expect(bank.data.attempts.count == 1)
         #expect(bank.data.items.first?.sourceMessageId == message)
         #expect(bank.data.items.first?.itemToken == "s1.i1", "only the sealed token, never a key")
@@ -110,19 +110,23 @@ struct StudyBankModelTests {
     }
 
     @Test("Practice this on a skill saved later, then the chat is deleted: its link goes, unattempted items are invalidated")
-    func practiceThisThenDeleteChat() {
+    func practiceThisThenDeleteChat() throws {
         let (bank, _) = makeBank(choice: .on)
         let message = UUID()
         let conversation = UUID()
         let launch = PracticeLaunch(skill: chemSkill, sourceQuestion: nil, source: .practiceThis,
                                     sourceMessageId: message, sourceConversationId: conversation)
-        bank.practiceResults(for: launch).record(practiceAttempt("i1", correct: false))
+        try bank.practiceResults(for: launch).record(practiceAttempt("i1", correct: false))
         #expect(bank.data.sources.map(\.conversationId) == [conversation], "the chat's id is kept on the link")
         // A cached item from that answer, never answered.
-        bank.cacheItems([StudyItem(id: "i2", skillId: bank.data.skills[0].id, sourceMessageId: message,
-                                   question: "Q2", responseType: "numeric", choices: [], unit: nil, itemToken: "t",
-                                   origin: "practice", genVersion: 1, createdAt: baseDate)],
-                        on: .saved, epoch: bank.epoch)
+        let skillId = bank.data.skills[0].id
+        let unanswered = StudyItem(id: "i2", skillId: skillId, sourceMessageId: message, question: "Q2",
+                                   responseType: "numeric", choices: [], unit: nil, itemToken: "t",
+                                   origin: "practice", genVersion: 1, createdAt: baseDate)
+        try bank.commit(StudyGradedAnswer(
+            attempt: StudyAttempt(itemId: "i1", skillId: skillId, submissionId: "again", at: baseDate, correct: true,
+                                  isFirst: true, serverEligible: false, origin: "practice"),
+            items: [unanswered]), on: .saved, epoch: bank.epoch)
         bank.forgetSources(conversationId: conversation, messageIds: [])
         #expect(bank.data.sources.isEmpty)
         #expect(bank.data.item(id: "i2")?.invalidated == true)
@@ -132,7 +136,7 @@ struct StudyBankModelTests {
         // Saving off: results on the transient shelf are cleaned up too.
         let (declined, _) = makeBank(choice: .off)
         let other = UUID()
-        declined.practiceResults(for: PracticeLaunch(skill: calcSkill, sourceQuestion: nil, source: .practiceThis,
+        try declined.practiceResults(for: PracticeLaunch(skill: calcSkill, sourceQuestion: nil, source: .practiceThis,
                                                      sourceMessageId: other, sourceConversationId: UUID()))
             .record(practiceAttempt("j1", skill: calcSkill))
         #expect(declined.transient.sources.count == 1)
@@ -152,12 +156,12 @@ struct StudyBankModelTests {
     }
 
     @Test("Merc was wrong after a Practice-this miss: the attempt no longer counts anywhere")
-    func mercWasWrongInvalidatesAttempted() {
+    func mercWasWrongInvalidatesAttempted() throws {
         let (bank, _) = makeBank(choice: .on)
         let message = UUID()
         let launch = PracticeLaunch(skill: chemSkill, sourceQuestion: nil, source: .practiceThis,
                                     sourceMessageId: message, sourceConversationId: UUID())
-        bank.practiceResults(for: launch).record(practiceAttempt("i1", correct: false))
+        try bank.practiceResults(for: launch).record(practiceAttempt("i1", correct: false))
         #expect(ProgressSummary(data: bank.data).totalIndependent == 1)
         bank.invalidateDerived(messageId: message)
         #expect(bank.data.item(id: "i1")?.invalidated == true)
@@ -168,23 +172,23 @@ struct StudyBankModelTests {
     }
 
     @Test("A report excludes the item from scores; recorded later, it still counts for nothing")
-    func reported() {
+    func reported() throws {
         let (bank, _) = makeBank(choice: .on)
         let recorder = bank.practiceResults(for: PracticeLaunch(skill: chemSkill, sourceQuestion: nil, source: .study))
-        recorder.record(practiceAttempt("i1", correct: false))
+        try recorder.record(practiceAttempt("i1", correct: false))
         recorder.exclude(itemId: "i1")
         #expect(ProgressSummary(data: bank.data).totalIndependent == 0)
     }
 
     @Test("Delete my data: an in-flight result that lands after the erase records nothing")
-    func epochGuard() {
+    func epochGuard() throws {
         let (bank, prefs) = makeBank(choice: .on)
         let recorder = bank.practiceResults(for: PracticeLaunch(skill: chemSkill, sourceQuestion: nil, source: .study))
-        recorder.record(practiceAttempt("i1"))
+        try recorder.record(practiceAttempt("i1"))
         #expect(bank.hasSavedData)
         bank.beginErase()
         bank.eraseAll()
-        recorder.record(practiceAttempt("i2"))
+        try recorder.record(practiceAttempt("i2"))
         #expect(bank.data.isEmpty)
         #expect(bank.transient.isEmpty)
         #expect(prefs.saveChoice == .unset)
@@ -210,7 +214,7 @@ struct StudyBankModelTests {
             bank.acceptSaving()
             bank.recordEncounter(skill: chemSkill, conversationId: conv, messageId: UUID())
             bank.recordEncounter(skill: calcSkill, conversationId: UUID(), messageId: UUID())
-            bank.practiceResults(for: PracticeLaunch(skill: calcSkill, sourceQuestion: nil, source: .study))
+            try bank.practiceResults(for: PracticeLaunch(skill: calcSkill, sourceQuestion: nil, source: .study))
                 .record(practiceAttempt("i1", skill: calcSkill))
         }
         let reopened = StudyBankModel(store: try SwiftDataStudyBankStore(url: url),
@@ -260,14 +264,14 @@ struct TopicAndCopyTests {
         }
     }
 
-    @Test("The weekly recap keeps course names' capitals")
+    @Test("The weekly recap keeps the capitals a subject's name needs")
     func recapCasing() {
         #expect(StudyCopy.weeklyRecap(count: 3, subject: "Chemistry", reviewSize: 5)
                 == "You practiced 3 chemistry topics this week. Try a 5-question review.")
-        #expect(StudyCopy.weeklyRecap(count: 1, subject: "US History", reviewSize: 5)
-                == "You practiced 1 US History topic this week. Try a 5-question review.")
-        #expect(StudyCopy.weeklyRecap(count: 2, subject: "AP Chemistry", reviewSize: 5)
-                == "You practiced 2 AP Chemistry topics this week. Try a 5-question review.")
+        #expect(StudyCopy.weeklyRecap(count: 1, subject: "AI literacy", reviewSize: 5)
+                == "You practiced 1 AI literacy topic this week. Try a 5-question review.")
+        #expect(StudyCopy.weeklyRecap(count: 2, subject: "English", reviewSize: 5)
+                == "You practiced 2 English topics this week. Try a 5-question review.")
     }
 
     @Test("Starter topics are original, labelled and free of exam claims")

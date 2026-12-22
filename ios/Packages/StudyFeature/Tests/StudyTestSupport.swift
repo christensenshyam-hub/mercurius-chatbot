@@ -101,6 +101,39 @@ func makeBank(store: StudyBankStore? = nil, choice: StudyPreferences.SaveChoice 
     return (StudyBankModel(store: store ?? InMemoryStudyBankStore(), preferences: prefs), prefs)
 }
 
+/// A store the test can make refuse its writes, as a full disk would.
+@MainActor
+final class RefusingStore: StudyBankStore {
+    let inner: StudyBankStore
+    var refuses = false
+    /// Only the file beside the bank (waiting practice) is refused.
+    var refusesPending = false
+    private(set) var saves = 0
+
+    init(_ inner: StudyBankStore? = nil) { self.inner = inner ?? InMemoryStudyBankStore() }
+
+    var isPersistent: Bool { true }
+    func load() -> StudyBankData { inner.load() }
+    func save(_ data: StudyBankData) throws {
+        try check()
+        try inner.save(data)
+        saves += 1
+    }
+    func loadPending() -> [PendingPracticeSet] { inner.loadPending() }
+    func savePending(_ sets: [PendingPracticeSet]) throws {
+        try check()
+        if refusesPending { throw StudyBankError.saveFailed("refused by the test") }
+        try inner.savePending(sets)
+    }
+    func deleteAll() throws {
+        try check()
+        try inner.deleteAll()
+    }
+    private func check() throws {
+        if refuses { throw StudyBankError.saveFailed("refused by the test") }
+    }
+}
+
 @MainActor
 func until(_ condition: @MainActor () -> Bool, _ what: String = "condition") async {
     let deadline = ContinuousClock.now.advanced(by: .seconds(10))

@@ -39,7 +39,7 @@ What it reports per policy (p50 / p90, ms from sending the request, client side)
 |---|---|---|
 | first answer | first `delta` with text | first `delta` (a held-back homework reply shows nothing until it is checked) |
 | answer_done | the composer is usable again | – |
-| card ready | the `coach` frame (open / unavailable / none) | – |
+| card ready | the `coach` frame (open / none) | – |
 | card after answer | card ready − answer_done | – |
 | complete | the turn is over | the turn is over |
 
@@ -53,7 +53,7 @@ The table is in `docs/spec-r2/API.md` → "Request estimate", pinned on the mock
 `tests/specR2RequestCount.test.js` (model calls and counted turns per case: ordinary question, ignored
 card, a second question while a card is open, a two-reply exchange, "Show steps", "Retry question",
 "Practice this", grading, a practice miss's question and reply, the worked explanation, a five-question
-review). Summary: an ordinary question is 1 call with its card; an ignored card is 0 more; a two-reply
+review). Summary: an ordinary question is 1 call plus 1 for its card (2 when the first card is rejected); an ignored card is 0 more; a two-reply
 exchange is +2; a five-question review is 1 (+ ≤ 1 repair); grading is 0. No dollar figure is claimed.
 
 ## 3. Server aggregates (all users; admin only; no text, no ids)
@@ -66,7 +66,7 @@ unset ADMIN_PASSWORD
 ```
 
 - **Card coverage** (spec §10 "Coverage", automatic version):
-  `coach_card_total{status="open"} / (open + unavailable + none{reason="model"})`.
+  `coach_card_total{status="open"} / (open + none{reason="dropped"|"model"|"cut_off"})`.
   `none{reason="not_asked"}` = turns that wanted no card (direct requests, greetings, app questions,
   safety); `none{reason="safety"}` = refusals and crisis hand-offs. Before Pass 4, follow-up and retry
   frames were mixed into this counter; read only data from a server running this code.
@@ -78,8 +78,8 @@ unset ADMIN_PASSWORD
   turn to sending the `coach` frame).
 - **Time to first token**: admin stats `ttft` (usage `first_token_ms`; `streamed` = not held back,
   which includes answer-first turns and lessons together).
-- **Practice volume**: admin stats `topRoutesByCost` (calls on `/api/practice/items`,
-  `/api/practice/feedback`, `/api/coach/retry`) and `practice_total{route,status}` (grades are
+- **Practice volume**: admin stats `topRoutesByCost` (calls on `/api/practice/jobs`,
+  `/api/practice/items` from older apps, `/api/practice/feedback`, `/api/coach/retry`) and `practice_total{route,status}` (grades are
   counted as `graded`, never right or wrong: spec §10 keeps grades out of analytics).
 - **Retention**: admin stats D1 / D7 / D30 (all users, by product day; true day-N, not "within a
   week").

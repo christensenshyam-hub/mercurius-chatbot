@@ -334,7 +334,8 @@ public struct ChatView: View {
                 activeSheet = .practice(launch)
             },
             saveForReview: model.studyTopics == nil ? nil : { [model] id in model.saveForReview(messageId: id) },
-            isSavedForReview: { [model] id in model.isSavedForReview(id) }
+            isSavedForReview: { [model] id in model.isSavedForReview(id) },
+            saveFailed: { [model] id in model.reviewSaveFailed.contains(id) }
         )
         #endif
     }

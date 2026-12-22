@@ -9,12 +9,18 @@ import PersistenceKit
 ///
 /// Two shelves:
 /// - `data`, the SAVED bank (the `StudyBankStore`): what the student chose
-///   to keep — automatically after "Save topics", or one topic at a time
-///   with "Save for review". It survives relaunch.
+///   to keep — when they answer (after "Save topics"), or one topic at a
+///   time with "Save for review". It survives relaunch.
 /// - `transient`, results from this app run that aren't saved (the student
 ///   declined, or practiced a topic they didn't save). Shown with a note
 ///   and gone at relaunch (spec §6: "use transient results and explain why
 ///   no persistent progress appears").
+///
+/// Nothing is saved because a question was asked, a card came or practice
+/// questions arrived (R2 fixes, section 3 item 5). Practice that is open but
+/// not answered waits in `pendingSets`, outside the bank. A graded answer is
+/// one write (`commit`), all or nothing, and `data` changes only once the
+/// store has it.
 ///
 /// `epoch` guards every write that started before an erase: "Clear saved
 /// topics" and "Delete my data" bump it, and a practice screen or session
@@ -33,10 +39,36 @@ public final class StudyBankModel: StudyTopicSaving {
     public private(set) var saveChoice: StudyPreferences.SaveChoice
     public private(set) var invitationHandled: Bool
     public private(set) var epoch = 0
+    /// Practice opened and not (fully) in the bank yet, on the saved shelf
+    /// (kept on this device) and the transient one (this run only).
+    private var pendingSets: [Shelf: [PendingPracticeSet]] = [:]
+    /// Changes the store refused that no screen is waiting for (a topic from
+    /// an answered card, a deleted chat's links, a reported question), and
+    /// answers whose sheet may close first: each goes again, in order, ahead
+    /// of the next write, or with `retrySaving`.
+    private var owed: [Owed] = []
+    /// The waiting practice on disk is behind `pendingSets[.saved]`; written
+    /// again with the next change, or with `retrySaving`.
+    private var pendingOwed = false
+
+    private struct Owed {
+        /// For what an answer would save: its topic, and the chat answer it
+        /// came from. Nil: it saves no topic.
+        var topic: (skill: CoachSkill, messageId: UUID?)?
+        /// A checked answer: its submission id (owed once, however often it
+        /// is tried) and the epoch it was checked in (an erase drops it).
+        var answer: (submissionId: String, epoch: Int)?
+        let apply: (inout StudyBankData) -> Void
+    }
 
     /// Sessions discarded in this run: a late write from a session model
     /// still in memory is dropped.
     @ObservationIgnored private var removedSessionIds: Set<UUID> = []
+    /// Skills that went in this run, with the chat they came from or because
+    /// the student removed them: an answer still on its way doesn't bring one
+    /// back. And those that became another (labels edited to match it).
+    @ObservationIgnored private var goneSkillIds: Set<UUID> = []
+    @ObservationIgnored private var mergedSkillIds: [UUID: UUID] = [:]
     @ObservationIgnored private let store: StudyBankStore
     @ObservationIgnored private let preferences: StudyPreferences
     @ObservationIgnored var now: () -> Date = Date.init
@@ -48,9 +80,20 @@ public final class StudyBankModel: StudyTopicSaving {
     public init(store: StudyBankStore, preferences: StudyPreferences) {
         self.store = store
         self.preferences = preferences
-        self.data = store.load()
+        self.data = StudyBankData()
         self.saveChoice = preferences.saveChoice
         self.invitationHandled = preferences.invitationHandled
+        // An erase the store refused last time comes first: nothing it
+        // should have removed is read.
+        guard settleErase() else { return }
+        data = store.load()
+        // The bank and the waiting practice are two files: one may have been
+        // written without the other, and the bank is right.
+        let waiting = store.loadPending()
+        pendingSets[.saved] = waiting
+        updatePending(.saved) { sets in
+            sets = sets.filter { !$0.isExpired(at: now()) }.compactMap { $0.settled(with: data) }.filter(mayStay)
+        }
     }
 
     /// The saved shelf survives relaunch (false: memory only).
@@ -58,7 +101,15 @@ public final class StudyBankModel: StudyTopicSaving {
 
     /// Anything saved (the Study and Progress tabs stay reachable for it even
     /// while practice is switched off on the server).
-    public var hasSavedData: Bool { !data.isEmpty }
+    public var hasSavedData: Bool { !data.isEmpty || !(pendingSets[.saved] ?? []).isEmpty }
+
+    /// Something couldn't be written and is waiting to go again.
+    public var hasUnsavedChanges: Bool { !owed.isEmpty || pendingOwed }
+
+    /// "Try again" under that notice.
+    public func retrySaving() {
+        attempt(.saved) { _ in }
+    }
 
     // MARK: - The saving choice
 
@@ -85,21 +136,54 @@ public final class StudyBankModel: StudyTopicSaving {
         invitationHandled = true
         preferences.saveChoice = choice
         preferences.invitationHandled = true
+        guard choice != .on else { return }
+        // A topic the device hasn't managed to save yet isn't saved any more;
+        // an answer on it stays for this run only.
+        let late = owed.filter { $0.topic.map { shelf(for: $0.skill, messageId: $0.messageId) == .transient } ?? false }
+        if !late.isEmpty {
+            owed.removeAll { $0.topic.map { shelf(for: $0.skill, messageId: $0.messageId) == .transient } ?? false }
+            attempt(.transient) { bank in
+                for change in late where change.answer?.epoch == epoch { change.apply(&bank) }
+                for change in owed where change.topic == nil { change.apply(&bank) }   // reported meanwhile
+            }
+        }
+        // Practice open on a topic that isn't saved can't save it any more:
+        // it stays for this run only.
+        let leaving = (pendingSets[.saved] ?? []).filter { !mayStay($0) }
+        guard !leaving.isEmpty else { return }
+        updatePending(.saved) { $0.removeAll { set in !mayStay(set) } }
+        updatePending(.transient) { $0 += leaving }
+    }
+
+    /// A waiting set belongs on the saved shelf: its topic is saved, or
+    /// saving is on.
+    private func mayStay(_ set: PendingPracticeSet) -> Bool {
+        set.newSkill.map { shelf(for: $0.skill) == .saved } ?? true
     }
 
     // MARK: - From the chat (StudyTopicSaving)
 
+    /// The student answered Merc's card on that answer.
     public func recordEncounter(skill: CoachSkill, conversationId: UUID?, messageId: UUID) {
         guard savesTopics else { return }
-        mutate(.saved) { $0.recordEncounter(skill, conversationId: conversationId, messageId: messageId, now: now()) }
+        let at = now()
+        mutateOrOwe(.saved, topic: (skill, messageId)) {
+            $0.recordEncounter(skill, conversationId: conversationId, messageId: messageId, now: at)
+        }
     }
 
     public func isSaved(skill: CoachSkill) -> Bool {
         data.skill(matching: skill) != nil
     }
 
-    public func saveForReview(skill: CoachSkill, conversationId: UUID?, messageId: UUID) {
-        mutate(.saved) { bank in
+    public func isSaved(skill: CoachSkill, messageId: UUID) -> Bool {
+        data.skill(fromMessage: messageId) != nil || isSaved(skill: skill)
+    }
+
+    /// False: the device couldn't save it (nothing changed; tap again).
+    @discardableResult
+    public func saveForReview(skill: CoachSkill, conversationId: UUID?, messageId: UUID) -> Bool {
+        attempt(.saved) { bank in
             guard let id = bank.recordEncounter(skill, conversationId: conversationId, messageId: messageId,
                                                 now: now()) else { return }
             bank.setPrioritized(true, skillId: id)
@@ -111,7 +195,16 @@ public final class StudyBankModel: StudyTopicSaving {
     /// a chat skill nothing else supports goes.
     public func forgetSources(conversationId: UUID, messageIds: Set<UUID>) {
         for shelf in [Shelf.saved, .transient] {
-            mutate(shelf) { $0.removeSources(conversationId: conversationId, messageIds: messageIds) }
+            mutateOrOwe(shelf) { $0.removeSources(conversationId: conversationId, messageIds: messageIds) }
+            // Waiting practice on a topic that went with the chat goes too.
+            let known = Set(bank(shelf).skills.map(\.id))
+            updatePending(shelf) { sets in
+                for i in sets.indices {
+                    let new = sets[i].newSkill?.id
+                    sets[i].dropSkills { !known.contains($0) && $0 != new }
+                }
+                sets.removeAll(where: \.isEmpty)
+            }
         }
     }
 
@@ -119,7 +212,7 @@ public final class StudyBankModel: StudyTopicSaving {
     /// counts for nothing, even what the student already answered.
     public func invalidateDerived(messageId: UUID) {
         for shelf in [Shelf.saved, .transient] {
-            mutate(shelf) { $0.invalidateDerived(messageIds: [messageId]) }
+            mutateOrOwe(shelf) { $0.invalidateDerived(messageIds: [messageId]) }
         }
     }
 
@@ -130,26 +223,86 @@ public final class StudyBankModel: StudyTopicSaving {
 
     // MARK: - Editing (Saved topics)
 
-    public func removeSkill(id: UUID) {
-        mutate(.saved) { $0.removeSkill(id: id) }
-        mutate(.transient) { $0.removeSkill(id: id) }
+    // Each says whether it was saved: false changed nothing, and the screen
+    // says so. The waiting practice is a second file, so a change to both has
+    // an order: what a crash between the two leaves must still be true.
+
+    @discardableResult
+    public func removeSkill(id: UUID) -> Bool {
+        let before = data
+        guard before.skill(id: id) != nil else { return true }
+        // Removed once the bank says so. Its waiting questions go now too; if
+        // that file can't be written yet it is owed, and a relaunch before
+        // then drops them (`settled`).
+        guard attempt(.saved, { $0.removeSkill(id: id) }) else { return false }
+        attempt(.transient) { $0.removeSkill(id: id) }
+        let drop: (inout [PendingPracticeSet]) -> Void = { sets in
+            for i in sets.indices { sets[i].dropSkills { $0 == id } }
+            sets.removeAll { set in
+                set.isEmpty || set.newSkill.flatMap { before.skill(matching: $0.skill)?.id } == id
+            }
+        }
+        updatePending(.transient, drop)
+        updatePending(.saved, drop)
+        return true
     }
 
-    public func editSkill(id: UUID, subject: String, topic: String, skill: String) {
-        mutate(.saved) { $0.editSkill(id: id, subject: subject, topic: topic, skill: skill) }
+    @discardableResult
+    public func editSkill(id: UUID, subject: String, topic: String, skill: String) -> Bool {
+        let edit: (inout StudyBankData) -> UUID? = {
+            $0.editSkill(id: id, subject: subject, topic: topic, skill: skill)
+        }
+        // If it merges into another skill, practice still waiting follows,
+        // and first: that other skill is in the bank either way.
+        var probe = data
+        let kept = edit(&probe)
+        return pendingFirst({ sets in
+            guard let kept, kept != id else { return }
+            for i in sets.indices { sets[i].moveSkill(id, to: kept) }
+        }, then: {
+            var became: UUID?
+            guard attempt(.saved, { became = edit(&$0) }) else { return false }
+            if let became, became != id { mergedSkillIds[id] = became }
+            return true
+        })
     }
 
-    public func setPrioritized(_ prioritized: Bool, skillId: UUID) {
-        mutate(.saved) { $0.setPrioritized(prioritized, skillId: skillId) }
+    /// Whether `id` went in this run, so nothing may bring it back.
+    func isGone(skillId id: UUID) -> Bool { goneSkillIds.contains(id) }
+
+    /// The skill `id` became, when its labels were edited to match another.
+    func mergedSkill(_ id: UUID) -> UUID? { mergedSkillIds[id] }
+
+    @discardableResult
+    public func setPrioritized(_ prioritized: Bool, skillId: UUID) -> Bool {
+        attempt(.saved) { $0.setPrioritized(prioritized, skillId: skillId) }
     }
 
-    /// "Clear saved topics": every saved record goes; the saving choice is
-    /// kept (clearing is not turning off).
+    /// "Clear saved topics": every saved record goes, practice not answered
+    /// yet included; the saving choice is kept (clearing is not turning off).
     public func clearSavedTopics() {
         epoch += 1
-        store.deleteAll()
+        preferences.eraseOwed = true
+        settleErase()
         data = StudyBankData()
         transient = StudyBankData()
+        pendingSets = [:]
+        owed = []
+        pendingOwed = false
+    }
+
+    /// Finish an erase the store still owes. False: it refused again; what is
+    /// on disk is never read or added to until it is gone.
+    @discardableResult
+    private func settleErase() -> Bool {
+        guard preferences.eraseOwed else { return true }
+        do {
+            try store.deleteAll()
+            preferences.eraseOwed = false
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Before "Delete my data" reaches the server: anything still in flight
@@ -170,81 +323,84 @@ public final class StudyBankModel: StudyTopicSaving {
 
     /// Where a skill's results go: the saved shelf when the skill is saved,
     /// or saving is on (it is saved now); otherwise this run only.
-    public func shelf(for skill: CoachSkill) -> Shelf {
-        isSaved(skill: skill) || savesTopics ? .saved : .transient
+    /// `messageId`: the chat answer it came from, whose skill may have other
+    /// labels by now.
+    public func shelf(for skill: CoachSkill, messageId: UUID? = nil) -> Shelf {
+        let saved = messageId.map { isSaved(skill: skill, messageId: $0) } ?? isSaved(skill: skill)
+        return saved || savesTopics ? .saved : .transient
     }
 
-    /// The bank's id for `skill` on `shelf`, adding it there if needed.
+    /// The bank's id for `skill` on `shelf`, adding it there if needed (a
+    /// skill saved outright, with no answer behind it).
     @discardableResult
-    /// With a source answer, its link is recorded too (once per answer), so
-    /// deleting that chat, or Merc taking the answer back, reaches every
-    /// item made from it.
-    public func ensureSkill(_ skill: CoachSkill, on shelf: Shelf, origin: StudySkill.Origin,
-                            sourceMessageId: UUID? = nil, sourceConversationId: UUID? = nil) -> UUID? {
-        var id: UUID?
-        mutate(shelf) { bank in
-            if let sourceMessageId {
-                id = bank.recordEncounter(skill, conversationId: sourceConversationId, messageId: sourceMessageId,
-                                          now: now(), origin: bank.skill(matching: skill)?.origin ?? origin)
-            } else if let existing = bank.skill(matching: skill) {
-                id = existing.id
-            } else {
-                id = bank.saveSkill(skill, now: now(), origin: origin)
+    func ensureSkill(_ skill: CoachSkill, on shelf: Shelf, origin: StudySkill.Origin) -> UUID? {
+        var id = bank(shelf).skill(matching: skill)?.id
+        if id == nil { attempt(shelf) { id = $0.saveSkill(skill, now: now(), origin: origin) } }
+        return id
+    }
+
+    /// Save one graded answer on `shelf`: its skill (if new), the questions,
+    /// the attempt and the session, in ONE write keyed by the attempt's
+    /// submission id. Throws `StudyBankError` when the device couldn't save
+    /// it: nothing changed, on disk or here, and the same call may be made
+    /// again. After an erase since `epoch` it saves nothing (`dropped`).
+    @discardableResult
+    public func commit(_ answer: StudyGradedAnswer, on shelf: Shelf, epoch: Int) throws -> StudyCommitOutcome {
+        guard epoch == self.epoch else { return .dropped }
+        var answer = answer
+        answer.session?.updatedAt = now()
+        // A discarded session never comes back; the result still counts.
+        if let session = answer.session, removedSessionIds.contains(session.id) { answer.session = nil }
+        var outcome = StudyCommitOutcome.dropped
+        try mutate(shelf) { outcome = $0.commit(answer, now: now()) }
+        return outcome
+    }
+
+    /// The same for a sheet that may be closed before the student tries again
+    /// (or before the grade comes): an answer the device refuses waits here
+    /// too, and goes with the next write. It still throws, so that a sheet
+    /// that is open can say so.
+    func commitOrOwe(_ answer: StudyGradedAnswer, on shelf: Shelf, epoch: Int) throws {
+        do {
+            try commit(answer, on: shelf, epoch: epoch)
+        } catch {
+            let id = answer.attempt.submissionId
+            if !owed.contains(where: { $0.answer?.submissionId == id }) {
+                let at = now()
+                owed.append(Owed(topic: answer.skill.map { ($0.skill, answer.source?.messageId) }, answer: (id, epoch)) {
+                    $0.commit(answer, now: at)
+                })
             }
-        }
-        return id
-    }
-
-    /// A topic's skill that isn't in the bank yet ("Choose a topic", a
-    /// starter): its id is minted now, but it is saved only once questions
-    /// for it arrive (`adoptSkill`), so a set that fails to load leaves no
-    /// subject in Saved subjects or Progress.
-    public struct PendingSkill: Equatable, Sendable {
-        public let id: UUID
-        public let skill: CoachSkill
-        public let origin: StudySkill.Origin
-
-        public init(id: UUID = UUID(), skill: CoachSkill, origin: StudySkill.Origin) {
-            self.id = id
-            self.skill = skill
-            self.origin = origin
+            throw error
         }
     }
 
-    /// Save a pending topic skill on `shelf` under its own id, or find the
-    /// same skill already there (saved meanwhile: its id comes back). Nil
-    /// after an erase since `epoch`, or when there is nothing to save.
-    public func adoptSkill(_ pending: PendingSkill, on shelf: Shelf, epoch: Int) -> UUID? {
-        guard epoch == self.epoch else { return nil }
-        var id: UUID?
-        mutate(shelf) { id = $0.saveSkill(pending.skill, now: now(), origin: pending.origin, id: pending.id) }
-        return id
-    }
-
-    /// Record one graded attempt (and cache its item) on `shelf`, unless an
-    /// erase happened since `epoch`. Duplicate submissions change nothing.
-    @discardableResult
-    public func record(attempt: StudyAttempt, item: StudyItem?, on shelf: Shelf, epoch: Int) -> Bool {
-        guard epoch == self.epoch else { return false }
-        var recorded = false
-        mutate(shelf) { bank in
-            guard bank.skill(id: attempt.skillId) != nil else { return }
-            if let item { bank.upsertItems([item]) }
-            recorded = bank.recordAttempt(attempt)
+    /// Questions already written on a skill, newest first: the bank's, and
+    /// those of practice still waiting for its first answer. Sent as `avoid`
+    /// and dropped if they come back, so a new question is never a repeat.
+    public func recentStems(skillId: UUID, skill: CoachSkill, limit: Int, on shelf: Shelf) -> [String] {
+        let stored = bank(shelf)
+        let key = StudyBankData.dedupeKey(subject: skill.subject, topic: skill.topic, skill: skill.skill)
+        var items = stored.items.filter { $0.skillId == skillId }
+        for set in pendingSets[shelf] ?? [] {
+            let same = set.newSkill.map {
+                StudyBankData.dedupeKey(subject: $0.skill.subject, topic: $0.skill.topic, skill: $0.skill.skill) == key
+                    || stored.skill(matching: $0.skill)?.id == skillId
+            } ?? false
+            let known = Set(items.map(\.id))
+            let waiting = set.items.filter { item in
+                (item.skillId == skillId || (same && item.skillId == set.newSkill?.id)) && !known.contains(item.id)
+            }
+            items += waiting
         }
-        return recorded
-    }
-
-    public func cacheItems(_ items: [StudyItem], on shelf: Shelf, epoch: Int) {
-        guard epoch == self.epoch, !items.isEmpty else { return }
-        mutate(shelf) { $0.upsertItems(items) }
+        return Array(items.sorted { $0.createdAt > $1.createdAt }.prefix(limit).map(\.question))
     }
 
     /// A reported item, or one Merc found wrong: out of every score.
     public func exclude(itemId: String, reported: Bool, epoch: Int) {
         guard epoch == self.epoch else { return }
         for shelf in [Shelf.saved, .transient] {
-            mutate(shelf) { bank in
+            mutateOrOwe(shelf) { bank in
                 if reported { bank.markReported(itemId: itemId) } else { bank.markInvalidated(itemId: itemId) }
             }
         }
@@ -252,44 +408,88 @@ public final class StudyBankModel: StudyTopicSaving {
 
     // MARK: - Sessions
 
-    /// A session's progress. A discarded session never comes back (a grade
-    /// still in flight when the student discarded it writes nothing), and
-    /// questions removed from the bank meanwhile (a removed skill) stay
-    /// out.
-    public func saveSession(_ session: StudySession, on shelf: Shelf, epoch: Int) {
-        guard epoch == self.epoch, !removedSessionIds.contains(session.id) else { return }
+    /// The progress of a session that is in the bank (its first answer put it
+    /// there): position, answers held, results read. A discarded session
+    /// never comes back (a grade still in flight when the student discarded
+    /// it writes nothing), and questions removed from the bank meanwhile (a
+    /// removed skill) stay out. False: not saved.
+    @discardableResult
+    public func saveSession(_ session: StudySession, on shelf: Shelf, epoch: Int) -> Bool {
+        guard epoch == self.epoch, !removedSessionIds.contains(session.id),
+              let stored = bank(shelf).session(id: session.id) else { return true }
         var session = session
+        session.updatedAt = stored.updatedAt
+        guard session != stored else { return true }   // nothing moved since the last write
         session.updatedAt = now()
-        mutate(shelf) { bank in
-            let known = Set(bank.items.map(\.id))
-            let gone = session.itemOrder.filter { !known.contains($0) }
-            if !gone.isEmpty {
-                session.itemOrder.removeAll { !known.contains($0) }
-                for id in gone {
-                    session.responses[id] = nil
-                    session.submissionIds[id] = nil
-                    session.outcomes[id] = nil
-                }
-                session.position = min(session.position, session.itemOrder.count)
+        return attempt(shelf) { $0.storeSession(session) }
+    }
+
+    /// Keep practice that isn't all in the bank, so it can be picked up
+    /// again; or let it go once it is (or is over). Questions on a skill that
+    /// was removed meanwhile stay out. A set with questions still to come is
+    /// kept whatever the bank has. False: it couldn't be kept.
+    @discardableResult
+    public func hold(_ set: PendingPracticeSet, on shelf: Shelf, epoch: Int) -> Bool {
+        guard epoch == self.epoch, !removedSessionIds.contains(set.id) else { return true }
+        var set = set
+        set.session.updatedAt = now()
+        let stored = bank(shelf)
+        let known = Set(stored.skills.map(\.id) + [set.newSkill?.id].compactMap { $0 })
+        set.dropSkills { !known.contains($0) }
+        set.session.scope.skillIds.removeAll { !known.contains($0) }
+        var inBank = false
+        if var saved = stored.session(id: set.id), set.items.allSatisfy({ stored.item(id: $0.id) != nil }) {
+            saved.updatedAt = set.session.updatedAt
+            inBank = saved == set.session
+        }
+        let keep = set.session.isUnfinished && !set.isEmpty && (!inBank || set.job != nil)
+        return updatePending(shelf) { sets in
+            sets.removeAll { $0.id == set.id }
+            if keep { sets.append(set) }
+            // Room for the newest: the oldest nobody answered anything in
+            // goes, never one with the student's answers.
+            while sets.count > PendingPracticeSet.limit,
+                  let oldest = sets.firstIndex(where: { $0.id != set.id && !$0.hasAnswers }) {
+                sets.remove(at: oldest)
             }
-            let skills = Set(bank.skills.map(\.id))
-            session.scope.skillIds.removeAll { !skills.contains($0) }
-            guard !session.itemOrder.isEmpty else { return }
-            bank.upsertSession(session)
         }
     }
 
-    public func removeSession(id: UUID) {
-        removedSessionIds.insert(id)
-        mutate(.saved) { $0.removeSession(id: id) }
-        mutate(.transient) { $0.removeSession(id: id) }
+    /// Practice waiting for an answer, by its session's id.
+    public func pendingSet(id: UUID, on shelf: Shelf) -> PendingPracticeSet? {
+        pendingSets[shelf]?.first { $0.id == id }
     }
 
-    /// Sessions to offer under "Unfinished practice", newest first.
+    /// Questions of that set may still come (it was closed while they were
+    /// being written).
+    public func isStillWriting(id: UUID, on shelf: Shelf) -> Bool {
+        pendingSet(id: id, on: shelf)?.job != nil
+    }
+
+    /// Discard. False: the device couldn't save that.
+    @discardableResult
+    public func removeSession(id: UUID) -> Bool {
+        // The waiting copy first: the other way round, a crash in between
+        // would bring the discarded session back from it.
+        guard pendingFirst({ $0.removeAll { $0.id == id } }, then: {
+            data.session(id: id) == nil || attempt(.saved) { $0.removeSession(id: id) }
+        }) else { return false }
+        removedSessionIds.insert(id)
+        attempt(.transient) { $0.removeSession(id: id) }
+        updatePending(.transient) { $0.removeAll { $0.id == id } }
+        return true
+    }
+
+    /// Sessions to offer under "Unfinished practice", newest first: those in
+    /// the bank and those waiting for their first answer.
     public var unfinishedSessions: [(StudySession, Shelf)] {
-        (data.sessions.filter(\.isUnfinished).map { ($0, Shelf.saved) }
-            + transient.sessions.filter(\.isUnfinished).map { ($0, Shelf.transient) })
-            .sorted { $0.0.updatedAt > $1.0.updatedAt }
+        [Shelf.saved, .transient].flatMap { shelf -> [(StudySession, Shelf)] in
+            let pending = (pendingSets[shelf] ?? []).map(\.session)
+            let stored = bank(shelf).sessions.filter { session in
+                session.isUnfinished && !pending.contains { $0.id == session.id }
+            }
+            return (stored + pending).map { ($0, shelf) }
+        }.sorted { $0.0.updatedAt > $1.0.updatedAt }
     }
 
     public func bank(_ shelf: Shelf) -> StudyBankData {
@@ -298,20 +498,89 @@ public final class StudyBankModel: StudyTopicSaving {
 
     // MARK: - Storage
 
-    private func mutate(_ shelf: Shelf, _ change: (inout StudyBankData) -> Void) {
+    /// The only way the bank changes. The store goes first: `data` moves only
+    /// once it is saved, so a refused write leaves both as they were.
+    private func mutate(_ shelf: Shelf, _ change: (inout StudyBankData) -> Void) throws {
         switch shelf {
         case .saved:
             var next = data
+            for late in owed where late.answer.map({ $0.epoch == epoch }) ?? true { late.apply(&next) }
             change(&next)
-            guard next != data else { return }
-            data = next
-            store.save(next)
+            if next != data {
+                guard settleErase() else { throw StudyBankError.saveFailed("erase owed") }
+                try store.save(next)
+                noteGone(from: data, to: next)
+                data = next
+            }
+            if !owed.isEmpty { owed = [] }
+            if pendingOwed { updatePending(.saved) { _ in } }
         case .transient:
             var next = transient
             change(&next)
-            guard next != transient else { return }
-            transient = next
+            if next != transient {
+                noteGone(from: transient, to: next)
+                transient = next
+            }
         }
+    }
+
+    private func noteGone(from before: StudyBankData, to after: StudyBankData) {
+        goneSkillIds.formUnion(before.skills.map(\.id))
+        goneSkillIds.subtract(after.skills.map(\.id))
+    }
+
+    /// For a change a screen is waiting on: whether it was saved.
+    @discardableResult
+    private func attempt(_ shelf: Shelf, _ change: (inout StudyBankData) -> Void) -> Bool {
+        do {
+            try mutate(shelf, change)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// For a change nobody is waiting on: a refused one goes again later.
+    private func mutateOrOwe(_ shelf: Shelf, topic: (skill: CoachSkill, messageId: UUID?)? = nil,
+                             _ change: @escaping (inout StudyBankData) -> Void) {
+        if !attempt(shelf, change) { owed.append(Owed(topic: topic, apply: change)) }
+    }
+
+    /// Change the practice waiting on `shelf`, for this run whatever the
+    /// device says: false means the file couldn't follow yet (`pendingOwed`).
+    @discardableResult
+    private func updatePending(_ shelf: Shelf, _ change: (inout [PendingPracticeSet]) -> Void) -> Bool {
+        let before = pendingSets[shelf] ?? []
+        var next = before
+        change(&next)
+        let behind = shelf == .saved && pendingOwed
+        guard next != before || behind else { return true }
+        pendingSets[shelf] = next
+        guard shelf == .saved else { return true }
+        pendingOwed = !writePending(next)
+        return !pendingOwed
+    }
+
+    private func writePending(_ sets: [PendingPracticeSet]) -> Bool {
+        settleErase() && (try? store.savePending(sets)) != nil
+    }
+
+    /// One change to the waiting practice and the bank, the practice first.
+    /// False: one was refused, and both are as they were.
+    private func pendingFirst(_ change: (inout [PendingPracticeSet]) -> Void, then changeBank: () -> Bool) -> Bool {
+        let before = pendingSets[.saved] ?? []
+        var next = before
+        change(&next)
+        if next != before {
+            guard writePending(next) else { return false }
+            pendingSets[.saved] = next
+            pendingOwed = false
+        }
+        guard changeBank() else {
+            if next != before { updatePending(.saved) { $0 = before } }
+            return false
+        }
+        return true
     }
 }
 
@@ -335,26 +604,27 @@ final class StudyResultRecorder: PracticeResultRecording {
 
     var savesResults: Bool {
         guard let bank else { return false }
-        return bank.shelf(for: skill) == .saved && bank.isPersistent
+        return bank.shelf(for: skill, messageId: sourceMessageId) == .saved && bank.isPersistent
     }
 
-    func record(_ attempt: PracticeAttempt) {
+    func record(_ attempt: PracticeAttempt) throws {
         guard let bank, bank.epoch == epoch else { return }
-        let shelf = bank.shelf(for: skill)
+        let shelf = bank.shelf(for: skill, messageId: sourceMessageId)
         let origin: StudySkill.Origin = attempt.launchSource == .study ? .topic : .chat
-        guard let skillId = bank.ensureSkill(skill, on: shelf, origin: origin, sourceMessageId: sourceMessageId,
-                                             sourceConversationId: sourceConversationId) else {
-            return
-        }
-        let item = attempt.item.map { StudyItem(practice: $0, skillId: skillId, sourceMessageId: sourceMessageId,
-                                                 createdAt: attempt.submittedAt) }
-        let record = StudyAttempt(itemId: attempt.itemId, skillId: skillId,
+        let new = PendingStudySkill(skill: skill, origin: origin)
+        let item = attempt.item.map { StudyItem(practice: $0, skillId: new.id, sourceMessageId: sourceMessageId,
+                                                createdAt: attempt.submittedAt) }
+        let record = StudyAttempt(itemId: attempt.itemId, skillId: new.id,
                                   submissionId: attempt.submissionId ?? "item:\(attempt.itemId)",
                                   at: attempt.submittedAt, correct: attempt.correct, isFirst: true,
                                   serverEligible: attempt.eligible, origin: attempt.origin, reason: attempt.reason)
-        bank.record(attempt: record, item: item, on: shelf, epoch: epoch)
-        if attempt.excluded { bank.exclude(itemId: attempt.itemId, reported: true, epoch: epoch) }
+        let source = sourceMessageId.map { StudyGradedAnswer.Source(messageId: $0, conversationId: sourceConversationId) }
+        try bank.commitOrOwe(StudyGradedAnswer(attempt: record, items: [item].compactMap { $0 }, skill: new,
+                                               source: source, excluded: attempt.excluded),
+                             on: shelf, epoch: epoch)
     }
+
+    var isCurrent: Bool { bank.map { $0.epoch == epoch } ?? true }
 
     func exclude(itemId: String) {
         bank?.exclude(itemId: itemId, reported: true, epoch: epoch)

@@ -15,7 +15,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 
-const { parseSkill, parseCard, longestRun } = require('../lib/coach/card');
+const { parseSkill, longestRun } = require('../lib/coach/card');
 const { spawnServer } = require('./support/spawnServer');
 
 const SKILL = { subject: 'Chemistry', topic: 'Stoichiometry', skill: 'Limiting reactants', objective: 'Determine product yield when two reactant amounts are known.' };
@@ -88,13 +88,6 @@ describe('parseSkill: minimal, de-identified, no invented course numbers', () =>
     // Without the question (old callers) nothing is replaced.
     assert.equal(parseSkill({ ...SKILL, objective: 'how much water forms when 5 mol H2 react with 2 mol O2' }).objective, 'how much water forms when 5 mol H2 react with 2 mol O2');
   });
-
-  test('a card keeps working when its skill is dropped (skill: null)', () => {
-    const raw = JSON.stringify({ v: 1, kind: 'single_choice', prompt: 'If oxygen doubled, which reactant would run out first?', choices: [{ id: 'a', label: 'Hydrogen' }, { id: 'b', label: 'Oxygen' }], skill: { ...SKILL, objective: 'Homework for Mrs. Patel' } });
-    const r = parseCard(raw, { answer: '**4 mol H₂O**', question: Q });
-    assert.equal(r.status, 'open');
-    assert.equal(r.skill, null);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -143,7 +136,8 @@ describe('the coach frame carries only a cleaned skill', () => {
     const jekyll = { subject: 'English Literature', topic: 'Dr. Jekyll and Mr. Hyde', skill: 'Setting as symbol', objective: 'Explain how a setting detail symbolizes duality in Dr. Jekyll and Mr. Hyde.' };
     const f = (await ask(`sp_${crypto.randomBytes(12).toString('hex')}`, card(jekyll))).find((x) => x.type === 'coach');
     assert.equal(f.status, 'open');
-    assert.deepEqual(f.skill, { version: 1, ...jekyll });
+    // The card's subject is always one of the server's own names.
+    assert.deepEqual(f.skill, { version: 1, ...jekyll, subject: 'English' });
     assert.equal(f.bankEligible, true);
   });
 
@@ -158,7 +152,7 @@ describe('the coach frame carries only a cleaned skill', () => {
     const reply = await frames({
       sessionId, responseMode: 'concise', capabilities: ['blocks_v1', 'platform_ios', 'coach_v1'], tutoring: 'answer_first', requestId: crypto.randomUUID(),
       messages: [{ role: 'user', content: Q }, { role: 'assistant', content: done.reply }, { role: 'user', content: 'I picked B) Stay the same' }],
-      coach: { messageId: c.messageId, cardId: c.card.cardId, turn: 0, submissionId: crypto.randomUUID(), token: c.token, choiceId: 'b' },
+      coach: { messageId: c.messageId, cardId: c.card.cardId, turn: 0, submissionId: crypto.randomUUID(), token: c.token, choiceId: c.card.choices.find((x) => x.label === 'Stay the same').id },
     });
     const st = reply.find((x) => x.type === 'coach_state');
     assert.equal(st.status, 'finished');

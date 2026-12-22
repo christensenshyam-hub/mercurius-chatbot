@@ -12,8 +12,9 @@ import Foundation
 // recorded request's `coach`), shows the answer before and apart from the
 // card, moves the same card on, takes a new question at once while a card is
 // open (§5.6 "Moving on"), sends a typed "Just show me the steps" as a new
-// turn (not as the card's answer), and stops offering "Retry question" at
-// the server's cap.
+// turn (not as the card's answer), and says nothing about a card that couldn't
+// be written. "Retry question" is for an older server's `unavailable` only,
+// and stops at the server's cap.
 
 private let repoRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()   // …/ChatFeature/Tests
@@ -74,12 +75,14 @@ private final class TranscriptClient: ChatStreaming, @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private var queue: [String] = []
+    private var queue: [(step: String, coach: CoachEvent?)] = []
     private(set) var served: [Served] = []
 
     var count: Int { lock.withLock { served.count } }
 
-    func next(_ step: String) { lock.withLock { queue.append(step) } }
+    /// `coach`: sent in place of the recorded `coach` frame (what an older
+    /// server said there).
+    func next(_ step: String, coach: CoachEvent? = nil) { lock.withLock { queue.append((step, coach)) } }
 
     func streamChat(messages: [ChatMessageDTO], sessionId: String, responseMode: ResponseMode,
                     imageId: String?) -> AsyncThrowingStream<ChatStreamEvent, Error> {
@@ -88,19 +91,23 @@ private final class TranscriptClient: ChatStreaming, @unchecked Sendable {
 
     func streamChat(messages: [ChatMessageDTO], sessionId: String, responseMode: ResponseMode,
                     imageId: String?, options: ChatRequestOptions) -> AsyncThrowingStream<ChatStreamEvent, Error> {
-        let name: String? = lock.withLock {
-            let name = queue.isEmpty ? nil : queue.removeFirst()
-            if let name { served.append(Served(step: name, options: options, messages: messages, responseMode: responseMode)) }
-            return name
+        let next: (step: String, coach: CoachEvent?)? = lock.withLock {
+            let next = queue.isEmpty ? nil : queue.removeFirst()
+            if let next {
+                served.append(Served(step: next.step, options: options, messages: messages, responseMode: responseMode))
+            }
+            return next
         }
         return AsyncThrowingStream { continuation in
-            guard let name else {
+            guard let next else {
                 Issue.record("an unexpected request")
                 continuation.finish(throwing: APIError.server(status: 500))
                 return
             }
             do {
-                for event in try Replay.events(name, requestId: options.requestId ?? "") { continuation.yield(event) }
+                for event in try Replay.events(next.step, requestId: options.requestId ?? "") {
+                    if case .coach = event, let coach = next.coach { continuation.yield(.coach(coach)) } else { continuation.yield(event) }
+                }
                 continuation.finish()
             } catch {
                 continuation.finish(throwing: error)
@@ -108,6 +115,10 @@ private final class TranscriptClient: ChatStreaming, @unchecked Sendable {
         }
     }
 }
+
+/// What a server before the R2 fixes sent for a card it couldn't read.
+private let unavailable = CoachEvent(requestId: nil, messageId: "{{mid:9}}", status: .unavailable(reason: "malformed"),
+                                     retryToken: "{{rtok:1}}")
 
 /// "Retry question" answered from a recorded body (or nothing: the cap).
 private final class TranscriptRetrier: CoachRetrying, @unchecked Sendable {
@@ -182,7 +193,7 @@ struct CoachWireReplayTests {
 
     private func id(of message: ChatMessage?) throws -> UUID { try #require(message).id }
 
-    @Test("The §5.6 walk: chemistry, a tapped reply, moving on to calculus, typed steps, replies to the limit, a typed direct request, retry")
+    @Test("The §5.6 walk: chemistry, a tapped reply, moving on to calculus, typed steps, replies to the limit, a typed direct request, cards that couldn't be written")
     func walk() async throws {
         let client = TranscriptClient()
         let retrier = TranscriptRetrier()
@@ -209,7 +220,8 @@ struct CoachWireReplayTests {
         #expect(model.messages.last?.serverMessageId == "{{mid:1}}")
         let chemCard = try #require(model.messages.last?.coach)
         #expect(chemCard.status == .open)
-        #expect(chemCard.card?.choices.map(\.label) == ["Increase", "Stay the same", "Decrease"])
+        #expect(chemCard.card?.choices.map(\.label) == ["Increase", "Decrease", "Stay the same"],
+                "in the server's order: it mixes the options")
         #expect(chemCard.token == "{{tok:1}}")
         #expect(model.activeCoachMessageId == chem)
 
@@ -222,6 +234,9 @@ struct CoachWireReplayTests {
         let afterReply = try #require(model.messages.first { $0.id == chem }?.coach)
         #expect(afterReply.status == .open)
         #expect(afterReply.token == "{{tok:2}}")
+        // R2 fixes: the wrong tap gets a smaller question (it was the same one again, to answer in words).
+        #expect(afterReply.card?.prompt == "After the first step is done, which given value is still left over?")
+        #expect(afterReply.card?.choices.map(\.label) == ["The first value", "The second value"])
         #expect(model.messages.filter { $0.coach?.card != nil }.count == 1, "never a second card")
 
         // 3. Moving on: a calculus question while the chemistry card is open.
@@ -275,32 +290,18 @@ struct CoachWireReplayTests {
         await until({ model.phase == .idle && model.messages.first { $0.id == chem }?.coach?.status == .explained }, "direct")
         try expectReply(client.served[7], matches: "chemistry-reply-typed-direct")
 
-        // 9. A malformed card: the answer stays, "Retry question" sends the
-        // signed retry token for that answer and gets an open card.
-        try await ask("malformed-card")
-        let malformed = try id(of: model.messages.last)
-        #expect(model.messages.last?.content == Replay.complete("malformed-card")?["reply"] as? String)
-        #expect(model.messages.last?.coach?.status == .unavailable)
-        #expect(model.canRetryCardQuestion(malformed))
-        retrier.body = "retry-question-1"
-        await model.retryCardQuestion(messageId: malformed)
-        #expect(retrier.calls.last?.messageId == "{{mid:9}}")
-        #expect(retrier.calls.last?.retryToken == "{{rtok:1}}")
-        #expect(model.messages.last?.coach?.status == .open)
-        #expect(model.activeCoachMessageId == malformed)
-
-        // 10. Unknown fields: unavailable too. The server gives "Retry
-        // question" twice per answer (then 429 retry_limit): the action goes
-        // away after two answered tries instead of failing silently.
-        try await ask("unknown-fields-card")
-        let unknown = try id(of: model.messages.last)
-        #expect(model.messages.last?.coach?.status == .unavailable)
-        retrier.body = nil
-        await model.retryCardQuestion(messageId: unknown)
-        #expect(model.canRetryCardQuestion(unknown))
-        await model.retryCardQuestion(messageId: unknown)
-        #expect(!model.canRetryCardQuestion(unknown))
-        #expect(model.messages.last?.content.isEmpty == false, "the answer is untouched")
+        // 9–10. Two cards that couldn't be written (broken, unknown fields; two
+        // tries each). R2 fixes: the student reads the answer and nothing
+        // else, no "couldn't load" row and no Retry (it was both).
+        for step in ["malformed-card", "unknown-fields-card"] {
+            try await ask(step)
+            let answer = try #require(model.messages.last)
+            #expect(answer.content == Replay.complete(step)?["reply"] as? String, "\(step): the answer is untouched")
+            #expect(answer.coach == nil && answer.status == .idle, "\(step): no card, no error")
+            #expect(!model.canRetryCardQuestion(answer.id))
+            #expect(model.activeCoachMessageId == nil && model.phase == .idle)
+        }
+        #expect(retrier.calls.isEmpty, "nothing was asked again behind the student's back")
 
         // 11. A clarification: no card.
         try await ask("clarification-no-card")
@@ -330,19 +331,48 @@ struct CoachWireReplayTests {
 }
 
 extension CoachWireReplayTests {
-    @Test("A 'Retry question' that never reached the server (offline) doesn't use up the server's two tries")
-    func offlineRetriesDontCount() async throws {
+    /// A chat whose first answer came from an older server, without its card.
+    private func olderServerChat(_ retrier: CoachRetrying) async throws -> (ChatViewModel, UUID) {
         let client = TranscriptClient()
-        let retrier = OfflineRetrier()
-        retrier.failures = 3
         let model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(),
-                                  sessionIdProvider: { "session-wire-offline" })
+                                  sessionIdProvider: { "session-wire-older" })
         model.configureCoach(isEnabled: { true }, tutoringDefault: { .answerFirst }, retrier: retrier)
-        client.next("malformed-card")
+        client.next("malformed-card", coach: unavailable)
         model.draft = try #require(Replay.lastUserText("malformed-card"))
         model.send()
         await until({ model.phase == .idle && model.messages.last?.coach?.status == .unavailable }, "unavailable")
-        let id = try #require(model.messages.last?.id)
+        return (model, try #require(model.messages.last?.id))
+    }
+
+    @Test("An older server's 'unavailable': 'Retry question' sends its token back and opens the card")
+    func olderServerRetry() async throws {
+        let retrier = TranscriptRetrier()
+        let (model, id) = try await olderServerChat(retrier)
+        #expect(model.messages.last?.content == Replay.complete("malformed-card")?["reply"] as? String)
+        #expect(model.canRetryCardQuestion(id))
+        retrier.body = "retry-question-1"
+        await model.retryCardQuestion(messageId: id)
+        #expect(retrier.calls.last?.messageId == "{{mid:9}}")
+        #expect(retrier.calls.last?.retryToken == "{{rtok:1}}")
+        #expect(model.messages.last?.coach?.status == .open)
+        #expect(model.activeCoachMessageId == id)
+    }
+
+    @Test("The older server gives 'Retry question' twice per answer (then 429 retry_limit): the action goes away")
+    func olderServerRetryCap() async throws {
+        let (model, id) = try await olderServerChat(TranscriptRetrier())
+        await model.retryCardQuestion(messageId: id)
+        #expect(model.canRetryCardQuestion(id))
+        await model.retryCardQuestion(messageId: id)
+        #expect(!model.canRetryCardQuestion(id))
+        #expect(model.messages.last?.content.isEmpty == false, "the answer is untouched")
+    }
+
+    @Test("A 'Retry question' that never reached the server (offline) doesn't use up the server's two tries")
+    func offlineRetriesDontCount() async throws {
+        let retrier = OfflineRetrier()
+        retrier.failures = 3
+        let (model, id) = try await olderServerChat(retrier)
         for _ in 0..<3 { await model.retryCardQuestion(messageId: id) }
         #expect(model.canRetryCardQuestion(id), "offline tries don't count")
         await model.retryCardQuestion(messageId: id)

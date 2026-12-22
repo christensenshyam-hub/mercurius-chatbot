@@ -70,9 +70,13 @@ private final class Replay3ChatClient: ChatStreaming, @unchecked Sendable {
     private let lock = NSLock()
     private var queue: [String] = []
     private var served = 0
+    private var scripted: ChatStreamEvent?
 
     var count: Int { lock.withLock { served } }
     func next(_ step: String) { lock.withLock { queue.append(step) } }
+    /// The next request gets this one event instead (the transcript has no
+    /// card replies; pass 2's does).
+    func nextScripted(_ event: ChatStreamEvent) { lock.withLock { scripted = event } }
 
     func streamChat(messages: [ChatMessageDTO], sessionId: String, responseMode: ResponseMode,
                     imageId: String?) -> AsyncThrowingStream<ChatStreamEvent, Error> {
@@ -81,6 +85,18 @@ private final class Replay3ChatClient: ChatStreaming, @unchecked Sendable {
 
     func streamChat(messages: [ChatMessageDTO], sessionId: String, responseMode: ResponseMode,
                     imageId: String?, options: ChatRequestOptions) -> AsyncThrowingStream<ChatStreamEvent, Error> {
+        let event: ChatStreamEvent? = lock.withLock {
+            defer { scripted = nil }
+            if scripted != nil { served += 1 }
+            return scripted
+        }
+        if let event {
+            return AsyncThrowingStream { continuation in
+                continuation.yield(event)
+                continuation.yield(.complete(ChatResponse(reply: "Right.", mode: "socratic", streak: 1)))
+                continuation.finish()
+            }
+        }
         let name: String? = lock.withLock {
             let name = queue.isEmpty ? nil : queue.removeFirst()
             if name != nil { served += 1 }
@@ -128,6 +144,14 @@ final class Replay3URLProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let url = request.url else { return }
+        // This walk is the older route's, as the app takes it on a server
+        // without practice jobs (404). Jobs: PracticeJobWireReplayTests.
+        if url.path == "/api/practice/jobs" {
+            let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let body = request.httpBody ?? Self.read(request.httpBodyStream)
         let next: String? = Self.lock.withLock { Self.queue.isEmpty ? nil : Self.queue.removeFirst() }
         guard let next, let step = Replay3.step(next) else {
@@ -273,8 +297,10 @@ struct StudyWireReplayTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        // 1. Ask: chemistry. Its card is live, so the invitation waits; "Move
-        // on" ends the exchange and "Save topics for practice?" may show.
+        // 1. Ask: chemistry. Its card is live, so the invitation waits; the
+        // student's answer ends the exchange and "Save topics for practice?"
+        // may show. (R2 fixes pass 1: this dismissed the card, and accepting
+        // saved its topic all the same.)
         do {
             let bank = try openBank(storeURL, defaults, clock: clock)
             let chat = Replay3ChatClient()
@@ -294,12 +320,22 @@ struct StudyWireReplayTests {
             #expect(model.messages.last?.coach?.status == .open)
             #expect(bank.data.skills.isEmpty, "nothing is saved before the student chooses")
             #expect(!model.showsStudyInvitation, "never over a live card")
-            model.dismissCard(messageId: chem)
-            #expect(model.showsStudyInvitation)
+            let chemCard = try #require(model.messages.last?.coach?.card)
+            chat.nextScripted(.coachState(CoachStateEvent(requestId: nil, messageId: nil, cardId: chemCard.cardId, turn: 1,
+                                                          status: .finished, practiceOffer: nil, token: nil)))
+            #expect(model.answerCard(messageId: chem, choiceId: "a"))
+            await waitUntil({ model.showsStudyInvitation && model.phase == .idle }, "the exchange over")
+            #expect(bank.data.skills.isEmpty, "answered, and the student hasn't chosen to save")
             model.acceptStudyInvitation()
-            #expect(bank.data.skills.map(\.skill) == ["Limiting reactants"], "the open thread's exchange, once")
-            // 2. Calculus: saved automatically now.
-            _ = try await ask("calculus")
+            #expect(bank.data.skills.map(\.skill) == ["Limiting reactants"], "the card they answered, once")
+            // 2. Calculus: asking saves nothing; answering Merc's question does.
+            let calc = try await ask("calculus")
+            #expect(bank.data.skills.count == 1, "a card arrived, nobody answered it")
+            let card = try #require(model.messages.last?.coach?.card)
+            chat.nextScripted(.coachState(CoachStateEvent(requestId: nil, messageId: nil, cardId: card.cardId, turn: 1,
+                                                          status: .finished, practiceOffer: nil, token: nil)))
+            #expect(model.answerCard(messageId: calc, choiceId: "a"))
+            await waitUntil({ bank.data.skills.count == 2 && model.phase == .idle }, "the answered card's topic")
             #expect(bank.data.skills.map(\.skill) == ["Limiting reactants", "Chain rule"])
             // 3. A skill naming a teacher was dropped by the server: the card
             // works, nothing is saved, no Save chip.
@@ -358,14 +394,14 @@ struct StudyWireReplayTests {
         let retry = try await run(launcher, clock: clock, expecting: ["retry-missed"])
         #expect(retry.states.count == 1)
 
-        // 7. Build a test, 10 questions, test mode: two plan calls; the mock
-        // re-writes a question the student was coached on (past the five stems
-        // `avoid` carries): the app drops it, so the test is honestly 9 long.
+        // 7. Build a test, 10 questions, test mode: two plan requests; the
+        // question the student was coached on (past the five stems `avoid`
+        // carries by then) is not in it.
         launcher.startTest(subject: nil, topic: nil, count: 10, feedback: false)
         let exam = try await run(launcher, clock: clock, expecting: ["test-plan-1", "test-plan-2"])
         #expect(!exam.feedback)
         #expect(exam.states.count == Replay3.client("test-submit")?["questions"] as? Int)
-        #expect(exam.shortfall == 1)
+        #expect(exam.shortfall == 0)
         let coached = try #require(bank.data.items.first { $0.itemToken == Replay3.order("quick-review")[1] })
         #expect(!exam.states.contains { $0.item.question == coached.question }, "a coached question never returns as new")
         // Answers are held (saved with the session), nothing is graded before "Submit test".
@@ -379,9 +415,9 @@ struct StudyWireReplayTests {
         Replay3URLProtocol.expect("test-submit")
         await exam.submitTest()
         #expect(exam.phase == .results)
-        #expect(exam.results.graded == 8 && exam.results.ungraded == 1, "the blank question is not counted either way")
+        #expect(exam.results.graded == 9 && exam.results.ungraded == 1, "the blank question is not counted either way")
         let attemptsAfterTest = bank.data.attempts.count
-        #expect(attemptsAfterTest == attemptsAfterReview + 8)
+        #expect(attemptsAfterTest == attemptsAfterReview + 9)
         // Review: a missed question opens with its targeted question; results don't move.
         let missIndex = try #require(Replay3.client("test-review-feedback")?["index"] as? Int)
         Replay3URLProtocol.expect("test-review-feedback")
@@ -389,13 +425,20 @@ struct StudyWireReplayTests {
         #expect(exam.current?.feedback?.status == .open)
         exam.backToResults()
         #expect(bank.data.attempts.count == attemptsAfterTest)
-        #expect(exam.results.graded == 8)
+        #expect(exam.results.graded == 9)
 
-        // 8. "Choose a topic" with no history: five questions in one call, topic practice.
+        // 8. "Choose a topic" with no history: five questions in one call, topic
+        // practice. (R2 fixes pass 1: on this device the typed topic is the
+        // card's, so it would carry that skill's history; the recorded request
+        // is a device without it.)
         let typed = try #require(Replay3.client("topic-typed")?["text"] as? String)
         let skill = try #require(TopicParser.parse(typed))
-        launcher.startTopic(skill, origin: .topic)
-        let topic = try await run(launcher, clock: clock, expecting: ["topic-typed"])
+        #expect(bank.data.skill(matching: skill)?.skill == "Limiting reactants", "the card's row, not a second one")
+        let (newBank, _) = makeBank()
+        let newDevice = StudyLauncher(bank: newBank, service: api, reporting: nil,
+                                      sessionIdProvider: { Self.sessionId }, isAvailable: { true })
+        newDevice.startTopic(skill, origin: .topic)
+        let topic = try await run(newDevice, clock: clock, expecting: ["topic-typed"])
         #expect(topic.basis == .topic)
         #expect(topic.session.title.hasPrefix(StudyCopy.topicPracticeLabel))
         // 9. A starter topic.
@@ -409,7 +452,9 @@ struct StudyWireReplayTests {
         // 10. Relaunch again: skills and results are still there. Then "Delete
         // my data" empties the file and the saving choice.
         let again = try openBank(storeURL, defaults, clock: clock)
-        #expect(again.data.skills.count == 4)
+        #expect(again.data.skills.count == 2, "the starter was never answered")
+        #expect(again.unfinishedSessions.contains { $0.0.id == starter.session.id }, "but it can be picked up again")
+        #expect(newBank.data.isEmpty && newBank.unfinishedSessions.map(\.0.id) == [topic.session.id], "nor the typed topic")
         #expect(again.data.attempts.count == attemptsAfterTest)
         again.beginErase()
         again.eraseAll()

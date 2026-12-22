@@ -21,6 +21,8 @@ struct CoachCardActions {
     var saveForReview: ((UUID) -> Void)? = nil
     /// Pass 3: the card's skill is already saved.
     var isSavedForReview: (UUID) -> Bool = { _ in false }
+    /// The last tap on "Save for review" didn't save (the device refused).
+    var saveFailed: (UUID) -> Bool = { _ in false }
     /// Coaching is off (`COACH_ENABLED=0`, a rollback): saved cards stay
     /// readable, inert (final review data-safety F1).
     var readOnly = false
@@ -136,6 +138,7 @@ struct MercAsksCard: View {
     static let tryOnYourOwnLabel = "Try one on your own"
     static let saveForReviewLabel = "Save for review"
     static let savedForReviewLabel = "Saved for review"
+    static let saveFailedLabel = "Didn't save. Try again"
 
     /// The card's skill can be saved: an eligible new question's skill,
     /// never one Merc took back.
@@ -154,7 +157,8 @@ struct MercAsksCard: View {
                     .frame(minHeight: 44)
                     .accessibilityLabel("Saved for review in Study")
             } else {
-                chip(Self.saveForReviewLabel, systemImage: "bookmark") { save(messageId) }
+                chip(actions.saveFailed(messageId) ? Self.saveFailedLabel : Self.saveForReviewLabel,
+                     systemImage: "bookmark") { save(messageId) }
                     .accessibilityHint("Saves this topic on this device so Study can quiz you on it later")
             }
         }

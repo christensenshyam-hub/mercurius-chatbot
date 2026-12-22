@@ -45,8 +45,8 @@ struct StudySessionModelTests {
                                                            "Limiting reactants question 2"])
         #expect(service.itemRequests.map(\.count) == [2, 1])
         #expect(service.itemRequests.allSatisfy { $0.mode == .practice })
-        #expect(bank.data.items.count == 3, "cached so the session can resume")
-        #expect(bank.data.sessions.first?.itemOrder.count == 3)
+        #expect(bank.data.items.isEmpty && bank.data.sessions.isEmpty, "questions arriving save nothing")
+        #expect(bank.unfinishedSessions.first?.0.itemOrder.count == 3, "but the set can be picked up again")
     }
 
     @Test("Practice: a miss is recorded once, then gets ONE targeted question; a correct answer adds nothing")
@@ -129,7 +129,8 @@ struct StudySessionModelTests {
         await model.submitTest()
         #expect(model.phase == .ready, "a failed submit keeps the test as it was")
         #expect(model.notice != nil)
-        let saved = bank.data.sessions.first!
+        #expect(bank.data.sessions.isEmpty, "nothing graded yet, so nothing in the bank")
+        let saved = bank.unfinishedSessions.first!.0
         #expect(saved.submissionIds.count == 2)
         #expect(saved.responses.count == 2)
 
@@ -353,12 +354,13 @@ struct StudySessionModelTests {
         let service = FakePracticeService()
         let model = session(bank, service, entries(bank, [chemSkill, calcSkill]), feedback: true)
         await model.start()
-        #expect(bank.data.sessions.count == 1)
+        #expect(bank.unfinishedSessions.count == 1)
         bank.removeSession(id: model.session.id)
-        #expect(bank.data.sessions.isEmpty)
+        #expect(bank.unfinishedSessions.isEmpty)
         model.select(choiceId: "a")
         await model.submit()
-        #expect(bank.data.sessions.isEmpty, "a late write from the old model is dropped")
+        #expect(bank.unfinishedSessions.isEmpty && bank.data.sessions.isEmpty,
+                "a late write from the old model is dropped")
         #expect(bank.data.attempts.count == 1, "the graded result itself still counts")
     }
 

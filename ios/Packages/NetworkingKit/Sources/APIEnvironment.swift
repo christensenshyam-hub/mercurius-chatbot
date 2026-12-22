@@ -17,13 +17,19 @@ public struct APIEnvironment: Sendable {
     /// whose whole-request cap is twice this, so no shorter session-wide
     /// limit can cut them off first.
     public let longRequestTimeout: TimeInterval
+    /// A practice job's event stream (`APIClient.practiceJobSession`): this
+    /// long without a byte and it is dropped (the server sends a heartbeat
+    /// every 10 s); five times this for the whole stream (a job is given
+    /// 120 s, lib/practice/jobs JOB_MS).
+    public let practiceJobIdleTimeout: TimeInterval
 
     public init(baseURL: URL, requestTimeout: TimeInterval = 30, streamingTimeout: TimeInterval = 60,
-                longRequestTimeout: TimeInterval = 55) {
+                longRequestTimeout: TimeInterval = 55, practiceJobIdleTimeout: TimeInterval = 30) {
         self.baseURL = baseURL
         self.requestTimeout = requestTimeout
         self.streamingTimeout = streamingTimeout
         self.longRequestTimeout = longRequestTimeout
+        self.practiceJobIdleTimeout = practiceJobIdleTimeout
     }
 
     /// Production deployment on Railway.

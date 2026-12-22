@@ -24,10 +24,17 @@ describe('PRICES', () => {
     assert.deepEqual(HAIKU, { in: 1, out: 5, cacheWrite: 1.25, cacheRead: 0.10 });
   });
 
-  test('carries Claude Sonnet 5.5 (TUTOR_MODEL) and Sonnet 5 at $2 / $10, cache write $2.50, read $0.20', () => {
-    assert.deepEqual(SONNET_55, { in: 2, out: 10, cacheWrite: 2.50, cacheRead: 0.20 });
+  test('carries Claude Sonnet 5.5 (TUTOR_MODEL) and Sonnet 5 at $2 / $10, cache write $2.50, read $0.10 and $0.20', () => {
+    assert.deepEqual(SONNET_55, { in: 2, out: 10, cacheWrite: 2.50, cacheRead: 0.10 });
     assert.deepEqual(PRICES['claude-sonnet-5'], { in: 2, out: 10, cacheWrite: 2.50, cacheRead: 0.20 });
-    assert.deepEqual(Object.keys(PRICES).sort(), ['claude-haiku-4-5', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-sonnet-5-5']);
+    assert.deepEqual(Object.keys(PRICES).sort(), ['claude-haiku-4-5', 'claude-haiku-5-5', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-sonnet-5-5']);
+  });
+
+  test('carries Claude Haiku 5.5 with its long-prompt card, five times the short one', () => {
+    const { longPrompt, ...short } = PRICES['claude-haiku-5-5'];
+    assert.deepEqual(short, { in: 0.10, out: 0.50, cacheWrite: 0.125, cacheRead: 0.01 });
+    assert.deepEqual(longPrompt, { above: 100_000, in: 0.50, out: 2.50, cacheWrite: 0.625, cacheRead: 0.05 });
+    assert.ok(Object.isFrozen(longPrompt));
   });
 
   test('the fallback card is still the most expensive one, so a mis-priced id only over-counts', () => {
@@ -37,10 +44,10 @@ describe('PRICES', () => {
     }
   });
 
-  test('cache weighting: write = 1.25× input, read = 0.1× input, on every card', () => {
+  test('cache weighting: write = 1.25× input; read = 0.1× input, 0.05× on Sonnet 5.5', () => {
     for (const [id, p] of Object.entries(PRICES)) {
       close(p.cacheWrite, p.in * 1.25, `${id} cacheWrite`);
-      close(p.cacheRead, p.in * 0.1, `${id} cacheRead`);
+      close(p.cacheRead, p.in * (id === 'claude-sonnet-5-5' ? 0.05 : 0.1), `${id} cacheRead`);
     }
   });
 
@@ -150,12 +157,25 @@ describe('costUsd', () => {
     close(costUsd('claude-sonnet-5-5', { input_tokens: M }), 2);
     close(costUsd('claude-sonnet-5-5', { output_tokens: M }), 10);
     close(costUsd('claude-sonnet-5-5', { cache_creation_input_tokens: M }), 2.50);
-    close(costUsd('claude-sonnet-5-5', { cache_read_input_tokens: M }), 0.20);
+    close(costUsd('claude-sonnet-5-5', { cache_read_input_tokens: M }), 0.10);
   });
 
-  test('the same cached turn on Sonnet 5.5 costs 2/3 of Sonnet 4.6 per token', () => {
-    const usage = { cache_read_input_tokens: 8000, cache_creation_input_tokens: 200, input_tokens: 300, output_tokens: 400 };
+  test('Haiku 5.5: a prompt over 100,000 tokens pays the higher price on every class', () => {
+    const H = 'claude-haiku-5-5';
+    close(costUsd(H, { input_tokens: 1000, output_tokens: 500 }), (1000 * 0.10 + 500 * 0.50) / 1e6);
+    close(costUsd(H, { input_tokens: 100_000, output_tokens: 1000 }), (100_000 * 0.10 + 1000 * 0.50) / 1e6, 'exactly 100,000 is still the lower price');
+    close(costUsd(H, { input_tokens: 100_001, output_tokens: 1000 }), (100_001 * 0.50 + 1000 * 2.50) / 1e6);
+    // Cache reads and writes are part of the prompt; output is not.
+    const cached = { input_tokens: 1, cache_read_input_tokens: 60_000, cache_creation_input_tokens: 40_000, output_tokens: 10 };
+    close(costUsd(`${H}-20261001`, cached), (0.50 + 60_000 * 0.05 + 40_000 * 0.625 + 10 * 2.50) / 1e6);
+    close(costUsd(H, { input_tokens: 10, output_tokens: 128_000 }), (10 * 0.10 + 128_000 * 0.50) / 1e6);
+  });
+
+  test('the same turn on Sonnet 5.5 costs 2/3 of Sonnet 4.6 per token, and its cache reads 1/3', () => {
+    const usage = { cache_creation_input_tokens: 200, input_tokens: 300, output_tokens: 400 };
     close(costUsd('claude-sonnet-5-5', usage), costUsd('claude-sonnet-4-6', usage) * 2 / 3);
+    const read = { cache_read_input_tokens: 8000 };
+    close(costUsd('claude-sonnet-5-5', read), costUsd('claude-sonnet-4-6', read) / 3);
   });
 });
 
@@ -190,11 +210,12 @@ describe('estimateTokens', () => {
     }
   });
 
-  test('Sonnet 5.5 and Sonnet 5 count ~30% more tokens for the same text (their tokenizer)', () => {
+  test('Sonnet 5.5, Sonnet 5 and Haiku 5.5 count ~30% more tokens for the same text (their tokenizer)', () => {
     assert.equal(pricing.TOKENIZER_RATIO['claude-sonnet-5-5'], 1.3);
     assert.equal(estimateTokens('a'.repeat(38), 'claude-sonnet-5-5'), 13, 'exactly 13, no float-noise extra token');
     assert.equal(estimateTokens('a'.repeat(38), 'claude-sonnet-5-5-20261001'), 13);
     assert.equal(estimateTokens('a'.repeat(39), 'claude-sonnet-5'), 14); // 10.26 × 1.3 = 13.34 → 14
+    assert.equal(estimateTokens('a'.repeat(38), 'claude-haiku-5-5'), 13);
     assert.equal(estimateTokens('', 'claude-sonnet-5-5'), 0);
   });
 });

@@ -57,6 +57,7 @@
             "cardId": "{{cid:1}}",
             "turn": 0,
             "kind": "single_choice",
+            "itemType": "concept",
             "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
             "choices": [
               {
@@ -65,11 +66,11 @@
               },
               {
                 "id": "b",
-                "label": "Stay the same"
+                "label": "Decrease"
               },
               {
                 "id": "c",
-                "label": "Decrease"
+                "label": "Stay the same"
               }
             ]
           },
@@ -141,25 +142,26 @@
             "cardId": "{{cid:2}}",
             "turn": 0,
             "kind": "single_choice",
+            "itemType": "concept",
             "prompt": "If the inside changed to x³, what factor would go in front of the cosine?",
             "choices": [
               {
                 "id": "a",
-                "label": "3x²"
-              },
-              {
-                "id": "b",
                 "label": "3x"
               },
               {
-                "id": "c",
+                "id": "b",
                 "label": "x³"
+              },
+              {
+                "id": "c",
+                "label": "3x²"
               }
             ]
           },
           "skill": {
             "version": 1,
-            "subject": "Calculus",
+            "subject": "Math",
             "topic": "Derivatives",
             "skill": "Chain rule",
             "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -225,19 +227,20 @@
             "cardId": "{{cid:3}}",
             "turn": 0,
             "kind": "single_choice",
+            "itemType": "concept",
             "prompt": "Which reactant is left over when the reaction stops?",
             "choices": [
               {
                 "id": "a",
-                "label": "Hydrogen"
+                "label": "Neither"
               },
               {
                 "id": "b",
-                "label": "Oxygen"
+                "label": "Hydrogen"
               },
               {
                 "id": "c",
-                "label": "Neither"
+                "label": "Oxygen"
               }
             ]
           },
@@ -285,7 +288,7 @@
           {
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -335,7 +338,7 @@
             ],
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -369,7 +372,7 @@
             ],
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -382,11 +385,11 @@
             "itemId": "{{iid:3}}",
             "origin": "practice",
             "responseType": "numeric",
-            "question": "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+            "question": "A theater has 3 rows with 50 seats in each row. How many seats are there?",
             "unit": "seats",
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -609,8 +612,8 @@
             "itemId": "{{iid:6}}",
             "origin": "practice",
             "responseType": "numeric",
-            "question": "A theater has 3 rows with 5 seats in each row. How many seats are there?",
-            "unit": "seats",
+            "question": "A baker packs 4 cartons with 51 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
             "skill": {
               "version": 1,
               "subject": "Chemistry",
@@ -675,7 +678,7 @@
             },
             "count": 3,
             "avoid": [
-              "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+              "A baker packs 4 cartons with 51 eggs in each carton. How many eggs is that?",
               "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
               "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?"
             ]
@@ -683,14 +686,14 @@
           {
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
             },
             "count": 2,
             "avoid": [
-              "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+              "A theater has 3 rows with 50 seats in each row. How many seats are there?",
               "What is the derivative of sin(5x³)?",
               "What is the derivative of cos(3x²)?"
             ]
@@ -706,9 +709,22 @@
             "itemToken": "{{itok:7}}",
             "itemId": "{{iid:7}}",
             "origin": "test",
-            "responseType": "numeric",
-            "question": "A baker packs 4 cartons with 7 eggs in each carton. How many eggs is that?",
-            "unit": "eggs",
+            "responseType": "single_choice",
+            "question": "A reader finishes 52 pages every day for 5 days. How many pages is that?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "260 pages"
+              },
+              {
+                "id": "b",
+                "label": "312 pages"
+              },
+              {
+                "id": "c",
+                "label": "57 pages"
+              }
+            ],
             "skill": {
               "version": 1,
               "subject": "Chemistry",
@@ -724,8 +740,8 @@
             "itemId": "{{iid:8}}",
             "origin": "test",
             "responseType": "numeric",
-            "question": "A reader finishes 9 pages every day for 5 days. How many pages is that?",
-            "unit": "pages",
+            "question": "An album has 6 sheets of 53 stamps each. How many stamps does it hold?",
+            "unit": "stamps",
             "skill": {
               "version": 1,
               "subject": "Chemistry",
@@ -741,8 +757,8 @@
             "itemId": "{{iid:9}}",
             "origin": "test",
             "responseType": "numeric",
-            "question": "An album has 6 sheets of 11 stamps each. How many stamps does it hold?",
-            "unit": "stamps",
+            "question": "A garden has 7 beds with 54 tulips planted in each bed. How many tulips are planted?",
+            "unit": "tulips",
             "skill": {
               "version": 1,
               "subject": "Chemistry",
@@ -757,12 +773,25 @@
             "itemToken": "{{itok:10}}",
             "itemId": "{{iid:10}}",
             "origin": "test",
-            "responseType": "numeric",
-            "question": "A garden has 7 beds with 13 tulips planted in each bed. How many tulips are planted?",
-            "unit": "tulips",
+            "responseType": "single_choice",
+            "question": "A theater has 8 rows with 55 seats in each row. How many seats are there?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "63 seats"
+              },
+              {
+                "id": "b",
+                "label": "440 seats"
+              },
+              {
+                "id": "c",
+                "label": "495 seats"
+              }
+            ],
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -775,11 +804,11 @@
             "itemId": "{{iid:11}}",
             "origin": "test",
             "responseType": "numeric",
-            "question": "A theater has 8 rows with 15 seats in each row. How many seats are there?",
-            "unit": "seats",
+            "question": "A baker packs 9 cartons with 56 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -817,8 +846,9 @@
           "{{itok:11}}",
           "{{itok:9}}",
           "{{itok:12}}",
-          "{{itok:16}}",
+          "{{itok:15}}",
           "{{itok:13}}",
+          "{{itok:16}}",
           "{{itok:14}}"
         ]
       },
@@ -828,16 +858,16 @@
           {
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
             },
             "count": 3,
             "avoid": [
-              "A theater has 8 rows with 15 seats in each row. How many seats are there?",
-              "A garden has 7 beds with 13 tulips planted in each bed. How many tulips are planted?",
-              "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+              "A baker packs 9 cartons with 56 eggs in each carton. How many eggs is that?",
+              "A theater has 8 rows with 55 seats in each row. How many seats are there?",
+              "A theater has 3 rows with 50 seats in each row. How many seats are there?",
               "What is the derivative of sin(5x³)?",
               "What is the derivative of cos(3x²)?"
             ]
@@ -852,10 +882,10 @@
             },
             "count": 2,
             "avoid": [
-              "An album has 6 sheets of 11 stamps each. How many stamps does it hold?",
-              "A reader finishes 9 pages every day for 5 days. How many pages is that?",
-              "A baker packs 4 cartons with 7 eggs in each carton. How many eggs is that?",
-              "A theater has 3 rows with 5 seats in each row. How many seats are there?",
+              "A garden has 7 beds with 54 tulips planted in each bed. How many tulips are planted?",
+              "An album has 6 sheets of 53 stamps each. How many stamps does it hold?",
+              "A reader finishes 52 pages every day for 5 days. How many pages is that?",
+              "A baker packs 4 cartons with 51 eggs in each carton. How many eggs is that?",
               "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?"
             ]
           }
@@ -871,11 +901,11 @@
             "itemId": "{{iid:12}}",
             "origin": "test",
             "responseType": "numeric",
-            "question": "A baker packs 9 cartons with 17 eggs in each carton. How many eggs is that?",
-            "unit": "eggs",
+            "question": "A reader finishes 57 pages every day for 10 days. How many pages is that?",
+            "unit": "pages",
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -887,12 +917,25 @@
             "itemToken": "{{itok:13}}",
             "itemId": "{{iid:13}}",
             "origin": "test",
-            "responseType": "numeric",
-            "question": "A reader finishes 19 pages every day for 10 days. How many pages is that?",
-            "unit": "pages",
+            "responseType": "single_choice",
+            "question": "An album has 11 sheets of 58 stamps each. How many stamps does it hold?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "638 stamps"
+              },
+              {
+                "id": "b",
+                "label": "696 stamps"
+              },
+              {
+                "id": "c",
+                "label": "69 stamps"
+              }
+            ],
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -905,11 +948,11 @@
             "itemId": "{{iid:14}}",
             "origin": "test",
             "responseType": "numeric",
-            "question": "An album has 11 sheets of 21 stamps each. How many stamps does it hold?",
-            "unit": "stamps",
+            "question": "A garden has 12 beds with 59 tulips planted in each bed. How many tulips are planted?",
+            "unit": "tulips",
             "skill": {
               "version": 1,
-              "subject": "Calculus",
+              "subject": "Math",
               "topic": "Derivatives",
               "skill": "Chain rule",
               "objective": "Differentiate a composite trigonometric function with the chain rule."
@@ -922,8 +965,8 @@
             "itemId": "{{iid:15}}",
             "origin": "test",
             "responseType": "numeric",
-            "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
-            "unit": "mol H₂O",
+            "question": "A theater has 13 rows with 60 seats in each row. How many seats are there?",
+            "unit": "seats",
             "skill": {
               "version": 1,
               "subject": "Chemistry",
@@ -938,9 +981,22 @@
             "itemToken": "{{itok:16}}",
             "itemId": "{{iid:16}}",
             "origin": "test",
-            "responseType": "numeric",
-            "question": "A garden has 12 beds with 23 tulips planted in each bed. How many tulips are planted?",
-            "unit": "tulips",
+            "responseType": "single_choice",
+            "question": "A baker packs 14 cartons with 61 eggs in each carton. How many eggs is that?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "854 eggs"
+              },
+              {
+                "id": "b",
+                "label": "915 eggs"
+              },
+              {
+                "id": "c",
+                "label": "75 eggs"
+              }
+            ],
             "skill": {
               "version": 1,
               "subject": "Chemistry",
@@ -975,8 +1031,8 @@
       "client": {
         "action": "submitTest",
         "answers": "a / 1",
-        "questions": 9,
-        "blank": 8
+        "questions": 10,
+        "blank": 9
       },
       "request": {
         "sessionId": "{{sid}}",
@@ -985,7 +1041,7 @@
             "itemToken": "{{itok:7}}",
             "submissionId": "{{sub:3}}",
             "response": {
-              "text": "1"
+              "choiceId": "a"
             },
             "hintsSeen": false,
             "revealed": false
@@ -994,7 +1050,7 @@
             "itemToken": "{{itok:10}}",
             "submissionId": "{{sub:4}}",
             "response": {
-              "text": "1"
+              "choiceId": "a"
             },
             "hintsSeen": false,
             "revealed": false
@@ -1036,7 +1092,7 @@
             "revealed": false
           },
           {
-            "itemToken": "{{itok:16}}",
+            "itemToken": "{{itok:15}}",
             "submissionId": "{{sub:9}}",
             "response": {
               "text": "1"
@@ -1048,7 +1104,16 @@
             "itemToken": "{{itok:13}}",
             "submissionId": "{{sub:10}}",
             "response": {
-              "text": "1"
+              "choiceId": "a"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          },
+          {
+            "itemToken": "{{itok:16}}",
+            "submissionId": "{{sub:11}}",
+            "response": {
+              "choiceId": "a"
             },
             "hintsSeen": false,
             "revealed": false
@@ -1063,14 +1128,13 @@
             "itemId": "{{iid:7}}",
             "origin": "test",
             "status": "graded",
-            "correct": false,
-            "reason": "off",
+            "correct": true,
             "solution": {
-              "value": 28,
-              "unit": "eggs",
-              "text": "28 eggs"
+              "choiceId": "a",
+              "label": "260 pages",
+              "text": "260 pages"
             },
-            "explanation": "Multiply the two counts: 4 × 7 = 28 eggs.",
+            "explanation": "Multiply the two counts: 5 × 52 = 260 pages.",
             "eligible": true,
             "firstAttempt": true
           },
@@ -1080,13 +1144,13 @@
             "origin": "test",
             "status": "graded",
             "correct": false,
-            "reason": "off",
+            "reason": "wrong_choice",
             "solution": {
-              "value": 91,
-              "unit": "tulips",
-              "text": "91 tulips"
+              "choiceId": "b",
+              "label": "440 seats",
+              "text": "440 seats"
             },
-            "explanation": "Multiply the two counts: 7 × 13 = 91 tulips.",
+            "explanation": "Multiply the two counts: 8 × 55 = 440 seats.",
             "eligible": true,
             "firstAttempt": true
           },
@@ -1098,11 +1162,11 @@
             "correct": false,
             "reason": "off",
             "solution": {
-              "value": 45,
-              "unit": "pages",
-              "text": "45 pages"
+              "value": 318,
+              "unit": "stamps",
+              "text": "318 stamps"
             },
-            "explanation": "Multiply the two counts: 5 × 9 = 45 pages.",
+            "explanation": "Multiply the two counts: 6 × 53 = 318 stamps.",
             "eligible": true,
             "firstAttempt": true
           },
@@ -1114,11 +1178,11 @@
             "correct": false,
             "reason": "off",
             "solution": {
-              "value": 120,
-              "unit": "seats",
-              "text": "120 seats"
+              "value": 504,
+              "unit": "eggs",
+              "text": "504 eggs"
             },
-            "explanation": "Multiply the two counts: 8 × 15 = 120 seats.",
+            "explanation": "Multiply the two counts: 9 × 56 = 504 eggs.",
             "eligible": true,
             "firstAttempt": true
           },
@@ -1130,11 +1194,11 @@
             "correct": false,
             "reason": "off",
             "solution": {
-              "value": 66,
-              "unit": "stamps",
-              "text": "66 stamps"
+              "value": 378,
+              "unit": "tulips",
+              "text": "378 tulips"
             },
-            "explanation": "Multiply the two counts: 6 × 11 = 66 stamps.",
+            "explanation": "Multiply the two counts: 7 × 54 = 378 tulips.",
             "eligible": true,
             "firstAttempt": true
           },
@@ -1146,27 +1210,27 @@
             "correct": false,
             "reason": "off",
             "solution": {
-              "value": 153,
-              "unit": "eggs",
-              "text": "153 eggs"
+              "value": 570,
+              "unit": "pages",
+              "text": "570 pages"
             },
-            "explanation": "Multiply the two counts: 9 × 17 = 153 eggs.",
+            "explanation": "Multiply the two counts: 10 × 57 = 570 pages.",
             "eligible": true,
             "firstAttempt": true
           },
           {
             "submissionId": "{{sub:9}}",
-            "itemId": "{{iid:16}}",
+            "itemId": "{{iid:15}}",
             "origin": "test",
             "status": "graded",
             "correct": false,
             "reason": "off",
             "solution": {
-              "value": 276,
-              "unit": "tulips",
-              "text": "276 tulips"
+              "value": 780,
+              "unit": "seats",
+              "text": "780 seats"
             },
-            "explanation": "Multiply the two counts: 12 × 23 = 276 tulips.",
+            "explanation": "Multiply the two counts: 13 × 60 = 780 seats.",
             "eligible": true,
             "firstAttempt": true
           },
@@ -1175,14 +1239,28 @@
             "itemId": "{{iid:13}}",
             "origin": "test",
             "status": "graded",
-            "correct": false,
-            "reason": "off",
+            "correct": true,
             "solution": {
-              "value": 190,
-              "unit": "pages",
-              "text": "190 pages"
+              "choiceId": "a",
+              "label": "638 stamps",
+              "text": "638 stamps"
             },
-            "explanation": "Multiply the two counts: 10 × 19 = 190 pages.",
+            "explanation": "Multiply the two counts: 11 × 58 = 638 stamps.",
+            "eligible": true,
+            "firstAttempt": true
+          },
+          {
+            "submissionId": "{{sub:11}}",
+            "itemId": "{{iid:16}}",
+            "origin": "test",
+            "status": "graded",
+            "correct": true,
+            "solution": {
+              "choiceId": "a",
+              "label": "854 eggs",
+              "text": "854 eggs"
+            },
+            "explanation": "Multiply the two counts: 14 × 61 = 854 eggs.",
             "eligible": true,
             "firstAttempt": true
           }
@@ -1195,13 +1273,13 @@
       "path": "/api/practice/feedback",
       "client": {
         "action": "openReview",
-        "index": 0
+        "index": 1
       },
       "request": {
         "sessionId": "{{sid}}",
-        "itemToken": "{{itok:7}}",
+        "itemToken": "{{itok:10}}",
         "response": {
-          "text": "1"
+          "choiceId": "a"
         },
         "turn": 0
       },
@@ -1266,11 +1344,11 @@
             "itemId": "{{iid:17}}",
             "origin": "practice",
             "responseType": "numeric",
-            "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
-            "unit": "mol H₂O",
+            "question": "A reader finishes 62 pages every day for 15 days. How many pages is that?",
+            "unit": "pages",
             "skill": {
               "version": 1,
-              "subject": "AP Chemistry",
+              "subject": "Chemistry",
               "topic": "",
               "skill": "Limiting reactants",
               "objective": "Practice limiting reactants in AP Chemistry."
@@ -1283,11 +1361,11 @@
             "itemId": "{{iid:18}}",
             "origin": "practice",
             "responseType": "numeric",
-            "question": "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
-            "unit": "mol H₂O",
+            "question": "An album has 16 sheets of 63 stamps each. How many stamps does it hold?",
+            "unit": "stamps",
             "skill": {
               "version": 1,
-              "subject": "AP Chemistry",
+              "subject": "Chemistry",
               "topic": "",
               "skill": "Limiting reactants",
               "objective": "Practice limiting reactants in AP Chemistry."
@@ -1299,12 +1377,25 @@
             "itemToken": "{{itok:19}}",
             "itemId": "{{iid:19}}",
             "origin": "practice",
-            "responseType": "numeric",
-            "question": "A theater has 3 rows with 5 seats in each row. How many seats are there?",
-            "unit": "seats",
+            "responseType": "single_choice",
+            "question": "A garden has 17 beds with 64 tulips planted in each bed. How many tulips are planted?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "1152 tulips"
+              },
+              {
+                "id": "b",
+                "label": "81 tulips"
+              },
+              {
+                "id": "c",
+                "label": "1088 tulips"
+              }
+            ],
             "skill": {
               "version": 1,
-              "subject": "AP Chemistry",
+              "subject": "Chemistry",
               "topic": "",
               "skill": "Limiting reactants",
               "objective": "Practice limiting reactants in AP Chemistry."
@@ -1317,11 +1408,11 @@
             "itemId": "{{iid:20}}",
             "origin": "practice",
             "responseType": "numeric",
-            "question": "A baker packs 4 cartons with 7 eggs in each carton. How many eggs is that?",
-            "unit": "eggs",
+            "question": "A theater has 18 rows with 65 seats in each row. How many seats are there?",
+            "unit": "seats",
             "skill": {
               "version": 1,
-              "subject": "AP Chemistry",
+              "subject": "Chemistry",
               "topic": "",
               "skill": "Limiting reactants",
               "objective": "Practice limiting reactants in AP Chemistry."
@@ -1334,11 +1425,11 @@
             "itemId": "{{iid:21}}",
             "origin": "practice",
             "responseType": "numeric",
-            "question": "A reader finishes 9 pages every day for 5 days. How many pages is that?",
-            "unit": "pages",
+            "question": "A baker packs 19 cartons with 66 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
             "skill": {
               "version": 1,
-              "subject": "AP Chemistry",
+              "subject": "Chemistry",
               "topic": "",
               "skill": "Limiting reactants",
               "objective": "Practice limiting reactants in AP Chemistry."
@@ -1466,9 +1557,22 @@
             "itemToken": "{{itok:24}}",
             "itemId": "{{iid:24}}",
             "origin": "practice",
-            "responseType": "numeric",
-            "question": "A theater has 3 rows with 5 seats in each row. How many seats are there?",
-            "unit": "seats",
+            "responseType": "single_choice",
+            "question": "A reader finishes 67 pages every day for 20 days. How many pages is that?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "1340 pages"
+              },
+              {
+                "id": "b",
+                "label": "87 pages"
+              },
+              {
+                "id": "c",
+                "label": "1407 pages"
+              }
+            ],
             "skill": {
               "version": 1,
               "subject": "Psychology",
@@ -1484,8 +1588,8 @@
             "itemId": "{{iid:25}}",
             "origin": "practice",
             "responseType": "numeric",
-            "question": "A baker packs 4 cartons with 7 eggs in each carton. How many eggs is that?",
-            "unit": "eggs",
+            "question": "An album has 21 sheets of 68 stamps each. How many stamps does it hold?",
+            "unit": "stamps",
             "skill": {
               "version": 1,
               "subject": "Psychology",
@@ -1501,8 +1605,8 @@
             "itemId": "{{iid:26}}",
             "origin": "practice",
             "responseType": "numeric",
-            "question": "A reader finishes 9 pages every day for 5 days. How many pages is that?",
-            "unit": "pages",
+            "question": "A garden has 22 beds with 69 tulips planted in each bed. How many tulips are planted?",
+            "unit": "tulips",
             "skill": {
               "version": 1,
               "subject": "Psychology",

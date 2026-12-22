@@ -18,7 +18,6 @@ const crypto = require('node:crypto');
 const token = require('../lib/coach/token');
 const frames = require('../lib/coach/frames');
 const { parseOutcome } = require('../lib/coach/outcome');
-const { parseCard } = require('../lib/coach/card');
 const intent = require('../lib/coach/intent');
 const prompt = require('../lib/coach/prompt');
 const { spawnServer } = require('./support/spawnServer');
@@ -32,13 +31,18 @@ const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIX, name), 'utf8
 
 token.setKey('unit-test-secret-for-coach-followups-0123');
 const S = 'followup_unit_session_0123456789';
-const cardBlock = (o = {}) => JSON.stringify({
-  v: 1, kind: 'single_choice', prompt: 'If you added 3 mol of hydrogen, what happens to the water?',
-  choices: [{ id: 'a', label: 'Increase' }, { id: 'b', label: 'Stay the same' }, { id: 'c', label: 'Decrease' }],
-  key: 'b', skill: { subject: 'Chemistry', topic: 'Stoichiometry', skill: 'Limiting reactants', objective: 'Find the yield.' }, ...o,
-});
-function openPayload(o) {
-  const parsed = parseCard(cardBlock(o), { answer: '**4 mol H₂O**' });
+// What lib/coach/cardCall hands over for a card.
+const parsed = {
+  status: 'open',
+  card: {
+    kind: 'single_choice', itemType: 'concept', prompt: 'If you added 3 mol of hydrogen, what happens to the water?',
+    choices: [{ id: 'a', label: 'Increase' }, { id: 'b', label: 'Stay the same' }, { id: 'c', label: 'Decrease' }],
+  },
+  key: 'b',
+  misconceptions: { a: 'Forgets that oxygen runs out first.' },
+  skill: { version: 1, subject: 'Chemistry', topic: 'Stoichiometry', skill: 'Limiting reactants', objective: 'Find the yield.' },
+};
+function openPayload() {
   const f = frames.openCardFrame({ parsed, requestId: null, messageId: 'mid_unit_0001', sessionId: S, question: 'Q', answer: '4 mol', bankEligible: true });
   return { frame: f, payload: token.verify(f.token, { sessionId: S, typ: 'card' }).payload };
 }
@@ -56,13 +60,11 @@ describe('the card key is sealed, never sent', () => {
     assert.deepEqual(payload.sk.subject, 'Chemistry', 'the skill rides in the token for the practice offer');
   });
 
-  test('a key that is not one of the card\'s ids is dropped; the card still works', () => {
-    for (const key of ['d', 'z', 3, null]) {
-      const parsed = parseCard(cardBlock({ key }), { answer: 'x' });
-      assert.equal(parsed.status, 'open', String(key));
-      assert.equal(parsed.key, null, String(key));
-    }
-    assert.equal(parseCard(cardBlock({ kind: 'short_text', choices: undefined, key: 'a' })).key, null);
+  test('a smaller question whose key is not one of its ids loses the key and still works', () => {
+    const next = (o) => outcome({ assessment: 'incorrect', outcome: 'continue', prompt: 'Which one runs out first?', choices: [{ id: 'a', label: 'Hydrogen' }, { id: 'b', label: 'Oxygen' }], ...o }).next;
+    assert.equal(next({ key: 'b' }).key, 'b');
+    for (const key of ['d', 'z', 3, null]) assert.equal(next({ key }).key, null, String(key));
+    assert.equal(next({ choices: undefined, key: 'a' }).key, null, 'a typed answer has no key');
   });
 });
 
@@ -208,7 +210,6 @@ describe('typed "I don\'t know" and the notes', () => {
     assert.equal(distinct.size, Object.keys(notes).length, 'every branch is a different note');
     for (const [k, n] of Object.entries(notes)) {
       assert.match(n, /<merc_outcome>/, k);
-      assert.match(n, /Never write a MERC ASKS block/, k);
       assert.match(n, /never say they have mastered it/, k);
     }
   });
@@ -288,9 +289,17 @@ async function openCard(fx, sessionId = sid()) {
   return {
     sessionId,
     coach,
+    choices: coach.card.choices,
     history: [{ role: 'user', content: q }, { role: 'assistant', content: one(fr, 'complete').reply }],
     state: { messageId: coach.messageId, cardId: coach.card.cardId, turn: 0, token: coach.token },
   };
+}
+
+/** The id of the option a tap names in its visible text ("I picked A) Increase"): the server orders the card's options. */
+function tapped(walk, step) {
+  const label = (/^I picked [A-D]\) (.+)$/.exec(step.visible) || [])[1];
+  const hit = walk.choices.find((c) => c.label === label);
+  return hit ? { ...step.reply, choiceId: hit.id } : step.reply;
 }
 
 /** Sends one reply; `model` is scripted into the visible turn. */
@@ -299,7 +308,7 @@ async function sendReply(walk, step, { model = step.model, submissionId = rid(),
   const visible = `${step.visible} [${nonce}]${model ? ` MOCK_SAY_B64:${b64(model)}` : ''}`;
   const fr = await chat(body(walk.sessionId, visible, {
     history: walk.history,
-    extra: { coach: { messageId: state.messageId, cardId: state.cardId, turn: state.turn, submissionId, token: state.token, ...step.reply } },
+    extra: { coach: { messageId: state.messageId, cardId: state.cardId, turn: state.turn, submissionId, token: state.token, ...tapped(walk, step) } },
   }));
   return { fr, nonce, visible };
 }
@@ -308,6 +317,7 @@ function advance(walk, visible, fr) {
   const cs = one(fr, 'coach_state');
   walk.history.push({ role: 'user', content: visible }, { role: 'assistant', content: one(fr, 'complete').reply });
   walk.state = { ...walk.state, turn: cs.turn, token: cs.token };
+  if (cs.choices) walk.choices = cs.choices;
   return cs;
 }
 

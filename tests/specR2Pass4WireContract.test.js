@@ -45,6 +45,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 
 const { spawnServer } = require('./support/spawnServer');
+const { canonicalSubject } = require('../lib/coach/subjects');
 const { waitFor } = require('./support/waitFor');
 
 const FIX = path.join(__dirname, 'fixtures', 'spec-r2');
@@ -64,7 +65,8 @@ const scriptedModel = (f) => `${f.question} MOCK_SAY_B64:${b64(f.model)}`;
 const cardSkill = (f) => {
   const block = JSON.parse(/<merc_asks>([\s\S]*?)<\/merc_asks>/.exec(f.card)[1]);
   const { subject, topic, skill, objective } = block.skill;
-  return { version: 1, subject, topic, skill, objective };
+  // On a card the subject is always one of the server's own names.
+  return { version: 1, subject: canonicalSubject(subject), topic, skill, objective };
 };
 // PracticeItemsRequest caps the source question at 600 characters (ASCII here).
 const sourceQ = (text) => text.trim().slice(0, 600);
@@ -298,6 +300,7 @@ function metricValue(text, name, labels) {
 const SERIES = [
   ['coach_card_total', { status: 'open', reason: 'none' }, 'card_open'],
   ['coach_card_total', { status: 'unavailable' }, 'card_unavailable'],
+  ['coach_card_total', { status: 'none', reason: 'dropped' }, 'card_none_dropped'],
   ['coach_card_total', { status: 'none', reason: 'model' }, 'card_none_model'],
   ['coach_card_total', { status: 'none', reason: 'not_asked' }, 'card_none_not_asked'],
   ['coach_reply_total', { status: 'open' }, 'reply_open'],
@@ -350,7 +353,7 @@ async function walk() {
       }
       out.push(await send(step, vault, on.base));
     }
-    const expectedRows = pathName === 'demo' ? 5 : 2;
+    const expectedRows = pathName === 'demo' ? 6 : 4;
     await waitFor(() => usage(sessionId).length - u0, (n) => n >= expectedRows, { timeoutMs: 5000 });
     await new Promise((r) => setTimeout(r, 150));
     const rows = usage(sessionId).slice(u0);
@@ -462,16 +465,16 @@ describe('Spec R2 Pass 4 wire transcript: the §13 demo and the ignore path', ()
     assert.equal(frame(step('ignore-next-question'), 'complete').streak, frame(step('ignore-chemistry'), 'complete').streak);
   });
 
-  test('requests (API.md "the 30-second chemistry demo"): demo = 4 model calls, 4 counted turns (+ the photo upload, no model call); ignore = 1 call per question', () => {
+  test('requests (API.md "the 30-second chemistry demo"): demo = 5 model calls (the card is its own), 4 counted turns (+ the photo upload, no model call); ignore = 2 calls and 1 turn per question', () => {
     assert.deepEqual(recorded.counts, {
-      demo: { modelCalls: 4, countedTurns: 4, photoUploads: 1 },
-      ignore: { modelCalls: 2, countedTurns: 2, photoUploads: 0 },
+      demo: { modelCalls: 5, countedTurns: 4, photoUploads: 1 },
+      ignore: { modelCalls: 4, countedTurns: 2, photoUploads: 0 },
     });
   });
 
   test('metrics over both paths: three cards opened, one smaller question, one close; nothing else', () => {
     assert.deepEqual(recorded.metrics, {
-      card_open: 3, card_unavailable: 0, card_none_model: 0, card_none_not_asked: 0,
+      card_open: 3, card_unavailable: 0, card_none_dropped: 0, card_none_model: 0, card_none_not_asked: 0,
       reply_open: 1, reply_finished: 1, reply_explained: 0, retry_open: 0,
     });
   });

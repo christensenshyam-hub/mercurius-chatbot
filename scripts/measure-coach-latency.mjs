@@ -14,10 +14,9 @@
  *                 nothing until its whole reply is checked, so its first delta
  *                 comes late by design.
  *   answerDoneMs  → `answer_done` (answer-first only: the composer is usable)
- *   cardMs        → the `coach` frame (answer-first only: card ready, or
- *                 `unavailable`/`none`)
+ *   cardMs        → the `coach` frame (answer-first only: card ready, or `none`)
  *   completeMs    → `complete`
- *   cardStatus    open | unavailable | none | (absent on Guide me first)
+ *   cardStatus    open | none | (absent on Guide me first)
  *
  * and prints p50 / p90 per policy, plus card coverage. Nothing about the
  * questions or replies is written anywhere except the optional --out JSON
@@ -43,17 +42,20 @@
  *      --out /tmp/latency.json to keep the raw timings.
  *   3. Stop the server (Ctrl-C).
  *
- * Request count: runs × questions × 2 chat requests (= model calls; each is
- * one counted chat turn on its own fresh session), plus one photo upload per
- * photo request. The default set is 4 questions (5 with --photo), so
- * --runs 5 is 40 (50) model calls. The script prints the count and refuses to
+ * Request count: runs × questions × 2 chat requests (each is one counted chat
+ * turn on its own fresh session), plus one photo upload per photo request. A
+ * Guide-me-first request is 1 model call; an answer-first one is 2, the answer
+ * and its card, or 3 when the card is asked for twice. The default set is 4
+ * questions (5 with --photo), so --runs 5 is 40 (50) requests and about 60
+ * (75) model calls. The script prints the count and refuses to
  * send anything without --yes. It refuses a non-local --base unless
  * --allow-remote is given (never point it at production: it would spend real
  * students' shared budget and write usage rows).
  *
- * Equivalent conditions: same server, same model, same prompt state, same
- * questions, no history, both policies interleaved within each run (order
- * alternates per run), sequential requests (no overlap). Numbers include
+ * Conditions: same server, same prompt state, same questions, no history, both policies interleaved within each run (order
+ * alternates per run), sequential requests (no overlap). The models are not the
+ * same: an answer-first answer runs on lib/callConfig's `answer`, a
+ * Guide-me-first one on TUTOR_MODEL. Numbers include
  * your network to the local server (negligible) and the model's queueing on
  * the day. Report them as measurements of that run, not as guarantees.
  */
@@ -213,7 +215,7 @@ export function report(summary) {
 export async function main(argv = process.argv.slice(2)) {
   const opts = parseArgs(argv);
   const requests = plan(opts);
-  console.log(`measure-coach-latency: ${requests.length} chat requests (= ${requests.length} model calls, each a fresh session) against ${opts.base}`);
+  console.log(`measure-coach-latency: ${requests.length} chat requests (about ${requests.length * 1.5} model calls, each request a fresh session) against ${opts.base}`);
   if (!opts.yes) {
     console.log('Nothing sent. Re-run with --yes to send them.');
     return { sent: 0 };

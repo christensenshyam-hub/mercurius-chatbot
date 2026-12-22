@@ -2,24 +2,25 @@
 
 // Spec R2 Pass 3 (spec §7 "Quick review", "Build a test", "Choose a topic";
 // docs/spec-r2/API.md "Pass 3"): POST /api/practice/items with a `plan` of
-// several skills in ONE helper call, `basis` (topic practice is labelled as
-// such), and the no-official-exam-claims rule. The route is mounted on a bare
-// express app with its dependencies injected (lib/practice/routes.js `mount`),
-// so the model's replies are scripted exactly; tests/practicePlanServer.test.js
+// several skills, one call per question and one turn for all of them, `basis`
+// (topic practice is labelled as such), and the no-official-exam-claims rule.
+// The route is mounted on a bare express app with its dependencies injected
+// (lib/practice/routes.js `mount`), so the model's replies are scripted
+// exactly: `replies` in the order they are asked for, first tries first; tests/practicePlanServer.test.js
 // runs the same requests on the real server with the mock model. Synthetic
 // data only.
 
 const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { scriptedStream } = require('./support/scriptedStream');
+const { scriptedStructuredCall, CANNOT } = require('./support/scriptedItems');
 
 const schemas = require('../lib/schemas');
 const token = require('../lib/coach/token');
 const memory = require('../lib/practice/memory');
 const routes = require('../lib/practice/routes');
 const prompt = require('../lib/practice/prompt');
-const { crisisSignal } = require('../lib/crisisSignal');
+const { crisisSignal, isCrisisReply } = require('../lib/crisisSignal');
 
 const CHEM = { version: 1, subject: 'Chemistry', topic: 'Stoichiometry', skill: 'Limiting reactants', objective: 'Find product yield when two reactant amounts are known.' };
 const CALC = { version: 1, subject: 'Calculus', topic: 'Derivatives', skill: 'Chain rule', objective: 'Differentiate a function inside another function.' };
@@ -43,7 +44,7 @@ const chem = (h, o, extra = {}) => num(`If ${h} mol H₂ react with ${o} mol O�
 // a bare app with the route's dependencies injected
 
 let replies = [];
-let calls = [];
+const calls = [];
 let server;
 let base;
 
@@ -60,32 +61,18 @@ function deps() {
     gate: () => false,
     quotaErrorHandled: () => false,
     sendCrisisResult: (res) => res.status(503).json({ error: 'crisis' }),
-    claudeCall: {
-      createMessage: async (o) => {
-        calls.push(o);
-        const next = replies.shift();
-        const text = typeof next === 'function' ? await next(o) : next;
-        if (text === undefined) throw new Error('no scripted reply');
-        return { text: typeof text === 'string' ? text : JSON.stringify(text) };
-      },
-      // /api/practice/items streams its calls.
-      streamMessage: (o) => {
-        calls.push(o);
-        const next = replies.shift();
-        return scriptedStream(async () => {
-          const text = typeof next === 'function' ? await next(o) : next;
-          if (text === undefined) throw new Error('no scripted reply');
-          return text;
-        }, { signal: o.signal });
-      },
-    },
+    claudeCall: {},
+    structuredCall: scriptedStructuredCall({
+      calls,
+      next: async (call) => { await new Promise((r) => { setImmediate(r); }); const n = replies.shift(); return typeof n === 'function' ? n(call) : n; },
+    }),
     helperSystem: (s) => s,
-    helperModel: 'mock-helper',
     firstTextOf: (r) => r.text,
-    isCrisisReply: () => false,
+    isCrisisReply,
     crisisSignal,
     logger: { forRequest: () => ({ error() {}, warn() {}, info() {} }) },
     metrics: { practiceTotal: { inc() {} } },
+    quotas: { check: () => ({ ok: true }) },
     db: { sessionExists: async () => true },
   };
 }
@@ -99,7 +86,7 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
 });
 after(() => new Promise((resolve) => server.close(resolve)));
-beforeEach(() => { replies = []; calls = []; memory._resetForTest(); });
+beforeEach(() => { replies = []; calls.length = 0; memory._resetForTest(); });
 
 const SID = 'plan_0123456789abcdef0123';
 async function post(route, payload) {
@@ -107,7 +94,7 @@ async function post(route, payload) {
   return { status: res.status, json: await res.json() };
 }
 const items = (payload) => post('/api/practice/items', { sessionId: SID, ...payload });
-const userText = (call) => call.params.messages[0].content;
+const userText = (call) => call.text;
 
 // ---------------------------------------------------------------------------
 
@@ -145,105 +132,102 @@ describe('PracticeItemsRequest: skill or plan', () => {
   });
 });
 
-describe('POST /api/practice/items with a plan (one call for several skills)', () => {
-  test('a 3/1/1 Quick review: one helper call, items grouped by plan entry with their own skill, no key anywhere', async () => {
-    replies.push({ items: [
-      { ...chem(6, 5), skill: 1 }, { ...chem(4, 3), skill: 1 }, { ...num('A flask holds 10 mol of hydrogen gas and 2 mol of oxygen gas. After they react completely to form water, how many moles of water are there?', 4, 'mol H₂O'), skill: 1 },
-      { ...mc('What is the derivative of cos(3x²)?'), skill: 2 },
-      { ...mul(3, 4), skill: 3 },
-    ] });
+describe('POST /api/practice/items with a plan (several skills, one turn)', () => {
+  test('a 3/1/1 Quick review: a call per question, one of them counted, items grouped by plan entry with their own skill, no key anywhere', async () => {
+    replies.push(
+      chem(6, 5), chem(4, 3), num('A flask holds 10 mol of hydrogen gas and 2 mol of oxygen gas. After they react completely to form water, how many moles of water are there?', 4, 'mol H₂O'),
+      mc('What is the derivative of cos(3x²)?'), mul(3, 4),
+    );
     const r = await items({ plan: [{ skill: CHEM, count: 3, avoid: ['If 2 mol H₂ react with 9 mol O₂, how much water forms?'] }, { skill: CALC, count: 1 }, { skill: MATH, count: 1 }], mode: 'practice' });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].kind, 'helper');
-    assert.equal(calls[0].followUp, false);
+    assert.equal(calls.length, 5);
+    assert.ok(calls.every((c) => c.kind === 'helper' && c.type === 'practice_item'));
+    assert.deepEqual(calls.map((c) => c.followUp), [false, true, true, true, true], 'one turn');
     assert.equal(r.json.items.length, 5);
     assert.deepEqual(r.json.items.map((i) => i.planIndex), [0, 0, 0, 1, 2]);
     assert.deepEqual(r.json.items.map((i) => i.skill.skill), ['Limiting reactants', 'Limiting reactants', 'Limiting reactants', 'Chain rule', 'Multiplication']);
+    assert.deepEqual(r.json.items.map((i) => i.skill.subject), ['Chemistry', 'Chemistry', 'Chemistry', 'Math', 'Math'], 'the subject on our list');
     assert.deepEqual(r.json.plan, [{ requested: 3, returned: 3 }, { requested: 1, returned: 1 }, { requested: 1, returned: 1 }]);
     assert.deepEqual([r.json.short, r.json.requested, r.json.repaired], [false, 5, false]);
     assert.ok(r.json.items.every((i) => i.origin === 'practice'));
     const text = JSON.stringify(r.json);
-    for (const hidden of ['correctId', '"answer"', 'explanation', 'hint', '"skill":1', '"skill":2']) assert.ok(!text.includes(hidden), hidden);
-    // The prompt: three numbered skills, each with its count; the avoid stem under its own skill.
-    const u = userText(calls[0]);
-    assert.match(u, /^Write 5 items across 3 skills/);
-    assert.equal((u.match(/<skill n="\d">/g) || []).length, 3);
-    assert.match(u, /<skill n="1">\nItems: 3\nSubject: Chemistry/);
-    assert.match(u, /<avoid skill="1">\n- If 2 mol H₂ react with 9 mol O₂/);
-    assert.match(u, /<skill n="3">\nItems: 1\nSubject: Math/);
+    for (const hidden of ['correctId', '"answer"', 'explanation', 'hint', 'misconception', '"key"']) assert.ok(!text.includes(hidden), hidden);
+    // Each request: its own skill only, as the student named it, the earlier
+    // stem only under its skill, and a brief no other question has.
+    const texts = calls.map(userText);
+    assert.deepEqual(texts.map((t) => /Subject: (.*)/.exec(t)[1]), ['Chemistry', 'Chemistry', 'Chemistry', 'Calculus', 'Math']);
+    assert.deepEqual(texts.map((t) => t.includes('- If 2 mol H₂ react with 9 mol O₂')), [true, true, true, false, false]);
+    assert.equal(new Set(texts.map((t) => /<brief>[\s\S]*<\/brief>/.exec(t)[0])).size, 5);
   });
 
-  test('items for a skill not in the plan, untagged items, and items past a skill\'s count are dropped; ONE repair asks only for what is missing', async () => {
-    replies.push({ items: [
-      { ...chem(6, 5), skill: 1 },
-      { ...chem(4, 3), skill: 1 },            // past skill 1's count
-      { ...mul(3, 4), skill: 7 },             // no such skill
-      mul(5, 6),                              // untagged, two skills in the plan
-    ] });
-    replies.push({ items: [{ ...mul(7, 8), skill: '2' }] }); // a numeric string tag is read
+  test('a question that can\'t be used is asked for once more, alone, told why; its siblings are kept', async () => {
+    replies.push(chem(6, 5), mul(3, 4, { explanation: 'It is twelve or so.' }), mul(7, 8));
     const r = await items({ plan: [{ skill: CHEM, count: 1 }, { skill: MATH, count: 1 }] });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.equal(calls.length, 2);
-    assert.equal(calls[1].followUp, true, 'the repair is a follow-up call (no turn)');
-    const u = userText(calls[1]);
-    assert.match(u, /^Write 1 item across 1 skill/);
-    assert.doesNotMatch(u, /Subject: Chemistry/, 'the repair asks only for the missing skill');
-    assert.match(u, /<skill n="2">\nItems: 1\nSubject: Math/, 'keeps the skill\'s own number');
-    assert.match(u, /<avoid>\n- If 6 mol H₂/, 'stems already written are never repeated');
-    assert.match(u, /could not be used \(skill\)/);
+    assert.equal(calls[0].notes.length, 0);
+    assert.match(calls[1].notes[0], /did not state the keyed answer/);
     assert.deepEqual(r.json.items.map((i) => [i.planIndex, i.question]), [[0, chem(6, 5).question], [1, mul(7, 8).question]]);
     assert.equal(r.json.repaired, true);
   });
 
-  test('a single-entry plan takes untagged items', async () => {
-    replies.push({ items: [chem(6, 5), chem(4, 3)] });
+  test('a single-entry plan: every item has planIndex 0', async () => {
+    replies.push(chem(6, 5), num('Ten moles of oxygen gas meet plenty of hydrogen: how much water, in moles?', 20, 'mol H₂O'));
     const r = await items({ plan: [{ skill: CHEM, count: 2 }] });
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.items.map((i) => i.planIndex), [0, 0]);
   });
 
-  test('the same question for two skills is used once', async () => {
-    replies.push({ items: [{ ...mul(3, 4), skill: 1 }, { ...mul(3, 4), skill: 2 }] });
-    replies.push({ items: [{ ...mul(9, 2), skill: 2 }] });
+  test('the same question for two skills is used once: the second is asked for again and told what is taken', async () => {
+    replies.push(mul(3, 4), mul(3, 4), mul(9, 2, { question: 'Nine shelves carry two globes apiece. How many globes is that?', explanation: 'Nine twos make 18 jars.' }));
     const r = await items({ plan: [{ skill: MATH, count: 1 }, { skill: { ...MATH, skill: 'Area of rectangles' }, count: 1 }] });
-    assert.equal(r.status, 200);
-    assert.deepEqual(r.json.items.map((i) => i.question), [mul(3, 4).question, mul(9, 2).question]);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.match(calls[1].notes[0], /too close to a question.*3 rows of 4 jars/);
+    assert.deepEqual(r.json.items.map((i) => i.question), [mul(3, 4).question, 'Nine shelves carry two globes apiece. How many globes is that?']);
   });
 
-  test('a skill the model leaves out twice: a shorter session, said honestly (short + per-entry counts), never a made-up item', async () => {
-    replies.push({ items: [{ ...chem(6, 5), skill: 1 }, { ...chem(4, 3), skill: 1 }] });
-    replies.push({ items: [] });
-    const r = await items({ plan: [{ skill: CHEM, count: 2 }, { skill: { ...MATH, subject: 'Art', topic: 'Drawing', skill: 'Shading', objective: 'Shade a sphere.' }, count: 2 }] });
+  test('a skill whose questions fail twice: a shorter session, said honestly (short + per-entry counts), never a made-up item', async () => {
+    const ART = { ...MATH, subject: 'Art', topic: 'Drawing', skill: 'Shading', objective: 'Shade a sphere.' };
+    replies.push(chem(6, 5), num('Ten moles of oxygen gas meet plenty of hydrogen: how much water, in moles?', 20, 'mol H₂O'), { rule: 'malformed' }, { rule: 'refusal' });
+    const r = await items({ plan: [{ skill: CHEM, count: 2 }, { skill: ART, count: 2 }] });
     assert.equal(r.status, 200);
-    assert.equal(calls.length, 2, 'one repair only');
     assert.deepEqual([r.json.short, r.json.requested, r.json.items.length], [true, 4, 2]);
     assert.deepEqual(r.json.plan, [{ requested: 2, returned: 2 }, { requested: 2, returned: 0 }]);
   });
 
-  test('cannot_generate for the whole plan is believed (no repair, 422)', async () => {
-    replies.push({ status: 'cannot_generate', reason: 'not a school skill' });
-    const r = await items({ plan: [{ skill: MATH, count: 2 }, { skill: CHEM, count: 1 }] });
-    assert.deepEqual([r.status, r.json.error], [422, 'cannot_generate']);
-    assert.equal(calls.length, 1);
+  test('cannot_generate is believed: no second try; 422 when no skill could be written on, a short set otherwise', async () => {
+    replies.push(CANNOT, CANNOT, CANNOT);
+    let r = await items({ plan: [{ skill: MATH, count: 2 }, { skill: CHEM, count: 1 }] });
+    assert.deepEqual([r.status, r.json.error, r.json.retryable], [422, 'cannot_generate', false]);
+    assert.equal(calls.length, 3);
+    assert.equal(replies.length, 0);
+    replies.push(CANNOT, chem(6, 5));
+    r = await items({ plan: [{ skill: MATH, count: 1 }, { skill: CHEM, count: 1 }] });
+    assert.deepEqual([r.status, r.json.short, r.json.items.length], [200, true, 1]);
   });
 
-  test('nothing valid after the repair: 422 invalid_result (retryable)', async () => {
-    replies.push('not json');
-    replies.push({ items: [{ ...mul(3, 4), skill: 9 }] });
+  test('nothing valid after the second tries: 422 invalid_result (retryable)', async () => {
+    const bad = mul(3, 4, { explanation: 'Because.' });
+    replies.push({ rule: 'malformed' }, bad, bad);
     const r = await items({ plan: [{ skill: MATH, count: 1 }, { skill: CHEM, count: 1 }] });
     assert.deepEqual([r.status, r.json.error, r.json.retryable], [422, 'invalid_result', true]);
   });
 
+  test('the model hands a topic off to the crisis copy: that is the answer, whatever else was written', async () => {
+    replies.push(mul(3, 4), { ...num('You matter. Call or text 988, or text HOME to 741741.', 1) });
+    const r = await items({ plan: [{ skill: MATH, count: 1 }, { skill: CHEM, count: 1 }] });
+    assert.deepEqual([r.status, r.json.error], [503, 'crisis']);
+  });
+
   test('test mode seals origin "test" on every item of a plan', async () => {
-    replies.push({ items: [{ ...chem(6, 5), skill: 1 }, { ...mul(3, 4), skill: 2 }] });
+    replies.push(chem(6, 5), mul(3, 4));
     const r = await items({ plan: [{ skill: CHEM, count: 1 }, { skill: MATH, count: 1 }], mode: 'test' });
     assert.equal(r.status, 200);
     assert.ok(r.json.items.every((i) => i.origin === 'test'));
   });
 
   test('a plan item grades like any other (its sealed key, its own entry\'s skill)', async () => {
-    replies.push({ items: [{ ...chem(6, 5), skill: 1 }, { ...mul(3, 4), skill: 2 }] });
+    replies.push(chem(6, 5), mul(3, 4));
     const r = await items({ plan: [{ skill: CHEM, count: 1 }, { skill: MATH, count: 1 }] });
     const [c, m] = r.json.items;
     const g = await post('/api/practice/grade', { sessionId: SID, submissions: [
@@ -261,12 +245,12 @@ describe('POST /api/practice/items with a plan (one call for several skills)', (
   });
 
   test('the single-skill form is unchanged: no planIndex, no plan summary, no basis unless asked', async () => {
-    replies.push({ items: [mul(3, 4)] });
+    replies.push(mul(3, 4));
     const r = await items({ skill: MATH });
     assert.equal(r.status, 200);
     assert.deepEqual(Object.keys(r.json).sort(), ['items', 'repaired', 'requested', 'short']);
     assert.equal('planIndex' in r.json.items[0], false);
-    assert.match(userText(calls[0]), /^Write 1 item\.\n<skill>/);
+    assert.match(userText(calls[0]), /^<skill>\nSubject: Math/);
     assert.doesNotMatch(userText(calls[0]), /nothing is known about their earlier work/);
   });
 });
@@ -274,16 +258,16 @@ describe('POST /api/practice/items with a plan (one call for several skills)', (
 describe('topic practice is labelled as such (spec §7)', () => {
   test('basis is echoed; a typed or starter topic tells the author there is no evidence about the student', async () => {
     for (const basis of ['topic', 'starter']) {
-      replies.push({ items: [chem(6, 5)] });
-      calls = [];
+      replies.push(chem(6, 5));
+      calls.length = 0;
       const r = await items({ skill: CHEM, basis });
       assert.equal(r.status, 200);
       assert.equal(r.json.basis, basis);
       assert.match(userText(calls[0]), /nothing is known about their earlier work/);
       assert.match(userText(calls[0]), /never refer to their past answers or weaknesses/);
     }
-    replies.push({ items: [{ ...chem(6, 5), skill: 1 }, { ...mul(3, 4), skill: 2 }] });
-    calls = [];
+    replies.push(chem(6, 5), mul(3, 4));
+    calls.length = 0;
     const p = await items({ plan: [{ skill: CHEM, count: 1 }, { skill: MATH, count: 1 }], basis: 'topic' });
     assert.equal(p.json.basis, 'topic');
     assert.match(userText(calls[0]), /nothing is known about their earlier work/);
@@ -291,8 +275,8 @@ describe('topic practice is labelled as such (spec §7)', () => {
 
   test('saved evidence and "Practice this" get no such note', async () => {
     for (const basis of ['saved', 'source']) {
-      replies.push({ items: [chem(6, 5)] });
-      calls = [];
+      replies.push(chem(6, 5));
+      calls.length = 0;
       const r = await items({ skill: CHEM, basis });
       assert.equal(r.json.basis, basis);
       assert.doesNotMatch(userText(calls[0]), /nothing is known about their earlier work/);
@@ -302,7 +286,7 @@ describe('topic practice is labelled as such (spec §7)', () => {
 
 describe('no official-exam claims (spec §7)', () => {
   test('the author policy says a course name only sets the level, and forbids exam-board, official-content and score claims', () => {
-    const p = prompt.PRACTICE_AUTHOR_PROMPT;
+    const p = prompt.PRACTICE_ITEM_PROMPT;
     assert.match(p, /course name in <skill> \(for example "AP Chemistry"\) only sets the level and scope/);
     assert.match(p, /Never say or imply that an item comes from, matches or is endorsed by an official exam/);
     assert.match(p, /never predict a score/);
@@ -343,25 +327,24 @@ describe('no official-exam claims (spec §7)', () => {
   test('a regression item ("predicted score") is kept through the single-skill (Pass 2) and the plan routes', async () => {
     const STATS = { version: 1, subject: 'AP Statistics', topic: 'Regression', skill: 'Using a least-squares line', objective: 'Predict a response from a fitted line.' };
     const item = num('The least-squares line is y = 2.5x + 60, where x is hours studied and y is the test score. What is the predicted score for a student who studies 4 hours?', 70, 'points');
-    replies.push({ items: [item] });
+    replies.push(item);
     const single = await items({ skill: STATS, count: 1 });
     assert.equal(single.status, 200, JSON.stringify(single.json));
     assert.equal(single.json.repaired, false);
     assert.equal(single.json.items[0].question, item.question);
-    replies.push({ items: [{ ...item, skill: 1 }] });
+    replies.push(item);
     const plan = await items({ plan: [{ skill: STATS, count: 1 }] });
     assert.equal(plan.status, 200);
     assert.equal(plan.json.items.length, 1);
     assert.equal(plan.json.items[0].question, item.question);
   });
 
-  test('an item claiming official exam content is dropped and repaired (reason "claim")', async () => {
-    replies.push({ items: [chem(6, 5, { question: 'From the 2019 AP Chemistry exam: if 6 mol H₂ react with 5 mol O₂, how many moles of water form?' })] });
-    replies.push({ items: [chem(4, 3)] });
+  test('an item claiming official exam content is dropped and written again (reason "claim")', async () => {
+    replies.push(chem(6, 5, { question: 'From the 2019 AP Chemistry exam: if 6 mol H₂ react with 5 mol O₂, how many moles of water form?' }));
+    replies.push(chem(4, 3));
     const r = await items({ skill: { ...CHEM, subject: 'AP Chemistry' }, basis: 'topic' });
     assert.equal(r.status, 200);
-    assert.equal(calls.length, 2);
-    assert.match(userText(calls[1]), /could not be used \(claim\)/);
+    assert.match(calls[0].notes[0], /claimed official exam content/);
     assert.equal(r.json.items[0].question, chem(4, 3).question);
   });
 });

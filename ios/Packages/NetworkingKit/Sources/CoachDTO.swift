@@ -69,6 +69,14 @@ public struct CoachSkill: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/// What a card's question asks for (`card.itemType`).
+public enum CoachItemType: String, Codable, Equatable, Sendable, CaseIterable {
+    case numeric
+    case procedural
+    case concept
+    case aiLiteracy = "ai_literacy"
+}
+
 /// The card itself, as a `coach` frame with `status: open` carries it.
 public struct CoachCardPayload: Codable, Equatable, Sendable {
     public let cardId: String
@@ -76,13 +84,18 @@ public struct CoachCardPayload: Codable, Equatable, Sendable {
     public let kind: CoachCardKind
     public let prompt: String
     public let choices: [CoachChoice]
+    /// Nil from an older server, on a card saved before, and for a type this
+    /// app doesn't know.
+    public let itemType: CoachItemType?
 
-    public init(cardId: String, turn: Int, kind: CoachCardKind, prompt: String, choices: [CoachChoice]) {
+    public init(cardId: String, turn: Int, kind: CoachCardKind, prompt: String, choices: [CoachChoice],
+                itemType: CoachItemType? = nil) {
         self.cardId = cardId
         self.turn = turn
         self.kind = kind
         self.prompt = prompt
         self.choices = choices
+        self.itemType = itemType
     }
 }
 
@@ -104,11 +117,13 @@ public struct CoachEvent: Equatable, Sendable {
     public enum Status: Equatable, Sendable {
         /// A valid card.
         case open(CoachCardPayload)
-        /// The model chose no card (a clarification, a greeting…). Nothing
-        /// to show and nothing to retry.
+        /// No card: none fits (a clarification, a greeting…), or it couldn't
+        /// be written (`reason: dropped`). Nothing to show or say, and nothing
+        /// to retry.
         case none
-        /// A card was expected but is missing, malformed or unsafe. The
-        /// answer stays; a current request may offer "Retry question".
+        /// Older servers: a card was expected but is missing, malformed or
+        /// unsafe. The answer stays; a current request may offer "Retry
+        /// question".
         case unavailable(reason: String)
     }
 
@@ -302,6 +317,7 @@ enum CoachFrames {
         let kind: String?
         let prompt: String?
         let choices: [RawChoice]?
+        let itemType: Tolerant<String>?
     }
 
     struct RawChoice: Decodable {
@@ -452,7 +468,8 @@ enum CoachFrames {
             guard rawChoices.isEmpty || Self.choices(rawChoices) != nil else { return nil }
             choices = []
         }
-        return CoachCardPayload(cardId: cardId, turn: turn, kind: kind, prompt: prompt, choices: choices)
+        return CoachCardPayload(cardId: cardId, turn: turn, kind: kind, prompt: prompt, choices: choices,
+                                itemType: raw.itemType?.value.flatMap(CoachItemType.init(rawValue:)))
     }
 
     /// Ids unique and never the client's own "unsure"; labels present,

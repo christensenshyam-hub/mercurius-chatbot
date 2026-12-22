@@ -8,8 +8,9 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 
-const { validateItem, readReply, nearCopy } = require('../lib/practice/item');
+const { validateItem, fromReply, nearCopy } = require('../lib/practice/item');
 const { shuffleItem, publicItem } = require('../lib/practice/routes');
+const { itemFields } = require('./support/scriptedItems');
 
 const FIX = path.join(__dirname, 'fixtures', 'spec-r2');
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(FIX, name), 'utf8'));
@@ -107,24 +108,29 @@ describe('rejected items', () => {
 });
 
 describe('the model reply and the wire shape', () => {
-  test('readReply: plain JSON, a fenced reply, cannot_generate, malformed', () => {
-    assert.equal(readReply(JSON.stringify({ items: [chem()] })).items.length, 1);
-    assert.equal(readReply('```json\n' + JSON.stringify({ items: [chem()] }) + '\n```').status, 'items');
-    assert.deepEqual(readReply('{"status":"cannot_generate","reason":"needs a diagram"}'), { status: 'cannot_generate', reason: 'needs a diagram' });
-    assert.equal(readReply('no json here').status, 'malformed');
-    assert.equal(readReply('{"items": 3}').status, 'malformed');
+  test('fromReply: the model\'s fields → the item validateItem takes', () => {
+    assert.deepEqual(fromReply(itemFields(chem())), { ...chem(), answer: { ...chem().answer, tolerance: chem().answer.tolerance } });
+    assert.deepEqual(fromReply(itemFields(calc())), { ...calc(), misconceptions: {} });
+    assert.equal(validateItem(fromReply(itemFields(chem()))).ok, true);
+    assert.equal(validateItem(fromReply(itemFields(calc()))).ok, true);
+    // An empty hint is no hint; a missing number or key is refused, never guessed.
+    assert.equal(validateItem(fromReply({ ...itemFields(chem()), hint: ' ' })).item.hint, null);
+    assert.equal(validateItem(fromReply({ ...itemFields(chem()), numeric_value: null })).reason, 'value');
+    assert.equal(validateItem(fromReply({ ...itemFields(calc()), key: null })).ok, false);
+    assert.equal(validateItem(fromReply({ ...itemFields(calc()), option_c: null, option_d: null })).ok, false, 'two options');
+    assert.equal(validateItem(fromReply({ ...itemFields(calc()), option_c: null })).item.choices.length, 3, 'a gap closes up');
   });
 
-  test('readReply: a reply cut off by max_tokens keeps the items written before the cut', () => {
-    const tricky = { ...chem(), explanation: 'Braces {like} these, "quotes" and ] stay inside the string: 6 mol H₂O.' };
-    const full = JSON.stringify({ items: [chem(), tricky, calc()] });
-    const cut = full.slice(0, full.lastIndexOf('"explanation"'));
-    const r = readReply(cut);
-    assert.equal(r.status, 'items');
-    assert.deepEqual(r.items, [chem(), tricky]);
-    assert.deepEqual(readReply('```json\n' + full.slice(0, full.indexOf('},{') + 1)).items, [chem()]);
-    assert.equal(readReply('{"items":[{"responseType":"numeric","question":"Wha').status, 'malformed', 'nothing complete');
-    assert.equal(readReply('{"status":"cannot_gen').status, 'malformed');
+  test('misconceptions: only for wrong options, no markup, and they follow their option through the shuffle', () => {
+    const wrong = ['a', 'b', 'c', 'd'].filter((id) => id !== calc().correctId);
+    const fields = { ...itemFields(calc()), [`misconception_${calc().correctId}`]: 'not for the key', [`misconception_${wrong[0]}`]: 'Forgets the inside', [`misconception_${wrong[1]}`]: '<b>x</b>' };
+    const v = validateItem(fromReply(fields)).item;
+    assert.deepEqual(v.misconceptions, { [wrong[0]]: 'Forgets the inside' });
+    const s = shuffleItem(v);
+    const [[id, why]] = Object.entries(s.misconceptions);
+    assert.equal(why, 'Forgets the inside');
+    assert.equal(s.choices.find((c) => c.id === id).label, v.choices.find((c) => c.id === wrong[0]).label);
+    assert.ok(!('misconceptions' in publicItem({ itemToken: 't', itemId: 'i', origin: 'practice', item: s, skill: CALC.skill })));
   });
 
   test('choices are shuffled server-side and re-lettered; the key follows its label', () => {

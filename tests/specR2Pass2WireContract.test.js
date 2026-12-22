@@ -47,6 +47,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 
 const { spawnServer } = require('./support/spawnServer');
+const { canonicalSubject } = require('../lib/coach/subjects');
 
 const FIX = path.join(__dirname, 'fixtures', 'spec-r2');
 const TRANSCRIPT = path.join(FIX, 'wire', 'pass2-transcript.json');
@@ -65,7 +66,8 @@ const scripted = (f) => `${f.question} MOCK_SAY_B64:${b64(f.card)}`;
 const cardSkill = (f) => {
   const block = JSON.parse(/<merc_asks>([\s\S]*?)<\/merc_asks>/.exec(f.card)[1]);
   const { subject, topic, skill, objective } = block.skill;
-  return { version: 1, subject, topic, skill, objective };
+  // On a card the subject is always one of the server's own names.
+  return { version: 1, subject: canonicalSubject(subject), topic, skill, objective };
 };
 // PracticeItemsRequest caps the source question at 600 characters (ASCII here).
 const sourceQ = (f) => scripted(f).trim().slice(0, 600);
@@ -425,6 +427,7 @@ describe('Spec R2 Pass 2 wire transcript (server side of the iOS contract)', () 
     const card = frame(step('chemistry'), 'coach');
     assert.equal(card.status, 'open');
     assert.ok(!JSON.stringify(card).includes('"key"'), 'the keyed choice never leaves the server');
+    assert.equal(card.card.choices.find((c) => c.id === 'a').label, 'Increase', 'the recorded reply taps this one');
     const wrong = state('chemistry-reply-incorrect');
     assert.deepEqual([wrong.cardId, wrong.turn, wrong.status], [card.card.cardId, 1, 'open']);
     assert.equal(wrong.kind, 'single_choice');

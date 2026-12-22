@@ -31,9 +31,10 @@ describe('v2 answer-first variant', () => {
     assert.ok(!v.includes('{{'), 'no template variables');
   });
 
-  test('carries the answer-first rules, the block grammar and the ASK mode', () => {
+  test('carries the answer-first rules, how an answer ends, and the ASK mode', () => {
     assert.ok(v.includes(prompt.ANSWER_FIRST_RULES));
-    assert.ok(v.includes('MERC ASKS (the one reasoning question after an answer)'));
+    assert.match(v, /Finish the answer, then stop\. Never end it with a quiz question/);
+    assert.match(v, /Ask only when something you need is missing/);
     assert.ok(v.includes('\nASK:\n'));
     assert.ok(v.includes('<example mode="ASK">'));
   });
@@ -50,6 +51,18 @@ describe('v2 answer-first variant', () => {
     assert.ok(v.includes('Writing full essays, lab reports'));
   });
 
+  test('nothing asks for the question under the answer, or its JSON: that is the card call\'s (lib/coach/cardCall)', () => {
+    const everyNote = [
+      ...['show_steps', 'explain_simply', 'just_answer', 'explain_more', 'bogus'].map((d) => prompt.directNote(d)),
+      ...['greeting', 'support', 'safety', null].map((r) => prompt.noCardNote(r)),
+      prompt.photoNote,
+      prompt.followupNote({ card: { prompt: 'P?', labels: ['Increase', 'Stay the same'] }, src: { q: 'Q', a: 'A' }, choiceLabel: 'Increase' }),
+    ];
+    for (const text of [v, prompt.answerFirstQualityPrefix(), prompt.answerFirstNotes(SONNET_55_NOTES_TAGGED), ...everyNote]) {
+      assert.doesNotMatch(text, /merc[ _]asks|"kind"/i);
+    }
+  });
+
   test('the guide-first prompt is untouched', () => {
     assert.ok(UNIFIED_PROMPT.includes(STUDENT_WORK_RULES));
     for (const phrase of WITHHOLDING.slice(0, 3)) assert.ok(UNIFIED_PROMPT.includes(phrase), phrase);
@@ -62,7 +75,7 @@ describe('v2 answer-first variant', () => {
 });
 
 describe('legacy (flag off) answer-first pieces', () => {
-  test('quality prefix: the preamble\'s question rule moves into the block, the ASK mode rules, the answer-first rules', () => {
+  test('quality prefix: the preamble\'s question rule goes, the ASK mode rules, the answer-first rules', () => {
     const q = prompt.answerFirstQualityPrefix();
     assert.ok(q.startsWith('## RESPONSE QUALITY'));
     assert.ok(!q.includes('("Want to see where this breaks?")'));
@@ -91,11 +104,10 @@ describe('legacy (flag off) answer-first pieces', () => {
 });
 
 describe('dynamic notes', () => {
-  test('direct, no-card and follow-up notes never ask for a block', () => {
-    for (const d of ['show_steps', 'explain_simply', 'just_answer', 'explain_more', 'bogus']) assert.match(prompt.directNote(d), /write no MERC ASKS block/);
-    for (const r of ['greeting', 'support', 'safety', null]) assert.match(prompt.noCardNote(r), /write no MERC ASKS block/);
+  test('a direct request ends without a question; a follow-up never opens a second one', () => {
+    for (const d of ['show_steps', 'explain_simply', 'just_answer', 'explain_more', 'bogus']) assert.match(prompt.directNote(d), /end without a question/);
     const f = prompt.followupNote({ card: { prompt: 'P?', labels: ['Increase', 'Stay the same'] }, src: { q: 'Q', a: 'A' }, choiceLabel: 'Increase' });
-    assert.match(f, /never write a MERC ASKS block/);
+    assert.match(f, /Never open a second reasoning question/);
     assert.match(f, /They chose: "Increase"/);
     assert.match(prompt.followupNote({ card: {}, src: {}, unsure: true }), /I'm not sure/);
     assert.match(prompt.followupNote({ card: {}, src: {}, forceExplain: true }), /worked explanation/);
@@ -103,7 +115,6 @@ describe('dynamic notes', () => {
       const n = prompt.followupNote({ card: {}, src: {}, directAsk: d });
       assert.match(n, /Respect that request now: no hint, no question back/, d);
       assert.doesNotMatch(n, /Continue this one reasoning check/, d);
-      assert.match(n, /never write a MERC ASKS block/, d);
     }
   });
 
@@ -124,6 +135,6 @@ describe('dynamic notes', () => {
     const n = prompt.directNote('explain_more');
     assert.match(n, /deeper explanation/);
     assert.doesNotMatch(n, /at most one short line/);
-    assert.match(n, /write no MERC ASKS block/);
+    assert.match(n, /end without a question/);
   });
 });

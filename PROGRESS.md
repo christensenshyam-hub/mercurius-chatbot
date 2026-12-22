@@ -2576,3 +2576,220 @@ Visual check (iPhone 16 sim C65EB7CC, mock server on :3000 with COACH_ENABLED=1,
 - `02-home-from-learn-ai-done.png`: Home opened from Learn AI's Home button shows **Done** top right.
 - `03-done-back-to-learn-ai.png`: Done returns to the Learn AI tab (Lessons, Basics).
 Not checked visually: Home opened from Ask, the legacy (coaching off) layout, a mini-size phone.
+
+# R2 fixes (spec: mercurius-r2-fixes.md), passes 1 to 7
+
+Branch `r2-fixes` from `spec-r2` (de82a86), started 2026-12-22. One local commit per pass, nothing pushed.
+Live model calls so far: see "R2F live calls" at the end of this section (kept current).
+
+## R2F inspection (read-only, 2026-12-22)
+
+| Question | Found |
+|---|---|
+| Build and test | Server `ANTHROPIC_MOCK=1 npm test`. Swift `cd ios/Packages && swift test --scratch-path <dir> --skip LoopbackNetworkTests --no-parallel`. App `cd ios && xcodegen generate && xcodebuild -scheme Mercurius … CODE_SIGNING_ALLOWED=NO` (Mac: `-scheme MercuriusMac`). Snapshots are never recorded here (founder-owned). |
+| Minimum OS | iOS 17.0, macOS 14.0 (`ios/project.yml`) |
+| Relay in this repo | Yes: `server.js` + `lib/` (Node, SQLite locally, Postgres on Railway) |
+| Model calls | All through `lib/claudeCall.js` (`createMessage`, `streamMessage`); the one bypass is `scripts/completion-probe.mjs`. Table below. |
+| Structured outputs | None. The card is a `<merc_asks>` JSON block inside the answer stream (`lib/coach/cutStage.js`, `card.js`, `frames.js`); practice items are JSON asked for in the prompt (`lib/practice/prompt.js`, `item.js`). |
+| Timeouts | SDK 30 s with 2 hidden retries; chat idle 30 s, hard cap 150 s, keepalive 15 s (`server.js:1613`); card retry 20 s; practice 20–27 s per call, 45 s total (`lib/practice/routes.js:47`); iOS JSON 30/60 s, chat stream 60/240 s, practice 55/110 s (`APIClient.swift`) |
+| Saved topics and progress | SwiftData through `StudyBankModel` / `StudyBankStore`. A skill is saved when a card ARRIVES (`ChatViewModel.swift:975, 1016, 1376, 1461`) and when practice questions ARRIVE (`StudySessionModel.swift:227, 266, 309`); an answer is two or three separate saves; write errors are swallowed (`try?`). No fixed subject list. |
+| Flags | Server `COACH_ENABLED` + capability `coach_v1`; app `CoachFlag` (`-Coach YES\|NO`). |
+| Analytics | None that leaves the device. Server: Prometheus counters + the `usage` ledger. App: local OSLog events (`CoachTelemetry`). |
+| How Merc is drawn | SwiftUI shapes (`DesignSystem/Sources/Merc.swift`, `MercMascot.swift`). No Lottie files, no image. Not touched in passes 1–3. |
+
+Model calls at de82a86 (tutor = `TUTOR_MODEL`, code default `claude-sonnet-4-6`, production on `claude-sonnet-5-5` per project notes; helper = `HELPER_MODEL`, `claude-haiku-4-5`):
+
+| Call | Where | Model | Effort / thinking | max_tokens |
+|---|---|---|---|---|
+| Chat answer + card | `server.js:2863` (SSE), `:3261` (JSON) | tutor | low / between_tools; a homework problem: low / adaptive | per mode, ×1.35 on Sonnet 5.5, +220 for the card |
+| Answer guard, quote retry | `server.js:2720, 2770` | tutor | as the turn | as the turn |
+| "Retry question" | `server.js:3752` | tutor | low / between_tools | 400 |
+| Practice items | `lib/practice/routes.js:281` | helper | none sent | 450 per item, cap 2,400 |
+| Practice feedback | `lib/practice/routes.js:593` | helper | none sent | see file |
+| Graders, fact-check, analyze, prewarm | `server.js:3527, 3601, 4131, 4170, 4021` | tutor | low / between_tools | per route |
+| Quiz, report card, concept map, briefing | `server.js:1293, 4213` | helper | none sent | per route |
+
+The spec's review build was 629127f. Two of its findings already changed after it (58f108d): the shared 20 s
+practice deadline, and the skill saved before any question existed. Both are re-checked, not assumed.
+
+## R2F plan
+
+Pass 1
+1. Ledger: `lib/claudeCall.js`, `db.js`: call type, prompt version, effort, thinking, max_tokens, request id, upstream TTFT, thinking tokens, stop_reason, validation, retry count, hashed device id. `scripts/call-stats.mjs` prints p50/p95, failures and cost per session.
+2. Reproduce the practice failure (629127f and de82a86, both with the new log) and record the cause here BEFORE touching practice.
+3. `lib/callConfig.js`: one entry per call type (model, effort, thinking, max_tokens, prompt version, schema, timeouts). Haiku 5.5 added to `lib/pricing.js` and `lib/modelAllowlist.js`; structured outputs, `max_tokens` and refusals added to `lib/anthropicMock.js`.
+4. `lib/coach/cardCall.js`: the card becomes its own structured call after `answer_done`, given the final answer; one silent retry, then no card. The card grammar leaves the answer prompt (`lib/coach/prompt.js`); `server.js` `finishTurn` and the JSON twin.
+5. `lib/practice/jobs.js` + `practice_jobs` table (`db.js`, scheduler purge, erase): job id at once, question 1 alone, the rest in twos and threes, SSE heartbeat, resume, cancel.
+6. iOS: practice job client in `NetworkingKit` (30 s idle stream), `StudySessionModel`, `PracticeSession`, `ChatViewModel`; one transaction per answer in `StudyBankStore`; `StudySubject` fixed list mirrored in `lib/coach/subjects.js`.
+Pass 2
+7. `lib/practice/audit/`: problem spec, exact solver, trace, number check; the audit result is sealed in the item. Labels in `PracticeItemPanel.swift`.
+8. `lib/coach/cardValidators.js`; two-step recovery in `frames.js`, `outcome.js`, `prompt.js`, `MercAsksCard.swift`; help on an open card resolves it first.
+9. Status text (`server.js`, `ChatView.swift`); `evals/golden/` + `npm run golden`; monthly spend limit in `lib/spendCap.js`.
+Pass 3
+10. `AgeGate`/`AgeBand` in the Keychain, typed age (`OnboardingSteps.swift`, `ConsentGate.swift`); no ID before consent (`SessionIdentity.swift`, `RootView.swift`); request-recorder tests.
+11. Under 13 said in chat; `safety_v1` frame from a structured field in the reply (`server.js`, `lib/safetySignal.js`), resources card, no streak or achievement for that turn.
+12. Persona, AI label, report on answers and cards, masked session ID; retention to 30 days, photos deleted after the reply; privacy copy.
+13. `evals/safety/` + `npm run safety`; `COPY_REVIEW.md`.
+Each pass: tests, simulator look, a separate review of the diff against its section, one commit. Then the recording and the handoff.
+
+Scope change, 2026-12-22 13:20: the founder asked for passes 1 to 7 in one run of at most 8 hours (until about 21:20), at most 700 live calls, no questions; choices go under "Decisions for review" below.
+
+Pass 4: `ChatView.swift`, `MessageBubbleView.swift`, `MercAsksCard.swift`, `ModeSelector.swift`, `HistoryView.swift`, one notation renderer in `DesignSystem`, a notation validator in `lib/notation.js`.
+Pass 5: `MercMotion` (state machine) and `MercView` in `DesignSystem`, wrapping the existing `Merc.swift` shapes; a debug gallery.
+Pass 6: `CommitPrompt`, effort achievements, study days and the label rules as pure types in `StudyFeature`, one Progress screen.
+Pass 7: `ReviewSchedule`, `ReminderPlanner`, two-screen onboarding, identity copy, content-free events and the weekly cohort query.
+Flags for passes 6 and 7: `R2Flags.swift`, one value per flag with the default from the spec.
+
+## Decisions for review
+
+Choices made without the founder, safest reading first. (Numbered on from here; D1 to D7 above them were made before this run.)
+
+- D1. The card is a separate call. Overrides Spec R2 decision 8 (one streamed call).
+- D2. A new table for practice jobs. Overrides Spec R2 decision 9 (no new tables): job state has to survive a restart.
+- D3. Only answer-first requests change model settings. Every request a shipped app sends stays byte-identical in passes 1 and 2 (pinned by `tests/specR2PromptGolden.test.js`). Pass 3 changes the safety text for everyone on purpose.
+- D4. "One local commit per pass" and "easy to cherry-pick" (section 5) pull apart. The branch gets one commit for pass 3; the same work is kept as small commits on a local side branch `r2-fixes-pass3-steps`.
+- D5. A student who says in chat that they are under 13: the default is lock the app and keep the stored chats unreachable, because erasing cannot be undone. The other behaviors sit on the same switch. For the lawyer.
+- D6. The hashed device id is an HMAC of the anonymous session id, and an erase clears it with the session id.
+- D7. The consent version stays 1 while the copy is a draft; whether the new wording needs fresh consent is a lawyer question.
+- D8. A card or practice question whose wrong option came without its named misconception is used, not refused. Section 3 item 3 asks for one for each wrong option; the prompt and the schema ask for it, but a refusal would cost a second call and sometimes the question, and the student never sees the field. The call log counts it (`no_misconception`), so the choice can be made again from numbers.
+
+Pass 1 (all reversible, none sent anywhere):
+
+- D9. Practice questions run with thinking off and the worked explanation written before the key. Thinking on was slow and ran out of tokens (numbers in "Pass 1 measured").
+- D10. "Find the wrong step" questions are gone: they gave the one wrong key and one broken question in the reviewed sets.
+- D11. A chat answer's saved skill never moves to another skill, and "Save topics" saves only cards the student answered.
+- D12. The first graded answer saves all of that set's questions, so the set can be resumed. Waiting sets: the newest 10, for 30 days; a set that holds student answers is never dropped for room.
+- D13. Closing a set cancels its job and keeps the questions already there. When a late question arrives the student is told, never moved.
+- D14. The server keeps a practice job's row for up to 24 hours (sealed questions; the request only while it runs). The privacy text says so from pass 3 on.
+- D15. A crisis answer replaces a practice set with the support screen, even when questions had already arrived.
+- D16. A cut-off answer still ends as a normal one: the student is not told it was cut. No cut-off happened in the live runs.
+- D17. Launches with `-UITests` or `-SeedDemoChat` use localhost, so a UI test can never reach production.
+
+## R2F pass 1: what caused the practice-set failure (reproduced 2026-12-22 13:27, real models, new call log)
+
+Two local relays, the same two requests (a five-question Quick review over three skills; five questions on "Biology, cell organelles"):
+
+| Build | Request | Result | Calls in the ledger |
+|---|---|---|---|
+| 629127f (review build) | Quick review | **HTTP 504 at 20.0 s** | first call `ok`, `end_turn`, 1,833 of 2,400 tokens, 17,666 ms; repair call `aborted / timeout`, 0 tokens, 2,328 ms |
+| 629127f | Topic, 5 questions | 5 of 5 in 17.9 s | 13,863 ms (1,324 tokens) + repair 4,026 ms (355) |
+| de82a86 (this branch's base) | Quick review | 5 of 5 in 17.4 s | 14,216 ms (1,551) + repair 3,111 ms (326); reason for the repair: `value` |
+| de82a86 | Topic, 5 questions | 5 of 5 in 12.4 s | 12,379 ms (1,239) |
+
+**Cause: the relay's own 20 s deadline, shared by the first call and its repair.** The first call finished normally; one question failed validation;
+the repair got the 2.3 s that were left, was cut off, and the good questions were thrown away with it. The app showed that 504 as "The server hit an error".
+The spec's two hypotheses are both rejected: no 60 s idle timer was involved (it ended at 20.0 s), and the output cap was not reached (`end_turn`, 1,833 of 2,400).
+58f108d had already given each call its own deadline, so de82a86 passes, but the student still waits 12 to 17 s with nothing on screen. That is what the job in pass 1 fixes.
+
+## R2F pass 1: practice jobs (server)
+
+Contract section 4. `lib/practice/jobs.js` (state, leases, resume), `queue.js` (waits for room instead of refusing), `author.js` (one question), `briefs.js` (what each question should be), the `practice_jobs` table and the routes in `lib/practice/routes.js`.
+
+Pins changed on purpose:
+- Calls per practice request: one per question instead of one per set, still one counted turn (`specR2RequestCount` 1/1 → 5/1 for the five-question review, `practicePlanServer`, `practicePlan`, `callLogRoutes`; ledger type `practice_items` → `practice_item`, 750 → 2,000 tokens).
+- `practiceItemsDeadline`: 20 to 27 s for a whole set → 30 s for each question, 45 s for the request. Nothing is salvaged from a cut-off reply any more; the other questions are not touched by it.
+- `practiceItem`, `practiceRoutes`: the reply is the schema's fields, not `{"items": […]}`; the second try is told the reason in words.
+- An item's `skill.subject` is the name on the subject list ("Calculus" → "Math"): `practicePlanServer`, and the pass 2 and pass 3 transcripts, re-recorded.
+- Pass 3 transcript: the mock no longer writes a coached question again, so the recorded test has 10 questions, not 9 (`specR2Pass3WireContract`, `StudyWireReplayTests`).
+- `scheduler`, `eraseEverything`, `scripts/pg-smoke.mjs`: the new table and its purge.
+
+## R2F pass 1: the card call and the practice job together
+
+- One path from a card to practice: the frame's `skill` goes into `POST /api/practice/jobs` unchanged and comes back on the item unchanged (both sides use `canonicalSubject`), so the device files them as one skill. `tests/cardToPracticeJob.test.js` walks it: answer, card, "Practice this", the exchange, "Try one on your own", grade, feedback, call log rows, counters.
+- `callsBlocked()` in `server.js` is the one check (restarting, kill switch, spend cap) before a call that comes after admission. The card's second try now asks it too.
+- A card the model chose not to write is `none` in the call log, as CALL_LOG.md says; it was logged as `ok`.
+- Wire transcripts re-recorded after the merge: no change beyond the merge itself.
+
+## R2F pass 1: server fixes after review
+
+- A time limit no longer costs an answer. Thinking that streams counts as a sign of life for the 20 s limit; at the 45 s limit (or 30 s of silence) an answer with text on screen is kept, saved and completed without a card call (`cut_off`). Only a turn with no text at all ends in the `timeout` error. Pin changed on purpose: `coachCardRoute` "the whole answer not done in time" and `coachChat` "the time limit runs out in the answer". The student is not told that the answer was cut off (the same as at `max_tokens`). The two numbers still have to be checked against `ttft_ms` and `duration_ms` of `answer_problem` from a real run.
+- No card under a refusal or a comforting reply written in ordinary prose, nor on a question about making a weapon or hurting someone, or a student who says they are hurt, bullied or alone (`lib/coach/quiet.js`; `/api/coach/retry` asks it too). For the pass 2 and pass 3 live sets: the four cases in `coachCardRoute` "no card call".
+- A crisis hand-off ends a practice job whatever else was stopping it, and the next process ends a job that holds one without another call.
+- Giving a job back at a deploy stores that its turn is used. The job's deadline is logged as `timeout`, not as the student leaving, and uses no turn.
+
+## Pass 1 measured (live, 2026-12-22)
+
+- **The mock had missed one API rule.** The API answers 400 to an `enum` under a type list (`type: ["string","null"]`), so the first real practice set failed on every call. The key is now an `anyOf`, and the mock refuses the old form.
+- **Thinking off for practice questions.** With adaptive thinking at `low`, 65 calls took 9.8 s at p50; 10 of them ran out of tokens (`stop_reason: max_tokens`), with 1,544 to 2,000 of their 2,000 spent on thinking; first questions came after 5.7 to 26.8 s in the 8 sets that ran. With thinking off and the worked explanation written before the key, a call takes 2.6 s at p50.
+- **A private "plan" field was tried and dropped.** 5 of 28 calls came back `refusal`, category `reasoning_extraction`. The field was removed, not reworded: working-out goes in the explanation students read. No refusal in the 150 practice calls since.
+- **20 practice sets, 5 questions each, 3 at a time:** first question within 10 s in 20 of 20 (p50 2.6 s, p95 6.0 s, slowest 9.6 s); whole set p50 9.6 s, p95 13.5 s; no set failed whole; 2 were one question short; 98 of 100 questions.
+- **98 questions solved again by a separate reviewer:** all 33 numeric keys right; 1 multiple-choice key wrong; 3 questions could not be answered as written; about 10 explanations had a false detail. The wrong key and one broken question came from "find the wrong step" briefs, three more from the model correcting itself inside the question. Both briefs are gone and a `draft` rule refuses self-corrections. 6 sets after that: 29 of 30 questions, first question p50 2.8 s, slowest 9.3 s.
+- **Answers and cards (25 golden questions):** first answer token p50 0.39 s, p95 2.1 s (target: p50 under 3 s); answer done p50 1.1 s; card ready p50 3.4 s, p95 7.5 s after sending.
+
+| Call type | Calls | Failed check | Total p50 / p95 | First token p50 / p95 |
+|---|---|---|---|---|
+| answer | 11 | 0 | 1.5 s / 2.7 s | 0.39 s / 0.50 s |
+| answer_problem | 14 | 0 | 0.84 s / 3.3 s | 0.37 s / 3.0 s |
+| card | 29 | 5 (17 %) | 1.9 s / 5.3 s | 0.43 s / 4.1 s |
+| practice_item | 145 | 24 (17 %) | 2.6 s / 3.8 s | 0.40 s / 0.60 s |
+
+(`npm run calls:stats` on that run. "Failed check" is a reply our own rules refused; it was asked again. Cost per practice session $0.004.)
+
+- **Open: effort `low` for answers was never tried.** Section 3 item 2 asks for it. All 25 live answer calls ran on Sonnet 5.5 at `medium`. To close it: run the golden set of pass 2 once as it is and once with `ANSWER_EFFORT=low`, compare step errors, `ttft_ms` and total time, and keep the faster one that has no more step errors in `lib/callConfig.js`. Until then `medium` stays; it meets the 3 s target.
+
+## R2F pass 1: review fixes
+
+- **One failure that passes by itself no longer costs an answer.** An answer-first turn has the SDK's hidden retries off, so a single 529, 429, 5xx or dropped connection ended it with "Mercurius hit a snag". `lib/secondTry.js` asks once more, inside the same 20 s and 45 s limits, after the wait the API asks for, and only while no text has arrived. Both tries are on the ledger (`retry_count` 0 and 1); one turn is used. The JSON form and practice feedback, which had lost the same retries, use it too.
+- **A wrong option without its misconception is kept and counted** (decision D8 below): `validation` is `no_misconception`, not a failed check. How often it happens is not known yet: rows from before this change say `ok`.
+- **The `draft` rule** lets an explanation ask and answer a question ("Is 6 mol enough? No, 9 mol are needed."). It still refuses "No, wait", "No, let me", "No, instead" there, and any "? No," in the question itself. A set refused by it is now a bad question (422, try again), not a server error; a test reads every reason out of `lib/practice/item.js`.
+- **One topic, one row, also when it is typed.** A typed "AP Chemistry, limiting reactants", "limiting reactants" or "Photosynthesis" goes to the row a card saved (Chemistry, Stoichiometry, Limiting reactants), and a card fills in the row a typed topic made. Only when exactly one row fits. What can still make two rows:
+  - a bare phrase that is the topic of two or more saved skills ("Photosynthesis" beside Light reactions and Calvin cycle): it is filed under Other;
+  - a topic word after its subject ("Chemistry, stoichiometry" beside Limiting reactants): a row of its own under the same subject, because it is wider than the skill;
+  - other words for the same thing ("limiting reagent");
+  - two things under Other, where one name can belong to two courses;
+  - two rows saved by an earlier preview build: they stay two until one of them is edited to match the other.
+  `StudyWireReplayTests` step 8 now runs on an empty bank: on the walk's own device the typed topic is the card's, so the request carries its history.
+- **A stalled test that is being graded takes no more questions**: "Try again" and coming back to the app wait until the grade is in.
+
+## R2F pass 1: app and relay agree
+
+The Swift tests replay what the relay really sends. What changed on the wire, and what it means for a student:
+
+| On the wire | In the app |
+|---|---|
+| A card that couldn't be written or failed its checks is `none` with no reason and no retry token (it was `unavailable` with one) | The answer stands alone: no card, no "Merc's question didn't load", no "Retry question". An older relay's `unavailable` still gets its retry (hand-built event: `olderServerRetry`, `olderServerRetryCap`, `offlineRetries`, `retryTokenOnUnavailable`) |
+| The choices are put in order by the relay | The right answer isn't always in the same place |
+| Subject from one list ("Math", was "Calculus") | One Math shelf in Study, not one for each name the model thought of |
+| `card.itemType` on an open card | Read, nothing on screen yet; an unknown one is ignored and never costs the card. A smaller question has none |
+| A practice set is a job | Question 1 opens alone, the others take their planned places as they come |
+
+- **New transcript:** `tests/fixtures/r2-fixes/wire/practice-job-transcript.json`, recorded and checked by
+  `tests/r2PracticeJobWireContract.test.js`, replayed by `PracticeJobWireReplayTests` through the real
+  `APIClient`, `PracticeSessionModel` and `StudySessionModel` (every request must be the recorded one).
+- **Relay killed mid-set** (spec section 3): the recorder ends the relay process with SIGKILL after question 1 and
+  starts another on the same database ("killed mid-set: the next process has question 1 as it was, and writes the
+  rest"). The replay ("The server is killed while it writes the set, and comes back") shows the app with all five
+  questions and no error; saved topics, attempts, progress and the store on disk are the same until the first answer.
+  Beside it: `practiceJobsServer` "killed: a second process on the same database finishes the set", and
+  `KilledPracticeJobTests` for a killed app.
+- **Not changed:** device telemetry has no event for a dropped card, so it undercounts them, as
+  `docs/spec-r2/launch/pilot-plan.md` says; the server's `card_none_dropped` counts them.
+
+## Pass 1: "Done when"
+
+| Check | Result | Evidence |
+|---|---|---|
+| The log script prints p50 and p95 for answers, cards and practice from a real run; the cause of the practice failure is stated | Pass | `npm run calls:stats` table in "Pass 1 measured"; cause: our own shared 20 s deadline aborted the repair call after 2.3 s (first call had used 17.7 s), HTTP 504. The idle-timer and output-cap guesses were rejected |
+| A test kills a practice request mid-generation; saved topics and progress don't change | Pass | `StudySavingTests` "a practice request killed mid-generation" (6 cases, store on disk compared), `KilledPracticeJobTests`, `PracticeJobWireReplayTests` (relay ended with SIGKILL) |
+| A test feeds a `max_tokens` stop and a refusal to the card parser: answer, no card, no crash | Pass | `tests/coachCardCall.test.js`, `tests/structured.test.js`; app side `CoachWireReplayTests` |
+| 20 live practice sets: first question within 10 s in at least 19, no set fails whole | Pass | 20 of 20 (p50 2.6 s, slowest 9.6 s), 0 failed whole, 2 one question short, 98 of 100 questions |
+| Target, not a gate: first answer token p50 under 3 s | Pass | p50 0.39 s, p95 2.1 s over 25 answers, measured at the relay on this Mac |
+
+Full runs on the final code: `ANTHROPIC_MOCK=1 npm test` 3078 of 3078 (a run just before it, with the Mac busy, missed two timing limits); Swift packages 2326 of 2326 without `LoopbackNetworkTests` (2 of its 5 fail on this macOS, before this work too); iOS and Mac builds; compat lint 0 findings.
+
+Not closed in this pass: answers at effort `low` (needs the golden set, so it runs in pass 2). Postgres was never exercised here: run `scripts/pg-smoke.mjs` before a deploy.
+
+## R2F live calls
+
+| When | What | Calls | Cost |
+|---|---|---|---|
+| 12-22 | Structured-output probe, Haiku 5.5, invented prompts | 8 | under $0.01 (estimate) |
+| 12-22 | Practice failure reproduced on 629127f and de82a86 | 7 | $0.05 (ledger) |
+| 12-22 | First real run of the job route and schema checks: the API answered 400 to 6 of 8 (see "Pass 1 measured") | 8 | under $0.01 |
+| 12-22 | Practice sets with thinking on (stopped after 8 sets) | 65 | $0.08 (ledger) |
+| 12-22 | Thinking off, tried on 28 questions | 28 | about $0.02 |
+| 12-22 | 20 practice sets, thinking off | 116 | $0.08 (ledger) |
+| 12-22 | Golden set, first run, on the pass 1 relay | 83 | $0.31 (ledger) |
+| 12-22 | 6 practice sets after the "corrects itself" rule | 34 | $0.02 (ledger) |
+
+Total: 349 calls, about $0.60, of the 700 allowed.

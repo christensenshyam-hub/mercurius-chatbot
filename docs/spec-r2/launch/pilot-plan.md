@@ -32,13 +32,13 @@ grades, student identities.
 |---|---|---|---|
 | first question submitted | first free-chat question on the device | device recorder `first_question` (once per install) | on moderator devices; worksheet otherwise |
 | useful answer rendered | the answer to a counted free-chat question finished streaming, non-empty (never a card reply, "Show steps"/"Explain simply"/"Just the answer"/"Explain more", or a [Q] pick) | device `answer_rendered` | moderator devices |
-| eligible answer | the server routed the answer to coaching (a card was due) | server `coach_card_total` open + unavailable + `none{reason="model"}` (all users of that server); device `eligible_answer` counts only open, unavailable and a card that never came (see the note below) | aggregate; device undercounts |
+| eligible answer | the server routed the answer to coaching (a card was due) | server `coach_card_total` open + `none{reason="dropped"|"model"|"cut_off"}` (all users of that server); device `eligible_answer` counts only open, unavailable (older servers) and a card that never came (see the note below) | aggregate; device undercounts |
 | card displayed | a valid card arrived (NOT participation) | device `card_displayed` (`retried=yes` = a card fetched by "Retry question"); server `coach_card_total{status="open"}` + `coach_retry_total{status="open"}` (or compare device rows with `retried=no` to `coach_card_total{open}` alone) | yes / aggregate |
 | first student coaching reply | first tap/typed reply to a card | device `first_coach_reply`; server `coach_reply_total` (all users, every reply) | yes / aggregate |
 | exchange finished | the card closed `finished`/`explained` | device `exchange_finished` (`invalidated=yes` = closed by "Merc was wrong"); server `coach_reply_total{status="finished"\|"explained"\|"invalidated"}` (the server files a "Merc was wrong" close under `invalidated`) | yes / aggregate |
 | explicit dismissal | "Move on" | device `dismissed` | moderator devices |
 | new question asked | any free-chat question | device `new_question` | moderator devices |
-| independent practice started | a practice sheet or Study session opened | device `practice_started`, counting rows with `resumed=no` only (Study rows with `resumed=yes` are the same session reopened in a later run; practice-sheet rows carry no `resumed`); server usage rows for `/api/practice/items` (admin stats "top routes") | yes / aggregate |
+| independent practice started | a practice sheet or Study session opened | device `practice_started`, counting rows with `resumed=no` only (Study rows with `resumed=yes` are the same session reopened in a later run; practice-sheet rows carry no `resumed`); server usage rows for `/api/practice/jobs` and `/api/practice/items` (one row per question and try, so count rows with `answered = 1`; admin stats "top routes") | yes / aggregate |
 | independent submission | a graded first attempt the server marks eligible | device `independent_submission` | moderator devices |
 | quiz completed | a Study session reached its results | device `quiz_completed` | moderator devices |
 | return session | the app opened on a later calendar day after a first question | device `return_session`; server admin stats D1/D7/D30 (all users) | worksheet for the pilot |
@@ -126,7 +126,7 @@ Design (within-subject, counterbalanced):
 
 | Measure | Definition (spec §10) | Count from |
 |---|---|---|
-| Coverage | eligible answers showing a valid card / all eligible answers (A) | server `coach_card_total{status="open"}` / (open + unavailable + `none{reason="model"}`), read on a pilot-only local server (§6 option L; on production it is all users in the window); the device ratio `card_displayed` / `eligible_answer` overstates it (note in §3) |
+| Coverage | eligible answers showing a valid card / all eligible answers (A) | server `coach_card_total{status="open"}` / (open + `none{reason="dropped"|"model"|"cut_off"}`), read on a pilot-only local server (§6 option L; on production it is all users in the window); the device ratio `card_displayed` / `eligible_answer` overstates it (note in §3) |
 | Coaching participation | eligible answers with a first coaching reply / eligible answers, skips included (A and B) | device `first_coach_reply` / `eligible_answer` |
 | Independent follow-through | recipients of a useful answer who then submit a fresh, unassisted problem on that skill in the same session / recipients | device `independent_submission` + worksheet |
 | Friction | share who successfully ask a second intended homework question; time to the first useful answer; "it felt blocking" reports | worksheet (second question yes/no, stopwatch or screen recording time), interview |

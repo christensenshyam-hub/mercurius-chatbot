@@ -1,12 +1,12 @@
 {
-  "description": "A broken block: the answer stays whole, the card is unavailable (malformed) with a retryToken.",
+  "description": "The card call answers with broken JSON twice (the mock plays this block as its reply): the answer stays whole and has no card (\"dropped\").",
   "question": "What is the boiling point of water at sea level?",
   "model": "**100 °C (212 °F)** at standard sea-level pressure.\n\nLower air pressure, like on a mountain, lowers it.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"At high altitude, does water boil",
   "expect": {
     "answerIncludes": [
       "100 °C"
     ],
-    "status": "unavailable",
-    "reason": "malformed"
+    "status": "none",
+    "reason": "dropped"
   }
 }

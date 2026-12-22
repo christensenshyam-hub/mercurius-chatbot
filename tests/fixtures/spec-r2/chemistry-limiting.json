@@ -2,7 +2,7 @@
   "description": "Spec R2 §5.6 chemistry: answer with units, then one automatic single-choice card (synthetic; never a production response).",
   "question": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms?",
   "photoVariant": true,
-  "model": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?\",\"choices\":[{\"id\":\"a\",\"label\":\"Increase\"},{\"id\":\"b\",\"label\":\"Stay the same\"},{\"id\":\"c\",\"label\":\"Decrease\"}],\"skill\":{\"subject\":\"Chemistry\",\"topic\":\"Stoichiometry\",\"skill\":\"Limiting reactants\",\"objective\":\"Determine product yield when two reactant amounts are known.\"}}</merc_asks>",
+  "model": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?\",\"choices\":[{\"id\":\"a\",\"label\":\"Increase\"},{\"id\":\"b\",\"label\":\"Stay the same\"},{\"id\":\"c\",\"label\":\"Decrease\"}],\"key\":\"b\",\"skill\":{\"subject\":\"Chemistry\",\"topic\":\"Stoichiometry\",\"skill\":\"Limiting reactants\",\"objective\":\"Determine product yield when two reactant amounts are known.\"}}</merc_asks>",
   "expect": {
     "answerIncludes": [
       "4 mol H₂O",

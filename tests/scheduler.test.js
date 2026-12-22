@@ -134,6 +134,7 @@ function makeDeps({ inactiveIds = [], env = {}, stats = ADMIN_STATS, purge: purg
   const purge = {
     messagesBefore: async (ts) => { calls.purges.push(['messagesBefore', ts]); return 5; },
     imagesBefore: async (ts) => { calls.purges.push(['imagesBefore', ts]); return 2; },
+    practiceJobsBefore: async (ts) => { calls.purges.push(['practiceJobsBefore', ts]); return 0; },
     reportsBefore: async (ts, opts) => { calls.purges.push(['reportsBefore', ts, opts]); return 1; },
     usageBefore: async (ts) => { calls.purges.push(['usageBefore', ts]); return 0; },
     networkCountsBefore: async (ts) => { calls.purges.push(['networkCountsBefore', ts]); return 0; },
@@ -162,8 +163,9 @@ function makeDeps({ inactiveIds = [], env = {}, stats = ADMIN_STATS, purge: purg
 }
 
 const purgeCalls = (calls, name) => calls.purges.filter((c) => c[0] === name);
-// The daily sweep's calls: the image purge also runs on its own cadence.
-const dailyPurges = (calls) => calls.purges.filter((c) => c[0] !== 'imagesBefore');
+// The daily sweep's calls: the image and practice job purges also run on
+// their own cadence.
+const dailyPurges = (calls) => calls.purges.filter((c) => !['imagesBefore', 'practiceJobsBefore'].includes(c[0]));
 const notifies = (calls, key) => calls.notify.filter((n) => n.key === key);
 
 // ---------------------------------------------------------------------------
@@ -365,6 +367,7 @@ describe('retention', () => {
 
     assert.deepEqual(purgeCalls(calls, 'messagesBefore'), [['messagesBefore', t - 90 * DAY]]);
     assert.deepEqual(purgeCalls(calls, 'imagesBefore'), [['imagesBefore', t - 24 * HOUR]]);
+    assert.deepEqual(purgeCalls(calls, 'practiceJobsBefore'), [['practiceJobsBefore', t - 24 * HOUR]]);
     // Open or resolved: a report quotes a minor's turn, so it is not kept
     // indefinitely — longer than the 90-day transcript only because it is the
     // review record for a flagged reply.
@@ -390,7 +393,7 @@ describe('retention', () => {
 
     now.advance(60_000);
     await s.tick();
-    assert.equal(calls.purges.length, 8, 'the sweep tick counted as the image purge too');
+    assert.equal(calls.purges.length, 9, 'the sweep tick counted as the frequent purges too');
     now.set(Date.UTC(2026, 8, 24, 23, 0, 0));
     await s.tick();
     assert.equal(dailyPurges(calls).length, 7, 'no second sweep the same day');
@@ -550,7 +553,7 @@ describe('retention', () => {
     const sweep = logger.entries.find((e) => /retention sweep/.test(e.msg));
     assert.ok(sweep, 'counts are logged even when nothing was deleted');
     assert.equal(sweep.fields.total, 0);
-    assert.deepEqual(sweep.fields.counts, { messages: 0, images: 0, reports: 0, usage: 0, network_counts: 0, lesson_events: 0, daily_stats: 0, sessions: 0 });
+    assert.deepEqual(sweep.fields.counts, { messages: 0, images: 0, practice_jobs: 0, reports: 0, usage: 0, network_counts: 0, lesson_events: 0, daily_stats: 0, sessions: 0 });
   });
 
   test('purge return shapes: number, { changes }, { rowCount }, array, undefined', async () => {
@@ -567,7 +570,7 @@ describe('retention', () => {
     const s = createScheduler(deps);
     await s.tick();
     const sweep = logger.entries.find((e) => /retention sweep/.test(e.msg));
-    assert.deepEqual(sweep.fields.counts, { messages: 3, images: 4, reports: 5, usage: 2, network_counts: 0, lesson_events: 0, daily_stats: 0, sessions: 0 });
+    assert.deepEqual(sweep.fields.counts, { messages: 3, images: 4, practice_jobs: 0, reports: 5, usage: 2, network_counts: 0, lesson_events: 0, daily_stats: 0, sessions: 0 });
     assert.match(notifies(calls, 'retention')[0].text, /14 rows removed/);
   });
 
@@ -648,6 +651,32 @@ describe('retention', () => {
     now.advance(IMAGE_PURGE_EVERY_MS);
     await s.tick();
     assert.equal(notifies(calls, 'retention_failed:images').length, 2, 'lib/alerts owns the throttle');
+  });
+
+  test('the practice job purge runs on the same cadence, on its own window, and pages on its own key', async () => {
+    const seen = [];
+    const { deps, now, calls, settings } = makeDeps({
+      env: { PRACTICE_JOB_RETENTION_HOURS: '2' },
+      purge: {
+        imagesBefore: async () => { throw new Error('images gone'); },
+        practiceJobsBefore: async (ts) => { seen.push(ts); if (seen.length > 1) throw new Error('jobs gone'); return 3; },
+      },
+    });
+    settings.set('last_digest_day', '2026-09-24');
+    settings.set('last_retention_day', '2026-09-24');
+    const t = Date.UTC(2026, 8, 24, 20, 0, 0);
+    now.set(t);
+    const s = createScheduler(deps);
+    await s.tick();
+    assert.deepEqual(seen, [t - 2 * HOUR], 'a failing image purge does not hold it up');
+    assert.equal(notifies(calls, 'retention_failed:practice_jobs').length, 0);
+    now.advance(60_000);
+    await s.tick();
+    assert.equal(seen.length, 1, 'not every minute');
+    now.advance(IMAGE_PURGE_EVERY_MS);
+    await s.tick();
+    assert.equal(seen.length, 2);
+    assert.match(notifies(calls, 'retention_failed:practice_jobs')[0].text, /Practice job purge failed.*jobs gone/);
   });
 
   test("IMAGE_RETENTION_HOURS=off disables the frequent image purge too", async () => {
@@ -982,6 +1011,7 @@ describe('digestStatsFromAdminStats', () => {
         purge: {
           messagesBefore: (ts) => db.purgeMessagesBefore(ts),
           imagesBefore: (ts) => db.purgeImagesBefore(ts),
+          practiceJobsBefore: (ts) => db.purgePracticeJobsBefore(ts),
           reportsBefore: (ts, o) => db.purgeReportsBefore(ts, o),
           usageBefore: (ts) => db.purgeUsageBefore(ts),
           networkCountsBefore: (ts) => db.purgeNetworkCountsBefore(ts),

@@ -29,9 +29,9 @@
 //   chemistry reply); "Just show me the steps" typed as a new question (no
 //   card); "I'm not sure" and typed replies up to the 3-reply limit
 //   (explained), then a reply to the closed card; a typed "show me the steps"
-//   as a card reply (answered directly, card closes); a malformed card
-//   (unavailable + retryToken), "Retry question" twice and the cap; unknown
-//   fields in the block; a clarification (no card); a chip directive; a
+//   as a card reply (answered directly, card closes); a card that fails twice
+//   (none, "dropped"), then an older preview build's "Retry question" on that
+//   answer twice and the cap; unknown fields in the card; a clarification (no card); a chip directive; a
 //   "Guide me first" thread and an old client (today's frames, nothing new).
 // Photos: tests/coachChat.test.js covers the photo variant (the request adds
 // only today's `imageId`).
@@ -44,6 +44,8 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 
 const { spawnServer } = require('./support/spawnServer');
+const token = require('../lib/coach/token');
+const { retryToken } = require('../lib/coach/frames');
 
 const FIX = path.join(__dirname, 'fixtures', 'spec-r2');
 const TRANSCRIPT = path.join(FIX, 'wire', 'pass1-transcript.json');
@@ -55,6 +57,11 @@ const CALC = fixture('calculus-sinx2.json');
 const MALFORMED = fixture('malformed-card.json');
 const UNKNOWN = fixture('unknown-fields.json');
 const NONE = fixture('none-clarification.json');
+
+// The token key, so the walk can mint the retry token an older server's
+// `unavailable` frame carried (no frame carries one any more).
+const COACH_SECRET = 'wire-contract-test-secret';
+token.setKey(COACH_SECRET);
 
 const b64 = (t) => Buffer.from(t, 'utf8').toString('base64');
 const scripted = (f) => `${f.question} MOCK_SAY_B64:${b64(f.model)}`;
@@ -98,7 +105,7 @@ const STEPS = [
     name: 'chemistry-reply-stale-turn',
     client: { action: 'staleReply' },
     request: chat([user(scripted(CHEM)), assistant('{{reply:chemistry}}'), user('Stay the same')], {
-      coach: { messageId: '{{mid:1}}', cardId: '{{cid:1}}', turn: 0, submissionId: '{{sub:2}}', token: '{{tok:1}}', choiceId: 'b' },
+      coach: { messageId: '{{mid:1}}', cardId: '{{cid:1}}', turn: 0, submissionId: '{{sub:2}}', token: '{{tok:1}}', choiceId: 'c' },
     }),
   },
   {
@@ -157,21 +164,21 @@ const STEPS = [
   },
   {
     name: 'retry-question-1',
-    client: { action: 'retryQuestion', card: 'malformed-card' },
+    client: { action: 'retryQuestion', card: 'malformed-card', build: 'older preview' },
     method: 'POST',
     path: '/api/coach/retry',
     request: { sessionId: '{{sid}}', messageId: '{{mid:9}}', retryToken: '{{rtok:1}}' },
   },
   {
     name: 'retry-question-2',
-    client: { action: 'retryQuestion', card: 'malformed-card' },
+    client: { action: 'retryQuestion', card: 'malformed-card', build: 'older preview' },
     method: 'POST',
     path: '/api/coach/retry',
     request: { sessionId: '{{sid}}', messageId: '{{mid:9}}', retryToken: '{{rtok:1}}' },
   },
   {
     name: 'retry-question-cap',
-    client: { action: 'retryQuestion', card: 'malformed-card' },
+    client: { action: 'retryQuestion', card: 'malformed-card', build: 'older preview' },
     method: 'POST',
     path: '/api/coach/retry',
     request: { sessionId: '{{sid}}', messageId: '{{mid:9}}', retryToken: '{{rtok:1}}' },
@@ -239,6 +246,7 @@ before(async () => {
     SQLITE_PATH: dbPath,
     USE_UNIFIED_PROMPT: '1',
     COACH_ENABLED: '1',
+    COACH_SECRET,
     SESSION_PER_MIN: '1000',
     CHAT_IP_PER_MIN: '1000',
     IP_DAILY_NEW_SESSIONS: '1000',
@@ -301,7 +309,7 @@ function makeVault(sessionId) {
     }
     return out;
   };
-  return { resolve, normalize, replies };
+  return { resolve, normalize, remember, replies };
 }
 
 async function readSse(res) {
@@ -349,6 +357,9 @@ async function walk() {
       entry.frames = vault.normalize(frames, rid);
       const complete = frames.find((f) => f && f.type === 'complete');
       if (complete) vault.replies.set(step.name, complete.reply);
+      if (step.name === 'malformed-card') {
+        vault.remember('rtok', retryToken({ sessionId, messageId: complete.messageId, question: MALFORMED.question, answer: complete.reply }));
+      }
     } else {
       entry.body = vault.normalize(await res.json(), body && body.requestId ? rid : null);
     }
@@ -364,7 +375,7 @@ async function walk() {
       '{{mid:N}}': 'a server-minted messageId (answer_done / coach / coach_state)',
       '{{cid:N}}': 'a server-minted cardId',
       '{{tok:N}}': 'a server-signed card token (sent back with the next reply)',
-      '{{rtok:N}}': 'a server-signed retry token (sent back to POST /api/coach/retry)',
+      '{{rtok:N}}': 'a server-signed retry token (POST /api/coach/retry) from an answer whose card failed on a server before the card call; no frame carries one now',
     },
     steps: out,
   };
@@ -403,7 +414,9 @@ describe('Spec R2 wire transcript (server side of the iOS contract)', () => {
     }
     const chem = frame(step('chemistry'), 'coach');
     assert.equal(chem.status, 'open');
-    assert.deepEqual(chem.card.choices.map((c) => c.label), CHEM.expect.choices);
+    assert.deepEqual(chem.card.choices.map((c) => c.label).sort(), [...CHEM.expect.choices].sort());
+    // The replies below tap these.
+    assert.deepEqual(chem.card.choices.filter((c) => ['a', 'c'].includes(c.id)).map((c) => c.label), ['Increase', 'Stay the same']);
     assert.ok(!chem.card.choices.some((c) => /not sure/i.test(c.label)));
   });
 
@@ -411,7 +424,7 @@ describe('Spec R2 wire transcript (server side of the iOS contract)', () => {
     const calc = frame(step('calculus-while-chemistry-open'), 'coach');
     assert.equal(calc.status, 'open');
     assert.notEqual(calc.card.cardId, frame(step('chemistry'), 'coach').card.cardId);
-    assert.deepEqual(calc.card.choices.map((c) => c.label), CALC.expect.choices);
+    assert.deepEqual(calc.card.choices.map((c) => c.label).sort(), [...CALC.expect.choices].sort());
     assert.equal(frame(step('steps-typed-new-question'), 'coach').status, 'none');
     assert.equal(frame(step('show-steps-chip'), 'coach').status, 'none');
   });
@@ -446,11 +459,10 @@ describe('Spec R2 wire transcript (server side of the iOS contract)', () => {
     }
   });
 
-  test('a malformed or unknown-field card is unavailable (answer kept); Retry question twice, then the cap', () => {
+  test('a card that fails twice is left out (answer kept, no retry offered); an older build\'s Retry question twice, then the cap', () => {
     for (const n of ['malformed-card', 'unknown-fields-card']) {
       const c = frame(step(n), 'coach');
-      assert.deepEqual([c.status, c.reason], ['unavailable', 'malformed'], n);
-      assert.match(c.retryToken, /^\{\{rtok:\d+\}\}$/);
+      assert.deepEqual([c.status, c.reason, c.retryToken], ['none', 'dropped', undefined], n);
       assert.ok(frame(step(n), 'complete').reply.length > 0);
     }
     for (const n of ['retry-question-1', 'retry-question-2']) {

@@ -69,16 +69,21 @@ data: {"type":"complete","reply":"…","sessionId":"…","mode":"socratic","stre
 data: [DONE]
 ```
 
-- `answer_done` is sent the moment the model opens its card block (so the card's generation
-  never holds the composer), or just before the coaching frame when there is no block.
-  Every `delta` precedes it. `messageId` is server-minted (16 random bytes, base64url, 22 chars).
+- `answer_done` is sent the moment the answer ends, before it is saved and before the card is
+  asked for (R2 fixes), so neither holds the composer. `: ping` lines keep the stream open while
+  the card is written. Every `delta` precedes it. `messageId` is server-minted (16 random bytes, base64url, 22 chars).
 - No tag, no JSON and no partial tag ever reaches a `delta`, `complete.reply` or the saved
   message: the cut stage (`lib/coach/cutStage.js`) holds a possible tag's first bytes across
   chunk boundaries. `complete.reply` is the answer alone (trailing blank line trimmed).
 - Errors before `answer_done` are today's (`error` frame). After `answer_done` the answer is
-  never taken back: a watchdog timeout or upstream error while the card streams ends the turn
-  with `coach.status:"unavailable","reason":"missing"` and a normal `complete`; a client that
-  leaves (Stop, backgrounded) gets nothing more, but the answer is still saved.
+  never taken back: whatever happens to the card call (cut off, refused, invalid twice, out of
+  time, over a quota), the turn ends with `coach.status:"none","reason":"dropped"` and a normal
+  `complete`; a client that leaves (Stop, backgrounded) stops the card call and gets nothing
+  more, but the answer is saved.
+- An answer has 20 s to its first sign of life (text, or thinking that streams) and 45 s in all
+  (`lib/callConfig.js`). Past either with no text yet, the stream ends with the `timeout` error
+  frame. With text on screen, that text is the answer: `answer_done`, `coach.status:"none"` (no
+  card call), `complete`, and it is saved.
 
 ### `coach`
 
@@ -86,25 +91,29 @@ data: [DONE]
 // a card
 {"type":"coach","v":1,"requestId":"…","messageId":"…","status":"open",
  "card":{"cardId":"…","turn":0,"kind":"single_choice","prompt":"…",
-         "choices":[{"id":"a","label":"Increase"},{"id":"b","label":"Stay the same"},{"id":"c","label":"Decrease"}]},
+         "choices":[{"id":"a","label":"Increase"},{"id":"b","label":"Stay the same"},{"id":"c","label":"Decrease"}],
+         "itemType":"concept"},
  "skill":{"version":1,"subject":"Chemistry","topic":"Stoichiometry","skill":"Limiting reactants","objective":"…"} | null,
  "bankEligible":true,
  "token":"…"}
-// no card on purpose (clarification, greeting, app question, safety, refusal, direct request)
+// no card on purpose (clarification, greeting, app question, safety, refusal, direct request, cut-off answer);
+// a refusal or a comforting reply in ordinary prose counts (lib/coach/quiet.js)
 {"type":"coach","v":1,"requestId":"…","messageId":"…","status":"none"}
-// a card was expected but could not be used — the answer is untouched
-{"type":"coach","v":1,"requestId":"…","messageId":"…","status":"unavailable",
- "reason":"missing"|"malformed"|"unsafe","retryToken":"…"}
+// a card was asked for and none could be used: the answer is untouched, the client says nothing
+{"type":"coach","v":1,"requestId":"…","messageId":"…","status":"none","reason":"dropped"}
 ```
 
-- `kind`: `single_choice` (2–4 choices), `two_interpretations` (exactly 2; invite a reason),
-  `short_text` (no choices; typed reply). Choice ids are `a`…`d` in order. "I'm not sure" is
+- `status:"unavailable"` with a `retryToken` is no longer sent (R2 fixes); a client keeps
+  decoding it for older servers.
+- `kind`: a new card is always `single_choice` with 3 choices, in an order the server shuffles.
+  Clients still read `two_interpretations` and `short_text` (no choices; typed reply). Choice ids are `a`…`d` in order. "I'm not sure" is
   never a choice: the client adds it and sends `choiceId:"unsure"`. No answer key is ever sent.
 - `bankEligible` is true only on an `answer_first` card turn with a valid `skill`.
-- Validation (`lib/coach/card.js`): strict JSON (unknown fields → `malformed`), prompt 8–240
-  chars, labels ≤ 80 and distinct, no markup/links/block markers (`unsafe`), a prompt that
-  repeats the answer's first line (`unsafe`). A bad `skill` is dropped (`skill:null`) without
-  failing the card. Never repaired, never replaced by a generic card.
+- The card is its own call after the answer (`lib/coach/cardCall.js`: `callConfig('card')`, a JSON
+  schema, two tries). The server checks its shape, prompt 8–240 chars, labels ≤ 80 and distinct,
+  a key that names one choice, no markup/links/block markers, and a prompt that doesn't repeat the
+  answer's first line. A `skill` that fails the privacy rules is dropped (`skill:null`) without
+  failing the card; its `subject` is always one of the server's names (`lib/coach/subjects.js`).
 
 ### `coach_state` (after a card reply)
 
@@ -187,15 +196,81 @@ never sent) that is read only where the server can't know the answer itself, and
   earned by following Merc's faulty method drops out of every score (Pass 3 finisher). Nothing is counted
   against the student.
 - Coaching never scores: no assessment is sent to the client, no attempt is recorded (spec §8).
-- The card's keyed choice: the answer-first prompt now asks the model for `"key"` on a single-choice
-  card. It is sealed (AES-256-GCM) inside the card token (`ks`), never in the frame. A key that isn't one
-  of the card's ids is dropped and the card still works.
+- The card's keyed choice and the misconception behind each wrong one are sealed (AES-256-GCM) inside
+  the card token (`ks`), never in the frame. A card whose key isn't one of its choices is not used.
 - Cost: a card reply is still one counted chat turn (+180 output tokens for the outcome block).
 
 ## Pass 2: practice
 
-All three routes: `503 {"error":"coach_disabled"}` while `COACH_ENABLED` is off; per-minute session
-limit (`429 rate_limited`); JSON bodies, `.strict()` (an unknown key is `400`).
+Every route: `503 {"error":"coach_disabled"}` while `COACH_ENABLED` is off (cancelling a job always
+works); JSON bodies, `.strict()` (an unknown key is `400`). `items`, `jobs` (create), `grade` and
+`feedback` count against the per-minute session limit (`429 rate_limited`).
+
+Questions come from `POST /api/practice/jobs`, one ("Practice this", "Try one on your own") or a whole
+set. `/api/practice/items` stays for older apps, replacements and an app that meets an older server; it
+writes questions the same way.
+
+### `POST /api/practice/jobs` (R2 fixes; `lib/practice/jobs.js`)
+
+A set as a job that goes on without the student's connection. The session is in the `X-Session-Id`
+header on all four routes (`400 invalid_session` without one); a job of another session, an unknown id
+and an erased job are all `404 {"error":"job_not_found"}`.
+
+The body is the `/api/practice/items` body (either form, below) without `sessionId`, with a required
+`requestId`, and up to 10 questions instead of 5. "Practice this" on a card sends the frame's own
+`skill`, and "Try one on your own" the `practiceOffer`'s:
+
+```jsonc
+{"requestId":"…","skill":{…coach.skill or practiceOffer.skill…},"count":1,"mode":"practice",
+ "source":{"q":"the student's problem"},"basis":"source"}
+```
+
+```jsonc
+202 {"jobId":"…","requested":1,"status":"running"}     // before any model call
+```
+
+- The same `requestId` in the same session is the same job (with the status it has now), whatever the
+  limits say by then. Refusals before a job exists are the ones of `/api/practice/items`: a crisis typed
+  as a topic, the daily limit, the kill switch, the spend cap. The in-flight caps don't refuse a job; its
+  calls wait for room.
+- One job is one counted helper turn, taken by the first call that answers.
+
+`GET /api/practice/jobs/:id`:
+
+```jsonc
+200 {"jobId":"…","status":"running"|"done"|"failed"|"cancelled","requested":5,
+     "items":[{…the item below…,"index":0,"planIndex":0}, …],   // in order; planIndex with a plan only
+     "short":false,                                              // true once ended with fewer than asked
+     "error":null|{"code":"…","message":"…"},                    // failed only
+     "crisis":true}                                              // only when the model handed off: show the crisis resources
+```
+
+`error.code`: `invalid_result`, `cannot_generate`, `timeout`, `api_error`, `crisis`, `daily_limit`,
+`coach_disabled`, `service_disabled`, `spend_cap`.
+
+`GET /api/practice/jobs/:id/events` (SSE):
+
+```
+data: {"type":"snapshot", …the GET body…}              (first, on every connection)
+data: {"type":"item","index":1,"item":{…}}             (as each is ready, in any order)
+data: {"type":"heartbeat"}                             (every 10 s while it runs)
+data: {"type":"done", …the GET body…}                  (last)
+data: [DONE]
+```
+
+A stream that ends without `done` (a deploy, a lost connection, an erase) says nothing about the job:
+read it again, and connect again while it is `running`. Closing the stream never stops the job.
+
+`POST /api/practice/jobs/:id/cancel` → `{"status":"cancelled"}`: the calls in flight are aborted, and
+questions already made stay readable. A job that had already ended answers with the status it ended in.
+
+- Question 1 is written alone and sent; then the rest, two at a time (three in a set of more than five).
+  A question that fails twice is left out (`short: true`, still `done`); `failed` means there is none.
+- The job ends at the latest 120 s after its creation, with what it has. A restart or a deploy does not
+  end it: the next process picks it up.
+- Kept on the server (`practice_jobs`): sealed item tokens, for 24 h; the request (it can hold the
+  student's own problem) only while the job runs. `DELETE /api/session` stops the job and removes the row.
+- Reads, streams and cancels have their own limit per address (`PRACTICE_JOBS_IP_PER_MIN`, default 300).
 
 ### `POST /api/practice/items` (one fresh item from a skill)
 
@@ -226,26 +301,23 @@ limit (`429 rate_limited`); JSON bodies, `.strict()` (an unknown key is `400`).
 - Validation in code (`lib/practice/item.js`): strict shape; 3–4 distinct choices with exactly one key, no
   positional options; numeric `value` a JSON number (never an expression), a readable unit, tolerance
   capped at 5 %; the explanation states the keyed answer; the stem doesn't state its own answer; not the
-  source problem or an `avoid` stem (not even reordered words). Invalid items are dropped; then ONE repair
-  call for the missing ones; then the valid subset (`short: true`) or
-  `422 {"error":"invalid_result","retryable":true}`. The model may answer `cannot_generate` →
-  `422 {"error":"cannot_generate"}`. Never a made-up item.
-- Cost: one helper call = one counted helper turn (`gate kind helper`); the repair is a follow-up call
-  (dollar rails, no turn). Crisis text in the skill or source → the helpers' `503 {"error":"crisis"}`.
-  `504 timeout`, `502 api_error`, quota refusals as every helper route.
-- Deadlines (`lib/practice/routes.js` `ITEMS_TIMING`, sized from the real helper model's pace: ~0.9 s
-  to start, ~9.3 ms an output token; a five-item set is ~1,450 tokens, ~15 s): both calls are
-  streamed (`claudeCall.streamMessage`), so a call that runs out of time keeps the items it had
-  finished. Each call has its own deadline, 3 s + 10 ms per max_tokens token, never under 20 s nor
-  over 27 s; the repair gets what is left of 45 s for the whole request, and is not tried after a
-  first call that sent nothing at all (a stalled upstream). A reply cut off by its deadline or by
-  max_tokens keeps its complete items, and the repair asks only for the rest. A repair that runs
-  out of time, or fails on the API or a quota, never takes the first call's valid items away
-  (`short: true`); any other repair failure is a `502`. `504 timeout` only when nothing valid came
-  back and a call ran out of time. A student who leaves (the response closes) stops the call at once
-  and no repair starts. The app waits 55 s for this route on its own URLSession
-  (`APIEnvironment.longRequestTimeout`, idle and whole-request limits 55 s / 110 s) and shows the
-  504's own copy.
+  source problem or an `avoid` stem (not even reordered words), nor another question of the set.
+- Every question is its own call (`lib/practice/author.js`, `practice_item` in `lib/callConfig.js`: a small
+  model, a JSON schema, 30 s for both tries), all started together, each with its own brief written by
+  code (`lib/practice/briefs.js`). A question that fails gets ONE silent second try that is told why.
+  Then the valid subset (`short: true`) or `422 {"error":"invalid_result","retryable":true}`. The model
+  may answer `cannot_generate` → `422 {"error":"cannot_generate"}`. Never a made-up item.
+- The item's `skill.subject` is the name on the subject list ("Calculus" → "Math"); the model is given
+  the subject as the student named it.
+- Cost: one call per question, one counted helper turn for the request (`gate kind helper`); the other
+  calls and the second tries are follow-ups (dollar rails, no turn). Crisis text in the skill or
+  source → the helpers' `503 {"error":"crisis"}`. `504 timeout`, `502 api_error`, quota refusals as
+  every helper route.
+- Deadline: `ITEMS_TOTAL_MS` (45 s) for the request. A slow or failed question never takes the others
+  away. `504 timeout` only when nothing valid came back and a call ran out of time; a bug is a `502`.
+  A student who leaves (the response closes) stops every call at once. The app waits 55 s for this
+  route on its own URLSession (`APIEnvironment.longRequestTimeout`, idle and whole-request limits
+  55 s / 110 s) and shows the 504's own copy.
 
 ### `POST /api/practice/grade` (deterministic, no model call)
 
@@ -339,10 +411,9 @@ excludes a reported item from scores and offers a replacement.
 
 ## Pass 3: study (Quick review, Build a test, Choose a topic)
 
-Everything here is additive: a Pass 2 request gets exactly the Pass 2 response (the recorded
-`pass2-transcript.json` is unchanged).
+Everything here is additive: a Pass 2 request gets the Pass 2 response.
 
-### `POST /api/practice/items` with a `plan` (several skills, ONE call)
+### `POST /api/practice/items` with a `plan` (several skills, one request)
 
 ```jsonc
 {"sessionId":"…",
@@ -362,18 +433,15 @@ Everything here is additive: a Pass 2 request gets exactly the Pass 2 response (
      "basis":"saved"}                                      // only when the request had one
 ```
 
-- One helper call (one counted helper turn) writes every entry; the model tags each item with its
-  entry's number, and the server files it there (an untagged item is taken only by a one-entry plan;
-  an item for no entry, or past its entry's count, is dropped). Every item is validated exactly as in
-  Pass 2 and is never a near copy of another item in the response. Then at most ONE repair call
-  (follow-up: dollars, no turn) asking only for the entries still short. A skill that still has
-  nothing is reported honestly (`short: true`, its `returned: 0`); a plan with nothing valid is
-  `422 invalid_result` / `cannot_generate` as in Pass 2. Never a made-up item.
+- One call per question, one counted helper turn for the plan. Every item is validated exactly as in
+  Pass 2 and is never a near copy of another item in the response; a question that fails is asked for
+  once more, alone. A skill that still has nothing is reported honestly (`short: true`, its
+  `returned: 0`); a plan with nothing valid is `422 invalid_result` / `cannot_generate` as in Pass 2.
+  Never a made-up item.
 - With `plan`, the top-level `count`, `avoid`, `level` and `source` are refused (`400`): they live in
   the entries; "Practice this" (`source`) stays a one-skill request.
-- A 10-question test is two plan calls of 5 (the second's entries carry the first's stems in
-  `avoid`); a 20-question test is not offered (four counted turns out of a 60-turn day, and up to
-  45 s a set of five on the real model; spec §7 "Offer 20 only if … comfortably support it").
+- A 10-question test is one job, or two plan requests of 5 here (the second's entries carry the first's stems in
+  `avoid`); a 20-question test is not offered (four counted turns out of a 60-turn day; spec §7 "Offer 20 only if … comfortably support it").
 - Grading, eligibility, feedback and reports are unchanged: a plan item is an ordinary sealed item.
 
 ### `basis` (both forms; optional)
@@ -389,7 +457,7 @@ eligibility.
 A course name in the skill ("AP Chemistry") only sets the level. The author policy forbids
 claiming official, released or past exam content, naming an exam board, "this will be on the test"
 and predicted scores, and the validator drops any item that does (`lib/practice/item.js`
-`examClaim`, reason `claim`, then the one repair). Every rule needs exam context (an exam's name, an exam
+`examClaim`, reason `claim`, then the second try). Every rule needs exam context (an exam's name, an exam
 board, or "official / released / retired"), so ordinary content passes: a regression's "predicted score",
 an expected value's "expected score", a die's "you will get a 3", "a previous test of the battery" (Pass 3
 finisher). Starter topics: `docs/spec-r2/starter-topics.json`
@@ -419,13 +487,14 @@ carries, so `coach_state.practiceOffer.skill` is cleaned too.
 
 ### Deletion (spec §6, §9)
 
-The server keeps no study data: the bank, attempts and sessions live on the device. Its only
-practice state is the in-process memory (graded items, submission results, feedback turns; 24 h).
+The server keeps no study record: the bank, attempts and sessions live on the device. Its practice
+state is the in-process memory (graded items, submission results, feedback turns; 24 h) and the
+`practice_jobs` rows (sealed questions; 24 h), which an erase stops and removes.
 `DELETE /api/session` forgets it, and a grade or feedback request already in flight when the delete
 ran can no longer write any of it back (`lib/practice/memory.js` `guard`: writes from a request that
 started before the delete are dropped; the student still gets that request's answer). Item, card and
 feedback tokens stay stateless and bound to the session id. Chat messages, usage rows and photos keep
-their existing retention (90 days / the ledger / 24 h); nothing new is stored server-side.
+their existing retention (90 days / the ledger / 24 h).
 
 ### Client reading of Pass 3 (iOS; integrator)
 
@@ -452,8 +521,7 @@ their existing retention (90 days / the ledger / 24 h); nothing new is stored se
 answers whose cards carry a savable skill; an answer whose model-written skill names a teacher
 (`skill: null`, the card opens); a Quick review over the two saved skills in ONE plan call (3 · 2);
 a correct first answer, a miss and its automatic targeted question; "Retry missed skills" (a new
-question, earlier stems in `avoid`); a 10-question test as two plan calls (an older coached question
-re-written by the mock is dropped by the app, so the test is 9 long), answers graded in one request
+question, earlier stems in `avoid`); a 10-question test as two plan calls, answers graded in one request
 on submission (a blank question not sent), a missed question opened in review; "Choose a topic"
 typed with no history; a starter topic. Each plan step's `client.order` is the app's slot order of
 the questions it shows. `NetworkingKit/Tests/PracticePlanWireTranscriptTests.swift` decodes every
@@ -468,6 +536,9 @@ duplicates, leaked keys, unknown fields) and the `coach` frame's study-bank payl
 
 ## `POST /api/coach/retry` ("Retry question")
 
+Kept for preview builds that still hold a `retryToken` from an `unavailable` frame; no frame carries
+one now. It makes the same card call as a chat answer.
+
 ```jsonc
 // the only body (differs from DESIGN.md: the signed retryToken from the "unavailable" frame)
 {"sessionId":"…","messageId":"…","retryToken":"…","requestId":"…"}
@@ -475,42 +546,33 @@ duplicates, leaked keys, unknown fields) and the `coach` frame's study-bank payl
 
 - `200` → the same object as the stream's `coach` frame with `status:"open"` and the same
   `messageId`. `409 coach_invalid|stale_token` (token not for this session/message, or an
-  unknown session), `422 {"error":"no_question","reason":…}` (still no usable card),
+  unknown session), `422 {"error":"no_question","reason":"none"|"dropped"}` (still no usable card),
   `429 {"error":"retry_limit"}` after 2 retries for one answer (or a quota), `503`
-  (`coach_disabled` or a rail), `504 timeout` (20 s), `400` (no `retryToken`, or extra keys such
+  (`coach_disabled` or a rail), `504 timeout` (15 s for both tries), `400` (no `retryToken`, or extra keys such
   as the old `question`/`answer`). A try refused before the call (a quota, a rail) does not count
   toward the 2. A crisis or safety question (or a crisis hand-off answer) is `422` without a call.
-- One follow-up model call: billed against the dollar rails, uses no chat turn (works on the
+- One card call (at most two tries): billed against the dollar rails, uses no chat turn (works on the
   day's last turn). The answer is never touched; "Retry" for the answer stays the chat retry.
 - Differs from DESIGN.md: `retryToken` replaces the `{question, answer}` body, so the question
   and answer come from the server's own record and the per-answer cap is bound to a message the
-  server issued (a client can no longer invent message ids for unlimited follow-up calls). An
-  `unavailable` frame on a sensitive turn is sent as `status:"none"` instead (no Retry).
-- No block at all after a reply that ended on its own (`stop_reason` `end_turn`) and whose last
-  line is a question (the model asked inside the reply instead of the block, seen with the real
-  model on an AI-literacy "how do I…" answer) is `status:"none"` too, counted
-  `none{reason="model"}`: the question is already there, and "Retry question" would add a second
-  one. A stopgap until the prompt fix; it also drops a schoolwork card whose block the model left
-  out after a closing check-in question. A block that failed, a card stream cut off, or a reply cut
-  off at max_tokens stays `unavailable`.
+  server issued (a client can no longer invent message ids for unlimited follow-up calls).
+
+## Answers with no card call (R2 fixes; `lib/coach/frames.js` `noCardReason`)
+
+`status:"none"` without a call: a turn that wants no card (`not_asked`), a safety turn or a refusal
+(`safety`), an answer cut off at max_tokens (`cut_off`), and an answer whose last line is a question
+(`model`: a second question would be one too many). The reason is a metric label, not on the frame.
 
 ## Model output grammar (server-internal)
 
-Only the answer-first prompt asks for it (`lib/coach/prompt.js` `COACH_CARD_APPENDIX`):
-
-```
-<answer text>
-<merc_asks>{"v":1,"kind":"single_choice","prompt":"…","choices":[…],"key":"b","skill":{…}}</merc_asks>
-```
-
-`{"v":1,"kind":"none"}` = no card. `"key"` (Pass 2, single choice only) is sealed into the card token.
-A card reply's follow-up ends with (Pass 2, the note in the dynamic block asks for it):
+An answer is text only: no prompt asks for a `<merc_asks>` block any more, and one that appears anyway
+is cut and ignored. A card reply's follow-up ends with (Pass 2, the note in the dynamic block asks for it):
 
 ```
 <merc_outcome>{"v":1,"assessment":"correct|partial|incorrect|unsure|unclear|merc_wrong","outcome":"continue|finish|explain","prompt":"…","choices":[…],"key":"a"}</merc_outcome>
 ```
 
-Both are cut the same way. Clients never see either.
+Clients never see either.
 
 ## Not changed
 
@@ -564,27 +626,28 @@ and the global budget) but no turn. These are request counts, not dollars and no
 
 | Case | Model calls | Counted turns | Pinned by the test |
 |---|---|---|---|
-| Ordinary question (typed or photo) with its card | 1 streamed call (answer + card; card block ≤ 220 extra output tokens) | 1 | yes (typed) |
+| Ordinary question (typed or photo) with its card | 1 streamed call (the answer) + 1 card call, or 2 when the first card is rejected | 1 | yes (typed) |
 | Card ignored, "Move on", or left open while idle | 0 more (nothing is generated while a card waits) | 0 | yes |
-| A new question while a card is open | 1 (its own card) | 1 | yes |
+| A new question while a card is open | 2 (its answer and its own card) | 1 | yes |
 | Two-reply coaching exchange (wrong tap → smaller question → right tap) | +2 (each reply +180 output tokens for the outcome block) | +2 | yes |
 | Any further reply, incl. the 3rd (the worked explanation) | +1 each | +1 each | from the code (same path) |
 | "Show steps" / "Explain simply" / typed "just the answer" | 1 | 1 | yes ("Show steps") |
-| "Retry question" (broken card) | 1 follow-up call, at most 2 per answer | 0 | yes |
-| "Practice this" / "Try one on your own" (one fresh item) | 1 helper call + ≤ 1 repair (follow-up) | 1 | yes (no repair needed) |
+| "Retry question" (older preview builds) | 1 card call (≤ 2 tries), at most 2 taps per answer | 0 | yes |
+| "Practice this" / "Try one on your own" (one fresh item, by job or `/items`) | 1 helper call + ≤ 1 second try (follow-up) | 1 | yes; as a job, second try included, in `tests/cardToPracticeJob.test.js` |
 | Grading any number of items | 0 | 0 | yes (1 and 5) |
 | A practice miss: its automatic targeted question | 1 follow-up call (≤ 2 openings per item) | 0 | yes |
 | A student reply to that question | 1 helper call | 1 | yes |
 | "See the worked explanation" (practice) | 0 | 0 | yes |
-| Five-question Quick review (Pass 3 `plan`, what the iOS app sends) | 1 helper call + ≤ 1 repair | 1 | yes (3/1/1) |
-| The same review against an older server (Pass 2 form, one call per skill) | up to 5 + ≤ 5 repairs | up to 5 | from the code |
-| 10-question test | 2 helper calls + ≤ 2 repairs | 2 | `tests/practicePlanServer.test.js` |
-| Replacement for a reported question (Pass 2 single-skill form) | 1 helper call + ≤ 1 repair | 1 | from the code (= "Practice this") |
+| Five-question Quick review (Pass 3 `plan`, or a job) | 5 helper calls (one per question) + ≤ 5 second tries | 1 | yes (3/1/1); a job in `tests/practiceJobsServer.test.js` |
+| The same review against an older server (Pass 2 form, one request per skill) | up to 5 + ≤ 5 second tries | up to 5 | from the code |
+| 10-question test, one job | 10 helper calls + ≤ 10 second tries | 1 | from the code |
+| 10-question test, two `plan` requests to `/items` | 10 helper calls + ≤ 10 second tries | 2 | `tests/practicePlanServer.test.js` |
+| Replacement for a reported question (Pass 2 single-skill form) | 1 helper call + ≤ 1 second try | 1 | from the code (= "Practice this") |
 
 **The 30-second chemistry demo** (spec §1: photo → answer + card → a wrong tap → the hint → the right
-tap → "Try one on your own" → one graded attempt): 4 model calls, 4 counted turns (3 chat, 1 helper),
-0 follow-up calls when nothing breaks, plus the photo upload (1 photo of the day's allowance, no model
-call). **Ignoring the card** and asking the next question: 1 call per question, as before R2. Both
+tap → "Try one on your own" → one graded attempt): 5 model calls, 4 counted turns (3 chat, 1 helper; the card
+call uses none), plus the photo upload (1 photo of the day's allowance, no model
+call). **Ignoring the card** and asking the next question: 2 calls and 1 turn per question. Both
 paths are pinned end to end by `tests/specR2Pass4WireContract.test.js` (`counts` in
 `tests/fixtures/spec-r2/wire/pass4-transcript.json`; see "Pass 4 transcript" below). Guide me first, Debate, Discussion, lessons, Basics: unchanged (1 call per
 turn; a held-back homework turn on Guide me first may add today's answer-guard rewrite call).
@@ -606,16 +669,16 @@ P3S4).
 
 | Series | Labels | Meaning |
 |---|---|---|
-| `coach_card_total` | `status` open \| unavailable \| none; `reason` (open: `none`; unavailable: `missing` \| `malformed` \| `unsafe`; none: `not_asked` \| `safety` \| `model`) | one per answer-first answer's own `coach` frame (stream and JSON paths) |
+| `coach_card_total` | `status` open \| none; `reason` (open: `none`; none: `not_asked` \| `safety` \| `cut_off` \| `model` \| `dropped`) | one per answer-first answer's own `coach` frame (stream and JSON paths) |
 | `coach_reply_total` | `status` open \| finished \| explained \| invalidated | one per card reply answered (`coach_state`) |
-| `coach_retry_total` | `status` open \| none \| unavailable | one per "Retry question" that reached the model |
+| `coach_retry_total` | `status` open \| none \| dropped | one per "Retry question" that reached the model |
 | `coach_card_ready_seconds` (histogram) | `status` as `coach_card_total` | server time from receiving the turn to writing its `coach` frame |
-| `practice_total` | `route`, `status` (Pass 2) | practice outcomes; for `route="grade"` the status is `graded` \| `unclear` \| `invalid`, never right or wrong (spec §10, final review) |
+| `practice_total` | `route` items \| jobs \| grade \| feedback, `status` (listed in `lib/metrics.js`) | practice outcomes; for `route="jobs"` one per job when it ends: `ok` \| `short` \| `cancelled` \| `crisis`, or why it has no question; for `route="grade"` the status is `graded` \| `unclear` \| `invalid`, never right or wrong (spec §10, final review) |
 
 **Differs from Passes 1–3:** `coach_card_total` used to count every coaching frame, so a card
 reply's `coach_state{open}` and a successful "Retry question" were counted as cards that opened
 (`reason:"retry"`), and a `none` had no reason. Card coverage (spec §10) is now
-`open / (open + unavailable + none{reason="model"})`: `not_asked` is a turn that wanted no card
+`open / (open + none{reason="dropped" | "model" | "cut_off"})`: `not_asked` is a turn that wanted no card
 (direct request, greeting, app question, safety turn) and `safety` a refusal or crisis hand-off.
 The time to the first visible answer is the usage ledger's existing `first_token_ms` (admin stats
 `ttft`; an answer-first turn has `held_back = 0`). Both are server-side times (no device network).
@@ -638,8 +701,8 @@ then the spec §13 demo in the app's exact request shapes (`POST /api/images` wi
 the chat attaches photos; the photo turn's `/api/chat` with `imageId`; a wrong tap; the right tap;
 "Try one on your own"; one grade) and the ignore path (a card never touched; 400 ms idle with no
 model call; the next question with the history and no `coach` field, answered with its own card).
-It also records `counts` (model calls, counted turns and photo uploads per path: demo 4 / 4 / 1,
-ignore 2 / 2 / 0) and `metrics` (the `/metrics` deltas over both paths: `coach_card_total{open}` 3,
+It also records `counts` (model calls, counted turns and photo uploads per path: demo 5 / 4 / 1,
+ignore 4 / 2 / 0) and `metrics` (the `/metrics` deltas over both paths: `coach_card_total{open}` 3,
 `coach_reply_total{open}` 1 and `{finished}` 1, nothing else).
 `ios/Packages/ChatFeature/Tests/DemoWireReplayTests.swift` replays it through the REAL `APIClient`
 (upload, SSE chat and parser, practice), a `ChatViewModel`, a `PracticeSessionModel` and the local
@@ -647,8 +710,8 @@ pilot recorder, failing on any request that differs from the recorded one, and c
 counts against `metrics`: `card_displayed` = `coach_card_total{open}` + `coach_retry_total{open}`
 (a card fetched by "Retry question" is recorded with `retried=yes` and counted by the server only in
 `coach_retry_total`; none on this walk), `eligible_answer` =
-open + unavailable + `none{reason="model"}` (here 0; a model-chosen `none` frame carries no reason
-on the wire, so the device cannot count it, see `launch/pilot-plan.md` §3), `exchange_finished` =
+open + `none{reason="dropped"}` + `none{reason="model"}` (here 0; only `dropped` is on the wire, so the
+device cannot count the other, see `launch/pilot-plan.md` §3), `exchange_finished` =
 `coach_reply_total{finished|explained|invalidated}` (a "Merc was wrong" close is
 `coach_state{finished, invalidated:true}` on the wire, filed by the server under `invalidated` and
 recorded on the device with `invalidated=yes`; none on this walk). Device-only cases (a retry, a

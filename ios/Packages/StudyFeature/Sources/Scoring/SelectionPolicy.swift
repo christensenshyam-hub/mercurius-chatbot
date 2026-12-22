@@ -115,7 +115,7 @@ public struct SelectionPolicy: Sendable {
     }
 
     /// The scope filter. A skill list wins; otherwise subject and topic
-    /// (normalized, so "chemistry" matches "Chemistry").
+    /// (the subject through the fixed list, so "AP Chemistry" is Chemistry).
     public static func filter(_ skills: [StudySkill], scope: StudyScope) -> [StudySkill] {
         if !scope.skillIds.isEmpty {
             let wanted = Set(scope.skillIds)
@@ -123,7 +123,7 @@ public struct SelectionPolicy: Sendable {
         }
         return skills.filter { skill in
             if let subject = scope.subject, !subject.isEmpty,
-               StudyBankData.normalize(skill.displaySubject) != StudyBankData.normalize(subject) { return false }
+               skill.subject != StudySubject.canonical(subject).rawValue { return false }
             if let topic = scope.topic, !topic.isEmpty,
                StudyBankData.normalize(skill.topic) != StudyBankData.normalize(topic) { return false }
             return true

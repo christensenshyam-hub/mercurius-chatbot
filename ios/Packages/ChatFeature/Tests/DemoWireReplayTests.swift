@@ -25,7 +25,9 @@ import Foundation
 //   events the launch kit counts, and its counts agree with the server's
 //   /metrics deltas over the same walk (`metrics` in the transcript): cards
 //   shown = coach_card_total{open}, eligible answers = open + unavailable +
-//   none{model}, closes = coach_reply_total{finished|explained}.
+//   none{dropped} + none{model}, closes = coach_reply_total{finished|explained}.
+//   The device can't count a card the server dropped or didn't choose; there is
+//   none on this walk (docs/spec-r2/launch/pilot-plan.md section 3).
 
 private let repoRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()   // …/ChatFeature/Tests
@@ -100,6 +102,14 @@ final class Replay4URLProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let url = request.url else { return }
+        // This walk is the older route's, as the app takes it on a server
+        // without practice jobs (404). Jobs: PracticeJobWireReplayTests.
+        if url.path == "/api/practice/jobs" {
+            let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let body = request.httpBody ?? Self.read(request.httpBodyStream)
         let name: String? = Self.lock.withLock { Self.queue.isEmpty ? nil : Self.queue.removeFirst() }
         guard let name, let step = Replay4.step(name) else {
@@ -377,8 +387,9 @@ struct DemoWireReplayTests {
         // The device's counts and the server's /metrics deltas over the same walk.
         // A retried card (`retried=yes`) is the server's `coach_retry_total{open}`; none on this walk.
         #expect(telemetry.count(.cardDisplayed) == Replay4.metric("card_open") + Replay4.metric("retry_open"))
-        #expect(telemetry.count(.eligibleAnswer)
-                == Replay4.metric("card_open") + Replay4.metric("card_unavailable") + Replay4.metric("card_none_model"),
+        let withoutCard = ["card_unavailable", "card_none_dropped", "card_none_model"].map(Replay4.metric)
+        #expect(withoutCard == [0, 0, 0], "every eligible answer got its card")
+        #expect(telemetry.count(.eligibleAnswer) == Replay4.metric("card_open") + withoutCard.reduce(0, +),
                 "coverage's denominator")
         // `coach_reply_total{invalidated}` ("Merc was wrong", `invalidated=yes`) is the third close; none on this walk.
         #expect(telemetry.count(.exchangeFinished) == Replay4.metric("reply_finished") + Replay4.metric("reply_explained"))

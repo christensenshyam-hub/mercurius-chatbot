@@ -208,8 +208,9 @@ public struct SettingsView: View {
     }
 
     static let studyFooter =
-        "Saves a short subject, topic and skill for questions you ask, plus your practice results, on this device "
-        + "only. Never your chats, photos or names. Turning it off stops new saving; clearing deletes what's saved."
+        "Saves a short subject, topic and skill when you answer Merc's question or a practice question, or tap Save, "
+        + "plus your practice results and unfinished practice, on this device only. Never your chats, photos or names. "
+        + "Turning it off stops new saving; clearing deletes what's saved."
     static let clearStudyMessage =
         "This deletes every saved topic, practice result and unfinished practice on this device. "
         + "Your chats aren't touched. This can't be undone."

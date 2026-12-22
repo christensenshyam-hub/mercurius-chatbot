@@ -11,6 +11,7 @@ final class FakeStudyTopics: StudyTopicSaving {
     var offersInvitation: Bool
     private(set) var encounters: [(CoachSkill, UUID?, UUID)] = []
     private(set) var saved: [CoachSkill] = []
+    var refusesSaves = false
     private(set) var forgottenConversations: [UUID] = []
     private(set) var forgottenConversationMessages: [Set<UUID>] = []
     private(set) var forgottenMessages: [UUID] = []
@@ -37,10 +38,12 @@ final class FakeStudyTopics: StudyTopicSaving {
         encounters.append((skill, conversationId, messageId))
     }
 
-    func isSaved(skill: CoachSkill) -> Bool { saved.contains(skill) }
+    func isSaved(skill: CoachSkill, messageId: UUID) -> Bool { saved.contains(skill) }
 
-    func saveForReview(skill: CoachSkill, conversationId: UUID?, messageId: UUID) {
+    func saveForReview(skill: CoachSkill, conversationId: UUID?, messageId: UUID) -> Bool {
+        guard !refusesSaves else { return false }
         saved.append(skill)
+        return true
     }
 
     func forgetSources(conversationId: UUID, messageIds: Set<UUID>) {
@@ -97,21 +100,74 @@ private func ask(_ model: ChatViewModel, _ client: CoachStreamClient, index: Int
     await waitFor({ model.cardStreamCount == 0 }, "stream done")
 }
 
+/// The student taps a choice and the server accepts it (or, with no
+/// `status`, the reply fails). The request is number `index`.
+@MainActor
+private func reply(_ model: ChatViewModel, _ client: CoachStreamClient, index: Int, card: UUID,
+                   status: CoachStateEvent.Status? = .finished) async {
+    #expect(model.answerCard(messageId: card, choiceId: "a"))
+    await waitFor({ client.callCount == index + 1 }, "reply request")
+    if let status {
+        await client.emit(.coachState(CoachStateEvent(requestId: client.options[index].requestId, messageId: "m0",
+                                                      cardId: "c0", turn: 1, status: status,
+                                                      practiceOffer: chainRule, token: nil)), on: index)
+    }
+    await client.emit(.complete(ChatResponse(reply: "Exactly.", mode: "socratic", streak: 1)), on: index)
+    await client.finish(index)
+    await waitFor({ model.phase == .idle && model.cardStreamCount == 0 }, "reply done")
+}
+
 /// Spec R2 Pass 3 (spec §6): what the chat hands the study bank, and what it
 /// never does.
 @Suite("ChatViewModel: study bank hooks")
 @MainActor
 struct ChatViewModelStudyTests {
 
-    @Test("Saving on: an eligible card's skill is saved once for its answer")
+    // R2 fixes pass 1 (section 3 item 5): this used to save when the card
+    // arrived. A question asked and a card shown are not an answer.
+    @Test("Saving on: a card arriving saves nothing; the accepted answer to it saves its skill, once")
     func savesEligibleSkill() async {
         let client = CoachStreamClient()
         let study = FakeStudyTopics(saves: true)
         let model = studyModel(client, study: study)
         await ask(model, client, index: 0)
+        #expect(study.encounters.isEmpty, "asked and shown, not answered")
+        await reply(model, client, index: 1, card: model.messages.last!.id)
         #expect(study.encounters.count == 1)
         #expect(study.encounters.first?.0 == chainRule)
-        #expect(study.encounters.first?.2 == model.messages.last?.id)
+        #expect(study.encounters.first?.1 == model.conversationId)
+        #expect(study.encounters.first?.2 == model.messages.first { $0.coach != nil }?.id)
+    }
+
+    @Test("A reply the server never accepted, or a card set aside, saves nothing")
+    func unansweredCardsSaveNothing() async {
+        let client = CoachStreamClient()
+        let study = FakeStudyTopics(saves: true)
+        let model = studyModel(client, study: study)
+        await ask(model, client, index: 0)
+        await reply(model, client, index: 1, card: model.messages.last!.id, status: nil)
+        #expect(study.encounters.isEmpty)
+
+        let client2 = CoachStreamClient()
+        let model2 = studyModel(client2, study: study)
+        await ask(model2, client2, index: 0)
+        model2.dismissCard(messageId: model2.messages.last!.id)
+        #expect(study.encounters.isEmpty)
+    }
+
+    @Test("Save for review the device refused: the chip stays, says so, and works the next time")
+    func refusedSave() async {
+        let client = CoachStreamClient()
+        let study = FakeStudyTopics(saves: false)
+        let model = studyModel(client, study: study)
+        await ask(model, client, index: 0)
+        let id = model.messages.last!.id
+        study.refusesSaves = true
+        model.saveForReview(messageId: id)
+        #expect(model.reviewSaveFailed == [id] && !model.isSavedForReview(id))
+        study.refusesSaves = false
+        model.saveForReview(messageId: id)
+        #expect(model.reviewSaveFailed.isEmpty && study.saved == [chainRule])
     }
 
     @Test("Saving not chosen, or a card the server didn't mark eligible: nothing is saved")
@@ -120,17 +176,19 @@ struct ChatViewModelStudyTests {
         let study = FakeStudyTopics(saves: false)
         let model = studyModel(client, study: study)
         await ask(model, client, index: 0)
+        await reply(model, client, index: 1, card: model.messages.last!.id)
         #expect(study.encounters.isEmpty)
 
         let client2 = CoachStreamClient()
         let saving = FakeStudyTopics(saves: true)
         let model2 = studyModel(client2, study: saving)
         await ask(model2, client2, index: 0, eligible: false)
-        #expect(saving.encounters.isEmpty)
         #expect(model2.savableSkill(for: model2.messages.last!.id) == nil)
+        await reply(model2, client2, index: 1, card: model2.messages.last!.id)
+        #expect(saving.encounters.isEmpty)
     }
 
-    @Test("A card reply never reaches the study bank (no attempt, no extra encounter)")
+    @Test("A card reply is never an attempt: the bank hears of the topic, not of right or wrong")
     func cardReplyIsNotAnAttempt() async {
         let client = CoachStreamClient()
         let study = FakeStudyTopics(saves: true)
@@ -145,10 +203,12 @@ struct ChatViewModelStudyTests {
         await client.emit(.complete(ChatResponse(reply: "Exactly.", mode: "socratic", streak: 1)), on: 1)
         await client.finish(1)
         await waitFor({ model.messages.first { $0.id == cardId }?.coach?.status == .finished }, "card finished")
-        #expect(study.encounters.count == 1, "still the one encounter from the question")
+        #expect(study.encounters.count == 1, "the topic, from the answer")
+        #expect(study.saved.isEmpty)
     }
 
-    @Test("The invitation waits until the exchange is over, never under a live card; accepting saves this thread only")
+    // R2 fixes pass 1: accepting used to save the dismissed card's topic too.
+    @Test("The invitation waits until the exchange is over, never under a live card; accepting saves no topic the student left unanswered")
     func invitation() async {
         let client = CoachStreamClient()
         let study = FakeStudyTopics(saves: false, offers: true)
@@ -160,8 +220,23 @@ struct ChatViewModelStudyTests {
         #expect(model.showsStudyInvitation)
         model.acceptStudyInvitation()
         #expect(study.accepted == 1)
-        #expect(study.encounters.count == 1, "the exchange the invitation was about")
+        #expect(study.encounters.isEmpty, "dismissed, not answered: its own Save for review is still there")
         #expect(!model.showsStudyInvitation)
+    }
+
+    @Test("Accepting the invitation saves the card the student answered, and only that one")
+    func invitationSavesAnswered() async {
+        let client = CoachStreamClient()
+        let study = FakeStudyTopics(saves: false, offers: true)
+        let model = studyModel(client, study: study)
+        await ask(model, client, index: 0)
+        let answered = model.messages.last!.id
+        await reply(model, client, index: 1, card: answered)
+        await ask(model, client, index: 2)
+        model.dismissCard(messageId: model.messages.last!.id)
+        #expect(model.showsStudyInvitation && study.encounters.isEmpty)
+        model.acceptStudyInvitation()
+        #expect(study.encounters.map(\.2) == [answered])
     }
 
     @Test("A thread restored from History never brings the invitation, and accepting saves none of its old exchanges")

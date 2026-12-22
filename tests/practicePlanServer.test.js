@@ -1,9 +1,9 @@
 'use strict';
 
 // Spec R2 Pass 3 on the real server (ANTHROPIC_MOCK=1; synthetic content
-// only): a Quick review / Build a test plan over several skills in one helper
-// call on a brand-new session, a 10-question test as two calls within the
-// daily quota, "Choose a topic" with no history, and every starter topic in
+// only): a Quick review / Build a test plan over several skills in one
+// request on a brand-new session (a model call per question, one turn), a
+// 10-question test as two requests within the daily quota, "Choose a topic" with no history, and every starter topic in
 // docs/spec-r2/starter-topics.json (original, clearly labelled, no official
 // exam claims) producing items the server can grade.
 
@@ -54,15 +54,15 @@ async function post(server, route, payload) {
 const calls = (server) => (fs.existsSync(server.captureFile) ? fs.readFileSync(server.captureFile, 'utf8').split('\n').filter(Boolean).length : 0);
 
 describe('plans on the real server', () => {
-  test('a 3/1/1 Quick review on a brand-new session: one model call, 5 items, each on its own skill, gradeable', async () => {
+  test('a 3/1/1 Quick review on a brand-new session: a call per question, 5 items, each on its own skill, gradeable', async () => {
     const s = sid();
     const before = calls(servers.on);
     const r = await post(servers.on, '/api/practice/items', { sessionId: s, plan: [{ skill: CHEM, count: 3 }, { skill: CALC, count: 1 }, { skill: MATH, count: 1 }], basis: 'saved' });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.equal(calls(servers.on) - before, 1, 'one helper call for the whole review');
+    assert.equal(calls(servers.on) - before, 5, 'one call per question');
     assert.equal(r.json.items.length, 5);
     assert.deepEqual(r.json.plan.map((p) => p.returned), [3, 1, 1]);
-    assert.deepEqual(r.json.items.map((i) => i.skill.subject), ['Chemistry', 'Chemistry', 'Chemistry', 'Calculus', 'Math']);
+    assert.deepEqual(r.json.items.map((i) => i.skill.subject), ['Chemistry', 'Chemistry', 'Chemistry', 'Math', 'Math'], 'the subject on our list');
     assert.equal(r.json.basis, 'saved');
     assert.equal(new Set(r.json.items.map((i) => i.question)).size, 5, 'five different questions');
     const chem = r.json.items.find((i) => i.question.includes('6 mol H₂'));
@@ -70,7 +70,7 @@ describe('plans on the real server', () => {
     assert.deepEqual([g.json.results[0].correct, g.json.results[0].eligible], [true, true]);
   });
 
-  test('a 10-question test is two plan calls; each is one counted helper turn (fits a 2-turn day, the third is refused)', async () => {
+  test('a 10-question test is two plan requests; each is one counted helper turn (fits a 2-turn day, the third is refused)', async () => {
     const s = sid();
     const half = (avoid) => ({ sessionId: s, mode: 'test', plan: [{ skill: CHEM, count: 2, ...(avoid ? { avoid } : {}) }, { skill: MATH, count: 3 }] });
     const a = await post(servers.two, '/api/practice/items', half());
@@ -153,7 +153,7 @@ describe('starter topics (docs/spec-r2/starter-topics.json)', () => {
     }
   });
 
-  test('a five-topic starter plan from five courses in one call', async () => {
+  test('a five-topic starter plan from five courses in one request', async () => {
     const plan = STARTERS.courses.slice(0, 5).map((c) => ({ skill: c.topics[0].skill, count: 1 }));
     const r = await post(servers.on, '/api/practice/items', { sessionId: sid(), plan, basis: 'starter', mode: 'test' });
     assert.equal(r.status, 200, JSON.stringify(r.json));

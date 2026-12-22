@@ -74,13 +74,15 @@ struct PracticePlanDTOTests {
         #expect(PracticeFrames.items(raw).items.map(\.itemId) == ["i1", "i2", "i3", "i4"])
     }
 
-    @Test("The plan cap and basis values match the server's schema",
+    @Test("The plan caps (one request, one job) and the basis values match the server's schema",
           .enabled(if: FileManager.default.fileExists(atPath: schemasURL.path)))
     func contract() throws {
         let source = try String(contentsOf: schemasURL, encoding: .utf8)
         #expect(source.contains("basis: z.enum(['saved', 'topic', 'starter', 'source']).optional()"))
-        #expect(source.contains("plan: z.array(PracticePlanEntry).min(1).max(PRACTICE_PER_REQUEST).optional()"))
-        #expect(source.contains("const PRACTICE_PER_REQUEST = \(PracticePlanRequest.maxTotal)")
-                || source.contains("PRACTICE_PER_REQUEST = \(PracticePlanRequest.maxTotal);"))
+        // One set shape for both routes, each with its own size.
+        #expect(source.contains("plan: z.array(planEntry(perRequest)).min(1).max(perRequest).optional()"))
+        #expect(source.contains("...practiceSet(PRACTICE_PER_REQUEST),") && source.contains("...practiceSet(PRACTICE_PER_JOB),"))
+        #expect(source.contains("const PRACTICE_PER_REQUEST = \(PracticePlanRequest.maxTotal);"))
+        #expect(source.contains("const PRACTICE_PER_JOB = \(PracticeJobRequest.maxTotal);"))
     }
 }
