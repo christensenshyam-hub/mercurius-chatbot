@@ -16,7 +16,7 @@ The input is state the app already has. No message is read to find a role, and n
 |---|---|---|---|
 | Mars | Debate: the sheet that explains it, the empty chat, every reply | `ChatViewModel.castTask` (the mode); beside a reply, the speaker stored with it (`ChatCast.performer`) | 60, 126, then 56 waiting and 46 beside the words |
 | Mars | Daily Debate (iPhone and iPad): the side picker, the opener and each rebuttal, and the wait | `latestLine`, `pendingArgument` | 60 beside the newest line, 56 waiting, still 34 badge beside older ones |
-| Mina | The lesson player's evidence steps | `PlayerCast.owner`: a step with evidence on it, or one named in `evidenceSteps` | 60; on a page under 700 points (iPhone SE) one line with the still 26 badge, so the answers stay in view |
+| Mina | The lesson player's evidence steps | `PlayerCast.owner`: a step with evidence on it, or one named in `evidenceSteps` | 60; on a screen under 700 points tall (iPhone SE) one line with the still 26 badge, so the answers stay in view |
 | Mina | Three chat lessons that are one evidence task: `u6_l5`, `u7_l2`, `b5_l1` | `LessonCast.evidenceLessons` | 60, in the coach card |
 | Sol | "I'm not sure" on a Merc asks card, and on the question after a practice miss | `RequestedClue` (the stored pick, not the words) | 60 |
 | Sol | "Show a hint" in the lesson player | the tap | 60 |

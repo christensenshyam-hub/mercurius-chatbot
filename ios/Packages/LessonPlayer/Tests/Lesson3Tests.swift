@@ -188,8 +188,8 @@ struct ActionPlanTests {
 struct PlayerCastTests {
     @Test("Mina's row is one line on an SE, and stands on every taller phone")
     func shortPages() {
-        #expect(LessonPlayerView.isShort(667 - 20))
-        #expect(!LessonPlayerView.isShort(812 - 50 - 34) && !LessonPlayerView.isShort(852 - 59 - 34))
+        #expect(LessonPlayerView.isShort(667))
+        #expect(!LessonPlayerView.isShort(812) && !LessonPlayerView.isShort(852))
     }
 
     @Test("Mina has the evidence steps of the evidence lesson, and only those")

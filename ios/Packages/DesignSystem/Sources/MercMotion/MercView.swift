@@ -215,21 +215,25 @@ struct MercLayer: View {
         let runs = (motion.drawsFrames && isShown) || settles
         MercFrames(runs: runs, isSlow: isSlow) {
             let frame = frame(motion.clock.now(), runs: runs)
-            if let fade {
-                MercFrameView(frame: frame, margin: margin).mask(alignment: .topLeading) {
-                    VStack(spacing: 0) {
-                        Rectangle()
-                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: fade)
+            Group {
+                if let fade {
+                    MercFrameView(frame: frame, margin: margin).mask(alignment: .topLeading) {
+                        VStack(spacing: 0) {
+                            Rectangle()
+                            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: fade)
+                        }
+                        .frame(width: map.open.width, height: max(frame.bottom - map.open.minY, fade))
+                        .offset(y: map.open.minY)
                     }
-                    .frame(width: map.open.width, height: max(frame.bottom - map.open.minY, fade))
-                    .offset(y: map.open.minY)
+                } else {
+                    MercFrameView(frame: frame, margin: margin)
                 }
-            } else {
-                MercFrameView(frame: frame, margin: margin)
             }
             #if DEBUG
             // Who is in the picture, not who should be (`merc.motion.cast`).
-            if MercDebug.probe { MercProbe.element("merc.motion.drawn", frame.drawn.map(\.rawValue) ?? "nobody") }
+            .overlay(alignment: .topTrailing) {
+                if MercDebug.probe { MercProbe.element("merc.motion.drawn", frame.drawn.map(\.rawValue) ?? "nobody") }
+            }
             #endif
         }
         .task(id: end) {

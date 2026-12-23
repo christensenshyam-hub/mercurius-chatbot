@@ -22,8 +22,9 @@ public struct LessonPlayerView: View {
         _shownProgress = State(initialValue: model.machine.requiredProgress.done)
     }
 
-    /// The page without a keyboard, on a phone like the SE: Mina's row takes
-    /// one line there, or it pushes the answers under the button.
+    /// A screen like the SE's: Mina's row takes one line there, or it pushes
+    /// the answers under the button. The whole screen, so that a keyboard or
+    /// a banner over the page never changes her row under the student's hand.
     static func isShort(_ height: CGFloat) -> Bool { height < 700 }
     @State private var isShort = false
 
@@ -89,7 +90,7 @@ public struct LessonPlayerView: View {
         .background {
             Color.clear
                 .onGeometryChange(for: Bool.self) { Self.isShort($0.size.height) } action: { isShort = $0 }
-                .ignoresSafeArea(.keyboard)
+                .ignoresSafeArea()
         }
         .background(BrandColor.background.ignoresSafeArea())
         .onChange(of: transition.displayedStepId) { _, _ in headingFocused = true }
