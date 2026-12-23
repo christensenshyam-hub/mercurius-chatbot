@@ -60,6 +60,8 @@ public final class StudyBankModel: StudyTopicSaving {
         var data: StudyBankData
         let transient: StudyBankData
         let pendingSets: [Shelf: [PendingPracticeSet]]
+        /// The study days and achievements that went with it.
+        var loop: StudyLoopStore.Contents?
     }
 
     private struct Owed {
@@ -87,8 +89,12 @@ public final class StudyBankModel: StudyTopicSaving {
     /// AppFeature; nil records nothing). Study sessions and practice sheets
     /// write their events through it.
     @ObservationIgnored public var telemetry: CoachTelemetry?
+    /// Study days and effort achievements, told of every change here and
+    /// cleared with the bank. Nil: nothing is counted (tests, previews).
+    @ObservationIgnored public let loop: StudyLoopStore?
 
-    public init(store: StudyBankStore, preferences: StudyPreferences) {
+    public init(store: StudyBankStore, preferences: StudyPreferences, loop: StudyLoopStore? = nil) {
+        self.loop = loop
         self.store = store
         self.preferences = preferences
         self.data = StudyBankData()
@@ -105,6 +111,24 @@ public final class StudyBankModel: StudyTopicSaving {
         updatePending(.saved) { sets in
             sets = sets.filter { !$0.isExpired(at: now()) }.compactMap { $0.settled(with: data) }.filter(mayStay)
         }
+        settleDates()
+        tellLoop()
+    }
+
+    /// Answers dated in the future (the clock was wrong) come back to now.
+    private func settleDates() {
+        attempt(.saved) { _ = $0.settleFutureDates(now: now()) }
+    }
+
+    private func tellLoop() {
+        guard let loop else { return }
+        // Each topic once, as the Progress screen has them.
+        let shown = data.shown(with: transient)
+        var all = shown.saved
+        all.skills += shown.unsaved.skills
+        all.items += shown.unsaved.items
+        all.attempts += shown.unsaved.attempts
+        loop.record(all)
     }
 
     /// The saved shelf survives relaunch (false: memory only).
@@ -113,6 +137,10 @@ public final class StudyBankModel: StudyTopicSaving {
     /// Anything saved (the Study and Progress tabs stay reachable for it even
     /// while practice is switched off on the server).
     public var hasSavedData: Bool { !data.isEmpty || !(pendingSets[.saved] ?? []).isEmpty }
+
+    /// "Clear saved topics" has something to clear: study days are kept
+    /// even while topics aren't.
+    public var hasSomethingToClear: Bool { hasSavedData || loop?.isEmpty == false }
 
     /// Something couldn't be written and is waiting to go again.
     public var hasUnsavedChanges: Bool { !owed.isEmpty || pendingOwed }
@@ -308,6 +336,7 @@ public final class StudyBankModel: StudyTopicSaving {
         pendingSets = [:]
         owed = []
         pendingOwed = false
+        before.loop = loop?.clear()
     }
 
     public var canUndoClear: Bool { cleared != nil }
@@ -335,6 +364,7 @@ public final class StudyBankModel: StudyTopicSaving {
         let staying = waiting.filter(mayStay)
         pendingSets = [.saved: staying, .transient: (before.pendingSets[.transient] ?? []) + waiting.filter { !mayStay($0) }]
         pendingOwed = !writePending(staying)
+        if let days = before.loop { loop?.restore(days) }
         cleared = nil
         return true
     }
@@ -372,6 +402,7 @@ public final class StudyBankModel: StudyTopicSaving {
         preferences.reset()
         saveChoice = .unset
         invitationHandled = false
+        loop?.eraseAll()
     }
 
     // MARK: - Practice results
@@ -407,7 +438,10 @@ public final class StudyBankModel: StudyTopicSaving {
         // A discarded session never comes back; the result still counts.
         if let session = answer.session, removedSessionIds.contains(session.id) { answer.session = nil }
         var outcome = StudyCommitOutcome.dropped
-        try mutate(shelf) { outcome = $0.commit(answer, now: now()) }
+        try mutate(shelf) {
+            _ = $0.settleFutureDates(now: now())
+            outcome = $0.commit(answer, now: now())
+        }
         return outcome
     }
 
@@ -568,6 +602,7 @@ public final class StudyBankModel: StudyTopicSaving {
                 cleared = nil
                 noteGone(from: data, to: next)
                 data = next
+                tellLoop()
             }
             if !owed.isEmpty { owed = [] }
             if pendingOwed { updatePending(.saved) { _ in } }
@@ -578,6 +613,7 @@ public final class StudyBankModel: StudyTopicSaving {
                 cleared = nil
                 noteGone(from: transient, to: next)
                 transient = next
+                tellLoop()
             }
         }
     }

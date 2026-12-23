@@ -35,7 +35,7 @@ public struct SavedTopicsView: View {
                 Section {
                     ForEach(bank.data.skills.filter { $0.displaySubject == subject }) { skill in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(skill.displayName).font(BrandFont.body)
+                            Text(skill.shownName).font(BrandFont.body)
                             if !skill.topic.isEmpty, skill.topic != skill.displayName {
                                 Text(skill.topic).font(BrandFont.caption).foregroundStyle(BrandColor.textSecondary)
                             }
@@ -58,7 +58,7 @@ public struct SavedTopicsView: View {
                     if subject == StudyBankData.unassignedSubject { StudyFormCaption(StudyCopy.unassignedNote) }
                 }
             }
-            if bank.hasSavedData {
+            if bank.hasSomethingToClear {
                 Section {
                     Button(StudyCopy.clearLabel, role: .destructive) { confirmClear = true }
                         .foregroundStyle(BrandColor.errorText)
@@ -74,7 +74,7 @@ public struct SavedTopicsView: View {
             Button("Cancel", role: .cancel) {}
             Button("Clear", role: .destructive) { bank.clearSavedTopics() }
         } message: {
-            Text(StudyCopy.clearMessage)
+            Text(StudyCopy.clearMessage(studyDays: bank.loop?.isOn == true))
         }
         .alert(StudyCopy.changeNotSaved, isPresented: $changeFailed) { Button("OK", role: .cancel) {} }
         .sheet(item: $editing) { skill in

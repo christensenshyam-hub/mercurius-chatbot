@@ -9,9 +9,12 @@ import Foundation
 final class TurnCredit {
     private var waiting: [@MainActor () -> Void] = []
     private var isDropped = false
+    private var isSettled = false
 
+    /// Once the reply is in, an item (a tap on the commit line) counts at once.
     func add(_ item: @escaping @MainActor () -> Void) {
         guard !isDropped else { return }
+        guard !isSettled else { return item() }
         waiting.append(item)
     }
 
@@ -20,6 +23,8 @@ final class TurnCredit {
     /// `safety_v1` has no other way to say so.
     func settle(reply: String) {
         guard !LessonCrisisGuard.isHandoff(reply) else { return drop() }
+        guard !isDropped else { return }
+        isSettled = true
         let items = waiting
         waiting = []
         for item in items { item() }

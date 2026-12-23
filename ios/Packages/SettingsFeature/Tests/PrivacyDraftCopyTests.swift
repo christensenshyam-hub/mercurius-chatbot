@@ -11,7 +11,7 @@ struct PrivacyDraftCopyTests {
         [PrivacyDraftCopy.deleteAlert(studyAlso: true), PrivacyDraftCopy.deleteFooter(),
          PrivacyDraftCopy.deleteFooter(device: "Mac"), PrivacyDraftCopy.whereMessagesGo, PrivacyDraftCopy.howLong,
          PrivacyDraftCopy.anthropic, PrivacyDraftCopy.noAccounts, PrivacyDraftCopy.deleteEverything(studyAlso: true),
-         PrivacyDraftCopy.studyFooter, PrivacyDraftCopy.studyDisclosure]
+         PrivacyDraftCopy.studyFooter, PrivacyDraftCopy.studyDisclosure, PrivacyDraftCopy.studyDaysDisclosure]
     }
 
     @Test("The old claims are gone", arguments: [
@@ -51,5 +51,17 @@ struct PrivacyDraftCopyTests {
         #expect(PrivacyDraftCopy.deleteAlert(studyAlso: false, device: "Mac")
                 == "This erases your chats, lessons, streak and progress on this Mac and on our server, "
                 + "and gives you a new anonymous ID. This can't be undone.")
+    }
+
+    @Test("With study days the warnings name them where they are kept, and no streak anywhere")
+    func studyDays() {
+        let lines = [PrivacyDraftCopy.deleteAlert(studyAlso: true, showsStreak: false),
+                     PrivacyDraftCopy.deleteAlert(studyAlso: false, showsStreak: false, device: "Mac"),
+                     PrivacyDraftCopy.deleteFooter(showsStreak: false), PrivacyDraftCopy.studyDaysDisclosure]
+        for line in lines { #expect(!line.contains("streak"), "\(line)") }
+        #expect(lines[0].hasPrefix("This erases your chats, lessons, study days, progress and saved study topics on this device"))
+        #expect(lines[1].hasPrefix("This erases your chats, lessons and progress on this Mac"))
+        #expect(SettingsView.clearStudyMessage(studyDays: true).contains("study day"))
+        #expect(!SettingsView.clearStudyMessage(studyDays: false).contains("study day"))
     }
 }

@@ -139,6 +139,37 @@ struct StreakChipView: View {
     private var theme: ActivityTheme { .current }
 
     var body: some View {
+        if let days = state.studyDays { studyDays(days) } else { streak }
+    }
+
+    /// Study days this week (R2 fixes, section 8), in place of the streak.
+    private func studyDays(_ days: Int) -> some View {
+        let chip = ActivityMetaCopy.studyChip(days: days)
+        return HStack(spacing: 5) {
+            Image(systemName: chip.count == nil ? "book.fill" : "calendar")
+                .font(.system(size: compact ? 15 : 13, weight: .semibold))
+                .foregroundStyle(onIsland ? .white : theme.text.resolved(scheme))
+            if let count = chip.count {
+                Text(count)
+                    .font(.system(size: 15, weight: .heavy))
+                    .tracking(-0.2)
+                    .foregroundStyle(onIsland ? .white : theme.text.resolved(scheme))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            if !compact {
+                Text(chip.label)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(onIsland ? .white.opacity(0.78) : theme.sub.resolved(scheme))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(chip.count.map { "\($0) \(chip.label) this week" } ?? chip.label)
+    }
+
+    private var streak: some View {
         HStack(spacing: 5) {
             Image(systemName: "flame.fill")
                 .font(.system(size: compact ? 17 : 13, weight: .semibold))

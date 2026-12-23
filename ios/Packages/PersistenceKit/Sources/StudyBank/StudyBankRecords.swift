@@ -49,6 +49,7 @@ public final class StudySkillRecord {
         if skill != value.skill { skill = value.skill }
         if objective != value.objective { objective = value.objective }
         if dedupeKey != value.dedupeKey { dedupeKey = value.dedupeKey }
+        if createdAt != value.createdAt { createdAt = value.createdAt }
         if lastUsedAt != value.lastUsedAt { lastUsedAt = value.lastUsedAt }
         if lastPracticedAt != value.lastPracticedAt { lastPracticedAt = value.lastPracticedAt }
         if encounterCount != value.encounterCount { encounterCount = value.encounterCount }
@@ -196,6 +197,8 @@ public final class AttemptRecord {
     func update(from value: StudyAttempt) {
         if skillId != value.skillId { skillId = value.skillId }
         if isFirst != value.isFirst { isFirst = value.isFirst }
+        // Only `settleFutureDates` changes it.
+        if at != value.at { at = value.at }
     }
 
     var value: StudyAttempt {

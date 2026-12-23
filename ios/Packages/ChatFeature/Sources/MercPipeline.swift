@@ -22,10 +22,13 @@ struct MercChatSnapshot: Equatable {
     var isQuiet = false
     /// The latest reply's card is on the page.
     var hasCard = false
+    /// The commit line stands in the reply's place.
+    var isCommitting = false
 
     init() {}
 
-    init(messages: [ChatMessage], phase: ChatViewModel.Phase, isClosed: Bool = false) {
+    init(messages: [ChatMessage], phase: ChatViewModel.Phase, isClosed: Bool = false, isCommitting: Bool = false) {
+        self.isCommitting = isCommitting
         threadId = messages.first?.id
         self.phase = phase
         if let last = messages.last, last.role == .assistant {
@@ -47,8 +50,7 @@ struct MercChatSnapshot: Equatable {
     private var isInFlight: Bool { phase == .sending || phase == .streaming }
 
     /// What happened between `old` and this. The card's own events come from
-    /// the list, which knows whether it is in view (`cardEvents`). (Pass 6:
-    /// the commit prompt's `commitPromptShown` / `committed` belong here.)
+    /// the list, which knows whether it is in view (`cardEvents`).
     func events(since old: MercChatSnapshot) -> [MercEvent] {
         // Nothing moves on a safety turn, nor in its thread afterwards.
         guard !isQuiet else { return old.isQuiet || !old.isInFlight ? [] : [.streamEnded] }
@@ -58,7 +60,13 @@ struct MercChatSnapshot: Equatable {
             // composer. "Explain more" has no turn of its own, and is a send.
             let isRetry = turnId == old.turnId && old.phase != .idle
             if !isTap, !isRetry { events.append(.messageSent) }
-            if textCount == 0 { events.append(.firstTokenWait) }
+            if textCount == 0, !isCommitting { events.append(.firstTokenWait) }
+        }
+        if isCommitting, !old.isCommitting || replyId != old.replyId { events.append(.commitPromptShown) }
+        if old.isCommitting, !isCommitting {
+            events.append(.committed)
+            // Tapped before a word had come.
+            if isInFlight, replyId == old.replyId, textCount == 0 { events.append(.firstTokenWait) }
         }
         if phase == .streaming, textCount > 0, textCount != old.textCount || old.phase != .streaming || replyId != old.replyId {
             events.append(.streaming(tick: textCount))
@@ -76,9 +84,11 @@ struct MercChatSnapshot: Equatable {
 
     /// What became of the cards. `isOnScreen`: whether a card that just came
     /// is in view (or will be, once the list has moved).
+    /// `revealed`: the reply the commit tap just showed; its card is news then.
     static func cardEvents(from old: [UUID: CoachCardState], to new: [UUID: CoachCardState],
-                           isOnScreen: (UUID) -> Bool) -> [MercEvent] {
+                           revealed: UUID? = nil, isOnScreen: (UUID) -> Bool) -> [MercEvent] {
         new.compactMap { id, card in
+            if old[id] == nil, id == revealed, card.status == .open { return .cardReady(onScreen: isOnScreen(id)) }
             guard let before = old[id], before != card, !card.isInvalidated else { return nil }
             if card.isClosed {
                 guard !before.isClosed, card.resolution?.by != .merc else { return nil }
@@ -101,8 +111,7 @@ struct MercChatSnapshot: Equatable {
     }
 }
 
-/// The same for one practice item. (Pass 6: "Your turn" adds `yourTurnOpened`
-/// and `yourTurnSubmitted` here.)
+/// The same for one practice item.
 enum MercPracticeEvents {
     static func events(from old: PracticeItemState, to new: PracticeItemState) -> [MercEvent] {
         var events: [MercEvent] = []
@@ -138,6 +147,8 @@ struct MercSlot<Resting: View>: View {
     /// At home: whether there is a card he can stand in. Without one he is
     /// drawn here (`MercStageMap.stand`), whatever his place says.
     var hasCard = true
+    /// At home, while the answer waits behind the commit line.
+    var guards = false
     @ViewBuilder let resting: Resting
 
     var body: some View {
@@ -148,9 +159,10 @@ struct MercSlot<Resting: View>: View {
                 // He is taller than the face he stands in for. The mark says so
                 // without making the card (or its VoiceOver frame) any taller.
                 GeometryReader { face in
-                    Color.clear.mercSpot(spot, in: CGRect(
-                        x: 0, y: face.size.height - MercStageSize.height,
-                        width: MercStageSize.width, height: MercStageSize.height))
+                    let mark = CGRect(x: 0, y: face.size.height - MercStageSize.height,
+                                      width: MercStageSize.width, height: MercStageSize.height)
+                    Color.clear.mercSpot(spot, in: mark)
+                        .mercSpot(guards ? .panel : spot, in: mark)
                 }
             }
             .accessibilityHidden(true)
@@ -158,7 +170,7 @@ struct MercSlot<Resting: View>: View {
 
     private var isHere: Bool {
         let place = merc.state.place
-        if place == spot { return true }
+        if place == spot || (guards && place == .panel) { return true }
         // Until he has landed there is no second one where he set off.
         if let play = merc.state.reaction, play.from == spot, play.to != spot { return true }
         if spot == .home, place == .besideCard { return !hasCard }

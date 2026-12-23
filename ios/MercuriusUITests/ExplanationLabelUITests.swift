@@ -86,6 +86,8 @@ final class ExplanationLabelUITests: XCTestCase {
         tap(field, "the composer")
         field.typeText("If 5 mol H2 react with 2 mol O2, how much water forms?")
         tap(button(app, "Send"), "Send")
+        // The commit line comes first; the answer waits behind it.
+        tap(app.buttons["commit.no_idea"], "the commit line")
         XCTAssertTrue(text(app, "Merc asks: If you added").waitForExistence(timeout: 20), "the card")
     }
 

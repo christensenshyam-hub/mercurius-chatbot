@@ -110,11 +110,13 @@ struct SettingsSheet: View {
         // Spec R2: the "Start new chats with" choice and the answer-first
         // copy show only while coaching is on.
         model.coachAvailable = chatModel.coachEnabled
+        model.showsStreak = streakStore.showsStreak
         if showsStudySettings, let studyBank {
+            model.keepsStudyDays = studyBank.loop?.isOn == true
             model.studyControls = SettingsViewModel.StudyControls(
                 isOn: { studyBank.savesTopics },
                 setOn: { studyBank.setSaving($0) },
-                hasSaved: { studyBank.hasSavedData },
+                hasSaved: { studyBank.hasSomethingToClear },
                 clear: { studyBank.clearSavedTopics() },
                 canUndoClear: { studyBank.canUndoClear },
                 undoClear: { studyBank.undoClear() })

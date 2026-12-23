@@ -93,7 +93,7 @@ public struct SettingsView: View {
                 Button("Cancel", role: .cancel) { }
                 Button("Delete", role: .destructive, action: deleteData)
             } message: {
-                Text(PrivacyDraftCopy.deleteAlert(studyAlso: model.studyControls != nil))
+                Text(PrivacyDraftCopy.deleteAlert(studyAlso: model.studyControls != nil, showsStreak: model.showsStreak))
             }
             .modifier(DeleteFailureAlert(
                 message: $deleteFailure,
@@ -207,16 +207,19 @@ public struct SettingsView: View {
             Button("Cancel", role: .cancel) {}
             Button("Clear", role: .destructive) { study.clear() }
         } message: {
-            Text(Self.clearStudyMessage)
+            Text(Self.clearStudyMessage(studyDays: model.keepsStudyDays))
         }
         .alert("That didn't save on this device, so your topics are still cleared. Try again.",
                isPresented: $undoFailed) { Button("OK", role: .cancel) {} }
     }
 
-    static let clearStudyMessage =
-        "This deletes every saved topic, practice result and unfinished practice on this device. "
-        + "Your chats aren't touched. You can undo this right after, but not once you practice, save a topic, "
-        + "answer or correct Merc, delete a chat or leave the app."
+    /// `studyDays`: they and what was earned go too.
+    static func clearStudyMessage(studyDays: Bool) -> String {
+        "This deletes every saved topic, practice result\(studyDays ? ", study day" : "") and unfinished practice "
+            + "on this device\(studyDays ? ", and what you earned" : ""). "
+            + "Your chats aren't touched. You can undo this right after, but not once you practice, save a topic, "
+            + "answer or correct Merc, delete a chat or leave the app."
+    }
 
     static let tutoringFooter =
         "Answer first: Merc gives the answer, then asks one quick question about how it works. "
@@ -293,7 +296,7 @@ public struct SettingsView: View {
             Text("Session")
                 .nightSectionCaption()
         } footer: {
-            Text(PrivacyDraftCopy.deleteFooter())
+            Text(PrivacyDraftCopy.deleteFooter(showsStreak: model.showsStreak))
                 .nightSectionCaption()
         }
     }

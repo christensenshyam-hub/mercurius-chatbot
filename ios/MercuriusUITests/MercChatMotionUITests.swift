@@ -60,6 +60,15 @@ final class MercChatMotionUITests: XCTestCase {
         send(app, words)
     }
 
+    /// The commit line comes first on a new problem; the answer waits for a tap.
+    @MainActor
+    private func askAndShow(_ app: XCUIApplication) {
+        ask(app)
+        let noIdea = app.buttons["commit.no_idea"]
+        XCTAssertTrue(noIdea.waitForExistence(timeout: 10), "the commit line")
+        noIdea.tap()
+    }
+
     @MainActor
     private func waitForMove(_ move: String, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let probe = app.descendants(matching: .any).matching(identifier: "merc.motion.log").firstMatch
@@ -79,7 +88,7 @@ final class MercChatMotionUITests: XCTestCase {
     /// Slowed twenty times, so the tap certainly lands mid-delivery.
     @MainActor
     func testAnOptionTappedDuringSpecialDeliveryRegistersInTheChat() {
-        let app = launch(["-MercTimeScale", "0.05"])
+        let app = launch(["-MercTimeScale", "0.05", "-Flag_commitFirst", "NO"])
         ask(app)
         let option = app.buttons["card.option.A"]
         XCTAssertTrue(option.waitForExistence(timeout: 20), "the card never arrived")
@@ -96,7 +105,7 @@ final class MercChatMotionUITests: XCTestCase {
     /// no celebration for a right answer on the second question.
     @MainActor
     func testATurnPlaysItsMovesInOrder() {
-        let app = launch()
+        let app = launch(["-Flag_commitFirst", "NO"])
         ask(app)
         waitForMove("specialDelivery", app)
         // He may lean in while the field has the keyboard.
@@ -110,16 +119,39 @@ final class MercChatMotionUITests: XCTestCase {
         XCTAssertFalse(log(app).contains { $0.hasPrefix("wingFlare") }, "\(log(app))")
     }
 
+    /// With the commit line: he waits with his hands behind his back, and the
+    /// card is delivered only after the tap.
+    @MainActor
+    func testTheCommitLineHoldsTheDeliveryUntilATap() {
+        let app = launch()
+        ask(app)
+        waitForMove("handsBehindBack", app)
+        let noIdea = app.buttons["commit.no_idea"]
+        XCTAssertTrue(noIdea.waitForExistence(timeout: 10), "the commit line")
+        Thread.sleep(forTimeInterval: 3)
+        shot("chat-commit-pose")
+        XCTAssertFalse(log(app).contains { $0.hasPrefix("specialDelivery") }, "\(log(app))")
+        noIdea.tap()
+        waitForMove("specialDelivery", app)
+        waitForMove("specialDelivery:short", app)
+        // The card unfolds at once, whatever Merc is doing; his own half comes
+        // after he has stepped aside. So the move is there twice, once for each.
+        XCTAssertEqual(log(app).filter { !$0.hasPrefix("leanIn") && !$0.hasPrefix("hover") }.prefix(5),
+                       ["dash:full", "handsBehindBack:full", "stepAside:full", "specialDelivery:full", "specialDelivery:short"],
+                       "\(log(app))")
+        shot("chat-commit-delivered")
+    }
+
     @MainActor
     func testARightFirstAnswerGetsAWingFlareAndNotSureDoesNot() {
         var app = launch()
-        ask(app)
+        askAndShow(app)
         waitForMove("specialDelivery", app)
         app.buttons["card.option.B"].tap()
         waitForMove("wingFlare", app)
 
         app = launch()
-        ask(app)
+        askAndShow(app)
         waitForMove("specialDelivery", app)
         app.buttons["card.unsure"].tap()
         waitForMove("sideBySide", app)
@@ -178,7 +210,7 @@ final class MercChatMotionUITests: XCTestCase {
     @MainActor
     func testThePeekGoesToTheCard() {
         let app = launch(["-StubFullestCard"])
-        ask(app)
+        askAndShow(app)
         XCTAssertTrue(app.descendants(matching: .any)["card.asks"].waitForExistence(timeout: 20), "the card")
         send(app, "What if there were 3 mol of O2 instead of 2 mol?")
         app.scrollViews.firstMatch.swipeDown()
@@ -199,10 +231,10 @@ final class MercChatMotionUITests: XCTestCase {
     @MainActor
     func testPracticeChecksThenSeals() {
         let app = launch()
-        ask(app)
+        askAndShow(app)
         waitForMove("specialDelivery", app)
         app.buttons["card.option.B"].tap()
-        let practice = app.buttons["Try one on your own"]
+        let practice = app.buttons["Your turn: one like it"]
         XCTAssertTrue(practice.waitForExistence(timeout: 10))
         practice.tap()
         answer(app, "B, O 2")

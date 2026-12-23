@@ -49,6 +49,12 @@ public enum CoachTelemetryEvent: String, CaseIterable, Sendable {
     /// The app opened on a later calendar day than the last session, after
     /// a first question.
     case returnSession = "return_session"
+    /// The commit line showed over an answer already on its way
+    /// (`CommitPrompt`), one of its buttons was tapped, or the student sent
+    /// something else, left the chat or stopped instead.
+    case commitShown = "commit_shown"
+    case commitTapped = "commit_tapped"
+    case commitAbandoned = "commit_abandoned"
 }
 
 /// One recorded event.
@@ -157,6 +163,7 @@ public final class CoachTelemetry {
         "source": ["practice_this", "try_on_your_own", "study", "quick_review", "test", "topic"],
         "kind": ["quick_review", "test", "topic"],
         "origin": ["practice", "test"],
+        "commit": ["have_answer", "quick_guess", "no_idea"],
         "turns": nil, "day": nil, "size": nil,
     ]
     nonisolated private static let yesNo: Set<String>? = ["yes", "no"]

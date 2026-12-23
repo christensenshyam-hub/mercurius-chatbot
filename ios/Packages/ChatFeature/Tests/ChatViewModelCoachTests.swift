@@ -854,6 +854,24 @@ struct ChatViewModelCardHelpTests {
         #expect(model.canAnswerCard(id))
     }
 
+    @Test("The second question answered before the first reply's stream closes: its end leaves the new answer alone",
+          arguments: [true, false])
+    func answeredWhileClosing(completes: Bool) async {
+        let (model, client, id) = await cutOff()
+        await client.emit(.coachState(CoachStateEvent(
+            requestId: client.options[1].requestId, messageId: "m2", cardId: "c1", turn: 1, status: .open,
+            prompt: "Second?", choices: [CoachChoice(id: "a", label: "x"), CoachChoice(id: "b", label: "y")],
+            token: "tok2", step: 2, pick: CoachPick(choiceId: "a", result: .incorrect))), on: 1)
+        await until({ self.state(model, id)?.card?.turn == 1 }, "the second question")
+        #expect(model.answerCard(messageId: id, choiceId: "b"))
+        await until({ client.callCount == 3 }, "the second tap")
+        if completes { await client.emit(Frames.complete("Not quite: that is the inside."), on: 1) }
+        await client.finish(1)
+        await until({ model.cardStreamCount == 0 }, "the first reply over")
+        #expect(state(model, id)?.status == .awaitingReply)
+        #expect(state(model, id)?.pendingChoiceId == "b")
+    }
+
     @Test("Relaunched in that gap: the choice comes back held")
     func relaunchedBeforeState() async {
         let store = InMemoryChatStore()

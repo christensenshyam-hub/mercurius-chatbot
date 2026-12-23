@@ -455,6 +455,9 @@ public final class PracticeSessionModel {
     @ObservationIgnored var jobPolicy = PracticeJobPolicy()
     @ObservationIgnored private var started = false
     @ObservationIgnored var now: () -> Date = Date.init
+    /// When each submission was first sent: a grade that comes late, or with
+    /// a retry, doesn't move the answer to another day.
+    @ObservationIgnored private var sentAt: [String: Date] = [:]
     @ObservationIgnored var makeId: () -> String = { UUID().uuidString }
 
     public init(launch: PracticeLaunch, service: PracticeServing, reporting: Reporting?,
@@ -677,6 +680,7 @@ public final class PracticeSessionModel {
         current = state
         notice = nil
         let itemId = state.item.itemId
+        if sentAt[submission.submissionId] == nil { sentAt[submission.submissionId] = now() }
         do {
             let sessionId = try sessionIdProvider()
             let results = try await service.gradePractice(sessionId: sessionId, submissions: [submission])
@@ -703,9 +707,10 @@ public final class PracticeSessionModel {
     /// reported.
     private func recordOutcome() {
         guard var state = current, !state.recorded, let result = state.result else { return }
+        let sent = state.submission.flatMap { sentAt[$0.submissionId] } ?? now()
         let attempt = PracticeAttempt(
             itemId: state.item.itemId, skill: launch.skill, origin: result.origin ?? state.item.origin,
-            correct: result.outcome == .correct, eligible: result.eligible, submittedAt: now(),
+            correct: result.outcome == .correct, eligible: result.eligible, submittedAt: min(sent, now()),
             launchSource: launch.source, excluded: state.isExcluded,
             submissionId: state.submission?.submissionId, reason: result.reason, item: state.item,
             checked: result.checked, steps: result.steps)

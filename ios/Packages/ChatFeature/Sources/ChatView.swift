@@ -283,8 +283,8 @@ public struct ChatView: View {
     /// The thread (split out of `body` to keep it type-checkable).
     private var messageList: MessageListView {
         MessageListView(
-            messages: model.messages,
-            phase: model.phase,
+            messages: model.displayedMessages,
+            phase: model.displayedPhase,
             onRetry: { model.retry() },
             onExplainMore: { model.explainMore() },
             onReport: { message, reason in
@@ -305,6 +305,17 @@ public struct ChatView: View {
             cardHelp: model.cardHelp,
             introLine: emptyAnswersFirst ? nil : MessageListView.introLine,
             studyInvitation: studyInvitation,
+            commitPrompt: model.commitPrompt,
+            onCommit: { [model] choice in model.commit(choice) },
+            readsReplyId: model.revealedByCommit,
+            yourTurn: YourTurnOffer(
+                isOn: model.yourTurnOn,
+                messageId: model.commitPrompt == nil ? model.yourTurnMessageId : nil,
+                onStart: { [model] in
+                    guard activeSheet == nil, let launch = model.startYourTurn() else { return }
+                    activeSheet = .practice(launch)
+                },
+                onNotNow: { [model] in model.declineYourTurn() }),
             achievements: achievementStore
         )
     }
@@ -459,7 +470,7 @@ public struct ChatView: View {
                 Label("Explain More", systemImage: "text.append")
             }
             .buttonStyle(.automatic)
-            .disabled(!MessageListView.offersExplainMore(phase: model.phase, messages: model.messages))
+            .disabled(!MessageListView.offersExplainMore(phase: model.displayedPhase, messages: model.displayedMessages))
             .help("Ask Merc to go deeper on the last answer (⇧⌘E)")
         }
         if let macOnNewChat {
@@ -485,7 +496,7 @@ public struct ChatView: View {
             currentMode: model.currentMode,
             canRetry: canRetry,
             retry: { [model] in model.retry() },
-            canExplainMore: MessageListView.offersExplainMore(phase: model.phase, messages: model.messages),
+            canExplainMore: MessageListView.offersExplainMore(phase: model.displayedPhase, messages: model.displayedMessages),
             explainMore: { [model] in model.explainMore() },
             canAttach: !isSending,
             attachImage: { attachTrigger += 1 },
@@ -523,7 +534,8 @@ public struct ChatView: View {
     private var exchangeMerc: MercMotion? { model.isClosedForAge ? nil : merc }
 
     private var mercSnapshot: MercChatSnapshot {
-        MercChatSnapshot(messages: model.messages, phase: model.phase, isClosed: model.isClosedForAge)
+        MercChatSnapshot(messages: model.displayedMessages, phase: model.displayedPhase, isClosed: model.isClosedForAge,
+                         isCommitting: model.commitPrompt != nil)
     }
 
     private func tellMerc(from old: MercChatSnapshot, to new: MercChatSnapshot) {
@@ -537,6 +549,8 @@ public struct ChatView: View {
             merc.setCovered(isCovered || activeSheet != nil)
             old = MercChatSnapshot()
         }
+        // Help came in place of the answer he stood in front of.
+        if new.isQuiet, old.isCommitting { merc = MercMotion() }
         for event in new.events(since: old) { merc.send(event) }
     }
 
@@ -679,6 +693,7 @@ public struct ChatView: View {
                     results: model.studyTopics?.practiceResults(for: launch) ?? practiceResults?(),
                     telemetry: model.telemetry
                 ),
+                perches: model.yourTurnOn,
                 dismissAction: { activeSheet = nil }
             )
         }
@@ -905,6 +920,13 @@ struct MessageListView: View {
     /// Spec R2 Pass 3: "Save topics for practice?" at the end of the thread,
     /// below every answer and card (never over one). Nil: not shown.
     var studyInvitation: AnyView? = nil
+    /// `ChatViewModel.commitPrompt`: drawn in its reply's place.
+    var commitPrompt: CommitPrompt? = nil
+    var onCommit: (CommitPrompt.Choice) -> Void = { _ in }
+    /// `ChatViewModel.revealedByCommit`.
+    var readsReplyId: UUID? = nil
+    /// "Your turn: one like it", on the card that just ended.
+    var yourTurn = YourTurnOffer()
     /// Achievements just earned: rows at the end of the thread once the reply
     /// is done, until the next message is sent.
     var achievements: AchievementStore? = nil
@@ -982,7 +1004,12 @@ struct MessageListView: View {
     }
 
     private var earnedRows: [Achievement] {
-        phase == .sending || phase == .streaming ? [] : achievements?.pendingToasts ?? []
+        Self.earnedRows(phase: phase, latest: messages.last, waiting: achievements?.pendingToasts ?? [])
+    }
+
+    /// Not while Merc writes, and never under a reply that brought help.
+    static func earnedRows(phase: ChatViewModel.Phase, latest: ChatMessage?, waiting: [Achievement]) -> [Achievement] {
+        phase == .sending || phase == .streaming || latest?.needsSupport == true ? [] : waiting
     }
 
     /// The rows the student has seen are done with.
@@ -1165,7 +1192,14 @@ struct MessageListView: View {
                             owner == message.id ? message : messages.first(where: { $0.id == owner })
                         }
                         if message.id == sentTurnId { SentTurnMark(inset: sentTurnInset) }
-                        if !covered.contains(message.id) {
+                        if message.id == commitPrompt?.messageId {
+                            // In the reply's place, under Merc's own line.
+                            CommitPromptRow(merc: message.id == mercHome ? liveMerc : nil, onChoose: onCommit)
+                                .id(message.id)
+                                .onGeometryChange(for: CGRect.self) { geo in
+                                    geo.frame(in: .named(messageListSpace))
+                                } action: { rowMoved(message, to: $0, proxy: proxy) }
+                        } else if !covered.contains(message.id) {
                             MessageBubbleView(
                                 message: message,
                                 onReport: { reason in onReport(message, reason) },
@@ -1188,17 +1222,7 @@ struct MessageListView: View {
                             .id(message.id)
                             .onGeometryChange(for: CGRect.self) { geo in
                                 geo.frame(in: .named(messageListSpace))
-                            } action: { frame in
-                                scroll.rowHeights[message.id] = frame.height
-                                if message.id == sentTurnId { sentTurnHeight = frame.height }
-                                if message.id == messages.last?.id {
-                                    if anchorsSends {
-                                        updateLayout(proxy) { $0.latestMessageMinY = frame.minY }
-                                    } else {
-                                        perform(scroll.policy.latestMessageMoved(minY: frame.minY), proxy: proxy)
-                                    }
-                                }
-                            }
+                            } action: { rowMoved(message, to: $0, proxy: proxy) }
                         }
                         // Spec R2: the answer's "Merc asks" card, right
                         // under it (or, once the student wrote a reply,
@@ -1232,7 +1256,7 @@ struct MessageListView: View {
                     }
 
                     ForEach(earnedRows) { earned in
-                        EarnedRow(title: earned.title, symbol: earned.symbol)
+                        EarnedRow(title: earned.title, symbol: earned.symbol, detail: earned.effortDetail)
                             .padding(.horizontal, BrandSpacing.lg)
                             .id("earned-\(earned.id)")
                             .transition(.opacity)
@@ -1448,6 +1472,8 @@ struct MessageListView: View {
                 }
                 if let line = ChatAnnouncement.afterPhaseChange(from: old, to: new, latest: messages.last,
                                                                 photoLimitNotice: photoLimitNotice,
+                                                                readsReply: messages.last?.id == readsReplyId
+                                                                    && readsReplyId != nil,
                                                                 mayAskAgain: cards.values.contains(where: \.mayAskAgain),
                                                                 cardSaysIt: cards.values.contains { $0.pendingChoiceId != nil }) {
                     AccessibilityNotification.Announcement(line).post()
@@ -1463,16 +1489,20 @@ struct MessageListView: View {
                 // Here, in the update that puts the card on the page: later, it
                 // would show finished and then unfold.
                 if let liveMerc {
-                    for event in MercChatSnapshot.cardEvents(from: old, to: new, isOnScreen: willShowCard) {
+                    for event in MercChatSnapshot.cardEvents(from: old, to: new, revealed: readsReplyId, isOnScreen: willShowCard) {
                         liveMerc.send(event)
                     }
                 }
-                if anchorsSends, let arrival = CardArrival(from: old, to: new) { cardArrived(arrival, proxy: proxy) }
+                if anchorsSends, let arrival = CardArrival(from: old, to: new, revealed: readsReplyId) { cardArrived(arrival, proxy: proxy) }
             }
             .onChange(of: cardHelp) { old, new in
                 if let line = ChatAnnouncement.helpChange(from: old, to: new) {
                     AccessibilityNotification.Announcement(line).post()
                 }
+            }
+            .onChange(of: commitPrompt, initial: true) { _, prompt in
+                guard prompt != nil else { return }
+                AccessibilityNotification.Announcement(CommitPrompt.line).post()
             }
             // The help card, once, when it comes in with a reply: not again on
             // a redraw, nor when a saved chat opens with one.
@@ -1691,6 +1721,18 @@ struct MessageListView: View {
         case .showSupport(let fromTop):
             guard let id = messages.last(where: \.needsSupport)?.id else { return }
             proxy.scrollTo(Self.supportMarkId(id), anchor: fromTop ? .top : nil)
+        }
+    }
+
+    /// A message's row, or the commit line in its place, was laid out.
+    private func rowMoved(_ message: ChatMessage, to frame: CGRect, proxy: ScrollViewProxy) {
+        scroll.rowHeights[message.id] = frame.height
+        if message.id == sentTurnId { sentTurnHeight = frame.height }
+        guard message.id == messages.last?.id else { return }
+        if anchorsSends {
+            updateLayout(proxy) { $0.latestMessageMinY = frame.minY }
+        } else {
+            perform(scroll.policy.latestMessageMoved(minY: frame.minY), proxy: proxy)
         }
     }
 
@@ -2088,7 +2130,7 @@ struct MessageListView: View {
             if presentation.style != .hidden {
                 MercAsksCard(messageId: message.id, card: card, presentation: presentation,
                              actions: noticingUse(coachActions), isRetrying: cardsRetrying.contains(message.id),
-                             helpProgress: cardHelp[message.id], merc: merc,
+                             helpProgress: cardHelp[message.id], merc: merc, yourTurn: yourTurn,
                              onPartMoved: { part, frame in scroll.cardParts[message.id, default: [:]][part] = frame })
                     // He has a place of his own in its head, so no room over it.
                     .mercCardDelivery(merc, spaceAbove: .infinity)

@@ -41,11 +41,15 @@ public struct PracticeItemPanel: View {
     /// Merc on this screen: at his lens while the item is checked, and beside
     /// the verdict.
     @State private var merc = MercMotion()
+    /// "Your turn": he sits on the problem's top edge and looks away until
+    /// the answer is in. Not in a Study session or a test.
+    var perches = false
     @FocusState private var answerFocused: Bool
 
     public init(state: PracticeItemState, notice: String?, driver: any PracticeItemDriving,
                 collectsOnly: Bool = false, submitLabel: String = PracticeView.submitLabel,
-                onReport: ((ReportReason) -> Void)? = nil) {
+                perches: Bool = false, onReport: ((ReportReason) -> Void)? = nil) {
+        self.perches = perches
         self.state = state
         self.notice = notice
         self.driver = driver
@@ -57,19 +61,34 @@ public struct PracticeItemPanel: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
             itemCard(state)
+                .mercSpot(.perch, when: perches)
+                .overlay(alignment: .topTrailing) {
+                    // The stage draws him only where he has a home.
+                    if perches, state.result == nil, !state.isBeingChecked {
+                        Color.clear.frame(width: MercStageSize.width, height: 1).mercSpot(.home).accessibilityHidden(true)
+                    }
+                }
+                .mercHeadroom(when: perches)
             if state.isBeingChecked { checkingRow }
             if let result = state.result {
                 verdictCard(state, result: result)
             }
         }
         // A draft belongs to its item's question: the next item starts empty.
-        .onChange(of: state.item.itemId) { _, _ in feedbackTyped = "" }
+        .onChange(of: state.item.itemId) { _, _ in
+            feedbackTyped = ""
+            if perches, state.result == nil { merc.send(.yourTurnOpened) }
+        }
         .mercStage(merc, size: MercStageSize.height)
         .mercSkipsOnTouch(merc)
         .onChange(of: state) { old, new in
+            if perches, old.result == nil, new.result != nil { merc.send(.yourTurnSubmitted) }
             for event in MercPracticeEvents.events(from: old, to: new) { merc.send(event) }
         }
-        .onAppear { if state.isBeingChecked { merc.send(.auditStarted) } }
+        .onAppear {
+            if state.isBeingChecked { merc.send(.auditStarted) }
+            if perches, state.result == nil { merc.send(.yourTurnOpened) }
+        }
     }
 
     /// Where he stands on this screen.

@@ -122,6 +122,8 @@ struct MercAsksCard: View {
     /// The chat's Merc, on its newest card: he stands in the head of it once he
     /// has brought it. Nil: a small still face.
     var merc: MercMotion? = nil
+    /// "Your turn: one like it", in place of the card's own practice button.
+    var yourTurn = YourTurnOffer()
     /// Where a part of the card is in the message list, for its scrolling.
     var onPartMoved: (Part, CGRect) -> Void = { _, _ in }
 
@@ -198,6 +200,7 @@ struct MercAsksCard: View {
     static let explainSimplyLabel = "Explain simply"
     static let practiceThisLabel = "Practice this"
     static let tryOnYourOwnLabel = "Try one on your own"
+    static let tryOnYourOwnHint = "Starts a new problem on this skill to try on your own"
     static let saveForReviewLabel = "Save for review"
     static let savedForReviewLabel = "Saved for review"
     static let saveFailedLabel = "Didn't save. Try again"
@@ -324,9 +327,21 @@ struct MercAsksCard: View {
                 explanation(face)
                 // Spec §5.4: a finished exchange ends with a fresh practice
                 // action (when the server offered one), never a new card.
-                if card.practiceSkill != nil, let practice = actions.practiceThis {
-                    BrandButton(Self.tryOnYourOwnLabel) { practice(messageId) }
-                        .accessibilityHint("Starts a new problem on this skill to try on your own")
+                if card.practiceSkill != nil, yourTurn.messageId == messageId {
+                    YourTurnView(onStart: yourTurn.onStart, onNotNow: yourTurn.onNotNow)
+                } else if card.practiceSkill != nil, let practice = actions.practiceThis {
+                    if yourTurn.isOn {
+                        Button { practice(messageId) } label: {
+                            quietLabel(Self.tryOnYourOwnLabel, systemImage: "pencil.and.list.clipboard")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Self.tryOnYourOwnLabel)
+                        .accessibilityHint(Self.tryOnYourOwnHint)
+                        .accessibilityIdentifier("card.tryone")
+                    } else {
+                        BrandButton(Self.tryOnYourOwnLabel) { practice(messageId) }
+                            .accessibilityHint(Self.tryOnYourOwnHint)
+                    }
                 }
             }
             HStack(spacing: BrandSpacing.md) {

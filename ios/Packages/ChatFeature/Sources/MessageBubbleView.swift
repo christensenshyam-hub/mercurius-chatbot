@@ -8,6 +8,8 @@ import LessonInteractives
 /// replies render markdown: in a lesson in a bubble, in the free chat on the
 /// page itself, full width, under a small line with his face and name.
 struct MessageBubbleView: View {
+    /// `MercLine`'s height, for the flag beside it.
+    @ScaledMetric(relativeTo: .footnote) private var lineSize: CGFloat = 20
     let message: ChatMessage
     /// Invoked when the user long-presses an assistant message and picks a
     /// reason under "Report response" (App Store Guideline 1.2).
@@ -82,9 +84,6 @@ struct MessageBubbleView: View {
     /// the key-idea and example cards, the check question, the quiz card and
     /// the list markers.
     @ScaledMetric(relativeTo: .body) private var bodyFontSize: CGFloat = MessageBubbleView.replyBaseSize
-
-    /// Merc's face over a free-chat reply.
-    @ScaledMetric(relativeTo: .footnote) private var avatarSize: CGFloat = 20
 
     /// Cap on a lesson bubble's text measure. Uncapped lines run ~60+ characters
     /// on wider phones, which reads slower than the ~45-55 character measure
@@ -212,7 +211,7 @@ struct MessageBubbleView: View {
         .overlay(alignment: lessonStyle ? .bottomTrailing : .topTrailing) {
             if offersFlag, !segment.isHead {
                 ReportFlag(onReport: onReport)
-                    .offset(y: lessonStyle ? 0 : -(ReportFlag.height - min(avatarSize, 30)) / 2)
+                    .offset(y: lessonStyle ? 0 : -(ReportFlag.height - min(lineSize, 30)) / 2)
             }
         }
     }
@@ -252,24 +251,7 @@ struct MessageBubbleView: View {
 
     /// Above the reply, never beside it: the words keep the whole width.
     private var mercLine: some View {
-        HStack(spacing: BrandSpacing.sm) {
-            if let merc {
-                MercSlot(merc: merc, spot: .home, hasCard: mercHasCard) { avatar }
-            } else {
-                avatar
-            }
-            Text("Merc")
-                .font(BrandFont.caption.weight(.semibold))
-                .foregroundStyle(BrandColor.textSecondary)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// `.bust` zooms the art onto Merc's face/visor so he's recognizable
-    /// this small.
-    private var avatar: some View {
-        MercMascot(.idle, size: min(avatarSize, 30), presentation: .bust, emphasis: .badge, idleLife: false)
+        MercLine(merc: merc, hasCard: mercHasCard)
     }
 
     // MARK: - Pieces
@@ -766,5 +748,37 @@ private struct TypingDots: View {
                     : .default,
                 value: isOn
             )
+    }
+}
+
+/// Merc's face and name over what he says in the free chat.
+struct MercLine: View {
+    /// The chat's Merc, when this is where he stands. Nil: a small still face.
+    var merc: MercMotion? = nil
+    var hasCard = false
+    /// The answer waits behind this line: his place in front of it.
+    var guards = false
+
+    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 20
+
+    var body: some View {
+        HStack(spacing: BrandSpacing.sm) {
+            if let merc {
+                MercSlot(merc: merc, spot: .home, hasCard: hasCard, guards: guards) { face }
+            } else {
+                face
+            }
+            Text("Merc")
+                .font(BrandFont.caption.weight(.semibold))
+                .foregroundStyle(BrandColor.textSecondary)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// `.bust` zooms the art onto Merc's face/visor so he's recognizable
+    /// this small.
+    private var face: some View {
+        MercMascot(.idle, size: min(size, 30), presentation: .bust, emphasis: .badge, idleLife: false)
     }
 }

@@ -6,13 +6,20 @@ import Foundation
 enum PrivacyDraftCopy {
     // MARK: Delete my data
 
-    static func deleteAlert(studyAlso: Bool, device: String = "device") -> String {
-        "This erases your chats, lessons, streak\(studyAlso ? ", progress and saved study topics" : " and progress") "
+    /// What a reset erases besides the chats. `showsStreak` is false with
+    /// study days (`LocalDataEraser` empties `StudyLoopStore`).
+    static func erased(studyAlso: Bool, showsStreak: Bool) -> String {
+        let days = showsStreak ? ", streak" : studyAlso ? ", study days" : ""
+        return "lessons\(days)\(studyAlso ? ", progress and saved study topics" : " and progress")"
+    }
+
+    static func deleteAlert(studyAlso: Bool, showsStreak: Bool = true, device: String = "device") -> String {
+        "This erases your chats, \(erased(studyAlso: studyAlso, showsStreak: showsStreak)) "
             + "on this \(device) and on our server, and gives you a new anonymous ID. This can't be undone."
     }
 
-    static func deleteFooter(device: String = "device") -> String {
-        "Deleting your data erases your chats, lessons, streak and progress on this \(device) and on our server, "
+    static func deleteFooter(showsStreak: Bool = true, device: String = "device") -> String {
+        "Deleting your data erases your chats, \(erased(studyAlso: false, showsStreak: showsStreak)) on this \(device) and on our server, "
             + "and gives you a new anonymous ID. What Anthropic already has follows its own schedule: see Privacy choices. "
             + "Copy your session ID before you contact us about your data: it's how we find it."
     }
@@ -63,4 +70,8 @@ enum PrivacyDraftCopy {
         + "feedback. Our server keeps each set, encrypted, for up to 24 hours, and remembers which questions you "
         + "answered for up to 30 days. "
         + "Clearing saved topics removes them from this device; deleting your data removes them there and on our server."
+    /// `StudyLoopStore`: kept whatever the switch says, dates and no topics.
+    static let studyDaysDisclosure =
+        "The days you studied, your weekly goal and what you earned are kept on this device, even with Save topics off, and aren't sent to us. "
+        + "Clearing saved topics removes the days and what you earned; deleting your data removes all of it."
 }

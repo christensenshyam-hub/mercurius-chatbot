@@ -164,7 +164,7 @@ struct SSEParserCoachTests {
             == .coach(CoachEvent(requestId: "r", messageId: "m", status: .none)))
         // Two tries failed: the same silence (docs/r2-fixes/CONTRACT-PASS1.md section 3).
         #expect(try parse(#"{"type":"coach","v":1,"requestId":"r","messageId":"m","status":"none","reason":"dropped"}"#)
-            == .coach(CoachEvent(requestId: "r", messageId: "m", status: .none)))
+            == .coach(CoachEvent(requestId: "r", messageId: "m", status: .none, reason: "dropped")))
         #expect(try parse(#"{"type":"coach","v":1,"status":"unavailable","reason":"unsafe"}"#)
             == .coach(CoachEvent(requestId: nil, messageId: nil, status: .unavailable(reason: "unsafe"))))
     }

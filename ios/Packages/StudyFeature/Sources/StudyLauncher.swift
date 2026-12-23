@@ -30,6 +30,8 @@ public final class StudyLauncher {
     @ObservationIgnored let sessionIdProvider: @Sendable () throws -> String
     @ObservationIgnored var now: () -> Date = Date.init
     @ObservationIgnored let policy = SelectionPolicy()
+    /// `LoopProgressView`: what it showed last.
+    @ObservationIgnored var progressSeen: ProgressSeen?
 
     public init(bank: StudyBankModel, service: PracticeServing, reporting: Reporting?,
                 sessionIdProvider: @escaping @Sendable () throws -> String,
@@ -39,6 +41,13 @@ public final class StudyLauncher {
         self.reporting = reporting
         self.sessionIdProvider = sessionIdProvider
         self.isAvailable = isAvailable
+    }
+
+    /// At launch, so what is earned before Progress is first opened is news there.
+    public func noteProgress(_ loop: StudyLoopStore) {
+        guard progressSeen == nil else { return }
+        let state = LoopProgress(saved: bank.data, transient: bank.transient, now: now(), calendar: .current)
+        progressSeen = ProgressSeen(state, days: loop.week.days)
     }
 
     nonisolated public static let reviewSize = 5

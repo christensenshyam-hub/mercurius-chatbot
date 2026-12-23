@@ -172,6 +172,14 @@ public final class SettingsViewModel {
     /// describes answer-first. Set by the host; off keeps today's screen.
     public var coachAvailable = false
 
+    /// The app shows a streak (false with study days): what the erase
+    /// warnings name. Set by the host.
+    public var showsStreak = true
+
+    /// Study days and what the student earned are kept on this device
+    /// (`StudyLoopStore`), and go with "Clear saved topics". Set by the host.
+    public var keepsStudyDays = false
+
     /// Spec R2 Pass 3: the study bank's saving switch and "Clear saved
     /// topics" (spec §6: Settings and Study both keep them), wired by the
     /// host. Nil: no Study section (the Mac, tests).

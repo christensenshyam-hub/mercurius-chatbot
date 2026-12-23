@@ -5,10 +5,14 @@ import SwiftUI
 public struct EarnedRow: View {
     private let title: String
     private let symbol: String
+    private let detail: String?
 
-    public init(title: String, symbol: String) {
+    /// `detail`: what happened, under the title, in place of "Achievement
+    /// unlocked" (the effort achievements are information, not prizes).
+    public init(title: String, symbol: String, detail: String? = nil) {
         self.title = title
         self.symbol = symbol
+        self.detail = detail
     }
 
     public var body: some View {
@@ -19,12 +23,20 @@ public struct EarnedRow: View {
                 .frame(width: 36, height: 36)
                 .background(BrandColor.accent, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text("Achievement unlocked")
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
+                if detail == nil {
+                    Text("Achievement unlocked")
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                }
                 Text(title)
                     .font(BrandFont.bodyEmphasized)
                     .foregroundStyle(BrandColor.text)
+                if let detail {
+                    Text(detail)
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -35,6 +47,6 @@ public struct EarnedRow: View {
                 .strokeBorder(BrandColor.border, lineWidth: 1)
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Achievement unlocked: \(title)")
+        .accessibilityLabel(detail.map { "\(title). \($0)" } ?? "Achievement unlocked: \(title)")
     }
 }

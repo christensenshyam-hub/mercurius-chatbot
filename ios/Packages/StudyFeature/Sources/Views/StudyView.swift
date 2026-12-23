@@ -288,7 +288,7 @@ public struct StudyView: View {
         if !skills.isEmpty {
             section(StudyCopy.recentSkillsTitle) {
                 ForEach(Array(skills)) { skill in
-                    rowButton(title: skill.displayName, detail: skill.displaySubject) {
+                    rowButton(title: skill.shownName, detail: skill.displaySubject) {
                         launcher.practice(skill: skill)
                     }
                     .disabled(!available)

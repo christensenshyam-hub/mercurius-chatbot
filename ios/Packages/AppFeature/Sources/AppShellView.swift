@@ -258,6 +258,9 @@ struct AppShellView: View {
             // Spec R2 Pass 3: eligible new questions' skills reach the
             // on-device study bank, only once the student opted in.
             model.configureStudy(env.studyBank)
+            // R2 fixes, section 8 items 1 and 2.
+            model.configureCommitFirst(isOn: env.r2Flags.isOn(.commitFirst))
+            model.configureYourTurn(isOn: env.r2Flags.isOn(.yourTurnDefault))
             // Spec R2 §10: local pilot events (device only, no ids).
             model.configureTelemetry(env.coachTelemetry)
             return model
@@ -277,6 +280,7 @@ struct AppShellView: View {
             recordTab(newValue)
         }
         .onAppear {
+            env.studyLauncher.noteProgress(env.studyLoop)
             // A resumed Study/Progress tab needs the Spec R2 tab bar.
             if selectedTab.needsStudyTabs, !showsStudyTabs { selectedTab = .chat }
             recordTab(selectedTab)
@@ -313,6 +317,8 @@ struct AppShellView: View {
         // The lesson's first reply confirms today's streak: a card that was
         // counting down to the streak's end drops the countdown (AUD-37).
         .onChange(of: streakStore.lastUpdatedAt) { _, _ in refreshRunningLearningActivity() }
+        .modifier(EffortRows(loop: env.studyLoop, achievements: achievementStore,
+                             isShown: selectedTab == .chat && env.r2Flags.isOn(.effortRewards)))
         // A started lesson opens in its OWN full-screen curriculum window — not
         // the chat tab, not a new mode. The starter prompt is sent behind the
         // scenes (see CurriculumLessonView / ChatViewModel.beginLesson).
@@ -395,6 +401,31 @@ struct AppShellView: View {
         }
     }
 
+    /// Study days are on and there is a Progress tab: it holds everything the
+    /// hub sheet does, so nothing opens the sheet.
+    private var hasOneProgress: Bool { showsStudyTabs && env.r2Flags.isOn(.studyDays) }
+
+    @ViewBuilder private var progressTab: some View {
+        if hasOneProgress {
+            LoopProgressView(launcher: env.studyLauncher, loop: env.studyLoop,
+                             showsEffort: env.r2Flags.isOn(.effortRewards)) {
+                ProgressHubSections(
+                    streakStore: streakStore, achievementStore: achievementStore, reminderStore: reminderStore,
+                    scheduler: scheduler, gamificationStore: gamificationStore,
+                    nextLessonId: progress.nextLessonId(in: trackStore.track), certificates: env.certificates)
+            }
+        } else {
+            StudyProgressView(
+                launcher: env.studyLauncher,
+                onOpenAILiteracy: { showProgress = true },
+                showsEffort: env.r2Flags.isOn(.effortRewards),
+                // The streak lives here, not in the chat's header.
+                barItem: AnyView(StreakChip(streakStore: streakStore, inNavigationBar: true,
+                                            action: { showProgress = true }))
+            )
+        }
+    }
+
     /// The tab bar. With Spec R2 on: Ask, Study, Progress, Learn AI.
     /// Otherwise the earlier four items. History and New chat are in the
     /// chat's header with either.
@@ -407,13 +438,7 @@ struct AppShellView: View {
                 StudyView(launcher: env.studyLauncher)
                     .tabItem { Label(StudyCopy.studyTitle, systemImage: "books.vertical") }
                     .tag(Tab.study)
-                StudyProgressView(
-                    launcher: env.studyLauncher,
-                    onOpenAILiteracy: { showProgress = true },
-                    // The streak lives here, not in the chat's header.
-                    barItem: AnyView(StreakChip(streakStore: streakStore, inNavigationBar: true,
-                                                action: { showProgress = true }))
-                )
+                progressTab
                     .tabItem { Label(StudyCopy.progressTitle, systemImage: "chart.bar.xaxis") }
                     .tag(Tab.progress)
                 curriculumTab
@@ -1119,6 +1144,7 @@ struct AppShellView: View {
         state.weekDone = week.done
         state.weekGoal = week.goal
         state.streakAtRisk = atRisk
+        if env.r2Flags.isOn(.studyDays) { state.studyDays = env.studyLoop.week.count }
         return state
     }
 #endif

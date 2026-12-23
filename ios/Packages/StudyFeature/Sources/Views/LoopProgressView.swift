@@ -1,0 +1,362 @@
+import SwiftUI
+import DesignSystem
+import PersistenceKit
+
+/// The one Progress screen (R2 fixes, section 8 items 3 to 5), in place of
+/// `StudyProgressView` and the engagement hub: study days this week with the
+/// goal, what is ready next, each skill once with its label, counts and
+/// dates, and what the student did on their own. `extras` holds the rest of
+/// the hub (certificates, reminders), which other modules own.
+///
+/// It never shows a percentage, a streak, an earlier week or a reset.
+public struct LoopProgressView<Extras: View>: View {
+    @Bindable var launcher: StudyLauncher
+    let loop: StudyLoopStore
+    let showsEffort: Bool
+    @ViewBuilder let extras: () -> Extras
+    /// The laurel and the week's wreath: earned since the student last looked.
+    @State private var merc = MercMotion()
+
+    public init(launcher: StudyLauncher, loop: StudyLoopStore, showsEffort: Bool,
+                @ViewBuilder extras: @escaping () -> Extras) {
+        self.launcher = launcher
+        self.loop = loop
+        self.showsEffort = showsEffort
+        self.extras = extras
+    }
+
+    private var bank: StudyBankModel { launcher.bank }
+    private var available: Bool { launcher.isAvailable() }
+
+    public var body: some View {
+        let state = LoopProgress(saved: bank.data, transient: bank.transient, now: launcher.now(), calendar: .current)
+        return NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: BrandSpacing.xl) {
+                    StudyDaysCard(loop: loop, merc: merc)
+                    nextCard(state)
+                    if !state.groups.isEmpty {
+                        section(StudyCopy.bySubjectTitle) {
+                            ForEach(state.groups) { group($0) }
+                        }
+                    }
+                    if !state.unsaved.isEmpty {
+                        section(bank.savesTopics ? StudyCopy.keptForNowTitle : StudyCopy.transientTitle) {
+                            note(bank.savesTopics ? StudyCopy.keptForNowNote : StudyCopy.notSavingNote)
+                            ForEach(state.unsaved) { group($0) }
+                        }
+                    }
+                    if !state.groups.isEmpty || !state.unsaved.isEmpty { note(StudyCopy.progressExplainer) }
+                    if showsEffort { EffortAchievementsView(earned: loop.earned, skills: state.skills) }
+                    extras()
+                }
+                .padding(.horizontal, BrandSpacing.lg)
+                .padding(.vertical, BrandSpacing.md)
+                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .background(BrandColor.background)
+            .navigationTitle(StudyCopy.progressTitle)
+        }
+        .mercStage(merc, size: 40)
+        .mercSkipsOnTouch(merc)
+        .onAppear { showNews(state) }
+        .onChange(of: ProgressSeen(state, days: loop.week.days)) { _, _ in showNews(state) }
+    }
+
+    /// One moment at a time: each skill that became "Kept it", and the study
+    /// day, since the last look. Nothing marks a day without one.
+    private func showNews(_ state: LoopProgress) {
+        let now = ProgressSeen(state, days: loop.week.days)
+        let before = launcher.progressSeen ?? now
+        launcher.progressSeen = now.remembering(before)
+        if !now.days.isSubset(of: before.days) { merc.send(.studyDayEarned(count: now.days.count)) }
+        if let skill = now.kept.subtracting(before.kept).map(\.uuidString).min() { merc.send(.keptIt(skill: skill)) }
+    }
+
+    /// What is ready next, and one button for it.
+    private func nextCard(_ state: LoopProgress) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            Text(StudyDays.nextLine(state.queue, calendar: .current))
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let first = state.queue.ready.first, let skill = state.data.skill(id: first.skillId) {
+                BrandButton(StudyCopy.practiceSkill(skill.shownName), style: .primary, isEnabled: available) {
+                    launcher.practice(skill: skill)
+                }
+            } else if launcher.canQuickReview {
+                BrandButton(StudyCopy.reviewAction, style: .primary, isEnabled: available) {
+                    launcher.startQuickReview()
+                }
+            }
+        }
+        .loopCard()
+    }
+
+    private func group(_ group: LoopProgress.Group) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            Text(group.subject)
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.text)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(group.rows) { row in
+                Button { launcher.practice(skill: row.skill) } label: { SkillStandingRow(standing: row.standing, merc: merc) }
+                    .buttonStyle(.plain)
+                    .disabled(!available)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint("Starts a new question on this skill")
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(BrandFont.caption)
+            .foregroundStyle(BrandColor.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What the screen lists, worked out from the bank.
+struct LoopProgress: Equatable {
+    struct Row: Equatable, Identifiable {
+        let skill: StudySkill
+        let standing: SkillStanding
+        var id: UUID { skill.id }
+    }
+
+    struct Group: Equatable, Identifiable {
+        let subject: String
+        let rows: [Row]
+        var id: String { subject }
+    }
+
+    /// The saved topics, each once, with this run's answers on them.
+    let data: StudyBankData
+    let groups: [Group]
+    /// This run's only: answered, and on no saved topic.
+    let unsaved: [Group]
+    /// Every topic on the screen, for the names beside the achievements.
+    let skills: [StudySkill]
+    let queue: ReviewQueue
+
+    init(saved: StudyBankData, transient: StudyBankData, now: Date, calendar: Calendar) {
+        let shown = saved.shown(with: transient)
+        data = shown.saved
+        skills = shown.saved.skills + shown.unsaved.skills
+        queue = ReviewQueue(data: data, tests: [], now: now, calendar: calendar)
+        groups = Self.groups(data, now: now, calendar: calendar)
+        unsaved = Self.groups(shown.unsaved, now: now, calendar: calendar)
+    }
+
+    private static func groups(_ data: StudyBankData, now: Date, calendar: Calendar) -> [Group] {
+        let standings = Dictionary(uniqueKeysWithValues: SkillStanding.all(in: data, now: now, calendar: calendar)
+            .map { ($0.skillId, $0) })
+        return ProgressSummary(data: data).groups.map { group in
+            Group(subject: group.subject, rows: group.skills.compactMap { progress in
+                standings[progress.skill.id].map { Row(skill: progress.skill, standing: $0) }
+            })
+        }
+    }
+}
+
+/// What the Progress screen showed when the student last looked at it, for
+/// what is new. In memory only: a launch starts from what is there then.
+struct ProgressSeen: Equatable {
+    var kept: Set<UUID> = []
+    /// Every skill listed, kept or not.
+    var skills: Set<UUID> = []
+    /// The days themselves: a new week's first is new, though it counts fewer.
+    var days: Set<StudyDay> = []
+
+    init(_ state: LoopProgress, days: [StudyDay]) {
+        let rows = (state.groups + state.unsaved).flatMap(\.rows)
+        self.init(kept: Set(rows.filter { $0.standing.label == .keptIt }.map(\.id)), skills: Set(rows.map(\.id)), days: Set(days))
+    }
+
+    init(kept: Set<UUID>, skills: Set<UUID>, days: Set<StudyDay>) {
+        self.kept = kept
+        self.skills = skills
+        self.days = days
+    }
+
+    /// What has been seen so far. Clearing saved topics and undoing it brings
+    /// back what was there: that is not news. A skill still listed that is no
+    /// longer kept can be kept again, and that is.
+    func remembering(_ before: ProgressSeen) -> ProgressSeen {
+        var all = self
+        all.kept.formUnion(before.kept.subtracting(skills))
+        all.days.formUnion(before.days)
+        return all
+    }
+}
+
+/// A skill's name, its label and the counts and dates behind it.
+struct SkillStandingRow: View {
+    let standing: SkillStanding
+    var merc: MercMotion? = nil
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            if typeSize.isAccessibilitySize {
+                name
+                label
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    name
+                    Spacer(minLength: BrandSpacing.sm)
+                    label
+                }
+            }
+            if standing.answered > 0 {
+                Text(standing.summary(calendar: .current))
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(BrandSpacing.md)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var name: some View {
+        if let merc, standing.label == .keptIt {
+            LaurelBadge(merc, skill: standing.skillId.uuidString, isKept: true) { plainName }
+        } else {
+            plainName
+        }
+    }
+
+    private var plainName: some View {
+        Text(NotationText.display(standing.name))
+            .font(BrandFont.body)
+            .foregroundStyle(BrandColor.text)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(NotationText.spoken(standing.name))
+    }
+
+    private var label: some View {
+        Text(standing.label.title)
+            .font(BrandFont.caption.weight(.semibold))
+            .foregroundStyle(standing.isCheckDue ? BrandColor.accentText : BrandColor.textSecondary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, typeSize.isAccessibilitySize ? 10 : 6)
+            .padding(.vertical, 2)
+            // Not a capsule: at the largest text the label takes two lines,
+            // and a capsule's ends would cut through them.
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).stroke(BrandColor.border, lineWidth: 1))
+            .layoutPriority(1)
+    }
+}
+
+/// "2 study days this week. Your goal is 3." and the goal.
+struct StudyDaysCard: View {
+    let loop: StudyLoopStore
+    let merc: MercMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                    LoopSectionTitle(LoopCopy.studyDaysTitle)
+                    Text(loop.week.line)
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("studydays.line")
+                }
+                Spacer(minLength: 0)
+                // The week's wreath grows a leaf for each study day, with him
+                // inside it. The line beside it says the same.
+                WeekWreath(merc, days: loop.week.count, size: 72, label: loop.week.line)
+                    .accessibilityHidden(true)
+                    .overlay { Color.clear.frame(width: 36, height: 40).mercSpot(.home) }
+            }
+            Text(LoopCopy.studyDaysNote)
+                .font(BrandFont.caption)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Stepper(value: Binding(get: { loop.goal }, set: { loop.setGoal($0) }), in: StudyDays.goalRange) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(LoopCopy.goalTitle)
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.text)
+                    Text(LoopCopy.goalOption(loop.goal))
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                }
+            }
+            .accessibilityValue(LoopCopy.goalOption(loop.goal))
+            .accessibilityIdentifier("studydays.goal")
+        }
+        .loopCard()
+    }
+}
+
+/// The effort achievements the student has, newest first: what happened and
+/// when. No locked ones and no count, so there is nothing to collect.
+struct EffortAchievementsView: View {
+    let earned: [EffortAchievement]
+    let skills: [StudySkill]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            LoopSectionTitle(LoopCopy.earnedTitle)
+            if earned.isEmpty {
+                Text(LoopCopy.earnedEmpty)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(earned.enumerated()), id: \.offset) { _, achievement in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(achievement.title)
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.text)
+                    Text(Self.detail(achievement, skills: skills))
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    static func detail(_ achievement: EffortAchievement, skills: [StudySkill], calendar: Calendar = .current,
+                       locale: Locale = .current) -> String {
+        LoopCopy.earned(achievement.detail, skill: achievement.skill(in: skills)?.shownName,
+                        date: StudyCopy.shortDate(achievement.at, calendar: calendar, locale: locale))
+    }
+}
+
+private struct LoopSectionTitle: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(BrandFont.subheading)
+            .foregroundStyle(BrandColor.text)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private extension View {
+    func loopCard() -> some View {
+        padding(BrandSpacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg))
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg).stroke(BrandColor.border, lineWidth: 1))
+    }
+}

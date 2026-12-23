@@ -58,6 +58,31 @@ struct ClearUndoTests {
         #expect(relaunched.pendingSet(id: waiting[0].id, on: .saved) != nil)
     }
 
+    @Test("The study days and what was earned come back with the topics, and stay after a relaunch")
+    func studyDays() async throws {
+        let name = "ClearUndoTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = InMemoryStudyBankStore()
+        let prefs = makeBank().1
+        let loop = StudyLoopStore(defaults: defaults)
+        let bank = StudyBankModel(store: store, preferences: prefs, loop: loop)
+        try await fill(bank)
+        let earned = loop.earned
+        #expect(loop.week.count == 1 && earned.map(\.kind) == [.ownAnswer])
+
+        bank.clearSavedTopics()
+        #expect(loop.isEmpty && loop.justEarned.isEmpty && StudyLoopStore(defaults: defaults).isEmpty)
+
+        #expect(bank.undoClear())
+        #expect(loop.week.count == 1 && loop.earned == earned)
+        #expect(loop.justEarned.isEmpty, "nothing new was earned")
+        #expect(StudyLoopStore(defaults: defaults).earned == earned)
+
+        bank.eraseAll()
+        #expect(!bank.undoClear() && loop.isEmpty)
+    }
+
     @Test("Closing the app ends it: nothing cleared is on the device to come back")
     func appCloses() async throws {
         let store = InMemoryStudyBankStore()
@@ -144,7 +169,7 @@ struct ClearUndoTests {
     @Test("Both confirmations say what ends the undo, in the same words")
     func confirmationWords() throws {
         let ends = "You can undo this right after, but not once you practice, save a topic, answer or correct Merc, delete a chat or leave the app."
-        #expect(StudyCopy.clearMessage.hasSuffix(ends))
+        for studyDays in [true, false] { #expect(StudyCopy.clearMessage(studyDays: studyDays).hasSuffix(ends)) }
         // Settings can't see StudyFeature, so its copy is read as source.
         let settings = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

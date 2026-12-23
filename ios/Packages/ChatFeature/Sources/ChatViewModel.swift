@@ -116,6 +116,22 @@ public final class ChatViewModel {
     /// sequence. Every other card is inert until explicitly reactivated.
     public private(set) var activeCoachMessageId: UUID?
 
+    // MARK: - Commit first (rules and methods in `CommitPrompt.swift`)
+
+    /// "Before I show you: where are you on this?", over the reply it names.
+    /// Nil: nothing is held behind it.
+    public internal(set) var commitPrompt: CommitPrompt?
+    /// The reply a tap on the line showed: VoiceOver reads it out.
+    var revealedByCommit: UUID?
+    /// When things happened around the newest line.
+    @ObservationIgnored var commitTimeline: CommitTimeline?
+    /// That turn's: what the line records waits for it.
+    @ObservationIgnored var commitCredit: TurnCredit?
+    @ObservationIgnored var commitFirstOn = false
+    /// The finished card "Your turn: one like it" shows under (`YourTurn.swift`).
+    public internal(set) var yourTurnMessageId: UUID?
+    @ObservationIgnored var yourTurnOn = false
+
     /// The student flipped the composer's "Replying to Merc's question"
     /// label: the draft goes as a new question. Reset after each send.
     public var sendDraftAsNewQuestion = false
@@ -440,6 +456,8 @@ public final class ChatViewModel {
     /// still open is set aside (folded, one tap from live again), so no card
     /// comes back open but dead (final review composer F1).
     private func adoptCoachState(of convo: StoredConversation?) {
+        yourTurnMessageId = nil
+        revealedByCommit = nil
         threadTutoring = convo?.tutoring.flatMap(TutoringStyle.init(rawValue:))
         let open = messages.indices.filter { messages[$0].role == .assistant && messages[$0].coach?.status == .open }
         activeCoachMessageId = open.last.map { messages[$0].id }
@@ -600,6 +618,10 @@ public final class ChatViewModel {
         case .failed:
             settleTrailingFailedReply()
         }
+        // The last answer was still behind its line: it shows, unread.
+        endCommit(.abandoned)
+        yourTurnMessageId = nil
+        let mercAnswered = messages.contains { $0.role == .assistant && !$0.content.isEmpty }
 
         // A photo-only turn must never carry empty content: Anthropic
         // rejects empty user text when the thread is replayed on later
@@ -665,6 +687,10 @@ public final class ChatViewModel {
         let assistantId = assistantPlaceholder.id
         if case .question = kind, countsAsQuestion, !isLessonConversation, telemetry != nil {
             questionAnswerIds.insert(assistantId)
+        }
+        if case .question = kind, countsAsQuestion {
+            beginCommit(for: assistantId, text: text, hasPhoto: attachedImage != nil, mercAnswered: mercAnswered,
+                        credit: credit)
         }
         startReplyWait(for: assistantId)
 
@@ -826,6 +852,8 @@ public final class ChatViewModel {
         guard !last.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if case .sending = phase { return }
         if case .streaming = phase { return }
+        // The answer was still behind its line: it shows.
+        endCommit(.abandoned)
 
         // Mirror `send()`'s housekeeping: the guard above means a failed
         // trailing reply has text, so it stays as a cut-off reply on the wire.
@@ -960,6 +988,7 @@ public final class ChatViewModel {
     private func finishAnswer(assistantId: UUID, serverMessageId: String?, options: ChatRequestOptions,
                               credit: TurnCredit?, isSafetyTurn: Bool) {
         flushPendingDelta(to: assistantId)
+        markCommit(.answerDone, for: assistantId)
         guard let idx = messages.firstIndex(where: { $0.id == assistantId }) else { return }
         messages[idx].status = .idle
         // The blank line the model wrote before its card block streamed in
@@ -987,6 +1016,9 @@ public final class ChatViewModel {
     /// takes focus; a repeated frame changes nothing.
     private func applyCoachEvent(_ event: CoachEvent, to assistantId: UUID, requestId: String?,
                                  conversationId requestConversationId: UUID? = nil) {
+        // Merc had no question here: a safety reply (the wire doesn't say
+        // so), or one that asks for a detail. It never waits for a tap.
+        if event.status == .none, event.reason != "dropped" { endCommit(.shownAtOnce, for: assistantId) }
         #if DEBUG && os(iOS)
         ChatTurnTiming.received("card", sentAt: messages.last?.createdAt)
         #endif
@@ -1090,6 +1122,7 @@ public final class ChatViewModel {
         let before = messages.first { $0.id == id }?.coach
         updateCard(id) { $0.apply(event, reply: reply) }
         let after = messages.first { $0.id == id }?.coach
+        offerYourTurn(for: id, before: before, after: after)
         if before?.submission != nil, before != after, event.resolution?.by != .merc {
             noteCardAnswered(after, messageId: id, conversationId: conversationId)
         }
@@ -1117,13 +1150,15 @@ public final class ChatViewModel {
     /// (the blank line streamed before the card block) is left alone: a
     /// content change here would make the list follow the bottom and scroll
     /// the answer up under the card (spec §5.2).
-    private func completeAfterAnswer(assistantId: UUID, response: ChatResponse, cardMessageId: UUID?) {
+    private func completeAfterAnswer(assistantId: UUID, response: ChatResponse, cardMessageId: UUID?,
+                                     submissionId: String?) {
         if let idx = messages.firstIndex(where: { $0.id == assistantId }) {
             var message = messages[idx]
             let final = Self.trailingTrimmed(response.reply)
             if !final.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                final != Self.trailingTrimmed(message.content) {
                 message.content = response.reply
+                if CommitPrompt.mustShow(response.reply) { endCommit(.shownAtOnce, for: assistantId) }
             }
             message.coach = message.coach?.completing()
             if message != messages[idx] {
@@ -1131,7 +1166,17 @@ public final class ChatViewModel {
                 persistUpdate(of: message)
             }
         }
-        if let cardMessageId { updateCard(cardMessageId) { $0.replyEnded() } }
+        if let cardMessageId, !hasNewerReply(cardMessageId, than: submissionId) {
+            updateCard(cardMessageId) { $0.replyEnded() }
+        }
+    }
+
+    /// The student has already answered the card's next question, while the
+    /// stream of the answer before (`submissionId`) was still closing: its end
+    /// says nothing about the new one.
+    private func hasNewerReply(_ cardMessageId: UUID, than submissionId: String?) -> Bool {
+        guard let current = messages.first(where: { $0.id == cardMessageId })?.coach?.submission else { return false }
+        return current.id != submissionId
     }
 
     static func trailingTrimmed(_ text: String) -> String {
@@ -1149,7 +1194,7 @@ public final class ChatViewModel {
     /// turn never got its `coach_state` leaves the card open with the same
     /// submission, never shown "Done" (final review composer F4): a tapped
     /// choice is held, to go out again. A refusal of the reply closes it.
-    private func endCardStream(assistantId: UUID, cardMessageId: UUID?, reason: String,
+    private func endCardStream(assistantId: UUID, cardMessageId: UUID?, submissionId: String?, reason: String,
                                rejection code: String? = nil) {
         if let idx = messages.firstIndex(where: { $0.id == assistantId }), let current = messages[idx].coach {
             let next = current.endingWithoutCard(reason: reason)
@@ -1162,7 +1207,7 @@ public final class ChatViewModel {
                 }
             }
         }
-        guard let cardMessageId else { return }
+        guard let cardMessageId, !hasNewerReply(cardMessageId, than: submissionId) else { return }
         if let code { rejectCardReply(cardMessageId, code: code) } else { updateCard(cardMessageId) { $0.replyCutOff() } }
     }
 
@@ -1315,6 +1360,10 @@ public final class ChatViewModel {
             }
             return
         }
+        // Help is never behind a tap.
+        endCommit(.shownAtOnce, for: assistantId)
+        // Nor is there a next problem after it.
+        yourTurnMessageId = nil
         messages[idx].coach = nil
         if notice.needsSupport {
             messages[idx].needsSupport = true
@@ -1362,6 +1411,8 @@ public final class ChatViewModel {
     private func closeForAge(assistantId: UUID, askedId: UUID?, cardMessageId: UUID?,
                              conversationId requestConversationId: UUID?) {
         isClosedForAge = true
+        endCommit(.shownAtOnce)
+        yourTurnMessageId = nil
         if let cardMessageId {
             updateCard(cardMessageId) { $0.forgetReply() }
             // The student is in another thread by now.
@@ -1395,7 +1446,9 @@ public final class ChatViewModel {
     /// The open card the draft looks like an answer to, whichever way the
     /// student set the label. Drives whether the label shows at all.
     public var composerReplyCandidate: UUID? {
-        guard coachEnabled, let id = activeCoachMessageId, pendingImage == nil, !isPreparingAttachment,
+        // A card behind the commit line is one the student hasn't seen.
+        guard coachEnabled, let id = activeCoachMessageId, id != commitPrompt?.messageId,
+              pendingImage == nil, !isPreparingAttachment,
               let card = messages.first(where: { $0.id == id })?.coach, card.status == .open, card.heldChoiceId == nil,
               CoachReplyClassifier.looksLikeReply(draft) else { return nil }
         return id
@@ -1553,13 +1606,16 @@ public final class ChatViewModel {
             }
             let before = messages.first { $0.id == messageId }?.coach
             updateCard(messageId, change)
-            if before != messages.first(where: { $0.id == messageId })?.coach {
+            let after = messages.first { $0.id == messageId }?.coach
+            offerYourTurn(for: messageId, before: before, after: after)
+            if before != after {
                 cardMoved(to: reply.state, cardMessageId: messageId)
             }
         case .failure(let error):
             guard isHere, messages.first(where: { $0.id == messageId })?.coach?.card?.turn == asked.turn else { return }
             switch error {
             case APIError.crisisSupport:
+                yourTurnMessageId = nil
                 cardHelp[messageId] = .support
             case CoachHelpError.unsupported:
                 coachHelper = nil
@@ -1688,7 +1744,7 @@ public final class ChatViewModel {
     /// aside or dismissed). It never covers an answer or a live card, and an
     /// old thread reopened from History never brings it back (spec §6).
     public var showsStudyInvitation: Bool {
-        guard let study = studyTopics, study.offersInvitation, coachEnabled, !isReplying,
+        guard let study = studyTopics, study.offersInvitation, coachEnabled, !isReplying, commitPrompt == nil,
               messages.last?.needsSupport != true else { return false }
         return messages.contains { message in
             guard liveStudyExchanges.contains(message.id), let card = message.coach, card.bankEligible,
@@ -2026,6 +2082,7 @@ public final class ChatViewModel {
     /// Cancel any in-flight request. The assistant bubble is marked
     /// failed so the user sees why it stopped.
     public func cancel() {
+        endCommit(.abandoned)
         streamingTask?.cancel()
         streamingTask = nil
         // A card reply cut off by Stop: its card is open again (Retry
@@ -2196,6 +2253,7 @@ public final class ChatViewModel {
     /// always tagged with `currentMode` so the "every conversation is
     /// mode-locked" invariant holds.
     public func startNewConversation() {
+        endCommit(.abandoned)
         streamingTask?.cancel()
         streamingTask = nil
         discardPendingDelta()
@@ -2289,6 +2347,7 @@ public final class ChatViewModel {
             return false
         }
 
+        endCommit(.abandoned)
         streamingTask?.cancel()
         streamingTask = nil
         discardPendingDelta()
@@ -2429,6 +2488,7 @@ public final class ChatViewModel {
             if let style { threadTutoring = style }
             return
         }
+        endCommit(.abandoned)
         lastRequest = nil   // a failed request must not replay into this thread
         if let id = latestConversationId(in: mode, style: style),
            let convo = store.loadConversation(conversationId: id) {
@@ -2704,6 +2764,7 @@ public final class ChatViewModel {
         }
 
         do {
+            markCommit(.requestStarted, for: assistantId)
             let stream = chatClient.streamChat(
                 messages: history,
                 sessionId: sessionId,
@@ -2740,7 +2801,8 @@ public final class ChatViewModel {
                         if take(response.safety.map { SafetyNotice(kind: $0) }) { return }
                         settle(reply: response.reply)
                         completeAfterAnswer(assistantId: assistantId, response: response,
-                                            cardMessageId: cardMessageId)
+                                            cardMessageId: cardMessageId,
+                                            submissionId: options.coach?.submissionId)
                         if let held = ChatMode(rawValue: response.mode) {
                             serverModes.record(held, for: sessionId)
                         }
@@ -2749,11 +2811,12 @@ public final class ChatViewModel {
                     case .refusal, .streamError:
                         readCutOffReply()
                         settle()
-                        endCardStream(assistantId: assistantId, cardMessageId: cardMessageId, reason: "error")
+                        endCardStream(assistantId: assistantId, cardMessageId: cardMessageId,
+                                      submissionId: options.coach?.submissionId, reason: "error")
                         return
                     case .coachRejected(let code, _):
-                        endCardStream(assistantId: assistantId, cardMessageId: cardMessageId, reason: "error",
-                                      rejection: code)
+                        endCardStream(assistantId: assistantId, cardMessageId: cardMessageId,
+                                      submissionId: options.coach?.submissionId, reason: "error", rejection: code)
                         return
                     case .delta, .status, .answerDone, .safety:
                         continue
@@ -2774,6 +2837,7 @@ public final class ChatViewModel {
                     if !sawAnyDelta { ChatTurnTiming.received("token", sentAt: messages.last?.createdAt) }
                     #endif
                     sawAnyDelta = true
+                    markCommit(.firstText, for: assistantId)
                     if phase == .sending { phase = .streaming }
                     receiveDelta(text, to: assistantId)
 
@@ -2886,7 +2950,8 @@ public final class ChatViewModel {
             if answerDone {
                 readCutOffReply()
                 settle()
-                endCardStream(assistantId: assistantId, cardMessageId: cardMessageId, reason: "missing")
+                endCardStream(assistantId: assistantId, cardMessageId: cardMessageId,
+                              submissionId: options.coach?.submissionId, reason: "missing")
                 return
             }
 
@@ -2919,7 +2984,8 @@ public final class ChatViewModel {
                 if !Task.isCancelled {
                     readCutOffReply()
                     settle()
-                    endCardStream(assistantId: assistantId, cardMessageId: cardMessageId, reason: "error")
+                    endCardStream(assistantId: assistantId, cardMessageId: cardMessageId,
+                                  submissionId: options.coach?.submissionId, reason: "error")
                 }
                 return
             }
@@ -3053,6 +3119,7 @@ public final class ChatViewModel {
         // Scrub control markers as they stream so a legacy `[TEST_PASSED]`
         // never flashes in the transcript.
         messages[idx].content = isLessonConversation ? LessonMarker.removingMarkers(combined) : combined
+        if commitPrompt != nil, CommitPrompt.mustShow(combined) { endCommit(.shownAtOnce, for: id) }
     }
 
     private func discardPendingDelta() {
@@ -3069,6 +3136,8 @@ public final class ChatViewModel {
         guard isLessonConversation else {
             messages[idx].content = fullReply
             messages[idx].status = .idle
+            markCommit(.answerDone, for: assistantId)
+            if CommitPrompt.mustShow(fullReply) { endCommit(.shownAtOnce, for: assistantId) }
             persistMessage(messages[idx])
             creditAnswer(at: idx, to: credit)
             return
@@ -3160,12 +3229,15 @@ public final class ChatViewModel {
                                    retryWait: TimeInterval? = nil) {
         // Keep whatever had streamed: the failed bubble shows it.
         if let id = assistantId { flushPendingDelta(to: id) }
+        // An error shows as one, not behind the line.
+        endCommit(.shownAtOnce, for: assistantId)
         if let id = assistantId, let idx = messages.firstIndex(where: { $0.id == id }) {
             // Cut off (Stop, a dropped connection) with both hotlines given
             // and no frame yet: a crisis reply, as in `runStream`.
             if messages[idx].role == .assistant, !messages[idx].needsSupport,
                LessonCrisisGuard.isHandoff(messages[idx].content) {
                 messages[idx].needsSupport = true
+                yourTurnMessageId = nil
                 lastRequest?.credit?.drop()
                 closeCardForCrisis(lastRequest?.options.coach.flatMap { reply in
                     messages.last { $0.coach?.card?.cardId == reply.cardId }?.id

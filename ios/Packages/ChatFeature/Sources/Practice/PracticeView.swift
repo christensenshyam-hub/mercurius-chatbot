@@ -15,8 +15,12 @@ public struct PracticeView: View {
 
     @State private var reportFeedback: ReportFeedback?
 
-    public init(model: PracticeSessionModel, dismissAction: @escaping () -> Void) {
+    /// Merc sits on the problem's card ("Your turn" is on).
+    private let perches: Bool
+
+    public init(model: PracticeSessionModel, perches: Bool = false, dismissAction: @escaping () -> Void) {
         _model = State(initialValue: model)
+        self.perches = perches
         self.dismissAction = dismissAction
     }
 
@@ -117,7 +121,7 @@ public struct PracticeView: View {
             CrisisSupportView(closeTitle: "Close", onClose: dismissAction)
         case .ready:
             if let state = model.current {
-                PracticeItemPanel(state: state, notice: model.notice, driver: model,
+                PracticeItemPanel(state: state, notice: model.notice, driver: model, perches: perches,
                               onReport: { report($0, explanation: true) })
                 if model.saveFailed { UnsavedAnswerNote { model.retrySave() } }
                 afterItem(state)

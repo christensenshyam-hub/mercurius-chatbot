@@ -287,6 +287,14 @@ struct HomeView: View {
         VStack(spacing: BrandSpacing.md) {
             if state.showsWeek {
                 weekRow
+                if let line = state.studyDaysLine {
+                    Text(line)
+                        .font(BrandFont.roundedCaption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                }
             } else if let line = state.basicsProgressLine {
                 // Basics: lessons finished, in words — no ring, no goal.
                 Text(line)

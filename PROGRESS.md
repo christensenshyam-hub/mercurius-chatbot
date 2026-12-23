@@ -2995,3 +2995,54 @@ A second agent read the diff against section 7. No blocker. Fixed:
 - `testPracticeChecksThenSeals` looked for a formula as drawn; a label holds the spoken form ("B, O 2").
 
 Suites on the merged tree: `npm test` 4092 of 4092; `swift test` without `LoopbackNetworkTests` 2596 of 2596 in 405 suites; `ci-compat-lint` 0; iOS and Mac builds pass; `MercChatMotionUITests` 8 of 8, `MercGalleryUITests` 2 of 2, the two card height tests and the report flag test pass.
+
+## R2F: pass 4 merged into pass 6 (branch r2f-loop, 2026-12-22)
+
+- Pass 4's layout, pass 6's behavior. The commit line sits in the reply's place, under Merc's name and at the full text width
+  (`CommitPromptRow`). A tap shows the answer where the send put it; a question that waited behind the line then scrolls or gets
+  the pill as one that arrives (`CardArrival(revealed:)`).
+- "Your turn: one like it" and "Not now" are inside the card that just ended, in place of its own button. While
+  `yourTurnDefault` is on, "Try one on your own" on a closed card is a quiet button; with the flag off it is pass 4's main button.
+- An effort achievement earned in practice over the chat is a row in that thread that says what happened (`EffortRows`,
+  `EarnedRow(detail:)`). One earned elsewhere shows on Progress only. No row is drawn under a reply that brought help.
+- Undo of "Clear saved topics" puts back the study days and what was earned (`StudyLoopStore.restore`). Both confirmations name
+  them and say what ends the undo.
+- With study days on there is one Progress screen and no streak chip; with it off, pass 4's chip is on the Progress tab.
+- The answer VoiceOver reads after a tap on the commit line has no Markdown marks.
+- Skill names on Study, Progress and Saved topics go through `NotationText`.
+- UI tests changed, compiled and not run here: `CardFitsUITests` and `ExplanationLabelUITests` tap the commit line first (it is on
+  by default); `CommitFirstUITests` finds "Your turn" inside the card.
+
+## Pass 6: "Done when" (2026-12-22)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Unit tests cover every label transition with dated fixtures, the study-day rule and the removal of message-count rewards | Pass | `ProgressLabelTests` ("Every rule and every move between labels, with dates", and that an unaided first answer is the only thing that counts), `StudyDaysTests`, `StudyLoopStoreTests`, `AchievementPolicyTests` ("message counts, modes, streaks, chat quizzes and unit tests earn nothing") |
+| A UI test shows the commit prompt on a new problem, reveals the answer on each of the three taps, and skips the prompt when the message contains an attempt | Pass | `CommitFirstUITests` 11 of 11 on the merged tree, mock relay: one test for each tap, `testAMessageWithAnAttemptSkipsTheLine`, and `testATapAtOnceKeepsStreaming` |
+| The log shows the answer request starting before the commit tap | Pass | Log category `commitFirst` (numbers only), read from the simulator during `CommitFirstUITests` on the merged tree: `shown +0ms`, `request_started +160ms`, `first_text +199ms`, `answer_done +266ms`, `tapped +1824ms` |
+
+### Pass 5's moves, wired here
+
+- Hands behind his back while the commit line waits, then he steps aside (`MercLine`, `CommitPromptRow`); the Perch on a "Your turn" problem and the hop down on its result (`PracticeItemPanel(perches:)`); the week wreath on Progress and the laurel round a skill that is "Kept it" (`LoopProgressView`).
+- **Not recorded on their real screens:** the wreath's new leaf and the laurel's flight. The gallery shows both and unit tests cover when they are sent; nobody has watched them on Progress itself.
+
+### Review and what it changed
+
+A second agent read the diff against section 8. No blocker. Fixed:
+
+- A new week's first study day got no leaf moment, because only a count was compared (1 is less than last week's 3). The days themselves are compared now (`ProgressSeenTests`).
+- Clearing saved topics and tapping Undo played the wreath, and could play the laurel, for nothing earned. What was already seen is remembered through it.
+- The Perch showed with `yourTurnDefault` off. It goes with the flag now.
+
+### Runs on the merged tree (passes 1 to 6)
+
+| Run | Result |
+|---|---|
+| Swift suite on the Mac, without `LoopbackNetworkTests` | 2760 of 2760 |
+| Node suite | 4092 of 4092 |
+| Mac build, signed iOS UI-test build, `ci-compat-lint.py` | Succeed, 0 findings |
+| `CommitFirstUITests` | 11 of 11 |
+| `MercChatMotionUITests`, `MercGalleryUITests` | 9 of 9 and 2 of 2, second run. In the first run 5 failed, and in the next 3: the tests were older than the commit line and never tapped it, or looked for the button "Your turn" has replaced. The mid-delivery tap test and the exact-order test run with `commitFirst` off, as pass 5 wrote them; a new test holds that nothing is delivered until the tap |
+| `CardFitsUITests` | 10 of 10 over two runs. `testScrolledAwayGetsAPill` failed first: it expected a commit line on a follow-up, which gets none |
+
+Screens looked at: the commit line with Merc's hands behind his back, the answer it reveals, "Your turn", the Perch on the practice problem, Progress with the week wreath. Nothing clipped.

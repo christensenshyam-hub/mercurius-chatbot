@@ -60,7 +60,7 @@ public struct MacSettingsWindowView: View {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive, action: deleteData)
         } message: {
-            Text(PrivacyDraftCopy.deleteAlert(studyAlso: false, device: "Mac"))
+            Text(PrivacyDraftCopy.deleteAlert(studyAlso: false, showsStreak: model.showsStreak, device: "Mac"))
         }
         .modifier(DeleteFailureAlert(
             message: $deleteFailure,
@@ -150,7 +150,7 @@ public struct MacSettingsWindowView: View {
             } header: {
                 Text("Your data")
             } footer: {
-                Text(PrivacyDraftCopy.deleteFooter(device: "Mac"))
+                Text(PrivacyDraftCopy.deleteFooter(showsStreak: model.showsStreak, device: "Mac"))
                     .foregroundStyle(Night.ink3)
             }
 

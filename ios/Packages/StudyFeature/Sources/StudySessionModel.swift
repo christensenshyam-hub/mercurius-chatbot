@@ -771,7 +771,13 @@ public final class StudySessionModel: PracticeItemDriving {
     /// A test holds its answers (saved, so they survive a relaunch).
     private func holdAnswer(_ state: PracticeItemState) {
         guard !feedback, !reviewing else { return }
-        session.responses[state.item.itemId] = Self.response(state.answer)
+        let itemId = state.item.itemId, response = Self.response(state.answer)
+        // Another answer than the one sent: a submission of its own.
+        if session.responses[itemId] != response {
+            session.submissionIds[itemId] = nil
+            session.submittedAt?[itemId] = nil
+        }
+        session.responses[itemId] = response
         persist()
     }
 
@@ -784,6 +790,15 @@ public final class StudySessionModel: PracticeItemDriving {
             return stored
         }
         return makeId()
+    }
+
+    /// Keep what is about to be sent, and when that answer was first sent.
+    private func note(_ submission: PracticeSubmission, for itemId: String, at date: Date) {
+        if session.submissionIds[itemId] != submission.submissionId || session.submittedAt?[itemId] == nil {
+            session.submittedAt = (session.submittedAt ?? [:]).merging([itemId: date]) { $1 }
+        }
+        session.responses[itemId] = Self.response(submission.response)
+        session.submissionIds[itemId] = submission.submissionId
     }
 
     /// Practice: check the answer on screen (then, after a miss, the one
@@ -799,8 +814,7 @@ public final class StudySessionModel: PracticeItemDriving {
         guard let submission = state.beginSubmit(newId: newId) else { return }
         let itemId = state.item.itemId
         states[index] = state
-        session.responses[itemId] = Self.response(submission.response)
-        session.submissionIds[itemId] = submission.submissionId
+        note(submission, for: itemId, at: now())
         persist()
         notice = nil
         do {
@@ -831,13 +845,14 @@ public final class StudySessionModel: PracticeItemDriving {
         defer { submitting = false }
         notice = nil
         var submissions: [PracticeSubmission] = []
+        let sent = now()
         for i in states.indices where states[i].result == nil {
             var state = states[i]
             let newId = submissionId(for: state)
             guard let submission = state.beginSubmit(newId: newId) else { continue }
             states[i] = state
-            session.responses[state.item.itemId] = Self.response(submission.response)
-            session.submissionIds[state.item.itemId] = submission.submissionId
+            // A millisecond apart, so their order survives saving.
+            note(submission, for: state.item.itemId, at: sent.addingTimeInterval(0.001 * Double(submissions.count)))
             submissions.append(submission)
         }
         persist()
@@ -907,7 +922,8 @@ public final class StudySessionModel: PracticeItemDriving {
                                                     counted: result.eligible && !state.isExcluded)
         }
         if let skillId = kept[itemId]?.skillId, let submissionId = state.submission?.submissionId {
-            let attempt = StudyAttempt(itemId: itemId, skillId: skillId, submissionId: submissionId, at: now(),
+            let attempt = StudyAttempt(itemId: itemId, skillId: skillId, submissionId: submissionId,
+                                       at: min(session.submittedAt?[itemId] ?? now(), now()),
                                        correct: correct, isFirst: true, serverEligible: result.eligible,
                                        origin: result.origin ?? state.item.origin, reason: result.reason)
             unsaved.append(attempt)

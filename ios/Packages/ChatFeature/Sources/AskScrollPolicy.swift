@@ -245,12 +245,18 @@ struct AskScrollPolicy: Equatable, Sendable {
 }
 
 /// Which part of which card just became new, from two readings of the
-/// thread's cards. A card that came with its thread is not news.
+/// thread's cards. A card that came with its thread is not news; one that
+/// waited behind the commit line is, once the tap shows it (`revealed`).
 struct CardArrival: Equatable {
     let messageId: UUID
     let part: MercAsksCard.Part
 
-    init?(from old: [UUID: CoachCardState], to new: [UUID: CoachCardState]) {
+    init?(from old: [UUID: CoachCardState], to new: [UUID: CoachCardState], revealed: UUID? = nil) {
+        if let revealed, old[revealed] == nil, let card = new[revealed], card.status == .open, card.card != nil {
+            messageId = revealed
+            part = .lead
+            return
+        }
         for (id, card) in new {
             guard let before = old[id], before != card, let part = Self.part(from: before, to: card) else { continue }
             messageId = id

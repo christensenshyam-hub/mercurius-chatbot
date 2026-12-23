@@ -16,7 +16,7 @@ struct EarnedInset: ViewModifier {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let earned = store.lastEarned {
-                    EarnedRow(title: earned.title, symbol: earned.symbol)
+                    EarnedRow(title: earned.title, symbol: earned.symbol, detail: earned.effortDetail)
                         .padding(.horizontal, BrandSpacing.lg)
                         .padding(.vertical, BrandSpacing.sm)
                         .background(BrandColor.background)

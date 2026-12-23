@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import NetworkingKit
 @testable import ChatFeature
+import PersistenceKit
 
 // R2 fixes section 6 item 2: the iPhone's Ask chat.
 
@@ -219,6 +220,27 @@ struct CardArrivalTests {
         var over = sent
         over.replyEnded()
         #expect(arrival(sent, over) == .outcome)
+    }
+
+    @Test("A question that waited behind the commit line is news when the tap shows it, once")
+    func revealed() {
+        let open = CoachCardState(status: .open, card: card(), token: "t")
+        #expect(CardArrival(from: [:], to: [id: open], revealed: id)?.part == .lead)
+        #expect(CardArrival(from: [id: open], to: [id: open], revealed: id) == nil)
+        #expect(CardArrival(from: [:], to: [id: open], revealed: UUID()) == nil, "another reply's tap")
+        #expect(CardArrival(from: [:], to: [id: .pending], revealed: id) == nil)
+        #expect(CardArrival(from: [id: .pending], to: [id: open], revealed: id)?.part == .lead, "it came after the tap")
+    }
+
+    @Test("Achievement rows wait for the reply to end, and are never under a reply that brought help")
+    @MainActor
+    func earnedRows() {
+        let waiting = [Achievement(id: "effort.ownAnswer.1", title: "Your own answer", detail: "You did it.", symbol: "pencil")]
+        var reply = ChatMessage(role: .assistant, content: "4 mol")
+        #expect(MessageListView.earnedRows(phase: .idle, latest: reply, waiting: waiting) == waiting)
+        #expect(MessageListView.earnedRows(phase: .streaming, latest: reply, waiting: waiting).isEmpty)
+        reply.needsSupport = true
+        #expect(MessageListView.earnedRows(phase: .idle, latest: reply, waiting: waiting).isEmpty)
     }
 
     @Test("A tapped option and its reply are covered by the card that shows them; words and failures never are")

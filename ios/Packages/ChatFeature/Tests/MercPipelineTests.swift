@@ -94,6 +94,29 @@ struct MercChatPipelineTests {
         #expect(other.events(since: Snapshot()).isEmpty)
         #expect(!old.isAnotherThread(than: Snapshot()))
     }
+
+    @Test("He stands in front of the answer until the commit tap, whenever that comes")
+    func commit() {
+        let turn = ChatMessage(role: .user, content: "Hi")
+        let reply = ChatMessage(role: .assistant, content: "", status: .streaming)
+        func shot(_ text: String, _ phase: ChatViewModel.Phase, committing: Bool) -> Snapshot {
+            var message = reply
+            message.content = text
+            message.status = phase == .idle ? .idle : .streaming
+            return Snapshot(messages: [turn, message], phase: phase, isCommitting: committing)
+        }
+        let behind = shot("", .sending, committing: true)
+        #expect(behind.events(since: Snapshot()) == [.messageSent, .commitPromptShown])
+        #expect(behind.events(since: behind).isEmpty)
+        #expect(shot("", .sending, committing: false).events(since: behind) == [.committed, .firstTokenWait])
+        #expect(shot("4 mol", .streaming, committing: false).events(since: behind) == [.committed, .streaming(tick: 5)])
+        #expect(shot("4 mol", .idle, committing: false).events(since: behind) == [.committed, .streamEnded])
+        // What came with the answer behind the line is news at the tap.
+        let id = UUID()
+        #expect(Snapshot.cardEvents(from: [:], to: [id: CoachCardStateTests.openState()], revealed: id) { _ in true }
+                == [.cardReady(onScreen: true)])
+        #expect(Snapshot.cardEvents(from: [:], to: [id: CoachCardStateTests.openState()]) { _ in true }.isEmpty)
+    }
 }
 
 @Suite("Merc follows the cards")

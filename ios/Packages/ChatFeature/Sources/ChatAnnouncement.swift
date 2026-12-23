@@ -28,6 +28,8 @@ enum ChatAnnouncement {
     /// reply that arrived (with its question, if it asks one — that is what
     /// the student must act on) or one that didn't. A photo turn that came
     /// back to the composer unsent (`photoLimitNotice`) says why instead.
+    /// `readsReply`: the student tapped the commit line to see this reply, so
+    /// it is read out.
     /// `mayAskAgain`: a tapped answer was replied to, and the card's next
     /// question may still be on its way. `cardSaysIt`: the card is about to
     /// say what became of a tapped answer, so the reply isn't announced too.
@@ -36,6 +38,7 @@ enum ChatAnnouncement {
         to new: ChatViewModel.Phase,
         latest: ChatMessage?,
         photoLimitNotice: String? = nil,
+        readsReply: Bool = false,
         mayAskAgain: Bool = false,
         cardSaysIt: Bool = false
     ) -> String? {
@@ -47,6 +50,7 @@ enum ChatAnnouncement {
             // The help card has its own line (`SupportArrival`).
             guard let latest, latest.role == .assistant, !latest.needsSupport,
                   !latest.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            if readsReply { return "Merc's answer. \(InlineMarkdown.spokenBlocks(BlockParser.plainText(latest.content)))" }
             if let question = question(in: latest.content) {
                 return "Merc replied. Question: \(InlineMarkdown.spoken(question))"
             }

@@ -46,7 +46,7 @@ struct PrivacyChoicesView: View {
             Button("Cancel", role: .cancel) { }
             Button("Withdraw", role: .destructive, action: withdraw)
         } message: {
-            Text("This erases your chats, lessons, streak\(studyAlso ? ", progress and saved study topics" : " and progress") on this device and on our server, removes your anonymous ID, and shows the agreement again before you can chat. A new ID is made only if you agree again. This can't be undone.")
+            Text("This erases your chats, \(PrivacyDraftCopy.erased(studyAlso: studyAlso, showsStreak: model.showsStreak)) on this device and on our server, removes your anonymous ID, and shows the agreement again before you can chat. A new ID is made only if you agree again. This can't be undone.")
         }
         .modifier(DeleteFailureAlert(
             message: $withdrawFailure,
@@ -102,6 +102,9 @@ struct PrivacyChoicesView: View {
                     title: "Saved study topics",
                     text: PrivacyDraftCopy.studyDisclosure
                 )
+            }
+            if model.keepsStudyDays {
+                DisclosureRow(title: "Study days", text: PrivacyDraftCopy.studyDaysDisclosure)
             }
             if let privacy = URL(string: "https://trymercurius.com/privacy") {
                 Link("Read the full privacy policy", destination: privacy)

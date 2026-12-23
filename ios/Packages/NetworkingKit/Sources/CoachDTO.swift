@@ -218,9 +218,12 @@ public struct CoachEvent: Equatable, Sendable {
     /// With `unavailable`: the server-signed question and answer that
     /// "Retry question" sends back (`POST /api/coach/retry`).
     public let retryToken: String?
+    /// With `none`: why, when the server says. Only "dropped" today (a card
+    /// was due and couldn't be written).
+    public let reason: String?
 
     public init(requestId: String?, messageId: String?, status: Status, skill: CoachSkill? = nil,
-                bankEligible: Bool = false, token: String? = nil, retryToken: String? = nil) {
+                bankEligible: Bool = false, token: String? = nil, retryToken: String? = nil, reason: String? = nil) {
         self.requestId = requestId
         self.messageId = messageId
         self.status = status
@@ -228,6 +231,7 @@ public struct CoachEvent: Equatable, Sendable {
         self.bankEligible = bankEligible
         self.token = token
         self.retryToken = retryToken
+        self.reason = reason
     }
 }
 
@@ -520,7 +524,7 @@ enum CoachFrames {
         func event(_ status: CoachEvent.Status) -> ChatStreamEvent {
             .coach(CoachEvent(requestId: raw.requestId, messageId: raw.messageId, status: status,
                               skill: skill, bankEligible: raw.bankEligible?.value ?? false, token: raw.token,
-                              retryToken: raw.retryToken))
+                              retryToken: raw.retryToken, reason: status == .none ? raw.reason : nil))
         }
         switch raw.status {
         case "open":

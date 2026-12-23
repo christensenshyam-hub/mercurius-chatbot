@@ -69,9 +69,19 @@ final class CardFitsUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Send'")).firstMatch.tap()
     }
 
+    /// "Before I show you: where are you on this?" comes first on a new
+    /// problem; the answer and its card wait behind it.
+    @MainActor
+    private func showAnswer(_ app: XCUIApplication) {
+        let noIdea = app.buttons["commit.no_idea"]
+        XCTAssertTrue(noIdea.waitForExistence(timeout: 10), "the commit line")
+        noIdea.tap()
+    }
+
     @MainActor
     private func ask(_ app: XCUIApplication, coming: String? = nil) {
         send(app, "If 5 mol of H2 react with 2 mol of O2, how much water forms?")
+        showAnswer(app)
         if let coming {
             XCTAssertTrue(element(app, "card.skeleton").waitForExistence(timeout: 10), "a card is coming")
             shot(coming)
@@ -132,6 +142,7 @@ final class CardFitsUITests: XCTestCase {
         field(app).tap()
         field(app).typeText("What if there were 3 mol of O2 instead of 2 mol?")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Send'")).firstMatch.tap()
+        // A follow-up in the thread gets no commit line (`AttemptDetector`).
         let list = app.scrollViews.firstMatch
         list.swipeDown()
         let pill = app.buttons["Merc asked a question"]

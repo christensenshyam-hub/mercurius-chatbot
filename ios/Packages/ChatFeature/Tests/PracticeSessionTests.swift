@@ -297,6 +297,28 @@ struct PracticeSessionTests {
         #expect(results.attempts[0].correct == false)
     }
 
+    @Test("A retry of the same answer is dated by its first try; a changed answer by its own")
+    func retryKeepsTheFirstTime() async {
+        for changes in [false, true] {
+            let service = StubPracticeService()
+            service.itemResults = [items(mcItem())]
+            service.gradeResults = [.failure(APIError.connectionLost),
+                                    .success([PracticeGradeResult(submissionId: changes ? "sub-2" : "sub-1", itemId: "i1",
+                                                                  outcome: .correct, eligible: true)])]
+            let results = TransientPracticeResults()
+            let model = makeSession(service, results: results)
+            let monday = Date(timeIntervalSince1970: 1_800_000_000), wednesday = monday.addingTimeInterval(2 * 86_400)
+            model.now = { monday }
+            await model.start()
+            model.select(choiceId: "a")
+            await model.submit()
+            model.now = { wednesday }
+            if changes { model.select(choiceId: "b") }
+            await model.submit()
+            #expect(results.attempts.map(\.submittedAt) == [changes ? wednesday : monday])
+        }
+    }
+
     @Test("A miss: recorded once, then ONE targeted question automatically; replies move the same exchange")
     func missGetsOneTargetedQuestion() async {
         let service = StubPracticeService()

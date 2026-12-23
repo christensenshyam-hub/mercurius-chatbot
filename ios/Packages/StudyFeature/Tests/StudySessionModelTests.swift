@@ -158,6 +158,49 @@ struct StudySessionModelTests {
         #expect(bank.data.attempts.count == 2, "a regrade of the same submission is a no-op")
     }
 
+    @Test("A test sent on Monday counts on Monday, however late its grade comes", arguments: [false, true])
+    func lateGradeKeepsItsDay(relaunched: Bool) async {
+        let (bank, _) = makeBank()
+        let service = FakePracticeService()
+        let monday = baseDate, wednesday = baseDate.addingTimeInterval(days(2))
+        let model = session(bank, service, entries(bank, [chemSkill, calcSkill, bioSkill]), feedback: false)
+        model.now = { monday }
+        bank.now = { wednesday }
+        await model.start()
+        for choice in ["a", "b", "a"] {
+            model.select(choiceId: choice)
+            model.advance()
+        }
+        service.failGrades = true
+        await model.submitTest()
+        service.failGrades = false
+        var retried = model
+        if relaunched {
+            retried = StudySessionModel(resume: bank.unfinishedSessions.first!.0, shelf: .saved, bank: bank,
+                                        service: service, reporting: nil, sessionIdProvider: { "session-study" })
+            await retried.start()
+        }
+        retried.now = { wednesday }
+        // One answer is changed first: that one is Wednesday's.
+        retried.goTo(1)
+        retried.select(choiceId: "c")
+        await retried.submitTest()
+        #expect(retried.phase == .results)
+        let given = bank.data.attempts.map { Int($0.at.timeIntervalSince(baseDate) / days(1)) }
+        #expect(given == [0, 2, 0])
+        let sent = service.gradeCalls.map { $0.map(\.submissionId) }
+        #expect(zip(sent[0], sent[1]).map(==) == [true, false, true], "a changed answer is a submission of its own")
+    }
+
+    @Test("A session saved before its times were kept still opens")
+    func oldSessionDecodes() throws {
+        let old = StudySession(kind: .test, title: "T", scope: StudyScope(skillIds: []), feedback: false, requestedCount: 1,
+                               submissionIds: ["i": "s"], createdAt: baseDate)
+        let json = try JSONEncoder().encode(old)
+        #expect(!String(decoding: json, as: UTF8.self).contains("submittedAt"))
+        #expect(try JSONDecoder().decode(StudySession.self, from: json) == old)
+    }
+
     @Test("Practice resumes at the first unanswered question after a relaunch")
     func practiceResumes() async {
         let (bank, _) = makeBank()

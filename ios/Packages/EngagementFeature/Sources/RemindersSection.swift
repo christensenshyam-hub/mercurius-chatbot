@@ -82,10 +82,10 @@ public struct RemindersSection: View {
             } else {
                 toggle(.weekly, title: Copy.weeklyTitle, detail: Copy.weeklyDetail)
 
-                toggle(.daily, title: Copy.dailyTitle, detail: Copy.dailyDetail)
+                if offersDaily { toggle(.daily, title: Copy.dailyTitle, detail: Copy.dailyDetail) }
             }
 
-            if !plain && store.enabled && authorized {
+            if offersDaily && store.enabled && authorized {
                 DatePicker(
                     "Time",
                     selection: Binding(get: { timeAsDate() }, set: { setTime($0) }),
@@ -162,8 +162,14 @@ public struct RemindersSection: View {
 
     /// A reminder this form offers is switched on in the app's preferences.
     private var reminderWanted: Bool {
-        plain ? store.weeklyEnabled : (store.weeklyEnabled || store.enabled)
+        store.weeklyEnabled || (offersDaily && store.enabled)
     }
+
+    /// The daily streak reminder: not in the plain form, nor with study
+    /// days, which have no streak to remind anyone of.
+    private var offersDaily: Bool { Self.offersDaily(plain: plain, showsStreak: streakStore?.showsStreak ?? true) }
+
+    static func offersDaily(plain: Bool, showsStreak: Bool) -> Bool { !plain && showsStreak }
 
     private var settingsHelp: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {

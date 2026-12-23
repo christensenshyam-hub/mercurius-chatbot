@@ -576,8 +576,17 @@ struct AppEntryView: View {
             // The thread "Chat with Merc" reopens, read from this device only.
             lastChat: lastChat,
             // An unpassed check doesn't hold Home once the next unit is open.
-            movesPastPendingCheck: true
+            movesPastPendingCheck: true,
+            studyDaysLine: studyDaysLine
         )
+    }
+
+    private var studyDaysLine: String? {
+        guard env.r2Flags.isOn(.studyDays),
+              AppShellView.showsStudyTabs(coachOn: env.coachFlag.isOn, hasSavedStudy: env.studyBank.hasSavedData)
+        else { return nil }
+        let week = env.studyLoop.week
+        return week.count > 0 ? week.line : nil
     }
 
     private func startNext(_ stop: MercuriusCurriculum.PathStop?) {

@@ -58,6 +58,10 @@ public final class AppEnvironment: ObservableObject {
     public let lessonAttempts: LessonAttemptStore
     /// Spec R2 coaching ("answer first + Merc asks"): its switch.
     public let coachFlag: CoachFlag
+    /// The R2 fixes switches (docs/r2-fixes), read once at launch.
+    public let r2Flags: R2Flags
+    /// Study days, their weekly goal and the effort achievements.
+    public let studyLoop: StudyLoopStore
     /// Spec R2 Pass 3: the opt-in, on-device study bank (its own SwiftData
     /// store file) and the launcher Study and Progress share.
     public let studyBank: StudyBankModel
@@ -219,9 +223,17 @@ public final class AppEnvironment: ObservableObject {
         self.lessonPlayerFlag = LessonPlayerFlag(preferences: Self.curriculumProgressPreferences, arguments: arguments)
         self.lessonAttempts = LessonAttemptStore(preferences: Self.curriculumProgressPreferences)
         self.coachFlag = CoachFlag(preferences: Self.curriculumProgressPreferences, arguments: arguments)
+        let flags = R2Flags(arguments: arguments, defaults: .standard)
+        self.r2Flags = flags
+        Self.apply(flags, to: streakStore, achievementStore)
+        let studyLoop = StudyLoopStore(
+            defaults: Self.makeDefaults(suite: Self.uiTestStudyLoopSuite, arguments: arguments),
+            isOn: flags.isOn(.studyDays) || flags.isOn(.effortRewards))
+        self.studyLoop = studyLoop
         let studyBank = StudyBankModel(
             store: studyStore ?? InMemoryStudyBankStore(),
-            preferences: StudyPreferences(defaults: Self.makeDefaults(suite: Self.uiTestStudySuite, arguments: arguments)))
+            preferences: StudyPreferences(defaults: Self.makeDefaults(suite: Self.uiTestStudySuite, arguments: arguments)),
+            loop: studyLoop)
         self.studyBank = studyBank
         #if DEBUG
         // `-SeedStudyTopic YES` (with -UITests, whose bank is in memory): one
@@ -295,6 +307,14 @@ public final class AppEnvironment: ObservableObject {
         apiClient.onStatedUnder13 { [weak self] needsSupport in
             self?.gate.ageLock.statedUnder13InChat(needsSupport: needsSupport)
         }
+    }
+
+    /// Study days in place of the streak, effort in place of the older
+    /// achievements: set on the stores, which every screen and reminder reads.
+    static func apply(_ flags: R2Flags, to streaks: StreakStore, _ achievements: AchievementStore) {
+        streaks.showsStreak = !flags.isOn(.studyDays)
+        achievements.studyDays = flags.isOn(.studyDays)
+        achievements.effortRewards = flags.isOn(.effortRewards)
     }
 
     /// The under-13 stop came up. `SessionIdentity` already refuses IDs and
@@ -466,6 +486,13 @@ public final class AppEnvironment: ObservableObject {
         #if os(macOS)
         return InMemoryStudyBankStore()
         #else
+        #if DEBUG
+        if shouldUseCleanInMemoryStore(), ProcessInfo.processInfo.arguments.contains(StudyDemoSeed.argument) {
+            let store = InMemoryStudyBankStore()
+            try? store.save(StudyDemoSeed.bank())
+            return store
+        }
+        #endif
         if shouldSeedDemoChat() || shouldUseCleanInMemoryStore() { return InMemoryStudyBankStore() }
         do {
             return try SwiftDataStudyBankStore()
@@ -544,6 +571,7 @@ public final class AppEnvironment: ObservableObject {
     static let uiTestReminderCardSuite = "com.mayoailiteracy.mercurius.uitests.reminderCard"
     static let uiTestCertificateSuite = "com.mayoailiteracy.mercurius.uitests.certificate"
     static let uiTestStudySuite = "com.mayoailiteracy.mercurius.uitests.study"
+    static let uiTestStudyLoopSuite = "com.mayoailiteracy.mercurius.uitests.studyloop"
     static let uiTestCoachPilotSuite = "com.mayoailiteracy.mercurius.uitests.coachPilot"
 
     static func makeCurriculumProgressPreferences(arguments: [String]) -> PreferenceStore {

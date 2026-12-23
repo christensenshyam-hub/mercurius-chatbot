@@ -136,6 +136,10 @@ public enum StudyCopy {
     public static let aiLiteracyLink = "AI literacy progress"
     public static let aiLiteracyDetail = "Streak, lessons, certificates and badges"
     public static let transientTitle = "This session only (not saved)"
+    /// The same list once saving is on, true of all of it: answered before
+    /// saving was on, or a topic that is never saved.
+    public static let keptForNowTitle = "Until you close the app"
+    public static let keptForNowNote = "You answered these before saving was on, or the topic names a person or a school, which is never saved."
     public static let savedForReviewReason = "You saved this for review."
     public static let practiceAction = "Practice"
     public static let reviewAction = "Start a 5-question review"
@@ -167,7 +171,10 @@ public enum StudyCopy {
     public static let savingOffNote = "Turning this off stops new saving. What's already saved stays until you clear it."
     public static let clearLabel = "Clear saved topics"
     public static let clearTitle = "Clear saved topics?"
-    public static let clearMessage = "This deletes every saved topic, practice result and unfinished practice on this device. Your chats aren't touched. You can undo this right after, but not once you practice, save a topic, answer or correct Merc, delete a chat or leave the app."
+    /// `studyDays`: they and the achievements go too (`StudyLoopStore`).
+    public static func clearMessage(studyDays: Bool) -> String {
+        "This deletes every saved topic, practice result\(studyDays ? ", study day" : "") and unfinished practice on this device\(studyDays ? ", and what you earned" : ""). Your chats aren't touched. You can undo this right after, but not once you practice, save a topic, answer or correct Merc, delete a chat or leave the app."
+    }
     public static let clearedNotice = "Saved topics cleared."
     public static let removeLabel = "Remove"
     public static let editLabel = "Edit labels"

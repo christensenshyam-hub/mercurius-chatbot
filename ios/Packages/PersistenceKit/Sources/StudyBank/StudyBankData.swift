@@ -311,6 +311,9 @@ public struct StudySession: Codable, Equatable, Sendable, Identifiable {
     /// The submission id minted for each item before its grade was asked
     /// for, reused after a relaunch so the server dedupes it.
     public var submissionIds: [String: String]
+    /// When each of those was first sent: the day the answer counts on,
+    /// however late its grade comes. Nil in sessions saved before it.
+    public var submittedAt: [String: Date]?
     public var outcomes: [String: StudyOutcome]
     public var createdAt: Date
     public var updatedAt: Date
@@ -343,6 +346,7 @@ public struct StudySession: Codable, Equatable, Sendable, Identifiable {
         itemOrder.removeAll { $0 == itemId }
         responses[itemId] = nil
         submissionIds[itemId] = nil
+        submittedAt?[itemId] = nil
         outcomes[itemId] = nil
         position = min(position, itemOrder.count)
     }
@@ -453,6 +457,30 @@ public struct StudyBankData: Codable, Equatable, Sendable {
                 out.mergeSkill(row.id, into: target)
             } else {
                 kept[row.dedupeKey] = row.id
+            }
+        }
+        return out
+    }
+
+    /// The bank with each typed topic folded into the filed skill of the same
+    /// name, for screens that list skills: "chain rule" typed in Study and
+    /// the card's "Chain rule" under Math are one skill to a student.
+    /// Only when exactly one filed skill has that name; what is saved stays
+    /// as it is, so a wrong guess costs nothing.
+    public func mergingTypedTwins() -> StudyBankData {
+        /// 0: no subject from the list. 1: a subject and no topic. 2: filed.
+        func filing(_ skill: StudySkill) -> Int {
+            guard skill.assigned else { return 0 }
+            return Self.normalize(skill.topic).isEmpty ? 1 : 2
+        }
+        var out = self
+        for loose in [1, 0] {
+            for row in out.skills where filing(row) == loose {
+                let name = Self.normalize(row.displayName)
+                let twins = out.skills.filter {
+                    filing($0) > loose && (loose == 0 || $0.subject == row.subject) && Self.normalize($0.displayName) == name
+                }
+                if twins.count == 1, let twin = twins.first { out.mergeSkill(row.id, into: twin.id) }
             }
         }
         return out

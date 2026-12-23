@@ -10,12 +10,17 @@ import PersistenceKit
 public struct StudyProgressView: View {
     @Bindable var launcher: StudyLauncher
     let onOpenAILiteracy: (() -> Void)?
+    /// `R2Flag.effortRewards` without `R2Flag.studyDays`: the achievements
+    /// on this screen. With both, `LoopProgressView` is the screen.
+    let showsEffort: Bool
     /// The streak chip, from the host (this package doesn't know streaks).
     let barItem: AnyView?
 
-    public init(launcher: StudyLauncher, onOpenAILiteracy: (() -> Void)?, barItem: AnyView? = nil) {
+    public init(launcher: StudyLauncher, onOpenAILiteracy: (() -> Void)?, showsEffort: Bool = false,
+                barItem: AnyView? = nil) {
         self.launcher = launcher
         self.onOpenAILiteracy = onOpenAILiteracy
+        self.showsEffort = showsEffort
         self.barItem = barItem
     }
 
@@ -52,6 +57,9 @@ public struct StudyProgressView: View {
                             ForEach(transient.groups) { group in subjectGroup(group) }
                         }
                     }
+                    if showsEffort, let loop = bank.loop {
+                        EffortAchievementsView(earned: loop.earned, skills: bank.data.skills)
+                    }
                     Text(StudyCopy.progressExplainer)
                         .font(BrandFont.caption)
                         .foregroundStyle(BrandColor.textSecondary)
@@ -83,12 +91,12 @@ public struct StudyProgressView: View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             if let top = summary.worthRevisiting.first {
                 if let reason = top.reviewReason {
-                    Text("\(top.skill.displayName): \(reason)")
+                    Text("\(top.skill.shownName): \(reason)")
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                BrandButton(StudyCopy.practiceSkill(top.skill.displayName), style: .primary, isEnabled: available) {
+                BrandButton(StudyCopy.practiceSkill(top.skill.shownName), style: .primary, isEnabled: available) {
                     launcher.practice(skill: top.skill)
                 }
             } else if launcher.canQuickReview {
@@ -118,7 +126,7 @@ public struct StudyProgressView: View {
     }
 
     private func revisitRow(_ progress: SkillProgress) -> some View {
-        rowButton(title: progress.skill.displayName, detail: progress.reviewReason) {
+        rowButton(title: progress.skill.shownName, detail: progress.reviewReason) {
             launcher.practice(skill: progress.skill)
         }
         .disabled(!available)
@@ -143,7 +151,7 @@ public struct StudyProgressView: View {
         } label: {
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(progress.skill.displayName)
+                    Text(progress.skill.shownName)
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.text)
                         .multilineTextAlignment(.leading)
