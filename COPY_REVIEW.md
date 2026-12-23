@@ -428,15 +428,15 @@ Shown beside each character, and read by VoiceOver (`CastMember.label`):
 "Mina · Sources", "Mars · Debate", "Sol · Hint".
 
 Where Mars is on the page the waiting line says "Mars is thinking…"; VoiceOver
-says the same. An empty Debate chat shows the mode's own title and line
+says the same, and "Mars replied." after it. An empty Debate chat shows the mode's own title and line
 ("Debate", "Mercurius argues back. You take a side, it pushes the other.")
 instead of Merc's hello. Daily Debate still says "Merc argues the other side"
 and "You: For · Merc: Against" beside Mars: those lines are shared with the
 website, so changing them is your decision.
 
 - In a debate the replies now carry "Mars · Debate" instead of "Merc". The
-  sentences around them still say Merc ("Merc argues the other side", "Merc is
-  thinking…"), in the app and on the website. **For you to decide:** leave
+  sentences around them in Daily Debate still say Merc ("Merc argues the other
+  side"), in the app and on the website. **For you to decide:** leave
   them, or let Mars say his own.
 - On a "Merc asks" card, "Sol · Hint" replaces "Merc asks" while the clue is
   the newest thing on it.

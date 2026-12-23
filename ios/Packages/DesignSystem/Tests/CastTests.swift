@@ -290,6 +290,18 @@ struct MercReturnTests {
         #expect(state.place == .besideCard)
     }
 
+    @Test("A page that opens on an open clue has its place at the card, with nothing delivered again")
+    func clueReopened() {
+        var state = MercMotionState(now: 0, isAtOpenCard: true)
+        #expect(state.place == .besideCard && state.isCardOpen)
+        #expect(state.reaction == nil && state.pose == nil && state.companions.isEmpty)
+        // The answer goes on from there as it always does.
+        _ = state.apply(.cardClosed, MercContext(now: 1))
+        #expect(!state.isCardOpen)
+        _ = state.apply(.messageSent, MercContext(now: 2))
+        #expect(state.place == .home)
+    }
+
     @Test("A touch or a send ends it at once")
     func yields() {
         var state = MercMotionState(now: 0)

@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 
 /// Whether the help card came in under the thread's latest message: the list
@@ -33,6 +34,7 @@ enum ChatAnnouncement {
     /// `mayAskAgain`: a tapped answer was replied to, and the card's next
     /// question may still be on its way. `cardSaysIt`: the card is about to
     /// say what became of a tapped answer, so the reply isn't announced too.
+    /// `speaker`: who the page shows beside the reply.
     static func afterPhaseChange(
         from old: ChatViewModel.Phase,
         to new: ChatViewModel.Phase,
@@ -40,7 +42,8 @@ enum ChatAnnouncement {
         photoLimitNotice: String? = nil,
         readsReply: Bool = false,
         mayAskAgain: Bool = false,
-        cardSaysIt: Bool = false
+        cardSaysIt: Bool = false,
+        speaker: CastMember = .merc
     ) -> String? {
         let wasReplying = old == .sending || old == .streaming
         guard wasReplying else { return nil }
@@ -50,15 +53,15 @@ enum ChatAnnouncement {
             // The help card has its own line (`SupportArrival`).
             guard let latest, latest.role == .assistant, !latest.needsSupport,
                   !latest.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            if readsReply { return "Merc's answer. \(InlineMarkdown.spokenBlocks(BlockParser.plainText(latest.content)))" }
+            if readsReply { return "\(speaker.name)'s answer. \(InlineMarkdown.spokenBlocks(BlockParser.plainText(latest.content)))" }
             if let question = question(in: latest.content) {
-                return "Merc replied. Question: \(InlineMarkdown.spoken(question))"
+                return "\(speaker.name) replied. Question: \(InlineMarkdown.spoken(question))"
             }
             if cardSaysIt { return nil }
-            if mayAskAgain { return "Merc replied. \(MercAsksCard.pendingCopy)" }
-            return "Merc replied."
+            if mayAskAgain { return "\(speaker.name) replied. \(MercAsksCard.pendingCopy)" }
+            return "\(speaker.name) replied."
         case .failed(let reason, _):
-            return "Merc's reply didn't arrive. \(reason)"
+            return "\(speaker.name)'s reply didn't arrive. \(reason)"
         case .sending, .streaming:
             return nil
         }

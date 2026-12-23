@@ -630,7 +630,8 @@ struct MessageBubbleView: View {
         // the whole reply for it on every render is the costliest part of a
         // stream. Before the first word, the waiting line's stage.
         if case .streaming = message.status {
-            return Text(ReplyWait.streamingRowLabel(for: message, wait: replyWait, replying: "Mercurius is replying"))
+            return Text(ReplyWait.streamingRowLabel(for: message, wait: replyWait, replying: "Mercurius is replying",
+                                                    by: message.speaker))
         }
         if isEmptyFailure, case .failed(let reason) = message.status {
             return Text("Merc's reply didn't arrive. \(reason)")

@@ -198,7 +198,10 @@ public struct ChatView: View {
         .animation(.easeInOut(duration: 0.25), value: hasSeenChatInputHint)
         #if os(iOS)
         .onChange(of: mercSnapshot) { old, new in tellMerc(from: old, to: new) }
-        .onChange(of: performer, initial: true) { old, new in merc.perform(new, isNew: old == new) }
+        .onChange(of: performer, initial: true) { old, new in
+            if old == new, new == .sol { return seatMerc() }
+            merc.perform(new, isNew: old == new)
+        }
         .onChange(of: isMercCovered) { _, covered in merc.setCovered(covered) }
         #if DEBUG
         .task { await ChatTurnTiming.run(model) }
@@ -581,6 +584,13 @@ public struct ChatView: View {
     /// Something has the page, or is over it: he keeps still, and says no hello.
     private var isMercCovered: Bool { isCovered || activeSheet != nil || isExplaining }
 
+    /// A new thread on the page, with whoever has it already in place.
+    private func seatMerc() {
+        merc = MercMotion(isAtOpenCard: performer == .sol)
+        merc.setCovered(isMercCovered)
+        merc.perform(performer, acts: false, isNew: true)
+    }
+
     private func tellMerc(from old: MercChatSnapshot, to new: MercChatSnapshot) {
         #if DEBUG
         ChatTurnTiming.note(from: old, to: new, sentAt: model.messages.last?.createdAt)
@@ -588,9 +598,7 @@ public struct ChatView: View {
         var old = old
         if new.isAnotherThread(than: old) {
             // Nothing of the last thread's (a pose, a card on its way) belongs here.
-            merc = MercMotion()
-            merc.setCovered(isMercCovered)
-            merc.perform(performer, acts: false, isNew: true)
+            seatMerc()
             old = MercChatSnapshot()
         }
         // Help came in place of the answer he stood in front of.
@@ -1555,7 +1563,8 @@ struct MessageListView: View {
                                                                 readsReply: messages.last?.id == readsReplyId
                                                                     && readsReplyId != nil,
                                                                 mayAskAgain: cards.values.contains(where: \.mayAskAgain),
-                                                                cardSaysIt: cards.values.contains { $0.pendingChoiceId != nil }) {
+                                                                cardSaysIt: cards.values.contains { $0.pendingChoiceId != nil },
+                                                                speaker: shownSpeaker) {
                     AccessibilityNotification.Announcement(line).post()
                 }
             }
@@ -1731,6 +1740,15 @@ struct MessageListView: View {
                 liveMerc.send(.cardReady(onScreen: false))
             }
         }
+    }
+
+    /// Who the page shows beside the newest reply: on the Mac, always Merc.
+    private var shownSpeaker: CastMember {
+        #if os(iOS)
+        messages.last?.speaker ?? .merc
+        #else
+        .merc
+        #endif
     }
 
     private func syncAskNews() {
@@ -1987,7 +2005,7 @@ struct MessageListView: View {
 
     private func jumpPill(action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(askNews?.label ?? "Jump to latest", systemImage: "arrow.down")
+            Label(askNews?.label(by: shownSpeaker) ?? "Jump to latest", systemImage: "arrow.down")
                 .font(BrandFont.caption.weight(.semibold))
                 .foregroundStyle(BrandColor.accentText)
                 .padding(.vertical, BrandSpacing.sm)

@@ -171,7 +171,11 @@ public final class MercMotion {
     ///
     /// `isOffstage`: he is off the page until his entrance is asked for with
     /// `.onboardingShown`, so nobody sees him standing there first.
+    ///
+    /// `isAtOpenCard`: the page opens on a card whose clue is still open, so
+    /// the place is at the card from the start, with nothing delivered again.
     public init(isOffstage: Bool = false,
+                isAtOpenCard: Bool = false,
                 clock: MercClock? = nil,
                 conditions: MercConditions? = nil,
                 session: MercSession? = nil,
@@ -193,7 +197,7 @@ public final class MercMotion {
         let still = conditions.reduceMotion()
         reduceMotion = still
         lowPower = conditions.lowPower()
-        state = MercMotionState(now: clock.now(), reduceMotion: still, isOffstage: isOffstage)
+        state = MercMotionState(now: clock.now(), reduceMotion: still, isOffstage: isOffstage, isAtOpenCard: isAtOpenCard)
     }
 
     /// The student's own day, so a laurel can fly again tomorrow.

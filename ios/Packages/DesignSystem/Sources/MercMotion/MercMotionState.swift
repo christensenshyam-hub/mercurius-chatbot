@@ -106,8 +106,12 @@ public struct MercMotionState: Equatable, Sendable {
     private var lastLoopAt: TimeInterval?
     private var nextID = 1
 
-    public init(now: TimeInterval = 0, reduceMotion: Bool = false, isOffstage: Bool = false) {
+    public init(now: TimeInterval = 0, reduceMotion: Bool = false, isOffstage: Bool = false, isAtOpenCard: Bool = false) {
         self.isOffstage = isOffstage
+        if isAtOpenCard {
+            place = .besideCard
+            isCardOpen = true
+        }
         ambient = MercPlay(id: 0, move: .hover, variant: reduceMotion ? .reduced : .full, startedAt: now)
     }
 

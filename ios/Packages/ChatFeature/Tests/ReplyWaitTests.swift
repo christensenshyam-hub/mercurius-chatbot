@@ -65,6 +65,11 @@ struct ReplyWaitTests {
         #expect(label(.thinking) == "Merc is thinking")
         #expect(label(.stillThinking) == "Merc is still thinking")
         #expect(label(.takingLonger) == "Merc is taking a little longer than usual")
+        #expect(ReplyWait.streamingRowLabel(for: empty, wait: .thinking, replying: "", by: .mars) == "Mars is thinking")
+        // The Mac doesn't say who else could be there.
+        var debate = empty
+        debate.helper = .mars
+        #expect(ReplyWait.streamingRowLabel(for: debate, wait: .thinking, replying: "") == "Merc is thinking")
         // Once words arrive, the row's own "replying" label, at any wait.
         var started = empty
         started.content = "Good question"

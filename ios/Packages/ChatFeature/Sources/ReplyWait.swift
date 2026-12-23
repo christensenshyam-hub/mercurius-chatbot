@@ -110,9 +110,10 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
     /// The row's own label replaces the waiting line's, so while no word
     /// has arrived it is the stage's label (focus says what the line shows);
     /// once words arrive it is `replying`, the row's existing label.
-    static func streamingRowLabel(for message: ChatMessage, wait: ReplyWait, replying: String) -> String {
+    static func streamingRowLabel(for message: ChatMessage, wait: ReplyWait, replying: String,
+                                  by speaker: CastMember = .merc) -> String {
         guard message.content.isEmpty else { return replying }
-        return line(wait.accessibilityLabel, about: message.speaker)
+        return line(wait.accessibilityLabel, about: speaker)
     }
 
     /// Whether `message` is a reply still waiting for its first word: the

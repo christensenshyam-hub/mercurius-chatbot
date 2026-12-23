@@ -307,6 +307,32 @@ struct MercPracticePipelineTests {
         return state
     }
 
+    @Test("A clue is still Sol's when the reply to it doesn't get through")
+    func practiceClueAfterAFailedReply() {
+        func question(_ turn: Int) -> PracticeFeedback {
+            PracticeFeedback(verdict: nil, question: "How much H₂?", workedExplanation: nil, token: "f", status: .open, turn: turn)
+        }
+        var state = graded(.incorrect)
+        _ = state.beginFeedback(reply: nil)
+        state.applyFeedback(question(1))
+        #expect(!RequestedClue.shows(in: state))
+        // "I'm not sure" that never arrived asked for nothing yet.
+        _ = state.beginFeedback(reply: .choice(CoachChoice.unsureId))
+        state.feedbackRequestFailed()
+        #expect(!RequestedClue.shows(in: state))
+
+        _ = state.beginFeedback(reply: .choice(CoachChoice.unsureId))
+        state.applyFeedback(question(2))
+        #expect(RequestedClue.shows(in: state))
+        _ = state.beginFeedback(reply: .text("6"))
+        #expect(!RequestedClue.shows(in: state))
+        state.feedbackRequestFailed()
+        #expect(RequestedClue.shows(in: state))
+        _ = state.beginFeedback(reply: .text("6"))
+        state.applyFeedback(question(3))
+        #expect(!RequestedClue.shows(in: state))
+    }
+
     @Test("The page goes to a verdict, and to each of Merc's questions as it comes in")
     func whatComesIntoView() {
         #expect(PracticeScroll.asked(item()) == nil && PracticeScroll.page(nil) == nil)
