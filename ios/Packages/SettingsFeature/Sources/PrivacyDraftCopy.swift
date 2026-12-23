@@ -31,7 +31,9 @@ enum PrivacyDraftCopy {
         + "which writes Merc's replies."
     static let howLongTitle = "How long they're kept"
     static let howLong =
-        "Our server keeps your chats under your anonymous ID for 30 days, then deletes them. "
+        "Our server keeps your chats and Daily Debate messages under your anonymous ID for 30 days, then deletes them. "
+        + "It keeps your side, tiles and score in each debate for 400 days. "
+        + "A debate also sends this device's time zone, which isn't stored. "
         + "A photo is deleted once Merc's reply to it is done, or after an hour if there is no reply. "
         + "If you report something Merc wrote, that text and your message before it are kept for 180 days. "
         + "Deleting the app doesn't delete any of this."
@@ -91,5 +93,5 @@ enum PrivacyDraftCopy {
     static let usage =
         "Counts of what gets used, such as a question sent or a review done, so we can tell whether the app helps. "
         + "They carry no ID, message text, photo, subject or topic. Our server adds them to a daily total, "
-        + "kept for 90 days, and can't tell whose they were. That also means a count already sent can't be taken back out."
+        + "kept for 90 days (400 for Daily Debate), and can't tell whose they were. That also means a count already sent can't be taken back out."
 }

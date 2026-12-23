@@ -436,5 +436,8 @@ struct HomeShortScreenTests {
         #expect(HomeView.mercSize(compactHeight: false, accessibility: true) == 150)
         #expect(HomeView.mercSize(compactHeight: true, accessibility: false) == 120)
         #expect(HomeView.mercSize(compactHeight: true, accessibility: true) == 120)
+        // The Daily Debate card and a notice together: Merc gives up the room.
+        #expect(HomeView.mercSize(compactHeight: false, accessibility: false, crowded: true) == 150)
+        #expect(HomeView.mercSize(compactHeight: true, accessibility: false, crowded: true) == 120)
     }
 }

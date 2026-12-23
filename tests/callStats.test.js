@@ -44,7 +44,7 @@ before(async () => {
   await add({ session_id: 'inv-a', cost_usd: 0.04 });
   await add({ ts: NOW - 40 * 86_400_000, session_id: 'inv-old', call_type: 'answer', cost_usd: 9 });
   await add({ session_id: 'inv-a', status: 'refused', error_kind: 'spend_cap', model: null });
-  for (const kind of ['image', 'session', 'report']) await add({ kind, model: null });
+  for (const kind of ['image', 'session', 'report', 'erased', 'debate_web_start']) await add({ kind, model: null });
 });
 after(() => cleanUp(dbPath));
 

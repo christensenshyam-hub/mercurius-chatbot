@@ -426,17 +426,120 @@ source file names and internal notes.
 - **Check:** `--check` also fails if `assets/ads/` holds a file no card uses,
   so a stray video can't be deployed by accident.
 
+## Daily Debate (`/debate`, Dec 2026, ships dark)
+
+Daily Debate on the web: one topic a day, five rounds against Merc, a tile
+and a one-sentence reason after each round, a score, a debate streak and a
+spoiler-free share line. The game is the server's (`docs/daily-debate/API.md`
+is the contract, built in PR A); this page only shows what the API says and
+never computes the puzzle number, the score or the streak.
+
+- **Files:** `debate.html` (the page; its head, header and footer come from
+  `build-site-chrome.mjs` like every page), `debate.js` (everything inside
+  `#dd-app`), `debate.css` (every rule scoped to `main.dd`; loaded only here,
+  so no other page changes). `/debate` is a `_redirects` clean-URL rewrite.
+- **Hidden on purpose:** `noindex`, no canonical, not in the nav, the footer or
+  `sitemap.xml`, and no page links to it. Share it by URL only when it opens.
+- **Dark by default.** While `GET /api/daily-debate/today` answers
+  `enabled: false` (either `DAILY_DEBATE_ENABLED` or
+  `DAILY_DEBATE_WEB_ENABLED` off on Railway), or the API has no such route yet
+  (404), the page shows "Daily Debate is coming soon" with the `/get` link and
+  sends nothing else (no POST). If the API can't be reached it says it couldn't
+  load, with Try again and the app link (offline: "You're offline").
+- **The web app's gate.** Before any POST a visitor passes
+  `web/app.html`'s first-run steps with its words and keys
+  (`merc_consent_version`, `merc_age_blocked_at`, `merc_session_id`, the same
+  anonymous id format): welcome, age, consent, limits. Under 13 stops at "Mercurius is for
+  ages 13 and up" and blocks this browser for 7 days; the age itself is never
+  stored or sent. A mid-debate `under13` answer from the API does the same
+  (founder decision D9): the server has already deleted that debate's messages
+  (API.md §5.3), and the page sets the 7-day block, drops the unsent draft
+  (`merc_dd_draft`), empties the box and both threads, and forgets the rounds it
+  held. The server also marks that debate: every later round or resend of it,
+  from any browser state, gets the same `under13` answer (and the block again),
+  so it can't be continued; `/today` shows its tiles with no rounds. The id
+  stays, so Delete my data stays reachable.
+  The page's own wording, approved by the founder for /debate (2026-12-20),
+  replaces the web app's three disclosure lines that don't fit it (tools,
+  chats saved in this browser, a sidebar) and its paused line:
+  "Your arguments are sent through our server to Anthropic's Claude to score
+  them and write Merc's replies. Our server keeps your debate messages for 30
+  days, and your side, tiles and score for 400 days. Anthropic keeps what we
+  send it for up to 30 days, or longer if it is flagged for breaking
+  Anthropic's rules or the law requires it." (changed since the approval: it
+  said 90 days, and had no Anthropic sentence) / "There's no account.
+  Mercurius uses an anonymous ID stored in this browser to keep your debates
+  together. Your device's time zone is sent so a new debate starts at your
+  midnight; it isn't stored." / "On a shared computer, choose Delete my data
+  at the bottom of this page when you're done." Paused: "You can agree any
+  time. Nothing you type is sent until you do." `CONSENT_VERSION` stays 1 on
+  the page and the server: no one has agreed on this site before.
+  `tests/marketingDebate.test.js` fails if any other gate line drifts from
+  `web/app.html`, or the approved lines change. (localStorage is per site, so
+  consent given on the Railway-hosted `/app` doesn't carry over to
+  trymercurius.com.)
+- **Privacy page:** `marketing/privacy.html` has a Daily Debate item under
+  "What we collect" and two rows in "How long we keep it", in the founder's
+  approved words; the same test checks them.
+- **Flow:** topic and teaser, For or Against (locked once started), then five
+  rounds: a 400-character box with a live count and "One or two sentences works
+  best.", Merc's typing dots and a gently bobbing Merc while he answers
+  ("Still thinking. Your connection might be slow." after 8 s), then the tile
+  (with a shape, not only a colour) and the reason; privacy notices and crisis
+  copy are shown verbatim. The result: five tiles, the score, "You did well",
+  "Try tomorrow", the debate streak, a countdown to the next one (a monotonic
+  clock, then `/today` again), stats and the transcript. An earlier unfinished
+  debate offers "Finish #N" first.
+- **Resume:** a reload picks up today's attempt from the server; the unsent
+  argument is kept in `localStorage` (`merc_dd_draft`) per puzzle and round.
+  Resends after a timeout, `in_flight`, `busy` or `restarting` are automatic
+  and safe (the API returns a finished round as stored).
+- **Share:** the exact line from API.md §10.9 (number, tiles, score, streak,
+  `https://trymercurius.com/get`; never the topic, the side or anything typed).
+  "Share result" uses the system share sheet where there is one, else copies;
+  "Copy result" always copies; "Share image" draws a 1080×1350 PNG on a canvas
+  (the night ground, the violet glow, Merc, the tiles, the score, the streak,
+  `trymercurius.com/get`) and shares it as a file or saves it. Each tap is one
+  anonymous `shared` tally; a page load is at most one `viewed` tally, sent
+  when the debate itself (picker, play or result) is shown, so only after the
+  gate. Before consent the only request is the anonymous `GET /today`.
+- **Delete my data:** shown whenever this browser holds an id. Two taps, then
+  `DELETE /api/session` (the server admits trymercurius.com for that one call),
+  then the id, consent and draft are cleared here, as `web/app.html` does.
+- **Safety:** every server string is set with `textContent`; `debate.js` never
+  writes HTML from a string (the test fails on `innerHTML` and friends). The
+  page's own CSP meta tag allows only this site, Google Fonts and the production
+  API (no loopback hosts). No
+  cookies (`credentials: 'omit'`), no third-party scripts, no analytics.
+- **Motion:** Merc bobs and the dots pulse only while Merc is answering, a new
+  tile flips in; all off under `prefers-reduced-motion` (the site-wide rule).
+- **Local testing (no model spend):** run the API with the mock model (the
+  command in API.md §12, a free port, `DAILY_DEBATE_WEB_ENABLED=1`), serve the
+  site with `node scripts/serve-debate-local.mjs 8160` (it adds
+  `http://localhost:*` and `http://127.0.0.1:*` to the page's CSP on the copy it
+  serves; a plain static server would serve the production CSP, which blocks a
+  local API) and open
+  `http://localhost:8160/debate.html?api=http://localhost:4100`. `?api=` is
+  honoured only when the page itself is on `localhost` / `127.0.0.1` and only for a
+  local `http://` origin on one of those two hosts; on trymercurius.com the page always talks to the
+  production API. The mock's tags (`MOCK_DEBATE_TILE:gray`,
+  `MOCK_DEBATE_NOTICE:privacy|under13`, `MOCK_DEBATE_MALFORMED`, a crisis
+  sentence) drive every state.
+- **To open it:** set `DAILY_DEBATE_ENABLED=1` and `DAILY_DEBATE_WEB_ENABLED=1`
+  on Railway (founder only, after the launch checklist in API.md). Nothing on
+  this site changes.
+
 ## Shared head, header and footer
 
 The `<head>`, site header, footer and trailing `<script>` tags are the same
 on every page and are written by `scripts/build-site-chrome.mjs` (each page
 keeps its own title, description and canonical URL; overrides are in the
-script). Change them there, bump `CSS_V`/`JS_V`/`ADS_V`/`TOKENIZER_V` (and the
+script). Change them there, bump `CSS_V`/`JS_V`/`ADS_V`/`TOKENIZER_V` (`/debate`: `DEBATE_CSS_V`/`DEBATE_JS_V`; and the
 homepage's `HOME_CSS_V`/`MOTION_V`/`INTRO_V`/`GSAP_V`/`SCROLLTRIGGER_V`/`LENIS_V`) when a file changes,
 then:
 
 ```bash
-node scripts/build-site-chrome.mjs           # rewrite all eleven pages
+node scripts/build-site-chrome.mjs           # rewrite all twelve pages
 node scripts/build-site-chrome.mjs --check   # fail if any page drifts
 ```
 

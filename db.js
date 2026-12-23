@@ -420,6 +420,81 @@ async function initSchema() {
       );
       CREATE INDEX IF NOT EXISTS idx_practice_jobs_running ON practice_jobs(status, lease_until);
       CREATE INDEX IF NOT EXISTS idx_practice_jobs_created ON practice_jobs(created_at);
+
+      -- Daily Debate (docs/daily-debate/API.md). One attempt per session per
+      -- puzzle number: the PRIMARY KEY is what makes a second attempt
+      -- impossible. No free text here (side, tiles, score only); kept 400
+      -- days (DAILY_DEBATE_RETENTION_DAYS) for stats and streaks. tiles is
+      -- one letter a round (G green, Y yellow, X gray). fallback_rounds is a
+      -- bitmask of rounds that used the fixed fallback (bit 0 = round 1).
+      -- model_calls bounds the model calls one session spends on one puzzle.
+      -- client is 'ios' | 'mac' | 'web' (the surface, for the founder's
+      -- numbers; never a device id). FK + deleteSession, like
+      -- curriculum_progress.
+      CREATE TABLE IF NOT EXISTS daily_debate_attempts (
+        session_id TEXT NOT NULL REFERENCES sessions(session_id),
+        puzzle_number INTEGER NOT NULL,
+        topic_id TEXT NOT NULL,
+        side TEXT NOT NULL CHECK(side IN ('for', 'against')),
+        status TEXT NOT NULL CHECK(status IN ('in_progress', 'complete', 'closed')),
+        tiles TEXT NOT NULL DEFAULT '',
+        fallback_rounds SMALLINT NOT NULL DEFAULT 0,
+        score SMALLINT,
+        model_calls SMALLINT NOT NULL DEFAULT 0,
+        client TEXT,
+        product_day TEXT NOT NULL,
+        started_at BIGINT NOT NULL,
+        completed_at BIGINT,
+        under13_at BIGINT,
+        PRIMARY KEY (session_id, puzzle_number)
+      );
+      -- under13_at: when Merc found the player under 13 mid-debate (founder
+      -- decision D9). No text: the rounds are deleted; this marker alone makes
+      -- every later round or resend of the attempt answer under13 again.
+      ALTER TABLE daily_debate_attempts ADD COLUMN IF NOT EXISTS under13_at BIGINT DEFAULT NULL;
+      CREATE INDEX IF NOT EXISTS idx_daily_debate_attempts_puzzle ON daily_debate_attempts(puzzle_number);
+      CREATE INDEX IF NOT EXISTS idx_daily_debate_attempts_started ON daily_debate_attempts(started_at);
+      -- The debate transcript: the same rules as chat messages (kept
+      -- MESSAGE_RETENTION_DAYS, 30; erased by deleteSession). A round row is
+      -- written 'pending' when the round is claimed (the in-flight lock that
+      -- makes a resend safe) and becomes 'done' with the result, or is
+      -- deleted when the claim is released.
+      CREATE TABLE IF NOT EXISTS daily_debate_rounds (
+        session_id TEXT NOT NULL REFERENCES sessions(session_id),
+        puzzle_number INTEGER NOT NULL,
+        round SMALLINT NOT NULL CHECK(round BETWEEN 1 AND 5),
+        argument TEXT NOT NULL,
+        rebuttal TEXT,
+        reason TEXT,
+        tile TEXT CHECK(tile IN ('green', 'yellow', 'gray')),
+        notice TEXT,
+        fallback INTEGER NOT NULL DEFAULT 0,
+        well_done TEXT,
+        try_tomorrow TEXT,
+        state TEXT NOT NULL CHECK(state IN ('pending', 'done')),
+        claimed_at BIGINT NOT NULL,
+        completed_at BIGINT,
+        PRIMARY KEY (session_id, puzzle_number, round)
+      );
+      CREATE INDEX IF NOT EXISTS idx_daily_debate_rounds_claimed ON daily_debate_rounds(claimed_at);
+      -- A puzzle when Daily Debate was resting for everyone (kill switch,
+      -- spend cap, debate budget): streak-neutral (plan decision 6). No
+      -- session id. Kept 400 days.
+      CREATE TABLE IF NOT EXISTS daily_debate_outages (
+        puzzle_number INTEGER PRIMARY KEY,
+        first_seen_at BIGINT NOT NULL,
+        reason TEXT NOT NULL
+      );
+      -- Anonymous daily totals (plan decision 4): how often the card was
+      -- viewed, a result shared, a reminder opted into, per product day and
+      -- surface ('app' | 'web'). No session id, no address. Kept 400 days.
+      CREATE TABLE IF NOT EXISTS daily_debate_tallies (
+        day TEXT NOT NULL,
+        event TEXT NOT NULL,
+        client TEXT NOT NULL,
+        count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, event, client)
+      );
     `);
   } else {
     sqliteDb.exec(`
@@ -586,6 +661,59 @@ async function initSchema() {
       );
       CREATE INDEX IF NOT EXISTS idx_practice_jobs_running ON practice_jobs(status, lease_until);
       CREATE INDEX IF NOT EXISTS idx_practice_jobs_created ON practice_jobs(created_at);
+      -- Daily Debate tables: see the pg block above.
+
+      CREATE TABLE IF NOT EXISTS daily_debate_attempts (
+        session_id TEXT NOT NULL,
+        puzzle_number INTEGER NOT NULL,
+        topic_id TEXT NOT NULL,
+        side TEXT NOT NULL CHECK(side IN ('for', 'against')),
+        status TEXT NOT NULL CHECK(status IN ('in_progress', 'complete', 'closed')),
+        tiles TEXT NOT NULL DEFAULT '',
+        fallback_rounds INTEGER NOT NULL DEFAULT 0,
+        score INTEGER,
+        model_calls INTEGER NOT NULL DEFAULT 0,
+        client TEXT,
+        product_day TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        completed_at INTEGER,
+        under13_at INTEGER,
+        PRIMARY KEY (session_id, puzzle_number),
+        FOREIGN KEY (session_id) REFERENCES sessions(session_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_daily_debate_attempts_puzzle ON daily_debate_attempts(puzzle_number);
+      CREATE INDEX IF NOT EXISTS idx_daily_debate_attempts_started ON daily_debate_attempts(started_at);
+      CREATE TABLE IF NOT EXISTS daily_debate_rounds (
+        session_id TEXT NOT NULL,
+        puzzle_number INTEGER NOT NULL,
+        round INTEGER NOT NULL CHECK(round BETWEEN 1 AND 5),
+        argument TEXT NOT NULL,
+        rebuttal TEXT,
+        reason TEXT,
+        tile TEXT CHECK(tile IN ('green', 'yellow', 'gray')),
+        notice TEXT,
+        fallback INTEGER NOT NULL DEFAULT 0,
+        well_done TEXT,
+        try_tomorrow TEXT,
+        state TEXT NOT NULL CHECK(state IN ('pending', 'done')),
+        claimed_at INTEGER NOT NULL,
+        completed_at INTEGER,
+        PRIMARY KEY (session_id, puzzle_number, round),
+        FOREIGN KEY (session_id) REFERENCES sessions(session_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_daily_debate_rounds_claimed ON daily_debate_rounds(claimed_at);
+      CREATE TABLE IF NOT EXISTS daily_debate_outages (
+        puzzle_number INTEGER PRIMARY KEY,
+        first_seen_at INTEGER NOT NULL,
+        reason TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS daily_debate_tallies (
+        day TEXT NOT NULL,
+        event TEXT NOT NULL,
+        client TEXT NOT NULL,
+        count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, event, client)
+      );
     `);
     // Migrate existing SQLite DB: add new columns if missing
     const cols = sqliteDb.prepare('PRAGMA table_info(sessions)').all().map(c => c.name);
@@ -632,6 +760,9 @@ async function initSchema() {
     for (const [name, type] of CALL_LOG_COLUMNS) {
       if (!usageCols.includes(name)) sqliteDb.exec(`ALTER TABLE usage ADD COLUMN ${name} ${type} DEFAULT NULL`);
     }
+    // daily_debate_attempts.under13_at (D9) — see the pg block above.
+    const ddAttemptCols = sqliteDb.prepare('PRAGMA table_info(daily_debate_attempts)').all().map(c => c.name);
+    if (!ddAttemptCols.includes('under13_at')) sqliteDb.exec('ALTER TABLE daily_debate_attempts ADD COLUMN under13_at INTEGER DEFAULT NULL');
   }
 
   // Privacy: the name columns are dead (no reader or writer remains in the
@@ -766,6 +897,42 @@ function rankSql(col) {
   return `CASE ${col} ${arms} ELSE 0 END`;
 }
 
+// ─── Daily Debate row mappers (pg returns BIGINT as strings) ───
+function ddAttemptRow(r) {
+  return {
+    sessionId: r.session_id,
+    puzzleNumber: num(r.puzzle_number),
+    topicId: r.topic_id,
+    side: r.side,
+    status: r.status,
+    tiles: r.tiles || '',
+    fallbackRounds: num(r.fallback_rounds),
+    score: numOrNull(r.score),
+    modelCalls: num(r.model_calls),
+    client: r.client || null,
+    productDay: r.product_day,
+    startedAt: num(r.started_at),
+    completedAt: numOrNull(r.completed_at),
+    under13At: numOrNull(r.under13_at),
+  };
+}
+function ddRoundRow(r) {
+  return {
+    round: num(r.round),
+    argument: r.argument,
+    rebuttal: r.rebuttal,
+    reason: r.reason,
+    tile: r.tile,
+    notice: r.notice || null,
+    fallback: num(r.fallback) === 1,
+    wellDone: r.well_done || null,
+    tryTomorrow: r.try_tomorrow || null,
+    state: r.state,
+    claimedAt: num(r.claimed_at),
+    completedAt: numOrNull(r.completed_at),
+  };
+}
+
 // ─── Streak day boundary ───
 // The product is US-first, so the streak "day" is anchored to a fixed product
 // timezone (default America/New_York, override with STREAK_TZ) instead of the
@@ -879,10 +1046,12 @@ function erasedSince(sessionId, sinceMs) {
 //
 // dN RETAINED: the session has activity on cohort day + N (exactly that
 // product day, as before; not "on or after").
-// Ledger kinds that are never activity: network rows ('session', 'report')
-// stored photo uploads ('image') and what erased sessions cost ('erased'). One list, used by every activity test
+// Ledger kinds that are never activity: network rows ('session', 'report',
+// 'debate_web_start'), stored photo uploads ('image') and what erased sessions
+// cost ('erased'). A Daily Debate round ('debate' / 'debate_web') IS activity
+// (plan decision 16). One list, used by every activity test
 // (DAU, cohorts, refusals before first activity).
-const NON_ACTIVITY_KINDS = "('session', 'report', 'image', 'erased')";
+const NON_ACTIVITY_KINDS = "('session', 'report', 'image', 'erased', 'debate_web_start')";
 const ACTIVITY_USAGE_WHERE = `session_id IS NOT NULL AND status <> 'refused' AND kind NOT IN ${NON_ACTIVITY_KINDS}`;
 const RETENTION_DAYS_N = [1, 7, 30];
 const COHORT_LOOKBACK_DAYS = 30;
@@ -1636,10 +1805,11 @@ module.exports = {
     // One network's day (the hashed address, never the address): `usd` is
     // every call's cost, `images` / `imageBytes` its stored photo uploads,
     // `newSessions` / `reports` the sessions it started and its reports.
-    if (typeof ipHash !== 'string' || ipHash === '') return { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0 };
+    if (typeof ipHash !== 'string' || ipHash === '') return { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0, debateUsd: 0, webDebateStarts: 0 };
     const r = await queryOne(
-      "SELECT COALESCE(SUM(cost_usd), 0) AS usd, COALESCE(SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END), 0) AS images, COALESCE(SUM(CASE WHEN kind = 'image' THEN COALESCE(bytes, 0) ELSE 0 END), 0) AS image_bytes,"
-        + " COALESCE(SUM(CASE WHEN kind = 'session' THEN 1 ELSE 0 END), 0) AS new_sessions, COALESCE(SUM(CASE WHEN kind = 'report' THEN 1 ELSE 0 END), 0) AS reports"
+      "SELECT COALESCE(SUM(CASE WHEN kind IN ('debate', 'debate_web') THEN 0 ELSE cost_usd END), 0) AS usd, COALESCE(SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END), 0) AS images, COALESCE(SUM(CASE WHEN kind = 'image' THEN COALESCE(bytes, 0) ELSE 0 END), 0) AS image_bytes,"
+        + " COALESCE(SUM(CASE WHEN kind = 'session' THEN 1 ELSE 0 END), 0) AS new_sessions, COALESCE(SUM(CASE WHEN kind = 'report' THEN 1 ELSE 0 END), 0) AS reports,"
+        + " COALESCE(SUM(CASE WHEN kind IN ('debate', 'debate_web') THEN cost_usd ELSE 0 END), 0) AS debate_usd, COALESCE(SUM(CASE WHEN kind = 'debate_web_start' THEN 1 ELSE 0 END), 0) AS web_debate_starts"
         + " FROM usage WHERE ip_hash = ? AND ts >= ? AND status <> 'refused'",
       [ipHash, num(tsMs)],
     );
@@ -1649,7 +1819,21 @@ module.exports = {
       imageBytes: r ? num(r.image_bytes) : 0,
       newSessions: r ? num(r.new_sessions) : 0,
       reports: r ? num(r.reports) : 0,
+      // Daily Debate: its own per-network bucket (not in `usd`) and the web
+      // starts (kind 'debate_web_start' network rows).
+      debateUsd: r ? num(r.debate_usd) : 0,
+      webDebateStarts: r ? num(r.web_debate_starts) : 0,
     };
+  },
+
+  // The day's Daily Debate dollars (every debate call, and the web ones),
+  // for the debate budgets after a restart (lib/quotas.hydrateDebate).
+  async debateCostSince(tsMs) {
+    const r = await queryOne(
+      "SELECT COALESCE(SUM(cost_usd), 0) AS usd, COALESCE(SUM(CASE WHEN kind = 'debate_web' THEN cost_usd ELSE 0 END), 0) AS web_usd FROM usage WHERE ts >= ? AND kind IN ('debate', 'debate_web') AND status <> 'refused'",
+      [num(tsMs)],
+    );
+    return { usd: r ? num(r.usd) : 0, webUsd: r ? num(r.web_usd) : 0 };
   },
 
   async sessionReportsSince(sessionId, tsMs) {
@@ -1940,6 +2124,7 @@ module.exports = {
   //                                  resolvedOnly: false to purge open ones too
   //   purgeUsageBefore(tsMs)         usage.ts < tsMs
   //   purgeNetworkCountsBefore(tsMs) usage rows of kind 'session' / 'report'
+  //                                  / 'debate_web_start'
   //                                  (a network's sign-up and report counts)
   //                                  and refused rows with no session id (a
   //                                  turn refused before its session existed,
@@ -1974,7 +2159,9 @@ module.exports = {
 
   async purgeNetworkCountsBefore(tsMs) {
     const cutoff = Math.min(num(tsMs), productDay.startOfDayMs());
-    return purgeBatched('purgeNetworkCountsBefore', 'usage', 'id', "(kind IN ('session', 'report') OR (status = 'refused' AND session_id IS NULL)) AND ts < ?", [cutoff]);
+    const counts = await purgeBatched('purgeNetworkCountsBefore', 'usage', 'id', "(kind IN ('session', 'report') OR (status = 'refused' AND session_id IS NULL)) AND ts < ?", [cutoff]);
+    // A network's Daily Debate web starts: the same kind of network row.
+    return counts + await purgeBatched('purgeNetworkCountsBefore', 'usage', 'id', "kind = 'debate_web_start' AND ts < ?", [cutoff]);
   },
 
   async purgeLessonEventsBefore(tsMs) {
@@ -1983,6 +2170,327 @@ module.exports = {
 
   async purgePracticeJobsBefore(tsMs) {
     return purgeBatched('purgePracticeJobsBefore', 'practice_jobs', 'job_id', 'created_at < ?', [num(tsMs)]);
+  },
+
+  // ─── Daily Debate (lib/dailyDebateRoutes.js) ───
+  // Attempts are the record (side, tiles, score); rounds are the transcript.
+  // A round is CLAIMED (a 'pending' row) before its model call and becomes
+  // 'done' with the result, or is deleted when the claim is released: every
+  // exit after a claim does one or the other (the route's rule), and a
+  // claim older than staleMs (a crash) can be taken over. Writes that begin
+  // before an erasure of the session and land after it are dropped
+  // (erasedSince), as for photos and reports.
+  //
+  //   ddAttempts(sessionId) → [attempt] (every puzzle, oldest first)
+  //   ddAttempt(sessionId, n) → attempt | null
+  //   ddRounds(sessionId, n) → [round] ('done' rows, by round)
+  //   ddInsertAttempt(row, { sinceMs }) → true when this call created it
+  //   ddCloseEarlier(sessionId, n) → rows closed (in_progress below n)
+  //   ddClaimRound(sessionId, n, round, argument, { now, staleMs, sinceMs })
+  //     → { claimed: true, claimedAt } | { claimed: false, done: round }
+  //       | { claimed: false, inFlight: true, ageMs }
+  //   ddReleaseRound(sessionId, n, round, claimedAt) → true when released
+  //   ddMarkUnder13(sessionId, n, now) → true when the attempt was marked
+  //     (under13_at, no text; the first mark's time is kept: D9)
+  //   ddDeleteRounds(sessionId, n) → rows deleted (every round of one
+  //     attempt, done or pending: the under-13 delete, D9)
+  //   ddCompleteRound(sessionId, n, round, claimedAt, result) → true when saved
+  //   ddUpdateAttempt(sessionId, n, expectedTiles, fields) → true when the
+  //     attempt still had expectedTiles (compare-and-set) and was updated
+  //   ddUseModelCall(sessionId, n, max) → true when a call was allowed
+  //   ddRefundModelCall(sessionId, n) → gives back a slot no call used
+  //   ddRecordOutage(n, reason, now) → true when newly recorded
+  //   ddOutageNumbers(fromN, toN) → [n]
+  //   ddTally(day, event, client) → +1 on the day's anonymous total
+  async ddAttempts(sessionId) {
+    const rows = await query('SELECT * FROM daily_debate_attempts WHERE session_id = ? ORDER BY puzzle_number ASC', [sessionId]);
+    return rows.map(ddAttemptRow);
+  },
+
+  async ddAttempt(sessionId, n) {
+    const r = await queryOne('SELECT * FROM daily_debate_attempts WHERE session_id = ? AND puzzle_number = ?', [sessionId, num(n)]);
+    return r ? ddAttemptRow(r) : null;
+  },
+
+  async ddRounds(sessionId, n) {
+    const rows = await query("SELECT * FROM daily_debate_rounds WHERE session_id = ? AND puzzle_number = ? AND state = 'done' ORDER BY round ASC", [sessionId, num(n)]);
+    return rows.map(ddRoundRow);
+  },
+
+  async ddInsertAttempt(row, { sinceMs } = {}) {
+    if (sinceMs != null && erasedSince(row.sessionId, sinceMs)) return false;
+    const n = await execCount(
+      `INSERT INTO daily_debate_attempts (session_id, puzzle_number, topic_id, side, status, tiles, fallback_rounds, model_calls, client, product_day, started_at)
+       VALUES (?, ?, ?, ?, 'in_progress', '', 0, 0, ?, ?, ?) ON CONFLICT (session_id, puzzle_number) DO NOTHING`,
+      [row.sessionId, num(row.puzzleNumber), row.topicId, row.side, row.client || null, row.productDay, num(row.startedAt)],
+    );
+    return n > 0;
+  },
+
+  async ddCloseEarlier(sessionId, n) {
+    return execCount("UPDATE daily_debate_attempts SET status = 'closed' WHERE session_id = ? AND status = 'in_progress' AND puzzle_number < ?", [sessionId, num(n)]);
+  },
+
+  async ddClaimRound(sessionId, n, round, argument, { now = Date.now(), staleMs = 60_000, sinceMs } = {}) {
+    if (sinceMs != null && erasedSince(sessionId, sinceMs)) return { claimed: false, inFlight: true, ageMs: 0 };
+    const inserted = await execCount(
+      `INSERT INTO daily_debate_rounds (session_id, puzzle_number, round, argument, fallback, state, claimed_at)
+       VALUES (?, ?, ?, ?, 0, 'pending', ?) ON CONFLICT (session_id, puzzle_number, round) DO NOTHING`,
+      [sessionId, num(n), num(round), String(argument), num(now)],
+    );
+    if (inserted > 0) return { claimed: true, claimedAt: num(now) };
+    const r = await queryOne('SELECT * FROM daily_debate_rounds WHERE session_id = ? AND puzzle_number = ? AND round = ?', [sessionId, num(n), num(round)]);
+    if (!r) return { claimed: false, inFlight: true, ageMs: 0 };
+    if (r.state === 'done') return { claimed: false, done: ddRoundRow(r) };
+    const age = num(now) - num(r.claimed_at);
+    if (age < staleMs) return { claimed: false, inFlight: true, ageMs: age };
+    // A claim left by a crash: take it over, if no one else just did.
+    const took = await execCount(
+      "UPDATE daily_debate_rounds SET claimed_at = ?, argument = ? WHERE session_id = ? AND puzzle_number = ? AND round = ? AND state = 'pending' AND claimed_at = ?",
+      [num(now), String(argument), sessionId, num(n), num(round), num(r.claimed_at)],
+    );
+    return took > 0 ? { claimed: true, claimedAt: num(now) } : { claimed: false, inFlight: true, ageMs: 0 };
+  },
+
+  async ddReleaseRound(sessionId, n, round, claimedAt) {
+    const k = await execCount(
+      "DELETE FROM daily_debate_rounds WHERE session_id = ? AND puzzle_number = ? AND round = ? AND state = 'pending' AND claimed_at = ?",
+      [sessionId, num(n), num(round), num(claimedAt)],
+    );
+    return k > 0;
+  },
+
+  async ddMarkUnder13(sessionId, n, now = Date.now()) {
+    const k = await execCount(
+      'UPDATE daily_debate_attempts SET under13_at = COALESCE(under13_at, ?) WHERE session_id = ? AND puzzle_number = ?',
+      [num(now), sessionId, num(n)],
+    );
+    return k > 0;
+  },
+
+  async ddDeleteRounds(sessionId, n) {
+    return execCount('DELETE FROM daily_debate_rounds WHERE session_id = ? AND puzzle_number = ?', [sessionId, num(n)]);
+  },
+
+  async ddCompleteRound(sessionId, n, round, claimedAt, r) {
+    const k = await execCount(
+      `UPDATE daily_debate_rounds SET state = 'done', rebuttal = ?, reason = ?, tile = ?, notice = ?, fallback = ?, well_done = ?, try_tomorrow = ?, completed_at = ?
+       WHERE session_id = ? AND puzzle_number = ? AND round = ? AND state = 'pending' AND claimed_at = ?`,
+      [r.rebuttal, r.reason, r.tile, r.notice || null, r.fallback ? 1 : 0, r.wellDone || null, r.tryTomorrow || null, num(r.completedAt || Date.now()),
+        sessionId, num(n), num(round), num(claimedAt)],
+    );
+    return k > 0;
+  },
+
+  async ddUpdateAttempt(sessionId, n, expectedTiles, f) {
+    const k = await execCount(
+      `UPDATE daily_debate_attempts SET tiles = ?, fallback_rounds = ?, status = ?, score = ?, completed_at = ?
+       WHERE session_id = ? AND puzzle_number = ? AND tiles = ?`,
+      [f.tiles, num(f.fallbackRounds), f.status, f.score == null ? null : num(f.score), f.completedAt == null ? null : num(f.completedAt),
+        sessionId, num(n), expectedTiles],
+    );
+    return k > 0;
+  },
+
+  async ddUseModelCall(sessionId, n, max) {
+    const k = await execCount(
+      'UPDATE daily_debate_attempts SET model_calls = model_calls + 1 WHERE session_id = ? AND puzzle_number = ? AND model_calls < ?',
+      [sessionId, num(n), num(max)],
+    );
+    return k > 0;
+  },
+
+  // A gate refused before any request went out (lib/claudeCall's beginCall
+  // threw a QuotaError): the slot bought nothing, so it is given back.
+  async ddRefundModelCall(sessionId, n) {
+    const k = await execCount(
+      'UPDATE daily_debate_attempts SET model_calls = model_calls - 1 WHERE session_id = ? AND puzzle_number = ? AND model_calls > 0',
+      [sessionId, num(n)],
+    );
+    return k > 0;
+  },
+
+  async ddRecordOutage(n, reason, now = Date.now()) {
+    const k = await execCount(
+      'INSERT INTO daily_debate_outages (puzzle_number, first_seen_at, reason) VALUES (?, ?, ?) ON CONFLICT (puzzle_number) DO NOTHING',
+      [num(n), num(now), String(reason).slice(0, 32)],
+    );
+    return k > 0;
+  },
+
+  async ddOutageNumbers(fromN, toN) {
+    const rows = await query('SELECT puzzle_number FROM daily_debate_outages WHERE puzzle_number >= ? AND puzzle_number <= ? ORDER BY puzzle_number', [num(fromN), num(toN)]);
+    return rows.map((r) => num(r.puzzle_number));
+  },
+
+  async ddTally(day, event, client) {
+    await query(
+      `INSERT INTO daily_debate_tallies (day, event, client, count) VALUES (?, ?, ?, 1)
+       ON CONFLICT (day, event, client) DO UPDATE SET count = daily_debate_tallies.count + 1`,
+      [String(day), String(event), String(client)],
+    );
+    return true;
+  },
+
+  // Daily Debate retention: the transcript (rounds) like messages, the
+  // attempts, outages and tallies like the ledger. The tables have composite
+  // keys, so each batch is picked by a key column plus the time column.
+  async purgeDailyDebateRoundsBefore(tsMs) {
+    return execCount('DELETE FROM daily_debate_rounds WHERE claimed_at < ?', [num(tsMs)]);
+  },
+  async purgeDailyDebateAttemptsBefore(tsMs) {
+    return execCount('DELETE FROM daily_debate_attempts WHERE started_at < ?', [num(tsMs)]);
+  },
+  async purgeDailyDebateOutagesBefore(tsMs) {
+    return purgeBatched('purgeDailyDebateOutagesBefore', 'daily_debate_outages', 'puzzle_number', 'first_seen_at < ?', [num(tsMs)]);
+  },
+  async purgeDailyDebateTalliesBefore(tsMs) {
+    return execCount('DELETE FROM daily_debate_tallies WHERE day < ?', [productDay.dayKey(num(tsMs))]);
+  },
+
+  // ─── Daily Debate admin numbers (PR F; lib/dailyDebateAdmin.js) ───
+  // Raw aggregates only; lib/dailyDebateAdmin.buildStats turns them into
+  // rates. Its own function (not part of getAdminStats), so the admin D1
+  // funnel work there stays separate. Every value is a count or a sum: no
+  // session id, side, argument or reply leaves this function.
+  //
+  //   ddAdminRaw({ fromN, toN, cohortFromN, days, fromDay, toDay }) →
+  //     { puzzles:  [{ n, client, started, completed, closed, scoreSum,
+  //                    rounds, green, yellow, gray, fallbackRounds,
+  //                    reached: [r1..r5] }]   per (puzzle, surface);
+  //                    client is 'ios' | 'mac' | 'web' (a NULL is 'ios', the
+  //                    API's default)
+  //       cohorts:  [{ n, client, cohort, back2, back7 }]   sessions whose
+  //                    FIRST attempt (over the 400 days kept) is puzzle n,
+  //                    by the surface of that first attempt; back2 = an
+  //                    attempt on n + 1, back7 = an attempt on n + 7
+  //       players:  number   distinct sessions with an attempt in [fromN, toN]
+  //       activity: [{ idx, debateActive, debateOnly, debateActiveWeb, debateOnlyWeb, usd, webUsd, calls }]
+  //                    per product day of `days` (STREAK_TZ, oldest first):
+  //                    sessions with a debate model call, those whose only
+  //                    activity that day was debate calls (no other ledger
+  //                    activity, no lesson events), the …Web counts of those
+  //                    with a website ('debate_web') call, and the debate spend
+  //       tallies:  [{ day, event, client, count }]   fromDay..toDay
+  //       outages:  [{ n, reason, firstSeenAt }] }
+  async ddAdminRaw({ fromN, toN, cohortFromN, days, fromDay, toDay }) {
+    const lo = num(fromN);
+    const hi = num(toN);
+    const surface = "COALESCE(client, 'ios')";
+    const tileCount = (code) => `SUM(LENGTH(tiles) - LENGTH(REPLACE(tiles, '${code}', '')))`;
+    const fallbackBits = [1, 2, 4, 8, 16].map((b) => `CASE WHEN (fallback_rounds & ${b}) <> 0 THEN 1 ELSE 0 END`).join(' + ');
+    const reached = [1, 2, 3, 4, 5].map((k) => `SUM(CASE WHEN LENGTH(tiles) >= ${k} THEN 1 ELSE 0 END) AS r${k}`).join(', ');
+    const puzzleRows = await query(
+      `SELECT puzzle_number AS n, ${surface} AS client, COUNT(*) AS started,
+              SUM(CASE WHEN status = 'complete' THEN 1 ELSE 0 END) AS completed,
+              SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) AS closed,
+              SUM(CASE WHEN status = 'complete' THEN COALESCE(score, 0) ELSE 0 END) AS score_sum,
+              SUM(LENGTH(tiles)) AS rounds,
+              ${tileCount('G')} AS green, ${tileCount('Y')} AS yellow, ${tileCount('X')} AS gray,
+              SUM(${fallbackBits}) AS fallback_rounds,
+              ${reached}
+         FROM daily_debate_attempts
+        WHERE puzzle_number >= ? AND puzzle_number <= ?
+        GROUP BY puzzle_number, ${surface}`,
+      [lo, hi],
+    );
+    const puzzles = puzzleRows.map((r) => ({
+      n: num(r.n),
+      client: r.client,
+      started: num(r.started),
+      completed: num(r.completed),
+      closed: num(r.closed),
+      scoreSum: num(r.score_sum),
+      rounds: num(r.rounds),
+      green: num(r.green),
+      yellow: num(r.yellow),
+      gray: num(r.gray),
+      fallbackRounds: num(r.fallback_rounds),
+      reached: [1, 2, 3, 4, 5].map((k) => num(r[`r${k}`])),
+    }));
+
+    // Equi-joins on the primary key: each LEFT JOIN matches at most one row.
+    const cohortRows = await query(
+      `WITH firsts AS (SELECT session_id, MIN(puzzle_number) AS first_n FROM daily_debate_attempts GROUP BY session_id)
+       SELECT f.first_n AS n, COALESCE(a0.client, 'ios') AS client, COUNT(*) AS cohort,
+              SUM(CASE WHEN a2.session_id IS NULL THEN 0 ELSE 1 END) AS back2,
+              SUM(CASE WHEN a7.session_id IS NULL THEN 0 ELSE 1 END) AS back7
+         FROM firsts f
+         JOIN daily_debate_attempts a0 ON a0.session_id = f.session_id AND a0.puzzle_number = f.first_n
+         LEFT JOIN daily_debate_attempts a2 ON a2.session_id = f.session_id AND a2.puzzle_number = f.first_n + 1
+         LEFT JOIN daily_debate_attempts a7 ON a7.session_id = f.session_id AND a7.puzzle_number = f.first_n + 7
+        WHERE f.first_n >= ? AND f.first_n <= ?
+        GROUP BY f.first_n, COALESCE(a0.client, 'ios')`,
+      [num(cohortFromN), hi],
+    );
+    const cohorts = cohortRows.map((r) => ({ n: num(r.n), client: r.client, cohort: num(r.cohort), back2: num(r.back2), back7: num(r.back7) }));
+
+    const p = await queryOne('SELECT COUNT(DISTINCT session_id) AS n FROM daily_debate_attempts WHERE puzzle_number >= ? AND puzzle_number <= ?', [lo, hi]);
+    const players = p ? num(p.n) : 0;
+
+    let activity = [];
+    if (Array.isArray(days) && days.length) {
+      const dlo = days[0].start;
+      const dhi = days[days.length - 1].end;
+      const cte = `WITH ${daysCte(days)}`;
+      // One row per (session, product day): dd is 1 for a debate call, 0
+      // for any other activity (the same activity rule as DAU); web is 1
+      // for a website debate call (kind 'debate_web'), so the web share of
+      // debate DAU can be read apart from the apps'.
+      const actRows = await query(
+        `${cte},
+         act AS (
+           SELECT session_id, ts, CASE WHEN kind IN ('debate', 'debate_web') THEN 1 ELSE 0 END AS dd,
+                  CASE WHEN kind = 'debate_web' THEN 1 ELSE 0 END AS web
+             FROM usage WHERE ${ACTIVITY_USAGE_WHERE} AND ts >= ? AND ts < ?
+           UNION ALL
+           SELECT session_id, ts, 0 AS dd, 0 AS web FROM lesson_events WHERE ts >= ? AND ts < ?
+         )
+         SELECT y.idx AS idx, SUM(y.any_dd) AS debate_active, SUM(y.all_dd) AS debate_only,
+                SUM(y.any_web) AS debate_active_web, SUM(y.all_dd * y.any_web) AS debate_only_web
+           FROM (SELECT x.session_id AS session_id, x.idx AS idx, MAX(x.dd) AS any_dd, MIN(x.dd) AS all_dd, MAX(x.web) AS any_web
+                   FROM (SELECT a.session_id AS session_id, ${dayIdxSql('a.ts')} AS idx, a.dd AS dd, a.web AS web
+                           FROM act a ${dayJoinSql(days, 'a.ts')}) x
+                  GROUP BY x.session_id, x.idx) y
+          GROUP BY y.idx`,
+        [dlo, dhi, dlo, dhi],
+      );
+      const spendRows = await query(
+        `${cte}
+         SELECT x.idx AS idx, COUNT(*) AS calls, COALESCE(SUM(x.cost), 0) AS usd,
+                COALESCE(SUM(CASE WHEN x.kind = 'debate_web' THEN x.cost ELSE 0 END), 0) AS web_usd
+           FROM (SELECT ${dayIdxSql('u.ts')} AS idx, u.cost_usd AS cost, u.kind AS kind
+                   FROM usage u ${dayJoinSql(days, 'u.ts')}
+                  WHERE u.kind IN ('debate', 'debate_web') AND u.status <> 'refused' AND u.ts >= ? AND u.ts < ?) x
+          GROUP BY x.idx`,
+        [dlo, dhi],
+      );
+      const byIdx = new Map();
+      const slot = (idx) => {
+        const i = num(idx);
+        if (!byIdx.has(i)) byIdx.set(i, { idx: i, debateActive: 0, debateOnly: 0, debateActiveWeb: 0, debateOnlyWeb: 0, usd: 0, webUsd: 0, calls: 0 });
+        return byIdx.get(i);
+      };
+      for (const r of actRows) {
+        const s = slot(r.idx);
+        s.debateActive = num(r.debate_active);
+        s.debateOnly = num(r.debate_only);
+        s.debateActiveWeb = num(r.debate_active_web);
+        s.debateOnlyWeb = num(r.debate_only_web);
+      }
+      for (const r of spendRows) { const s = slot(r.idx); s.calls = num(r.calls); s.usd = num(r.usd); s.webUsd = num(r.web_usd); }
+      activity = [...byIdx.values()].filter((s) => s.idx >= 0 && s.idx < days.length).sort((a, b) => a.idx - b.idx);
+    }
+
+    const tallyRows = fromDay && toDay
+      ? await query('SELECT day, event, client, count FROM daily_debate_tallies WHERE day >= ? AND day <= ?', [String(fromDay), String(toDay)])
+      : [];
+    const tallies = tallyRows.map((r) => ({ day: r.day, event: r.event, client: r.client, count: num(r.count) }));
+
+    const outageRows = await query('SELECT puzzle_number, first_seen_at, reason FROM daily_debate_outages WHERE puzzle_number >= ? AND puzzle_number <= ? ORDER BY puzzle_number', [lo, hi]);
+    const outages = outageRows.map((r) => ({ n: num(r.puzzle_number), reason: r.reason, firstSeenAt: num(r.first_seen_at) }));
+
+    return { puzzles, cohorts, players, activity, tallies, outages };
   },
 
   async inactiveSessionIds(beforeTsMs, limit = 200) {
@@ -2110,7 +2618,7 @@ module.exports = {
   // (sumCostSince). Returns the per-table row counts for an auditable receipt.
   async deleteSession(sessionId) {
     // Child tables first (FK order), then the parent `sessions` row.
-    const base = ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'practice_jobs'];
+    const base = ['daily_debate_rounds', 'daily_debate_attempts', 'messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'practice_jobs'];
     const optional = ['xp_ledger', 'progression', 'student_memory'];
     noteErased(sessionId);
 

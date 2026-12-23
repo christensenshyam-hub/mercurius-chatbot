@@ -411,7 +411,7 @@ describe('refused rows and the quota read-backs', () => {
     await db.recordUsage({ ts: t0 + 1, sessionId: s, ipHash: 'netQ', route: '/api/chat', kind: 'chat', status: 'refused', errorKind: 'spend_cap' });
     await db.recordUsage({ ts: t0 + 2, sessionId: s, ipHash: 'netQ', route: '/api/chat', kind: 'lesson', status: 'refused', errorKind: 'daily_limit:lesson_turns', costUsd: 0 });
     assert.deepEqual(await db.sessionUsageSince(s, t0), [], 'no turns, no dollars, no kinds');
-    assert.deepEqual(await db.networkUsageSince('netQ', t0), { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0 });
+    assert.deepEqual(await db.networkUsageSince('netQ', t0), { usd: 0, images: 0, imageBytes: 0, newSessions: 0, reports: 0, debateUsd: 0, webDebateStarts: 0 });
     assert.equal(await db.sumCostSince(t0), 0);
     const summary = await db.usageSummarySince(t0);
     assert.equal(summary.calls, 0);

@@ -146,7 +146,7 @@ describe('the facts still match the server, the privacy page and the apps', () =
     assert.match(html, /Network counts \(new sessions, reports and turned-away messages per network, no session ID\) 2 days/);
     assert.match(html, /Network counts carry that address, the date and which event it was, but not your ID\./);
     // The delete control says the network count outlives it.
-    assert.match(html, /Your network's daily count of new sessions and reports, described above, is not tied to your ID, so it stays until it is deleted after 2 days\./);
+    assert.match(html, /Your network's daily count of new sessions, reports and web debates, described above, is not tied to your ID, so it stays until it is deleted after 2 days\./);
   });
 
   test('retention + Anthropic + no accounts: marketing/privacy.html says the same', () => {

@@ -34,7 +34,7 @@ const PRIVACY = 'SettingsFeature/Sources/PrivacyDraftCopy.swift';
 const CLAIMS = [
   [GATE, 'welcomeRetention', /^Our server deletes messages after (\d+) days \((\d+) if you report one\)/],
   [GATE, 'disclosureRetention', /^Our server keeps your messages for (\d+) days, then deletes them \((\d+) days for one you report\)/],
-  [PRIVACY, 'howLong', /^Our server keeps your chats under your anonymous ID for (\d+) days, .* are kept for (\d+) days\./],
+  [PRIVACY, 'howLong', /^Our server keeps your chats and Daily Debate messages under your anonymous ID for (\d+) days, .* are kept for (\d+) days\./],
 ];
 
 describe('what the app says about how long things are kept', () => {
@@ -55,6 +55,11 @@ describe('what the app says about how long things are kept', () => {
   test('howLong: a photo with no reply, an hour like the server\'s default', () => {
     assert.match(copy(PRIVACY, 'howLong'), /or after an hour if there is no reply/);
     assert.equal(kept('IMAGE_RETENTION_HOURS'), 1);
+  });
+
+  test('Daily Debate: the record and its daily totals, as long as the server\'s default', () => {
+    assert.equal(Number(copy(PRIVACY, 'howLong').match(/side, tiles and score in each debate for (\d+) days/)[1]), kept('DAILY_DEBATE_RETENTION_DAYS'));
+    assert.equal(Number(copy(PRIVACY, 'usage').match(/\((\d+) for Daily Debate\)/)[1]), kept('DAILY_DEBATE_RETENTION_DAYS'));
   });
 
   test('usage counts, as long as the server\'s default', () => {

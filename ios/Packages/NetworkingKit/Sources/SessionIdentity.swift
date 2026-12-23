@@ -23,7 +23,9 @@ public final class SessionIdentity: @unchecked Sendable {
     }
 
     private let keychain: KeychainStore
-    private let key = "session_id"
+    private let key = SessionIdentity.keychainKey
+    /// The Keychain item's key (a DEBUG launch hook seeds an in-memory one).
+    public static let keychainKey = "session_id"
     private let lock = NSLock()
     private var cached: String?
     private var permitted: Bool
@@ -128,7 +130,7 @@ public final class SessionIdentity: @unchecked Sendable {
             .replacingOccurrences(of: "=", with: "")
     }
 
-    static func isValid(_ id: String) -> Bool {
+    public static func isValid(_ id: String) -> Bool {
         guard !id.isEmpty, id.count <= 64 else { return false }
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
         return id.unicodeScalars.allSatisfy { allowed.contains($0) }

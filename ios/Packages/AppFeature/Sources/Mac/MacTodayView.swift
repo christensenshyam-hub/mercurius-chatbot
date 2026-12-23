@@ -3,6 +3,7 @@ import SwiftUI
 import DesignSystem
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import NetworkingKit
 import PersistenceKit
 
@@ -20,10 +21,13 @@ import PersistenceKit
 /// - **Think it through**: one of the current mode's real starter prompts.
 ///   It opens a new chat with the prompt in the composer, not sent. Neither
 ///   it nor the week shows on Basics (`showsCards`).
+/// - **Daily Debate**, under the hero, while the server says it's on
+///   (`DailyDebateTodayCard`; plan decision 12). Hidden otherwise.
 /// - **Recent chats**, and the iPhone Home's one-time weekly-nudge offer.
 ///
-/// Everything here is read from the on-device stores; nothing in this view
-/// talks to the server.
+/// Everything else here is read from the on-device stores; only the Daily
+/// Debate card shows what the server last said (`DailyDebateCenter`, which
+/// loads only past consent).
 struct MacTodayView: View {
     let state: HomeState
     let progress: CurriculumProgressStore
@@ -38,6 +42,11 @@ struct MacTodayView: View {
     let chatMode: ChatMode
     /// Opens a new chat with the prompt in the composer, not sent.
     let onThinkItThrough: (String) -> Void
+    /// Daily Debate's state: the card shows only while it says on. nil: no
+    /// card (tests, previews).
+    var dailyDebate: DailyDebateCenter? = nil
+    /// Opens a debate in the detail column.
+    var onOpenDailyDebate: (DailyDebateTarget) -> Void = { _ in }
 
     /// How many saved threads the card lists.
     static let recentChatCount = 3
@@ -60,6 +69,10 @@ struct MacTodayView: View {
             VStack(alignment: .leading, spacing: Night.Space.section) {
                 header(now: now)
                 hero(compact: column < 700)
+                if let dailyDebate {
+                    // Draws nothing while the server says off.
+                    DailyDebateTodayCard(center: dailyDebate, onOpen: onOpenDailyDebate)
+                }
                 cards(sideBySide: Self.cardsSideBySide(columnWidth: column), now: now)
                 recentChatsCard
                 if reminders.shows {

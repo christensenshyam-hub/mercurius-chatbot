@@ -8,7 +8,8 @@ import UserNotifications
 /// the student is inside a lesson or a unit check, where "a lesson is
 /// waiting" would only interrupt the one they're doing (retention audit
 /// 2026-12-16, finding 17) — and turns a tapped reminder into "open this
-/// lesson" via `onOpenLesson`.
+/// lesson" via `onOpenLesson`, or a tapped Daily Debate reminder into "open
+/// the game" via `onOpenDailyDebate`.
 ///
 /// The app must install `shared` as the center's delegate before launch
 /// finishes, or a tap that cold-launches the app is never delivered. A tap
@@ -38,13 +39,23 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
     private var heldLessonId: String?
     private var holdsStudy = false
 
-    /// Whether a lesson or unit check fills the screen. Set by the shell on
-    /// the main actor; read by `willPresent`, which the system may call off
-    /// it, so it sits behind a lock.
+    /// Called on the main actor when a Daily Debate reminder is tapped
+    /// (`DailyDebateDeepLink`). Held like a lesson until it is set.
+    public var onOpenDailyDebate: (() -> Void)? {
+        didSet { deliverHeldDailyDebate() }
+    }
+
+    private var heldDailyDebate = false
+
+    /// Whether a lesson, a unit check or the Daily Debate game fills the
+    /// screen. Set by Home and the shell on the main actor; read by
+    /// `willPresent`, which the system may call off it, so it sits behind a
+    /// lock.
     private nonisolated let lessonShowing = OSAllocatedUnfairLock(initialState: false)
 
-    /// The student is inside a lesson or a unit check: reminders that arrive
-    /// meanwhile go quietly to Notification Center instead of a banner.
+    /// The student is inside a lesson, a unit check or the Daily Debate game:
+    /// reminders that arrive meanwhile (today's debate reminder among them)
+    /// go quietly to Notification Center instead of a banner.
     public var isInLesson: Bool {
         get { lessonShowing.withLock { $0 } }
         set { lessonShowing.withLock { $0 = newValue } }
@@ -86,6 +97,11 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
         } else if opensStudy {
             Task { @MainActor in self.openStudy() }
         }
+        let opensDailyDebate = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            && DailyDebateDeepLink.matches(userInfo: response.notification.request.content.userInfo)
+        if opensDailyDebate {
+            Task { @MainActor in self.openDailyDebate() }
+        }
         completionHandler()
     }
 
@@ -99,6 +115,20 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
 
     private func openStudy() {
         if let onOpenStudy { onOpenStudy() } else { holdsStudy = true }
+    }
+
+    private func openDailyDebate() {
+        if let onOpenDailyDebate {
+            onOpenDailyDebate()
+        } else {
+            heldDailyDebate = true
+        }
+    }
+
+    private func deliverHeldDailyDebate() {
+        guard let onOpenDailyDebate, heldDailyDebate else { return }
+        heldDailyDebate = false
+        onOpenDailyDebate()
     }
 
     private func deliverHeldLesson() {

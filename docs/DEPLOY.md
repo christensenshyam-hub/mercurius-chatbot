@@ -69,7 +69,7 @@ view: what to set in production and why.
 | Var | Purpose | Notes |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Upstream key used by `@anthropic-ai/sdk` | Never log this. See `lib/logger.js` redact list. Not needed when `ANTHROPIC_MOCK=1`. |
-| `ALLOWED_ORIGIN` | Comma-separated CORS allowlist | E.g. `https://mayoailiteracy.com,https://www.mayoailiteracy.com`. Unset means "any origin" — acceptable only in development. |
+| `ALLOWED_ORIGIN` | Comma-separated CORS allowlist | E.g. `https://mayoailiteracy.com,https://www.mayoailiteracy.com`. Unset means "any origin" — acceptable only in development. If you set it, include `https://trymercurius.com` (and `https://www.trymercurius.com`) for anything the website calls; `/api/daily-debate/*` admits those two origins on its own (`DAILY_DEBATE_WEB_ORIGINS`). |
 | `DATABASE_URL` | Postgres connection string | Railway-provided. Unset outside production = a local SQLite file (dev, tests). With `NODE_ENV=production`, or on any Railway service (`RAILWAY_ENVIRONMENT_NAME` is set), an empty value **refuses to boot** (`db.js` throws) instead of silently running on an ephemeral SQLite file; the failed healthcheck keeps the previous deployment live. `ALLOW_SQLITE_IN_PROD=1` is the deliberate escape hatch. |
 
 ### Recommended
@@ -201,8 +201,10 @@ session's `usage` rows, and those are the rows a restart reads a network's
 dollars and photos back from. So after an erasure and then a deploy or a
 crash restart the same day, the network gets back the share of
 `IP_DAILY_USD`, `IP_DAILY_IMAGES` and `IP_DAILY_IMAGE_BYTES` that the
-erased sessions used, and `DAILY_BUDGET_USD` and `MONTHLY_BUDGET_USD` get
-back their dollars.
+erased sessions used, and so do Daily Debate's own budgets
+(`DAILY_DEBATE_BUDGET_USD`, `DAILY_DEBATE_WEB_BUDGET_USD`,
+`IP_DAILY_DEBATE_USD`). `DAILY_BUDGET_USD` and `MONTHLY_BUDGET_USD` don't:
+the erased dollars stay in a total with no ID (kind `erased`).
 Until the restart nothing changes (the counts in memory stay). It is
 bounded by the number of restarts and by `IP_DAILY_NEW_SESSIONS` (each
 erased id was a sign-up). The new-session and report counts are not
@@ -223,6 +225,15 @@ is the founder's call, and it is not done.
 | `IP_DAILY_IMAGE_BYTES` | image bytes a client IP may store per day | `524288000` |
 | `IP_MAX_INFLIGHT` | concurrent Claude calls per client IP | `40` |
 | `MAX_INFLIGHT` | concurrent Claude calls for the whole process; beyond it requests get `503 busy`, not a queue | `80` |
+| `DAILY_DEBATE_ENABLED` | Daily Debate for the apps (`/api/daily-debate/*`, docs/daily-debate/API.md). Ships off | `0` |
+| `DAILY_DEBATE_WEB_ENABLED` | Daily Debate on trymercurius.com too (needs the flag above as well; its own off switch) | `0` |
+| `DAILY_DEBATE_PRIVACY_CHECK` | Drop Merc's privacy notice when the argument holds no possible personal detail (founder's call: changes who sees the notice; docs/daily-debate/API.md 5.1) | `0` |
+| `DAILY_DEBATE_BUDGET_USD` | the day's spend on all debate calls; past it the debate rests (streak-safe) and lessons are untouched. Raise `DAILY_BUDGET_USD` by the same amount and `MONTHLY_BUDGET_USD` by about 30 times it: debate calls count in both, and at either cap lessons stop too | `10` |
+| `DAILY_DEBATE_WEB_BUDGET_USD` | the day's spend on web debate calls, inside the budget above | `5` |
+| `IP_DAILY_DEBATE_USD` | one network's debate spend per day, its own bucket (not in `IP_DAILY_USD`) | `5` |
+| `IP_DAILY_DEBATE_WEB_STARTS` | web debates one network may start per day | `3` |
+| `DAILY_DEBATE_WEB_ORIGINS` | extra CORS origins for `/api/daily-debate/*` only | `https://trymercurius.com,https://www.trymercurius.com` |
+| `DAILY_DEBATE_RETENTION_DAYS` | Daily Debate attempts, outage days and tallies kept this long (its transcript follows `MESSAGE_RETENTION_DAYS`) | `400` |
 | `HELPER_MODEL` | model for the summarizing helpers (quiz, report card, concept map, briefing); the tutor/grader/fact-check/analyze stay on the tutor model (`TUTOR_MODEL`) | `claude-haiku-4-5` |
 | `EVAL_EXPOSE_USAGE` | eval servers only — puts settled usage on the SSE `complete` frame so `scripts/eval-pacing.mjs` can prove cache hits. Never set in production. | unset |
 | `PRACTICE_JOBS_IP_PER_MIN` | reads, streams and cancels of practice jobs per client IP per minute (creating one counts against `CHAT_IP_PER_MIN`) | `300` |

@@ -155,9 +155,11 @@ public struct ReviewReminderLog: Codable, Equatable, Sendable {
 /// `ReviewReminder.idPrefix`, schedule the ones returned, and save `log`.
 /// Both rules depend on the saved log.
 ///
-/// `EngagementFeature.ReminderPlanner` (the older streak and lesson nudges)
-/// is separate and knows nothing of quiet hours. To keep one a day overall,
-/// pass its days as `taken`, or stop it when this is on.
+/// `EngagementFeature.ReminderPlanner` is separate and knows nothing of quiet
+/// hours. The app stops its streak and lesson nudges when this is on
+/// (`NotificationScheduler.isRetired`). Its Daily Debate reminder has its own
+/// switch and time, isn't stopped and can fall on the same day; to avoid
+/// that, pass its days as `taken`.
 public enum ReviewReminderPlanner {
     /// How far ahead one plan reaches.
     public static let horizonDays = 60

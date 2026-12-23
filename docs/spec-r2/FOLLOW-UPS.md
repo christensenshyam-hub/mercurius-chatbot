@@ -44,7 +44,7 @@ editor, an account system, a full redesign, a paid subscription.
   (Pass 1 S4, kept byte-identical for the golden test).
 - **Long threads**: "Jump to latest" sometimes needed a second tap after sending under a very tall
   message (Pass 2 finisher, not investigated).
-- **Daily Debate** (#151–#155, open, ships off): expected conflict files are in DESIGN §12; its entry
+- **Daily Debate** (#151–#157, merged into `merc-motion-overhaul`, ships off): expected conflict files are in DESIGN §12; its entry
   button goes in Ask's `askHeaderAccessory` slot.
 - **Site conversion brief** (14 parts, deferred by the founder) and the R2 site copy
   (`launch/website-copy.md`) once the release is live.

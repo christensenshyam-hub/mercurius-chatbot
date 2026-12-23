@@ -3,6 +3,7 @@ import NetworkingKit
 import PersistenceKit
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import EngagementFeature
 import SettingsFeature
 import StudyFeature
@@ -55,6 +56,9 @@ struct SettingsSheet: View {
     /// Show Settings' Study section (the saving switch, "Clear saved
     /// topics"): with the Spec R2 tab bar only.
     var showsStudySettings = false
+    /// Daily Debate's on-device copy (the last state, unsent drafts): a reset
+    /// erases it. The server's debate rows go with `DELETE /api/session`.
+    var dailyDebate: DailyDebateCenter? = nil
 
     @Environment(\.dismiss) private var dismiss
 
@@ -70,12 +74,12 @@ struct SettingsSheet: View {
             themeStore: themeStore,
             extraReset: { [chatStore, chatModel, streakStore, achievementStore, progress, progressSync,
                            reminderStore, scheduler, afterReset, certificates, lessonAttempts,
-                           homeOffers, studyBank, reviews] in
+                           homeOffers, studyBank, reviews, dailyDebate] in
                 LocalDataEraser(
                     chatStore: chatStore, streakStore: streakStore, achievementStore: achievementStore,
                     progress: progress, progressSync: progressSync, certificates: certificates,
                     lessonAttempts: lessonAttempts, homeOffers: homeOffers, studyBank: studyBank,
-                    telemetry: chatModel.telemetry, reviews: reviews
+                    telemetry: chatModel.telemetry, reviews: reviews, dailyDebate: dailyDebate
                 ).erase(chatsDeleted: {
                     // After the disk store is wiped, so the new conversation
                     // this opens is the only record in it. Clears the chat on
@@ -95,11 +99,13 @@ struct SettingsSheet: View {
         // idle would stamp "Cancelled." on a finished bubble, so only stop a
         // request that is actually running. Not `startNewConversation()`: that
         // clears the thread before the server has confirmed anything.
-        model.cancelInFlight = { [chatModel, progressSync, beforeErase, studyBank] in
+        model.cancelInFlight = { [chatModel, progressSync, beforeErase, studyBank, dailyDebate] in
             beforeErase?()
             // Spec R2 Pass 3: practice still in flight records nothing from
             // here on (its epoch is now stale), so it can't restore data.
             studyBank?.beginErase()
+            // A debate round still being resent, too.
+            dailyDebate?.stopGames()
             switch chatModel.phase {
             case .sending, .streaming: chatModel.cancel()
             case .idle, .failed: break
@@ -141,8 +147,11 @@ struct SettingsSheet: View {
             }
         }
         // Close the sheet before its host (the shell) leaves the tree.
-        model.onConsentWithdrawn = { [onConsentWithdrawn] in
+        model.onConsentWithdrawn = { [onConsentWithdrawn, dailyDebate] in
             dismiss()
+            // Consent is gone: Daily Debate's reload under the new identity
+            // (queued by its reset) must not reach the server.
+            dailyDebate?.deactivate()
             onConsentWithdrawn?()
         }
         return model

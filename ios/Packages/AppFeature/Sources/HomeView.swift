@@ -59,6 +59,9 @@ struct HomeView: View {
     /// header: the Done button that returns there. Nil when Home is the way
     /// in (a launch), where there is nothing to go back to.
     private let onDone: (() -> Void)?
+    /// Daily Debate's compact card (`DailyDebateHomeCard`), under the brand
+    /// row and apart from `notice`; nil while the server says off.
+    private let dailyDebateCard: AnyView?
 
     init(
         state: HomeState,
@@ -69,7 +72,8 @@ struct HomeView: View {
         notice: HomeNotice? = nil,
         onAcceptNotice: @escaping () -> Void = {},
         onDismissNotice: @escaping () -> Void = {},
-        onDone: (() -> Void)? = nil
+        onDone: (() -> Void)? = nil,
+        dailyDebateCard: AnyView? = nil
     ) {
         self.state = state
         self.onStartNext = onStartNext
@@ -80,6 +84,7 @@ struct HomeView: View {
         self.onAcceptNotice = onAcceptNotice
         self.onDismissNotice = onDismissNotice
         self.onDone = onDone
+        self.dailyDebateCard = dailyDebateCard
     }
 
     /// The way back when Home was opened from inside the app: "Done", in
@@ -149,6 +154,13 @@ struct HomeView: View {
                     brandRow
                         .padding(.top, BrandSpacing.md)
 
+                    // Daily Debate sits under the brand row; on a short
+                    // screen it waits under the CTAs, like the notice.
+                    if let dailyDebateCard, !compact {
+                        dailyDebateCard
+                            .padding(.top, BrandSpacing.md)
+                    }
+
                     if let notice, !compact {
                         noticeCard(notice)
                             .padding(.top, BrandSpacing.lg)
@@ -161,7 +173,8 @@ struct HomeView: View {
                         .padding(.bottom, BrandSpacing.sm)
 
                     mercHero(size: Self.mercSize(compactHeight: compact,
-                                                 accessibility: dynamicTypeSize.isAccessibilitySize))
+                                                 accessibility: dynamicTypeSize.isAccessibilitySize,
+                                                 crowded: notice != nil && dailyDebateCard != nil))
 
                     Spacer(minLength: compact ? BrandSpacing.lg : BrandSpacing.xxl)
 
@@ -174,6 +187,11 @@ struct HomeView: View {
                         noticeCard(notice)
                             .padding(.top, BrandSpacing.lg)
                             .transition(.opacity)
+                    }
+
+                    if let dailyDebateCard, compact {
+                        dailyDebateCard
+                            .padding(.top, BrandSpacing.lg)
                     }
 
                 }
@@ -275,10 +293,12 @@ struct HomeView: View {
     }
 
     /// Merc's height: 216 pt on a tall screen, 150 at accessibility text
-    /// sizes (the text needs the room), 120 on a short screen.
-    static func mercSize(compactHeight: Bool, accessibility: Bool) -> CGFloat {
+    /// sizes (the text needs the room), 120 on a short screen. `crowded`:
+    /// the Daily Debate card and a notice both sit above him, so he takes
+    /// 150 and "Chat with Merc" stays above the fold.
+    static func mercSize(compactHeight: Bool, accessibility: Bool, crowded: Bool = false) -> CGFloat {
         if compactHeight { return 120 }
-        return accessibility ? 150 : 216
+        return accessibility || crowded ? 150 : 216
     }
 
     /// The week ring over two chunky Duolingo-style CTAs: the next stop first

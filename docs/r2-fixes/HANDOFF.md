@@ -29,7 +29,7 @@ I'd take the second, which closes the real gap. Look at the first one critically
 2. **Decide on chats 30 to 90 days old.** The first cleanup after the deploy deletes them for good.
 3. **Try Postgres** with `scripts/pg-smoke.mjs` against a test database. Everything here ran on SQLite; Railway runs Postgres.
 4. **Check the variables on Railway** against the table in `docs/r2-fixes/RELAY_CHANGES.md`. A leftover `MESSAGE_RETENTION_DAYS=90` would make the privacy text untrue. Also set `COACH_ENABLED=1` and `MONTHLY_BUDGET_USD`, and a monthly limit in the Anthropic Console. Leave `USAGE_EVENTS_ENABLED` unset for now.
-5. **Merge with `main`.** This branch doesn't have the Daily Debate work.
+5. ~~Merge with `main`.~~ Done on `merc-motion-overhaul`: Daily Debate is in, and its messages follow the 30-day chat retention (they were kept 90).
 6. **Deploy the relay,** then check the log as in `RELAY_CHANGES.md`.
 7. **Run `npm run golden` and `npm run safety`** with a key against a local relay (about 95 and 42 calls, under $1). Passes 4 to 7 have never run against real replies.
 8. **Publish the privacy, support and trust pages** the same day, not before.

@@ -16,8 +16,9 @@ import UserNotifications
 @MainActor
 public final class NotificationScheduler {
     /// Review reminders took over (`AppEnvironment.retiresOlderReminders`):
-    /// this schedules nothing, asks nothing, and every re-plan clears what an
-    /// earlier version left pending. The stored preferences stay, for a flag turned off again.
+    /// this schedules no streak or weekly reminder, asks for none, and every
+    /// re-plan clears what an earlier version left pending. The Daily Debate
+    /// reminder, which the student turned on for the game, isn't part of that. The stored preferences stay, for a flag turned off again.
     /// It follows the server's answer first switch, so a rollback brings the older ones back.
     public var isRetired: Bool
 
@@ -33,6 +34,13 @@ public final class NotificationScheduler {
     /// upgrading users don't get the old static notification alongside the
     /// planned ones.
     private let legacyReminderId = "mercurius.daily.reminder"
+
+    /// The Daily Debate family's instruction, read at every re-plan:
+    /// `.plan(nil)` while that reminder is off or the feature is off (nothing
+    /// planned, pending ones cleared), `.unchanged` while the game hasn't
+    /// loaded yet this launch. Set by the composition root, which can see the
+    /// game; until it is, the family is left as it is.
+    public var dailyDebate: (@MainActor () -> ReminderPlanner.DebateUpdate)?
 
     #if os(iOS) || os(macOS)
     /// The notification center, or nil where there can't be one: on the Mac,
@@ -50,12 +58,15 @@ public final class NotificationScheduler {
     /// off → on toggle from interleaving into a stale schedule.
     private var lastOperation: Task<Void, Never>?
 
-    /// Ask for notification permission. Returns whether it was granted.
-    public func requestPermission() async -> Bool {
-        guard !isRetired, let center = Self.center else { return false }
+    /// Ask for notification permission. Returns whether it was granted. Never
+    /// asked for a retired reminder; the Daily Debate one isn't retired.
+    public func requestPermission(forDailyDebate: Bool = false) async -> Bool {
+        guard Self.mayAsk(isRetired: isRetired, forDailyDebate: forDailyDebate), let center = Self.center else { return false }
         let granted = try? await center.requestAuthorization(options: [.alert, .sound])
         return granted ?? false
     }
+
+    nonisolated static func mayAsk(isRetired: Bool, forDailyDebate: Bool) -> Bool { !isRetired || forDailyDebate }
 
     /// Whether the system currently lets Mercurius post notifications.
     public func notificationsAuthorized() async -> Bool {
@@ -102,6 +113,9 @@ public final class NotificationScheduler {
         weeklyEnabled: Bool,
         nextLessonId: String? = nil
     ) {
+        // The Daily Debate family, in its own pass (its own prefix), once the
+        // app has wired it (before that there is nothing to plan or clear).
+        if let dailyDebate, case .plan(let settings) = dailyDebate() { applyDailyDebate(settings) }
         var daily: ReminderPlanner.DailySettings?
         if enabled, let streak, let streakDay {
             daily = ReminderPlanner.DailySettings(hour: hour, minute: minute, streak: streak,
@@ -167,6 +181,39 @@ public final class NotificationScheduler {
         lastOperation = Task { @MainActor in
             await previous?.value
             await operation()
+        }
+    }
+
+    private static func isDebateReminder(_ id: String) -> Bool {
+        id.hasPrefix(ReminderPlanner.debateIdPrefix)
+    }
+
+    /// Clear and re-add the Daily Debate family (`settings == nil` → none
+    /// planned), on its own: the streak and weekly families are untouched.
+    /// Each one opens the game on tap (`DailyDebateDeepLink`). Delivered ones
+    /// that are no longer true leave Notification Center.
+    private func applyDailyDebate(_ settings: ReminderPlanner.DebateSettings?) {
+        guard let center = Self.center else { return }
+        enqueue {
+            let pending = await center.pendingNotificationRequests()
+                .map(\.identifier)
+                .filter(Self.isDebateReminder)
+            center.removePendingNotificationRequests(withIdentifiers: pending)
+            let delivered = await center.deliveredNotifications().map(\.request.identifier)
+            let stale = ReminderPlanner.staleDeliveredDebateIds(delivered, now: Date(), settings: settings)
+            if !stale.isEmpty { center.removeDeliveredNotifications(withIdentifiers: stale) }
+
+            let planned = ReminderPlanner.debatePlan(now: Date(), settings: settings)
+            guard !planned.isEmpty, await self.notificationsAuthorized() else { return }
+            var tiles: [ReminderPlanner.Pose: Data] = [:]
+            for reminder in planned {
+                let content = self.content(for: reminder, tiles: &tiles, nextLessonId: nil)
+                content.userInfo = [LessonDeepLink.userInfoKey: DailyDebateDeepLink.urlString]
+                let trigger = UNCalendarNotificationTrigger(dateMatching: reminder.fireDate, repeats: false)
+                try? await center.add(
+                    UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger)
+                )
+            }
         }
     }
 
@@ -247,13 +294,19 @@ public final class NotificationScheduler {
         enqueue { [legacyReminderId] in
             let pending = await center.pendingNotificationRequests()
                 .map(\.identifier)
-                .filter(Self.isPlannedReminder)
+                // The Daily Debate family goes too.
+                .filter { Self.isPlannedReminder($0) || Self.isDebateReminder($0) }
             center.removePendingNotificationRequests(withIdentifiers: pending + [legacyReminderId])
+            // And a debate reminder already in Notification Center: after the
+            // under-13 stop or withdrawn consent it would open nothing.
+            let delivered = await center.deliveredNotifications().map(\.request.identifier)
+                .filter(Self.isDebateReminder)
+            if !delivered.isEmpty { center.removeDeliveredNotifications(withIdentifiers: delivered) }
         }
     }
 
     #else
-    public func requestPermission() async -> Bool { false }
+    public func requestPermission(forDailyDebate: Bool = false) async -> Bool { false }
     public func notificationsAuthorized() async -> Bool { false }
     public func notificationsDenied() async -> Bool { false }
     public func refresh(

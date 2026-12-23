@@ -31,6 +31,9 @@ const db = require('./db');
 const logger = require('./lib/logger');
 const lessonPlayer = require('./lib/lessonPlayer');
 const webApp = require('./lib/webApp');
+const dailyDebateRoutes = require('./lib/dailyDebateRoutes');
+const dailyDebateEvalRoutes = require('./lib/dailyDebateEvalRoutes');
+const dailyDebateAdmin = require('./lib/dailyDebateAdmin');
 const {
   validate,
   ChatRequest,
@@ -1264,6 +1267,9 @@ const REPORT_CARD_SYSTEM = helperSystem(REPORT_CARD_PROMPT);
 const CONCEPT_MAP_SYSTEM = helperSystem(CONCEPT_MAP_PROMPT);
 const UNIT_TEST_GRADER_SYSTEM = helperSystem(UNIT_TEST_GRADER_PROMPT);
 const LESSON_PLAYER_EVALUATOR_SYSTEM = helperSystem(lessonPlayerRubrics.EVALUATOR_PROMPT);
+// Daily Debate's per-round prompt (prompts/daily-debate.md): the v2 debate
+// rules for one JSON round, then the crisis rule and the SAFETY CORE last.
+const DAILY_DEBATE_SYSTEM = helperSystem(require('fs').readFileSync(require('path').join(__dirname, 'prompts', 'daily-debate.md'), 'utf8').trim());
 const FACTCHECK_SYSTEM = helperSystem(FACTCHECK_PROMPT);
 const ANALYZE_SYSTEM = helperSystem(ANALYZE_PROMPT);
 // What a JSON helper route (quiz, report card, concept map, fact-check,
@@ -1560,6 +1566,12 @@ function containsInjectionAttempt(text) {
 // ---------------------------------------------------------------------------
 // CORS — only allow the configured origin (or all origins in dev if not set)
 // ---------------------------------------------------------------------------
+// Daily Debate on trymercurius.com (a different origin from this API):
+// /api/daily-debate/* also admits DAILY_DEBATE_WEB_ORIGINS (default the two
+// marketing-site origins), whatever ALLOWED_ORIGIN says. Every other route
+// is unchanged. No cookies are used, so `credentials` changes nothing.
+const DAILY_DEBATE_WEB_ORIGINS = String(process.env.DAILY_DEBATE_WEB_ORIGINS || 'https://trymercurius.com,https://www.trymercurius.com')
+  .split(',').map((o) => o.trim()).filter(Boolean);
 const corsOptions = {
   origin: (origin, callback) => {
     // Allow requests with no origin (curl, Postman, same-origin server calls)
@@ -1590,11 +1602,29 @@ const corsOptions = {
     return callback(null, false);
   },
   methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-admin-password', 'x-trace-id', SESSION_ID_HEADER],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'x-admin-password', 'x-trace-id', SESSION_ID_HEADER, 'x-time-zone', 'x-client'],
   credentials: true,
 };
+const dailyDebateCorsOptions = {
+  ...corsOptions,
+  origin: (origin, callback) => {
+    if (origin && DAILY_DEBATE_WEB_ORIGINS.includes(origin)) return callback(null, true);
+    // An opaque browser context (sandboxed iframe, file://, data:) sends
+    // `Origin: null`; no real Daily Debate page is one, so it never gets
+    // CORS headers here, even with ALLOWED_ORIGIN unset.
+    if (origin === 'null') return callback(null, false);
+    return corsOptions.origin(origin, callback);
+  },
+};
 
-app.use(cors(corsOptions));
+const defaultCors = cors(corsOptions);
+const dailyDebateCors = cors(dailyDebateCorsOptions);
+// Delete my data on trymercurius.com/debate is DELETE /api/session from the
+// marketing site, so that one method (and its preflight) admits the same web
+// origins. GET /api/session and every other route keep ALLOWED_ORIGIN's rule.
+const isWebSessionDelete = (req) => req.path === '/api/session'
+  && (req.method === 'DELETE' || (req.method === 'OPTIONS' && String(req.get('access-control-request-method') || '').toUpperCase() === 'DELETE'));
+app.use((req, res, next) => (req.path.startsWith('/api/daily-debate/') || isWebSessionDelete(req) ? dailyDebateCors : defaultCors)(req, res, next));
 
 // Request tracing — assign correlation ID to every request
 app.use((req, res, next) => {
@@ -4569,6 +4599,38 @@ const practice = practiceRoutes.mount(app, {
 });
 
 // ---------------------------------------------------------------------------
+// Daily Debate — /api/daily-debate/* (lib/dailyDebateRoutes.js; the wire
+// contract is docs/daily-debate/API.md). Dark unless DAILY_DEBATE_ENABLED;
+// the web also needs DAILY_DEBATE_WEB_ENABLED.
+// ---------------------------------------------------------------------------
+const dailyDebate = dailyDebateRoutes.mount(app, {
+  db, claudeCall, quotas, spendCap, killSwitch, productDay, alerts, logger, metrics,
+  chatLimiter, validate, asyncRoute,
+  refuseIfRateLimited, refuseUnseenSession, readQuotasBack, sendRefusal,
+  isDraining: () => draining,
+  isValidSessionId,
+  model: MODEL,
+  tutorEffort: TUTOR_EFFORT,
+  modelRequest,
+  system: DAILY_DEBATE_SYSTEM,
+  firstTextOf, isCrisisReply, crisisSignal, CRISIS_COPY,
+});
+// Eval-only routes (scripts/eval-daily-debate.mjs, scripts/screen-daily-
+// debate-topics.mjs; docs/daily-debate/EVAL.md). Mounted only with
+// DAILY_DEBATE_EVAL_ROUTES=1 on a server that is not deployed, and they
+// answer loopback callers only.
+if (dailyDebateEvalRoutes.evalRoutesEnabled(process.env)) {
+  dailyDebateEvalRoutes.mount(app, {
+    claudeCall, quotas, spendCap, killSwitch, logger,
+    model: MODEL,
+    roundParams: dailyDebate.roundParams,
+    timeoutMs: dailyDebate.timeoutMs,
+    firstTextOf, isCrisisReply, crisisSignal,
+  });
+  logger.warn('DAILY_DEBATE_EVAL_ROUTES=1: /api/eval/daily-debate/* is mounted (loopback only, never on a deployed server)');
+}
+
+// ---------------------------------------------------------------------------
 // Mercurius on the web — GET /app (lib/webApp.js). Off unless WEB_APP_ENABLED
 // is set: while off, /app falls through to the 404 like any unknown path. The
 // page lives in web/, outside the static public/ folder, so it can't be
@@ -4855,6 +4917,24 @@ app.get('/api/admin/stats', adminLimiter, requireAdmin, asyncRoute(async (req, r
 app.get('/api/admin/daily-stats', adminLimiter, requireAdmin, asyncRoute(async (req, res) => {
   const limit = Math.min(400, Math.max(1, Number(req.query.days) || 30));
   return res.json({ ok: true, days: await db.listDailySnapshots({ limit }) });
+}));
+
+// Daily Debate numbers (lib/dailyDebateAdmin.js has the definitions):
+// players per puzzle, app / web split, completion, average score, tile mix,
+// fallback rate, day-2 / day-7 returns, the anonymous tallies, debate spend.
+// Counts only; readable while the game is switched off.
+app.get('/api/admin/daily-debate/stats', adminLimiter, requireAdmin, asyncRoute(async (req, res) => {
+  const stats = await dailyDebateAdmin.getStats({
+    db,
+    days: req.query.days,
+    flags: {
+      enabled: dailyDebateRoutes.debateEnabled(),
+      webEnabled: dailyDebateRoutes.webEnabled(),
+      webSwitch: dailyDebateRoutes.webSwitchOn(),
+    },
+  });
+  res.set('Cache-Control', 'no-store');
+  return res.json({ ok: true, ...stats });
 }));
 
 app.get('/api/admin/kill-switch', adminLimiter, requireAdmin, (_req, res) => {
@@ -5604,6 +5684,7 @@ db.initSchema().then(async () => {
         getAdminStats: (o) => db.getAdminStats(o),
         writeDailySnapshot: (dayMs) => db.writeDailySnapshot(dayMs),
         notify: alerts.notify,
+        dailyDebateTopicsCheck: (t) => dailyDebate.checkTopicsLow(t),
         purge: {
           messagesBefore: (ts) => db.purgeMessagesBefore(ts),
           imagesBefore: (ts) => db.purgeImagesBefore(ts),
@@ -5614,6 +5695,10 @@ db.initSchema().then(async () => {
           lessonEventsBefore: (ts) => db.purgeLessonEventsBefore(ts),
           dailyStatsBefore: (ts) => db.purgeDailyStatsBefore(ts),
           usageEventsBefore: (ts) => db.purgeUsageEventsBefore(ts),
+          dailyDebateRoundsBefore: (ts) => db.purgeDailyDebateRoundsBefore(ts),
+          dailyDebateAttemptsBefore: (ts) => db.purgeDailyDebateAttemptsBefore(ts),
+          dailyDebateOutagesBefore: (ts) => db.purgeDailyDebateOutagesBefore(ts),
+          dailyDebateTalliesBefore: (ts) => db.purgeDailyDebateTalliesBefore(ts),
           inactiveSessionIds: (before, limit) => db.inactiveSessionIds(before, limit),
           deleteSession: (id) => db.deleteSession(id),
         },
@@ -5629,6 +5714,8 @@ db.initSchema().then(async () => {
     const spentToday = await db.sumCostSince(productDay.startOfDayMs());
     if (spentToday > 0) spendCap.hydrate(spentToday);
     spendCap.hydrateMonth(await db.sumCostSince(productDay.startOfMonthMs()));
+    // The day's Daily Debate dollars, for its own budgets (lib/quotas).
+    quotas.hydrateDebate(await db.debateCostSince(productDay.startOfDayMs()), { day: productDay.dayKey() });
   } catch (e) {
     logger.warn({ err: e.message }, 'spend hydrate failed — counting from $0');
   }

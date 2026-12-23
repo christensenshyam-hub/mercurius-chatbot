@@ -46,7 +46,7 @@ const require = createRequire(import.meta.url);
 const callLog = require('../lib/callLog');
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const NOT_CALLS = new Set(['image', 'session', 'report', 'erased']);
+const NOT_CALLS = new Set(['image', 'session', 'report', 'erased', 'debate_web_start']);
 const DEFAULT_SINCE = '7d';
 
 /** A finite number, or null (Postgres returns BIGINT as a string). */

@@ -2,7 +2,9 @@ import Foundation
 import Testing
 import CurriculumFeature
 import EngagementFeature
+import NetworkingKit
 @testable import AppFeature
+@testable import DailyDebateFeature
 
 @Suite("AppEntryView gate decision")
 struct AppEntryGateTests {
@@ -222,5 +224,52 @@ struct LessonPlayerConfigConsentTests {
             #expect(block.hasPrefix(".task(id: fetchesLessonPlayerConfig)"))
             #expect(block.contains("guard fetchesLessonPlayerConfig else { return }"))
         }
+    }
+}
+
+@Suite("Daily Debate network guard")
+@MainActor
+struct DailyDebateGateTests {
+    @Test("No /today before consent; UI tests stay network-free unless the demo asks")
+    func mayLoad() {
+        #expect(!AppEnvironment.dailyDebateMayLoad(consentCurrent: false, arguments: []))
+        #expect(AppEnvironment.dailyDebateMayLoad(consentCurrent: true, arguments: []))
+        #if DEBUG
+        #expect(!AppEnvironment.dailyDebateMayLoad(consentCurrent: true, arguments: ["-UITests", "YES"]))
+        #expect(AppEnvironment.dailyDebateMayLoad(consentCurrent: true,
+                                                  arguments: ["-UITests", "YES", "-DailyDebateDemo"]))
+        #expect(AppEnvironment.dailyDebateMayLoad(consentCurrent: true, arguments: ["-UITests", "YES", "-UITestsLiveFetches"]))
+        #expect(!AppEnvironment.dailyDebateMayLoad(consentCurrent: false, arguments: ["-DailyDebateDemo"]))
+        #endif
+    }
+
+    // An under-13 answer mid-debate and the app's stop: `StatedUnderThirteenTests`.
+
+    #if DEBUG
+    @Test("-EphemeralSessionId starts an in-memory session at that id; a bad id is ignored")
+    func seededSession() throws {
+        let id = "emacCheck0001aaaaaaaaaaaaaaaaaaaa"
+        #expect(AppEnvironment.seededSessionId(arguments: ["-EphemeralSessionId", id]) == id)
+        #expect(AppEnvironment.seededSessionId(arguments: ["-EphemeralSessionId", "not valid!"]) == nil)
+        #expect(AppEnvironment.seededSessionId(arguments: ["-EphemeralSessionId"]) == nil)
+        #expect(AppEnvironment.seededSessionId(arguments: []) == nil)
+
+        let keychain = AppEnvironment.makeKeychain(arguments: ["-EphemeralSessionId", id])
+        #expect(keychain is EphemeralKeychain, "never the machine's Keychain")
+        #expect(try SessionIdentity(keychain: keychain).current() == id)
+        // Two launches with the same id are the same session (relaunch → resume).
+        let again = AppEnvironment.makeKeychain(arguments: ["-EphemeralSessionId", id])
+        #expect(try SessionIdentity(keychain: again).current() == id)
+        // A bad id falls back to a fresh in-memory one only with -EphemeralSession.
+        #expect(AppEnvironment.makeKeychain(arguments: ["-EphemeralSessionId", "bad id", "-EphemeralSession", "YES"])
+                is EphemeralKeychain)
+    }
+    #endif
+
+    @Test("-LocalServerPort picks another local port; nonsense keeps localhost:3000")
+    func localPort() {
+        #expect(AppEnvironment.localEnvironment(port: 4150).baseURL.absoluteString == "http://localhost:4150")
+        #expect(AppEnvironment.localEnvironment(port: 0).baseURL == APIEnvironment.local.baseURL)
+        #expect(AppEnvironment.localEnvironment(port: 70000).baseURL == APIEnvironment.local.baseURL)
     }
 }

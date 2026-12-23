@@ -4,6 +4,7 @@ import Testing
 @testable import NetworkingKit
 import ChatFeature
 import CurriculumFeature
+@testable import DailyDebateFeature
 import EngagementFeature
 import PersistenceKit
 import SettingsFeature
@@ -190,6 +191,12 @@ final class Device {
         await app.coachFlag.refresh(using: { try await app.apiClient.coachConfig() })
         await app.lessonPlayerFlag.refresh(using: { try await app.apiClient.lessonPlayerConfig() })
         try? await app.apiClient.deleteSession(sessionId: "test-session-id-0001")
+        _ = try? await app.apiClient.dailyDebateToday(sessionId: "test-session-id-0001", timeZone: "America/New_York")
+        _ = try? await app.apiClient.startDailyDebate(sessionId: "test-session-id-0001", puzzleNumber: 1, side: .for,
+                                                      timeZone: "America/New_York")
+        _ = try? await app.apiClient.submitDailyDebateRound(sessionId: "test-session-id-0001", puzzleNumber: 1, round: 1,
+                                                            argument: "hello", timeZone: "America/New_York")
+        await app.apiClient.tallyDailyDebate(.viewed, timeZone: "America/New_York")
         for try await _ in app.apiClient.streamChat(
             messages: [ChatMessageDTO(role: "user", content: "hello")], sessionId: "test-session-id-0001",
             responseMode: .balanced, imageId: nil).swallowingErrors() {}
@@ -628,6 +635,33 @@ struct StatedUnderThirteenTests {
         device.relaunch()
         await device.gate.start()
         await expectStopped(device, sent: sent)
+    }
+
+    @Test("Said in a Daily Debate: the app's own stop, and the debate shuts with it (D9)", arguments: UnderThirteenPolicy.allCases)
+    func saidInDebate(_ policy: UnderThirteenPolicy) async throws {
+        let (device, _) = try await deviceInUse(policy)
+        device.app.reminderStore.debateEnabled = true
+        await device.app.dailyDebate.activate(true)
+        #expect(device.requests.contains("GET /api/daily-debate/today"))
+        let sent = device.requests.count
+        device.app.dailyDebate.didSeeUnderThirteen(puzzleNumber: 1)
+        #expect(device.app.dailyDebate.isAgeBlocked && !device.app.dailyDebate.isVisible)
+        #expect(device.gate.ageLock.isStopStored == policy.locksDevice)
+        #expect(device.app.reminderStore.debateEnabled == !policy.erasesDevice)
+        await device.app.dailyDebate.refresh()
+        await device.app.dailyDebate.foreground()
+        await expectStopped(device, sent: sent)
+    }
+
+    @Test("The stop from chat or the age screen shuts Daily Debate too")
+    func stopShutsDebate() async throws {
+        let (device, _) = try await deviceInUse(.lockKeepChats)
+        #expect(!device.app.dailyDebate.isAgeBlocked)
+        device.gate.ageLock.statedUnder13InChat()
+        #expect(device.app.dailyDebate.isAgeBlocked)
+        await device.app.dailyDebate.activate(true)
+        await expectStopped(device, sent: device.requests.count)
+        #expect(!device.requests.contains { $0.contains("daily-debate") })
     }
 
     @Test("Saying it twice changes nothing more")

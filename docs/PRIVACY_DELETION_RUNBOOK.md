@@ -31,9 +31,10 @@ you read it.
    the ID in the `X-Session-Id` header (not the older `/api/session/:id`
    form, which puts the ID in a URL that access logs may keep) calls
    `db.deleteSession`, which removes every session-keyed table in one
-   transaction (messages, images, reports, usage, lesson_events,
-   curriculum_progress, practice_jobs, the gamification tables if
-   present, then the sessions row). Never hand-write `DELETE` SQL: it would miss tables.
+   transaction (Daily Debate rounds and attempts, messages, images,
+   reports, usage, lesson_events, curriculum_progress, practice_jobs, the
+   gamification tables if present, then the sessions row). Never hand-write
+   `DELETE` SQL: it would miss tables.
 5. **Log the date.** One row per request in a private log *outside this
    repo* (the repo is public). Never put the ID or the sender's email
    address in the log; the email thread is the record of who asked.
@@ -108,6 +109,8 @@ FROM (
   UNION ALL SELECT session_id FROM lesson_events
   UNION ALL SELECT session_id FROM curriculum_progress
   UNION ALL SELECT session_id FROM practice_jobs
+  UNION ALL SELECT session_id FROM daily_debate_attempts
+  UNION ALL SELECT session_id FROM daily_debate_rounds
 ) AS t
 WHERE substr(session_id, 1, length('PREFIX')) = 'PREFIX'
 GROUP BY session_id;
@@ -186,7 +189,8 @@ automatically is a founder decision parked in PR #34 (AUD-53).
   erases nothing on the server); in 2.3 and later, Settings → "Delete my
   data & start over".
 - **A network's sign-up and report counts.** Each new session and each
-  stored report also leaves a $0 `usage` row (kind `session` or `report`)
+  stored report, and each debate started on the website, also leaves a $0
+  `usage` row (kind `session`, `report` or `debate_web_start`)
   that holds only the network's scrambled address and the day: no session
   ID, no text, and no time of day (the row is dated midnight in
   `STREAK_TZ`). It is what keeps a school's daily
@@ -206,7 +210,7 @@ automatically is a founder decision parked in PR #34 (AUD-53).
 Erased:
 
 > We've deleted everything stored on our server under that session ID:
-> your messages, photos, reports, usage records, lesson events and lesson
+> your messages, photos, reports, practice sets, Daily Debates, usage records, lesson events and lesson
 > checklist. Your phone still has the same ID, so anything you send from
 > now on is saved again under it. For a fresh ID, use Settings → Start
 > Over (versions before 2.3) or "Delete my data & start over" (app 2.3

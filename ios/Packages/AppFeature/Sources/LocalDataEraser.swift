@@ -1,6 +1,7 @@
 import Foundation
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import DesignSystem
 import EngagementFeature
 import MercuriusActivity
@@ -34,6 +35,8 @@ struct LocalDataEraser {
     var telemetry: CoachTelemetry?
     /// Test dates, the reminder time and log, and pending review reminders.
     var reviews: ReviewPlanModel?
+    /// Daily Debate's cached card, stats, transcript and unsent drafts.
+    var dailyDebate: DailyDebateCenter?
 
     /// - Parameter chatsDeleted: runs right after the stored chats are gone:
     ///   Settings clears the open chat there (which starts a new, empty one)
@@ -59,6 +62,7 @@ struct LocalDataEraser {
         // event log.
         LessonPlayerTelemetry.shared.reset()
         certificates?.reset()
+        dailyDebate?.reset()
         // Saved topics, practice results, unfinished sessions and the saving
         // choice, and the explicit "Start new chats with" choice.
         reviews?.eraseAll()

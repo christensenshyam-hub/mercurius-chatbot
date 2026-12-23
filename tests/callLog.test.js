@@ -477,7 +477,7 @@ describe('lib/callLog', () => {
 
 test('every model call in the routes names a known call type', () => {
   assert.ok(callLog.CALL_TYPES.includes('answer') && callLog.CALL_TYPES.includes('answer_problem') && callLog.CALL_TYPES.includes('card'));
-  const src = ['server.js', path.join('lib', 'practice', 'routes.js')].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+  const src = ['server.js', path.join('lib', 'practice', 'routes.js'), path.join('lib', 'dailyDebateRoutes.js')].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
   const sites = src.split(/claudeCall\.(?:createMessage|streamMessage)\(\{/).slice(1);
   assert.ok(sites.length >= 12, `${sites.length} call sites`);
   for (const site of sites) {

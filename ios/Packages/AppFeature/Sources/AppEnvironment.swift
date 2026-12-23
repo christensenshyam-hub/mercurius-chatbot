@@ -1,6 +1,7 @@
 import Foundation
 import OSLog
 import CurriculumFeature
+import DailyDebateFeature
 import EngagementFeature
 import MercuriusActivity
 import DesignSystem
@@ -90,9 +91,20 @@ public final class AppEnvironment: ObservableObject {
     /// them).
     public let certificates: CertificateCenter
 
+    /// Daily Debate: the server's last answer, the countdown, the Home card
+    /// and the Curriculum entry. Talks to the server only once consent is
+    /// current (`AppEntryView` activates it); hidden while the server says
+    /// off. Settings' resets erase it.
+    public let dailyDebate: DailyDebateCenter
+
     /// A lesson a tapped reminder (or a `mercurius://lesson/<id>` link) asked
     /// to open. The shell presents it and clears it.
     @Published public var pendingLessonId: String?
+
+    /// A tapped Daily Debate reminder (or a `mercurius://daily-debate` link)
+    /// asked to open today's debate. Home or the shell presents it and
+    /// clears it (`DailyDebateLinkRoute`).
+    @Published public var pendingDailyDebate = false
 
     #if os(macOS)
     /// The Mac window's navigation state and shared chat model, which the
@@ -116,7 +128,7 @@ public final class AppEnvironment: ObservableObject {
         var environment = environment
         #if DEBUG
         if Self.usesLocalServer(arguments: ProcessInfo.processInfo.arguments) {
-            environment = .local
+            environment = Self.localEnvironment(port: UserDefaults.standard.integer(forKey: "LocalServerPort"))
         }
         #endif
 
@@ -302,6 +314,21 @@ public final class AppEnvironment: ObservableObject {
             defaults: Self.makeDefaults(suite: Self.uiTestCertificateSuite, arguments: arguments))
         BasicsAccess.apply(flagOn: flags.isOn(.basicsForAdultsOnly), ageLock: gate.ageLock, tracks: tracks,
                            progress: progress, certificates: certificates)
+        let dailyDebateStore = DailyDebateStore(
+            defaults: Self.makeDefaults(suite: Self.uiTestDailyDebateSuite, arguments: arguments))
+        // UI tests anchor on the result's Share and Stats: no reminder ask
+        // under them unless DEBUG `-DailyDebateReminderOffer` wants it.
+        if isUITesting, !Self.testHookArguments(arguments).contains(Self.dailyDebateReminderOfferArgument) {
+            dailyDebateStore.reminderOfferAnswered = true
+        }
+        let dailyDebate = DailyDebateCenter(
+            api: apiClient,
+            store: dailyDebateStore,
+            sessionId: { try identity.current() },
+            ageBlock: Self.dailyDebateAgeBlock(gate.ageLock),
+            mayCount: { usage.isSwitchedOn }
+        )
+        self.dailyDebate = dailyDebate
         if isUITesting {
             // Every UI test anchors on Home's CTAs; a card would push them
             // down. Their logic is covered by the AppFeature unit tests.
@@ -317,6 +344,7 @@ public final class AppEnvironment: ObservableObject {
             tracks: tracks,
             lastActivityStore: lastActivityStore,
             chatStore: chatStore,
+            dailyDebate: dailyDebate,
             makeChatModel: {
                 let model = ChatViewModel(
                     apiClient: client,
@@ -370,6 +398,8 @@ public final class AppEnvironment: ObservableObject {
     private func stopForUnderThirteen() {
         apiClient.cancelAllRequests()
         progressSync.cancelPending()
+        // A round on its way, and today's debate.
+        dailyDebate.deactivate()
         usage.clear()
         #if os(iOS)
         // The Lock Screen card and the Dynamic Island, the app's only widget.
@@ -378,6 +408,7 @@ public final class AppEnvironment: ObservableObject {
         guard gate.ageLock.policy.erasesDevice, gate.ageLock.band == .under13 else { return }
         reminderStore.enabled = false
         reminderStore.weeklyEnabled = false
+        reminderStore.debateEnabled = false
         studyBank.beginErase()
         localDataEraser.erase()
         lastActivityStore.lastTab = nil
@@ -393,7 +424,7 @@ public final class AppEnvironment: ObservableObject {
             chatStore: chatStore, streakStore: streakStore, achievementStore: achievementStore,
             progress: progressStore, progressSync: progressSync, certificates: certificates,
             lessonAttempts: lessonAttempts, homeOffers: reminderCardStore, studyBank: studyBank,
-            telemetry: coachTelemetry, reviews: reviewPlan)
+            telemetry: coachTelemetry, reviews: reviewPlan, dailyDebate: dailyDebate)
     }
 
     /// The Keychain an item lives in: the session id's service, or the age
@@ -401,9 +432,17 @@ public final class AppEnvironment: ObservableObject {
     /// it in memory instead, so screenshot runs (the Mac's `-MacSnapshot`)
     /// never create or read a real Keychain item on the machine, and
     /// `-UITests` uses a service of its own (`applyDebugGateArguments` empties
-    /// it), so a UI test never reads or erases a real session.
+    /// it), so a UI test never reads or erases a real session. DEBUG
+    /// `-EphemeralSessionId <id>` starts the in-memory one from that id, so a
+    /// device check can relaunch into the same (mock server) session: a
+    /// Daily Debate resumed after a quit, still without a Keychain item.
     static func makeKeychain(service: String = "com.mayoailiteracy.mercurius", arguments: [String]) -> KeychainStore {
         #if DEBUG
+        if let id = seededSessionId(arguments: arguments) {
+            let keychain = EphemeralKeychain()
+            try? keychain.set(id, for: SessionIdentity.keychainKey)
+            return keychain
+        }
         if arguments.contains(ephemeralSessionArgument) { return EphemeralKeychain() }
         if arguments.contains(uiTestArgument) { return Keychain(service: service + uiTestKeychainSuffix) }
         #endif
@@ -469,12 +508,58 @@ public final class AppEnvironment: ObservableObject {
         }
         let empties = arguments.contains(uiTestArgument) && !arguments.contains(keepKeychainArgument)
         if resets || empties { try? AgeBandStore(keychain: ageKeychain).clear() }
-        if empties { try? identity.reset() }
+        // `-EphemeralSessionId` asked for that very id.
+        if empties, seededSessionId(arguments: arguments) == nil { try? identity.reset() }
         if ["-ChatPreview", "-LessonPreview", "-Interactive"].contains(where: arguments.contains) {
             identity.permit()
         }
     }
     #endif
+
+    static let ephemeralSessionIdArgument = "-EphemeralSessionId"
+
+    /// The id after `-EphemeralSessionId`, when it is one the server takes
+    /// (`SessionIdentity.isValid`); nil otherwise.
+    static func seededSessionId(arguments: [String]) -> String? {
+        guard let flag = arguments.firstIndex(of: ephemeralSessionIdArgument), flag + 1 < arguments.count else {
+            return nil
+        }
+        let id = arguments[flag + 1]
+        return SessionIdentity.isValid(id) ? id : nil
+    }
+
+    /// DEBUG `-UseLocalServer` with `-LocalServerPort 4150`: a local server
+    /// on another port than 3000 (a second mock server beside the usual one).
+    static func localEnvironment(port: Int) -> APIEnvironment {
+        guard (1...65535).contains(port), port != 3000,
+              let url = URL(string: "http://localhost:\(port)") else { return .local }
+        return APIEnvironment(baseURL: url)
+    }
+
+    /// DEBUG `-DailyDebateDemo`: Daily Debate talks to the (local) server even
+    /// under `-UITests`, and opens straight after the gate, so the flow can be
+    /// driven on the mock server (`-UseLocalServer -LocalServerPort <n>`).
+    static let dailyDebateDemoArgument = "-DailyDebateDemo"
+
+    /// Daily Debate's view of the app's under-13 stop (`AgeLock`): an under-13
+    /// answer mid-debate (founder decision D9) stops the app as the same words
+    /// in chat would (`UnderThirteenPolicy`), and the stop keeps Daily Debate
+    /// shut too.
+    static func dailyDebateAgeBlock(_ lock: AgeLock) -> DailyDebateAgeBlock {
+        DailyDebateAgeBlock(isActive: { lock.isStopped }, record: { lock.statedUnder13InChat() })
+    }
+
+    /// DEBUG: keep the result screen's reminder ask under `-UITests`.
+    static let dailyDebateReminderOfferArgument = "-DailyDebateReminderOffer"
+
+    /// Whether Daily Debate may use the network: consent current, and not a
+    /// (network-free) UI test unless the demo asks for it.
+    static func dailyDebateMayLoad(consentCurrent: Bool, arguments: [String]) -> Bool {
+        let hooks = testHookArguments(arguments)
+        guard consentCurrent else { return false }
+        if hooks.contains(dailyDebateDemoArgument) { return true }
+        return !isNetworkFree(arguments: arguments)
+    }
 
     /// DEBUG, for screenshots: `-CurriculumTrack basics|deepDive` picks the
     /// course at launch.
@@ -640,6 +725,7 @@ public final class AppEnvironment: ObservableObject {
     static let uiTestUsageSuite = "com.mayoailiteracy.mercurius.uitests.usage"
     static let uiTestStudyLoopSuite = "com.mayoailiteracy.mercurius.uitests.studyloop"
     static let uiTestCoachPilotSuite = "com.mayoailiteracy.mercurius.uitests.coachPilot"
+    static let uiTestDailyDebateSuite = "com.mayoailiteracy.mercurius.uitests.dailyDebate"
 
     static func makeCurriculumProgressPreferences(arguments: [String]) -> PreferenceStore {
         guard arguments.contains(uiTestArgument) else { return UserDefaultsPreferenceStore() }

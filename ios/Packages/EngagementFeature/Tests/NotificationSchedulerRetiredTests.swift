@@ -20,6 +20,13 @@ struct NotificationSchedulerRetiredTests {
         #expect(await scheduler.requestPermission() == false)
     }
 
+    @Test("The Daily Debate reminder isn't retired: it may still ask iOS")
+    func debateMayAsk() {
+        #expect(NotificationScheduler.mayAsk(isRetired: true, forDailyDebate: true))
+        #expect(!NotificationScheduler.mayAsk(isRetired: true, forDailyDebate: false))
+        #expect(NotificationScheduler.mayAsk(isRetired: false, forDailyDebate: false))
+    }
+
     @Test("Flag off: as before")
     func asBefore() {
         #expect(!plan(NotificationScheduler()).isEmpty)

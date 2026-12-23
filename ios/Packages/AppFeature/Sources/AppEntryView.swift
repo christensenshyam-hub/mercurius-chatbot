@@ -6,6 +6,7 @@ import NetworkingKit
 import PersistenceKit
 import ChatFeature
 import CurriculumFeature
+import DailyDebateFeature
 import EngagementFeature
 import SettingsFeature
 
@@ -96,6 +97,16 @@ struct AppEntryView: View {
             isStopped: isStopped,
             arguments: ProcessInfo.processInfo.arguments
         )
+    }
+
+    /// Daily Debate may reach the server: consent recorded (like the
+    /// lesson player's config), and not a network-free UI test.
+    private var dailyDebateMayLoad: Bool {
+        AppEnvironment.dailyDebateMayLoad(
+            consentCurrent: Self.reminderReplan(consentVersion: consentVersion,
+                                                clearedThisLaunch: gateClearedThisLaunch,
+                                                isStopped: isStopped) == .plan,
+            arguments: ProcessInfo.processInfo.arguments)
     }
 
     /// Pure gate decision (covered by AppEntryGateTests). The under-13 stop
@@ -211,6 +222,9 @@ struct AppEntryView: View {
         isRetired: AppEnvironment.retiresOlderReminders(flags: .launch, hasStudy: CoachFlag.platformRenders))
     @Environment(\.scenePhase) private var scenePhase
 
+    /// The Daily Debate a Home card tap opened (full screen over Home).
+    @State private var debateTarget: DailyDebateTarget?
+
     /// Where iOS stands on notifications, for the Home reminder card. Nil
     /// until checked.
     @State private var notificationPermission: ReminderCardStore.Permission?
@@ -262,12 +276,31 @@ struct AppEntryView: View {
                     env.pendingLessonId = lessonId
                     return
                 }
+                // `mercurius://daily-debate` (the Daily Debate reminder's
+                // target) opens today's debate once the gate is clear. The
+                // Mac's debate screens come with PR E.
+                #if os(iOS)
+                if DailyDebateDeepLink.matches(url) {
+                    env.pendingDailyDebate = true
+                    return
+                }
+                #endif
                 guard url.scheme == "mercurius", url.host == "session" else { return }
                 entryTab = .curriculum
                 requestedTab = .curriculum
                 hasEnteredApp = true
             }
             .onChange(of: env.pendingLessonId) { _, _ in routePendingLesson() }
+            #if os(iOS)
+            .onChange(of: env.pendingDailyDebate) { _, _ in routePendingDailyDebate() }
+            .onChange(of: env.dailyDebate.isVisible) { _, _ in routePendingDailyDebate() }
+            .onChange(of: showsGate) { _, _ in routePendingDailyDebate() }
+            #endif
+            // The Daily Debate reminder follows the game: re-planned when
+            // today's debate is finished (no reminder today), when the game
+            // switches off (none at all), and when it comes back.
+            .onChange(of: env.dailyDebate.reminderDay) { _, _ in refreshReminders() }
+            .onAppear { wireDailyDebateReminders() }
             // The lesson player pilot: log the activation denominator once per
             // new install (docs/lesson-player-pilot/METRICS.md; local only),
             // as soon as the student agrees. Not before: it makes the random
@@ -302,6 +335,19 @@ struct AppEntryView: View {
                 guard fetchesLessonPlayerConfig, CoachFlag.platformRenders else { return }
                 await env.coachFlag.refresh(using: { try await env.apiClient.coachConfig() },
                                             isNotServed: CoachFlag.isNotServed)
+            }
+            // Daily Debate's `/today`: only once consent is recorded, never
+            // from the gate. Withdrawing consent switches it off again.
+            .task(id: dailyDebateMayLoad) {
+                await env.dailyDebate.activate(dailyDebateMayLoad)
+                #if DEBUG && os(iOS)
+                if dailyDebateMayLoad, !showsGate,
+                   ProcessInfo.processInfo.arguments.contains(AppEnvironment.dailyDebateDemoArgument),
+                   env.dailyDebate.isVisible {
+                    // Over Home or in the tabs, whichever is up.
+                    env.pendingDailyDebate = true
+                }
+                #endif
             }
             .onAppear {
                 // Every re-plan reads this week's lessons, so the weekly
@@ -355,6 +401,7 @@ struct AppEntryView: View {
                     if !showsGate { env.coachTelemetry.sessionBegan() }
                     Task { await refreshNotificationPermission() }
                     if !showsGate { Task { await env.reseedStreakIfStale() } }
+                    Task { await env.dailyDebate.foreground() }
                 }
             }
             .modifier(ClockChanges(onChange: { refreshReminders() }))
@@ -372,6 +419,10 @@ struct AppEntryView: View {
                 env.pendingLessonId = nil
                 entryLesson = nil
                 entryUnitTest = nil
+                // Also when a debate is what found it: nothing may cover the
+                // stop screen.
+                env.pendingDailyDebate = false
+                debateTarget = nil
             }
             // Consent given in this launch: the launch hold skipped the
             // streak seed (it never fetches before consent), so run it now.
@@ -382,15 +433,20 @@ struct AppEntryView: View {
                 await env.seedStreakIfNeeded()
             }
             // The server turned answer first on while Home was up, or the gate
-            // cleared with nothing else chosen: Ask.
-            .onChange(of: homeIsGone && !showsGate, initial: true) { _, opensAsk in
-                guard opensAsk, !hasEnteredApp else { return }
+            // cleared with nothing else chosen: Ask. A debate open over Home is
+            // finished first (Home, and its cover, would go).
+            .onChange(of: homeIsGone && !showsGate && debateTarget == nil, initial: true) { _, opensAsk in
+                guard opensAsk, !hasEnteredApp, debateTarget == nil else { return }
                 entryTab = .chat
                 hasEnteredApp = true
             }
             .onChange(of: hasEnteredApp) { _, entered in
                 // Home's Done only offers the way back from this one visit.
-                if entered { homeReturnTab = nil }
+                if entered {
+                    homeReturnTab = nil
+                    // Home's cover went with it: don't reopen it next visit.
+                    debateTarget = nil
+                }
                 guard !showsGate else { return }
                 Task {
                     if entered {
@@ -485,6 +541,9 @@ struct AppEntryView: View {
             scheduler: scheduler,
             onConsentWithdrawn: {
                 ReminderEnabler.disableAll(store: env.reminderStore, scheduler: scheduler)
+                // No Daily Debate call before consent is given again (the
+                // reset just queued a reload under the new identity).
+                env.dailyDebate.deactivate()
                 env.gate.withdrawConsent()
                 gateClearedThisLaunch = false
                 env.lastActivityStore.lastTab = nil
@@ -533,6 +592,9 @@ struct AppEntryView: View {
                 // reminders go too, not just while the gate shows.
                 onConsentWithdrawn: {
                     ReminderEnabler.disableAll(store: env.reminderStore, scheduler: scheduler)
+                    // No Daily Debate call before consent is given again (the
+                    // reset just queued a reload under the new identity).
+                    env.dailyDebate.deactivate()
                     env.gate.withdrawConsent()
                     gateClearedThisLaunch = false
                     hasEnteredApp = false
@@ -572,8 +634,19 @@ struct AppEntryView: View {
                         entryTab = tab
                         hasEnteredApp = true
                     }
-                }
+                },
+                dailyDebateCard: env.dailyDebate.isVisible
+                    ? AnyView(DailyDebateHomeCard(center: env.dailyDebate) { debateTarget = $0 })
+                    : nil
             )
+            .fullScreenCover(item: $debateTarget) { target in
+                DailyDebateView(center: env.dailyDebate, target: target) { debateTarget = nil }
+            }
+            // No reminder banners over the game (today's debate reminder
+            // included): they go quietly to the list, as in a lesson.
+            .onChange(of: debateTarget != nil) { _, playing in
+                NotificationRouter.shared.isInLesson = playing
+            }
             // Read once each time Home shows, not on every body pass: it
             // fetches the thread. Nothing can add a chat while Home is up.
             .onAppear {
@@ -750,6 +823,50 @@ struct AppEntryView: View {
                 streakStore: env.streakStore,
                 nextLessonId: env.progressStore.nextLessonId(in: env.trackStore.track)
             )
+        }
+    }
+
+    // MARK: - Daily Debate reminders
+
+    /// The Daily Debate reminder's wiring: the planner reads the game's day
+    /// at every re-plan (none while it's off, none today once it's played);
+    /// a tapped reminder opens the game; the result screen's ask turns the
+    /// reminder on. Re-plans once wired (its own `onAppear`, so it doesn't
+    /// depend on running after the main one).
+    private func wireDailyDebateReminders() {
+        scheduler.dailyDebate = { [reminders = env.reminderStore, debate = env.dailyDebate] in
+            Self.debateReminderUpdate(enabled: reminders.debateEnabled, hour: reminders.debateHour,
+                                      minute: reminders.debateMinute, day: debate.reminderDay,
+                                      nextPuzzleDate: debate.nextPuzzleDate)
+        }
+        #if os(iOS)
+        NotificationRouter.shared.onOpenDailyDebate = { [env] in
+            env.pendingDailyDebate = true
+        }
+        env.dailyDebate.reminderHooks = Self.dailyDebateReminderHooks(
+            reminderStore: env.reminderStore,
+            scheduler: scheduler,
+            streakStore: env.streakStore,
+            nextLessonId: { [progress = env.progressStore, tracks = env.trackStore] in
+                progress.nextLessonId(in: tracks.track)
+            }
+        )
+        routePendingDailyDebate()
+        #endif
+        refreshReminders()
+    }
+
+    /// Today's debate was asked for (a tapped reminder): on Home, open it
+    /// over Home; in the shell, the shell presents it.
+    private func routePendingDailyDebate() {
+        guard env.pendingDailyDebate, !hasEnteredApp else { return }
+        switch DailyDebateLinkRoute.resolve(gateShowing: showsGate, visible: env.dailyDebate.isVisible,
+                                            answered: env.dailyDebate.today != nil, covered: false) {
+        case .wait: break
+        case .drop: env.pendingDailyDebate = false
+        case .open:
+            env.pendingDailyDebate = false
+            if debateTarget == nil { debateTarget = .today }
         }
     }
 
