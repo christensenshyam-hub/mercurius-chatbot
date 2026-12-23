@@ -227,6 +227,10 @@ struct MercLayer: View {
             } else {
                 MercFrameView(frame: frame, margin: margin)
             }
+            #if DEBUG
+            // Who is in the picture, not who should be (`merc.motion.cast`).
+            if MercDebug.probe { MercProbe.element("merc.motion.drawn", frame.drawn.map(\.rawValue) ?? "nobody") }
+            #endif
         }
         .task(id: end) {
             if settledEnd != nil { try? await Task.sleep(for: .milliseconds(300)) }
@@ -298,17 +302,18 @@ struct MercFrameView: View {
 private struct MercLifecycle: ViewModifier {
     let motion: MercMotion
 
+    @State private var id = UUID()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .onAppear {
-                motion.setVisible(true)
+                motion.setVisible(true, in: id)
                 motion.setActive(isActive(scenePhase))
                 motion.readConditions()
             }
-            .onDisappear { motion.setVisible(false) }
+            .onDisappear { motion.setVisible(false, in: id) }
             .onChange(of: scenePhase) { _, phase in motion.setActive(isActive(phase)) }
             .onChange(of: reduceMotion) { _, _ in motion.readConditions() }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
@@ -319,7 +324,7 @@ private struct MercLifecycle: ViewModifier {
                 guard let window = proxy.bounds(of: .scrollView) else { return true }
                 return window.intersects(CGRect(origin: .zero, size: proxy.size))
             } action: { shown in
-                motion.setVisible(shown)
+                motion.setVisible(shown, in: id)
             }
     }
 
@@ -341,13 +346,14 @@ struct MercProbe: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            element("merc.motion.log", motion.log.joined(separator: ","))
-            element("merc.motion.now", "\(motion.state.phase.rawValue)/\(motion.state.current.move.rawValue)")
-            element("merc.motion.cast", motion.cast.member.rawValue)
+            Self.element("merc.motion.log", motion.log.joined(separator: ","))
+            Self.element("merc.motion.now", "\(motion.state.phase.rawValue)/\(motion.state.current.move.rawValue)")
+            Self.element("merc.motion.cast", motion.cast.member.rawValue)
+            Self.element("merc.motion.visible", motion.isVisible ? "yes" : "no")
         }
     }
 
-    private func element(_ id: String, _ value: String) -> some View {
+    static func element(_ id: String, _ value: String) -> some View {
         Color.clear.frame(width: 2, height: 2)
             .accessibilityElement()
             .accessibilityLabel("Merc motion")

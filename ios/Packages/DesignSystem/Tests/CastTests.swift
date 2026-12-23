@@ -155,6 +155,32 @@ struct CastStageTests {
         CastTurn(member: member, previous: previous, at: at, acts: acts)
     }
 
+    @Test("A paused stage shows who it is at once, not who it was")
+    func pausedChange() {
+        let state = MercMotionState(now: 0, reduceMotion: false)
+        for paused in [true, false] {
+            let performer = MercPerformer()
+            _ = performer.frame(state, map: map(), now: 0.98, reduceMotion: false, lowPower: false)
+            let first = performer.frame(state, cast: turn(.mars, from: .merc, at: 1), map: map(), now: 1,
+                                        reduceMotion: false, lowPower: false, isStill: paused)
+            #expect(first.drawn == (paused ? .mars : .merc))
+            if paused { #expect(first.figure == nil && first.cast.first?.opacity == 1) }
+        }
+    }
+
+    @Test("An old page's late goodbye doesn't stop the new one") @MainActor
+    func lateGoodbye() {
+        let motion = MercMotion(), old = UUID(), new = UUID()
+        motion.setVisible(true, in: old)
+        motion.setVisible(true, in: new)
+        motion.setVisible(false, in: old)
+        #expect(motion.isVisible)
+        motion.setVisible(false, in: new)
+        #expect(!motion.isVisible)
+        motion.setVisible(true, in: new)
+        #expect(motion.isVisible)
+    }
+
     @Test("One leaves before the other is there, and one is left")
     func oneAtATime() {
         let performer = MercPerformer(), state = MercMotionState(now: 0)

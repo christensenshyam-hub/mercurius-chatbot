@@ -277,7 +277,7 @@ final class MercPerformer {
         last = frame.figure.map { ($0, state.place, stand, now) }
         // After him: he goes on underneath, so he is where he belongs when it
         // is his turn again.
-        helpers.apply(cast, to: &frame, scene)
+        helpers.apply(cast, to: &frame, scene, isPaused: isStill)
         return frame
     }
 

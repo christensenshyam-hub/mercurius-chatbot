@@ -144,6 +144,8 @@ public final class MercMotion {
     /// a card that is unfolding still finishes.
     public var isVisible: Bool { isOnScreen && !isCovered }
     private var isOnScreen = true
+    /// The views drawing him that are in sight.
+    @ObservationIgnored private var views: Set<UUID> = []
     private var isCovered = false
 
     /// Who stands in his place. Merc, unless the task is a helper's.
@@ -252,6 +254,14 @@ public final class MercMotion {
     /// Scrolled away, or back.
     public func setVisible(_ visible: Bool) {
         if visible != isOnScreen { isOnScreen = visible }
+    }
+
+    /// The same, from one of the views that draw him. When a new chat takes
+    /// the page SwiftUI puts the new view up before it takes the old one
+    /// down, and the old one's goodbye used to leave him frozen.
+    func setVisible(_ visible: Bool, in view: UUID) {
+        if visible { views.insert(view) } else { views.remove(view) }
+        setVisible(!views.isEmpty)
     }
 
     /// Under a sheet, which SwiftUI doesn't report to the views below it.

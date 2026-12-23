@@ -85,6 +85,8 @@ final class CastUITests: XCTestCase {
         gotIt.tap()
         waitFor("merc.motion.cast", "mars", app)
         Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(probe("merc.motion.drawn", app), "mars", "Mars himself, not Merc under his name")
+        XCTAssertEqual(probe("merc.motion.visible", app), "yes", "he moves, in a chat that took another's place")
         shot("debate-empty")
         send(app, "Schools should drop homework.")
         Thread.sleep(forTimeInterval: 2)

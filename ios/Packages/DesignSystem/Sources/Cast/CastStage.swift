@@ -44,8 +44,9 @@ final class CastStage {
     }
 
     /// Changes `frame`, which has Merc in it, to who is really there.
-    func apply(_ turn: CastTurn, to frame: inout MercFrame, _ scene: MercChoreography.Scene) {
-        let since = scene.now - turn.at, isStill = scene.reduceMotion
+    /// `isPaused`: no frame follows this one, so nobody is on their way.
+    func apply(_ turn: CastTurn, to frame: inout MercFrame, _ scene: MercChoreography.Scene, isPaused: Bool = false) {
+        let since = scene.now - turn.at, isStill = scene.reduceMotion || isPaused
         if let play = scene.state.reaction, play.move == .dash { dash = play.id }
         let stand = Stand(spot: scene.state.place, dash: dash)
         if turn.member == .merc {

@@ -171,6 +171,12 @@ struct MercFrame: Equatable, Sendable {
     var figure: MercFigure?
     /// The helper in his place (`CastStage`).
     var cast: [CastFigure] = []
+    /// Whoever there is most of.
+    var drawn: CastMember? {
+        let helper = cast.max { $0.opacity < $1.opacity }
+        guard let figure, figure.opacity >= helper?.opacity ?? 0 else { return helper?.member }
+        return .merc
+    }
     var trail = MercTrail()
     var particles: [MercParticle] = []
     /// The checking lens.
