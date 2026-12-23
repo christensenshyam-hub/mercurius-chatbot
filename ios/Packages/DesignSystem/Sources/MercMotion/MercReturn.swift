@@ -18,6 +18,9 @@ public final class MercReturn {
     @ObservationIgnored private var isDue = true
     /// There is a page to be greeted on.
     @ObservationIgnored private var hasPage = false
+    /// The app has come to the front since it was last away; it usually does
+    /// before the first page is up.
+    @ObservationIgnored private var isForward = false
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private let isOff: Bool
     @ObservationIgnored private let settles: Duration
@@ -32,15 +35,17 @@ public final class MercReturn {
     /// The first page is up.
     public func opened(isActive: Bool) {
         hasPage = true
-        if isActive { cameForward() }
+        if isActive || isForward { cameForward() }
     }
 
     public func wentAway() {
         pending?.cancel()
         isDue = true
+        isForward = false
     }
 
     public func cameForward() {
+        isForward = true
         guard isDue, hasPage, !isOff else { return }
         isDue = false
         pending = Task { [settles] in

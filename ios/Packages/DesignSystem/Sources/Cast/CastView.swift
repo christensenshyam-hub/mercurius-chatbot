@@ -18,6 +18,7 @@ public struct CastView: View {
     @State private var isOnScreen = true
     @State private var isBusy = true
     @State private var settled = false
+    @State private var hasArrived = false
 
     /// `visible`: how tall they are. `play`: raise it to start the same cue
     /// over. `isResting`: someone else has the page, so they are a picture:
@@ -58,8 +59,12 @@ public struct CastView: View {
             CastFigureView(figure: CastFigure(
                 member: member, x: Double(width) / 2, feet: Double(visible),
                 height: actor.height(Double(visible), now: now, isStill: isStill),
-                moment: actor.moment(member, isResting ? .ready : cue, play: play, now: now, isStill: isStill)))
+                moment: actor.moment(member, isResting ? .ready : cue, play: play, now: now, isStill: isStill, rests: isResting)))
         }
+        // Without a stage nobody hands the place over: they fade in, and leave
+        // with their row.
+        .opacity(hasArrived || isStill ? 1 : 0)
+        .onAppear { withAnimation(.easeOut(duration: 0.16)) { hasArrived = true } }
         .frame(width: width, height: visible, alignment: .topLeading)
         .onGeometryChange(for: Bool.self) { proxy in
             guard let window = proxy.bounds(of: .scrollView) else { return true }

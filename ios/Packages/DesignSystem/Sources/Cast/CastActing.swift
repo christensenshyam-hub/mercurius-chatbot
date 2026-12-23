@@ -36,6 +36,9 @@ enum CastActing {
         return m
     }
 
+    /// How long Mars listens before he only waits.
+    static let listening: TimeInterval = 2.7
+
     /// The same cue as one picture, for Reduce Motion.
     static func still(_ member: CastMember, _ cue: CastCue) -> Moment {
         let hold: TimeInterval
@@ -113,7 +116,7 @@ enum CastActing {
             p.tilt = -3
         case .ready:
             // The hand comes down and he listens; then he only waits.
-            let listens = 1 - ramp(t, 2.2, 2.7)
+            let listens = 1 - ramp(t, 2.2, listening)
             p.tilt = 1.5 + 5.5 * listens
             p.smile -= 0.18 * listens
         case .kind:
@@ -144,7 +147,8 @@ enum CastActing {
         p.joy = 0.43 * pulse(t, 2.24, 2.37, 2.38, 2.56)
         var m = Moment(pose: p, shift: CGSize(width: 0.036 * shows - 0.041 * perk, height: -hover - 0.06 * perk))
         let glint = pulse(t, 0.465, 0.605, 0.81, 1.14), d = MercChoreography.easeOut((t - 0.465) / 0.655)
-        if glint > 0.01 { m.spark = Spark(x: 0.35 + 0.29 * d, y: 0.04 + 0.37 * d * d, size: 0.092 * glint, turn: 0.36 * d) }
+        // Down between his points, clear of the label at his side.
+        if glint > 0.01 { m.spark = Spark(x: 0.32 + 0.05 * d, y: 0.04 + 0.37 * d * d, size: 0.092 * glint, turn: 0.36 * d) }
         return m
     }
 
@@ -196,18 +200,33 @@ final class CastActor {
     private var from: CastActing.Moment?
     private var last: CastActing.Moment?
     private var height: (goal: Double, from: Double, since: TimeInterval)?
+    /// How far into its cue this one began.
+    private var ahead: TimeInterval = 0
+    /// Since when they rest, and for how long they have rested before: their
+    /// breathing waits with them, and goes on from there.
+    private var restsSince: TimeInterval?
+    private var rested: TimeInterval = 0
 
     static let blend: TimeInterval = 0.24
 
-    /// `play` goes up to start the same cue over.
-    func moment(_ member: CastMember, _ cue: CastCue, play: Int = 0, now: TimeInterval, isStill: Bool) -> CastActing.Moment {
+    /// `play` goes up to start the same cue over. `rests`: someone else has
+    /// the page. A gesture isn't finished first, and the picture they stop on
+    /// has open eyes.
+    func moment(_ member: CastMember, _ cue: CastCue, play: Int = 0, now: TimeInterval, isStill: Bool,
+                rests: Bool = false) -> CastActing.Moment {
+        if rests, restsSince == nil { restsSince = now }
+        if !rests, let since = restsSince { (rested, restsSince) = (rested + now - since, nil) }
         if member != self.member {
             (self.member, self.cue, self.play, since) = (member, cue, play, now)
-            (from, last) = (nil, nil)
+            (from, last, ahead) = (nil, nil, 0)
         } else if cue != self.cue || play != self.play {
             // A gesture that has begun is finished, unless something happens.
-            let isFinishing = self.cue == .act && cue == .ready && play == self.play && now - since < CastActing.actLength
-            if !isFinishing { (self.cue, self.play, since, from) = (cue, play, now, last) }
+            let isFinishing = !rests && self.cue == .act && cue == .ready && play == self.play && now - since < CastActing.actLength
+            if !isFinishing {
+                // Mars's own gesture ends with listening: not twice.
+                ahead = self.cue == .act && cue == .ready ? CastActing.listening : 0
+                (self.cue, self.play, since, from) = (cue, play, now, last)
+            }
         }
         if isStill {
             let m = CastActing.still(member, self.cue)
@@ -215,7 +234,8 @@ final class CastActor {
             return m
         }
         let t = max(now - since, 0)
-        var m = CastActing.moment(member, self.cue, t: t, now: now)
+        var m = CastActing.moment(member, self.cue, t: t + ahead, now: (restsSince ?? now) - rested)
+        if rests { m.pose.blink = 0 }
         if let from, t < Self.blend + 0.05 {
             let u = MercRig.Progress(t, over: Self.blend + 0.05)
             m.pose = .mix(from.pose, m.pose, eyes: u.eyes, head: u.head, hand: u.arms)

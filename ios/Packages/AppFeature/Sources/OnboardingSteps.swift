@@ -654,6 +654,8 @@ struct AgeStep: View {
                 .autocorrectionDisabled()
                 .focused($focused)
                 .onSubmit(submit)
+                // Tab on a keyboard mustn't reach it behind First Light.
+                .disabled(isUnderFirstLight)
                 .onChange(of: typed) { _, new in
                     if new.count > Self.maxTypedLength { typed = String(new.prefix(Self.maxTypedLength)) }
                     if !new.isEmpty { showsError = false }
@@ -699,7 +701,7 @@ struct AgeStep: View {
     private static let fieldID = "onboarding.ageFieldRow"
 
     private func submit() {
-        guard !answered, !AgeEntry.isEmpty(typed) else { return }
+        guard !answered, !isUnderFirstLight, !AgeEntry.isEmpty(typed) else { return }
         guard let band = AgeEntry.band(from: typed) else {
             showsError = true
             focused = true

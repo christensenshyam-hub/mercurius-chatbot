@@ -149,9 +149,6 @@ public final class MercMotion {
     /// Who stands in his place. Merc, unless the task is a helper's.
     public private(set) var cast = CastTurn()
 
-    /// How the text is arriving. Read once a frame, never observed: a token
-    /// must not redraw the screen.
-    @ObservationIgnored private(set) var sway = MercSway()
     @ObservationIgnored let clock: MercClock
     @ObservationIgnored private let conditions: MercConditions
     @ObservationIgnored private let session: MercSession
@@ -214,13 +211,8 @@ public final class MercMotion {
         if let haptic = MercHaptic.haptic(for: event) { haptics(haptic) }
 
         let now = clock.now()
-        if case .streaming(let tick) = event {
-            sway.feed(tick: tick, at: now)
-            // Most tokens change nothing else.
-            if state.phase == .streaming, state.reaction == nil { return }
-        } else if event == .messageSent || event == .streamEnded || event == .errorShown {
-            sway.stop()
-        }
+        // Most tokens change nothing.
+        if case .streaming = event, state.phase == .streaming, state.reaction == nil { return }
         readConditions()
         commit { $0.apply(event, context(now)) }
     }
@@ -274,7 +266,6 @@ public final class MercMotion {
     #if DEBUG
     /// Back to rest, for the gallery. The log stays.
     func reset(isOffstage: Bool = false) {
-        sway = MercSway()
         readConditions()
         state = MercMotionState(now: clock.now(), reduceMotion: reduceMotion, isOffstage: isOffstage)
         schedule()
@@ -355,27 +346,6 @@ public final class MercMotion {
             self?.tick()
         }
     }
-}
-
-/// How the text is arriving, as an energy that each token tops up and that
-/// drains in a quarter of a second. Merc sways only while it lasts, so a
-/// stream that stalls stops him too.
-struct MercSway: Equatable, Sendable {
-    private(set) var energy = 0.0
-    private(set) var at: TimeInterval = 0
-    private var lastTick = 0
-
-    mutating func feed(tick: Int, at now: TimeInterval) {
-        // A repeated tick is not new text.
-        guard tick != lastTick || energy == 0 else { return }
-        lastTick = tick
-        energy = min(1, value(at: now) + 0.2)
-        at = now
-    }
-
-    mutating func stop() { energy = 0 }
-
-    func value(at now: TimeInterval) -> Double { energy * exp(-max(now - at, 0) / 0.25) }
 }
 
 #if DEBUG

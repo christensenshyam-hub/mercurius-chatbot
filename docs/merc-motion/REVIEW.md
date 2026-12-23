@@ -9,10 +9,11 @@ Visible drawing, tip of the higher wing to the soles, in points. All of them com
 | Part | Size | Asked for | Where |
 |---|---|---|---|
 | Onboarding | 130 | 120–140 | Meet Merc, a lesson's opening |
+| Ask landing | 126 | 120–132 | Over the empty chat |
 | Thinking | 56 | 52–60 | A sent question, until the first word |
 | Writing | 46 | 44–48 | Beside the answer, and after it |
-| Asking, waiting | 60 | 56–64 | Beside an open question; practice |
-| Correct | 78 | 72–84 | A confirmed right answer |
+| Asking, checking, waiting | 60 | 56–64 | Beside an open question; practice; a requested hint |
+| Correct | 62 | 60–64 | A right answer. (78 is for a win marked as special; nothing in the app marks one) |
 | Milestone | 120 | 110–130 | Lesson, unit and path finished; the kept skill |
 | Earlier messages | 26 | 24–28 | The badge at a reply that is not the newest |
 

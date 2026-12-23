@@ -380,9 +380,9 @@ public struct PracticeItemPanel: View {
     private func feedbackQuestion(_ state: PracticeItemState, feedback: PracticeItemState.Feedback,
                                   question: String) -> some View {
         let interactive = feedback.pendingReply == nil && !state.feedbackInFlight
+        let isClue = RequestedClue.shows(in: state)
         return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             HStack(spacing: BrandSpacing.sm) {
-                let isClue = RequestedClue.shows(in: state)
                 CastBadge(isClue ? .sol : .merc, size: 20)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
@@ -396,7 +396,7 @@ public struct PracticeItemPanel: View {
                 .font(BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("Merc asks: \(InlineMarkdown.spoken(question))")
+                .accessibilityLabel("\(isClue ? CastMember.sol.label : "Merc asks"): \(InlineMarkdown.spoken(question))")
                 .accessibilityAddTraits(.isHeader)
             ForEach(Array(feedback.choices.enumerated()), id: \.element.id) { index, choice in
                 Button {

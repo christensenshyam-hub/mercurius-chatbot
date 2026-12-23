@@ -40,7 +40,8 @@ public struct LessonPlayerView: View {
                         let step = shownStep
                         StepBody(model: model, step: step, record: model.machine.attempt.record(step.id),
                                  headingFocused: $headingFocused,
-                                 scrollToFeedback: { scrollToFeedback(proxy) })
+                                 scrollToFeedback: { scrollToFeedback(proxy) },
+                                 scrollToHint: { scrollToHint(proxy) })
                             .opacity(transition.phase == .leaving ? 0 : 1)
                             .offset(x: transition.phase == .leaving ? StepMotion.leaveOffset(reduceMotion) : 0)
                             // The outgoing step's controls would act on the
@@ -100,6 +101,14 @@ public struct LessonPlayerView: View {
         withAnimation(Motion.resolved(.easeOut(duration: Motion.Duration.standard),
                                       reduceMotion: reduceMotion, fallback: .none)) {
             proxy.scrollTo("bottom", anchor: .bottom)
+        }
+    }
+
+    /// The hint that was asked for, whole. Moves only as far as it has to.
+    private func scrollToHint(_ proxy: ScrollViewProxy) {
+        withAnimation(Motion.resolved(.easeOut(duration: Motion.Duration.standard),
+                                      reduceMotion: reduceMotion, fallback: .none)) {
+            proxy.scrollTo(HintList.scrollID)
         }
     }
 
@@ -234,6 +243,7 @@ struct StepBody: View {
     let record: StepRecord
     var headingFocused: AccessibilityFocusState<Bool>.Binding
     var scrollToFeedback: () -> Void = {}
+    var scrollToHint: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
@@ -242,7 +252,7 @@ struct StepBody: View {
                 TeachStepView(teach: teach, headingFocused: headingFocused)
             case .activity(let activity):
                 ActivityStepView(model: model, step: step, activity: activity, record: record, headingFocused: headingFocused,
-                                 scrollToFeedback: scrollToFeedback)
+                                 scrollToFeedback: scrollToFeedback, scrollToHint: scrollToHint)
             case .finish(let finish):
                 FinishStepView(finish: finish, completion: model.machine.attempt.completion, headingFocused: headingFocused)
             }

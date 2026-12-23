@@ -23,6 +23,8 @@ public struct ChatView: View {
     @State private var merc = MercMotion()
     @State private var isTyping = false
     #endif
+    /// A mode's explainer is up, over the chat (`ModeSelectorView`).
+    @State private var isExplaining = false
     /// The host has something over this view (History, Progress).
     private let isCovered: Bool
 
@@ -197,7 +199,7 @@ public struct ChatView: View {
         #if os(iOS)
         .onChange(of: mercSnapshot) { old, new in tellMerc(from: old, to: new) }
         .onChange(of: performer, initial: true) { old, new in merc.perform(new, isNew: old == new) }
-        .onChange(of: isCovered || activeSheet != nil) { _, covered in merc.setCovered(covered) }
+        .onChange(of: isMercCovered) { _, covered in merc.setCovered(covered) }
         #if DEBUG
         .task { await ChatTurnTiming.run(model) }
         #endif
@@ -292,7 +294,7 @@ public struct ChatView: View {
         .mercStage(merc)
         .mercSkipsOnTouch(merc)
         .mercGreetsReturn(merc) {
-            !isCovered && activeSheet == nil && !isTyping && model.phase == .idle && !mercSnapshot.isQuiet
+            !isMercCovered && !isTyping && model.phase == .idle && !mercSnapshot.isQuiet
         }
         #endif
     }
@@ -573,9 +575,11 @@ public struct ChatView: View {
 
     /// Who stands on the page (docs/merc-motion/CAST.md).
     private var performer: CastMember {
-        CastMember.performing(model.castTask, showsHint: RequestedClue.shows(in: model.displayedMessages),
-                              isQuiet: mercSnapshot.isQuiet)
+        ChatCast.performer(in: model.displayedMessages, task: model.castTask, isQuiet: mercSnapshot.isQuiet)
     }
+
+    /// Something has the page, or is over it: he keeps still, and says no hello.
+    private var isMercCovered: Bool { isCovered || activeSheet != nil || isExplaining }
 
     private func tellMerc(from old: MercChatSnapshot, to new: MercChatSnapshot) {
         #if DEBUG
@@ -585,7 +589,7 @@ public struct ChatView: View {
         if new.isAnotherThread(than: old) {
             // Nothing of the last thread's (a pose, a card on its way) belongs here.
             merc = MercMotion()
-            merc.setCovered(isCovered || activeSheet != nil)
+            merc.setCovered(isMercCovered)
             merc.perform(performer, acts: false, isNew: true)
             old = MercChatSnapshot()
         }
@@ -642,11 +646,11 @@ public struct ChatView: View {
                 }
             }
             .frame(width: 88, alignment: .leading)
-            ModeSelectorView(model: model, newChatStartsModes: newChatStartsModes)
+            ModeSelectorView(model: model, newChatStartsModes: newChatStartsModes, isExplaining: $isExplaining)
             HStack(spacing: 0) {
                 if let onNewChat {
                     if newChatStartsModes {
-                        NewChatMenu(model: model)
+                        NewChatMenu(model: model, isExplaining: $isExplaining)
                     } else {
                         HeaderButton("New chat", systemImage: "square.and.pencil", action: onNewChat)
                     }
@@ -803,6 +807,8 @@ struct LessonCoach: Equatable {
     let activity: MercActivity
     /// Mina, in a lesson whose whole task is checking (`LessonCast`).
     var performer = CastMember.merc
+    /// `MercCoachCard.opens`.
+    var opens = false
 }
 
 /// The lessons that are one evidence task from start to end, by what their
@@ -1191,7 +1197,7 @@ struct MessageListView: View {
 
                     if let coach, hasCoachRow {
                         MercCoachCard(line: coach.line, reaction: coach.reaction,
-                                      liveActivity: coach.activity, performer: coach.performer)
+                                      liveActivity: coach.activity, performer: coach.performer, opens: coach.opens)
                             .fixedSize(horizontal: false, vertical: true)
                             .onGeometryChange(for: CGFloat.self) { geo in
                                 geo.size.height

@@ -225,14 +225,14 @@ final class MercPerformer {
     /// scrolled away, or covered.
     private static let memory: TimeInterval = 0.4
 
-    func frame(_ state: MercMotionState, cast: CastTurn = CastTurn(), sway: MercSway = MercSway(), map: MercStageMap, now: TimeInterval,
+    func frame(_ state: MercMotionState, cast: CastTurn = CastTurn(), map: MercStageMap, now: TimeInterval,
                reduceMotion: Bool, lowPower: Bool, byHand: Bool = true, isStill: Bool = false) -> MercFrame {
         if byHand { isHandled = true }
         // A stage without a scroll view grows with what is on it.
         let end = bottom(map.open.maxY, now, isStill: isStill || map.window == nil)
         var known = recall(state, map)
         known.end = end
-        var scene = MercChoreography.Scene(state: state, sway: sway, map: known, now: now,
+        var scene = MercChoreography.Scene(state: state, map: known, now: now,
                                            reduceMotion: reduceMotion, lowPower: lowPower)
         let play = state.current, stance = MercChoreography.Stance(state)
         let isRefitted = fit(&scene, byHand: byHand)

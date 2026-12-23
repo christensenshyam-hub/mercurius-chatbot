@@ -22,6 +22,7 @@ private func until(_ condition: @MainActor () -> Bool, _ what: String = "conditi
 @MainActor
 private struct World {
     let client = CoachStreamClient()
+    let modes = FakeModeClient()
     let store = InMemoryChatStore()
     let achievements: AchievementStore
     let streak: StreakStore
@@ -33,7 +34,7 @@ private struct World {
         achievements = AchievementStore(defaults: defaults)
         streak = StreakStore(defaults: defaults)
         telemetry = CoachTelemetry(defaults: defaults, sink: nil)
-        model = ChatViewModel(chatClient: client, modeClient: FakeModeClient(),
+        model = ChatViewModel(chatClient: client, modeClient: modes,
                               sessionIdProvider: { "session-safety" }, store: store,
                               streakStore: streak, achievementStore: achievements)
         model.configureCoach(isEnabled: { coach }, tutoringDefault: { .answerFirst }, retrier: nil)
@@ -546,5 +547,29 @@ struct SafetyTurnTests {
         #expect(!after.isArrival(after: SupportArrival(latest: nil)), "opened from History")
         #expect(!SupportArrival(latest: ChatMessage(role: .user, content: "ok")).isArrival(after: after))
         #expect(ChatAnnouncement.afterPhaseChange(from: .streaming, to: .idle, latest: message) == nil)
+    }
+}
+
+
+@Suite("Who answers in a debate")
+@MainActor
+struct DebateSpeakerTests {
+    /// The ordinary send, not only Retry and Explain more.
+    @Test("A sent message gets Mars's reply, on the page and in the store; a tutoring one Merc's")
+    func sent() async throws {
+        for mode in [ChatMode.debate, .socratic] {
+            let world = World(coach: false)
+            world.modes.outcome = .success(APIClient.ModeChange(mode: mode.rawValue, unlocked: false))
+            if mode == .debate { await world.model.startNewConversation(in: .debate) }
+            #expect(world.model.currentMode == mode)
+            await world.ask("Schools should drop homework.")
+            #expect(world.model.messages.last?.speaker == (mode == .debate ? .mars : .merc), "while he thinks")
+            await world.client.emit(.complete(ChatResponse(reply: "Then what replaces the practice?", mode: mode.rawValue,
+                                                            streak: 7, lessonComplete: nil, safety: nil)), on: 0)
+            await world.client.finish(0)
+            await world.settle()
+            #expect(world.model.messages.last?.speaker == (mode == .debate ? .mars : .merc))
+            #expect(MessageMeta.decode(world.stored.last?.meta)?.helper == (mode == .debate ? "mars" : nil))
+        }
     }
 }

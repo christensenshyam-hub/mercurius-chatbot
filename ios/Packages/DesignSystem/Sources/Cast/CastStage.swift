@@ -15,8 +15,16 @@ public struct CastTurn: Equatable, Sendable {
 /// go out in one place and come in at the next.
 final class CastStage {
     private let actor = CastActor()
-    private var place: (spot: MercSpot, since: TimeInterval)?
+    private var place: (stand: Stand, since: TimeInterval)?
     private var isShown = false
+
+    /// A spot, and the message it belongs to: a send moves "home" to the new
+    /// reply, which is another place (Merc has his dash for it).
+    private struct Stand: Equatable {
+        var spot: MercSpot
+        var dash: Int?
+    }
+    private var dash: Int?
 
     /// One leaves, then the other comes.
     static func leaving(_ t: TimeInterval) -> Double { 1 - MercChoreography.ease(t / 0.12) }
@@ -38,13 +46,17 @@ final class CastStage {
     /// Changes `frame`, which has Merc in it, to who is really there.
     func apply(_ turn: CastTurn, to frame: inout MercFrame, _ scene: MercChoreography.Scene) {
         let since = scene.now - turn.at, isStill = scene.reduceMotion
+        if let play = scene.state.reaction, play.move == .dash { dash = play.id }
+        let stand = Stand(spot: scene.state.place, dash: dash)
         if turn.member == .merc {
             guard let old = turn.previous, !isStill else { return isShown = false }
             if Self.arriving(since) < 1 { frame.figure?.opacity *= Self.arriving(since) }
-            if isShown, Self.leaving(since) > 0 {
+            // Only from where they stood: not out of a place they never had.
+            if isShown, Self.leaving(since) > 0, place?.stand == stand {
                 frame.cast = figure(old, .ready, scene).map { [faded($0, Self.leaving(since))] } ?? []
             } else {
                 isShown = false
+                place = nil
             }
             return
         }
@@ -55,9 +67,9 @@ final class CastStage {
         if turn.previous == .merc, out > 0 { frame.figure?.opacity *= out } else { frame.figure = nil }
         guard !scene.state.isOffstage, !MercChoreography.fadesOut(scene) else { return }
         let state = scene.state
-        if place?.spot != state.place {
+        if place?.stand != stand {
             // The first place needs no entrance of its own.
-            place = (state.place, place == nil ? -.infinity : scene.now)
+            place = (stand, place == nil ? -.infinity : scene.now)
         }
         var cue = Self.cue(state)
         if cue == .ready, turn.acts, since < CastActing.actLength { cue = .act }

@@ -181,7 +181,7 @@ struct EmptyChatView: View {
                 if performer != .merc { CastLabel(performer) }
                 greeting
                     .multilineTextAlignment(.center)
-                Text(lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.stackedSubtitle))
+                Text(theirs?.purpose ?? lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.stackedSubtitle))
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
@@ -198,7 +198,7 @@ struct EmptyChatView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if performer != .merc { CastLabel(performer) }
                 greeting
-                Text(lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.subtitle))
+                Text(theirs?.purpose ?? lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.subtitle))
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.leading)
@@ -207,6 +207,10 @@ struct EmptyChatView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+
+    /// A helper doesn't say hello as Merc: their chat opens with the words
+    /// that explain it.
+    private var theirs: ModeDescription? { performer == .mars ? .description(for: .debate) : nil }
 
     /// Whose chat it is, before anything is said (`ChatViewModel.castTask`).
     private var performer: CastMember { merc?.cast.member ?? .merc }
@@ -228,7 +232,7 @@ struct EmptyChatView: View {
     }
 
     private var greeting: some View {
-        Text(lead?.title ?? (answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc"))
+        Text(theirs?.title ?? lead?.title ?? (answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc"))
             .font(.system(.title2, design: .rounded).weight(.heavy))
             .foregroundStyle(BrandColor.text)
             .fixedSize(horizontal: false, vertical: true)

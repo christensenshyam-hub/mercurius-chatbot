@@ -232,7 +232,7 @@ struct FirstLightSceneTests {
         let now: TimeInterval = 1000.9
         let motion = MercMotion(clock: MercClock(now: { now }, sleep: { _ in try await Task.sleep(for: .seconds(3600)) }))
         let art = MercSpec.artHeight(visible: visible)
-        let next = try #require(MercPerformer().frame(motion.state, sway: motion.sway, map: .inline(size: art), now: now,
+        let next = try #require(MercPerformer().frame(motion.state, map: .inline(size: art), now: now,
                                                       reduceMotion: false, lowPower: false).figure)
         #expect(abs(last.height - next.height) < 0.01)
         #expect(abs(last.feet - Double(70 + visible)) < 0.5 && abs(last.x - 195) < 0.01)

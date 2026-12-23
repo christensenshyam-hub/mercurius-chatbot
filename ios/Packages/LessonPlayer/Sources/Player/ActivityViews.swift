@@ -11,6 +11,7 @@ struct ActivityStepView: View {
     var headingFocused: AccessibilityFocusState<Bool>.Binding
     /// Brings the feedback into view; called as the panel starts to appear.
     var scrollToFeedback: () -> Void = {}
+    var scrollToHint: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The submission whose result has fully played. A step that opens on a
@@ -37,13 +38,15 @@ struct ActivityStepView: View {
     @State private var askedHint: Int?
 
     init(model: LessonPlayerModel, step: LessonStep, activity: Activity, record: StepRecord,
-         headingFocused: AccessibilityFocusState<Bool>.Binding, scrollToFeedback: @escaping () -> Void = {}) {
+         headingFocused: AccessibilityFocusState<Bool>.Binding, scrollToFeedback: @escaping () -> Void = {},
+         scrollToHint: @escaping () -> Void = {}) {
         self.model = model
         self.step = step
         self.activity = activity
         self.record = record
         self.headingFocused = headingFocused
         self.scrollToFeedback = scrollToFeedback
+        self.scrollToHint = scrollToHint
         // A result still being checked hasn't been shown: when it arrives,
         // it plays (and scrolls) like any other.
         _settledIndex = State(initialValue: record.lastSubmission?.status == .pending ? nil : record.lastSubmission?.index)
@@ -120,6 +123,7 @@ struct ActivityStepView: View {
             }
             if record.hintsShown > 0, leavingPanel == nil {
                 HintList(hints: Array(activity.hints.prefix(record.hintsShown)), animateFrom: hintsAtOpen)
+                    .id(HintList.scrollID)
                     .haptic(.lightImpact, trigger: record.hintsShown) { old, new in new > old }
             }
             if record.phase == .feedback || record.phase == .done, let last = record.lastSubmission, reveal.panel {
@@ -142,6 +146,10 @@ struct ActivityStepView: View {
         }
         .haptic(.success, trigger: successTick)
         .haptic(.warning, trigger: warningTick)
+        .onChange(of: askedHint) { _, asked in
+            // Sol stands over it: on a small screen that pushed it out.
+            if asked != nil { scrollToHint() }
+        }
         .onChange(of: playing?.reveal.panel == true) { _, shown in
             if shown { scrollToFeedback() }
         }
@@ -153,6 +161,9 @@ struct ActivityStepView: View {
             // its next result play too.
             if phase == .awaitingGrade { playTask?.cancel(); playing = nil; settledIndex = nil; return }
             guard choreographed, phase == .viewing else { return }
+            // Theirs again. His row is already gone with the old result, so
+            // nothing moves; the hint stays.
+            askedHint = nil
             // Try again (possibly mid-sequence): stop the sequence, settle,
             // and ignore taps while the options ease back.
             playTask?.cancel()
@@ -200,7 +211,8 @@ struct ActivityStepView: View {
             // Partly, or no verdict at all: nothing to be glad or sorry about.
             case .partial, nil: return .ready
             }
-        default: return .act
+        // Once a step, not at every try.
+        default: return record.lastSubmission == nil ? .act : .ready
         }
     }
 
@@ -589,6 +601,7 @@ struct ClaimSelectionView: View {
 // MARK: - Hints and feedback
 
 struct HintList: View {
+    static let scrollID = "hints"
     let hints: [String]
     /// Hints from this index on arrived during the step and ease in.
     var animateFrom = Int.max

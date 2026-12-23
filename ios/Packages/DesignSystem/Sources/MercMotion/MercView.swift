@@ -233,7 +233,7 @@ struct MercLayer: View {
             if !Task.isCancelled { settledEnd = end }
         }
         .task(id: motion.cast) {
-            guard motion.cast.previous != nil else { return }
+            guard motion.cast.previous != nil else { return isActing = false }
             isActing = true
             try? await Task.sleep(for: .seconds(CastActing.actLength))
             if !Task.isCancelled { isActing = false }
@@ -244,7 +244,7 @@ struct MercLayer: View {
     }
 
     private func frame(_ now: TimeInterval, runs: Bool) -> MercFrame {
-        let frame = performer.frame(motion.state, cast: motion.cast, sway: motion.sway, map: map, now: now,
+        let frame = performer.frame(motion.state, cast: motion.cast, map: map, now: now,
                                     reduceMotion: motion.reduceMotion, lowPower: motion.lowPower,
                                     byHand: hand?.isScrolling ?? true, isStill: !runs)
         #if DEBUG

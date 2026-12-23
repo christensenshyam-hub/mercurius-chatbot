@@ -11,7 +11,6 @@ enum MercChoreography {
     /// Everything one frame is made from.
     struct Scene {
         var state: MercMotionState
-        var sway = MercSway()
         var map: MercStageMap
         var now: TimeInterval
         var reduceMotion = false
@@ -30,9 +29,9 @@ enum MercChoreography {
         }
     }
 
-    static func frame(_ state: MercMotionState, sway: MercSway = MercSway(), map: MercStageMap, now: TimeInterval,
+    static func frame(_ state: MercMotionState, map: MercStageMap, now: TimeInterval,
                       reduceMotion: Bool, lowPower: Bool, take: MercTake? = nil) -> MercFrame {
-        frame(Scene(state: state, sway: sway, map: map, now: now, reduceMotion: reduceMotion, lowPower: lowPower, take: take))
+        frame(Scene(state: state, map: map, now: now, reduceMotion: reduceMotion, lowPower: lowPower, take: take))
     }
 
     static func frame(_ scene: Scene) -> MercFrame {
@@ -246,12 +245,9 @@ enum MercChoreography {
 
         case .writing:
             live(&rig, elapsed: elapsed, now: now, wander: 0)
-            // One perk as the words start. After that only the hand follows
-            // the text, and holds still when it stalls.
+            // One perk as the words start. After that he holds still beside
+            // them: the words are what moves.
             click(&rig, elapsed, by: 20)
-            let energy = scene.sway.value(at: now)
-            rig.rightArm.fore += 3 * sin(elapsed * 2 * .pi / play.move.duration(.full)) * energy
-            rig.wings += 2 * energy
 
         case .checking:
             live(&rig, elapsed: elapsed, now: now, wander: 0)

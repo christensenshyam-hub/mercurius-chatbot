@@ -421,3 +421,15 @@ are a card under the first answer and a page in Settings.
   mention the counts yet. They have to before `USAGE_EVENTS_ENABLED` goes on.
 - "This is cramming: it can help for the test, but it fades fast." is a
   teaching claim for you to confirm.
+
+### The names of the cast
+
+Shown beside each character, and read by VoiceOver (`CastMember.label`):
+"Mina · Sources", "Mars · Debate", "Sol · Hint".
+
+- In a debate the replies now carry "Mars · Debate" instead of "Merc". The
+  sentences around them still say Merc ("Merc argues the other side", "Merc is
+  thinking…"), in the app and on the website. **For you to decide:** leave
+  them, or let Mars say his own.
+- On a "Merc asks" card, "Sol · Hint" replaces "Merc asks" while the clue is
+  the newest thing on it.

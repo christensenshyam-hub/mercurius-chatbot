@@ -293,7 +293,7 @@ struct MercAsksCard: View {
             part(.lead) {
                 HStack(spacing: BrandSpacing.sm) {
                     mercIcon
-                    if isClue { CastLabel(.sol).textCase(.uppercase).accessibilityHidden(true) } else { eyebrow(Self.heading) }
+                    eyebrow(isClue ? CastMember.sol.label : Self.heading, color: isClue ? CastMember.sol.tint : BrandColor.accentText)
                 }
                 if let pick = face.firstPick { pickedLine(pick) }
                 if let feedback = face.feedback { words(feedback, from: isClue ? .sol : .merc) }

@@ -28,6 +28,9 @@ struct MercCoachCard: View {
     var liveActivity: MercActivity = .idle
     /// Merc, or Mina where the lesson is hers (`LessonCast`).
     var performer = CastMember.merc
+    /// The lesson has just opened: its first reply is there and nothing has
+    /// been said to it.
+    var opens = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var mercState: MercState = .idle
@@ -163,7 +166,7 @@ struct MercCoachCard: View {
         switch liveActivity {
         case .aiThinking: return .working
         case .aiSpeaking: return .speaking
-        default: return .act
+        default: return opens ? .act : .ready
         }
     }
 

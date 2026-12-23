@@ -115,6 +115,32 @@ struct CastActingTests {
         _ = actor.moment(.mars, .working, now: 1.1, isStill: false)
         #expect(actor.moment(.mars, .working, now: 1.5, isStill: false).pose.gesture < 0.01)
     }
+
+    /// `CastView` stops drawing half a second after they are told to rest:
+    /// what they show then is what stays.
+    @Test("Told to rest mid-gesture, they are at rest in half a second, eyes open", arguments: [CastMember.mina, .mars, .sol])
+    func rests(_ member: CastMember) {
+        for tap in stride(from: 0.1, to: 6, by: 0.05) {
+            let actor = CastActor()
+            for t in stride(from: 0, through: tap, by: 1.0 / 30) { _ = actor.moment(member, .act, now: t, isStill: false) }
+            for t in stride(from: tap, to: tap + 0.5, by: 1.0 / 30) { _ = actor.moment(member, .ready, now: t, isStill: false, rests: true) }
+            let end = actor.moment(member, .ready, now: tap + 0.5, isStill: false, rests: true)
+            #expect(end.pose.gesture < 0.01 && end.pose.blink < 0.01 && end.pose.open < 0.01 && end.spark == nil, "\(member) at \(tap)")
+            let later = actor.moment(member, .ready, now: tap + 9, isStill: false, rests: true)
+            #expect(later.pose.time == end.pose.time, "the breath waits too")
+        }
+    }
+
+    @Test("After his own gesture Mars has listened: not a second time. After a reply he does")
+    func listensOnce() {
+        func tilt(after cue: CastCue) -> Double {
+            let actor = CastActor()
+            for i in 0...96 { _ = actor.moment(.mars, cue, now: Double(i) / 30, isStill: false) }
+            return stride(from: 3.21, to: 5, by: 0.05).map { actor.moment(.mars, .ready, now: $0, isStill: false).pose.tilt }.max() ?? 0
+        }
+        #expect(tilt(after: .act) < 2)
+        #expect(tilt(after: .speaking) > 6)
+    }
 }
 
 @Suite("The cast: on Merc's stage")
@@ -151,6 +177,28 @@ struct CastStageTests {
         }
         let after = performer.frame(state, cast: turn(.merc, from: .sol, at: 2), map: map(), now: 2.5, reduceMotion: false, lowPower: false)
         #expect(after.cast.isEmpty && after.figure?.opacity == 1)
+    }
+
+    /// The next reply is another place, though it is "home" too.
+    @Test("A send: Mars comes in at the new reply, and Sol isn't drawn where he never stood")
+    func sends() {
+        var state = MercMotionState(now: 0)
+        let mars = MercPerformer()
+        for i in 0..<60 {
+            _ = mars.frame(state, cast: turn(.mars, from: nil, at: 0), map: map(), now: Double(i) / 60, reduceMotion: false, lowPower: false)
+        }
+        let sol = MercPerformer()
+        for i in 0..<60 {
+            _ = sol.frame(state, cast: turn(.sol, from: .merc, at: 0), map: map(), now: Double(i) / 60, reduceMotion: false, lowPower: false)
+        }
+        _ = state.apply(.messageSent, MercContext(now: 1))
+        let next = map([.home: CGRect(x: 40, y: 420, width: 36, height: 60)])
+        func marsAt(_ t: Double) -> Double {
+            mars.frame(state, cast: turn(.mars, from: nil, at: 0), map: next, now: t, reduceMotion: false, lowPower: false).cast.first?.opacity ?? 0
+        }
+        #expect(marsAt(1.001) < 0.05)
+        #expect(marsAt(1.3) == 1)
+        #expect(sol.frame(state, cast: turn(.merc, from: .sol, at: 1), map: next, now: 1.02, reduceMotion: false, lowPower: false).cast.isEmpty)
     }
 
     @Test("Their size follows the event: 56 waiting, 46 speaking, on the ground of the place")
@@ -222,6 +270,26 @@ struct MercReturnTests {
         #expect(away.apply(.returned, MercContext(now: 0)).refused && away.isOffstage)
     }
 
+    @Test("Beside a card that is done with he says it too; not beside an open one, nor with the keyboard up")
+    func besideACard() {
+        var state = MercMotionState(now: 0), t = 0.0
+        func wait() { for _ in 0..<120 { t += 1.0 / 30; _ = state.advance(MercContext(now: t)) } }
+        _ = state.apply(.messageSent, MercContext(now: t)); wait()
+        _ = state.apply(.streaming(tick: 1), MercContext(now: t)); wait()
+        _ = state.apply(.streamEnded, MercContext(now: t))
+        _ = state.apply(.cardReady(onScreen: true), MercContext(now: t)); wait()
+        #expect(state.place == .besideCard)
+        var open = state
+        #expect(open.apply(.returned, MercContext(now: t)).refused)
+        _ = state.apply(.cardClosed, MercContext(now: t))
+        _ = state.apply(.laterCorrect, MercContext(now: t)); wait()
+        var typing = state
+        _ = typing.apply(.composerFocused(true), MercContext(now: t))
+        #expect(typing.apply(.returned, MercContext(now: t)).refused)
+        #expect(state.apply(.returned, MercContext(now: t)).started.map(\.move) == [.glance])
+        #expect(state.place == .besideCard)
+    }
+
     @Test("A touch or a send ends it at once")
     func yields() {
         var state = MercMotionState(now: 0)
@@ -280,6 +348,26 @@ struct MercReturnOwnerTests {
         merc.cameForward()
         await settle()
         #expect(merc.count == 1)
+    }
+
+    /// The usual cold open: the app is active before the first page is up, and
+    /// whoever sets the page up still has the phase from before that.
+    @Test("In front before there is a page: he says it when the page comes, and not again for Control Center")
+    func activeFirst() async {
+        let merc = owner()
+        merc.cameForward()
+        merc.opened(isActive: false)
+        await settle()
+        #expect(merc.count == 1)
+        merc.cameForward()
+        await settle()
+        #expect(merc.count == 1)
+        let hidden = owner()
+        hidden.cameForward()
+        hidden.wentAway()
+        hidden.opened(isActive: false)
+        await settle()
+        #expect(hidden.count == 0)
     }
 
     @Test("Left again before the page is still: nothing plays behind the student's back")

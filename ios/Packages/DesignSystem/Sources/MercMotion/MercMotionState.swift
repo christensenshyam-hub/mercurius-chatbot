@@ -272,7 +272,7 @@ public struct MercMotionState: Equatable, Sendable {
             }
 
         case .returned:
-            guard before.isAtRest, !context.reduceMotion else {
+            guard before.canGreet, !context.reduceMotion else {
                 self = before
                 outcome.refused = true
                 return outcome
@@ -356,6 +356,13 @@ public struct MercMotionState: Equatable, Sendable {
     /// Nothing is going on, and nothing is about to.
     public var isAtRest: Bool {
         phase == .idle && place == .home && reaction == nil && pending == nil && pose == nil && companions.isEmpty && !isOffstage
+    }
+
+    /// Free for a short hello: at rest, or beside a card that is done with.
+    /// An open question is still his work.
+    var canGreet: Bool {
+        phase == .idle && (place == .home || (place == .besideCard && !isCardOpen)) && !composerFocused
+            && reaction == nil && pending == nil && pose == nil && companions.isEmpty && !isOffstage
     }
 
     // MARK: Pieces

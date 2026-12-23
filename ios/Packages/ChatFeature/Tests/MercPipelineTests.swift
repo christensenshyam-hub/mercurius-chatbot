@@ -229,7 +229,10 @@ struct MercCardPipelineTests {
         var asked = CoachCardStateTests.openState()
         _ = asked.beginReply(serverMessageId: "m17", choiceId: "unsure", text: nil, submissionId: "s1")
         #expect(!shows(asked), "not before it has come")
-        var next = clue, away = clue
+        var next = clue, away = clue, explained = clue
+        explained.applyHelp(CoachHelpReply(text: "Think of pairs.", resolved: false, state: CoachStateEvent(
+            requestId: "r3", messageId: "m17", cardId: "c17", turn: 1, status: .open, token: "t2", step: 2)), kind: .explainSimply, turn: 1)
+        #expect(explained.help != nil && !shows(explained), "Merc is explaining")
         _ = next.beginReply(serverMessageId: "m17", choiceId: "b", text: nil, submissionId: "s2")
         away.dismiss()
         #expect(!shows(next) && !shows(away))
@@ -247,6 +250,23 @@ struct MercCardPipelineTests {
         reply.needsSupport = true
         #expect(reply.speaker == .merc && MessageMeta.decode(reply.storedMeta)?.helper == nil)
         #expect(MessageMeta.decode(Data(#"{"v":1,"support":true}"#.utf8))?.helper == nil, "stored before there was a cast")
+    }
+
+    @Test("Beside a reply stands whoever said it; an empty debate is Mars's; help lines are Merc's")
+    func standing() {
+        var his = ChatMessage(role: .assistant, content: "The other side."), student = ChatMessage(role: .user, content: "Q")
+        his.helper = .mars
+        student.helper = nil
+        let old = ChatMessage(role: .assistant, content: "Before there was a cast.")
+        func who(_ messages: [ChatMessage], _ task: CastTask = .debate, quiet: Bool = false) -> CastMember {
+            ChatCast.performer(in: messages, task: task, isQuiet: quiet)
+        }
+        #expect(who([]) == .mars && who([], .general) == .merc)
+        #expect(who([student, his]) == .mars && who([student, his, student]) == .mars)
+        #expect(who([student, old]) == .merc)
+        #expect(who([student, old, student, his]) == .mars)
+        #expect(who([student, his], quiet: true) == .merc)
+        #expect(who([student, ChatMessage(role: .assistant, content: "A", coach: answered("unsure", .unsure, status: .open))], .general) == .sol)
     }
 
     @Test("Mina has the lessons that are one evidence task, and no other")

@@ -696,6 +696,7 @@ public final class ChatViewModel {
             status: .streaming
         )
         assistantPlaceholder.requestId = options.requestId
+        assistantPlaceholder.helper = nextHelper
         messages.append(assistantPlaceholder)
         let assistantId = assistantPlaceholder.id
         if case .question = kind, countsAsQuestion, !isLessonConversation, telemetry != nil {

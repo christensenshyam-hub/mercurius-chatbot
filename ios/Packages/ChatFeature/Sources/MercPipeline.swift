@@ -133,6 +133,17 @@ struct MercChatSnapshot: Equatable {
     }
 }
 
+/// Who stands on the chat's stage.
+enum ChatCast {
+    /// Beside a reply stands whoever said it: a debate from before there was a
+    /// cast is still Merc's until the next reply.
+    static func performer(in messages: [ChatMessage], task: CastTask, isQuiet: Bool) -> CastMember {
+        let owner = CastMember.performing(task, showsHint: RequestedClue.shows(in: messages), isQuiet: isQuiet)
+        guard !isQuiet, owner != .sol, let reply = messages.last(where: { $0.role == .assistant }) else { return owner }
+        return reply.speaker
+    }
+}
+
 /// When the clue a student asked for ("I'm not sure") is the newest thing on
 /// the page: Sol's moment, until the next answer.
 enum RequestedClue {
@@ -140,7 +151,8 @@ enum RequestedClue {
     /// they are on their way.
     static func shows(in messages: [ChatMessage]) -> Bool {
         guard let card = messages.last(where: { $0.coach != nil })?.coach, card.status == .open, !card.isInvalidated,
-              card.pendingChoiceId == nil, let turn = card.card?.turn,
+              // "Explain simply" and "Show steps" are Merc's words.
+              card.pendingChoiceId == nil, card.help == nil, let turn = card.card?.turn,
               let last = card.picks?.max(by: { $0.step < $1.step }) else { return false }
         // A typed answer since then moved the turn on.
         return last.result == .unsure && turn == last.step
