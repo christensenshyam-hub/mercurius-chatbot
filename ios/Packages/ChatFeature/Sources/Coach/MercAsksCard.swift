@@ -119,6 +119,9 @@ struct MercAsksCard: View {
     var isRetrying = false
     /// Help on its way, or why there is none.
     var helpProgress: CoachHelpProgress? = nil
+    /// The chat's Merc, on its newest card: he stands in the head of it once he
+    /// has brought it. Nil: a small still face.
+    var merc: MercMotion? = nil
     /// Where a part of the card is in the message list, for its scrolling.
     var onPartMoved: (Part, CGRect) -> Void = { _, _ in }
 
@@ -236,7 +239,16 @@ struct MercAsksCard: View {
             }
     }
 
+    @ViewBuilder
     private var mercIcon: some View {
+        if let merc {
+            MercSlot(merc: merc, spot: .besideCard) { mercFace }
+        } else {
+            mercFace
+        }
+    }
+
+    private var mercFace: some View {
         // A label, not a picture: it stops growing with its words.
         let size = min(iconSize, 28)
         return MercMascot(.idle, size: size, presentation: .bust, emphasis: .badge, idleLife: false)
@@ -357,29 +369,36 @@ struct MercAsksCard: View {
     /// A card is coming: about the height it will have, so nothing jumps.
     private var skeleton: some View {
         framed {
-            HStack(spacing: BrandSpacing.sm) {
-                mercIcon
-                Text(Self.pendingCopy)
-                    .font(BrandFont.caption)
+            // Says where the card will be, before it is there.
+            part(.lead) {
+                HStack(spacing: BrandSpacing.sm) {
+                    mercIcon
+                    Text(Self.pendingCopy)
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("What would happen to the amount if you added more of the first one?")
+                    .font(BrandFont.bodyEmphasized)
                     .foregroundStyle(BrandColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .redacted(reason: .placeholder)
+                    .padding(.vertical, BrandSpacing.xxs)
+                skeletonChoice
             }
-            Text("What would happen to the amount if you added more of the first one?")
-                .font(BrandFont.bodyEmphasized)
-                .foregroundStyle(BrandColor.textSecondary)
-                .redacted(reason: .placeholder)
-                .padding(.vertical, BrandSpacing.xxs)
-            ForEach(0..<3, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .fill(BrandColor.surface)
-                    .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
-                    .frame(height: 44)
-            }
+            skeletonChoice
+            skeletonChoice
             Color.clear.frame(height: 44)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.pendingCopy)
         .accessibilityIdentifier("card.skeleton")
+    }
+
+    private var skeletonChoice: some View {
+        RoundedRectangle(cornerRadius: BrandRadius.sm)
+            .fill(BrandColor.surface)
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+            .frame(height: 44)
     }
 
     // MARK: - The small rows
@@ -484,7 +503,7 @@ struct MercAsksCard: View {
         if face.hasExplanation {
             ExplanationFooter(checked: face.isChecked, onReport: actions.report.map { report in
                 { reason in report(messageId, reason) }
-            })
+            }, merc: merc)
         }
     }
 
@@ -585,6 +604,7 @@ struct MercAsksCard: View {
         .accessibilityValue(marks.joined(separator: ", "))
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .accessibilityIdentifier("card.option.\(ChatAnnouncement.letter(index))")
+        .mercOption(index)
     }
 
     /// Side by side, or one under the other where the text is large.

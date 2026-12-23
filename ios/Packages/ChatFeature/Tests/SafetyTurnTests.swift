@@ -101,8 +101,7 @@ struct SafetyTurnTests {
         #expect(world.streak.current == 0)
         #expect(world.recorded == 0, "\(world.telemetry.recent)")
         #expect(!MessageListView.offersExplainMore(phase: world.model.phase, messages: world.model.messages))
-        #expect(!ChatView.earnsEncouragement(from: .streaming, to: .idle, messages: world.model.messages,
-                                             photoLimitNotice: nil))
+        #expect(MercChatSnapshot(messages: world.model.messages, phase: .idle).isQuiet, "Merc keeps still")
         #expect(!world.model.isClosedForAge, "the student can keep writing")
         #expect(MessageMeta.decode(world.stored.last?.meta)?.support == true)
     }

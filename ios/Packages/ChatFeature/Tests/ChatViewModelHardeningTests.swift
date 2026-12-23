@@ -1,3 +1,4 @@
+import DesignSystem
 import Testing
 import Foundation
 import CoreGraphics
@@ -494,8 +495,7 @@ struct ChatRenderingTests {
         var edited = message
         edited.content = "Hello, world"
         #expect(a != MessageBubbleView(message: edited))
-        #expect(a != MessageBubbleView(message: message, avatarActivity: .aiSpeaking))
-        #expect(a != MessageBubbleView(message: message, avatarIdleLife: false))
+        #expect(a != MessageBubbleView(message: message, merc: MercMotion()))
     }
 
     @Test("The coach's progress line follows the share of the unit done")

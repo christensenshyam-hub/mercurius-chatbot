@@ -55,6 +55,9 @@ public struct RootView: View {
         } else if ProcessInfo.processInfo.arguments.contains("-NotationGallery") {
             NotationGallery { StudyNotationGallery(questions: $0) }
                 .preferredColorScheme(BrandAppearance.colorScheme)
+        } else if MercDebug.gallery {
+            // `-MercGallery YES`: every Merc move with a replay button.
+            MercGalleryView()
         } else if ProcessInfo.processInfo.arguments.contains("-MercPreview") {
             MercPreviewView()
         } else if ProcessInfo.processInfo.arguments.contains("-ChatPreview") && !Self.shellHostsPreviews {

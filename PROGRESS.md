@@ -2955,3 +2955,43 @@ Decisions for review, passes 3 and 4:
 - D38. Kept to the spec's letter: a card whose first option is below the fold is scrolled to, also under a long answer the student may still be reading. The pill is only for a student who has scrolled away.
 
 Not checked in pass 4: the Mac screens (the Mac was locked, so its window could not be captured; it builds and its unit tests pass), iPad, VoiceOver by ear, and the snapshot pictures, which the founder records again.
+
+## Pass 5: "Done when" (2026-12-22)
+
+| Check | Result | Evidence |
+|---|---|---|
+| The gallery plays every move in groups 1 and 2, recorded at normal speed on the smallest supported simulator, watched, stutters and off-model moments listed | Pass, with the list below | iPhone SE (3rd generation) simulator, two recordings of 86 s each (`-MercGallery YES -MercGalleryAutoplay YES`). Watched as sheets of frames taken every few hundredths of a second, with the gaps between frames measured, not by eye at full speed. All 15 group 1 and 2 moves play, and the 3 in group 3 |
+| A UI test taps a card option during Special delivery and the tap registers | Pass | `MercChatMotionUITests.testAnOptionTappedDuringSpecialDeliveryRegistersInTheChat` (in the real chat) and `MercGalleryUITests.testAnOptionTappedDuringSpecialDeliveryRegisters` |
+| With animations on and off, time to first answer token and to card differ by less than run-to-run noise | **Miss**, in the harmless direction | 60 sends of one question, 15 in each run, on, off, off, on, against the mock relay on this Mac (`ios/scripts/measure-merc-motion.py`, table below). With motion **on**, the first word and the card come about 31 ms **sooner**. That is more than two runs differ from each other (0.1 to 7 ms), so the line as written is not met. Two attempts, same result |
+| With Reduce Motion on, a UI test finds no move using its full variant | Pass | `MercGalleryUITests.testReduceMotionNeverPlaysAFullVariant` and `MercChatMotionUITests.testReduceMotionPlaysNoFullVariantInTheChat`. Reduce Motion comes from a launch argument the app reads in DEBUG, not from the system setting |
+| `ART_REQUESTS.md` lists each pose that could not be made from existing art | Pass | 9 poses, each with what plays now |
+
+### Timing with motion on and off (second attempt)
+
+| Mean of 15 sends, ms | On, run 1 | On, run 2 | Off, run 1 | Off, run 2 | On minus off |
+|---|---|---|---|---|---|
+| First word reaches the chat | 37.3 | 39.5 | 67.5 | 70.1 | -30.4 |
+| First word on the page | 41.1 | 42.9 | 73.0 | 73.7 | -31.3 |
+| Card reaches the chat | 450.0 | 448.3 | 478.2 | 483.5 | -31.7 |
+| Card on the page | 467.3 | 467.2 | 494.9 | 502.0 | -31.2 |
+
+The first attempt gave -31.0 ms (first word) and -39.0 ms (card), timed on the page only. The second added a probe where the reply arrives, before anything is drawn: the whole difference is already there, so drawing Merc is not what costs or saves it. A likely reason, not proven: with motion off the app is idle between sends and iOS wakes it later. Nothing here suggests that motion delays a reply. Mock replies are instant, so 31 ms looks large here; the live p50 for a first word is 390 ms.
+The relay's own limit of 10 sends a minute for one session broke an earlier run; the script's notes say how to raise it on a mock relay.
+
+### Stutters and off-model moments, from the recordings
+
+- First recording, with the Mac busy (builds running): a 0.25 s stall at the start of the Dash that skipped the middle of the flight, and stalls of 0.18 s and 0.20 s in Laurel flight. The second recording showed no stall in those moves. A simulator on a loaded Mac says little about a phone: device performance is a handoff item.
+- The Perch crosses the answer's text and the student's bubble for about 0.2 s on the way up.
+- The end of Laurel flight crosses the student's bubble and the answer's text.
+- Arms have no hands, so the wave stays low; he is never drawn sitting, flying in profile or with his hands behind his back (`ART_REQUESTS.md`). He is not redrawn.
+
+### Review and what it changed
+
+A second agent read the diff against section 7. No blocker. Fixed:
+
+- After an error, Try again, then Stop (or a daily limit), the knot and the puzzled pose stayed, once with a second Merc under them. No knot outlives its error now (`MercMotionTests` "The knot goes when a retry ends another way").
+- In a chat closed for age Merc still floated and blinked. He is the small still face there.
+- Found by `CardFitsUITests` on the merged tree: Merc's standing place reached 10 pt above the card and counted in the card's frame (324 and 347 pt). The mark no longer adds to it: 314 and 337 pt, as in pass 4. **Merc's own head does stand about 10 pt above the card's edge**; with him the fullest card takes about 347 pt.
+- `testPracticeChecksThenSeals` looked for a formula as drawn; a label holds the spoken form ("B, O 2").
+
+Suites on the merged tree: `npm test` 4092 of 4092; `swift test` without `LoopbackNetworkTests` 2596 of 2596 in 405 suites; `ci-compat-lint` 0; iOS and Mac builds pass; `MercChatMotionUITests` 8 of 8, `MercGalleryUITests` 2 of 2, the two card height tests and the report flag test pass.

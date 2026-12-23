@@ -23,10 +23,13 @@ public enum ExplanationLabel {
 public struct ExplanationFooter: View {
     let checked: Bool
     let onReport: ((ReportReason) -> Void)?
+    /// Whose seal stamps when the check passes. Nil: no motion here.
+    let merc: MercMotion?
 
-    public init(checked: Bool, onReport: ((ReportReason) -> Void)?) {
+    public init(checked: Bool, onReport: ((ReportReason) -> Void)?, merc: MercMotion? = nil) {
         self.checked = checked
         self.onReport = onReport
+        self.merc = merc
     }
 
     public var body: some View {
@@ -44,13 +47,19 @@ public struct ExplanationFooter: View {
         .accessibilityElement(children: .contain)
     }
 
+    @ViewBuilder
     private var label: some View {
-        Label(ExplanationLabel.text(checked: checked), systemImage: ExplanationLabel.symbol(checked: checked))
-            .font(BrandFont.caption)
-            .foregroundStyle(BrandColor.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ExplanationLabel.text(checked: checked))
+        if checked, let merc {
+            CheckedSeal(merc, label: ExplanationLabel.checked)
+                .font(BrandFont.caption)
+        } else {
+            Label(ExplanationLabel.text(checked: checked), systemImage: ExplanationLabel.symbol(checked: checked))
+                .font(BrandFont.caption)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(ExplanationLabel.text(checked: checked))
+        }
     }
 
     @ViewBuilder

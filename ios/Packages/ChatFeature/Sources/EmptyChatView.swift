@@ -17,9 +17,9 @@ struct EmptyChatView: View {
     /// Spec R2: an answer-first chat opens on the "What are you working on?"
     /// copy (§4). Off: today's greeting, unchanged.
     var answersFirst: Bool = false
-    /// Live Merc state so the intro mascot reacts (e.g. leans in while you type).
-    var mercMood: MercMood = .neutral
-    var mercActivity: MercActivity = .idle
+    /// The iPhone chat's Merc. He is drawn by the stage around this view
+    /// (`mercStage`); nil (previews, the Mac) leaves a still one.
+    var merc: MercMotion? = nil
     /// The one-time "Try a prompt above, or type your own below." hint. It
     /// sits at the end of this scroll content, under the prompts it points
     /// at, rather than pinned above the composer where it took ~50 pt from
@@ -28,18 +28,23 @@ struct EmptyChatView: View {
     var onDismissHint: () -> Void = {}
     let onSuggestion: (String) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var introState: MercState = .idle
 
     #if os(macOS)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var introState: MercState = .idle
+    /// Live Merc state so the intro mascot reacts (e.g. leans in while you type).
+    var mercMood: MercMood = .neutral
+    var mercActivity: MercActivity = .idle
     /// Night Studio: the chat's mode, whose purpose the intro says.
     var nightModeValue: ChatMode = .socratic
 
     /// This empty chat for `mode` (the Mac's Night intro says its purpose).
-    func nightMode(_ mode: ChatMode) -> EmptyChatView {
+    func nightMode(_ mode: ChatMode, merc: MercMascotState) -> EmptyChatView {
         var view = self
         view.nightModeValue = mode
+        view.mercMood = merc.mood
+        view.mercActivity = merc.activity
         return view
     }
     #endif
@@ -156,18 +161,11 @@ struct EmptyChatView: View {
                 }
             }
         }
-        .onAppear {
-            guard !reduceMotion else { return }
-            introState = .wave
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { introState = .idle }
-        }
     }
 
     #endif
 
     /// Branded intro coach — Merc, the tutor, greeting the learner.
-    /// Antics + poke: he waves hello, then keeps living between
-    /// interactions and reacts when tapped, Duolingo-style.
     private var intro: some View {
         VStack(spacing: BrandSpacing.md) {
             mascot(size: 140)
@@ -200,11 +198,20 @@ struct EmptyChatView: View {
         }
     }
 
+    @ViewBuilder
     private func mascot(size: CGFloat) -> some View {
-        MercMascot(introState, size: size, emphasis: .softGlow,
-                   mood: mercMood, activity: mercActivity,
-                   idleAntics: true, pokeable: true)
-            .accessibilityHidden(true)
+        if let merc {
+            Color.clear
+                .frame(width: size * 160 / 180, height: size)
+                .mercSpot(.home)
+                .background { MercGlow(height: size) }
+                .contentShape(Rectangle())
+                .onLongPressGesture { merc.send(.longPressed) }
+                .accessibilityHidden(true)
+        } else {
+            MercMascot(.idle, size: size, emphasis: .softGlow, idleLife: false)
+                .accessibilityHidden(true)
+        }
     }
 
     private var greeting: some View {

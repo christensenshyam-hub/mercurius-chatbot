@@ -19,18 +19,30 @@ public struct Merc: View {
     /// sparkle) is suppressed and the mascot renders still — the per-state
     /// expression still applies. Always treated as off under Reduce Motion.
     public var ambient: Bool
+    /// Set only by `MercView`: where the existing layers sit this frame. With
+    /// a rig the art runs no animation of its own; without one nothing here
+    /// changes from the drawings above.
+    private let rig: MercRig?
 
     public init(state: MercState = .idle, size: CGFloat = 150, ambient: Bool = true) {
         self.state = state
         self.size = size
         self.ambient = ambient
+        self.rig = nil
+    }
+
+    init(state: MercState, size: CGFloat, rig: MercRig) {
+        self.state = state
+        self.size = size
+        self.ambient = false
+        self.rig = rig
     }
 
     private static let artW: CGFloat = 160
     private static let artH: CGFloat = 180
 
     public var body: some View {
-        MercArt(state: state, ambient: ambient)
+        MercArt(state: state, ambient: ambient, rig: rig)
             .frame(width: Self.artW, height: Self.artH)
             .scaleEffect(size / Self.artH, anchor: .center)
             .frame(width: Self.artW * size / Self.artH, height: size)
@@ -92,6 +104,7 @@ struct MercArmPose: Equatable {
 private struct MercArt: View {
     let state: MercState
     var ambient: Bool = true
+    var rig: MercRig?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var t = false       // ambient autoreverse driver
 
@@ -101,8 +114,8 @@ private struct MercArt: View {
             Ellipse()
                 .fill(RadialGradient(colors: [Color(hex: 0x32146E).opacity(0.22), .clear],
                                      center: .center, startRadius: 0, endRadius: 40))
-                .scaleEffect(x: anim(t) ? 0.86 : 1, anchor: .center)
-                .opacity(anim(t) ? 0.636 : 1)
+                .scaleEffect(x: anim(t) ? 0.86 : (rig?.shadowScale ?? 1), anchor: .center)
+                .opacity(anim(t) ? 0.636 : (rig?.shadowOpacity ?? 1))
                 .animation(loop(1.7), value: t)
                 .placed(x: 42, y: 166, w: 76, h: 13)
 
@@ -114,8 +127,11 @@ private struct MercArt: View {
                 .offset(y: anim(t) ? body_.peakY : body_.baseY)
                 .rotationEffect(.degrees(anim(t) ? body_.peakR : body_.baseR), anchor: .bottom)
                 .animation(loop(body_.dur), value: t)
+                .modifier(RiggedBody(rig: rig))
 
-            effects
+            // The per-state effects belong to the self-running art. MercView
+            // draws its own, in one Canvas.
+            if rig == nil { effects }
         }
         .onAppear { if !reduceMotion && ambient { t = true } }
         // LazyVStack/TabView preserve @State across scroll-out while the
@@ -130,11 +146,11 @@ private struct MercArt: View {
         ZStack(alignment: .topLeading) {
             // Wings (behind the head), fluttering
             wing(mirrored: false)
-                .rotationEffect(.degrees(anim(t) ? -17 : -3), anchor: .bottomTrailing)
+                .rotationEffect(.degrees((anim(t) ? -17 : -3) - (rig?.wingLeft ?? 0)), anchor: .bottomTrailing)
                 .animation(loop(0.8), value: t)
                 .placed(x: 22, y: 0, w: 44, h: 52, anchor: .bottomTrailing)
             wing(mirrored: true)
-                .rotationEffect(.degrees(anim(t) ? 17 : 3), anchor: .bottomLeading)
+                .rotationEffect(.degrees((anim(t) ? 17 : 3) + (rig?.wingRight ?? 0)), anchor: .bottomLeading)
                 .animation(loop(0.8), value: t)
                 .placed(x: 94, y: 0, w: 44, h: 52, anchor: .bottomLeading)
 
@@ -145,7 +161,8 @@ private struct MercArt: View {
             foot().placed(x: 81, y: 167, w: 19, h: 10)
 
             // Left arm (rests)
-            limb().placed(x: 45, y: 97, w: 13, h: 42, rotation: 7)
+            limb().rotationEffect(.degrees(rig?.leftArm ?? 0), anchor: .top)
+                .placed(x: 45, y: 97, w: 13, h: 42, rotation: 7)
 
             // The raised right arm comes out from under the toga.
             if arm.behindTorso { rightArm }
@@ -212,11 +229,13 @@ private struct MercArt: View {
         ZStack(alignment: .topLeading) {
             Capsule().fill(Color(hex: 0x2A1F63)).placed(x: 61, y: 53, w: 11, h: 3)
             Capsule().fill(Color(hex: 0x2A1F63)).placed(x: 88, y: 53, w: 11, h: 3)
-            eye().placed(x: 64, y: 56, w: 7, h: 11)
-            eye().placed(x: 89, y: 56, w: 7, h: 11)
+            eye().placed(x: 64 + gaze.width, y: 56 + gaze.height, w: 7, h: 11)
+            eye().placed(x: 89 + gaze.width, y: 56 + gaze.height, w: 7, h: 11)
             mouth.placed(x: 71, y: 76, w: 14, h: 8)
         }
     }
+
+    private var gaze: CGSize { rig?.gaze ?? .zero }
 
     @ViewBuilder private func eye() -> some View {
         switch state {
@@ -232,6 +251,7 @@ private struct MercArt: View {
                 Circle().fill(.white).frame(width: 2.6, height: 2.6).offset(x: -1.2, y: 1.4)
             }
             .modifier(EyeBlink(active: !reduceMotion && ambient))
+            .scaleEffect(x: 1, y: rig?.eyeOpen ?? 1, anchor: .center)
         }
     }
 
@@ -298,6 +318,8 @@ private struct MercArt: View {
     // MARK: per-state motion params
 
     private var body_: (baseY: CGFloat, peakY: CGFloat, baseR: Double, peakR: Double, dur: Double) {
+        // A rig moves the body itself, so a change of expression must not.
+        if rig != nil { return (0, 0, -1, -1, 1.7) }
         switch state {
         case .idle:      return (0, -7, -1, 1, 1.7)
         case .wave:      return (0, -5, -1, 1, 0.9)
@@ -311,6 +333,7 @@ private struct MercArt: View {
     private var arm: MercArmPose { MercArmPose.pose(for: state) }
     private var armPhase: Bool { arm.oscillates ? t : false }
     private var armRotation: Double {
+        if let rig { return rig.rightArm }
         if arm.oscillates { return anim(t) ? arm.swing : arm.rest }
         return arm.rest
     }
@@ -414,6 +437,22 @@ private struct EyeBlink: ViewModifier {
                 open ? .easeInOut(duration: 0.09)
                      : .easeInOut(duration: 0.09).delay(2.8)
             }
+        } else {
+            content
+        }
+    }
+}
+
+/// The whole-body part of a `MercRig`: everything but the ground shadow.
+/// With no rig it adds nothing.
+private struct RiggedBody: ViewModifier {
+    let rig: MercRig?
+    func body(content: Content) -> some View {
+        if let rig {
+            content
+                .scaleEffect(x: rig.stretchX, y: rig.stretchY, anchor: .bottom)
+                .rotationEffect(.degrees(rig.tilt), anchor: UnitPoint(x: 0.5, y: 0.94))
+                .offset(y: -rig.lift)
         } else {
             content
         }

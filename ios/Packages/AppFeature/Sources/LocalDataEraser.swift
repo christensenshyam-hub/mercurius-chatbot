@@ -1,6 +1,7 @@
 import Foundation
 import ChatFeature
 import CurriculumFeature
+import DesignSystem
 import EngagementFeature
 import MercuriusActivity
 import PersistenceKit
@@ -57,6 +58,8 @@ struct LocalDataEraser {
         // Saved topics, practice results, unfinished sessions and the saving
         // choice, and the explicit "Start new chats with" choice.
         studyBank?.eraseAll()
+        // Which of them had their laurel today.
+        MercLaurelDefaults().erase()
         UserDefaultsPreferenceStore().set(nil, for: TutoringPreferenceStore.key)
         telemetry?.reset()
         // The Lock Screen card would otherwise keep showing the erased

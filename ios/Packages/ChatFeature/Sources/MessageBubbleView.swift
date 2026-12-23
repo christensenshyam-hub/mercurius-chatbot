@@ -22,14 +22,11 @@ struct MessageBubbleView: View {
     /// In the free chat, a small line above each reply says it is Merc's, with
     /// his face. Off in lessonStyle (the lesson has its own coach card).
     var showAvatar: Bool = false
-    /// Mood/activity for THIS message's avatar — the live focal state on the
-    /// latest assistant message, neutral/idle on older ones.
-    var avatarMood: MercMood = .neutral
-    var avatarActivity: MercActivity = .idle
-    /// Merc's ambient motion (breathing, wing flaps, blinks). Only the live
-    /// avatar gets it; a screen of older replies would otherwise animate
-    /// without end.
-    var avatarIdleLife: Bool = true
+    /// The chat's Merc, on the one reply he stands over (`MercSlot`). Nil:
+    /// a small still face.
+    var merc: MercMotion? = nil
+    /// The chat has a card he can stand in instead.
+    var mercHasCard = false
     /// Invoked when the user taps the lesson check-question callout — the host
     /// focuses the input bar so "tap the question, keyboard opens". Nil (the
     /// default) renders the callout as a plain card, exactly as before.
@@ -256,12 +253,11 @@ struct MessageBubbleView: View {
     /// Above the reply, never beside it: the words keep the whole width.
     private var mercLine: some View {
         HStack(spacing: BrandSpacing.sm) {
-            // `.bust` zooms the art onto Merc's face/visor so he's
-            // recognizable this small.
-            MercMascot(avatarExpression, size: min(avatarSize, 30),
-                       presentation: .bust, emphasis: .badge,
-                       mood: avatarMood, activity: avatarActivity,
-                       idleLife: avatarIdleLife)
+            if let merc {
+                MercSlot(merc: merc, spot: .home, hasCard: mercHasCard) { avatar }
+            } else {
+                avatar
+            }
             Text("Merc")
                 .font(BrandFont.caption.weight(.semibold))
                 .foregroundStyle(BrandColor.textSecondary)
@@ -270,13 +266,10 @@ struct MessageBubbleView: View {
         .accessibilityHidden(true)
     }
 
-    /// The avatar shows a neutral face for ambient states (the motion conveys
-    /// thinking/speaking/listening); only a positive reaction warms the face.
-    private var avatarExpression: MercState {
-        switch avatarMood {
-        case .happy, .encouraging, .celebrating: return .happy
-        default:                                 return .idle
-        }
+    /// `.bust` zooms the art onto Merc's face/visor so he's recognizable
+    /// this small.
+    private var avatar: some View {
+        MercMascot(.idle, size: min(avatarSize, 30), presentation: .bust, emphasis: .badge, idleLife: false)
     }
 
     // MARK: - Pieces
@@ -597,7 +590,7 @@ struct MessageBubbleView: View {
     /// the server holds back says "Merc is writing…".
     private var typingIndicator: some View {
         HStack(spacing: BrandSpacing.sm) {
-            if !(shouldShowAvatar && avatarActivity == .aiThinking) {
+            if merc == nil {
                 TypingDots(animated: !reduceMotion)
             }
             Text(replyWait.text)
@@ -673,9 +666,8 @@ extension MessageBubbleView: Equatable {
             && lhs.lessonStyle == rhs.lessonStyle
             && lhs.showsReport == rhs.showsReport
             && lhs.showAvatar == rhs.showAvatar
-            && lhs.avatarMood == rhs.avatarMood
-            && lhs.avatarActivity == rhs.avatarActivity
-            && lhs.avatarIdleLife == rhs.avatarIdleLife
+            && lhs.merc === rhs.merc
+            && lhs.mercHasCard == rhs.mercHasCard
             && (lhs.quizInteraction == nil) == (rhs.quizInteraction == nil)
             && lhs.quizInteraction?.isEnabled == rhs.quizInteraction?.isEnabled
             && lhs.quizInteraction?.answeredIndex == rhs.quizInteraction?.answeredIndex

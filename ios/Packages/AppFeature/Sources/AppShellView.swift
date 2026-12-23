@@ -606,7 +606,8 @@ struct AppShellView: View {
             // The R2 tab bar has a Progress tab.
             onShowProgress: openProgressFromChat,
             onGoHome: { onGoHome(selectedTab.homeReturn) },
-            dismissSheetsToken: chatSheetsDismissToken
+            dismissSheetsToken: chatSheetsDismissToken,
+            isCovered: showChatHistory || showProgress
         )
     }
 

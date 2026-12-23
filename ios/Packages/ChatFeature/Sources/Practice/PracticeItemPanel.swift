@@ -38,6 +38,9 @@ public struct PracticeItemPanel: View {
     let onReport: ((ReportReason) -> Void)?
 
     @State private var feedbackTyped = ""
+    /// Merc on this screen: at his lens while the item is checked, and beside
+    /// the verdict.
+    @State private var merc = MercMotion()
     @FocusState private var answerFocused: Bool
 
     public init(state: PracticeItemState, notice: String?, driver: any PracticeItemDriving,
@@ -61,11 +64,25 @@ public struct PracticeItemPanel: View {
         }
         // A draft belongs to its item's question: the next item starts empty.
         .onChange(of: state.item.itemId) { _, _ in feedbackTyped = "" }
+        .mercStage(merc, size: MercStageSize.height)
+        .mercSkipsOnTouch(merc)
+        .onChange(of: state) { old, new in
+            for event in MercPracticeEvents.events(from: old, to: new) { merc.send(event) }
+        }
+        .onAppear { if state.isBeingChecked { merc.send(.auditStarted) } }
+    }
+
+    /// Where he stands on this screen.
+    private var mercSlot: some View {
+        Color.clear
+            .frame(width: MercStageSize.width, height: MercStageSize.height)
+            .mercSpot(.home)
+            .accessibilityHidden(true)
     }
 
     private var checkingRow: some View {
         HStack(spacing: BrandSpacing.sm) {
-            ProgressView().controlSize(.small)
+            if state.result == nil { mercSlot }
             Text(PracticeView.checkingCopy)
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
@@ -76,7 +93,7 @@ public struct PracticeItemPanel: View {
 
     /// The label under something Merc wrote. A reported item takes no more.
     private func explanationFooter(_ state: PracticeItemState, checked: Bool) -> some View {
-        ExplanationFooter(checked: checked, onReport: state.reported ? nil : onReport)
+        ExplanationFooter(checked: checked, onReport: state.reported ? nil : onReport, merc: merc)
     }
 
     // MARK: - The item
@@ -88,6 +105,8 @@ public struct PracticeItemPanel: View {
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(InlineMarkdown.spoken(state.item.question))
+                // What the check is about.
+                .mercSpot(.numbers, when: state.isBeingChecked)
 
             switch state.item.responseType {
             case .singleChoice:
@@ -240,11 +259,14 @@ public struct PracticeItemPanel: View {
     private func verdictCard(_ state: PracticeItemState, result: PracticeGradeResult) -> some View {
         let correct = result.outcome == .correct
         return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-            Label(correct ? PracticeView.correctVerdict : PracticeView.missVerdict,
-                  systemImage: correct ? "checkmark.seal.fill" : "arrow.uturn.backward.circle")
-                .font(BrandFont.bodyEmphasized)
-                .foregroundStyle(correct ? BrandColor.successText : BrandColor.text)
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: BrandSpacing.sm) {
+                mercSlot
+                Label(correct ? PracticeView.correctVerdict : PracticeView.missVerdict,
+                      systemImage: correct ? "checkmark.circle.fill" : "arrow.uturn.backward.circle")
+                    .font(BrandFont.bodyEmphasized)
+                    .foregroundStyle(correct ? BrandColor.successText : BrandColor.text)
+                    .accessibilityAddTraits(.isHeader)
+            }
             if correct {
                 // Spec §7: for correct reasoning, briefly reinforce and move
                 // on. No new question follows a correct item.

@@ -987,6 +987,9 @@ public final class ChatViewModel {
     /// takes focus; a repeated frame changes nothing.
     private func applyCoachEvent(_ event: CoachEvent, to assistantId: UUID, requestId: String?,
                                  conversationId requestConversationId: UUID? = nil) {
+        #if DEBUG && os(iOS)
+        ChatTurnTiming.received("card", sentAt: messages.last?.createdAt)
+        #endif
         // The student moved to another thread (New chat, History) while the
         // card was on its way: it lands in its own thread's store, inactive
         // (final review data-safety F2).
@@ -2017,6 +2020,9 @@ public final class ChatViewModel {
         persistMessage(messages[idx])
     }
 
+    /// The failure line of a reply the student stopped.
+    nonisolated static let stoppedReason = "Cancelled."
+
     /// Cancel any in-flight request. The assistant bubble is marked
     /// failed so the user sees why it stopped.
     public func cancel() {
@@ -2029,7 +2035,7 @@ public final class ChatViewModel {
             updateCard(message.id) { $0.replyCutOff() }
         }
         markCurrentFailed(
-            reason: "Cancelled.",
+            reason: Self.stoppedReason,
             isRetryable: true,
             assistantId: messages.last?.id
         )
@@ -2764,6 +2770,9 @@ public final class ChatViewModel {
                     if status == .checking, !sawAnyDelta { markReplyHeldBack(assistantId) }
 
                 case .delta(let text):
+                    #if DEBUG && os(iOS)
+                    if !sawAnyDelta { ChatTurnTiming.received("token", sentAt: messages.last?.createdAt) }
+                    #endif
                     sawAnyDelta = true
                     if phase == .sending { phase = .streaming }
                     receiveDelta(text, to: assistantId)
@@ -2926,7 +2935,7 @@ public final class ChatViewModel {
                     retryWait: error.retryWait
                 )
             case is CancellationError:
-                markCurrentFailed(reason: "Cancelled.", isRetryable: true, assistantId: assistantId)
+                markCurrentFailed(reason: Self.stoppedReason, isRetryable: true, assistantId: assistantId)
             default:
                 markCurrentFailed(
                     reason: "Something went wrong. Try again.",
