@@ -1,22 +1,31 @@
 import CoreGraphics
 import Foundation
 
-/// The places First Light plays between, measured from the page once it is
-/// laid out. Points of the whole screen.
+/// Where First Light is on a screen. The scene is written in design points,
+/// on a canvas of 390 by 844; one scale and one offset put it on the phone,
+/// so a small one gets the same picture.
 struct FirstLightStage: Equatable, Sendable {
-    /// The canvas the scene was designed on. Sizes and paths scale from it.
+    /// The canvas the scene was designed on.
     static let reference = CGSize(width: 390, height: 844)
-    /// How tall Merc stands on it, wing tips to soles.
-    static let standing: CGFloat = 243
+    /// The part of it that has to stay clear of the status bar and the home
+    /// indicator.
+    static let safe: ClosedRange<CGFloat> = 59...810
+    /// Where the tagline starts.
+    static let words: CGFloat = 575
+    /// The letters' lower edge, and their size.
+    static let baseline: CGFloat = 551
+    static let lettering: CGFloat = 48
 
     var size: CGSize
-    /// Where his soles are when he has landed, and how tall he is then.
-    var stand: CGPoint
-    var height: CGFloat
-    /// The dot over the i, in the drawn wordmark.
-    var dot: CGRect
-    /// His soles and height in the first screen's header. Nil: there is no
-    /// room for him there, and the scene dissolves instead.
+    var scale: CGFloat
+    /// The canvas's corner on the screen.
+    var origin: CGPoint
+    /// Where the sky's horizon is on the screen.
+    var horizon: CGFloat
+    /// The middle of the dot over the i, in the drawn wordmark. Design points.
+    var dot: CGPoint
+    /// His soles and height in the first screen's header, in points of the
+    /// screen. Nil: there is no room for him there, and the scene dissolves.
     var header: Header?
 
     struct Header: Equatable, Sendable {
@@ -24,373 +33,281 @@ struct FirstLightStage: Equatable, Sendable {
         var visible: CGFloat
     }
 
-    /// One size for everything, so a small phone gets the same picture.
-    var scale: CGFloat { height / Self.standing }
-
-    /// A point of the reference canvas on this screen.
-    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-        CGPoint(x: size.width / 2 + (x - Self.reference.width / 2) * size.width / Self.reference.width,
-                y: y * size.height / Self.reference.height)
+    /// `room`: the screen without its bars. `words`: how tall the tagline is.
+    /// `skip`: how much more than its usual 44 points Skip needs.
+    static func scale(in room: CGSize, words: CGFloat = 20, skip: CGFloat = 0) -> CGFloat {
+        let whole = min(room.width / reference.width, room.height / (safe.upperBound - safe.lowerBound), 1.35)
+        // The words keep their size; the picture gives way to them.
+        let left = (room.height - words - skip - 12) / (Self.words - safe.lowerBound)
+        return max(min(whole, left), 0.3)
     }
 
-    /// The planet: only the top of it is on the screen.
-    var planet: (center: CGPoint, radius: CGFloat) {
-        let radius = size.width * 1.72
-        var top = point(262, 772)
-        // On a wide screen the edge falls away faster than the screen is tall:
-        // up, so that the sun still comes over it.
-        top.y = min(top.y, size.height * 0.975 - size.width * 0.0784)
-        return (CGPoint(x: top.x, y: top.y + radius), radius)
+    /// `screen`: all of it; `room`: the part without its bars.
+    init(screen: CGSize, room: CGRect, words: CGFloat = 20, skip: CGFloat = 0, dot: CGPoint, header: Header?) {
+        let s = Self.scale(in: room.size, words: words, skip: skip)
+        size = screen
+        scale = s
+        // In the middle of the room, unless the words need its lower part.
+        let middle = room.midY - s * (Self.safe.lowerBound + Self.safe.upperBound) / 2
+        let lowest = room.maxY - 8 - words - s * Self.words
+        origin = CGPoint(x: room.midX - s * Self.reference.width / 2, y: min(middle, lowest))
+        // Under the group, and under the words where there are many.
+        let wide = screen.width / Self.reference.width
+        horizon = max(origin.y + 633 * s, min(origin.y + Self.words * s + words + 14 * wide, screen.height - 130 * wide))
+        self.dot = dot
+        self.header = header
     }
 
-    /// Where the sun is about to come up: low on the planet's left edge.
-    var sunrise: CGPoint {
-        let planet = planet, x = point(62, 0).x, dx = x - planet.center.x
-        return CGPoint(x: x, y: planet.center.y - (planet.radius * planet.radius - dx * dx).squareRoot())
+    /// A point of the canvas on this screen.
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: origin.x + x * scale, y: origin.y + y * scale) }
+
+    /// The night is as wide as the screen, whatever the picture's scale.
+    var sky: (scale: CGFloat, top: CGFloat) {
+        let wide = size.width / Self.reference.width
+        return (wide, horizon - 633 * wide)
+    }
+
+    /// Him on the screen.
+    func onScreen(_ figure: MercFigure) -> MercFigure {
+        var f = figure
+        f.x = Double(origin.x) + figure.x * Double(scale)
+        f.feet = Double(origin.y) + figure.feet * Double(scale)
+        f.height = figure.height * Double(scale)
+        return f
     }
 }
 
-/// One frame of First Light.
+/// One frame of First Light, in design points.
 struct FirstLightFrame: Equatable, Sendable {
-    struct Spark: Equatable, Sendable {
+    /// Mina, Mars (`y` is their soles) or Sol (`y` is his middle).
+    struct Actor: Equatable, Sendable {
         var x: Double
         var y: Double
-        /// Tip to tip.
-        var size: Double
-        var opacity = 1.0
-        /// Where it has just been, newest first: a taper of light.
-        var trail: [CGPoint] = []
+        var height: Double
+        var opacity: Double
+        /// How firmly they stand: their shadow.
+        var ground = 0.0
+        var pose: CastPose
     }
 
+    struct Light: Equatable, Sendable {
+        var place: CGPoint
+        /// From the middle to a tip. 0 while Sol is the light.
+        var radius: Double
+        var turn: Double
+        /// Where it has just been, newest last, and how bright that is.
+        var trail: [CGPoint]
+        var trailOpacity: Double
+    }
+
+    /// A flash and a few sparks where it is caught, sent on or set down.
+    struct Flash: Equatable, Sendable {
+        var place: CGPoint
+        var age: Double
+        var size: Double
+        /// The last one, on the i, throws its sparks upward.
+        var isLast: Bool
+    }
+
+    /// The night, and the plain cover over the first screen that it goes
+    /// into. The cover only starts to go once the night has.
+    var scenery = 1.0
+    var cover = 1.0
     var merc: MercFigure?
-    var spark: Spark?
-    /// The night, the planet and the stars. They cover the first screen.
-    var sky = 0.0
-    /// The light on the horizon, 0 to 1.
-    var sunrise = 0.0
+    /// The dark under his feet. His own shadow takes over in the header.
+    var mercGround = 0.0
+    var mina: Actor?
+    var mars: Actor?
+    var sol: Actor?
+    /// The way Sol went up from Merc's hand.
+    var solTrail: [CGPoint] = []
+    var solTrailOpacity = 0.0
+    var light: Light?
+    var flashes: [Flash] = []
+    var flashOpacity = 1.0
+    /// The violet air and the thin ring round the four of them.
+    var air = 0.0
     var wordmark = 0.0
-    /// The dot over the i, once the spark has become it.
-    var dot = 0.0
-    /// The star that flashes on it, 0 to 1 and back.
-    var glint = 0.0
+    /// How far under its place the wordmark still is.
+    var wordmarkDrop = 0.0
     var tagline = 0.0
+    var taglineDrop = 0.0
 }
 
-/// First Light, the opening of a first launch: Merc brings the missing dot
-/// over the i in Mercurius. A pure function of the time since it began, so
-/// a test, a still and the phone all see the same frame.
+/// First Light, the opening of a first launch. Merc catches a spark, and it
+/// wakes up as Sol. Sol's light goes on to Mina's book and Mars's shield, and
+/// becomes the dot over the i in Mercurius. A pure function of the time since
+/// it began, so a test, a still and the phone all see the same frame.
 enum FirstLight {
-    // MARK: When
-
     /// Seconds from the first frame.
     enum Cue {
-        static let mercAppears = 0.46
-        static let brakes = 1.89
-        static let landed = 2.55
-        static let inHand = 2.25
-        static let winks = 2.79
-        static let flicks = 3.28
-        static let dotted = 3.89
-        static let fades = 5.0
-        static let leaves = 5.15
-        static let end = 5.8
+        static let mercAppears = 0.465 / flight
+        static let caught = 1.96
+        static let flicked = 2.644
+        static let sent = 3.31
+        static let onBook = 4.04
+        static let offBook = 4.245
+        /// Under Merc's feet, on its way across.
+        static let under = 4.606
+        static let onShield = 4.965
+        static let offShield = 5.136
+        static let dotted = 5.715
+        static let winks = 6.18
+        static let leaves = 7.01
+        static let reveals = 7.738
+        static let end = 8.0
         /// Without a place in the header the picture only fades.
-        static let dissolved = 5.4
+        static let dissolved = 7.72
+        /// Merc's way in was timed on a clock of its own.
+        static let flight = 2.252 / 1.96
     }
 
     static func duration(_ stage: FirstLightStage) -> TimeInterval {
         stage.header == nil ? Cue.dissolved : Cue.end
     }
 
-    // MARK: A frame
-
     static func frame(_ t: TimeInterval, _ stage: FirstLightStage) -> FirstLightFrame {
         var f = FirstLightFrame()
-        // With no place for him below he goes with the lettering, and then the
-        // night: the question never shows through him. Else it waits until his
-        // feet are over its heading.
-        f.sky = stage.header == nil ? 1 - ramp(t, 5.2, Cue.dissolved) : 1 - ramp(t, 5.62, Cue.end)
-        f.sunrise = ramp(t, 0, 0.34)
-        let lettering = 1 - ramp(t, Cue.fades, 5.22)
-        f.wordmark = ramp(t, 2.6, 3.0) * lettering
-        f.dot = t >= Cue.dotted ? lettering : 0
-        f.glint = MercChoreography.bump((t - Cue.dotted) / 0.42)
-        f.tagline = ramp(t, 4.05, 4.5) * lettering
-        f.merc = merc(t, stage)
-        if stage.header == nil { f.merc?.opacity = lettering }
-        f.spark = spark(t, stage)
-        return f
-    }
-
-    // MARK: Merc
-
-    static func merc(_ t: Double, _ stage: FirstLightStage) -> MercFigure? {
-        guard t >= Cue.mercAppears else { return nil }
-        var f = body(t, stage)
-        // His eyes are on the spark, and a moment ahead of it.
-        if t < 2.62 {
-            watch(place(t + 0.09, stage), with: &f, by: 1 - ramp(t, 2.46, 2.62))
-        } else if t >= Cue.flicks - 0.04, t < 4.3 {
-            watch(t < Cue.dotted - 0.05 ? place(t + 0.05, stage) : CGPoint(x: stage.dot.midX, y: stage.dot.midY),
-                  with: &f, by: ramp(t, Cue.flicks - 0.04, Cue.flicks + 0.08) * (1 - ramp(t, 4.12, 4.3)))
-        }
-        return f
-    }
-
-    /// Him without his eyes: the spark in his hand hangs on this, and his
-    /// eyes on the spark.
-    private static func body(_ t: Double, _ stage: FirstLightStage) -> MercFigure {
-        let s = Double(stage.scale)
-        let full = Double(stage.height) / Double(MercSpec.visibleShare)
-        var f = MercFigure(x: Double(stage.stand.x), feet: Double(stage.stand.y), height: full)
-
-        if t < Cue.brakes {
-            let p = flight(t, stage)
-            f.height = p.height
-            f.x = p.x
-            f.feet = p.y + f.height * (Double(MercSpec.solesShare) - 0.5)
-            f.spin = heading(t, stage)
-            f.rig = flying(t, turn: heading(t + 0.05, stage) - heading(t - 0.05, stage))
-            f.opacity = ramp(t, Cue.mercAppears, Cue.mercAppears + 0.08)
+        if stage.header == nil {
+            f.scenery = 1 - ramp(t, 7.15, 7.5)
+            f.cover = 1 - ramp(t, 7.5, Cue.dissolved)
         } else {
-            land(t, s, full, &f)
-            hold(t, &f.rig)
-            if let header = stage.header, t > Cue.leaves - 0.12 { leave(t, header, &f) }
+            f.scenery = 1 - ramp(t, 7.15, 7.708)
+            f.cover = 1 - ramp(t, Cue.reveals, Cue.end)
+        }
+        f.air = pulse(t, 2.45, 4.96, 7.03, 7.546)
+        f.wordmark = pulse(t, 4.964, 5.48, 7.026, 7.42)
+        f.wordmarkDrop = 12 * (1 - ramp(t, 4.966, 5.475))
+        f.tagline = pulse(t, 5.737, 6.037, Cue.leaves, 7.371)
+        f.taglineDrop = 7 * (1 - ramp(t, 5.737, 6.037))
+
+        f.mina = shown(mina(t))
+        f.mars = shown(mars(t))
+        f.sol = shown(sol(t))
+        let merc = merc(t, stage)
+        f.merc = merc.figure.opacity > 0 ? merc.figure : nil
+        f.mercGround = merc.ground
+
+        f.light = light(t, stage)
+        if t > Cue.flicked, t < 3.33 {
+            f.solTrail = trail(t, 0.19) { s in let a = sol(max(s, Cue.flicked)); return CGPoint(x: a.x, y: a.y) }
+            f.solTrailOpacity = pulse(t, 2.643, 2.704, 2.91, 3.207)
+        }
+        f.flashOpacity = 1 - ramp(t, 7.026, 7.42)
+        for (at, size) in [(Cue.caught, 26.0), (Cue.sent, 15), (Cue.onBook, 22), (Cue.onShield, 26), (Cue.dotted, 35)]
+        where t >= at && t < at + 0.64 {
+            f.flashes.append(.init(place: place(at, stage), age: t - at, size: size, isLast: at == Cue.dotted))
         }
         return f
     }
 
-    /// The way up, of the middle of him: out of the sunrise to the right,
-    /// round, and in to the middle. He comes nearer all the way, so he grows
-    /// faster the nearer he is.
-    private static func flight(_ t: Double, _ stage: FirstLightStage) -> (x: Double, y: Double, height: Double) {
-        let u = clamp((t - Cue.mercAppears) / (Cue.brakes - Cue.mercAppears))
-        // Off at once, and no speed left where he brakes: the spark's trail
-        // had a kink there.
-        let p = 1 - pow(1 - u, 1.7)
-        let s = Double(stage.scale), near = 248 * s / Double(MercSpec.visibleShare), far = near * 15 / 248
-        let height = far * pow(near / far, MercChoreography.ease(u * 0.92 + 0.08 * u * u))
-        let end = CGPoint(x: stage.stand.x, y: stage.stand.y - CGFloat(near) * (MercSpec.solesShare - 0.5) - CGFloat(26 * s))
-        let a = stage.sunrise, b = stage.point(238, 800), c = stage.point(392, 452)
-        func at(_ v: Double, _ i: Double, _ j: Double, _ k: Double, _ l: Double) -> Double {
-            let w = 1 - v
-            return w * w * w * i + 3 * w * w * v * j + 3 * w * v * v * k + v * v * v * l
-        }
-        return (at(p, a.x, b.x, c.x, end.x), at(p, a.y, b.y, c.y, end.y), height)
-    }
+    private static func shown(_ actor: FirstLightFrame.Actor) -> FirstLightFrame.Actor? { actor.opacity > 0.001 ? actor : nil }
 
-    /// Head first along his way, and upright again by the time he brakes.
-    private static func heading(_ t: Double, _ stage: FirstLightStage) -> Double {
-        let a = flight(max(t - 0.02, Cue.mercAppears), stage), b = flight(max(t, Cue.mercAppears) + 0.02, stage)
-        let way = atan2(b.x - a.x, a.y - b.y) * 180 / .pi
-        return min(max(way * 0.8, -40), 62) * (1 - ramp(t, 1.42, 1.86))
-    }
+    // MARK: The light
 
-    /// One arm out after the spark, the other along his side, his feet
-    /// trailing round every bend.
-    private static func flying(_ t: Double, turn: Double) -> MercRig {
-        var r = MercRig()
-        r.smile = 0.7
-        r.brow = 1
-        r.rightArm = MercArm(shoulder: CGPoint(x: 104, y: 100), upper: 146, fore: 160, open: 0.5, depth: .front)
-        r.leftArm = MercArm(shoulder: CGPoint(x: 104.5, y: 102), upper: 34, fore: 22)
-        let beat = (t - Cue.mercAppears) / 0.235 * 2 * .pi
-        r.wings = 14 - 17 * cos(beat)
-        r.tipLeft = -9 * sin(beat - 0.5)
-        r.tipRight = r.tipLeft
-        let trail = min(max(-turn * 0.9, -24), 24)
-        r.leftLeg = trail + 9 * sin(beat / 2) - 8
-        r.rightLeg = trail - 9 * sin(beat / 2) - 14
-        r.head = min(max(turn * 0.35, -9), 9)
-        r.shadowOpacity = 0
-        return r
-    }
-
-    /// Wings out one after the other, down, and his knees give.
-    private static func land(_ t: Double, _ s: Double, _ full: Double, _ f: inout MercFigure) {
-        let touch = 2.13
-        let fall = clamp((t - Cue.brakes) / (touch - Cue.brakes))
-        f.feet -= 26 * s * (1 - fall * fall)
-        f.height = full * (1 + (248.0 / 243 - 1) * (1 - ramp(t, 2.0, 2.4)))
-        var r = MercRig.mix(flying(Cue.brakes, turn: 0), palm, MercRig.Progress(t - Cue.brakes, over: 0.36))
-        // Behind him while he falls, under him when he touches.
-        let down = 1 - ramp(t, 1.95, touch - 0.02)
-        r.leftLeg = 15 * down * ramp(t, Cue.brakes - 0.1, 1.97) - 10 * (1 - ramp(t, Cue.brakes, 1.97))
-        r.rightLeg = r.leftLeg + 6 * down
-        r.crouch = CGFloat(11 * MercChoreography.bump((t - touch) / 0.34)) - CGFloat(1.5 * MercChoreography.bump((t - touch - 0.34) / 0.2))
-        r.wingLeft += 34 * brake(t - 1.86)
-        r.wingRight += 34 * brake(t - 1.94)
-        r.tipLeft = 12 * MercChoreography.bump((t - 1.95) / 0.3)
-        r.tipRight = 12 * MercChoreography.bump((t - 2.03) / 0.3)
-        // Wide and faint under him in the air; small and dark once he stands.
-        r.shadowOpacity = ramp(t, 1.95, touch)
-        r.shadowScale = CGFloat(1.55 - 0.55 * ramp(t, 1.95, touch + 0.04))
-        f.rig = r
-    }
-
-    private static func brake(_ t: Double) -> Double {
-        t < 0.12 ? MercChoreography.easeOut(t / 0.12) : 1 - MercChoreography.spring(t - 0.2, response: 0.42, damping: 0.62)
-    }
-
-    /// The hand out with the palm up, for the spark to hang over.
-    static let palm: MercRig = {
-        var r = MercRig()
-        r.look = CGSize(width: 0, height: 1)
-        r.brow = 1
-        r.smile = 0.7
-        r.wings = 4
-        r.head = -3
-        r.rightArm = .reach(CGPoint(x: 132, y: 98), from: CGPoint(x: 104, y: 106), wrist: -28, open: 1)
-        return r
-    }()
-
-    /// From the wink to the flick, and the hand down again.
-    private static func hold(_ t: Double, _ r: inout MercRig) {
-        // Up at the viewer, and the wink.
-        let meets = ramp(t, 2.5, 2.7) * (1 - ramp(t, 3.1, 3.24))
-        r.look.height -= CGFloat(1.5 * meets)
-        r.head += 7 * meets
-        r.smile += CGFloat(0.3 * meets)
-        r.wink = CGFloat(ramp(t, Cue.winks - 0.08, Cue.winks) * (1 - ramp(t, Cue.winks + 0.14, Cue.winks + 0.24)))
-        r.brow += CGFloat(1.4 * MercChoreography.bump((t - 2.7) / 0.36))
-
-        // Down with it, then up from the wrist: the forearm leads, the hand
-        // comes after it, and both run on.
-        let dip = ramp(t, 3.02, 3.24)
-        let throwing = MercChoreography.easeOut((t - 3.24) / 0.12)
-        let after = ramp(t, 3.42, 3.7)
-        r.rightArm.fore += -20 * dip + 62 * throwing - 30 * after
-        r.rightArm.upper += -7 * dip + 24 * throwing - 12 * after
-        r.rightArm.wrist += 16 * dip - 10 * ramp(t, 3.24, 3.29) + 44 * MercChoreography.easeOut((t - 3.28) / 0.13) - 40 * after
-        r.crouch += CGFloat(3.5 * dip - 5 * throwing + 1.5 * after)
-        r.lean += -2.5 * dip + 3.5 * throwing - 1 * after
-
-        // It lands. One wing, then the other; a smile; the arm comes down.
-        if t > Cue.dotted {
-            let u = MercRig.Progress(t - Cue.dotted - 0.12, over: 0.5)
-            r = .mix(r, MercSpec.Pose.listening, u)
-            r.smile += CGFloat(0.3 * ramp(t, 3.92, 4.05) * (1 - ramp(t, 4.75, 4.95)))
-            r.happy = CGFloat(ramp(t, 4.3, 4.36) * (1 - ramp(t, 4.7, 4.76)))
-            r.wingLeft += 20 * perk(t - Cue.dotted)
-            r.wingRight += 20 * perk(t - Cue.dotted - MercSpec.click)
-            r.look.height += CGFloat(3 * MercChoreography.bump((t - 4.3) / 0.26))
-        }
-    }
-
-    private static func perk(_ t: Double) -> Double {
-        t <= 0 ? 0 : t < 0.09 ? MercChoreography.easeOut(t / 0.09) : 1 - MercChoreography.spring(t - 0.09, response: 0.34)
-    }
-
-    /// Up into the header, the same Merc, and still the moment he is there.
-    private static func leave(_ t: Double, _ header: FirstLightStage.Header, _ f: inout MercFigure) {
-        let dip = MercChoreography.bump((t - Cue.leaves + 0.12) / 0.2)
-        f.rig.crouch += CGFloat(7 * dip)
-        f.rig.wings -= 10 * dip
-        guard t > Cue.leaves else { return }
-        let u = clamp((t - Cue.leaves) / (Cue.end - Cue.leaves))
-        // Quickly off, and a long soft stop.
-        let p = u * u * (3 - 2 * u) * 0.25 + (1 - pow(1 - u, 3)) * 0.75
-        let goal = Double(header.visible) / Double(MercSpec.visibleShare)
-        f.x += (Double(header.soles.x) - f.x) * p
-        f.feet += (Double(header.soles.y) - f.feet) * p
-        f.height += (goal - f.height) * p
-        let air = ramp(u, 0, 0.12) * (1 - ramp(u, 0.72, 0.9))
-        f.rig.wings += 15 * sin(u * 5 * .pi) * MercChoreography.bump(u)
-        f.rig.leftLeg = 9 * air
-        f.rig.rightLeg = 15 * air
-        // Up with his eyes and his head: the face can't slide under the band.
-        f.rig.look.height -= CGFloat(0.8 * air)
-        f.rig.gaze.height -= CGFloat(2.4 * air)
-        f.rig.head -= 4 * air
-        f.rig.shadowOpacity = 1 - ramp(u, 0, 0.08) * (1 - ramp(u, 0.8, 0.96))
-        f.rig.crouch += CGFloat(4 * MercChoreography.bump((u - 0.82) / 0.18))
-    }
-
-    /// Turns his face to `target`.
-    private static func watch(_ target: CGPoint, with f: inout MercFigure, by amount: Double) {
-        let face = f.point(CGPoint(x: 80, y: 60))
-        var dx = Double(target.x) - Double(face.x), dy = Double(target.y) - Double(face.y)
-        let turn = -f.spin * .pi / 180
-        (dx, dy) = (dx * cos(turn) - dy * sin(turn), dx * sin(turn) + dy * cos(turn))
-        let far = max(hypot(dx, dy), 0.001), near = min(far / (f.height * 0.4), 1)
-        let x = dx / far * near, y = dy / far * near
-        f.rig.gaze = f.rig.gaze.to(CGSize(width: 3 * x, height: 2.8 * y), amount)
-        f.rig.look = f.rig.look.to(CGSize(width: 4 * x, height: y < 0 ? 1.6 * y : 3.5 * y), amount)
-        f.rig.head += (6 * x + (y < 0 ? -4 : 3) * abs(y)) * amount
-    }
-
-    // MARK: The spark
-
-    private static func spark(_ t: Double, _ stage: FirstLightStage) -> FirstLightFrame.Spark? {
-        guard t < Cue.dotted else { return nil }
-        let s = Double(stage.scale), p = place(t, stage)
-        var size = (13 + 13 * ramp(t, 0.1, 0.5) + 8 * ramp(t, 1.5, 2.25)) * s
-        // It takes the size of the dot as it comes down on it.
-        size += (Double(stage.dot.width) * 1.5 - size) * ramp(t, 3.62, Cue.dotted)
-        var spark = FirstLightFrame.Spark(x: p.x, y: p.y, size: size, opacity: ramp(t, 0, 0.12))
-        // No longer than the spark is quick: a still one has none.
-        let start = t > Cue.flicks ? Cue.flicks : 0
-        spark.trail = stride(from: 0, through: 12, by: 1).map { place(max(t - Double($0) * 0.013, start), stage) }
-        return spark
-    }
-
+    /// Where it is: on its own way, or held on the thing that has it.
     static func place(_ t: Double, _ stage: FirstLightStage) -> CGPoint {
-        let s = Double(stage.scale)
-        if t < Cue.mercAppears {
-            // Off the horizon, slowly at first.
-            let from = stage.sunrise, to = round(Cue.mercAppears, stage)
-            let u = ramp(t, 0.06, Cue.mercAppears)
-            return CGPoint(x: from.x + (to.x - from.x) * u * u, y: from.y + (to.y - from.y) * u)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        switch t {
+        case ..<Cue.caught:
+            let u = t * Cue.flight
+            if u < 0.8 { return curve(part(u, 0, 0.8), p(53, 634), p(54, 546), p(292, 543), p(306, 342)) }
+            if u < 1.389 { return curve(part(u, 0.8, 1.389), p(306, 342), p(326, 136), p(68, 131), p(81, 318)) }
+            return curve(1 - pow(1 - part(u, 1.389, 2.252), 1.28), p(81, 318), p(60, 655), p(385, 334), inHand(Cue.caught))
+        case ...Cue.flicked:
+            return inHand(t)
+        case ...Cue.sent:
+            return tip(t)
+        case ..<Cue.onBook:
+            return curve(part(t, Cue.sent, Cue.onBook), tip(Cue.sent), p(132, 44), p(-45, 185), book(Cue.onBook))
+        case ..<Cue.offBook:
+            return book(t)
+        case ..<Cue.under:
+            return curve(part(t, Cue.offBook, Cue.under), book(Cue.offBook), p(4, 433), p(69, 489), p(199, 489))
+        case ..<Cue.onShield:
+            return curve(part(t, Cue.under, Cue.onShield), p(199, 489), p(328, 489), p(381, 436), shield(Cue.onShield))
+        case ..<Cue.offShield:
+            return shield(t)
+        case ..<Cue.dotted:
+            return curve(1 - pow(1 - part(t, Cue.offShield, Cue.dotted), 1.23), shield(Cue.offShield), p(392, 472), p(334, 482), stage.dot)
+        default:
+            return stage.dot
         }
-        if t < Cue.inHand {
-            return round(t, stage).to(overPalm(t, stage), ramp(t, 2.03, Cue.inHand))
-        }
-        let away = 3.3
-        if t < away { return overPalm(t, stage) }
-        // Up and out to the right, over the top, and down on the i.
-        let from = overPalm(away, stage), dot = CGPoint(x: stage.dot.midX, y: stage.dot.midY)
-        let edge = Double(stage.size.width) - 26 * s
-        let a = CGPoint(x: min(from.x + 62 * s, edge), y: from.y - 150 * s)
-        let b = CGPoint(x: min(dot.x + 118 * s, edge + 20 * s), y: dot.y - 190 * s)
-        let v = clamp((t - away) / (Cue.dotted - away))
-        // It hangs a little at the top.
-        let u = v + 0.07 * sin(v * 2 * .pi), w = 1 - u
-        func at(_ i: CGFloat, _ j: CGFloat, _ k: CGFloat, _ l: CGFloat) -> CGFloat {
-            w * w * w * i + 3 * w * w * u * j + 3 * w * u * u * k + u * u * u * l
-        }
-        return CGPoint(x: at(from.x, a.x, b.x, dot.x), y: at(from.y, a.y, b.y, dot.y))
     }
 
-    /// Round Merc: ahead of him, over his head, down his other side and under
-    /// his feet, never in front of him.
-    private static func round(_ t: Double, _ stage: FirstLightStage) -> CGPoint {
-        let s = Double(stage.scale)
-        let m = t < Cue.brakes ? flight(t, stage) : { () -> (x: Double, y: Double, height: Double) in
-            let f = body(t, stage)
-            return (f.x, f.y, f.height)
-        }()
-        // Degrees, 0 to his right, -90 over his head.
-        let turn = -52 - 38 * ramp(t, 0.7, 1.42) - 180 * ramp(t, 1.34, 2.0) - 75 * ramp(t, 1.9, 2.25)
-        let reach = max(m.height * (0.68 + 0.14 * (1 - ramp(t, 1.2, 1.6))), 58 * s)
-        let a = turn * .pi / 180
-        return CGPoint(x: m.x + cos(a) * reach * 0.86, y: m.y + sin(a) * reach)
+    /// Over his drawn hand, wherever the wrist takes it.
+    static func inHand(_ t: Double) -> CGPoint {
+        let f = messenger(t), hand = f.point(f.rig.rightArm.hand)
+        return CGPoint(x: hand.x + 6, y: hand.y - 27 + 1.55 * sin(t * Cue.flight * 11))
     }
 
-    /// Just over his palm, wherever the wrist takes it.
-    private static func overPalm(_ t: Double, _ stage: FirstLightStage) -> CGPoint {
-        let f = body(max(t, Cue.brakes), stage)
-        let arm = f.rig.rightArm, a = (arm.fore + arm.wrist) * .pi / 180
-        let palm = CGPoint(x: arm.hand.x + 6 * sin(a), y: arm.hand.y + 6 * cos(a))
-        let p = f.point(palm), up = f.height / 180
-        return CGPoint(x: p.x + 1 * up, y: p.y - (23 + 1.6 * sin((t - Cue.inHand) * 5)) * up)
+    static func tip(_ t: Double) -> CGPoint {
+        let a = sol(t), p = SolArt.tip(a.pose, height: a.height)
+        return CGPoint(x: a.x + p.x, y: a.y + p.y)
+    }
+
+    static func book(_ t: Double) -> CGPoint {
+        let a = mina(t), p = MinaArt.star(a.pose, height: a.height)
+        return CGPoint(x: a.x + p.x, y: a.y + p.y)
+    }
+
+    static func shield(_ t: Double) -> CGPoint {
+        let a = mars(t), p = MarsArt.shield(a.pose, height: a.height)
+        return CGPoint(x: a.x + p.x, y: a.y + p.y)
+    }
+
+    private static func light(_ t: Double, _ stage: FirstLightStage) -> FirstLightFrame.Light? {
+        let left = 1 - ramp(t, 7.026, 7.42)
+        guard left > 0 else { return nil }
+        let energy = pulse(t, 1.89, 2.04, 2.55, 2.719) + pulse(t, 3.12, 3.29, 3.336, 3.48) + pulse(t, 4, 4.06, 4.11, 4.19)
+            + pulse(t, 4.91, 4.991, 5.06, 5.169) + pulse(t, 5.622, 5.738, 5.802, 5.971)
+        // Out while the spark has a face, and back as the light Sol sends.
+        let shine = 1 - ramp(t, 2.025, 2.192) + ramp(t, 3.177, 3.301)
+        let bright = 1 - ramp(t, 1.841, 2.144) + pulse(t, 3.312, 3.421, 4.026, 4.222) + pulse(t, 4.244, 4.397, 4.96, 5.1)
+            + pulse(t, 5.135, 5.26, 5.666, 5.965)
+        return .init(place: place(t, stage),
+                     radius: (5.8 + 3.58 * ramp(t, 0.15, 0.85) + 2.7 * energy - 3.72 * ramp(t, 5.864, 6.126)) * shine,
+                     turn: (1 - ramp(t, 5.52, 5.73)) * 0.187 * cos(7 * t),
+                     trail: t < 5.96 && bright > 0.001 ? trail(t, t < 2.5 ? 0.29 : 0.2) { place(max($0, 0), stage) } : [],
+                     trailOpacity: bright)
+    }
+
+    /// The last `delay` seconds of a way, newest last.
+    private static func trail(_ t: Double, _ delay: Double, _ place: (Double) -> CGPoint) -> [CGPoint] {
+        (0...46).map { place(t - (1 - Double($0) / 46) * delay) }
     }
 
     // MARK: Curves
 
-    static func clamp(_ v: Double) -> Double { min(max(v, 0), 1) }
+    static func part(_ t: Double, _ a: Double, _ b: Double) -> Double { min(max((t - a) / (b - a), 0), 1) }
 
     /// 0 before `a`, 1 after `b`, smooth at both ends.
     static func ramp(_ t: Double, _ a: Double, _ b: Double) -> Double { MercChoreography.ease((t - a) / (b - a)) }
+
+    /// Up from `a` to `b`, and down again from `c` to `d`.
+    static func pulse(_ t: Double, _ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double {
+        ramp(t, a, b) * (1 - ramp(t, c, d))
+    }
+
+    /// From key to key, smooth at each.
+    static func keys(_ t: Double, _ keys: [(Double, Double)]) -> Double {
+        for i in keys.indices.dropFirst() where t <= keys[i].0 {
+            return mix(keys[i - 1].1, keys[i].1, ramp(t, keys[i - 1].0, keys[i].0))
+        }
+        return keys.last?.1 ?? 0
+    }
+
+    static func mix(_ a: Double, _ b: Double, _ u: Double) -> Double { a + (b - a) * u }
+
+    static func curve(_ t: Double, _ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint) -> CGPoint {
+        let u = CGFloat(t), w = 1 - u
+        let i = w * w * w, j = 3 * u * w * w, k = 3 * u * u * w, l = u * u * u
+        return CGPoint(x: i * a.x + j * b.x + k * c.x + l * d.x, y: i * a.y + j * b.y + k * c.y + l * d.y)
+    }
+
+    static func blink(_ t: Double, _ beats: Double...) -> Double {
+        beats.map { pulse(t, $0 - 0.079, $0 - 0.006, $0 + 0.026, $0 + 0.125) }.max() ?? 0
+    }
 }
 
 extension MercFigure {
@@ -408,17 +325,5 @@ extension MercFigure {
         p = turned(p, spin, about: CGPoint(x: 80, y: 90))
         let scale = height / 180
         return CGPoint(x: x + (Double(p.x) - 80) * scale, y: y + (Double(p.y) - 90) * scale)
-    }
-}
-
-private extension CGPoint {
-    func to(_ other: CGPoint, _ u: Double) -> CGPoint {
-        CGPoint(x: x + (other.x - x) * CGFloat(u), y: y + (other.y - y) * CGFloat(u))
-    }
-}
-
-private extension CGSize {
-    func to(_ other: CGSize, _ u: Double) -> CGSize {
-        CGSize(width: width + (other.width - width) * CGFloat(u), height: height + (other.height - height) * CGFloat(u))
     }
 }

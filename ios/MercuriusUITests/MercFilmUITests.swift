@@ -207,7 +207,7 @@ final class MercFilmUITests: XCTestCase {
     func testFirstLightWalk() {
         for extra in [["-FirstLight", "YES", "-GateStep", "age"], ["-GateStep", "age"]] {
             let app = launch(extra, seen: false)
-            Thread.sleep(forTimeInterval: 9)
+            Thread.sleep(forTimeInterval: 12)
             XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "onboarding.ageField").firstMatch
                 .waitForExistence(timeout: 10))
             app.terminate()
