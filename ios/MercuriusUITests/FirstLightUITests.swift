@@ -30,7 +30,7 @@ final class FirstLightUITests: XCTestCase {
 
     /// The age screen, in use, empty, and with nothing over it.
     @MainActor
-    private func seesAge(_ app: XCUIApplication, within seconds: TimeInterval = 10, line: UInt = #line) {
+    private func seesAge(_ app: XCUIApplication, within seconds: TimeInterval = 14, line: UInt = #line) {
         XCTAssertTrue(age(app).waitForExistence(timeout: seconds), "the age field", line: line)
         XCTAssertFalse(skip(app).exists, "First Light is gone", line: line)
         XCTAssertTrue(age(app).isHittable, "the age field can be used", line: line)
@@ -64,9 +64,9 @@ final class FirstLightUITests: XCTestCase {
 
     @MainActor
     func testSkipAtOnceAndLate() {
-        // The second at half speed (11.6 s): the test first sees the scene some
-        // 3 s in, and then taps with the tagline on screen, about 4.5 s into it.
-        for (speed, wait) in [("1", 0), ("0.5", 5.5)] {
+        // The second at half speed (16 s): the test first sees the scene some
+        // 3 s in, and then taps with the tagline on screen, from 12 to 14 s.
+        for (speed, wait) in [("1", 0), ("0.5", 9.5)] {
             let app = app(Self.fresh + ["-MercTimeScale", speed])
             app.launch()
             XCTAssertTrue(skip(app).waitForExistence(timeout: 10))
@@ -145,7 +145,7 @@ final class FirstLightUITests: XCTestCase {
         shot.name = "first-light-largest"
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue(age(app).waitForExistence(timeout: 10))
+        XCTAssertTrue(age(app).waitForExistence(timeout: 14))
         XCTAssertFalse(skip(app).exists)
     }
 }
