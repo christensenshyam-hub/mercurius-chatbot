@@ -229,18 +229,23 @@ struct PracticeJobWireReplayTests {
         let id = JobTranscript.jobId("review-create")
         var arrivals: [Int] = []
         var heartbeats = 0
+        // Question 1 and 2 are the kind whose answer code checks.
+        var checks: [String] = []
         var first: PracticeJobSnapshot?
         var last: PracticeJobSnapshot?
         for try await event in api.events(id: id, sessionId: session) {
             switch event {
             case .snapshot(let now): first = now
             case .item(let item): arrivals.append(item.index)
+            case .checking(let index): checks.append("start \(index)")
+            case .checkingDone(let index): checks.append("end \(index)")
             case .heartbeat: heartbeats += 1
             case .done(let now): last = now
             }
         }
         #expect(first == PracticeJobSnapshot(jobId: id, status: .running, requested: 5, items: []))
         #expect(arrivals == [0, 2, 3, 4, 1] && heartbeats == 1)
+        #expect(checks == ["start 0", "end 0", "start 1", "end 1"])
         let end = try #require(last)
         #expect(end.status == .done && !end.short && end.items.map(\.index) == [0, 1, 2, 3, 4])
         #expect(try await api.job(id: id, sessionId: session) == end, "the same job, asked for on its own")
@@ -285,11 +290,13 @@ struct PracticeJobWireReplayTests {
         let made = JobTranscript.tokens(JobTranscript.body("review-read")["items"])
         #expect(tokens(model) == [0, 2, 4, 1, 3].map { made[$0] }, "each under its own topic, as planned")
         #expect(model.shortfall == 0 && model.stalled == nil && bank.data == before)
+        #expect(!model.states.contains { $0.isBeingChecked }, "both checks ended")
 
         JobReplay.then("review-grade")
         model.setTypedAnswer(JobTranscript.answer("review-grade"))
         await model.submit()
         #expect(model.current?.result?.outcome == .correct)
+        #expect(model.current?.result?.checked == true && model.current?.result?.steps.count == 5)
         #expect(bank.data.attempts.count == 1 && bank.data.skills.count == 3 && !model.saveFailed)
         #expect(JobReplay.failures.isEmpty, "\(JobReplay.failures)")
     }
@@ -399,6 +406,7 @@ struct PracticeJobWireReplayTests {
         model.setTypedAnswer(JobTranscript.answer("killed-grade"))
         await model.submit()
         #expect(model.current?.result?.outcome == .correct)
+        #expect(model.current?.result?.checked == false, "code didn't work this one out")
         #expect(bank.data.attempts.count == 2 && bank.data.skills.count == 2)
         #expect(try SwiftDataStudyBankStore(url: url).load().attempts.count == 2)
         #expect(JobReplay.failures.isEmpty, "\(JobReplay.failures)")

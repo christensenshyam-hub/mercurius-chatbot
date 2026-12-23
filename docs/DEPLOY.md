@@ -129,6 +129,7 @@ below before running more than one replica.
 | Var | Purpose | Default |
 |---|---|---|
 | `DAILY_BUDGET_USD` | Global daily Anthropic spend ceiling in US dollars, priced per call from `lib/pricing.js`. Once reached, every Claude-backed route returns `503 spend_cap` (not retryable, with `retryAfterSec` and `Retry-After`) until midnight in `STREAK_TZ`. Re-hydrated from the usage table on restart, from that midnight. `0` refuses every call. Replaces the retired `DAILY_TOKEN_CEILING`, which is no longer read. | `15` |
+| `MONTHLY_BUDGET_USD` | The same ceiling for the calendar month in `STREAK_TZ`, checked next to the daily one, with the same refusal (`503 spend_cap`; the message says "next month" and `retryAfterSec` counts down to the 1st). Re-hydrated from the usage table on restart, from the 1st. The default is ten full days at the daily default: far above a normal month, and it stops a daily cap that is hit day after day. Raise it before raising `DAILY_BUDGET_USD` for long. `0` refuses every call. Discord gets `budget_month_80` and `budget_month_100`. | `150` |
 | `CLAUDE_DISABLED` | `1`/`true` boots with all Anthropic calls disabled (503). The runtime toggle `POST /api/admin/kill-switch {"disabled":true\|false}` overrides it in seconds, no redeploy. | off |
 
 ### Per-minute rate limits (`lib/rateLimiter.js`)
@@ -148,7 +149,7 @@ of students never looks like one abusive client.
 
 ### Daily quotas + in-flight caps (`lib/quotas.js`)
 
-Per-session and per-address backstops beneath `DAILY_BUDGET_USD`, so a
+Per-session and per-address backstops beneath `DAILY_BUDGET_USD` and `MONTHLY_BUDGET_USD`, so a
 single runaway client cannot drain it for every other student. Counters
 are per product day (midnight to midnight in `STREAK_TZ`, the same day as
 the streaks and the budget) and in-memory. A tripped daily quota answers
@@ -200,7 +201,8 @@ session's `usage` rows, and those are the rows a restart reads a network's
 dollars and photos back from. So after an erasure and then a deploy or a
 crash restart the same day, the network gets back the share of
 `IP_DAILY_USD`, `IP_DAILY_IMAGES` and `IP_DAILY_IMAGE_BYTES` that the
-erased sessions used, and `DAILY_BUDGET_USD` gets back their dollars.
+erased sessions used, and `DAILY_BUDGET_USD` and `MONTHLY_BUDGET_USD` get
+back their dollars.
 Until the restart nothing changes (the counts in memory stay). It is
 bounded by the number of restarts and by `IP_DAILY_NEW_SESSIONS` (each
 erased id was a sign-up). The new-session and report counts are not
@@ -275,6 +277,7 @@ ADMIN_PASSWORD=<random 32 chars>
 NODE_ENV=production
 USE_UNIFIED_PROMPT=1
 DAILY_BUDGET_USD=15
+MONTHLY_BUDGET_USD=150
 DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
 IP_HASH_SALT=<random 32 chars>
 STREAK_TZ=America/New_York
@@ -374,6 +377,7 @@ and scale vertically.
 | Boot fails at once with `… but DATABASE_URL is empty` | The service lost its `DATABASE_URL` (variable deleted or the Postgres reference renamed) | Re-add `DATABASE_URL=${{Postgres.DATABASE_URL}}` in Variables and redeploy. The guard is deliberate: it stops a silent run on ephemeral SQLite |
 | `/api/health` returns 503 with `db: "error: ..."` | Postgres connection down / connection pool exhausted | Check `DATABASE_URL` validity; check Railway Postgres service health |
 | Every Claude-backed route returns 503 and Discord got a `budget_100` alert | `DAILY_BUDGET_USD` reached | Decide whether the spend is legitimate. Raise the var (restart) or wait for midnight in `STREAK_TZ`. Look at `/api/admin/events` for who spent it. |
+| The same with a `budget_month_100` alert, and the message says "next month" | `MONTHLY_BUDGET_USD` reached | Raise the var (restart), or wait for the 1st. `budget.month` in `/api/admin/stats` has the sum. |
 | Claude-backed routes return `503 restarting` for a few seconds | A deploy is draining the old replica (`DRAIN_TIMEOUT_MS`) | Expected; clients retry. If it outlasts the drain window the new replica failed its health check — read the deploy log. |
 | Every Claude-backed route returns `503 service_disabled`, no budget alert | Kill switch is on — either `CLAUDE_DISABLED` at boot or a runtime flip | `GET /api/admin/kill-switch` to confirm; `POST /api/admin/kill-switch {"disabled":false}` to re-enable |
 | Client sees `{"error":"rate_limited"}` en masse | Shared IP (school network, NAT) plus a burst of students over `API_IP_PER_MIN` / `CHAT_IP_PER_MIN` | Raise the relevant `*_PER_MIN` var for the event, then restore it. Per-session limits are unaffected. |
@@ -411,7 +415,7 @@ first deploy since July (it turns on PRs #21–#31 at once).
    Variables if it is set; `railway.toml` now sets `drainingSeconds`.
 7. Set any still-pending variables from "Running one replica" above
    (`ADMIN_PASSWORD`, `DISCORD_WEBHOOK_URL`, `IP_HASH_SALT`,
-   `DAILY_BUDGET_USD`, `STREAK_TZ`), then Redeploy once, and confirm
+   `DAILY_BUDGET_USD`, `MONTHLY_BUDGET_USD`, `STREAK_TZ`), then Redeploy once, and confirm
    the Discord `boot` alert arrives.
 
 ## Secrets hygiene

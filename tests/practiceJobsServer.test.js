@@ -118,7 +118,7 @@ describe('create and read', () => {
     assert.equal(calls.filter((u) => u.answered).length, 1, 'one job, one turn');
     for (const u of calls) {
       assert.deepEqual([u.route, u.model, u.effort, u.max_tokens, u.validation, u.stop_reason], ['/api/practice/jobs', 'claude-haiku-5-5', 'low', 2000, 'ok', 'end_turn']);
-      assert.match(u.prompt_version, /^practice-item-2\./);
+      assert.match(u.prompt_version, /^practice-item-5\./);
     }
   });
 

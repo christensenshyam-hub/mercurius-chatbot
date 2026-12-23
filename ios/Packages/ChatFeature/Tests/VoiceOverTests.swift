@@ -32,6 +32,12 @@ struct VoiceOverTests {
                 == "Merc replied. Question: Which makes a noun?")
     }
 
+    @Test("A tapped card answer that may bring a second question says so")
+    func secondQuestionComing() {
+        #expect(ChatAnnouncement.afterPhaseChange(from: .streaming, to: .idle, latest: reply("Not quite."), mayAskAgain: true)
+                == "Merc replied. Merc is writing a question…")
+    }
+
     @Test("A failed reply is announced with its reason")
     func replyFailed() {
         #expect(ChatAnnouncement.afterPhaseChange(

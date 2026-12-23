@@ -13,7 +13,10 @@ const { CALL_TYPES } = require('../lib/callLog');
 const { hasRateCard } = require('../lib/pricing');
 const { SUBJECTS } = require('../lib/coach/subjects');
 const { createMockClient } = require('../lib/anthropicMock');
-const { TYPES, CARD_SCHEMA, PRACTICE_ITEM_SCHEMA, callConfig, callParams } = require('../lib/callConfig');
+const {
+  TYPES, CARD_SCHEMA, CARD_HELP_SCHEMA, PRACTICE_ITEM_SCHEMA, PRACTICE_EXPLAIN_SCHEMA, callConfig, callParams,
+} = require('../lib/callConfig');
+const { AUDIT_SPEC_SCHEMA } = require('../lib/practice/audit');
 
 const VARS = ['ANSWER_MODEL', 'ANSWER_EFFORT', 'HELPER55_EFFORT', 'TUTOR_MODEL', 'HELPER_MODEL', 'TUTOR_EFFORT'];
 const saved = Object.fromEntries(VARS.map((v) => [v, process.env[v]]));
@@ -21,7 +24,7 @@ beforeEach(() => { for (const v of VARS) delete process.env[v]; });
 after(() => { for (const v of VARS) if (saved[v] === undefined) delete process.env[v]; else process.env[v] = saved[v]; });
 
 const messages = [{ role: 'user', content: 'Invented question.' }];
-const HELPERS = ['card', 'card_step2', 'practice_item', 'practice_feedback'];
+const HELPERS = ['card', 'card_step2', 'card_help', 'practice_item', 'practice_explain', 'practice_feedback'];
 
 describe('callConfig', () => {
   test('the contract\'s table', () => {
@@ -32,9 +35,11 @@ describe('callConfig', () => {
     assert.deepEqual(row('answer'), ['claude-sonnet-5-5', 'medium', 'between_tools', null, 20000, 45000, null]);
     assert.deepEqual(row('answer_problem'), ['claude-sonnet-5-5', 'medium', 'adaptive', null, 20000, 45000, null]);
     assert.equal(callConfig('answer_problem').thinking.display, 'summarized');
-    assert.deepEqual(row('card'), ['claude-haiku-5-5', 'low', 'adaptive', 1500, null, 15000, 'card']);
-    assert.deepEqual(row('card_step2'), ['claude-haiku-5-5', 'low', 'adaptive', 1500, null, 15000, 'card']);
+    assert.deepEqual(row('card'), ['claude-haiku-5-5', 'low', 'disabled', 1500, null, 15000, 'card']);
+    assert.deepEqual(row('card_step2'), ['claude-haiku-5-5', 'low', 'disabled', 1500, null, 15000, 'card']);
+    assert.deepEqual(row('card_help'), ['claude-haiku-5-5', 'low', 'adaptive', 1200, null, 15000, 'card_help']);
     assert.deepEqual(row('practice_item'), ['claude-haiku-5-5', 'low', 'disabled', 2000, null, 30000, 'practice_item']);
+    assert.deepEqual(row('practice_explain'), ['claude-haiku-5-5', 'low', 'disabled', 700, null, 12000, 'practice_explain']);
     assert.deepEqual(row('practice_feedback'), ['claude-haiku-5-5', 'low', 'adaptive', 1200, null, 15000, null]);
   });
 
@@ -117,19 +122,22 @@ describe('callParams', () => {
 
 describe('the schemas', () => {
   test('every field is required and no other is allowed', () => {
-    for (const schema of [CARD_SCHEMA, PRACTICE_ITEM_SCHEMA]) {
+    for (const schema of [CARD_SCHEMA, CARD_HELP_SCHEMA, PRACTICE_ITEM_SCHEMA]) {
       assert.equal(schema.additionalProperties, false);
       assert.deepEqual([...schema.required], Object.keys(schema.properties));
-      assert.ok(Object.isFrozen(schema.properties.key));
+      assert.ok(Object.values(schema.properties).every(Object.isFrozen));
     }
   });
 
   test('the contract\'s fields', () => {
     const options = ['a', 'b', 'c', 'd'].flatMap((x) => [`option_${x}`, `misconception_${x}`]);
     assert.deepEqual(Object.keys(CARD_SCHEMA.properties).sort(),
-      [...options, 'fit', 'item_type', 'question', 'key', 'answer_expression', 'answer_unit', 'subject', 'topic', 'skill', 'objective'].sort());
+      [...options, 'fit', 'item_type', 'question', 'key', 'why', 'answer_expression', 'answer_unit', 'subject', 'topic', 'skill', 'objective'].sort());
     assert.deepEqual(Object.keys(PRACTICE_ITEM_SCHEMA.properties).sort(),
-      [...options, 'fit', 'item_type', 'question', 'key', 'numeric_value', 'numeric_unit', 'tolerance_abs', 'tolerance_rel', 'hint', 'explanation'].sort());
+      [...options, 'fit', 'item_type', 'question', 'key', 'numeric_value', 'numeric_unit', 'tolerance_abs', 'tolerance_rel', 'hint', 'explanation', 'audit'].sort());
+    assert.equal(Object.keys(PRACTICE_ITEM_SCHEMA.properties).at(-1), 'audit', 'written when the question and its key are settled');
+    assert.deepEqual(PRACTICE_ITEM_SCHEMA.properties.audit, AUDIT_SPEC_SCHEMA);
+    assert.deepEqual(Object.keys(PRACTICE_EXPLAIN_SCHEMA.properties), ['explanation']);
     assert.deepEqual([...CARD_SCHEMA.properties.subject.enum], [...SUBJECTS]);
   });
 });

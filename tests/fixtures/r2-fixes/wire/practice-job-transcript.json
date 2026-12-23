@@ -114,6 +114,14 @@
           }
         },
         {
+          "type": "checking",
+          "index": 0
+        },
+        {
+          "type": "checking_done",
+          "index": 0
+        },
+        {
           "type": "item",
           "index": 2,
           "item": {
@@ -234,6 +242,14 @@
             "index": 1,
             "planIndex": 0
           }
+        },
+        {
+          "type": "checking",
+          "index": 1
+        },
+        {
+          "type": "checking_done",
+          "index": 1
         },
         {
           "type": "done",
@@ -552,7 +568,15 @@
               "unit": "mol H₂O",
               "text": "6 mol H₂O"
             },
-            "explanation": "2H₂ + O₂ → 2H₂O. 6 mol H₂ needs only 3 mol O₂, so hydrogen is limiting and 6 mol H₂O form.",
+            "explanation": "The balanced equation is 2 H₂ + O₂ → 2 H₂O.\n\nYou start with 6 mol H₂ and 5 mol O₂.\n\nTo use all of the O₂, you need 5 mol O₂ × (2 mol H₂ / 1 mol O₂) = 10 mol H₂.\n\nYou have only 6 mol H₂, so H₂ is the limiting reactant and O₂ is in excess.\n\n6 mol H₂ × (2 mol H₂O / 2 mol H₂) = 6 mol H₂O, so the reaction makes 6 mol H₂O.\n\nThe answer is 6 mol H₂O.",
+            "checked": true,
+            "steps": [
+              "The balanced equation is 2 H₂ + O₂ → 2 H₂O.",
+              "You start with 6 mol H₂ and 5 mol O₂.",
+              "To use all of the O₂, you need 5 mol O₂ × (2 mol H₂ / 1 mol O₂) = 10 mol H₂.",
+              "You have only 6 mol H₂, so H₂ is the limiting reactant and O₂ is in excess.",
+              "6 mol H₂ × (2 mol H₂O / 2 mol H₂) = 6 mol H₂O, so the reaction makes 6 mol H₂O."
+            ],
             "eligible": true,
             "firstAttempt": true
           }
@@ -1200,6 +1224,10 @@
           }
         },
         {
+          "type": "checking",
+          "index": 1
+        },
+        {
           "type": "item",
           "index": 2,
           "item": {
@@ -1220,6 +1248,18 @@
             "index": 2,
             "planIndex": 0
           }
+        },
+        {
+          "type": "checking",
+          "index": 2
+        },
+        {
+          "type": "checking_done",
+          "index": 1
+        },
+        {
+          "type": "checking_done",
+          "index": 2
         },
         {
           "type": "item",
@@ -1406,6 +1446,7 @@
               "text": "708 tulips"
             },
             "explanation": "Multiply the two counts: 12 × 59 = 708 tulips.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           }

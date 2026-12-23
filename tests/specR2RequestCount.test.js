@@ -111,7 +111,7 @@ function usage(sessionId) {
   const Database = require('better-sqlite3');
   const sqlite = new Database(server.dbPath, { readonly: true });
   try {
-    return sqlite.prepare("SELECT route, kind, answered FROM usage WHERE session_id = ? AND kind <> 'session' ORDER BY ts, id").all(sessionId);
+    return sqlite.prepare("SELECT route, call_type, kind, answered FROM usage WHERE session_id = ? AND kind <> 'session' ORDER BY ts, id").all(sessionId);
   } finally {
     sqlite.close();
   }
@@ -157,7 +157,7 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
   });
 
   test('ordinary question: 2 model calls (the answer, then its card), 1 counted turn', async () => {
-    const q = `${CHEM_FOLLOWUP.question} MOCK_SAY_B64:${b64(CHEM_FOLLOWUP.card)}`;
+    const q = `${CHEM_FOLLOWUP.question} MOCK_STEP2_B64:${b64(JSON.stringify(CHEM_FOLLOWUP.stepTwo))} MOCK_SAY_B64:${b64(CHEM_FOLLOWUP.card)}`;
     const m = await measure(s, 2, () => chat(body(s, q)));
     const coach = one(m.result, 'coach');
     assert.equal(coach.status, 'open');
@@ -182,16 +182,16 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
     assert.deepEqual([m.calls, m.counted], [2, 1]);
   });
 
-  test('two-reply coaching exchange: +2 model calls, +2 counted chat turns, no second card', async () => {
-    let total = { calls: 0, counted: 0 };
+  test('two taps (wrong, then right): 1 model call, the smaller question; 0 counted turns, no second card', async () => {
+    const perTap = [];
     let last = null;
     for (const step of CHEM_FOLLOWUP.steps) {
-      const visible = `${step.visible} MOCK_SAY_B64:${b64(step.model)}`;
+      const { visible } = step;
       const st = walk.state;
       // The tap names its option; the server chose the option's letter.
       const label = (/^I picked [A-D]\) (.+)$/.exec(step.visible) || [])[1];
       const hit = (st.choices || []).find((c) => c.label === label);
-      const m = await measure(s, 1, () => chat(body(s, visible, {
+      const m = await measure(s, perTap.length ? 0 : 1, () => chat(body(s, visible, {
         history: walk.history,
         extra: { coach: { messageId: st.messageId, cardId: st.cardId, turn: st.turn, submissionId: rid(), token: st.token, ...step.reply, ...(hit ? { choiceId: hit.id } : {}) } },
       })));
@@ -199,10 +199,9 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
       last = one(m.result, 'coach_state');
       walk.history.push({ role: 'user', content: visible }, { role: 'assistant', content: one(m.result, 'complete').reply });
       walk.state = { ...st, turn: last.turn, token: last.token, choices: last.choices || st.choices };
-      total = { calls: total.calls + m.calls, counted: total.counted + m.counted };
-      assert.deepEqual(m.rows.map((r) => r.route), ['/api/chat']);
+      perTap.push([m.calls, m.counted]);
     }
-    assert.deepEqual(total, { calls: 2, counted: 2 });
+    assert.deepEqual(perTap, [[1, 0], [0, 0]]);
     assert.equal(last.status, 'finished');
     assert.ok(last.practiceOffer, 'the exchange ends with a practice offer');
     offerSkill = last.practiceOffer.skill;
@@ -215,11 +214,11 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
   });
 
   let item = null;
-  test('"Practice this" / "Try one on your own": 1 helper call, 1 counted helper turn', async () => {
-    const m = await measure(s, 1, () => post('/api/practice/items', { sessionId: s, skill: offerSkill || CHEM_SKILL, count: 1, source: { q: CHEM_FOLLOWUP.question } }));
+  test('"Practice this" / "Try one on your own": 1 helper call and, for a question code can check, 1 for its explanation; 1 counted helper turn', async () => {
+    const m = await measure(s, 2, () => post('/api/practice/items', { sessionId: s, skill: offerSkill || CHEM_SKILL, count: 1, source: { q: CHEM_FOLLOWUP.question } }));
     assert.equal(m.result.status, 200, JSON.stringify(m.result.json));
-    assert.deepEqual([m.calls, m.counted], [1, 1]);
-    assert.deepEqual(m.rows.map((r) => r.route), ['/api/practice/items']);
+    assert.deepEqual([m.calls, m.counted], [2, 1]);
+    assert.deepEqual(m.rows.map((r) => [r.route, r.call_type]), [['/api/practice/items', 'practice_item'], ['/api/practice/items', 'practice_explain']]);
     item = m.result.json.items[0];
   });
 
@@ -246,11 +245,12 @@ describe('Spec R2 request counts per case (mock-counted; API.md "Request estimat
     assert.deepEqual([x.calls, x.counted], [0, 0]);
   });
 
-  test('five-question review (plan 3/1/1): 5 helper calls, one per question, 1 counted turn; grading all five: 0', async () => {
-    const m = await measure(s, 5, () => post('/api/practice/items', { sessionId: s, plan: [{ skill: CHEM_SKILL, count: 3 }, { skill: CALC_SKILL, count: 1 }, { skill: MATH_SKILL, count: 1 }], basis: 'saved' }));
+  test('five-question review (plan 3/1/1): 5 helper calls, one per question, plus one for each checked explanation, 1 counted turn; grading all five: 0', async () => {
+    const m = await measure(s, 6, () => post('/api/practice/items', { sessionId: s, plan: [{ skill: CHEM_SKILL, count: 3 }, { skill: CALC_SKILL, count: 1 }, { skill: MATH_SKILL, count: 1 }], basis: 'saved' }));
     assert.equal(m.result.status, 200, JSON.stringify(m.result.json));
     assert.equal(m.result.json.items.length, 5);
-    assert.deepEqual([m.calls, m.counted], [5, 1]);
+    const of = (type) => m.rows.filter((r) => r.call_type === type).length;
+    assert.deepEqual([of('practice_item'), of('practice_explain'), m.calls, m.counted], [5, 1, 6, 1], 'one of the mock\'s chemistry questions is left for this session, the others are counting ones');
     const g = await measure(s, 0, () => post('/api/practice/grade', {
       sessionId: s,
       submissions: m.result.json.items.map((i) => ({ itemToken: i.itemToken, submissionId: rid(), response: i.choices ? { choiceId: i.choices[0].id } : { text: '1' } })),

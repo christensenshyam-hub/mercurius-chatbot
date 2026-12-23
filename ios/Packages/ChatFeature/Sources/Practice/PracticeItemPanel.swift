@@ -34,28 +34,49 @@ public struct PracticeItemPanel: View {
     /// (no submit button; spec §7 test mode withholds feedback).
     let collectsOnly: Bool
     let submitLabel: String
+    /// "Report a problem" beside an explanation's label.
+    let onReport: ((ReportReason) -> Void)?
 
     @State private var feedbackTyped = ""
     @FocusState private var answerFocused: Bool
 
     public init(state: PracticeItemState, notice: String?, driver: any PracticeItemDriving,
-                collectsOnly: Bool = false, submitLabel: String = PracticeView.submitLabel) {
+                collectsOnly: Bool = false, submitLabel: String = PracticeView.submitLabel,
+                onReport: ((ReportReason) -> Void)? = nil) {
         self.state = state
         self.notice = notice
         self.driver = driver
         self.collectsOnly = collectsOnly
         self.submitLabel = submitLabel
+        self.onReport = onReport
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
             itemCard(state)
+            if state.isBeingChecked { checkingRow }
             if let result = state.result {
                 verdictCard(state, result: result)
             }
         }
         // A draft belongs to its item's question: the next item starts empty.
         .onChange(of: state.item.itemId) { _, _ in feedbackTyped = "" }
+    }
+
+    private var checkingRow: some View {
+        HStack(spacing: BrandSpacing.sm) {
+            ProgressView().controlSize(.small)
+            Text(PracticeView.checkingCopy)
+                .font(BrandFont.caption)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The label under something Merc wrote. A reported item takes no more.
+    private func explanationFooter(_ state: PracticeItemState, checked: Bool) -> some View {
+        ExplanationFooter(checked: checked, onReport: state.reported ? nil : onReport)
     }
 
     // MARK: - The item
@@ -227,11 +248,12 @@ public struct PracticeItemPanel: View {
             if correct {
                 // Spec §7: for correct reasoning, briefly reinforce and move
                 // on. No new question follows a correct item.
-                if let explanation = result.explanation {
+                if let explanation = state.resultExplanation {
                     Text(InlineMarkdown.attributed(explanation))
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.text)
                         .fixedSize(horizontal: false, vertical: true)
+                    explanationFooter(state, checked: result.checked)
                 }
             } else {
                 if let slip = PracticeItemState.slipNote(reason: result.reason) {
@@ -272,6 +294,8 @@ public struct PracticeItemPanel: View {
             if let question = feedback.question, feedback.isOpen {
                 feedbackQuestion(state, feedback: feedback, question: question)
             }
+            // The verdict and the question are Merc's own words, always.
+            if feedback.hasMercsWords { explanationFooter(state, checked: false) }
         }
         if state.feedbackInFlight {
             HStack(spacing: BrandSpacing.sm) {
@@ -421,6 +445,7 @@ public struct PracticeItemPanel: View {
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
+                explanationFooter(state, checked: state.isExplanationChecked)
             }
             .padding(BrandSpacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)

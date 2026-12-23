@@ -10,11 +10,14 @@ enum ChatAnnouncement {
     /// reply that arrived (with its question, if it asks one — that is what
     /// the student must act on) or one that didn't. A photo turn that came
     /// back to the composer unsent (`photoLimitNotice`) says why instead.
+    /// `mayAskAgain`: a tapped answer was replied to, and the card's next
+    /// question may still be on its way.
     static func afterPhaseChange(
         from old: ChatViewModel.Phase,
         to new: ChatViewModel.Phase,
         latest: ChatMessage?,
-        photoLimitNotice: String? = nil
+        photoLimitNotice: String? = nil,
+        mayAskAgain: Bool = false
     ) -> String? {
         let wasReplying = old == .sending || old == .streaming
         guard wasReplying else { return nil }
@@ -26,12 +29,79 @@ enum ChatAnnouncement {
             if let question = question(in: latest.content) {
                 return "Merc replied. Question: \(question)"
             }
+            if mayAskAgain { return "Merc replied. \(MercAsksCard.pendingCopy)" }
             return "Merc replied."
         case .failed(let reason, _):
             return "Merc's reply didn't arrive. \(reason)"
         case .sending, .streaming:
             return nil
         }
+    }
+
+    /// After a "Merc asks" card changed: what became of the student's answer,
+    /// the question that took its place, how the card ended, or the help that
+    /// came into it. Nil when nothing new is on it, or the reply already
+    /// said it (an older server's, or one that takes the question back).
+    /// `saysHeld` is false while the reply's own failure is announced.
+    static func cardChange(from old: CoachCardState, to new: CoachCardState, saysHeld: Bool = true) -> String? {
+        guard !new.isInvalidated else { return nil }
+        let face = CoachCardFace(new)
+        var lines: [String?] = []
+        func verdict() {
+            let missed = new.picks?.last?.result == .incorrect
+            if missed, face.feedback?.hasPrefix("Not quite") != true { lines.append("Not quite") }
+            lines.append(face.feedback)
+        }
+        if let ending = face.ending, !old.isClosed {
+            switch ending {
+            case .closed: lines = ["Merc's question is closed", face.notice]
+            case .byMerc: lines = [ending.note, face.help?.text]
+            case .done: if new.resolution != nil { lines = ["Correct"] }
+            case .explained: verdict()
+            }
+            if ending != .done, let answer = new.resolution?.answer { lines.append("The answer is \(answer.correctLabel)") }
+            lines.append(face.why)
+            if let first = face.first { lines += ["\(CoachCardFace.firstQuestionLabel): the answer was \(first.answer)", first.why] }
+        } else if new.status == .open, let turn = new.card?.turn, let before = old.card, turn > before.turn {
+            // Set aside, or the same question again: the reply says it all.
+            guard new.card?.prompt != before.prompt else { return nil }
+            verdict()
+            lines.append("New question: \(face.prompt)")
+        } else if face.isHeld, old.heldChoiceId == nil {
+            if saysHeld { lines = [MercAsksCard.heldCopy, MercAsksCard.resendLabel] }
+        } else if new.help != old.help {
+            lines = [face.help?.text]
+        }
+        return sentences(lines)
+    }
+
+    /// The same for every card of the thread that was already in it.
+    static func cardChanges(from old: [UUID: CoachCardState], to new: [UUID: CoachCardState],
+                            saysHeld: Bool = true) -> String? {
+        let lines = new.compactMap { id, card in
+            old[id].flatMap { $0 == card ? nil : cardChange(from: $0, to: card, saysHeld: saysHeld) }
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
+    /// Help inside a card is on its way, or isn't coming. (Support speaks for
+    /// itself, and help that came is a change of the card.)
+    static func helpChange(from old: [UUID: CoachHelpProgress], to new: [UUID: CoachHelpProgress]) -> String? {
+        for (id, progress) in new where old[id] != progress {
+            switch progress {
+            case .loading(let kind): return MercAsksCard.loadingHelpCopy(kind)
+            case .failed(_, let message): return message
+            case .support: continue
+            }
+        }
+        return nil
+    }
+
+    private static func sentences(_ lines: [String?]) -> String? {
+        let spoken = lines.compactMap { $0 }.map { InlineMarkdown.spoken($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { $0.last.map { ".!?…".contains($0) } == true ? $0 : $0 + "." }
+        return spoken.isEmpty ? nil : spoken.joined(separator: " ")
     }
 
     /// After a [Q] option is picked and graded on the device.

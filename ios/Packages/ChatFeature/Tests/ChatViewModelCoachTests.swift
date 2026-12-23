@@ -86,12 +86,13 @@ private func until(_ condition: @MainActor () -> Bool, _ what: String = "conditi
 private func makeModel(_ client: CoachStreamClient, store: ChatStore? = nil, coach: Bool = true,
                        tutoringDefault: TutoringStyle = .answerFirst,
                        achievements: AchievementStore? = nil,
-                       retrier: CoachRetrying? = nil,
+                       retrier: CoachRetrying? = nil, helper: CoachHelping? = nil,
                        modeClient: FakeModeClient = FakeModeClient()) -> ChatViewModel {
     let model = ChatViewModel(chatClient: client, modeClient: modeClient,
                               sessionIdProvider: { "session-coach" }, store: store,
                               achievementStore: achievements)
-    model.configureCoach(isEnabled: { coach }, tutoringDefault: { tutoringDefault }, retrier: retrier)
+    model.configureCoach(isEnabled: { coach }, tutoringDefault: { tutoringDefault }, retrier: retrier,
+                         helper: helper)
     return model
 }
 
@@ -648,5 +649,291 @@ struct ChatViewModelCoachTests {
         // The card arrives before `complete`: wait until the stream has
         // processed it too (its streak, its final text), or a test races it.
         await until({ model.cardStreamCount == 0 }, "stream \(index) done")
+    }
+}
+
+// MARK: - R2 fixes pass 2: help inside the card, and openCard
+
+/// Help that waits until the test answers it.
+private final class StubCoachHelper: CoachHelping, @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: CheckedContinuation<CoachHelpReply, Error>?
+    private var asked: [(id: String, card: OpenCardPayload, kind: CoachHelpKind)] = []
+
+    var calls: [(id: String, card: OpenCardPayload, kind: CoachHelpKind)] { lock.withLock { asked } }
+
+    func coachHelp(sessionId: String, requestId: String, card: OpenCardPayload,
+                   kind: CoachHelpKind) async throws -> CoachHelpReply {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.withLock {
+                asked.append((requestId, card, kind))
+                waiting = continuation
+            }
+        }
+    }
+
+    @MainActor
+    func answer(_ result: Result<CoachHelpReply, Error>) async {
+        await until({ self.lock.withLock { self.waiting != nil } }, "a help request")
+        let continuation = lock.withLock { () -> CheckedContinuation<CoachHelpReply, Error>? in
+            defer { waiting = nil }
+            return waiting
+        }
+        continuation?.resume(with: result)
+    }
+}
+
+private func helped(_ status: CoachStateEvent.Status, turn: Int, token: String) -> CoachHelpReply {
+    let answer = CoachResolution.Answer(correctChoiceId: "a", correctLabel: "3x²", why: "The inside's derivative goes in front.")
+    let resolution = CoachResolution(by: .merc, outcome: .explained, answer: answer)
+    return CoachHelpReply(text: "The inside changes too.", resolved: status != .open,
+                          state: CoachStateEvent(requestId: nil, messageId: "m1", cardId: "c1", turn: turn, status: status,
+                                                 token: token, resolution: status == .open ? nil : resolution))
+}
+
+@Suite("ChatViewModel: help inside the card (R2 fixes pass 2)")
+@MainActor
+struct ChatViewModelCardHelpTests {
+    private func open(_ helper: StubCoachHelper, store: ChatStore? = nil) async -> (ChatViewModel, CoachStreamClient, UUID) {
+        let client = CoachStreamClient()
+        let model = makeModel(client, store: store, helper: helper)
+        model.draft = "Differentiate sin(x²)."
+        model.send()
+        await until({ client.callCount == 1 }, "request")
+        let rid = client.options[0].requestId
+        await client.emit(.delta(text: "2x cos(x²)"), on: 0)
+        await client.emit(Frames.done(rid), on: 0)
+        await client.emit(Frames.card(requestId: rid), on: 0)
+        await client.emit(Frames.complete("2x cos(x²)"), on: 0)
+        await client.finish(0)
+        await until({ model.phase == .idle && model.messages.last?.coach?.status == .open }, "the card")
+        return (model, client, model.messages.last!.id)
+    }
+
+    @Test("Help comes into the card: no bubble, no chat turn, and the card stays answerable with its new token")
+    func staysOpen() async {
+        let helper = StubCoachHelper()
+        let (model, client, id) = await open(helper)
+        let count = model.messages.count
+        #expect(model.requestCardHelp(messageId: id, kind: .explainSimply))
+        #expect(model.cardHelp[id] == .loading(.explainSimply))
+        #expect(!model.requestCardHelp(messageId: id, kind: .explainSimply), "one at a time")
+        await helper.answer(.success(helped(.open, turn: 0, token: "tok-h")))
+        await until({ model.cardHelp[id] == nil }, "the help")
+        #expect(helper.calls[0].card == OpenCardPayload(messageId: "m1", cardId: "c1", turn: 0, token: "tok"))
+        #expect(model.messages.count == count && client.callCount == 1)
+        let card = model.messages.last?.coach
+        #expect(card?.status == .open && card?.help?.text == "The inside changes too." && card?.help?.checked == false)
+        #expect(model.answerCard(messageId: id, choiceId: "a"))
+        await until({ client.callCount == 2 }, "the reply")
+        #expect(client.options[1].coach?.token == "tok-h")
+    }
+
+    @Test("Help that gives the answer away closes the card as Merc's, never as the student's")
+    func resolves() async {
+        let helper = StubCoachHelper()
+        let (model, _, id) = await open(helper)
+        model.requestCardHelp(messageId: id, kind: .explainMore)
+        await helper.answer(.success(helped(.explained, turn: 1, token: "tok-1")))
+        await until({ model.messages.last?.coach?.status == .explained }, "the card is over")
+        let card = model.messages.last!.coach!
+        #expect(CoachCardFace(card).ending == .byMerc)
+        #expect(card.replies == 0 && card.picks == nil, "not an answer of the student's")
+        #expect(!model.answerCard(messageId: id, choiceId: "a"))
+    }
+
+    @Test("Help that fails says why in the card, and the same help asked again keeps its request id")
+    func failure() async {
+        let helper = StubCoachHelper()
+        let (model, _, id) = await open(helper)
+        model.requestCardHelp(messageId: id, kind: .explainSimply)
+        await helper.answer(.failure(CoachHelpError.failed(message: nil)))
+        await until({ model.cardHelp[id] == .failed(.explainSimply, message: ChatViewModel.helpFailedCopy) }, "the failure")
+        #expect(model.messages.last?.coach?.status == .open)
+        model.requestCardHelp(messageId: id, kind: .explainSimply)
+        await until({ helper.calls.count == 2 }, "again")
+        #expect(helper.calls[0].id == helper.calls[1].id)
+        await helper.answer(.failure(APIError.crisisSupport(message: "x")))
+        await until({ model.cardHelp[id] == .support }, "support")
+        model.dismissCard(messageId: id)
+        #expect(model.cardHelp[id] == nil)
+    }
+
+    @Test("Answering while help is on its way drops the help")
+    func answeredMeanwhile() async {
+        let helper = StubCoachHelper()
+        let (model, client, id) = await open(helper)
+        model.requestCardHelp(messageId: id, kind: .explainSimply)
+        await until({ helper.calls.count == 1 }, "asked")
+        #expect(model.answerCard(messageId: id, choiceId: "b"))
+        #expect(model.cardHelp[id] == nil)
+        await helper.answer(.success(helped(.open, turn: 0, token: "tok-h")))
+        await until({ client.callCount == 2 }, "the reply")
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(model.messages.first { $0.id == id }?.coach?.help == nil)
+        #expect(client.options[1].coach?.token == "tok")
+    }
+
+    @Test("A server without the route: the same help as a chat turn, as before")
+    func olderServer() async {
+        let helper = StubCoachHelper()
+        let (model, client, id) = await open(helper)
+        model.requestCardHelp(messageId: id, kind: .showSteps)
+        await helper.answer(.failure(CoachHelpError.unsupported))
+        await until({ client.callCount == 2 }, "the turn")
+        #expect(client.options[1].directive == .showSteps)
+        #expect(model.cardHelp[id] == nil)
+    }
+
+    @Test("A tap the server no longer takes says why, and the card reads Closed, not Done")
+    func cardOver() async {
+        let helper = StubCoachHelper()
+        let (model, client, id) = await open(helper)
+        model.requestCardHelp(messageId: id, kind: .explainSimply)
+        await helper.answer(.failure(CoachHelpError.cardOver(.closed, message: "That question is finished.")))
+        await until({ model.messages.last?.coach?.status == .finished }, "closed")
+        let face = CoachCardFace(model.messages.last!.coach!)
+        #expect(face.ending == .closed && face.notice == "That question is finished.")
+        #expect(client.callCount == 1 && model.cardHelp[id] == nil)
+    }
+
+    @Test("A card too old for help: it closes, and the help comes as a chat turn", arguments: [CoachRejectionCode.staleToken, .invalid])
+    func cardTooOld(code: CoachRejectionCode) async {
+        let helper = StubCoachHelper()
+        let (model, client, id) = await open(helper)
+        model.requestCardHelp(messageId: id, kind: .explainSimply)
+        await helper.answer(.failure(CoachHelpError.cardOver(code, message: "Not open any more.")))
+        await until({ client.callCount == 2 }, "the turn")
+        #expect(client.options[1].directive == .explainSimply && client.options[1].openCard == nil)
+        let face = CoachCardFace(model.messages.first { $0.id == id }!.coach!)
+        #expect(face.ending == .closed && face.notice == nil)
+    }
+
+    // MARK: The stream ends between answer_done and coach_state
+
+    /// Tap `a`, get Merc's line, then lose the stream.
+    private func cutOff(store: ChatStore? = nil) async -> (ChatViewModel, CoachStreamClient, UUID) {
+        let (model, client, id) = await open(StubCoachHelper(), store: store)
+        #expect(model.answerCard(messageId: id, choiceId: "a"))
+        await until({ client.callCount == 2 }, "the tap")
+        await client.emit(.delta(text: "Not quite: that is the inside."), on: 1)
+        await client.emit(Frames.done(client.options[1].requestId, "m2"), on: 1)
+        await until({ model.phase == .idle }, "answer done")
+        return (model, client, id)
+    }
+
+    private func state(_ model: ChatViewModel, _ id: UUID) -> CoachCardState? { model.messages.first { $0.id == id }?.coach }
+
+    @Test("Dropped before coach_state: the choice is held, Try again sends the same one, and the second question arrives")
+    func droppedBeforeState() async {
+        let (model, client, id) = await cutOff()
+        #expect(state(model, id)?.mayAskAgain == true)
+        await client.fail(1, APIError.connectionLost)
+        await until({ self.state(model, id)?.heldChoiceId == "a" }, "held")
+        #expect(!model.canAnswerCard(id) && !model.answerCard(messageId: id, choiceId: "b"))
+        #expect(!model.requestCardHelp(messageId: id, kind: .explainSimply))
+        model.draft = "3x"
+        #expect(model.composerReplyCandidate == nil, "typed words are a new question now")
+        #expect(model.canResendCardReply(id))
+        let count = model.messages.count
+        #expect(model.resendCardReply(messageId: id))
+        await until({ client.callCount == 3 }, "again")
+        #expect(client.options[2].coach?.choiceId == "a")
+        #expect(client.options[2].coach?.submissionId == client.options[1].coach?.submissionId)
+        #expect(client.histories[2].last?.role == "user")
+        #expect(model.messages.count == count, "no second bubble for either of them")
+        let rid = client.options[2].requestId
+        await client.emit(.delta(text: "Not quite: that is the inside."), on: 2)
+        await client.emit(Frames.done(rid, "m2"), on: 2)
+        await client.emit(.coachState(CoachStateEvent(
+            requestId: rid, messageId: "m2", cardId: "c1", turn: 1, status: .open, prompt: "Second?",
+            choices: [CoachChoice(id: "a", label: "x"), CoachChoice(id: "b", label: "y")], token: "tok2", step: 2,
+            pick: CoachPick(choiceId: "a", result: .incorrect))), on: 2)
+        await until({ self.state(model, id)?.card?.prompt == "Second?" }, "the second question")
+        await client.finish(2)
+        #expect(model.canAnswerCard(id))
+    }
+
+    @Test("Relaunched in that gap: the choice comes back held")
+    func relaunchedBeforeState() async {
+        let store = InMemoryChatStore()
+        let (_, _, id) = await cutOff(store: store)
+        let client = CoachStreamClient()
+        let model = makeModel(client, store: store)
+        #expect(state(model, id)?.heldChoiceId == "a" && model.canResendCardReply(id))
+        let count = model.messages.count
+        #expect(model.resendCardReply(messageId: id))
+        await until({ client.callCount == 1 }, "again")
+        #expect(client.options[0].coach?.choiceId == "a" && model.messages.count == count)
+    }
+
+    @Test("The first try is still being finished there: the choice stays held; any other refusal closes the card")
+    func refusedAgain() async {
+        for (code, held) in [("duplicate_submission", "a" as String?), ("stale_turn", nil)] {
+            let (model, client, id) = await cutOff()
+            await client.finish(1)
+            await until({ model.canResendCardReply(id) }, "held")
+            #expect(model.resendCardReply(messageId: id))
+            await client.emit(.coachRejected(code: code, message: "No."), on: 2)
+            await until({ model.phase == .failed(reason: "No.", isRetryable: false) }, "refused")
+            #expect(state(model, id)?.heldChoiceId == held)
+            #expect(CoachCardFace(state(model, id)!).ending == (held == nil ? .closed : nil))
+            #expect(model.canResendCardReply(id) == (held != nil))
+        }
+    }
+
+    @Test("A tap the server never got, or turned down, leaves every option open")
+    func neverTaken() async {
+        for error in [APIError.offline, .rateLimited(retryAfter: nil)] {
+            let (model, client, id) = await open(StubCoachHelper())
+            #expect(model.answerCard(messageId: id, choiceId: "a"))
+            await until({ client.callCount == 2 }, "the tap")
+            await client.fail(1, error)
+            await until({ if case .failed = model.phase { return true }; return false }, "failed")
+            #expect(state(model, id)?.heldChoiceId == nil && model.canAnswerCard(id))
+        }
+    }
+
+    @Test("A folded card is still named by the turns after the first, and closes when one gives it away",
+          arguments: [true, false])
+    func foldedCardIsNamed(movedOn: Bool) async {
+        let (model, client, id) = await open(StubCoachHelper())
+        if movedOn { model.dismissCard(messageId: id) }
+        for (index, text) in ["Differentiate cos(x²).", "So what was the answer to your question?"].enumerated() {
+            model.draft = text
+            model.send()
+            await until({ client.callCount == index + 2 }, "turn")
+            #expect(client.options[index + 1].openCard?.cardId == "c1")
+            let rid = client.options[index + 1].requestId
+            await client.emit(.delta(text: "Three x squared."), on: index + 1)
+            await client.emit(Frames.done(rid, "m\(index + 2)"), on: index + 1)
+            if index == 1 {
+                await client.emit(.coachState(helped(.explained, turn: 1, token: "tok-1").state), on: index + 1)
+            }
+            await client.emit(Frames.complete("Three x squared."), on: index + 1)
+            await client.finish(index + 1)
+            await until({ model.phase == .idle && model.cardStreamCount == 0 }, "answered")
+        }
+        #expect(state(model, id).map { CoachCardFace($0).ending } == .byMerc)
+    }
+
+    @Test("A chip under the answer names the open card; the relay closing it shows as Merc's")
+    func openCardOnAChip() async {
+        let (model, client, id) = await open(StubCoachHelper())
+        #expect(client.options[0].openCard == nil, "no card yet")
+        #expect(model.requestDirectHelp(CoachDirective.explainSimply))
+        await until({ client.callCount == 2 }, "the directive")
+        #expect(client.options[1].openCard == OpenCardPayload(messageId: "m1", cardId: "c1", turn: 0, token: "tok"))
+        #expect(client.options[1].coach == nil)
+        let rid = client.options[1].requestId
+        await client.emit(.delta(text: "Three x squared goes in front."), on: 1)
+        await client.emit(Frames.done(rid, "m2"), on: 1)
+        await client.emit(.coachState(helped(.explained, turn: 1, token: "tok-1").state), on: 1)
+        await client.emit(Frames.complete("Three x squared goes in front."), on: 1)
+        await client.finish(1)
+        await until({ model.phase == .idle }, "idle")
+        let card = model.messages.first { $0.id == id }?.coach
+        #expect(card.map { CoachCardFace($0).ending } == .byMerc)
+        #expect(model.messages.last?.content == "Three x squared goes in front.")
     }
 }

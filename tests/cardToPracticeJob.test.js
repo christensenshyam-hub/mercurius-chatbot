@@ -89,8 +89,12 @@ async function counter(name, labels) {
   return line ? Number(line.split(' ').pop()) : 0;
 }
 
+// A limiting-reactant question is one code can check: its explanation is a call
+// of its own, and no turn.
+const ITEM_AND_EXPLANATION = [['/api/practice/jobs', 'practice_item', 0, 'ok', 1], ['/api/practice/jobs', 'practice_explain', 0, 'ok', 0]];
+
 describe('a card, then practice as a job', () => {
-  const asked = `${FX.question} MOCK_SAY_B64:${b64(FX.card)}`;
+  const asked = `${FX.question} MOCK_STEP2_B64:${b64(JSON.stringify(FX.stepTwo))} MOCK_SAY_B64:${b64(FX.card)}`;
   const history = [];
   let coach;
   let first;
@@ -104,21 +108,22 @@ describe('a card, then practice as a job', () => {
   });
 
   test('"Practice this": the frame\'s skill and the student\'s problem make one question on that skill', async () => {
-    const { result, log } = await logged(1, () => job({ skill: coach.skill, source: { q: FX.question }, basis: 'source' }));
+    const { result, log } = await logged(2, () => job({ skill: coach.skill, source: { q: FX.question }, basis: 'source' }));
     assert.deepEqual([result.status, result.short, result.requested, result.items.length], ['done', false, 1, 1]);
     [first] = result.items;
     assert.deepEqual([first.index, first.origin], [0, 'practice']);
     assert.deepEqual(first.skill, coach.skill, 'the card and its practice are saved as one skill');
     assert.notEqual(first.question, FX.question);
-    assert.deepEqual(log, [['/api/practice/jobs', 'practice_item', 0, 'ok', 1]]);
+    assert.deepEqual(log, ITEM_AND_EXPLANATION);
     assert.deepEqual(rows('SELECT request, status FROM practice_jobs WHERE session_id = ?', s), [{ request: null, status: 'done' }], 'the student\'s problem is not kept');
   });
 
   test('the card can still be answered after it; its offer makes another question on the same skill', async () => {
     let state = { ...coach, turn: 0, choices: coach.card.choices };
+    const before = calls().length;
     for (const step of FX.steps) {
       const label = /^I picked [A-D]\) (.+)$/.exec(step.visible)[1];
-      const content = `${step.visible} MOCK_SAY_B64:${b64(step.model)}`;
+      const content = step.visible;
       const fr = await chat(content, {
         history,
         coach: {
@@ -131,12 +136,14 @@ describe('a card, then practice as a job', () => {
       history.push({ role: 'user', content }, { role: 'assistant', content: one(fr, 'complete').reply });
     }
     assert.equal(state.status, 'finished');
+    await waitFor(() => calls().length - before, (k) => k >= 1);
+    assert.deepEqual(calls().slice(before).map((u) => [u.route, u.call_type, u.answered]), [['/api/chat', 'card_step2', 0]], 'two taps: no tutor call, no turn');
     assert.deepEqual(state.practiceOffer.skill, coach.skill);
-    const { result, log } = await logged(1, () => job({ skill: state.practiceOffer.skill, source: { q: FX.question }, basis: 'source', avoid: [first.question] }));
+    const { result, log } = await logged(2, () => job({ skill: state.practiceOffer.skill, source: { q: FX.question }, basis: 'source', avoid: [first.question] }));
     assert.equal(result.items.length, 1);
     assert.notEqual(result.items[0].question, first.question);
     assert.deepEqual(result.items[0].skill, coach.skill);
-    assert.deepEqual(log, [['/api/practice/jobs', 'practice_item', 0, 'ok', 1]]);
+    assert.deepEqual(log, ITEM_AND_EXPLANATION);
   });
 
   test('its question is graded, coached and explained like any other', async () => {
@@ -150,13 +157,18 @@ describe('a card, then practice as a job', () => {
   test('a question cut off once: the second try has its own row, still one turn', async () => {
     const { result, log } = await logged(2, () => job({ skill: coach.skill, source: { q: `${FX.question} MOCK_ITEM:max_tokens` } }));
     assert.equal(result.items.length, 1);
-    assert.deepEqual(log.map(([, type, tries, validation]) => [type, tries, validation]), [['practice_item', 0, 'max_tokens'], ['practice_item', 1, 'ok']]);
+    // The brief asks for a problem code can check; this mock question isn't one, and the ledger says so.
+    assert.deepEqual(log.map(([, type, tries, validation]) => [type, tries, validation]), [['practice_item', 0, 'max_tokens'], ['practice_item', 1, 'unaudited_none']]);
     assert.equal(log.filter((r) => r[4] === 1).length, 1);
   });
 
   test('the counters keep cards, replies and practice apart', async () => {
     assert.equal(await counter('coach_card_total', { status: 'open' }), 1);
     assert.equal(await counter('coach_reply_total', { status: 'finished' }), 1);
+    assert.equal(await counter('coach_tap_total', { step: '1', result: 'incorrect' }), 1);
+    assert.equal(await counter('coach_tap_total', { step: '2', result: 'correct' }), 1);
+    assert.equal(await counter('coach_step_two_total', { status: 'shown' }), 1);
+    assert.equal(await counter('coach_resolved_total', { by: 'student', outcome: 'correct' }), 1);
     assert.equal(await counter('practice_total', { route: 'jobs', status: 'ok' }), 3);
     assert.equal(await counter('practice_total', { route: 'items', status: 'ok' }), 0);
     assert.equal(await counter('practice_total', { route: 'grade', status: 'graded' }), 1);

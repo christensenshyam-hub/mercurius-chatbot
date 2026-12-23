@@ -25,12 +25,9 @@ const sid = () => `pr_${crypto.randomBytes(12).toString('hex')}`;
 const rid = () => crypto.randomUUID();
 const MATH = { version: 1, subject: 'Math', topic: 'Arithmetic', skill: 'Multiplication', objective: 'Multiply two whole numbers.' };
 const item = (o = {}) => ({ responseType: 'numeric', question: 'What is 7 times 8?', answer: { value: 56, unit: '' }, explanation: '7 × 8 = 56.', ...o });
-// The model saying it can't, in the reply's own fields.
-const CANNOT = {
-  fit: 'cannot_generate', item_type: 'choice', question: '', option_a: null, option_b: null, option_c: null, option_d: null, key: null,
-  misconception_a: null, misconception_b: null, misconception_c: null, misconception_d: null,
-  numeric_value: null, numeric_unit: null, tolerance_abs: null, tolerance_rel: null, hint: '', explanation: '',
-};
+// The model saying it can't (the mock fills in the reply's own fields: written
+// out they no longer fit the source's 600 characters).
+const CANNOT = { status: 'cannot_generate' };
 const script = (first, repair) => [
   first ? `MOCK_PRACTICE_B64:${b64(JSON.stringify(first))}` : '',
   repair ? `MOCK_PRACTICE_REPAIR_B64:${b64(JSON.stringify(repair))}` : '',
@@ -140,7 +137,7 @@ describe('POST /api/practice/items', () => {
     assert.deepEqual([r.json.items.length, r.json.repaired, r.json.short], [1, true, false]);
     const calls = callsWith(servers.on, marker);
     assert.equal(calls.length, 2);
-    assert.match(JSON.stringify(calls[1].messages), /could not be used: the explanation did not state the keyed answer/);
+    assert.match(JSON.stringify(calls[1].messages), /could not be used: the explanation stated a false equation/);
   });
 
   test('still invalid after the second try → 422 invalid_result, exactly two calls, never a made-up item', async () => {
@@ -158,12 +155,12 @@ describe('POST /api/practice/items', () => {
     assert.deepEqual([r.status, r.json.error, r.json.retryable], [422, 'invalid_result', true]);
   });
 
-  test('the supported failure state: cannot_generate → 422, no second try', async () => {
+  test('the supported failure state: cannot_generate twice → 422', async () => {
     const s = sid();
     const marker = `cg_${crypto.randomBytes(3).toString('hex')}`;
-    const r = await items(servers.on, s, { source: { q: `${marker} ${script(CANNOT)}` } });
+    const r = await items(servers.on, s, { source: { q: `${marker} ${script(CANNOT, CANNOT)}` } });
     assert.deepEqual([r.status, r.json.error], [422, 'cannot_generate']);
-    assert.equal(callsWith(servers.on, marker).length, 1);
+    assert.equal(callsWith(servers.on, marker).length, 2);
   });
 
   test('fewer valid items than asked → the valid subset, short: true', async () => {

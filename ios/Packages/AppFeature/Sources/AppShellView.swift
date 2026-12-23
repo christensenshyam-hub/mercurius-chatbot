@@ -252,7 +252,8 @@ struct AppShellView: View {
             model.configureCoach(
                 isEnabled: { flag.isOn },
                 tutoringDefault: { TutoringPreferenceStore.storedDefault(in: UserDefaultsPreferenceStore()) },
-                retrier: apiClient
+                retrier: apiClient,
+                helper: apiClient
             )
             // Spec R2 Pass 3: eligible new questions' skills reach the
             // on-device study bank, only once the student opted in.

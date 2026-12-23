@@ -23,7 +23,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           }
         ],
         "sessionId": "{{sid}}",
@@ -108,7 +108,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
+            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsIndoeSI6IlRoZSBkZXJpdmF0aXZlIG9mIHjCsyBpcyAzeMKyLCBhbmQgdGhlIGNoYWluIHJ1bGUgcHV0cyBpdCBpbiBmcm9udCBvZiB0aGUgY29zaW5lLiIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
           }
         ],
         "sessionId": "{{sid}}",
@@ -486,6 +486,7 @@
               "text": "−6x sin(3x²)"
             },
             "explanation": "Chain rule: the derivative of cos(u) is −sin(u), times u′ = 6x, so the derivative is −6x sin(3x²).",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           }
@@ -530,7 +531,15 @@
               "unit": "mol H₂O",
               "text": "6 mol H₂O"
             },
-            "explanation": "2H₂ + O₂ → 2H₂O. 6 mol H₂ needs only 3 mol O₂, so hydrogen is limiting and 6 mol H₂O form.",
+            "explanation": "The balanced equation is 2 H₂ + O₂ → 2 H₂O.\n\nYou start with 6 mol H₂ and 5 mol O₂.\n\nTo use all of the O₂, you need 5 mol O₂ × (2 mol H₂ / 1 mol O₂) = 10 mol H₂.\n\nYou have only 6 mol H₂, so H₂ is the limiting reactant and O₂ is in excess.\n\n6 mol H₂ × (2 mol H₂O / 2 mol H₂) = 6 mol H₂O, so the reaction makes 6 mol H₂O.\n\nThe answer is 6 mol H₂O.",
+            "checked": true,
+            "steps": [
+              "The balanced equation is 2 H₂ + O₂ → 2 H₂O.",
+              "You start with 6 mol H₂ and 5 mol O₂.",
+              "To use all of the O₂, you need 5 mol O₂ × (2 mol H₂ / 1 mol O₂) = 10 mol H₂.",
+              "You have only 6 mol H₂, so H₂ is the limiting reactant and O₂ is in excess.",
+              "6 mol H₂ × (2 mol H₂O / 2 mol H₂) = 6 mol H₂O, so the reaction makes 6 mol H₂O."
+            ],
             "eligible": true,
             "firstAttempt": true
           }
@@ -569,6 +578,7 @@
           }
         ],
         "workedExplanation": null,
+        "checked": false,
         "turn": 0,
         "token": "{{tok:4}}"
       }
@@ -1135,6 +1145,7 @@
               "text": "260 pages"
             },
             "explanation": "Multiply the two counts: 5 × 52 = 260 pages.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           },
@@ -1151,6 +1162,7 @@
               "text": "440 seats"
             },
             "explanation": "Multiply the two counts: 8 × 55 = 440 seats.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           },
@@ -1167,6 +1179,7 @@
               "text": "318 stamps"
             },
             "explanation": "Multiply the two counts: 6 × 53 = 318 stamps.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           },
@@ -1183,6 +1196,7 @@
               "text": "504 eggs"
             },
             "explanation": "Multiply the two counts: 9 × 56 = 504 eggs.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           },
@@ -1199,6 +1213,7 @@
               "text": "378 tulips"
             },
             "explanation": "Multiply the two counts: 7 × 54 = 378 tulips.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           },
@@ -1215,6 +1230,7 @@
               "text": "570 pages"
             },
             "explanation": "Multiply the two counts: 10 × 57 = 570 pages.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           },
@@ -1231,6 +1247,7 @@
               "text": "780 seats"
             },
             "explanation": "Multiply the two counts: 13 × 60 = 780 seats.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           },
@@ -1246,6 +1263,7 @@
               "text": "638 stamps"
             },
             "explanation": "Multiply the two counts: 11 × 58 = 638 stamps.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           },
@@ -1261,6 +1279,7 @@
               "text": "854 eggs"
             },
             "explanation": "Multiply the two counts: 14 × 61 = 854 eggs.",
+            "checked": false,
             "eligible": true,
             "firstAttempt": true
           }
@@ -1300,6 +1319,7 @@
           }
         ],
         "workedExplanation": null,
+        "checked": false,
         "turn": 0,
         "token": "{{tok:5}}"
       }

@@ -9,3 +9,6 @@ mid-set and the next one finishing it; another session's 404). Recorded and chec
 `tests/r2PracticeJobWireContract.test.js` (re-record with
 `SPEC_R2_WIRE_RECORD=1 node --test tests/r2PracticeJobWireContract.test.js`), replayed through the app's
 real job client and models by `StudyFeature/Tests/PracticeJobWireReplayTests.swift`.
+
+`live-cards-2026-12-22.json`: seven cards of a live run over the golden set's invented questions. Six passed
+every check and were wrong or broken, one was right but unchecked. Used by `tests/cardTruth.test.js`.

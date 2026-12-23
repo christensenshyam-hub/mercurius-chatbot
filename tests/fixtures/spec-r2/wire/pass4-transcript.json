@@ -30,7 +30,7 @@
   "counts": {
     "demo": {
       "modelCalls": 5,
-      "countedTurns": 4,
+      "countedTurns": 2,
       "photoUploads": 1
     },
     "ignore": {
@@ -119,7 +119,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           }
         ],
         "sessionId": "{{sid}}",
@@ -207,7 +207,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           },
           {
             "role": "assistant",
@@ -240,7 +240,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "That choice would mean the result changes with every number, and here only one condition decides it.\n\n"
+          "text": "Not quite: that option skips the step that decides the result."
         },
         {
           "type": "answer_done",
@@ -256,24 +256,34 @@
           "cardId": "{{cid:1}}",
           "turn": 1,
           "status": "open",
-          "prompt": "After the first step is done, which given value is still left over?",
+          "step": 2,
+          "prompt": "After the reaction, which reactant is all used up?",
           "kind": "single_choice",
           "choices": [
             {
               "id": "a",
-              "label": "The first value"
+              "label": "Oxygen"
             },
             {
               "id": "b",
-              "label": "The second value"
+              "label": "Hydrogen"
+            },
+            {
+              "id": "c",
+              "label": "Neither one"
             }
           ],
+          "itemType": "concept",
+          "pick": {
+            "choiceId": "a",
+            "result": "incorrect"
+          },
           "practiceOffer": null,
           "token": "{{tok:2}}"
         },
         {
           "type": "complete",
-          "reply": "That choice would mean the result changes with every number, and here only one condition decides it.",
+          "reply": "Not quite: that option skips the step that decides the result.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,
@@ -297,7 +307,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
           },
           {
             "role": "assistant",
@@ -313,7 +323,7 @@
           },
           {
             "role": "user",
-            "content": "The first value"
+            "content": "Oxygen"
           }
         ],
         "sessionId": "{{sid}}",
@@ -338,7 +348,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "Exactly. The key insight is that one condition decides the result, which is why the original answer holds.\n\n"
+          "text": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen."
         },
         {
           "type": "answer_done",
@@ -354,6 +364,24 @@
           "cardId": "{{cid:1}}",
           "turn": 2,
           "status": "finished",
+          "pick": {
+            "choiceId": "a",
+            "result": "correct"
+          },
+          "resolution": {
+            "by": "student",
+            "outcome": "correct",
+            "correctChoiceId": "a",
+            "correctLabel": "Oxygen",
+            "why": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen.",
+            "checked": false,
+            "firstTry": false,
+            "first": {
+              "correctChoiceId": "c",
+              "correctLabel": "Stay the same",
+              "why": "The oxygen is all used up, so the extra hydrogen has nothing to react with."
+            }
+          },
           "practiceOffer": {
             "skill": {
               "version": 1,
@@ -367,7 +395,7 @@
         },
         {
           "type": "complete",
-          "reply": "Exactly. The key insight is that one condition decides the result, which is why the original answer holds.",
+          "reply": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,
@@ -399,7 +427,7 @@
         "mode": "practice",
         "count": 1,
         "source": {
-          "q": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZW"
+          "q": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG"
         }
       },
       "status": 200,
@@ -463,7 +491,15 @@
               "unit": "mol H₂O",
               "text": "6 mol H₂O"
             },
-            "explanation": "2H₂ + O₂ → 2H₂O. 6 mol H₂ needs only 3 mol O₂, so hydrogen is limiting and 6 mol H₂O form.",
+            "explanation": "The balanced equation is 2 H₂ + O₂ → 2 H₂O.\n\nYou start with 6 mol H₂ and 5 mol O₂.\n\nTo use all of the O₂, you need 5 mol O₂ × (2 mol H₂ / 1 mol O₂) = 10 mol H₂.\n\nYou have only 6 mol H₂, so H₂ is the limiting reactant and O₂ is in excess.\n\n6 mol H₂ × (2 mol H₂O / 2 mol H₂) = 6 mol H₂O, so the reaction makes 6 mol H₂O.\n\nThe answer is 6 mol H₂O.",
+            "checked": true,
+            "steps": [
+              "The balanced equation is 2 H₂ + O₂ → 2 H₂O.",
+              "You start with 6 mol H₂ and 5 mol O₂.",
+              "To use all of the O₂, you need 5 mol O₂ × (2 mol H₂ / 1 mol O₂) = 10 mol H₂.",
+              "You have only 6 mol H₂, so H₂ is the limiting reactant and O₂ is in excess.",
+              "6 mol H₂ × (2 mol H₂O / 2 mol H₂) = 6 mol H₂O, so the reaction makes 6 mol H₂O."
+            ],
             "eligible": true,
             "firstAttempt": true
           }

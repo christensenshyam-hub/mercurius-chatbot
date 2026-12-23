@@ -583,6 +583,7 @@ describe('a reply to the card', () => {
     const first = reply(s, history, state, { choiceId: idOf(coach, 'Increase') });
     const frames = await chat(server, first);
     assert.deepEqual(types(frames), ['answer_done', 'coach_state', 'complete', '[DONE]']);
+    assert.equal(one(frames, 'complete').reply, deltas(frames).join(''));
     const cs = one(frames, 'coach_state');
     assert.deepEqual([cs.v, cs.messageId, cs.cardId, cs.turn, cs.status, cs.practiceOffer], [1, coach.messageId, coach.card.cardId, 1, 'open', null]);
     assert.equal(cs.replyMessageId, one(frames, 'answer_done').messageId);
@@ -590,14 +591,11 @@ describe('a reply to the card', () => {
     assert.equal(one(frames, 'complete').streak, 5, 'the streak is read, not advanced');
     const row = dbRows(server, 'SELECT streak, last_session_date FROM sessions WHERE session_id = ?', s)[0];
     assert.deepEqual([row.streak, row.last_session_date], [5, '2000-01-01']);
-    const call = capturedFor(server, 'I picked A) Increase').pop();
-    assert.ok(dynamicOf(call).includes('## COACH REPLY'));
-    assert.ok(dynamicOf(call).includes('They chose: "Increase"'));
-    assert.ok(dynamicOf(call).includes('If you added another 3 mol of hydrogen'), 'the card prompt comes from the signed token');
+    assert.equal(capturedFor(server, 'I picked A) Increase').length, 0, 'code answers a tap');
+    assert.deepEqual([cs.step, cs.pick.result, cs.choices.length], [2, 'incorrect', 3]);
 
-    // The same submission again: duplicate. The old turn with a new submission: stale.
-    const dup = await chat(server, first);
-    assert.deepEqual([dup[0].type, dup[0].code, dup[0].retryable], ['error', 'duplicate_submission', false]);
+    // The same submission again: the same state (tests/coachTapHelp.test.js). The old turn with a new submission: stale.
+    assert.deepEqual(one(await chat(server, first), 'coach_state'), cs);
     const stale = await chat(server, reply(s, history, state, { choiceId: 'b' }));
     assert.deepEqual([stale[0].type, stale[0].code], ['error', 'stale_turn']);
     const wrongTurn = await chat(server, reply(s, history, { ...state, turn: 1 }, { choiceId: 'b' }));
@@ -611,18 +609,17 @@ describe('a reply to the card', () => {
     const unknown = await chat(server, reply(s, history, next, { choiceId: 'd' }));
     assert.equal(unknown[0].code, 'coach_invalid');
 
-    // A typed reply, then "I'm not sure": the third reply explains and closes.
+    // A typed reply goes to the model with the card's own question; it is the last of the two.
     const f2 = await chat(server, reply(s, history, next, { text: 'oxygen runs out' }, 'oxygen runs out'));
     const cs2 = one(f2, 'coach_state');
-    assert.deepEqual([cs2.turn, cs2.status], [2, 'open']);
-    const f3 = await chat(server, reply(s, history, { ...state, turn: 2, token: cs2.token }, { choiceId: 'unsure' }, "I'm not sure"));
-    const cs3 = one(f3, 'coach_state');
-    assert.deepEqual([cs3.turn, cs3.status], [3, 'explained']);
-    const call3 = capturedFor(server, "I'm not sure").pop();
-    assert.ok(dynamicOf(call3).includes('worked explanation'));
-    const closed = await chat(server, reply(s, history, { ...state, turn: 3, token: cs3.token }, { choiceId: 'a' }));
+    assert.deepEqual([cs2.turn, cs2.status, cs2.resolution.by], [2, 'finished', 'student']);
+    const call = capturedFor(server, 'oxygen runs out').pop();
+    assert.ok(dynamicOf(call).includes('## COACH REPLY'));
+    assert.ok(dynamicOf(call).includes(cs.prompt), 'the question comes from the signed token');
+    assert.ok(dynamicOf(call).includes('This is the last reply on this question'));
+    const closed = await chat(server, reply(s, history, { ...state, turn: 2, token: cs2.token }, { choiceId: 'a' }));
     assert.equal(closed[0].code, 'coach_closed');
-    // Still no streak change after three replies.
+    // Still no streak change after two replies.
     assert.equal(dbRows(server, 'SELECT last_session_date FROM sessions WHERE session_id = ?', s)[0].last_session_date, '2000-01-01');
     // A normal question afterwards advances it again.
     await chat(server, body(s, 'What is a mole?', { history }));
@@ -678,15 +675,14 @@ describe('card replies: retries, refusals, crisis, rollback', () => {
     assert.ok(!again.some((f) => f.type === 'error'), JSON.stringify(again.filter((f) => f.type !== 'delta')));
     const cs = one(again, 'coach_state');
     assert.deepEqual([cs.cardId, cs.turn, cs.status], [state.cardId, 1, 'open']);
-    // Taken now: the same submission once more is a duplicate.
-    const dup = await chat(server, payload);
-    assert.equal(dup[0].code, 'duplicate_submission');
+    // Finished now: the same submission once more gets the same state.
+    assert.deepEqual(one(await chat(server, payload), 'coach_state'), cs);
   });
 
   test('a refused reply closes the card on both sides (a later turn, finished); its token takes no more replies', async () => {
     const s = sid();
     const { history, state } = await openCard(servers.v2, s);
-    const frames = await chat(servers.v2, reply(s, history, state, { choiceId: 'a' }, 'I picked A MOCK_REFUSAL'));
+    const frames = await chat(servers.v2, reply(s, history, state, { text: 'the first one' }, 'the first one MOCK_REFUSAL'));
     assert.equal(one(frames, 'complete').reply, REFUSAL_COPY);
     const cs = one(frames, 'coach_state');
     assert.deepEqual([cs.turn, cs.status, cs.practiceOffer], [1, 'finished', null]);

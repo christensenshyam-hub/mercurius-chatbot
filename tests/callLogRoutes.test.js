@@ -82,7 +82,7 @@ describe('what each route writes', () => {
     assert.ok(row.max_tokens > 0 && row.ttft_ms >= 0 && row.first_event_ms <= row.ttft_ms);
     assert.ok(row.first_token_ms != null, 'the student-side time is still there');
     assert.match(row.prompt_version, /^answer-1\.[0-9a-f]{8}$/);
-    assert.match(card.prompt_version, /^card-1\.[0-9a-f]{8}$/);
+    assert.match(card.prompt_version, /^card-5\.[0-9a-f]{8}$/);
     assert.match(row.device_hash, /^[0-9a-f]{16}$/);
   });
 
@@ -165,10 +165,10 @@ describe('what each route writes', () => {
     assert.equal(r.status, 200, r.text);
     const list = await rows(s, 2);
     assert.deepEqual(list.map((x) => [x.call_type, x.validation, x.retry_count, x.max_tokens]), [
-      ['practice_item', 'explanation', 0, 2000], ['practice_item', 'ok', 1, 2000],
+      ['practice_item', 'false_math', 0, 2000], ['practice_item', 'ok', 1, 2000],
     ]);
     assert.deepEqual([list[0].model, list[0].effort, list[0].thinking], ['claude-haiku-5-5', 'low', 'disabled']);
-    assert.match(list[0].prompt_version, /^practice-item-2\./);
+    assert.match(list[0].prompt_version, /^practice-item-5\./);
   });
 
   test('practice questions: a row for each, and a reply that is not JSON', async () => {

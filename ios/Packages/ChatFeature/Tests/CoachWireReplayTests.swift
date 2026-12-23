@@ -117,7 +117,7 @@ private final class TranscriptClient: ChatStreaming, @unchecked Sendable {
 }
 
 /// What a server before the R2 fixes sent for a card it couldn't read.
-private let unavailable = CoachEvent(requestId: nil, messageId: "{{mid:9}}", status: .unavailable(reason: "malformed"),
+private let unavailable = CoachEvent(requestId: nil, messageId: "{{mid:8}}", status: .unavailable(reason: "malformed"),
                                      retryToken: "{{rtok:1}}")
 
 /// "Retry question" answered from a recorded body (or nothing: the cap).
@@ -235,8 +235,10 @@ struct CoachWireReplayTests {
         #expect(afterReply.status == .open)
         #expect(afterReply.token == "{{tok:2}}")
         // R2 fixes: the wrong tap gets a smaller question (it was the same one again, to answer in words).
-        #expect(afterReply.card?.prompt == "After the first step is done, which given value is still left over?")
-        #expect(afterReply.card?.choices.map(\.label) == ["The first value", "The second value"])
+        #expect(afterReply.card?.prompt == "Which step should you do first when you check a result like this one?")
+        #expect(afterReply.card?.choices.map(\.label)
+            == ["Read the answer again", "Compare the size with an estimate", "Round every number up"])
+        #expect(afterReply.feedback == "Not quite: that option skips the step that decides the result.")
         #expect(model.messages.filter { $0.coach?.card != nil }.count == 1, "never a second card")
 
         // 3. Moving on: a calculus question while the chemistry card is open.
@@ -253,42 +255,38 @@ struct CoachWireReplayTests {
         expectQuestion(client.served[3], matches: "steps-typed-new-question")
         #expect(model.messages.last?.coach == nil)
 
-        // 5–7. Back to the calculus card (an explicit tap), "I'm not sure",
-        // then two typed replies from the composer: the third closes it.
+        // 5–6. Back to the calculus card (an explicit tap), "I'm not sure",
+        // then a typed reply from the composer. Two questions, so the second
+        // reply ends the card.
         model.reactivateCard(messageId: calc)
         #expect(model.activeCoachMessageId == calc)
         client.next("calculus-reply-unsure")
         #expect(model.answerCard(messageId: calc, choiceId: CoachChoice.unsureId))
         await until({ model.phase == .idle && model.messages.first { $0.id == calc }?.coach?.card?.turn == 1 }, "unsure")
         try expectReply(client.served[4], matches: "calculus-reply-unsure")
-        // Pass 2: "I'm not sure" gets a clue and a smaller question with
-        // fewer choices, on the SAME card.
+        // "I'm not sure" gets the smaller question too, on the SAME card.
         let unsureCard = model.messages.first { $0.id == calc }?.coach?.card
         #expect(unsureCard?.kind == .singleChoice)
-        #expect(unsureCard?.choices.count == 2)
-        #expect(unsureCard?.prompt == "Which part of the problem runs out first?")
+        #expect(unsureCard?.choices.count == 3)
+        #expect(unsureCard?.prompt == "Which step should you do first when you check a result like this one?")
 
-        for (index, step) in [(5, "calculus-reply-typed"), (6, "calculus-reply-third-explained")] {
-            client.next(step)
-            model.draft = try #require(Replay.lastUserText(step))
-            #expect(model.composerReplyTarget == calc, "\(step): a short reply binds to the open card")
-            model.send()
-            await until({ client.count == index + 1 && model.phase == .idle }, step)
-            try expectReply(client.served[index], matches: step)
-        }
-        #expect(model.messages.first { $0.id == calc }?.coach?.status == .explained)
+        client.next("calculus-reply-typed")
+        model.draft = try #require(Replay.lastUserText("calculus-reply-typed"))
+        #expect(model.composerReplyTarget == calc, "a short reply binds to the open card")
+        model.send()
+        await until({ client.count == 6 && model.phase == .idle }, "typed")
+        try expectReply(client.served[5], matches: "calculus-reply-typed")
+        #expect(model.messages.first { $0.id == calc }?.coach?.status == .finished)
+        #expect(model.messages.first { $0.id == calc }?.coach?.resolution?.first?.correctLabel == "3x²")
         #expect(model.activeCoachMessageId == nil)
-        // Pass 2: the worked explanation ends with a fresh practice action.
-        #expect(model.practiceLaunch(for: calc)?.source == .tryOnYourOwn)
-        #expect(model.practiceLaunch(for: calc)?.skill.skill == "Chain rule")
 
-        // 8. The chemistry card again; a typed "just show me the steps" in the
+        // 7. The chemistry card again; a typed "just show me the steps" in the
         // card's own field is that card's reply, answered directly, closed.
         model.reactivateCard(messageId: chem)
         client.next("chemistry-reply-typed-direct")
         #expect(model.answerCard(messageId: chem, text: "just show me the steps"))
         await until({ model.phase == .idle && model.messages.first { $0.id == chem }?.coach?.status == .explained }, "direct")
-        try expectReply(client.served[7], matches: "chemistry-reply-typed-direct")
+        try expectReply(client.served[6], matches: "chemistry-reply-typed-direct")
 
         // 9–10. Two cards that couldn't be written (broken, unknown fields; two
         // tries each). R2 fixes: the student reads the answer and nothing
@@ -303,27 +301,27 @@ struct CoachWireReplayTests {
         }
         #expect(retrier.calls.isEmpty, "nothing was asked again behind the student's back")
 
-        // 11. A clarification: no card.
+        // 10. A clarification: no card.
         try await ask("clarification-no-card")
         #expect(model.messages.last?.coach == nil)
 
-        // 12. The "Show steps" chip: a directive, no card.
+        // 11. The "Show steps" chip: a directive, no card.
         client.next("show-steps-chip")
         #expect(model.requestDirectHelp(.showSteps))
-        await until({ client.count == 12 && model.phase == .idle }, "chip")
-        expectQuestion(client.served[11], matches: "show-steps-chip")
+        await until({ client.count == 11 && model.phase == .idle }, "chip")
+        expectQuestion(client.served[10], matches: "show-steps-chip")
         #expect(model.messages.last?.coach == nil)
 
-        // 13. "Guide me first" on this thread: today's frames, no card.
+        // 12. "Guide me first" on this thread: today's frames, no card.
         #expect(await model.setTutoring(.guideFirst))
         try await ask("guide-me-first-thread")
-        expectQuestion(client.served[12], matches: "guide-me-first-thread")
+        expectQuestion(client.served[11], matches: "guide-me-first-thread")
         #expect(model.messages.last?.coach == nil)
         #expect(model.messages.last?.content == Replay.complete("guide-me-first-thread")?["reply"] as? String)
 
         #expect(client.served.map(\.step) == [
             "chemistry", "chemistry-reply-choice", "calculus-while-chemistry-open", "steps-typed-new-question",
-            "calculus-reply-unsure", "calculus-reply-typed", "calculus-reply-third-explained",
+            "calculus-reply-unsure", "calculus-reply-typed",
             "chemistry-reply-typed-direct", "malformed-card", "unknown-fields-card", "clarification-no-card",
             "show-steps-chip", "guide-me-first-thread",
         ])
@@ -352,7 +350,7 @@ extension CoachWireReplayTests {
         #expect(model.canRetryCardQuestion(id))
         retrier.body = "retry-question-1"
         await model.retryCardQuestion(messageId: id)
-        #expect(retrier.calls.last?.messageId == "{{mid:9}}")
+        #expect(retrier.calls.last?.messageId == "{{mid:8}}")
         #expect(retrier.calls.last?.retryToken == "{{rtok:1}}")
         #expect(model.messages.last?.coach?.status == .open)
         #expect(model.activeCoachMessageId == id)

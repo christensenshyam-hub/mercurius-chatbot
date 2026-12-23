@@ -27,7 +27,8 @@ Pass 2 (spec §5.4, §7):
   question → correct → practice offer), calculus (3x → "what happens to the exponent?" → "subtract
   one"), correct right away, "I'm not sure" then a second miss (worked explanation), typed misses,
   partial and unclear replies, "Merc was wrong" (`invalidated`), and a follow-up that tries a second
-  card (dropped).
+  card (dropped). `stepTwo` is the smaller question the mock writes after a missed tap
+  (`MOCK_STEP2_B64`); a tap has no scripted text, because code answers it.
 - `practice-chem-6h2-5o2.json` / `practice-calc-cos3x2.json`: the §5.6 transfer items (hidden keys
   6 mol H₂O and −6x sin(3x²)), their skills and source problems, and the expected grading of typical
   answers (`tests/practiceItem.test.js`, `tests/practiceGrade.test.js`). The mock model's unscripted
@@ -57,6 +58,9 @@ grade — and the ignore path; plus `counts` (model calls / counted turns / phot
 `metrics` (the `/metrics` deltas); see `tests/specR2Pass4WireContract.test.js`, re-record with
 `SPEC_R2_WIRE_RECORD=1 node --test tests/specR2Pass4WireContract.test.js`), replayed through the real
 `APIClient` with the pilot recorder by `ChatFeature/Tests/DemoWireReplayTests.swift`.
+`wire/cards-transcript.json`: what happens inside a card (taps, the smaller question, help, a directive
+beside an open card); see `tests/specR2CardWireContract.test.js`, re-record with
+`SPEC_R2_WIRE_RECORD=1 node --test tests/specR2CardWireContract.test.js`. No Swift suite replays it yet.
 `wire/pass4-config-cases.json`: synthetic `GET /api/coach/config` bodies (old and new, unknown fields,
 malformed, errors) and what the app caches and where the first run lands
 (`AppFeature/Tests/CoachConfigFixtureTests.swift`).

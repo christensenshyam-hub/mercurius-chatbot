@@ -150,10 +150,15 @@ public final class AppEnvironment: ObservableObject {
                 studyStore: StudyBankStore? = nil) {
         let identity = SessionIdentity(keychain: Self.makeKeychain(arguments: ProcessInfo.processInfo.arguments))
         self.sessionIdentity = identity
+        #if DEBUG
+        self.apiClient = StubRelay.client(identity: identity)
+            ?? APIClient(environment: environment, sessionIdentity: identity)
+        #else
         self.apiClient = APIClient(
             environment: environment,
             sessionIdentity: identity
         )
+        #endif
         self.themeStore = ThemePreferenceStore()
         self.chatStore = chatStore
         self.streakStore = StreakStore()

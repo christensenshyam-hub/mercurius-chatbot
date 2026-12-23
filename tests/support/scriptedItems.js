@@ -6,14 +6,16 @@
 
 const { PRACTICE_ITEM_SCHEMA } = require('../../lib/callConfig');
 
-const EMPTY = Object.freeze(Object.fromEntries(Object.keys(PRACTICE_ITEM_SCHEMA.properties).map((k) => [k, null])));
+// Not one of the kinds code can check (lib/practice/audit).
+const NO_AUDIT = Object.freeze({ kind: 'none', method: 'none', equation: '', givens: [], target: { quantity: 'value', unit: 'none', substance: '' } });
+const EMPTY = Object.freeze({ ...Object.fromEntries(Object.keys(PRACTICE_ITEM_SCHEMA.properties).map((k) => [k, null])), audit: NO_AUDIT });
 const CANNOT = Object.freeze({ ...EMPTY, fit: 'cannot_generate', item_type: 'choice', question: '', hint: '', explanation: '' });
 
 function itemFields(it) {
   const numeric = it.responseType === 'numeric';
   const { tolerance = {}, ...answer } = it.answer || {};
   const fields = {
-    ...EMPTY, fit: 'ok', item_type: numeric ? 'numeric' : 'choice', question: it.question, hint: it.hint || '', explanation: it.explanation,
+    ...EMPTY, fit: 'ok', item_type: numeric ? 'numeric' : 'choice', question: it.question, hint: it.hint || '', explanation: it.explanation, audit: it.audit || NO_AUDIT,
   };
   if (numeric) return { ...fields, numeric_value: answer.value, numeric_unit: answer.unit || null, tolerance_abs: tolerance.abs ?? null, tolerance_rel: tolerance.rel ?? null };
   for (const c of it.choices) fields[`option_${c.id}`] = c.label;
@@ -42,4 +44,4 @@ function scriptedStructuredCall({ calls, next }) {
   };
 }
 
-module.exports = { itemFields, scriptedStructuredCall, CANNOT };
+module.exports = { itemFields, scriptedStructuredCall, CANNOT, NO_AUDIT };

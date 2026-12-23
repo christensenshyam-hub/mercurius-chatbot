@@ -107,6 +107,8 @@ public final class StudySessionModel: PracticeItemDriving {
     @ObservationIgnored private var started = false
     /// Every question of the set as the bank would keep it, by item id.
     @ObservationIgnored private var kept: [String: StudyItem] = [:]
+    /// The job's questions by their place in it.
+    @ObservationIgnored private var jobItemIds: [Int: String] = [:]
     @ObservationIgnored private var lastError: Error?
     /// Topic practice on a skill not saved yet: it is saved with the first
     /// graded answer, never by questions arriving or a failed load.
@@ -319,18 +321,18 @@ public final class StudySessionModel: PracticeItemDriving {
             }, uniquingKeysWith: { first, _ in first })
         }
         do {
-            let end = try await run.follow { [weak self] items in self?.arrived(items, from: run) ?? false }
+            let end = try await run.follow(onItems: { [weak self] items in self?.arrived(items, from: run) ?? false },
+                                           onChecking: { [weak self] in self?.checking($0, from: run) })
             guard self.run === run else { return }
             forgetJob()
-            guard let end else { return }
-            if end.crisis {
+            if end?.crisis == true {
                 phase = .support
                 persist()
                 return
             }
             // Fewer questions than planned is a shorter set, not a failure.
             shortfall = max(0, entries.count - states.count)
-            if states.isEmpty { lastError = end.error }
+            if states.isEmpty { lastError = end?.error }
         } catch PracticeError.jobNotFound {
             guard self.run === run else { return }
             // A day old, or erased: what is here is what there is.
@@ -387,6 +389,7 @@ public final class StudySessionModel: PracticeItemDriving {
             return false
         }
         furthest = max(furthest, index)
+        for item in items { jobItemIds[item.index] = item.item.itemId }
         for known in items where job.slots.indices.contains(known.index) && kept[known.item.itemId] != nil {
             places[known.item.itemId] = job.slots[known.index].position
         }
@@ -409,6 +412,12 @@ public final class StudySessionModel: PracticeItemDriving {
             kept[item.itemId] = StudyItem(practice: item, skillId: slot.skillId, sourceMessageId: nil, createdAt: now())
             placed = true
         }
+        // Every question is here: from now on the job only checks them.
+        if !states.isEmpty, job.slots.indices.allSatisfy({ jobItemIds[$0] != nil }) {
+            run.settle()
+            shortfall = max(0, entries.count - states.count)
+            loadingMore = false
+        }
         guard placed else { return true }
         if phase == .loading {
             index = states.firstIndex { !isSettled($0) } ?? index
@@ -420,6 +429,16 @@ public final class StudySessionModel: PracticeItemDriving {
         }
         persist()
         return true
+    }
+
+    /// The questions the server is checking right now ("Merc is checking his
+    /// work…" on them, and on no other).
+    private func checking(_ indexes: Set<Int>, from run: PracticeJobRun) {
+        guard self.run === run || indexes.isEmpty else { return }
+        let ids = Set(indexes.compactMap { jobItemIds[$0] })
+        for i in states.indices where states[i].isBeingChecked != ids.contains(states[i].item.itemId) {
+            states[i].setBeingChecked(ids.contains(states[i].item.itemId))
+        }
     }
 
     private func announceArrival(at i: Int) {
@@ -792,7 +811,7 @@ public final class StudySessionModel: PracticeItemDriving {
                 notice = PracticeSessionModel.gradeFailure
                 return
             }
-            states[i].applyGrade(result)
+            applyGrade(result, at: i)
             record(at: i)
             if states[i].isMiss, i == index { await requestFeedback() }
         } catch {
@@ -829,7 +848,7 @@ public final class StudySessionModel: PracticeItemDriving {
                 for result in results {
                     guard let i = states.firstIndex(where: { $0.submission?.submissionId == result.submissionId })
                     else { continue }
-                    states[i].applyGrade(result)
+                    applyGrade(result, at: i)
                     record(at: i)
                 }
                 // Anything the server didn't answer is the student's again.
@@ -863,6 +882,15 @@ public final class StudySessionModel: PracticeItemDriving {
     private func noteCompleted() {
         bank?.telemetry?.record(.quizCompleted, once: session.id.uuidString,
                                 ["kind": telemetryKind, "size": String(min(states.count, 99))])
+    }
+
+    /// A grade: its item is kept with whether the explanation was checked.
+    private func applyGrade(_ result: PracticeGradeResult, at i: Int) {
+        states[i].applyGrade(result)
+        guard let graded = states[i].result else { return }
+        let itemId = states[i].item.itemId
+        kept[itemId]?.checked = graded.checked
+        kept[itemId]?.steps = graded.steps
     }
 
     /// Record a graded outcome once.
@@ -1059,8 +1087,9 @@ public final class StudySessionModel: PracticeItemDriving {
                 if let results = try? await service.gradePractice(sessionId: try sessionIdProvider(),
                                                                   submissions: [submission]),
                    let result = results.first(where: { $0.submissionId == submission.submissionId }) {
-                    states[i].applyGrade(result)
+                    applyGrade(result, at: i)
                     states[i].markRecorded()
+                    persist()
                 } else {
                     states[i].gradeFailed()
                     notice = PracticeSessionModel.gradeFailure
@@ -1134,7 +1163,7 @@ public final class StudySessionModel: PracticeItemDriving {
     // MARK: - Report a problem
 
     @discardableResult
-    public func report(reason: ReportReason) async -> ChatViewModel.ReportOutcome {
+    public func report(reason: ReportReason, explanation: Bool = false) async -> ChatViewModel.ReportOutcome {
         guard var state = current else { return .failed("There's nothing to report yet.") }
         let first = !state.reported
         state.markReported()
@@ -1144,7 +1173,7 @@ public final class StudySessionModel: PracticeItemDriving {
         if let reporting, let sessionId = try? sessionIdProvider() {
             do {
                 try await reporting.reportResponse(
-                    content: PracticeSessionModel.reportContent(state), reason: reason,
+                    content: PracticeSessionModel.reportContent(state, explanation: explanation), reason: reason,
                     userMessage: PracticeSessionModel.reportUserMessage(state),
                     context: ReportContext(surface: ReportContext.practiceSurface,
                                            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,

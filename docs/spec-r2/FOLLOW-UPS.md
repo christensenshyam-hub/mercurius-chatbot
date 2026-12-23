@@ -39,7 +39,7 @@ editor, an account system, a full redesign, a paid subscription.
 - **Final review deferrals** (PROGRESS "Final review (whole branch)"): a composer reply typed between a card
   reply's `answer_done` and its `coach_state` (composer F2); "Retry question" after a client-side drop after
   `answer_done` (needs a retry token on `answer_done`, composer F8); durable per-card turn high-water so an
-  old card token can't fork a card after 10 minutes or a restart (server F8).
+  old card token can't fork a card after a restart (server F8; since the R2 fixes it is remembered for 7 days, and an older card is never a first try).
 - **Guide-me-first prefix for `coach_v1` clients** still names a "Socratic" button in the app facts
   (Pass 1 S4, kept byte-identical for the golden test).
 - **Long threads**: "Jump to latest" sometimes needed a second tap after sending under a very tall

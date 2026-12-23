@@ -224,6 +224,27 @@ struct ChatViewModelStudyTests {
         #expect(!model.showsStudyInvitation)
     }
 
+    @Test("Merc's own help closes the card: no invitation pushes it away, and no topic is saved")
+    func explainedByMerc() async {
+        let client = CoachStreamClient()
+        let study = FakeStudyTopics(saves: true, offers: true)
+        let model = studyModel(client, study: study)
+        await ask(model, client, index: 0)
+        let id = model.messages.last!.id
+        #expect(model.requestDirectHelp(CoachDirective.showSteps))
+        await waitFor({ client.callCount == 2 }, "the help")
+        let answer = CoachResolution.Answer(correctChoiceId: "a", correctLabel: "3x²", why: "The inside's derivative.")
+        await client.emit(.delta(text: "Steps."), on: 1)
+        await client.emit(.coachState(CoachStateEvent(
+            requestId: client.options[1].requestId, messageId: "m0", cardId: "c0", turn: 1, status: .explained, token: nil,
+            resolution: CoachResolution(by: .merc, outcome: .explained, answer: answer))), on: 1)
+        await client.emit(.complete(ChatResponse(reply: "Steps.", mode: "socratic", streak: 1)), on: 1)
+        await client.finish(1)
+        await waitFor({ model.phase == .idle }, "idle")
+        #expect(model.messages.first { $0.id == id }?.coach?.status == .explained)
+        #expect(!model.showsStudyInvitation && study.encounters.isEmpty)
+    }
+
     @Test("Accepting the invitation saves the card the student answered, and only that one")
     func invitationSavesAnswered() async {
         let client = CoachStreamClient()

@@ -94,6 +94,13 @@ describe('direct requests: honoured for this turn, no card, no preference change
       assert.deepEqual([r.policy, r.card, r.directive], ['direct', false, directive]);
     });
   }
+  test('the answer to the card\'s own question: direct, never a second card; not in a guided thread, on a chip or a safety turn', () => {
+    const r = route({ cardAnswer: true, userTurns: ['What is a mole?', 'what was the answer to your question?'] });
+    assert.deepEqual([r.policy, r.card, r.directive, r.reason], ['direct', false, 'just_answer', 'card_answer']);
+    assert.equal(route({ cardAnswer: true, tutoring: 'guide_first' }).policy, 'guide_first');
+    assert.equal(route({ cardAnswer: true, directive: 'explain_simply' }).reason, null);
+    assert.equal(route({ cardAnswer: true, crisis: true }).reason, 'safety');
+  });
   test('a chip directive wins over the text', () => {
     const r = route({ directive: 'show_steps', userTurns: ['Show steps'] });
     assert.deepEqual([r.policy, r.directive], ['direct', 'show_steps']);
@@ -130,6 +137,25 @@ describe('question-first', () => {
 });
 
 describe('intent and config helpers', () => {
+  test('cardAnswerRequest: which words ask for the answer to a question of Merc\'s', () => {
+    for (const [want, texts] of [
+      ['named', ['what was the answer to your question?', "What's the right answer to your last question", 'just tell me the answer to that quiz', 'which one was right on your question?', 'what was the answer to the question you asked before?', 'can you answer your own question', "whats the answer to merc's question"]],
+      ['bare', ["what's the answer?", 'just tell me the answer', "i give up, what's the answer?", 'which one was right?', 'ok what was the correct option']],
+      [null, ["don't tell me the answer to your question", "i don't want the answer to your question yet", 'let me answer your question: 5 mol', 'what is the answer to 5+3', "what's the answer to question 4 on my worksheet", "what's the answer to the quiz question 4", 'what is the answer to the quiz: what is 2+2', 'how did you get your answer', 'is your answer right?', 'Differentiate sin(x^2)', '']],
+    ]) for (const t of texts) assert.equal(intent.cardAnswerRequest(t), want, t);
+  });
+
+  test('asksCardAnswer: a bare request only while the card is what the thread is on', () => {
+    const payload = { turn: 0, src: { a: '4 mol of water.' } };
+    const asks = (text, replies, p = payload) => intent.asksCardAnswer(text, { payload: p, replies });
+    assert.equal(asks("what's the answer?", ['Hi!', '4 mol of water.']), true);
+    assert.equal(asks("what's the answer?", ['4 mol of water.', 'A mole is a number.']), false);
+    assert.equal(asks("what's the answer?", ['4 mol of water.', 'Not quite.'], { ...payload, turn: 1 }), true, 'the reply to the card is its own');
+    assert.equal(asks('what was the answer to your question?', ['4 mol of water.', 'A mole is a number.']), true);
+    assert.equal(asks('what was the answer to your question?', ['4 mol of water.', 'Which mole do you mean?']), false, 'that question is a newer one');
+    assert.equal(asks('what was the answer to your question?', [], null), false);
+  });
+
   test('guidedThread looks back a bounded number of turns', () => {
     const turns = ['let me figure it out', ...Array(intent.GUIDE_LOOKBACK).fill('hmm')];
     assert.equal(intent.guidedThread(turns), false);

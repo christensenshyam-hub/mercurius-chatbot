@@ -60,7 +60,9 @@ const CALC = fixture('calculus-sinx2.json');
 const CHEM_ITEM = fixture('practice-chem-6h2-5o2.json');
 
 const b64 = (t) => Buffer.from(t, 'utf8').toString('base64');
-const scriptedCard = (f) => `${f.question} MOCK_SAY_B64:${b64(f.card)}`;
+// The smaller question a missed tap gets; first, so it is inside the 600 bytes a token quotes.
+const stepTwo = (f) => (f.stepTwo ? ` MOCK_STEP2_B64:${b64(JSON.stringify(f.stepTwo))}` : '');
+const scriptedCard = (f) => `${f.question}${stepTwo(f)} MOCK_SAY_B64:${b64(f.card)}`;
 const scriptedModel = (f) => `${f.question} MOCK_SAY_B64:${b64(f.model)}`;
 const cardSkill = (f) => {
   const block = JSON.parse(/<merc_asks>([\s\S]*?)<\/merc_asks>/.exec(f.card)[1]);
@@ -116,7 +118,7 @@ const STEPS = [
     request: chat([
       user(DEMO_Q), assistant('{{reply:demo-chemistry}}'),
       user('Increase'), assistant('{{reply:demo-reply-wrong}}'),
-      user('The first value'),
+      user('Oxygen'),
     ], {
       coach: { messageId: '{{mid:1}}', cardId: '{{cid:1}}', turn: 1, submissionId: '{{sub:2}}', token: '{{tok:2}}', choiceId: 'a' },
     }),
@@ -440,7 +442,7 @@ describe('Spec R2 Pass 4 wire transcript: the §13 demo and the ignore path', ()
   test('demo: a wrong tap gets the smaller question on the SAME card; the right tap finishes it with "Try one on your own"', () => {
     const card = frame(step('demo-chemistry'), 'coach').card;
     const wrong = frame(step('demo-reply-wrong'), 'coach_state');
-    assert.deepEqual([wrong.cardId, wrong.turn, wrong.status, wrong.choices.length], [card.cardId, 1, 'open', 2]);
+    assert.deepEqual([wrong.cardId, wrong.turn, wrong.status, wrong.choices.length], [card.cardId, 1, 'open', 3]);
     assert.ok(!frame(step('demo-reply-wrong'), 'coach'), 'never a second card');
     const right = frame(step('demo-reply-right'), 'coach_state');
     assert.deepEqual([right.turn, right.status], [2, 'finished']);
@@ -465,9 +467,9 @@ describe('Spec R2 Pass 4 wire transcript: the §13 demo and the ignore path', ()
     assert.equal(frame(step('ignore-next-question'), 'complete').streak, frame(step('ignore-chemistry'), 'complete').streak);
   });
 
-  test('requests (API.md "the 30-second chemistry demo"): demo = 5 model calls (the card is its own), 4 counted turns (+ the photo upload, no model call); ignore = 2 calls and 1 turn per question', () => {
+  test('requests (API.md "the 30-second chemistry demo"): demo = 5 model calls (the card, the smaller question and the checked explanation are their own; the right tap makes none), 2 counted turns (+ the photo upload, no model call); ignore = 2 calls and 1 turn per question', () => {
     assert.deepEqual(recorded.counts, {
-      demo: { modelCalls: 5, countedTurns: 4, photoUploads: 1 },
+      demo: { modelCalls: 5, countedTurns: 2, photoUploads: 1 },
       ignore: { modelCalls: 4, countedTurns: 2, photoUploads: 0 },
     });
   });

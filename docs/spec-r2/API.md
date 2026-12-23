@@ -30,15 +30,16 @@ the swaps in `lib/coach/prompt.js`), the server logs an error and behaves as if
   "directive": "show_steps",          // or "explain_simply" | "just_answer" (the card's chips) | "explain_more" (the app's "Explain more": depth, no card)
   "coach": {                          // only on a reply to an open card
     "messageId": "…", "cardId": "…", "turn": 0,
-    "submissionId": "…",              // client-minted per submission; reuse it on a network retry
+    "submissionId": "…",              // client-minted per submission; reuse it on a network retry (a finished reply is sent again)
     "token": "…",                     // from the latest coach / coach_state frame for this card
     "choiceId": "a"                   // 'a'–'d' or 'unsure'; OR "text": "…" (≤ 500 chars), exactly one
-  }
+  },
+  "openCard": { "messageId": "…", "cardId": "…", "turn": 0, "token": "…" }  // R2 fixes: the card that is open while a chip or a new question is sent (never with "coach")
 }
 ```
 
 `requestId`, `tutoring` and `directive` with a value this server doesn't know are treated as
-absent (never a 400). A malformed `coach` object is `400 {"error":"invalid_request"}`. The last
+absent (never a 400), and so is a malformed or closed `openCard`. A malformed `coach` object is `400 {"error":"invalid_request"}`. The last
 `messages` entry is still the visible user turn (the typed reply, or e.g. "I picked A) Increase").
 
 ## Routing (spec §5.1; `lib/coach/routing.js`)
@@ -49,6 +50,7 @@ absent (never a 400). A malformed `coach` object is `400 {"error":"invalid_reque
 | `coach_v1`, `tutoring` ≠ `answer_first` (incl. absent) | `guide_first` (today's Socratic path, guard + hold-back) | today's |
 | `answer_first` + "help me solve it without the answer", "let me figure it out", "don't tell me the answer" (until a later direct request; a new photo, or a typed new problem such as "Differentiate sin(x²)", starts fresh) | `guide_first` | today's |
 | `answer_first` + `directive`, or typed "just the answer" / "show the steps" / "explain that directly/simply" | `direct` (no card, no preference change) | answer-first, `coach.status:"none"` |
+| `answer_first` + `openCard`, asking for the answer to the card's question ("what was the answer to your question?") | `direct` (no card): Merc answers it and the card closes | answer-first, `coach.status:"none"`, then `coach_state` for that card |
 | `answer_first` + a greeting/thanks or an app question | `answer_first`, no card | answer-first, `coach.status:"none"` |
 | `answer_first` (or a card reply) + crisis or safety text | `answer_first`, no card (the safety core governs) | answer-first, `coach.status:"none"` |
 | valid `coach` | `coach_followup` (never a second card) | answer-first, `coach_state` |
@@ -65,6 +67,7 @@ answer streams as written; thinking on problem turns is unchanged (`HOMEWORK_THI
 data: {"type":"delta","text":"**4 mol H₂O**\n\nThe equation …"}            (0..n)
 data: {"type":"answer_done","requestId":"…","messageId":"…"}             (exactly one)
 data: {"type":"coach", …} | {"type":"coach_state", …}                    (exactly one)
+data: {"type":"coach_state", …}                                          (only after "coach", when this answer gave the `openCard` away)
 data: {"type":"complete","reply":"…","sessionId":"…","mode":"socratic","streak":3,"lessonComplete":false,"requestId":"…","messageId":"…"}
 data: [DONE]
 ```
@@ -110,9 +113,12 @@ data: [DONE]
   never a choice: the client adds it and sends `choiceId:"unsure"`. No answer key is ever sent.
 - `bankEligible` is true only on an `answer_first` card turn with a valid `skill`.
 - The card is its own call after the answer (`lib/coach/cardCall.js`: `callConfig('card')`, a JSON
-  schema, two tries). The server checks its shape, prompt 8–240 chars, labels ≤ 80 and distinct,
-  a key that names one choice, no markup/links/block markers, and a prompt that doesn't repeat the
-  answer's first line. A `skill` that fails the privacy rules is dropped (`skill:null`) without
+  schema, two tries). `lib/coach/cardValidators.js` checks it: question ≤ 160 characters, 3 or 4
+  options ≤ 70 and about the same length, no false equation or comparison, numbers that follow from the
+  question and the answer, an `answer_expression` whose value is the right option, and more (`RULES`);
+  its `why` may not name another option as the answer or a ratio the balanced equation contradicts.
+  The prompt asks for about 90 and 60, which fits a 393 pt phone. Formulas are plain Unicode
+  (`lib/notation.js`). The card call also writes `why`, one sentence, sealed with the key. A `skill` that fails the privacy rules is dropped (`skill:null`) without
   failing the card; its `subject` is always one of the server's names (`lib/coach/subjects.js`).
 
 ### `coach_state` (after a card reply)
@@ -120,27 +126,89 @@ data: [DONE]
 ```jsonc
 {"type":"coach_state","v":1,"requestId":"…",
  "messageId":"…",          // the card's SOURCE answer
- "replyMessageId":"…",     // this follow-up answer (same as this turn's answer_done.messageId)
- "cardId":"…","turn":1,"status":"open"|"explained"|"finished","practiceOffer":null,"token":"…"}
+ "replyMessageId":"…",     // this follow-up answer (same as this turn's answer_done.messageId); absent on help and on an openCard's close
+ "cardId":"…","turn":1,"status":"open"|"explained"|"finished",
+ "step":2,                                                    // on the frame that opens the second question
+ "prompt":"…","kind":"single_choice"|"short_text","choices":[…],"itemType":"concept",   // the question now open, when it changed
+ "pick":{"choiceId":"c","result":"correct"|"incorrect"|"unsure"},                       // every tap answered by code
+ "resolution":{"by":"student"|"merc","outcome":"correct"|"explained","correctChoiceId":"b","correctLabel":"4 mol","why":"…",
+               "checked":false,"firstTry":true,
+               "first":{"correctChoiceId":"c","correctLabel":"…","why":"…"}},           // "first" only when step two was on screen
+ "practiceOffer":null,"token":"…"}
 ```
 
-- A refused reply (`MOCK_REFUSAL` / stop_reason refusal) or a crisis hand-off (988 / 741741 /
-  a call to 988 or 911) answering a card reply closes the card: `status:"finished"`, `turn + 1`,
-  on the stream and the JSON path. A later reply with that token is `coach_closed`.
+- The SAME card moves on (`turn + 1`); a client never opens a second card from it. At most two
+  questions, in code (`frames.MAX_STEPS`).
+- `resolution` is only on `finished` / `explained`, for the question on screen then. It is absent when
+  that question has no sealed right option and reason (an older card, a follow-up question without
+  them, Merc was wrong, a refusal or a crisis hand-off). `by:"merc"`: help or an answer gave it away,
+  or the student typed a request for the answer. `outcome` is `correct` only when the student's own
+  reply was. `firstTry` is true only for a right tap at step 1 without help, on a card made since the
+  server last started: what became of a card is only in memory, so after a restart a right tap still
+  finishes the card, with `firstTry:false`.
+- A refused reply or a crisis hand-off (988 / 741741 / a call to 988 or 911) answering a card reply
+  closes the card: `status:"finished"`, `turn + 1`, on the stream and the JSON path.
+- A card reply never touches the streak: `complete.streak` is read, not advanced. It earns no XP and
+  no achievement (client rule).
 
-- The SAME card moves on (`turn + 1`); a client never opens a second card from it.
-- Pass 1 limits, in code: the 3rd reply to a card is answered with a short worked explanation
-  and `status:"explained"` (closed). A typed reply (`coach.text`) that asks for direct help
-  ("just show me the steps", "explain it simply", "just the answer": `lib/coach/intent.js`
-  `directRequest`) is answered directly and also closes the card `explained` (spec §9: respect
-  a request for a direct explanation immediately). The iOS composer reads the same patterns
-  (`ChatFeature/Sources/Coach/CoachIntent.swift`, kept equal by a contract test), so such a
-  message typed under an open card goes as a new turn (`direct` policy), not as the card's answer. Pass 2 (built; see "Pass 2: where a card reply
-  goes" below) adds the follow-up's assessment (`misses`, two misses → `explained`),
-  `status:"finished"`, a smaller `prompt`/`kind`/`choices` on `continue`, `practiceOffer`
-  and `invalidated`.
-- The card reply is a counted chat turn (quota unchanged) and never touches the streak:
-  `complete.streak` is read, not advanced. It earns no XP and no achievement (client rule).
+### A tap (R2 fixes; `lib/coach/tap.js`, contract `docs/r2-fixes/CONTRACT-PASS2-3.md` section 1)
+
+Answered by code from the sealed fields: no tutor-model call, no counted turn, no streak. It works
+with the day's turns used up, over a budget and under the kill switch; only a restart refuses it. The
+frames are a card reply's (`delta`, `answer_done`, `coach_state`, `complete`, `[DONE]`).
+
+| Tap | Text | `coach_state` |
+|---|---|---|
+| right | the question's `why` | `finished`, `resolution`, `practiceOffer` |
+| wrong at step 1 | one line from that option's sealed misconception ("Not quite: …") | `open`, `step:2` and the smaller question |
+| "I'm not sure" at step 1 | one neutral line | the same; `pick.result` `unsure`, never a miss |
+| wrong or not sure at step 2 | both questions' `why` | `explained`, `resolution`, `practiceOffer` |
+
+- No text asks anything: the card holds the question.
+- The smaller question is its own call (`card_step2`, dollars but no turn), made only after a miss at
+  step 1. `answer_done` goes out before it, so the student can type meanwhile. When it can't be made
+  (a failed check twice, a limit, the kill switch) the card is `explained` at once, and
+  `complete.reply` is the feedback line plus the card's `why`: longer than the `delta` before it, so a
+  client shows `complete.reply`.
+- A tap is taken as soon as its feedback goes out. A student whose connection drops before `coach_state`
+  sends the same choice again (the app's Retry, same or new `submissionId`) and gets the same reply: one
+  `card_step2` call and one saved pair, however often. Another choice for that turn is `stale_turn`.
+- A card sealed before `why` existed, and an open question without choices, keep the model path below.
+
+### `POST /api/coach/help` (R2 fixes; `lib/coach/help.js`)
+
+"Show steps", "Explain simply" and "Explain more" inside an open card. No user message, no saved bubble.
+
+```jsonc
+{"sessionId":"…","requestId":"…","coach":{"messageId":"…","cardId":"…","turn":0,"token":"…"},"kind":"show_steps"|"explain_simply"|"explain_more"}
+→ 200 {"text":"…","checked":false,"resolved":true|false,"coach_state":{…}}
+```
+
+- One counted helper turn, one call (`card_help`, two tries). Code checks the text: plain notation, no
+  false equation, no question at the end, no absolute claim, and whether it gives the open question
+  away (`revealsOpenCard`; when in doubt it does).
+- `resolved:true`: the card is closed (`explained`, `resolution.by:"merc"`) before the text goes out.
+  Always for `show_steps`; for an explanation only when both tries gave it away. Else `coach_state` is
+  the same open question at the same `turn` with a new token; a right tap after it has `firstTry:false`.
+- Steps have to end at the right option (`endsAtKey`); after two tries that don't, the text is the
+  card's `why`. A substance counts by its name and its formula ("O₂", "oxygen"), and on a "which one runs
+  out first" card so does saying that the other one is left over.
+- `show_steps` needs `itemType` `numeric` or `procedural` (and a sealed key and `why`), else
+  `400 {"error":"not_for_this_card"}`.
+- Errors `{error, message}`: `409 coach_invalid|stale_token|stale_turn|coach_closed`,
+  `422 invalid_result` (nothing usable after two tries; the card stays open), `502 api_error`,
+  `504 timeout`, `503` (`coach_disabled`, the crisis hand-off or a rail), `429`.
+- The same `requestId` again within 10 minutes gets the same body, with no second call, also while the
+  first is still running or after its connection dropped. A failed one is asked again.
+- `openCard` on `POST /api/chat`, also for a card the student folded away and moved past: on a direct
+  request the model is told the open question and not to answer it. A finished
+  answer that gives it away closes it: `coach_state` (`explained`, `by:"merc"`) after `coach`; on the
+  JSON path it is the field `openCard`.
+- A typed request for the answer to that very question (`lib/coach/intent.js` `asksCardAnswer`) is
+  answered: the model gets the question, its sealed right answer and `why`, and the finished answer
+  always closes the card as above. "Your question", "that quiz" always count (unless Merc's last reply
+  ended in another question); a bare "what's the answer?" only while the card's answer, or a reply to the
+  card, is the last thing Merc said. Not on a chip, in a "Guide me first" thread or on a safety turn.
 
 ### Card reply refusals (no model call, no state change)
 
@@ -151,42 +219,46 @@ then `[DONE]`; JSON clients get `409` with the same `error`.
 |---|---|
 | `coach_invalid` | bad signature, another session's token, ids don't match the token, a `choiceId` not on the card |
 | `stale_token` | the token is older than 7 days (a `retryToken`: older than 10 minutes, the life of its per-answer retry count; final review F4) |
-| `stale_turn` | `turn` ≠ the token's turn, or that (card, turn) already took a reply (server memory 10 min) |
+| `stale_turn` | `turn` ≠ the token's turn, or that (card, turn) already took a reply (server memory, 7 days, gone at a restart) |
 | `coach_closed` | the token's card is no longer open (`explained`/`finished`) |
-| `duplicate_submission` | the same `submissionId` again (double tap, network retry of a taken reply) |
+| `duplicate_submission` | the same `submissionId` again while the first is still being answered (double tap), or when its finished reply is no longer kept |
 
 A reply that never completed (refused at admission, failed, or cut off by a Stop or a dropped
 connection before its `coach_state` went out) is forgotten by the dedupe memory, so the app's
-Retry with the same `submissionId` is answered. A reply whose `coach_state` went out is taken:
-the same submission again is `duplicate_submission`.
+Retry with the same `submissionId` is answered. A reply whose `coach_state` went out is finished, and
+the server can't tell whether the phone got it. The same `submissionId` with the same choice or text
+then gets it again for 10 minutes: the reply as one `delta`, then the same `answer_done`, `coach_state`
+and `complete` with the new request's `requestId`. No model call, no turn, no saved message, and no limit
+but the per-minute one stops it. Another choice under that id is `stale_turn`. The replies are only in memory
+(`lib/coach/dedupe.js`, the newest 1,000), go with `DELETE /api/session` and are gone at a restart
+(the token is then answered as new, without `firstTry`). A tap is taken earlier ("A tap" above). Text the
+student read before a typed reply was cut off counts as help: no `firstTry` after it.
 
-## Pass 2: where a card reply goes (spec §5.4; `lib/coach/frames.js` `decideFollowup`)
+## Pass 2: where a typed reply goes (spec §5.4; `lib/coach/frames.js` `decideFollowup`)
 
-Decided in code; the model's follow-up ends with a `<merc_outcome>` block (cut like `<merc_asks>`,
+A tap on a keyed card never gets here ("A tap" above). Decided in code; the model's follow-up ends with a `<merc_outcome>` block (cut like `<merc_asks>`,
 never sent) that is read only where the server can't know the answer itself, and clamped.
 
 | Reply | Server reading | `coach_state` |
 |---|---|---|
-| tap on a card whose key the server sealed, the keyed choice | `correct` | `finished` + `practiceOffer` (one-sentence insight, no new question), even on the 3rd reply |
-| tap, a different choice | `incorrect` (a miss) | `open`, `turn+1`, usually a smaller `prompt` (+ `choices`) |
-| "I'm not sure" tap, or a typed reply that is only "I don't know" / "idk" / "not sure" | `unsure` (a miss) | `open`, a clue and a smaller question (often 2 `choices`) |
-| typed reply (or a tap on an unkeyed card: Pass 1 cards, `two_interpretations`) | the follow-up's own assessment: `correct` / `partial` / `incorrect` / `unsure` / `unclear` | `correct` → `finished` + offer; `partial`, `incorrect`, `unclear` → `open` (an `unclear` reply is never a miss) |
-| the 2nd miss in a row, or the 3rd reply (not a keyed correct tap) | – | `explained` (short worked explanation) + `practiceOffer` when the server saw it before the call (the note asks for the explanation); a limit first seen in the follow-up's own assessment (a typed 2nd miss) is `explained` only when its outcome is `explain`, else `finished` + `practiceOffer` (the card never claims an explanation that wasn't given; "Show steps" stays available) |
+| a tap on a card without a sealed key and `why` (older cards), "I'm not sure" on a typed question | in code when the key is there, else the follow-up's own | as below |
+| a typed reply that is only "I don't know" / "idk" / "not sure" | `unsure` (a miss) | first reply: `open`, a clue and a smaller question; second: `explained` |
+| any other typed reply | the follow-up's own assessment: `correct` / `partial` / `incorrect` / `unsure` / `unclear` | `correct` → `finished` + offer; the others → `open` on the first reply |
+| the 2nd reply, whatever it is | – | closed: `explained` when the text explains (the note asks for it when the server saw the miss before the call), else `finished`; both with `practiceOffer` |
 | typed "just show me the steps" / "explain simply" / "just the answer" | – | `explained` + `practiceOffer` |
 | the student shows Merc's answer was wrong (follow-up assessment `merc_wrong`) | no miss | `finished`, `invalidated: true`, `practiceOffer: null` |
 | a refusal or crisis hand-off | – | `finished`, `practiceOffer: null` (unchanged from Pass 1) |
 | malformed outcome block | – | `finished`, `practiceOffer: null` (text kept) |
+| to go on, but no usable question in the block and none at the end of the text | – | `explained` + `practiceOffer`, `resolution` from the sealed `why`, which also ends `complete.reply` (after the `delta`s when `answer_done` is already out) |
 | no outcome block | – | `open`, `turn+1`, no new prompt (Pass 1 behavior) |
 
-```jsonc
-{"type":"coach_state","v":1,"requestId":"…","messageId":"…","replyMessageId":"…","cardId":"…","turn":1,
- "status":"open"|"finished"|"explained",
- "prompt":"…", "kind":"single_choice"|"short_text", "choices":[{"id":"a","label":"…"}],   // only on open, only when the follow-up asked a valid smaller question
- "practiceOffer":{"skill":{"version":1,"subject":"…","topic":"…","skill":"…","objective":"…"}} | null,  // finished/explained only, and only when the card had a skill
- "invalidated":true,                                                                         // only when Merc was wrong
- "token":"…"}
-```
+The frame is the one above, plus `"invalidated":true` when Merc was wrong. `practiceOffer` is only on
+`finished` / `explained`, and only when the card had a skill.
 
+- The text may not end in a question of its own while the card has the next one or is over: a closing
+  question is held back while it streams (`lib/coach/closingQuestion.js`) and left out. It is kept in a
+  safety reply and when it is the only next question.
+- A typed reply is a counted chat turn.
 - Still the SAME card; never a second card. A `<merc_asks>` block written on a follow-up is dropped.
 - `open` without `prompt`: the same question continues as a typed reply (choices are no longer valid;
   `choiceId:"unsure"` always is). With `prompt`/`choices`: the next turn's question; a `choiceId` must be
@@ -196,9 +268,9 @@ never sent) that is read only where the server can't know the answer itself, and
   earned by following Merc's faulty method drops out of every score (Pass 3 finisher). Nothing is counted
   against the student.
 - Coaching never scores: no assessment is sent to the client, no attempt is recorded (spec §8).
-- The card's keyed choice and the misconception behind each wrong one are sealed (AES-256-GCM) inside
-  the card token (`ks`), never in the frame. A card whose key isn't one of its choices is not used.
-- Cost: a card reply is still one counted chat turn (+180 output tokens for the outcome block).
+- The card's keyed choice, its `why` and the misconception behind each wrong one are sealed (AES-256-GCM)
+  inside the card token (`ks`), never in the frame of an open card. A card whose key isn't one of its choices is not used.
+- Cost: a typed reply is one counted chat turn (+280 output tokens for the outcome block).
 
 ## Pass 2: practice
 
@@ -246,17 +318,24 @@ The body is the `/api/practice/items` body (either form, below) without `session
 ```
 
 `error.code`: `invalid_result`, `cannot_generate`, `timeout`, `api_error`, `crisis`, `daily_limit`,
-`coach_disabled`, `service_disabled`, `spend_cap`.
+`coach_disabled`, `service_disabled`, `spend_cap` (its message names the day or the month, as the `503` does).
 
 `GET /api/practice/jobs/:id/events` (SSE):
 
 ```
 data: {"type":"snapshot", …the GET body…}              (first, on every connection)
 data: {"type":"item","index":1,"item":{…}}             (as each is ready, in any order)
+data: {"type":"checking","index":1}                    (an audit of question 1 started; always after that question)
+data: {"type":"checking_done","index":1}               (it is over)
 data: {"type":"heartbeat"}                             (every 10 s while it runs)
 data: {"type":"done", …the GET body…}                  (last)
 data: [DONE]
 ```
+
+`checking` is the only time "Merc is checking his work..." may be shown: a model call that writes the
+question's explanation from the computed values is running and code will audit it. It is never sent for
+a question code can't check. An app that connects while one runs gets it after the snapshot. A stream that
+ends without `checking_done` ends it too, as `done` does.
 
 A stream that ends without `done` (a deploy, a lost connection, an erase) says nothing about the job:
 read it again, and connect again while it is `running`. Closing the stream never stops the job.
@@ -264,11 +343,15 @@ read it again, and connect again while it is `running`. Closing the stream never
 `POST /api/practice/jobs/:id/cancel` → `{"status":"cancelled"}`: the calls in flight are aborted, and
 questions already made stay readable. A job that had already ended answers with the status it ended in.
 
+- A question never waits for its explanation. A checked one (below) is sent with the computed steps sealed
+  in its token; the audited explanation is written behind it, kept in the job's row and used by `grade` and
+  `feedback` as soon as it is there. So a job can stay `running` for up to 12 s after its last question:
+  every item in `items` can be answered already.
 - Question 1 is written alone and sent; then the rest, two at a time (three in a set of more than five).
   A question that fails twice is left out (`short: true`, still `done`); `failed` means there is none.
 - The job ends at the latest 120 s after its creation, with what it has. A restart or a deploy does not
   end it: the next process picks it up.
-- Kept on the server (`practice_jobs`): sealed item tokens, for 24 h; the request (it can hold the
+- Kept on the server (`practice_jobs`): sealed item tokens and sealed explanations, for 24 h; the request (it can hold the
   student's own problem) only while the job runs. `DELETE /api/session` stops the job and removes the row.
 - Reads, streams and cancels have their own limit per address (`PRACTICE_JOBS_IP_PER_MIN`, default 300).
 
@@ -302,6 +385,18 @@ questions already made stay readable. A job that had already ended answers with 
   positional options; numeric `value` a JSON number (never an expression), a readable unit, tolerance
   capped at 5 %; the explanation states the keyed answer; the stem doesn't state its own answer; not the
   source problem or an `avoid` stem (not even reordered words), nor another question of the set.
+- **Checked questions** (R2 fixes; `lib/practice/checked.js`, `lib/practice/audit`): when the question is one of
+  four kinds (limiting reactant, mole conversion, linear equation, percent), the model also writes the
+  problem in a form code reads. Code ties it to the question, computes the answer, and refuses the item when
+  its key differs in value or unit, or another option is right too (`audit_key`: asked for again; the second
+  try goes out only if code computed it, else `audit_unproven`). A fair rounding of the computed value stays
+  the key, a price is graded to the cent. When code can't tell (`unaudited_unit`, `_rounding`, `_option`, or
+  the question asks for something else than the spec, `_target`; `_none` when the spec is missing), the item
+  goes out as "not checked". Then a second small call
+  (`practice_explain`, 12 s for both tries, no turn) writes the explanation from the computed values, and code
+  checks what each number is used for. Refused twice or late, the computed steps are the explanation. On
+  this route that happens before the reply, inside the 45 s; as a job, behind the question.
+- Every text a student reads is in the notation of `lib/notation.js` (`H₂O`, `x²`, `→`).
 - Every question is its own call (`lib/practice/author.js`, `practice_item` in `lib/callConfig.js`: a small
   model, a JSON schema, 30 s for both tries), all started together, each with its own brief written by
   code (`lib/practice/briefs.js`). A question that fails gets ONE silent second try that is told why.
@@ -326,18 +421,25 @@ questions already made stay readable. A job that had already ended answers with 
                                   "hintsSeen":false,"revealed":false}]}   // 1–10 submissions; text ≤ 40
 ```
 
+The body may be 170 KB here (ten item tokens of up to 16,000 characters); every other JSON route takes 32 KB.
+
 ```jsonc
 200 {"results":[
   {"submissionId":"…","itemId":"…","origin":"practice","status":"graded","correct":true|false,
    "reason":"wrong_choice"|"wrong_unit"|"sign"|"power_of_ten"|"close"|"off",      // misses only: a factual comparison
    "solution":{"choiceId":"a","label":"…","text":"…"} | {"value":6,"unit":"mol H₂O","text":"6 mol H₂O"},
-   "explanation":"…", "eligible":true|false, "firstAttempt":true|false, "duplicate":true?},
+   "explanation":"…", "checked":true|false, "steps":["…", …]?,                     // steps with checked:true only
+   "eligible":true|false, "firstAttempt":true|false, "duplicate":true?},
   {"submissionId":"…","itemId":"…","origin":"…","status":"unclear","reason":"unparseable"|"expression"|"ambiguous"|"empty"|"bad_choice"|"wrong_kind"|"unit_unclear"|"formula_unclear"|"percent_form",
    "message":"…","eligible":false},                                              // not graded, not a miss, nothing about the key
   {"submissionId":"…","status":"invalid","error":"item_invalid"|"item_stale","message":"…","eligible":false}
 ]}
 ```
 
+- `checked: true` means that code computed the answer, and that the explanation passed its audit or is the
+  computed steps themselves. `steps` are those steps, plain lines. Everything else, and a missing field, is
+  "AI-written, not checked". The explanation is the one the job wrote when it can be read (at most 1.5 s of
+  waiting), else the token's computed steps: any instance can grade, after a restart and without the job.
 - Single choice by id. Numbers (`lib/practice/numeric.js`): integers, decimals, `1,000`, fractions `3/4`,
   `1 1/2`, `1.2e-3`, `1.2×10^-3`, `1.2×10⁻³`, a leading `x =`; units with SI-prefix conversion within a
   dimension (g/kg/mg, L/mL, m/cm/km, s/min/h, mol/mmol, …), compounds read by composition (`g/mol`,
@@ -372,9 +474,9 @@ questions already made stay readable. A job that had already ended answers with 
 
 ```jsonc
 200 {"status":"open","verdict":"…","question":"…","kind":"single_choice"|"short_text","choices":[…],
-     "workedExplanation":null,"turn":0,"token":"…"}
+     "workedExplanation":null,"checked":false,"turn":0,"token":"…"}
 200 {"status":"finished"|"explained","verdict":"…"|null,"question":null,"choices":[],
-     "workedExplanation":"…"|null,"turn":1,"token":null,"invalidated":true?}
+     "workedExplanation":"…"|null,"checked":true|false,"steps":["…", …]?,"turn":1,"token":null,"invalidated":true?}
 ```
 
 - After grading only. A `test` item needs its grade in server memory: until then every request is
@@ -387,6 +489,14 @@ questions already made stay readable. A job that had already ended answers with 
   sign or power-of-ten slip is called a slip). The verdict and question are checked not to state the
   solution; if they do, or the JSON is unusable, the route answers `explained` with the sealed worked
   explanation instead (never an invented grade).
+- `checked` and `steps` are about `workedExplanation` and mean what they mean on a grade; without one
+  `checked` is false. The verdict and the question are always AI-written.
+- On a checked item a verdict is replaced by a fixed line when it uses a number for something it isn't, names a
+  false limiting reactant, says "too large" of an answer that isn't, or says anything about the method (add,
+  always, ratio, equation, …), which code can't check. What passes has no such claim; it is still AI-written,
+  not proven. A body with `checked: true` never carries the model's verdict (`verdict: null`). A question with a
+  false number or claim gives the worked explanation instead. A reply in plain words is only refused for an amount that is wrong. `merc_wrong` can't
+  overrule a computed key: the exchange closes with the worked explanation, not `invalidated`.
 - Same limits as a card: 3 replies, 2 misses in a row, or a typed "show me the steps" → `explained` with
   the sealed worked explanation (no call). Keyed choice taps are assessed in code; `merc_wrong` →
   `finished` + `invalidated: true` (exclude the item from scores, offer a replacement, spec §7).
@@ -569,15 +679,17 @@ An answer is text only: no prompt asks for a `<merc_asks>` block any more, and o
 is cut and ignored. A card reply's follow-up ends with (Pass 2, the note in the dynamic block asks for it):
 
 ```
-<merc_outcome>{"v":1,"assessment":"correct|partial|incorrect|unsure|unclear|merc_wrong","outcome":"continue|finish|explain","prompt":"…","choices":[…],"key":"a"}</merc_outcome>
+<merc_outcome>{"v":1,"assessment":"correct|partial|incorrect|unsure|unclear|merc_wrong","outcome":"continue|finish|explain","prompt":"…","choices":[…],"key":"a","why":"…","answer_expression":"4 / 2","answer_unit":"mol"}</merc_outcome>
 ```
 
-Clients never see either.
+Choices are sent only when the whole question passes the card rules: a key among them, a usable `why`, and
+arithmetic for a number. Otherwise the question goes out alone (`short_text`) if it makes sense that way,
+or not at all. Clients never see the key, the `why` or the arithmetic.
 
 ## Not changed
 
 The JSON (non-SSE) path keeps its fields; a `coach_v1` request on it also gets
-`requestId`, `messageId` and `coach` (the same object as the frame). The widget, `/app`,
+`requestId`, `messageId` and `coach` (the same object as the frame), and `openCard` (above). The widget, `/app`,
 lessons, Basics, unit tests, the lesson player, Quiz me, certificates and `DELETE /api/session`
 are unchanged (the delete also forgets the session's card-reply memory).
 
@@ -617,6 +729,19 @@ route's 422 body is read: `cannot_generate` shows the server's copy without Retr
 The iOS client stops offering "Retry question" after the server answered two tries for an answer
 (`COACH_RETRY_MAX`); a try that never reached the server (offline) does not count.
 
+**Cards transcript (R2 fixes).** `tests/fixtures/spec-r2/wire/cards-transcript.json` (recorded by
+`tests/specR2CardWireContract.test.js`): right at step 1; wrong, then right; not sure, then wrong; help
+that leaves the card open, and help that resolves it; a directive that gives an open card away.
+`ChatFeature/Tests/CardsWireReplayTests.swift` drives a `ChatViewModel` over the real `APIClient`
+through every step and fails on any request that differs from the recorded one, except that this app
+sends no `submissionId` with help or `openCard` (optional in `lib/schemas.js`). It also sends one tap
+again after the stream ends before `coach_state`: the same submission, the same frames.
+
+## `GET /api/health` (R2 fixes)
+
+Outside production it also says which database it is on: `"store":"sqlite"|"postgres"`. A deployed
+server (`NODE_ENV=production`, or any Railway environment) sends the body it always did.
+
 ## Request estimate (from the code; pinned by `tests/specR2RequestCount.test.js`, mock only)
 
 Counted on the real server with `ANTHROPIC_MOCK=1`: a model call is one line in the mock's capture
@@ -629,24 +754,26 @@ and the global budget) but no turn. These are request counts, not dollars and no
 | Ordinary question (typed or photo) with its card | 1 streamed call (the answer) + 1 card call, or 2 when the first card is rejected | 1 | yes (typed) |
 | Card ignored, "Move on", or left open while idle | 0 more (nothing is generated while a card waits) | 0 | yes |
 | A new question while a card is open | 2 (its answer and its own card) | 1 | yes |
-| Two-reply coaching exchange (wrong tap → smaller question → right tap) | +2 (each reply +180 output tokens for the outcome block) | +2 | yes |
-| Any further reply, incl. the 3rd (the worked explanation) | +1 each | +1 each | from the code (same path) |
+| Two taps (wrong → smaller question → right) | +1 (the smaller question; ≤ 1 second try) | 0 | yes |
+| A right first tap, or any tap at step two | 0 | 0 | yes; `tests/coachTapHelp.test.js` |
+| A typed reply to the card | +1 | +1 | from the code |
+| Help inside a card | 1 helper call + ≤ 1 second try | 1 | `tests/coachTapHelp.test.js` |
 | "Show steps" / "Explain simply" / typed "just the answer" | 1 | 1 | yes ("Show steps") |
 | "Retry question" (older preview builds) | 1 card call (≤ 2 tries), at most 2 taps per answer | 0 | yes |
-| "Practice this" / "Try one on your own" (one fresh item, by job or `/items`) | 1 helper call + ≤ 1 second try (follow-up) | 1 | yes; as a job, second try included, in `tests/cardToPracticeJob.test.js` |
+| "Practice this" / "Try one on your own" (one fresh item, by job or `/items`) | 1 helper call + ≤ 1 second try (follow-up); a question code can check: + 1 call for its explanation, ≤ 1 second try | 1 | yes; as a job, second try included, in `tests/cardToPracticeJob.test.js` |
 | Grading any number of items | 0 | 0 | yes (1 and 5) |
 | A practice miss: its automatic targeted question | 1 follow-up call (≤ 2 openings per item) | 0 | yes |
 | A student reply to that question | 1 helper call | 1 | yes |
 | "See the worked explanation" (practice) | 0 | 0 | yes |
-| Five-question Quick review (Pass 3 `plan`, or a job) | 5 helper calls (one per question) + ≤ 5 second tries | 1 | yes (3/1/1); a job in `tests/practiceJobsServer.test.js` |
+| Five-question Quick review (Pass 3 `plan`, or a job) | 5 helper calls (one per question) + ≤ 5 second tries, and 1 more (≤ 2) for each question code can check | 1 | yes (3/1/1); a job in `tests/practiceJobsServer.test.js` |
 | The same review against an older server (Pass 2 form, one request per skill) | up to 5 + ≤ 5 second tries | up to 5 | from the code |
-| 10-question test, one job | 10 helper calls + ≤ 10 second tries | 1 | from the code |
-| 10-question test, two `plan` requests to `/items` | 10 helper calls + ≤ 10 second tries | 2 | `tests/practicePlanServer.test.js` |
+| 10-question test, one job | 10 helper calls + ≤ 10 second tries (+ explanations, as above) | 1 | from the code |
+| 10-question test, two `plan` requests to `/items` | 10 helper calls + ≤ 10 second tries (+ explanations, as above) | 2 | `tests/practicePlanServer.test.js` |
 | Replacement for a reported question (Pass 2 single-skill form) | 1 helper call + ≤ 1 second try | 1 | from the code (= "Practice this") |
 
 **The 30-second chemistry demo** (spec §1: photo → answer + card → a wrong tap → the hint → the right
-tap → "Try one on your own" → one graded attempt): 5 model calls, 4 counted turns (3 chat, 1 helper; the card
-call uses none), plus the photo upload (1 photo of the day's allowance, no model
+tap → "Try one on your own" → one graded attempt): 5 model calls, 2 counted turns (1 chat, 1 helper; the card,
+the smaller question and the checked explanation use none), plus the photo upload (1 photo of the day's allowance, no model
 call). **Ignoring the card** and asking the next question: 2 calls and 1 turn per question. Both
 paths are pinned end to end by `tests/specR2Pass4WireContract.test.js` (`counts` in
 `tests/fixtures/spec-r2/wire/pass4-transcript.json`; see "Pass 4 transcript" below). Guide me first, Debate, Discussion, lessons, Basics: unchanged (1 call per
@@ -671,6 +798,10 @@ P3S4).
 |---|---|---|
 | `coach_card_total` | `status` open \| none; `reason` (open: `none`; none: `not_asked` \| `safety` \| `cut_off` \| `model` \| `dropped`) | one per answer-first answer's own `coach` frame (stream and JSON paths) |
 | `coach_reply_total` | `status` open \| finished \| explained \| invalidated | one per card reply answered (`coach_state`) |
+| `coach_tap_total` | `step` 1 \| 2; `result` correct \| incorrect \| unsure | one per tap answered by code ("I'm not sure" apart from a wrong pick) |
+| `coach_step_two_total` | `status` shown \| dropped | after a miss at step 1: the smaller question, or none could be made |
+| `coach_resolved_total` | `by` student \| merc; `outcome` correct \| explained | one per `resolution` sent |
+| `coach_help_total` | `kind`; `status` open \| resolved \| failed | one per help request that reached the model |
 | `coach_retry_total` | `status` open \| none \| dropped | one per "Retry question" that reached the model |
 | `coach_card_ready_seconds` (histogram) | `status` as `coach_card_total` | server time from receiving the turn to writing its `coach` frame |
 | `practice_total` | `route` items \| jobs \| grade \| feedback, `status` (listed in `lib/metrics.js`) | practice outcomes; for `route="jobs"` one per job when it ends: `ok` \| `short` \| `cancelled` \| `crisis`, or why it has no question; for `route="grade"` the status is `graded` \| `unclear` \| `invalid`, never right or wrong (spec §10, final review) |
@@ -701,7 +832,7 @@ then the spec §13 demo in the app's exact request shapes (`POST /api/images` wi
 the chat attaches photos; the photo turn's `/api/chat` with `imageId`; a wrong tap; the right tap;
 "Try one on your own"; one grade) and the ignore path (a card never touched; 400 ms idle with no
 model call; the next question with the history and no `coach` field, answered with its own card).
-It also records `counts` (model calls, counted turns and photo uploads per path: demo 5 / 4 / 1,
+It also records `counts` (model calls, counted turns and photo uploads per path: demo 4 / 2 / 1,
 ignore 4 / 2 / 0) and `metrics` (the `/metrics` deltas over both paths: `coach_card_total{open}` 3,
 `coach_reply_total{open}` 1 and `{finished}` 1, nothing else).
 `ios/Packages/ChatFeature/Tests/DemoWireReplayTests.swift` replays it through the REAL `APIClient`

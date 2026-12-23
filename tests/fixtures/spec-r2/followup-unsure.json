@@ -1,22 +1,39 @@
 {
-  "description": "Synthetic spec §5.4/§5.6 follow-up fixture: the scripted card (with its sealed key) and each reply's scripted model text and expected coach_state. Never a production response. Chemistry: 'I'm not sure' gets one clue and a smaller two-choice question; a wrong tap on it is the second miss in a row, so the server forces the short worked explanation before the call.",
+  "description": "Synthetic follow-up fixture: the scripted card (with its sealed key and why), the step-two card a miss brings, and each reply's expected coach_state. Never a production response. Chemistry: 'I'm not sure' gets a neutral line and the smaller question; a wrong tap on it ends the card with both reasons.",
   "question": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms?",
-  "card": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?\",\"choices\":[{\"id\":\"a\",\"label\":\"Increase\"},{\"id\":\"b\",\"label\":\"Stay the same\"},{\"id\":\"c\",\"label\":\"Decrease\"}],\"key\":\"b\",\"skill\":{\"subject\":\"Chemistry\",\"topic\":\"Stoichiometry\",\"skill\":\"Limiting reactants\",\"objective\":\"Determine product yield when two reactant amounts are known.\"}}</merc_asks>",
+  "card": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?\",\"choices\":[{\"id\":\"a\",\"label\":\"Increase\"},{\"id\":\"b\",\"label\":\"Stay the same\"},{\"id\":\"c\",\"label\":\"Decrease\"}],\"key\":\"b\",\"why\":\"The oxygen is all used up, so the extra hydrogen has nothing to react with.\",\"skill\":{\"subject\":\"Chemistry\",\"topic\":\"Stoichiometry\",\"skill\":\"Limiting reactants\",\"objective\":\"Determine product yield when two reactant amounts are known.\"}}</merc_asks>",
+  "stepTwo": {
+    "prompt": "After the reaction, which reactant is all used up?",
+    "choices": [
+      {
+        "id": "a",
+        "label": "Hydrogen"
+      },
+      {
+        "id": "b",
+        "label": "Oxygen"
+      },
+      {
+        "id": "c",
+        "label": "Neither one"
+      }
+    ],
+    "key": "b",
+    "why": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen."
+  },
   "steps": [
     {
       "reply": {
         "choiceId": "unsure"
       },
       "visible": "I'm not sure",
-      "model": "Here's a clue: after the reaction, one of the two reactants is all used up.\n\n<merc_outcome>{\"v\":1,\"assessment\":\"unsure\",\"outcome\":\"continue\",\"prompt\":\"Which reactant is all used up after the reaction?\",\"choices\":[{\"id\":\"a\",\"label\":\"Hydrogen\"},{\"id\":\"b\",\"label\":\"Oxygen\"}],\"key\":\"b\"}</merc_outcome>",
       "expect": {
         "status": "open",
         "turn": 1,
-        "choices": [
-          "Hydrogen",
-          "Oxygen"
-        ],
-        "noteIncludes": "They are not sure",
+        "step": 2,
+        "prompt": "After the reaction, which reactant is all used up?",
+        "pick": "unsure",
+        "answer": "That's okay: not being sure is a normal place to start.",
         "practiceOffer": false
       }
     },
@@ -25,11 +42,22 @@
         "choiceId": "a"
       },
       "visible": "I picked A) Hydrogen",
-      "model": "Oxygen is used up first: 2 mol O₂ react with only 4 mol H₂, so 1 mol H₂ is left over and no more water can form. The yield stays at 4 mol H₂O.\n\n<merc_outcome>{\"v\":1,\"assessment\":\"incorrect\",\"outcome\":\"explain\"}</merc_outcome>",
       "expect": {
         "status": "explained",
         "turn": 2,
-        "noteIncludes": "This exchange is at its limit",
+        "pick": "incorrect",
+        "answer": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen.\n\nThe oxygen is all used up, so the extra hydrogen has nothing to react with.",
+        "resolution": {
+          "by": "student",
+          "outcome": "explained",
+          "correctLabel": "Oxygen",
+          "why": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen.",
+          "firstTry": false,
+          "first": {
+            "correctLabel": "Stay the same",
+            "why": "The oxygen is all used up, so the extra hydrogen has nothing to react with."
+          }
+        },
         "practiceOffer": true
       }
     }

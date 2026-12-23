@@ -30,6 +30,10 @@ public enum CoachTelemetryEvent: String, CaseIterable, Sendable {
     case cardDisplayed = "card_displayed"
     /// The student's first reply to a card (a tap, "I'm not sure", typed).
     case firstCoachReply = "first_coach_reply"
+    /// Each reply to a card, on either of its two questions. "I'm not sure"
+    /// is `reply=unsure`, never folded into a miss (and no event says right
+    /// or wrong).
+    case cardReply = "card_reply"
     /// The card's exchange closed (`finished` or `explained`).
     case exchangeFinished = "exchange_finished"
     /// An explicit "Move on" on a card.
@@ -149,6 +153,7 @@ public final class CoachTelemetry {
         "card": ["expected", "none", "shown", "unavailable", "missing"],
         "reply": ["choice", "unsure", "typed"],
         "outcome": ["finished", "explained"],
+        "by": ["student", "merc"], "step": ["1", "2"],
         "source": ["practice_this", "try_on_your_own", "study", "quick_review", "test", "topic"],
         "kind": ["quick_review", "test", "topic"],
         "origin": ["practice", "test"],

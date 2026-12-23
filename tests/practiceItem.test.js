@@ -75,6 +75,20 @@ describe('rejected items', () => {
     assert.equal(validateItem(it).reason, 'unit');
   });
 
+  test('"$" as a unit is kept as dollars', () => {
+    const it = { ...chem(), question: 'A $120 jacket is 40% off. How much do you pay?', explanation: '40% of 120 is 48, and 120 - 48 = 72, so you pay 72 dollars.' };
+    delete it.hint;
+    it.answer = { value: 72, unit: '$', tolerance: { abs: 0.01 } };
+    const v = validateItem(it);
+    assert.equal(v.ok, true, v.reason);
+    assert.equal(v.item.answer.unit, 'dollars');
+    assert.equal(validateItem({ ...it, question: 'A $120 jacket now costs $72. How much do you pay?' }).reason, 'leak');
+  });
+
+  test('a false equation in the explanation is refused', () => {
+    assert.equal(validateItem({ ...chem(), explanation: `${chem().explanation} 2 × 3 = 7.` }).reason, 'false_math');
+  });
+
   test('the explanation must state the keyed answer', () => {
     assert.equal(validateItem({ ...chem(), explanation: 'Oxygen is limiting, so 5 mol of water form.' }).reason, 'explanation');
     assert.equal(validateItem({ ...calc(), explanation: 'Use the chain rule: outside, then inside.' }).reason, 'explanation');

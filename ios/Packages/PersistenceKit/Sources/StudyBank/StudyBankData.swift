@@ -165,10 +165,19 @@ public struct StudyItem: Codable, Equatable, Sendable, Identifiable {
     /// Reported as a problem: out of every score pending review.
     public var reported: Bool
     public var createdAt: Date
+    /// The server's code worked this item's answer out itself and its
+    /// explanation agrees. Nil (an item saved before, or never graded) means
+    /// not checked.
+    public var checked: Bool?
+    /// The worked steps code computed, with `checked`.
+    public var steps: [String]?
 
     public init(id: String, skillId: UUID, sourceMessageId: UUID? = nil, question: String, responseType: String,
                 choices: [StudyChoice], unit: String?, itemToken: String, origin: String, genVersion: Int = 1,
-                invalidated: Bool = false, reported: Bool = false, createdAt: Date) {
+                invalidated: Bool = false, reported: Bool = false, createdAt: Date,
+                checked: Bool? = nil, steps: [String]? = nil) {
+        self.checked = checked
+        self.steps = steps
         self.id = id
         self.skillId = skillId
         self.sourceMessageId = sourceMessageId
@@ -663,6 +672,8 @@ public struct StudyBankData: Codable, Equatable, Sendable {
                 var merged = item
                 merged.invalidated = items[idx].invalidated || item.invalidated
                 merged.reported = items[idx].reported || item.reported
+                merged.checked = item.checked ?? items[idx].checked
+                merged.steps = item.steps ?? items[idx].steps
                 items[idx] = merged
             } else {
                 items.append(item)

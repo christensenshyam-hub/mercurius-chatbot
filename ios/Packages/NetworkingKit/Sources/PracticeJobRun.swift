@@ -26,6 +26,7 @@ public final class PracticeJobRun {
     /// The server said how it ended, or the caller has what it wanted.
     public private(set) var isOver = false
     public private(set) var isCancelled = false
+    private var isSettled = false
 
     private let service: any PracticeJobService
     private let request: PracticeJobRequest?
@@ -107,9 +108,13 @@ public final class PracticeJobRun {
     /// comes, and those already seen again after a reconnect; false: that is
     /// enough. Returns how the job ended (nil: `onItems` had enough). Throws
     /// when the connection is gone for good or the server refuses; the same
-    /// run can then be followed again.
-    public func follow(onItems: @escaping @MainActor @Sendable ([PracticeJobItem]) -> Bool) async throws
-        -> PracticeJobSnapshot? {
+    /// run can then be followed again. `onChecking` gets the questions whose
+    /// answers the server is checking right now, whenever that changes: none
+    /// once the stream drops or ends.
+    public func follow(
+        onItems: @escaping @MainActor @Sendable ([PracticeJobItem]) -> Bool,
+        onChecking: @escaping @MainActor @Sendable (Set<Int>) -> Void = { _ in }
+    ) async throws -> PracticeJobSnapshot? {
         guard let jobId else { throw PracticeError.jobNotFound }
         woken = false
         var heard = Heard()
@@ -120,7 +125,7 @@ public final class PracticeJobRun {
             heard.anything = false
             var failure: Error = APIError.connectionLost   // a stream that closed before the job's end
             do {
-                switch try await look(jobId, heard: &heard, onItems: onItems) {
+                switch try await look(jobId, heard: &heard, onItems: onItems, onChecking: onChecking) {
                 case .ended(let snapshot):
                     isOver = true
                     return snapshot
@@ -132,10 +137,14 @@ public final class PracticeJobRun {
             } catch {
                 try checkLive()
                 if case PracticeError.jobNotFound = error { isOver = true }
-                guard !isOver, woken || Self.isPassing(error) else { throw error }
+                guard !isOver, !isSettled, woken || Self.isPassing(error) else { throw error }
                 failure = error
             }
             try checkLive()
+            if isSettled {
+                isOver = true
+                return nil
+            }
             if !woken {
                 drops = heard.anything ? 1 : drops + 1
                 guard drops <= policy.pauses.count, ContinuousClock.now < end else { throw failure }
@@ -158,13 +167,18 @@ public final class PracticeJobRun {
         interrupt()
     }
 
+    /// The student has every question: `follow` goes on only for the checking
+    /// events. A stream that drops now isn't picked up again, and leaving
+    /// stops nothing on the server.
+    public func settle() { isSettled = true }
+
     /// The student left or stopped: nobody waits for the rest.
     public func cancel() {
         guard !isCancelled else { return }
         isCancelled = true
         interrupt?()
         answerOpening(with: .failure(CancellationError()))
-        guard !isOver, let jobId else { return }
+        guard !isOver, !isSettled, let jobId else { return }
         Task { [service, sessionId] in try? await service.cancelJob(id: jobId, sessionId: sessionId) }
     }
 
@@ -184,7 +198,8 @@ public final class PracticeJobRun {
 
     /// The snapshot (after the first time), then the stream until it ends.
     private func look(_ jobId: String, heard: inout Heard,
-                      onItems: @escaping @MainActor @Sendable ([PracticeJobItem]) -> Bool) async throws -> Look {
+                      onItems: @escaping @MainActor @Sendable ([PracticeJobItem]) -> Bool,
+                      onChecking: @escaping @MainActor @Sendable (Set<Int>) -> Void) async throws -> Look {
         let sessionId = sessionId
         let service = service
         if asksFirst {
@@ -202,6 +217,7 @@ public final class PracticeJobRun {
         defer {
             if news.anything { heard.anything = true }
             heard.items.formUnion(news.items)
+            if !news.checking.isEmpty { onChecking([]) }
         }
         return try await interruptible {
             for try await event in service.events(id: jobId, sessionId: sessionId) {
@@ -209,6 +225,12 @@ public final class PracticeJobRun {
                 switch event {
                 case .heartbeat:
                     news.anything = true
+                case .checking(let index):
+                    news.anything = true
+                    if news.checking.insert(index).inserted { onChecking(news.checking) }
+                case .checkingDone(let index):
+                    news.anything = true
+                    if news.checking.remove(index) != nil { onChecking(news.checking) }
                 case .item(let item):
                     news.anything = true
                     news.items.insert(item.index)
@@ -228,6 +250,7 @@ public final class PracticeJobRun {
     private final class News {
         var anything = false
         var items = Set<Int>()
+        var checking = Set<Int>()
     }
 
     private func pause(_ duration: Duration) async throws {

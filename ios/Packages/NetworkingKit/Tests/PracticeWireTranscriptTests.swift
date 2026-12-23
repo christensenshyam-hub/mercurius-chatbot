@@ -96,7 +96,7 @@ struct PracticeWireTranscriptDecodingTests {
         }
     }
 
-    @Test("A wrong tap: the SAME card asks a smaller question with two choices and its kind, no offer")
+    @Test("A wrong tap: the SAME card asks a smaller question with its own choices and kind, no offer")
     func misconception() throws {
         let state = try #require(try states("chemistry-reply-incorrect").first)
         #expect(state.cardId == "{{cid:1}}")
@@ -104,8 +104,12 @@ struct PracticeWireTranscriptDecodingTests {
         #expect(state.turn == 1)
         #expect(state.status == .open)
         #expect(state.kind == .singleChoice)
-        #expect(state.prompt == "After the first step is done, which given value is still left over?")
-        #expect(state.choices?.map(\.id) == ["a", "b"])
+        #expect(state.step == 2)
+        #expect(state.prompt == "After the reaction, which reactant is all used up?")
+        #expect(state.choices?.map(\.id) == ["a", "b", "c"])
+        #expect(state.choices?.map(\.label) == ["Oxygen", "Hydrogen", "Neither one"])
+        #expect(state.pick == CoachPick(choiceId: "a", result: .incorrect))
+        #expect(state.resolution == nil)
         #expect(state.practiceOffer == nil)
         #expect(!state.invalidated)
         #expect(state.token == "{{tok:2}}")
@@ -120,6 +124,10 @@ struct PracticeWireTranscriptDecodingTests {
         #expect(state.turn == 2)
         #expect(state.practiceOffer == chemistry)
         #expect(state.prompt == nil && state.choices == nil)
+        #expect(state.pick == CoachPick(choiceId: "a", result: .correct))
+        #expect(state.resolution?.answer.correctLabel == "Oxygen")
+        #expect(state.resolution?.first?.correctLabel == "Stay the same")
+        #expect(state.resolution?.firstTry == false, "the first tap was wrong")
     }
 
     @Test("Merc was wrong: finished, invalidated, no offer")
@@ -166,6 +174,7 @@ struct PracticeWireTranscriptDecodingTests {
         #expect(correct.eligible)
         #expect(correct.solution == "6 mol H₂O")
         #expect(correct.submissionId == "{{sub:4}}")
+        #expect(correct.checked && correct.steps.count == 5, "code worked this one out")
         let duplicate = try result("grade-correct-network-retry")
         #expect(duplicate == correct, "the network retry is the same first result")
         let miss = try result("grade-miss")
@@ -175,6 +184,7 @@ struct PracticeWireTranscriptDecodingTests {
         let calc = try result("grade-calculus-correct")
         #expect(calc.outcome == .correct)
         #expect(calc.solution == "−6x sin(3x²)")
+        #expect(!calc.checked && calc.steps.isEmpty, "nothing checked this one")
     }
 
     private func feedback(_ name: String) throws -> PracticeFeedback? {

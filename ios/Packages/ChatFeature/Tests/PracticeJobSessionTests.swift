@@ -17,6 +17,8 @@ private final class StubJobService: PracticeJobService, @unchecked Sendable {
         case fails(APIError)
         /// Open until the app closes it.
         case hangs
+        /// These, then open until the test ends it.
+        case live([PracticeJobEvent])
     }
 
     private let lock = NSLock()
@@ -29,6 +31,10 @@ private final class StubJobService: PracticeJobService, @unchecked Sendable {
         self.scripts = scripts
         self.supported = supported
     }
+
+    private var stream: AsyncThrowingStream<PracticeJobEvent, Error>.Continuation?
+    func send(_ event: PracticeJobEvent) { _ = lock.withLock { stream }?.yield(event) }
+    func end() { lock.withLock { stream }?.finish() }
 
     var calls: [String] { lock.withLock { log } }
     var requests: [PracticeJobRequest] { lock.withLock { made } }
@@ -60,6 +66,9 @@ private final class StubJobService: PracticeJobService, @unchecked Sendable {
                 continuation.finish()
             case .fails(let error): continuation.finish(throwing: error)
             case .hangs: break
+            case .live(let events):
+                events.forEach { continuation.yield($0) }
+                lock.withLock { stream = continuation }
             }
         }
     }
@@ -203,6 +212,36 @@ struct PracticeJobSessionTests {
         await model.start()
         #expect(model.current == nil && model.phase != .ready)
         await until { service.calls.contains("cancel job-1") }
+    }
+
+    @Test("The question opens at once; it says Merc is checking only while the server is")
+    func checking() async {
+        let service = StubJobService([.live([.snapshot(snapshot(.running, [])),
+                                             .item(PracticeJobItem(index: 0, item: item(1)))])])
+        let model = makeModel(service)
+        await model.start()
+        #expect(model.phase == .ready && model.current?.isBeingChecked == false)
+        service.send(.checking(0))
+        await until { model.current?.isBeingChecked == true }
+        service.send(.checkingDone(0))
+        await until { model.current?.isBeingChecked == false }
+        service.send(.checking(0))
+        await until { model.current?.isBeingChecked == true }
+        service.end()   // a dropped stream: nothing is known to be checked any more
+        await until { model.current?.isBeingChecked == false }
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(model.phase == .ready && service.calls == ["create", "events job-1"], "nothing left to go back for")
+    }
+
+    @Test("Leaving a question that is being checked stops listening, not the check")
+    func leavingWhileChecked() async {
+        let service = StubJobService([.live([.item(PracticeJobItem(index: 0, item: item(1))), .checking(0)])])
+        let model = makeModel(service)
+        await model.start()
+        await until { model.current?.isBeingChecked == true }
+        model.leave()
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(service.calls == ["create", "events job-1"])
     }
 
     @Test("A server without jobs is asked the older way")

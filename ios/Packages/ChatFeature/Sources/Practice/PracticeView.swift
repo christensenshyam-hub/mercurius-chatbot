@@ -66,13 +66,15 @@ public struct PracticeView: View {
     public static let explanationLabel = "See the worked explanation"
     public static let nextLabel = "Try another"
     public static let harderLabel = "Try a harder one"
-    public static let reportLabel = "Report a problem"
+    public static let reportLabel = ExplanationLabel.report
     public static let replacementLabel = "Get a replacement"
     public static let reportedNote = "Thanks. This problem won't count toward anything."
     public static let invalidatedNote = "Merc rechecked: this problem had a mistake in it. It won't count toward anything."
     public static let transientNote = "Results from this screen aren't saved."
     public static let saveFailedNote = "Merc checked your answer, but it didn't save on this device."
     public static let saveRetryLabel = "Try saving again"
+    /// Only while the server checks the question on screen (`isBeingChecked`).
+    public static let checkingCopy = "Merc is checking his work…"
     public static let thinkingCopy = "Merc is thinking…"
     public static let questionRetry = "Merc's question didn't load."
 
@@ -115,7 +117,8 @@ public struct PracticeView: View {
             CrisisSupportView(closeTitle: "Close", onClose: dismissAction)
         case .ready:
             if let state = model.current {
-                PracticeItemPanel(state: state, notice: model.notice, driver: model)
+                PracticeItemPanel(state: state, notice: model.notice, driver: model,
+                              onReport: { report($0, explanation: true) })
                 if model.saveFailed { UnsavedAnswerNote { model.retrySave() } }
                 afterItem(state)
             }
@@ -184,7 +187,7 @@ public struct PracticeView: View {
         if state.result != nil || state.reported || isInvalid(state) {
             footer(state)
         } else {
-            reportMenu
+            itemReportMenu
         }
     }
 
@@ -233,7 +236,8 @@ public struct PracticeView: View {
     @ViewBuilder
     private func footer(_ state: PracticeItemState) -> some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-            if !state.reported { reportMenu }
+            // An explanation on screen has it beside its label.
+            if !state.reported, !state.showsExplanation { itemReportMenu }
             if !model.savesResults {
                 Text(Self.transientNote)
                     .font(BrandFont.caption)
@@ -244,24 +248,17 @@ public struct PracticeView: View {
     }
 
     /// The existing reporting path (`POST /api/report`, surface `practice`).
-    private var reportMenu: some View {
-        Menu {
-            ForEach(ReportReason.allCases, id: \.self) { reason in
-                Button(reason.title) {
-                    Task { @MainActor in
-                        let outcome = await model.report(reason: reason)
-                        reportFeedback = ReportFeedback(outcome)
-                    }
-                }
-            }
-        } label: {
-            Label(Self.reportLabel, systemImage: "flag")
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
-                .frame(minHeight: 44)
+    private var itemReportMenu: some View {
+        ReportProblemMenu(hint: "Tell us this problem looks wrong. It won't count, and you can get another.",
+                          onReport: { report($0, explanation: false) })
+            .disabled(model.current == nil)
+    }
+
+    private func report(_ reason: ReportReason, explanation: Bool) {
+        Task { @MainActor in
+            let outcome = await model.report(reason: reason, explanation: explanation)
+            reportFeedback = ReportFeedback(outcome)
         }
-        .disabled(model.current == nil)
-        .accessibilityHint("Tell us this problem looks wrong. It won't count, and you can get another.")
     }
 
 }

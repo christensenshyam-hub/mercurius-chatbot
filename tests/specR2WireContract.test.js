@@ -24,7 +24,7 @@
 //
 // What it walks (spec §5.6 + §5.5 + §9 response contract):
 //   config probe; chemistry answer + card; a tapped reply (same card moves on);
-//   the same submission again (duplicate) and a stale turn; a calculus
+//   the same submission again while that one is still being answered (duplicate) and a stale turn; a calculus
 //   question while the chemistry card is open (its own card; never a
 //   chemistry reply); "Just show me the steps" typed as a new question (no
 //   card); "I'm not sure" and typed replies up to the 3-reply limit
@@ -42,6 +42,9 @@ const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+
+// Replies are saved a little late, so the duplicate arrives while the first is running.
+const PATCHES = `--require ${JSON.stringify(path.join(__dirname, 'support', 'serverPatches.js'))}`;
 
 const { spawnServer } = require('./support/spawnServer');
 const token = require('../lib/coach/token');
@@ -137,24 +140,17 @@ const STEPS = [
     }),
   },
   {
-    name: 'calculus-reply-third-explained',
-    client: { action: 'answerCardText', card: 'calculus-while-chemistry-open', text: 'subtract one' },
-    request: chat([user(scripted(CALC)), assistant('{{reply:calculus-reply-typed}}'), user('subtract one')], {
-      coach: { messageId: '{{mid:3}}', cardId: '{{cid:2}}', turn: 2, submissionId: '{{sub:5}}', token: '{{tok:5}}', text: 'subtract one' },
-    }),
-  },
-  {
     name: 'calculus-reply-after-close',
     client: { action: 'closedReply' },
-    request: chat([user(scripted(CALC)), assistant('{{reply:calculus-reply-third-explained}}'), user('3x²')], {
-      coach: { messageId: '{{mid:3}}', cardId: '{{cid:2}}', turn: 3, submissionId: '{{sub:6}}', token: '{{tok:6}}', text: '3x²' },
+    request: chat([user(scripted(CALC)), assistant('{{reply:calculus-reply-typed}}'), user('3x²')], {
+      coach: { messageId: '{{mid:3}}', cardId: '{{cid:2}}', turn: 2, submissionId: '{{sub:5}}', token: '{{tok:5}}', text: '3x²' },
     }),
   },
   {
     name: 'chemistry-reply-typed-direct',
     client: { action: 'answerCardText', card: 'chemistry', text: 'just show me the steps' },
     request: chat([user(scripted(CHEM)), assistant('{{reply:chemistry-reply-choice}}'), user('just show me the steps')], {
-      coach: { messageId: '{{mid:1}}', cardId: '{{cid:1}}', turn: 1, submissionId: '{{sub:7}}', token: '{{tok:2}}', text: 'just show me the steps' },
+      coach: { messageId: '{{mid:1}}', cardId: '{{cid:1}}', turn: 1, submissionId: '{{sub:6}}', token: '{{tok:2}}', text: 'just show me the steps' },
     }),
   },
   {
@@ -167,21 +163,21 @@ const STEPS = [
     client: { action: 'retryQuestion', card: 'malformed-card', build: 'older preview' },
     method: 'POST',
     path: '/api/coach/retry',
-    request: { sessionId: '{{sid}}', messageId: '{{mid:9}}', retryToken: '{{rtok:1}}' },
+    request: { sessionId: '{{sid}}', messageId: '{{mid:8}}', retryToken: '{{rtok:1}}' },
   },
   {
     name: 'retry-question-2',
     client: { action: 'retryQuestion', card: 'malformed-card', build: 'older preview' },
     method: 'POST',
     path: '/api/coach/retry',
-    request: { sessionId: '{{sid}}', messageId: '{{mid:9}}', retryToken: '{{rtok:1}}' },
+    request: { sessionId: '{{sid}}', messageId: '{{mid:8}}', retryToken: '{{rtok:1}}' },
   },
   {
     name: 'retry-question-cap',
     client: { action: 'retryQuestion', card: 'malformed-card', build: 'older preview' },
     method: 'POST',
     path: '/api/coach/retry',
-    request: { sessionId: '{{sid}}', messageId: '{{mid:9}}', retryToken: '{{rtok:1}}' },
+    request: { sessionId: '{{sid}}', messageId: '{{mid:8}}', retryToken: '{{rtok:1}}' },
   },
   {
     name: 'unknown-fields-card',
@@ -250,6 +246,8 @@ before(async () => {
     SESSION_PER_MIN: '1000',
     CHAT_IP_PER_MIN: '1000',
     IP_DAILY_NEW_SESSIONS: '1000',
+    NODE_OPTIONS: PATCHES,
+    TEST_SLOW_SAVE_MS: '150',
   });
   const { base } = await s.ready;
   server = { base, proc: s.proc };
@@ -312,8 +310,14 @@ function makeVault(sessionId) {
   return { resolve, normalize, remember, replies };
 }
 
-async function readSse(res) {
-  const text = await res.text();
+async function readSse(res, onAnswerDone = () => {}) {
+  let text = '';
+  const decoder = new TextDecoder();
+  let told = false;
+  for await (const chunk of res.body) {
+    text += decoder.decode(chunk, { stream: true });
+    if (!told && text.includes('"answer_done"')) { told = true; onAnswerDone(); }
+  }
   const frames = [];
   for (const block of text.split('\n\n')) {
     const line = block.trim();
@@ -335,12 +339,12 @@ async function walk() {
   const sessionId = uuid();
   const vault = makeVault(sessionId);
   const out = [];
-  for (const step of STEPS) {
+  const send = (step) => {
     const rid = uuid();
     const method = step.method || 'POST';
     const route = step.path || '/api/chat';
     const body = step.request ? vault.resolve(step.request, rid) : undefined;
-    const res = await fetch(`${server.base}${route}`, {
+    const answer = fetch(`${server.base}${route}`, {
       method,
       headers: {
         Accept: route === '/api/chat' ? 'text/event-stream' : 'application/json',
@@ -348,12 +352,21 @@ async function walk() {
       },
       body: body ? JSON.stringify(body) : undefined,
     });
+    return { rid, method, route, body, answer };
+  };
+  let early = null; // a network retry, sent before the step it repeats was over
+  for (const [i, step] of STEPS.entries()) {
+    const { rid, method, route, body, answer } = early || send(step);
+    early = null;
+    const res = await answer;
+    const next = STEPS[i + 1];
+    const repeat = next && next.client && next.client.action === 'networkRetry' ? () => { early = send(next); } : undefined;
     const entry = { name: step.name, method, path: route };
     if (step.client) entry.client = step.client;
     if (step.request) entry.request = step.request;
     entry.status = res.status;
     if ((res.headers.get('content-type') || '').includes('text/event-stream')) {
-      const frames = await readSse(res);
+      const frames = await readSse(res, repeat);
       entry.frames = vault.normalize(frames, rid);
       const complete = frames.find((f) => f && f.type === 'complete');
       if (complete) vault.replies.set(step.name, complete.reply);
@@ -438,9 +451,10 @@ describe('Spec R2 wire transcript (server side of the iOS contract)', () => {
     assert.ok(!frame(step('chemistry-reply-choice'), 'coach'), 'no second card');
     assert.equal(frame(step('chemistry-reply-duplicate'), 'error').code, 'duplicate_submission');
     assert.equal(frame(step('chemistry-reply-stale-turn'), 'error').code, 'stale_turn');
-    const turns = ['calculus-reply-unsure', 'calculus-reply-typed', 'calculus-reply-third-explained']
+    assert.deepEqual([s1.step, s1.pick], [2, { choiceId: 'a', result: 'incorrect' }]);
+    const turns = ['calculus-reply-unsure', 'calculus-reply-typed']
       .map((n) => frame(step(n), 'coach_state')).map((f) => [f.turn, f.status]);
-    assert.deepEqual(turns, [[1, 'open'], [2, 'open'], [3, 'explained']]);
+    assert.deepEqual(turns, [[1, 'open'], [2, 'finished']], 'two replies at most');
     assert.equal(frame(step('calculus-reply-after-close'), 'error').code, 'coach_closed');
     for (const n of ['chemistry-reply-duplicate', 'chemistry-reply-stale-turn', 'calculus-reply-after-close']) {
       assert.equal(frame(step(n), 'error').retryable, false, n);

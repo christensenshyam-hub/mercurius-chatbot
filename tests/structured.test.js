@@ -26,7 +26,7 @@ const { waitFor } = require('./support/waitFor');
 const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64');
 const CARD = {
   fit: 'ask', item_type: 'numeric', question: 'How many moles of water form from 2 mol O2?', answer_expression: '2 * 2', answer_unit: 'mol',
-  option_a: '4 mol', option_b: '2 mol', option_c: '5 mol', option_d: null, key: 'a',
+  option_a: '4 mol', option_b: '2 mol', option_c: '5 mol', option_d: null, key: 'a', why: 'Each mole of oxygen makes two moles of water.',
   misconception_a: null, misconception_b: 'Ignores the ratio', misconception_c: 'Uses the hydrogen', misconception_d: null,
   subject: 'Chemistry', topic: 'Stoichiometry', skill: 'Limiting reactants', objective: 'Find the yield.',
 };
@@ -68,8 +68,8 @@ describe('a good reply', () => {
     assert.deepEqual(r, { status: 'ok', value: CARD, attempts: 1 });
     const [row] = await settled(1);
     assert.deepEqual([row.call_type, row.model, row.effort, row.thinking, row.max_tokens, row.stop_reason, row.validation, row.retry_count, row.status],
-      ['card', 'claude-haiku-5-5', 'low', 'adaptive', 1500, 'end_turn', 'ok', 0, 'ok']);
-    assert.match(row.prompt_version, /^card-1\.[0-9a-f]{8}$/);
+      ['card', 'claude-haiku-5-5', 'low', 'disabled', 1500, 'end_turn', 'ok', 0, 'ok']);
+    assert.match(row.prompt_version, /^card-5\.[0-9a-f]{8}$/);
     assert.ok(row.ttft_ms >= 0 && row.cost_usd > 0);
     assert.equal(row.answered, false, 'a follow-up uses no turn');
     assert.equal(seen[0].options.maxRetries, 0);

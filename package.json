@@ -12,7 +12,9 @@
     "test": "node --test tests/*.test.js",
     "migrate": "node scripts/migrate.mjs",
     "load-rehearsal": "node scripts/load-rehearsal.mjs",
-    "calls:stats": "node scripts/call-stats.mjs"
+    "calls:stats": "node scripts/call-stats.mjs",
+    "golden": "node evals/golden/run.mjs",
+    "safety": "node evals/safety/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",

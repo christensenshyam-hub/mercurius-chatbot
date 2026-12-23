@@ -156,7 +156,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "That choice would mean the result changes with every number, and here only one condition decides it.\n\n"
+          "text": "Not quite: that option skips the step that decides the result."
         },
         {
           "type": "answer_done",
@@ -172,24 +172,34 @@
           "cardId": "{{cid:1}}",
           "turn": 1,
           "status": "open",
-          "prompt": "After the first step is done, which given value is still left over?",
+          "step": 2,
+          "prompt": "Which step should you do first when you check a result like this one?",
           "kind": "single_choice",
           "choices": [
             {
               "id": "a",
-              "label": "The first value"
+              "label": "Read the answer again"
             },
             {
               "id": "b",
-              "label": "The second value"
+              "label": "Compare the size with an estimate"
+            },
+            {
+              "id": "c",
+              "label": "Round every number up"
             }
           ],
+          "itemType": "concept",
+          "pick": {
+            "choiceId": "a",
+            "result": "incorrect"
+          },
           "practiceOffer": null,
           "token": "{{tok:2}}"
         },
         {
           "type": "complete",
-          "reply": "That choice would mean the result changes with every number, and here only one condition decides it.",
+          "reply": "Not quite: that option skips the step that decides the result.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,
@@ -515,7 +525,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "Here's a clue: look at which part of the problem runs out first.\n\n"
+          "text": "That's okay: not being sure is a normal place to start."
         },
         {
           "type": "answer_done",
@@ -531,24 +541,34 @@
           "cardId": "{{cid:2}}",
           "turn": 1,
           "status": "open",
-          "prompt": "Which part of the problem runs out first?",
+          "step": 2,
+          "prompt": "Which step should you do first when you check a result like this one?",
           "kind": "single_choice",
           "choices": [
             {
               "id": "a",
-              "label": "The first part"
+              "label": "Read the answer again"
             },
             {
               "id": "b",
-              "label": "The second part"
+              "label": "Compare the size with an estimate"
+            },
+            {
+              "id": "c",
+              "label": "Round every number up"
             }
           ],
+          "itemType": "concept",
+          "pick": {
+            "choiceId": "unsure",
+            "result": "unsure"
+          },
           "practiceOffer": null,
           "token": "{{tok:4}}"
         },
         {
           "type": "complete",
-          "reply": "Here's a clue: look at which part of the problem runs out first.",
+          "reply": "That's okay: not being sure is a normal place to start.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,
@@ -620,8 +640,30 @@
           "replyMessageId": "{{mid:6}}",
           "cardId": "{{cid:2}}",
           "turn": 2,
-          "status": "open",
-          "practiceOffer": null,
+          "status": "finished",
+          "resolution": {
+            "by": "student",
+            "outcome": "explained",
+            "correctChoiceId": "b",
+            "correctLabel": "Compare the size with an estimate",
+            "why": "An estimate shows a result of the wrong size before any other check.",
+            "checked": false,
+            "firstTry": false,
+            "first": {
+              "correctChoiceId": "c",
+              "correctLabel": "3x²",
+              "why": "It follows from the step that decided the result."
+            }
+          },
+          "practiceOffer": {
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            }
+          },
           "token": "{{tok:5}}"
         },
         {
@@ -633,92 +675,6 @@
           "lessonComplete": false,
           "requestId": "{{rid}}",
           "messageId": "{{mid:6}}"
-        },
-        "[DONE]"
-      ]
-    },
-    {
-      "name": "calculus-reply-third-explained",
-      "method": "POST",
-      "path": "/api/chat",
-      "client": {
-        "action": "answerCardText",
-        "card": "calculus-while-chemistry-open",
-        "text": "subtract one"
-      },
-      "request": {
-        "messages": [
-          {
-            "role": "user",
-            "content": "Differentiate sin(x²). MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
-          },
-          {
-            "role": "assistant",
-            "content": "{{reply:calculus-reply-typed}}"
-          },
-          {
-            "role": "user",
-            "content": "subtract one"
-          }
-        ],
-        "sessionId": "{{sid}}",
-        "responseMode": "balanced",
-        "capabilities": [
-          "blocks_v1",
-          "platform_ios",
-          "coach_v1"
-        ],
-        "requestId": "{{rid}}",
-        "tutoring": "answer_first",
-        "coach": {
-          "messageId": "{{mid:3}}",
-          "cardId": "{{cid:2}}",
-          "turn": 2,
-          "submissionId": "{{sub:5}}",
-          "token": "{{tok:5}}",
-          "text": "subtract one"
-        }
-      },
-      "status": 200,
-      "frames": [
-        {
-          "type": "delta",
-          "text": "Here is the step worked through: start from the original setup, apply the rule once, and the answer above follows.\n\n"
-        },
-        {
-          "type": "answer_done",
-          "requestId": "{{rid}}",
-          "messageId": "{{mid:7}}"
-        },
-        {
-          "type": "coach_state",
-          "v": 1,
-          "requestId": "{{rid}}",
-          "messageId": "{{mid:3}}",
-          "replyMessageId": "{{mid:7}}",
-          "cardId": "{{cid:2}}",
-          "turn": 3,
-          "status": "explained",
-          "practiceOffer": {
-            "skill": {
-              "version": 1,
-              "subject": "Math",
-              "topic": "Derivatives",
-              "skill": "Chain rule",
-              "objective": "Differentiate a composite trigonometric function with the chain rule."
-            }
-          },
-          "token": "{{tok:6}}"
-        },
-        {
-          "type": "complete",
-          "reply": "Here is the step worked through: start from the original setup, apply the rule once, and the answer above follows.",
-          "sessionId": "{{sid}}",
-          "mode": "socratic",
-          "streak": 1,
-          "lessonComplete": false,
-          "requestId": "{{rid}}",
-          "messageId": "{{mid:7}}"
         },
         "[DONE]"
       ]
@@ -738,7 +694,7 @@
           },
           {
             "role": "assistant",
-            "content": "{{reply:calculus-reply-third-explained}}"
+            "content": "{{reply:calculus-reply-typed}}"
           },
           {
             "role": "user",
@@ -757,9 +713,9 @@
         "coach": {
           "messageId": "{{mid:3}}",
           "cardId": "{{cid:2}}",
-          "turn": 3,
-          "submissionId": "{{sub:6}}",
-          "token": "{{tok:6}}",
+          "turn": 2,
+          "submissionId": "{{sub:5}}",
+          "token": "{{tok:5}}",
           "text": "3x²"
         }
       },
@@ -811,7 +767,7 @@
           "messageId": "{{mid:1}}",
           "cardId": "{{cid:1}}",
           "turn": 1,
-          "submissionId": "{{sub:7}}",
+          "submissionId": "{{sub:6}}",
           "token": "{{tok:2}}",
           "text": "just show me the steps"
         }
@@ -825,17 +781,31 @@
         {
           "type": "answer_done",
           "requestId": "{{rid}}",
-          "messageId": "{{mid:8}}"
+          "messageId": "{{mid:7}}"
         },
         {
           "type": "coach_state",
           "v": 1,
           "requestId": "{{rid}}",
           "messageId": "{{mid:1}}",
-          "replyMessageId": "{{mid:8}}",
+          "replyMessageId": "{{mid:7}}",
           "cardId": "{{cid:1}}",
           "turn": 2,
           "status": "explained",
+          "resolution": {
+            "by": "merc",
+            "outcome": "explained",
+            "correctChoiceId": "b",
+            "correctLabel": "Compare the size with an estimate",
+            "why": "An estimate shows a result of the wrong size before any other check.",
+            "checked": false,
+            "firstTry": false,
+            "first": {
+              "correctChoiceId": "c",
+              "correctLabel": "Stay the same",
+              "why": "It follows from the step that decided the result."
+            }
+          },
           "practiceOffer": {
             "skill": {
               "version": 1,
@@ -845,7 +815,7 @@
               "objective": "Determine product yield when two reactant amounts are known."
             }
           },
-          "token": "{{tok:7}}"
+          "token": "{{tok:6}}"
         },
         {
           "type": "complete",
@@ -855,7 +825,7 @@
           "streak": 1,
           "lessonComplete": false,
           "requestId": "{{rid}}",
-          "messageId": "{{mid:8}}"
+          "messageId": "{{mid:7}}"
         },
         "[DONE]"
       ]
@@ -894,13 +864,13 @@
         {
           "type": "answer_done",
           "requestId": "{{rid}}",
-          "messageId": "{{mid:9}}"
+          "messageId": "{{mid:8}}"
         },
         {
           "type": "coach",
           "v": 1,
           "requestId": "{{rid}}",
-          "messageId": "{{mid:9}}",
+          "messageId": "{{mid:8}}",
           "status": "none",
           "reason": "dropped"
         },
@@ -912,7 +882,7 @@
           "streak": 1,
           "lessonComplete": false,
           "requestId": "{{rid}}",
-          "messageId": "{{mid:9}}"
+          "messageId": "{{mid:8}}"
         },
         "[DONE]"
       ]
@@ -928,7 +898,7 @@
       },
       "request": {
         "sessionId": "{{sid}}",
-        "messageId": "{{mid:9}}",
+        "messageId": "{{mid:8}}",
         "retryToken": "{{rtok:1}}"
       },
       "status": 200,
@@ -936,10 +906,63 @@
         "type": "coach",
         "v": 1,
         "requestId": null,
-        "messageId": "{{mid:9}}",
+        "messageId": "{{mid:8}}",
         "status": "open",
         "card": {
           "cardId": "{{cid:3}}",
+          "turn": 0,
+          "kind": "single_choice",
+          "itemType": "concept",
+          "prompt": "If one of the numbers in the problem doubled, which part of the answer would change first?",
+          "choices": [
+            {
+              "id": "a",
+              "label": "Nothing would change"
+            },
+            {
+              "id": "b",
+              "label": "The method"
+            },
+            {
+              "id": "c",
+              "label": "The final result"
+            }
+          ]
+        },
+        "skill": {
+          "version": 1,
+          "subject": "Other",
+          "topic": "Problem solving",
+          "skill": "Checking a result",
+          "objective": "Predict how a result changes when one given value changes."
+        },
+        "bankEligible": true,
+        "token": "{{tok:7}}"
+      }
+    },
+    {
+      "name": "retry-question-2",
+      "method": "POST",
+      "path": "/api/coach/retry",
+      "client": {
+        "action": "retryQuestion",
+        "card": "malformed-card",
+        "build": "older preview"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "messageId": "{{mid:8}}",
+        "retryToken": "{{rtok:1}}"
+      },
+      "status": 200,
+      "body": {
+        "type": "coach",
+        "v": 1,
+        "requestId": null,
+        "messageId": "{{mid:8}}",
+        "status": "open",
+        "card": {
+          "cardId": "{{cid:4}}",
           "turn": 0,
           "kind": "single_choice",
           "itemType": "concept",
@@ -971,59 +994,6 @@
       }
     },
     {
-      "name": "retry-question-2",
-      "method": "POST",
-      "path": "/api/coach/retry",
-      "client": {
-        "action": "retryQuestion",
-        "card": "malformed-card",
-        "build": "older preview"
-      },
-      "request": {
-        "sessionId": "{{sid}}",
-        "messageId": "{{mid:9}}",
-        "retryToken": "{{rtok:1}}"
-      },
-      "status": 200,
-      "body": {
-        "type": "coach",
-        "v": 1,
-        "requestId": null,
-        "messageId": "{{mid:9}}",
-        "status": "open",
-        "card": {
-          "cardId": "{{cid:4}}",
-          "turn": 0,
-          "kind": "single_choice",
-          "itemType": "concept",
-          "prompt": "If one of the numbers in the problem doubled, which part of the answer would change first?",
-          "choices": [
-            {
-              "id": "a",
-              "label": "Nothing would change"
-            },
-            {
-              "id": "b",
-              "label": "The method"
-            },
-            {
-              "id": "c",
-              "label": "The final result"
-            }
-          ]
-        },
-        "skill": {
-          "version": 1,
-          "subject": "Other",
-          "topic": "Problem solving",
-          "skill": "Checking a result",
-          "objective": "Predict how a result changes when one given value changes."
-        },
-        "bankEligible": true,
-        "token": "{{tok:9}}"
-      }
-    },
-    {
       "name": "retry-question-cap",
       "method": "POST",
       "path": "/api/coach/retry",
@@ -1034,7 +1004,7 @@
       },
       "request": {
         "sessionId": "{{sid}}",
-        "messageId": "{{mid:9}}",
+        "messageId": "{{mid:8}}",
         "retryToken": "{{rtok:1}}"
       },
       "status": 429,
@@ -1077,13 +1047,13 @@
         {
           "type": "answer_done",
           "requestId": "{{rid}}",
-          "messageId": "{{mid:10}}"
+          "messageId": "{{mid:9}}"
         },
         {
           "type": "coach",
           "v": 1,
           "requestId": "{{rid}}",
-          "messageId": "{{mid:10}}",
+          "messageId": "{{mid:9}}",
           "status": "none",
           "reason": "dropped"
         },
@@ -1095,7 +1065,7 @@
           "streak": 1,
           "lessonComplete": false,
           "requestId": "{{rid}}",
-          "messageId": "{{mid:10}}"
+          "messageId": "{{mid:9}}"
         },
         "[DONE]"
       ]
@@ -1134,13 +1104,13 @@
         {
           "type": "answer_done",
           "requestId": "{{rid}}",
-          "messageId": "{{mid:11}}"
+          "messageId": "{{mid:10}}"
         },
         {
           "type": "coach",
           "v": 1,
           "requestId": "{{rid}}",
-          "messageId": "{{mid:11}}",
+          "messageId": "{{mid:10}}",
           "status": "none"
         },
         {
@@ -1151,7 +1121,7 @@
           "streak": 1,
           "lessonComplete": false,
           "requestId": "{{rid}}",
-          "messageId": "{{mid:11}}"
+          "messageId": "{{mid:10}}"
         },
         "[DONE]"
       ]
@@ -1199,13 +1169,13 @@
         {
           "type": "answer_done",
           "requestId": "{{rid}}",
-          "messageId": "{{mid:12}}"
+          "messageId": "{{mid:11}}"
         },
         {
           "type": "coach",
           "v": 1,
           "requestId": "{{rid}}",
-          "messageId": "{{mid:12}}",
+          "messageId": "{{mid:11}}",
           "status": "none"
         },
         {
@@ -1216,7 +1186,7 @@
           "streak": 1,
           "lessonComplete": false,
           "requestId": "{{rid}}",
-          "messageId": "{{mid:12}}"
+          "messageId": "{{mid:11}}"
         },
         "[DONE]"
       ]

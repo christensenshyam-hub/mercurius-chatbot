@@ -242,7 +242,9 @@ describe('R2 fixes: the practice job wire transcript (server side of the app con
 
   test('a job id at once; question 1 first, the others as they are ready, the whole set at the end', () => {
     assert.deepEqual([step('review-create').status, step('review-create').body.status], [202, 'running']);
-    assert.deepEqual(kinds('review-events'), ['snapshot', 'heartbeat', 'item', 'item', 'item', 'item', 'item', 'done', '[DONE]']);
+    // 'checking' only while an explanation is really being checked, after its question is out.
+    const checks = ['checking', 'checking_done'];
+    assert.deepEqual(kinds('review-events'), ['snapshot', 'heartbeat', 'item', ...checks, 'item', 'item', 'item', 'item', ...checks, 'done', '[DONE]']);
     assert.deepEqual(arrivals('review-events'), [0, 2, 3, 4, 1], 'out of order');
     assert.deepEqual(last('review-events').items.map((i) => [i.index, i.planIndex]), [[0, 0], [1, 0], [2, 1], [3, 1], [4, 2]]);
     assert.deepEqual({ type: 'done', ...step('review-read').body }, last('review-events'));

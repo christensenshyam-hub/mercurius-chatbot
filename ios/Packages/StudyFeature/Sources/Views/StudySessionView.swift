@@ -128,7 +128,7 @@ struct StudySessionView: View {
                          systemImage: "info.circle")
                 }
                 PracticeItemPanel(state: state, notice: model.notice, driver: model,
-                                  collectsOnly: !model.feedback && !model.reviewing)
+                                  collectsOnly: !model.feedback && !model.reviewing, onReport: { report($0, explanation: true) })
                 if model.saveFailed { UnsavedAnswerNote { model.retrySave() } }
                 actions(for: state)
             }
@@ -174,7 +174,10 @@ struct StudySessionView: View {
             } else {
                 testNavigation
             }
-            if !state.reported { reportMenu }
+            // An explanation on screen has it beside its label.
+            if !state.reported, !state.showsExplanation {
+                ReportProblemMenu(hint: "Tell us this question looks wrong. It won't count.", onReport: { report($0, explanation: false) })
+            }
         }
     }
 
@@ -339,17 +342,7 @@ struct StudySessionView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var reportMenu: some View {
-        Menu {
-            ForEach(ReportReason.allCases, id: \.self) { reason in
-                Button(reason.title) { Task { await model.report(reason: reason) } }
-            }
-        } label: {
-            Label(PracticeView.reportLabel, systemImage: "flag")
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
-                .frame(minHeight: 44)
-        }
-        .accessibilityHint("Tell us this question looks wrong. It won't count.")
+    private func report(_ reason: ReportReason, explanation: Bool) {
+        Task { await model.report(reason: reason, explanation: explanation) }
     }
 }

@@ -99,6 +99,78 @@ public struct CoachCardPayload: Codable, Equatable, Sendable {
     }
 }
 
+extension CoachItemType {
+    /// "Show steps" is only for a question that has steps.
+    public var offersSteps: Bool { self == .numeric || self == .procedural }
+}
+
+/// `coach_state.pick`: what one tap was. "I'm not sure" is never a wrong
+/// answer.
+public struct CoachPick: Codable, Equatable, Sendable {
+    public enum Result: String, Codable, Equatable, Sendable {
+        case correct
+        case incorrect
+        case unsure
+    }
+
+    public let choiceId: String
+    public let result: Result
+
+    public init(choiceId: String, result: Result) {
+        self.choiceId = choiceId
+        self.result = result
+    }
+}
+
+/// `coach_state.resolution`: how a card ended, sent only once it is over
+/// (docs/r2-fixes/CONTRACT-PASS2-3.md section 1).
+public struct CoachResolution: Codable, Equatable, Sendable {
+    public enum Resolver: String, Codable, Equatable, Sendable {
+        case student
+        /// Merc's help gave it away: "Merc explained this one".
+        case merc
+    }
+
+    public enum Outcome: String, Codable, Equatable, Sendable {
+        case correct
+        case explained
+    }
+
+    /// One question's right option and the sentence that says why.
+    public struct Answer: Codable, Equatable, Sendable {
+        public let correctChoiceId: String
+        public let correctLabel: String
+        public let why: String
+
+        public init(correctChoiceId: String, correctLabel: String, why: String) {
+            self.correctChoiceId = correctChoiceId
+            self.correctLabel = correctLabel
+            self.why = why
+        }
+    }
+
+    public let by: Resolver
+    public let outcome: Outcome
+    /// The question that was on screen when the card ended.
+    public let answer: Answer
+    /// Code worked `why` out itself. Anything else is "AI-written, not checked".
+    public let checked: Bool
+    /// Right at the first question, with no help.
+    public let firstTry: Bool
+    /// The first question's own answer, when the card ended on its second.
+    public let first: Answer?
+
+    public init(by: Resolver, outcome: Outcome, answer: Answer, checked: Bool = false, firstTry: Bool = false,
+                first: Answer? = nil) {
+        self.by = by
+        self.outcome = outcome
+        self.answer = answer
+        self.checked = checked
+        self.firstTry = firstTry
+        self.first = first
+    }
+}
+
 /// `{type:'answer_done', requestId, messageId}`: the answer text is complete.
 /// The composer is fully usable from here; the card may still be on its way.
 public struct AnswerDoneEvent: Equatable, Sendable {
@@ -182,10 +254,21 @@ public struct CoachStateEvent: Equatable, Sendable {
     /// Never a miss for the student.
     public let invalidated: Bool
     public let token: String?
+    // R2 fixes pass 2; nil from an older server.
+    /// 2: the card's second and last question.
+    public let step: Int?
+    /// The next question's type.
+    public let itemType: CoachItemType?
+    /// What the tap this state answers was.
+    public let pick: CoachPick?
+    /// Only once the card is over.
+    public let resolution: CoachResolution?
 
     public init(requestId: String?, messageId: String?, cardId: String, turn: Int, status: Status,
                 prompt: String? = nil, choices: [CoachChoice]? = nil, kind: CoachCardKind? = nil,
-                practiceOffer: CoachSkill? = nil, invalidated: Bool = false, token: String? = nil) {
+                practiceOffer: CoachSkill? = nil, invalidated: Bool = false, token: String? = nil,
+                step: Int? = nil, itemType: CoachItemType? = nil, pick: CoachPick? = nil,
+                resolution: CoachResolution? = nil) {
         self.requestId = requestId
         self.messageId = messageId
         self.cardId = cardId
@@ -196,6 +279,27 @@ public struct CoachStateEvent: Equatable, Sendable {
         self.kind = kind
         self.practiceOffer = practiceOffer
         self.invalidated = invalidated
+        self.token = token
+        self.step = step
+        self.itemType = itemType
+        self.pick = pick
+        self.resolution = resolution
+    }
+}
+
+/// A card that is open while something else is asked: help inside it, or a
+/// chat turn sent past it. The server closes it if its reply gives the
+/// answer away.
+public struct OpenCardPayload: Encodable, Equatable, Sendable {
+    public let messageId: String
+    public let cardId: String
+    public let turn: Int
+    public let token: String
+
+    public init(messageId: String, cardId: String, turn: Int, token: String) {
+        self.messageId = messageId
+        self.cardId = cardId
+        self.turn = turn
         self.token = token
     }
 }
@@ -239,14 +343,18 @@ public struct ChatRequestOptions: Equatable, Sendable {
     public var directive: CoachDirective?
     /// A reply to a card.
     public var coach: CoachReplyPayload?
+    /// A card that was open when this was asked. Never with `coach`.
+    public var openCard: OpenCardPayload?
 
     public init(requestId: String? = nil, coachCapable: Bool = false, tutoring: TutoringStyle? = nil,
-                directive: CoachDirective? = nil, coach: CoachReplyPayload? = nil) {
+                directive: CoachDirective? = nil, coach: CoachReplyPayload? = nil,
+                openCard: OpenCardPayload? = nil) {
         self.requestId = requestId
         self.coachCapable = coachCapable
         self.tutoring = tutoring
         self.directive = directive
         self.coach = coach
+        self.openCard = openCard
     }
 
     public static let none = ChatRequestOptions()
@@ -300,6 +408,32 @@ enum CoachFrames {
         let kind: Tolerant<String>?
         let practiceOffer: Tolerant<RawOffer>?
         let invalidated: Tolerant<Bool>?
+        let step: Tolerant<Int>?
+        let itemType: Tolerant<String>?
+        let pick: Tolerant<RawPick>?
+        let resolution: Tolerant<RawResolution>?
+    }
+
+    struct RawPick: Decodable {
+        let choiceId: String?
+        let result: String?
+    }
+
+    struct RawAnswer: Decodable {
+        let correctChoiceId: String?
+        let correctLabel: String?
+        let why: String?
+    }
+
+    struct RawResolution: Decodable {
+        let by: String?
+        let outcome: String?
+        let correctChoiceId: String?
+        let correctLabel: String?
+        let why: String?
+        let checked: Tolerant<Bool>?
+        let firstTry: Tolerant<Bool>?
+        let first: Tolerant<RawAnswer>?
     }
 
     /// An optional field whose bad value is dropped on its own.
@@ -401,8 +535,12 @@ enum CoachFrames {
     /// A `coach_state` frame. Nil when it can't be trusted to move the card:
     /// the turn then simply ends and the client closes the card itself.
     static func coachState(_ data: Data) -> ChatStreamEvent? {
-        guard let raw = try? JSONDecoder().decode(Raw.self, from: data),
-              raw.v == supportedVersion,
+        (try? JSONDecoder().decode(Raw.self, from: data)).flatMap(coachState).map { .coachState($0) }
+    }
+
+    /// A decoded `coach_state` object (a frame, or the help route's body).
+    static func coachState(_ raw: Raw) -> CoachStateEvent? {
+        guard raw.v == supportedVersion,
               let cardId = raw.cardId, !cardId.isEmpty,
               let turn = raw.turn, turn >= 0,
               let status = raw.status.flatMap(CoachStateEvent.Status.init(rawValue:)) else { return nil }
@@ -437,10 +575,36 @@ enum CoachFrames {
         // and neither does an answer Merc got wrong.
         let invalidated = status != .open && raw.invalidated?.value == true
         let offer = status == .open || invalidated ? nil : raw.practiceOffer?.value.flatMap(Self.practiceOffer)
-        return .coachState(CoachStateEvent(
+        return CoachStateEvent(
             requestId: raw.requestId, messageId: raw.messageId, cardId: cardId, turn: turn,
             status: status, prompt: prompt, choices: choices, kind: kind,
-            practiceOffer: offer, invalidated: invalidated, token: raw.token))
+            practiceOffer: offer, invalidated: invalidated, token: raw.token,
+            step: raw.step?.value.flatMap { $0 > 0 ? $0 : nil },
+            itemType: status == .open ? raw.itemType?.value.flatMap(CoachItemType.init(rawValue:)) : nil,
+            pick: raw.pick?.value.flatMap(Self.pick),
+            resolution: status == .open || invalidated ? nil : raw.resolution?.value.flatMap(Self.resolution))
+    }
+
+    private static func pick(_ raw: RawPick) -> CoachPick? {
+        guard let choiceId = raw.choiceId, !choiceId.isEmpty,
+              let result = raw.result.flatMap(CoachPick.Result.init(rawValue:)) else { return nil }
+        return CoachPick(choiceId: choiceId, result: result)
+    }
+
+    /// Nil unless it says who ended the card, how, and which option was right.
+    private static func resolution(_ raw: RawResolution) -> CoachResolution? {
+        guard let by = raw.by.flatMap(CoachResolution.Resolver.init(rawValue:)),
+              let outcome = raw.outcome.flatMap(CoachResolution.Outcome.init(rawValue:)),
+              let answer = answer(RawAnswer(correctChoiceId: raw.correctChoiceId, correctLabel: raw.correctLabel,
+                                            why: raw.why)) else { return nil }
+        return CoachResolution(by: by, outcome: outcome, answer: answer, checked: raw.checked?.value ?? false,
+                               firstTry: raw.firstTry?.value ?? false, first: raw.first?.value.flatMap(Self.answer))
+    }
+
+    private static func answer(_ raw: RawAnswer) -> CoachResolution.Answer? {
+        guard let id = raw.correctChoiceId, !id.isEmpty, let label = raw.correctLabel.map(clean), !label.isEmpty
+        else { return nil }
+        return CoachResolution.Answer(correctChoiceId: id, correctLabel: label, why: raw.why.map(clean) ?? "")
     }
 
     /// A `coach` object as a `CoachEvent` (`POST /api/coach/retry`).

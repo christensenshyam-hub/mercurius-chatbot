@@ -46,6 +46,14 @@ describe('parse: one number and an optional unit', () => {
     });
   }
 
+  test('a price with a dollar sign', () => {
+    for (const [text, value] of [['$60', 60], ['$60.00', 60], ['-$4.50', -4.5], ['60 $', 60], ['$1,200', 1200]]) {
+      assert.deepEqual(n.parse(text), { ok: true, value, unit: 'dollars' }, text);
+      assert.equal(n.compare(n.parse(text), { value, unit: 'dollars', tolerance: { abs: 0.01, rel: null } }).correct, true, text);
+    }
+    for (const text of ['$', '$5/hour', '$5 million']) assert.equal(n.parse(text).ok, false, text);
+  });
+
   test('expressions and words are not graded, never evaluated', () => {
     for (const t of ['2+3', '6/0', '2^3', '3*4', '6 + 1 mol', 'x = 2 + 4']) assert.equal(n.parse(t).reason, 'expression', t);
     for (const t of ['sqrt(4)', 'six', 'Math.PI', 'process.exit()', '(6)']) assert.equal(n.parse(t).ok, false, t);

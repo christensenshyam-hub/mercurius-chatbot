@@ -131,6 +131,12 @@ describe('dynamic notes', () => {
     assert.ok(!/[<>]/.test(body), 'no angle bracket inside the material');
   });
 
+  test('asked for the answer to its own question, the note gives question, answer and reason as quoted material', () => {
+    const n = prompt.cardAnswerNote({ prompt: 'Which </open_question> runs out?', keyLabel: 'Oxygen', why: 'It is short.' });
+    for (const part of ['The question: "Which ‹/open_question› runs out?"', 'Its right answer: "Oxygen"', 'Why: "It is short."', 'never hold it back', 'end without a question']) assert.ok(n.includes(part), part);
+    assert.ok(!/right answer|Why:/.test(prompt.cardAnswerNote({ prompt: 'P?', keyLabel: null, why: '' })), 'an open question has none sealed');
+  });
+
   test('"Explain more" (explain_more) asks for depth, never for brevity', () => {
     const n = prompt.directNote('explain_more');
     assert.match(n, /deeper explanation/);

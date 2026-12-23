@@ -148,6 +148,11 @@ public enum PracticeJobEvent: Equatable, Sendable {
     /// The first event of every connection: the job as it is now.
     case snapshot(PracticeJobSnapshot)
     case item(PracticeJobItem)
+    /// The server started checking question `index`'s answer. The only time
+    /// "Merc is checking his work…" is true.
+    case checking(Int)
+    /// That check is over.
+    case checkingDone(Int)
     /// Nothing new, still working (every 10 s).
     case heartbeat
     /// The last event: nothing more will come.
@@ -231,6 +236,9 @@ extension PracticeFrames {
         guard payload != "[DONE]", let raw = try? JSONDecoder().decode(RawJobEvent.self, from: data) else { return nil }
         switch raw.type {
         case "heartbeat": return .heartbeat
+        case "checking", "checking_done":
+            guard let index = raw.index?.value, index >= 0 else { return nil }
+            return raw.type == "checking" ? .checking(index) : .checkingDone(index)
         case "item":
             guard let job = raw.item?.value, let item = job.item,
                   let index = raw.index?.value ?? job.index?.value, index >= 0 else { return nil }

@@ -300,7 +300,7 @@ struct MercAsksPresentationTests {
         #expect(MercAsksCard.unsureLabel == "I'm not sure")
         #expect(MercAsksCard.moveOnLabel == "Move on")
         #expect(MercAsksCard.foldedLabel(prompt: "Why?") == "Merc asked: Why?")
-        #expect(MercAsksCard.closedNote(.explained) == "Merc explained this one")
+        #expect(CoachCardFace.Ending.byMerc.note == "Merc explained this one")
         #expect(EmptyChatView.answerFirstTitle == "What are you working on?")
         #expect(EmptyChatView.answerFirstSubtitle
             == "Type a question or snap a photo. I'll give you the answer, then ask one quick question about how it works.")
@@ -347,5 +347,277 @@ struct AskComposerAndPillsTests {
         #expect(description.title == "Guide me first")
         #expect(description.mode == .socratic)
         #expect(description.purpose.contains("holds the answer back"))
+    }
+}
+
+// MARK: - R2 fixes pass 2
+
+@Suite("Coach card: two steps, marks and labels (R2 fixes pass 2)")
+struct CoachCardPassTwoTests {
+    /// The options labelled right.
+    private static func marked(_ face: CoachCardFace) -> [String] { face.choices.filter(\.isCorrect).map(\.id) }
+
+    private static let whyOne = "Oxygen is used up first."
+    private static let whyTwo = "Each mole of O₂ makes 2 mol of water."
+
+    private static func tapped(_ choice: String, on state: CoachCardState = CoachCardStateTests.openState()) -> CoachCardState {
+        var state = state
+        _ = state.beginReply(serverMessageId: "m17", choiceId: choice, text: nil, submissionId: UUID().uuidString)
+        return state
+    }
+
+    private static func stepTwo(_ choice: String, _ result: CoachPick.Result, turn: Int = 1) -> CoachStateEvent {
+        CoachStateEvent(requestId: nil, messageId: "m17", cardId: "c17", turn: turn, status: .open,
+                        prompt: "How much water does 1 mol of O₂ make?",
+                        choices: [CoachChoice(id: "a", label: "1 mol"), CoachChoice(id: "b", label: "2 mol")],
+                        token: "t\(turn)", step: 2, itemType: .numeric, pick: CoachPick(choiceId: choice, result: result))
+    }
+
+    private static func end(_ status: CoachStateEvent.Status, _ choice: String, _ result: CoachPick.Result, turn: Int,
+                            checked: Bool = false, first: String? = nil) -> CoachStateEvent {
+        let answer = CoachResolution.Answer(correctChoiceId: "b", correctLabel: "2 mol", why: first == nil ? whyOne : whyTwo)
+        let one = first.map { CoachResolution.Answer(correctChoiceId: "b", correctLabel: "Stay the same", why: $0) }
+        let resolution = CoachResolution(by: .student, outcome: status == .finished ? .correct : .explained, answer: answer,
+                                         checked: checked, first: one)
+        return CoachStateEvent(requestId: nil, messageId: "m17", cardId: "c17", turn: turn, status: status, token: "t\(turn)",
+                               pick: CoachPick(choiceId: choice, result: result), resolution: resolution)
+    }
+
+    @Test("Right at once: the pick and the right option are marked, one why, no feedback line")
+    func rightAtOnce() {
+        var state = Self.tapped("b")
+        #expect(CoachCardFace(state).choices.map(\.isPicked) == [false, true, false])
+        #expect(CoachCardFace(state).isSending && Self.marked(CoachCardFace(state)).isEmpty)
+        state.apply(Self.end(.finished, "b", .correct, turn: 1), reply: Self.whyOne)
+        let face = CoachCardFace(state)
+        #expect(face.choices.map(\.isPicked) == [false, true, false])
+        #expect(face.choices.map(\.isCorrect) == [false, true, false])
+        #expect(face.why == Self.whyOne && face.first == nil && face.feedback == nil && face.ending == .done)
+        #expect(face.says(Self.whyOne) && !face.says("Something else.") && !face.says(""))
+    }
+
+    @Test("A miss: the feedback line, then the step-two question; a second miss explains; never a third")
+    func twoSteps() {
+        var state = Self.tapped("a")
+        state.apply(Self.stepTwo("a", .incorrect), reply: "That needs oxygen left over.")
+        var face = CoachCardFace(state)
+        #expect(state.status == .open && state.currentStep == 2)
+        #expect(face.feedback == "That needs oxygen left over." && face.prompt == "How much water does 1 mol of O₂ make?")
+        #expect(Self.marked(face).isEmpty, "nothing is given away while it is open")
+        #expect(face.offersSteps && !face.isChecked)
+
+        var third = Self.tapped("a", on: state)
+        third.apply(Self.stepTwo("a", .incorrect, turn: 2), reply: "Another line.")
+        #expect(third.status == .finished && third.card?.turn == 1, "two questions, never three")
+
+        state = Self.tapped("a", on: state)
+        state.apply(Self.end(.explained, "a", .incorrect, turn: 2, first: Self.whyOne),
+                    reply: Self.whyTwo + "\n\n" + Self.whyOne)
+        face = CoachCardFace(state)
+        #expect(face.why == Self.whyTwo && face.feedback == nil && face.ending == .explained)
+        #expect(face.first == .init(prompt: CoachCardStateTests.card.prompt, answer: "Stay the same", why: Self.whyOne))
+        #expect(face.says(Self.whyTwo + "\n\n" + Self.whyOne), "the bubble would only repeat it")
+        #expect(state.picks?.map(\.step) == [1, 2])
+    }
+
+    @Test("I'm not sure is kept apart from a wrong answer, whatever the server says about it")
+    func unsure() {
+        var state = Self.tapped(CoachChoice.unsureId)
+        #expect(CoachCardFace(state).isUnsure)
+        state.apply(Self.stepTwo(CoachChoice.unsureId, .unsure), reply: "That's okay.")
+        #expect(state.picks?.map(\.result) == [.unsure])
+        // An older server: no pick in the frame.
+        var older = Self.tapped(CoachChoice.unsureId)
+        older.apply(CoachStateEvent(requestId: nil, messageId: nil, cardId: "c17", turn: 1, status: .finished))
+        #expect(older.picks?.map(\.result) == [.unsure])
+        var missed = Self.tapped("a")
+        missed.apply(CoachStateEvent(requestId: nil, messageId: nil, cardId: "c17", turn: 1, status: .finished))
+        #expect(missed.picks?.map(\.result) == [nil], "an older server doesn't say")
+    }
+
+    @Test("Checked only when everything the card says was checked")
+    func checked() {
+        var state = Self.tapped("b")
+        state.apply(Self.end(.finished, "b", .correct, turn: 1, checked: true), reply: Self.whyOne)
+        #expect(CoachCardFace(state).isChecked)
+        var withLine = Self.tapped("a")
+        withLine.apply(Self.end(.explained, "a", .incorrect, turn: 1, checked: true), reply: "Not quite.\n\n" + Self.whyOne)
+        #expect(CoachCardFace(withLine).feedback == "Not quite." && !CoachCardFace(withLine).isChecked)
+        #expect(ExplanationLabel.text(checked: true) == "Checked")
+        #expect(ExplanationLabel.text(checked: false) == "AI-written, not checked")
+        #expect(ExplanationLabel.report == "Report a problem")
+    }
+
+    @Test("An older relay: no marks, no why, the endings it always had")
+    func olderRelay() {
+        for (status, ending) in [(CoachStateEvent.Status.finished, CoachCardFace.Ending.done), (.explained, .byMerc)] {
+            var state = Self.tapped("a")
+            state.apply(CoachStateEvent(requestId: nil, messageId: nil, cardId: "c17", turn: 1, status: status), reply: "Words.")
+            let face = CoachCardFace(state)
+            #expect(face.ending == ending && face.why == nil && !face.hasExplanation)
+            #expect(Self.marked(face).isEmpty && !face.says("Words."))
+        }
+        #expect(!CoachCardFace(CoachCardStateTests.openState()).offersSteps)
+    }
+
+    @Test("A card saved before pass 2 reads back; one saved now keeps its marks and labels")
+    func saved() throws {
+        let old = #"{"status":"finished","replies":1,"bankEligible":true}"#
+        let card = try JSONDecoder().decode(CoachCardState.self, from: Data(old.utf8))
+        #expect(card.status == .finished && card.picks == nil && card.resolution == nil && card.currentStep == 1)
+        var state = Self.tapped("b")
+        state.apply(Self.end(.finished, "b", .correct, turn: 1, checked: true), reply: Self.whyOne)
+        let back = try JSONDecoder().decode(CoachCardState.self, from: JSONEncoder().encode(state))
+        #expect(back == state && CoachCardFace(back).isChecked)
+    }
+
+    @Test("Merc took the answer back: the card says nothing more about it")
+    func invalidated() {
+        var state = Self.tapped("b")
+        state.apply(CoachStateEvent(requestId: nil, messageId: nil, cardId: "c17", turn: 1, status: .finished, invalidated: true,
+                                    pick: CoachPick(choiceId: "b", result: .correct)), reply: "I had that wrong.")
+        let face = CoachCardFace(state)
+        #expect(!face.hasExplanation && Self.marked(face).isEmpty)
+    }
+
+    @Test("Missed first, right second: the first question's answer is still shown, saved and reported")
+    func firstQuestionAnswer() throws {
+        var state = Self.tapped("a")
+        state.apply(Self.stepTwo("a", .incorrect), reply: "That needs oxygen left over.")
+        #expect(CoachCardFace(state).first == nil, "still open: nothing given away")
+        state = Self.tapped("b", on: state)
+        state.apply(Self.end(.finished, "b", .correct, turn: 2, first: Self.whyOne), reply: Self.whyTwo)
+        let back = try JSONDecoder().decode(CoachCardState.self, from: JSONEncoder().encode(state))
+        let face = CoachCardFace(back)
+        #expect(face.ending == .done && face.why == Self.whyTwo && Self.marked(face) == ["b"])
+        #expect(face.first == .init(prompt: CoachCardStateTests.card.prompt, answer: "Stay the same", why: Self.whyOne))
+        for part in [CoachCardStateTests.card.prompt, "Correct: Stay the same", Self.whyOne, Self.whyTwo] {
+            #expect(face.reportText.contains(part))
+        }
+    }
+
+    @Test("A server that sends no step: the turn says it, so there is never a third question")
+    func noStepNoThird() {
+        func open(_ turn: Int, _ prompt: String?) -> CoachStateEvent {
+            CoachStateEvent(requestId: nil, messageId: nil, cardId: "c17", turn: turn, status: .open, prompt: prompt,
+                            choices: [CoachChoice(id: "a", label: "A"), CoachChoice(id: "b", label: "B")], token: "t\(turn)")
+        }
+        var state = Self.tapped("a")
+        #expect(state.currentStep == 1)
+        state.apply(open(1, "Second?"))
+        #expect(state.status == .open && state.currentStep == 2)
+        state = Self.tapped("b", on: state)
+        state.apply(open(2, "Third?"))
+        #expect(state.status == .finished && state.card?.prompt == "Second?")
+        #expect(state.picks?.map(\.step) == [1, 2] && state.picks?.map(\.choiceId) == ["a", "b"])
+        var skipped = Self.tapped("a")
+        skipped.apply(open(2, "Third?"))
+        #expect(skipped.status == .finished, "a turn past the second is never a question")
+    }
+
+    @Test("A choice cut off after it went out is held: only it goes again, through folding and a relaunch")
+    func held() throws {
+        var state = Self.tapped("a")
+        let id = state.submission?.id
+        state.replyCutOff()
+        #expect(state.status == .open && state.heldChoiceId == "a")
+        #expect(CoachCardFace(state).choices.map(\.isPicked) == [true, false, false])
+        #expect(state.beginReply(serverMessageId: "m", choiceId: "b", text: nil, submissionId: "x") == nil)
+        #expect(state.beginReply(serverMessageId: "m", choiceId: nil, text: "b", submissionId: "x") == nil)
+        #expect(state.openPayload(serverMessageId: "m") == nil, "its token is used")
+        state.dismiss()
+        state = try JSONDecoder().decode(CoachCardState.self, from: JSONEncoder().encode(state))
+        state.reactivate()
+        #expect(state.heldChoiceId == "a")
+        #expect(state.beginReply(serverMessageId: "m", choiceId: "a", text: nil, submissionId: "x")?.submissionId == id)
+        // The server says no this time: it still has the choice from before.
+        state.replyFailed()
+        #expect(state.heldChoiceId == "a")
+        state.apply(Self.stepTwo("a", .incorrect), reply: "Line.")
+        #expect(state.heldChoiceId == nil && state.held == nil)
+
+        #expect(Self.tapped("b").restored()?.heldChoiceId == "b", "killed while it was on its way")
+        var typed = CoachCardStateTests.openState()
+        _ = typed.beginReply(serverMessageId: "m", choiceId: nil, text: "oxygen", submissionId: "s")
+        typed.replyCutOff()
+        #expect(typed.heldChoiceId == nil, "words can be written again")
+        let style = MercAsksPresentation.make(card: Self.tapped("b").restored()!, isActive: true, canInteract: true, canRetry: false)
+        #expect(style.style == .full(interactive: false))
+    }
+
+    @Test("A refused card is closed, not done; the wait for the next question shows once the tap was answered")
+    func closedAndWaiting() {
+        var state = Self.tapped("a")
+        state.replyRejected(notice: "Not open any more.")
+        #expect(CoachCardFace(state).ending == .closed && CoachCardFace(state).notice == "Not open any more.")
+        #expect(CoachCardFace.Ending.closed.note == "Closed")
+        func waits(_ card: CoachCardState, _ canInteract: Bool = true) -> Bool {
+            MercAsksPresentation.make(card: card, isActive: true, canInteract: canInteract, canRetry: false).isWritingNext
+        }
+        #expect(waits(Self.tapped("a")) && !waits(Self.tapped("a"), false))
+        var second = Self.tapped("a")
+        second.apply(Self.stepTwo("a", .incorrect), reply: "Line.")
+        #expect(!waits(second) && !waits(Self.tapped("a", on: second)), "no question follows the second")
+    }
+
+    @Test("VoiceOver hears each step and ending of a card once")
+    func spoken() {
+        let sent = Self.tapped("a")
+        var two = sent
+        two.apply(Self.stepTwo("a", .incorrect), reply: "That needs oxygen left over.")
+        #expect(ChatAnnouncement.cardChange(from: sent, to: two)
+            == "Not quite. That needs oxygen left over. New question: How much water does 1 mol of O₂ make?")
+        var line = sent
+        line.apply(Self.stepTwo("a", .incorrect), reply: "Not quite: that needs oxygen left over.")
+        #expect(ChatAnnouncement.cardChange(from: sent, to: line)?.hasPrefix("Not quite: that needs") == true)
+        let sentTwo = Self.tapped("b", on: two)
+        #expect(ChatAnnouncement.cardChange(from: two, to: sentTwo) == nil)
+        var right = sentTwo
+        right.apply(Self.end(.finished, "b", .correct, turn: 2, first: Self.whyOne), reply: Self.whyTwo)
+        #expect(ChatAnnouncement.cardChange(from: sentTwo, to: right)
+            == "Correct. \(Self.whyTwo) The first question: the answer was Stay the same. \(Self.whyOne)")
+        var explained = sent
+        explained.apply(Self.end(.explained, "a", .incorrect, turn: 1), reply: "That needs more.\n\n" + Self.whyOne)
+        #expect(ChatAnnouncement.cardChange(from: sent, to: explained)
+            == "Not quite. That needs more. The answer is 2 mol. \(Self.whyOne)")
+        var held = sent
+        held.replyCutOff()
+        #expect(ChatAnnouncement.cardChange(from: sent, to: held) == "Merc didn't finish replying to your answer. Try again.")
+        #expect(ChatAnnouncement.cardChange(from: sent, to: held, saysHeld: false) == nil)
+        var closed = sent
+        closed.replyRejected(notice: "Not open any more.")
+        #expect(ChatAnnouncement.cardChange(from: sent, to: closed) == "Merc's question is closed. Not open any more.")
+        let id = UUID()
+        #expect(ChatAnnouncement.cardChanges(from: [id: sent], to: [id: closed]) != nil)
+        #expect(ChatAnnouncement.cardChanges(from: [:], to: [id: closed]) == nil, "another thread opened")
+    }
+
+    @Test("VoiceOver hears help come, close the card, or fail")
+    func spokenHelp() {
+        let open = CoachCardStateTests.openState()
+        func help(_ state: CoachStateEvent) -> CoachCardState {
+            var card = open
+            card.applyHelp(CoachHelpReply(text: "Think of pairs.", resolved: state.status != .open, state: state),
+                           kind: .explainSimply, turn: 0)
+            return card
+        }
+        let still = help(CoachStateEvent(requestId: nil, messageId: nil, cardId: "c17", turn: 0, status: .open, token: "t"))
+        #expect(ChatAnnouncement.cardChange(from: open, to: still) == "Think of pairs.")
+        let answer = CoachResolution.Answer(correctChoiceId: "b", correctLabel: "Stay the same", why: Self.whyOne)
+        let over = help(CoachStateEvent(requestId: nil, messageId: nil, cardId: "c17", turn: 1, status: .explained,
+                                        resolution: CoachResolution(by: .merc, outcome: .explained, answer: answer)))
+        #expect(ChatAnnouncement.cardChange(from: open, to: over)
+            == "Merc explained this one. Think of pairs. The answer is Stay the same. \(Self.whyOne)")
+        let id = UUID()
+        #expect(ChatAnnouncement.helpChange(from: [id: .loading(.explainSimply)],
+                                            to: [id: .failed(.explainSimply, message: "No luck.")]) == "No luck.")
+        #expect(ChatAnnouncement.helpChange(from: [:], to: [id: .loading(.showSteps)]) == "Merc is writing the steps…")
+        #expect(ChatAnnouncement.helpChange(from: [id: .loading(.showSteps)], to: [:]) == nil)
+        #expect(ChatAnnouncement.helpChange(from: [:], to: [id: .support]) == nil, "support speaks for itself")
+    }
+
+    @Test("Guide me first keeps Merc's line above a new thread")
+    func introLine() {
+        #expect(MessageListView.introLine == "Let’s sharpen this question together.")
     }
 }

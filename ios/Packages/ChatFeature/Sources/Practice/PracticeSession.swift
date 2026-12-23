@@ -72,6 +72,9 @@ public struct PracticeItemState: Equatable, Sendable {
         public var token: String?
         public var turn: Int
         public var workedExplanation: String?
+        /// `workedExplanation` was checked by code (never the verdict or the
+        /// question: those are always Merc's own words).
+        public var workedIsChecked = false
         /// The student's reply to the question on this turn, while it is on
         /// its way (a second tap is ignored).
         public var pendingReply: PracticeAnswer?
@@ -85,6 +88,12 @@ public struct PracticeItemState: Equatable, Sendable {
         }
 
         public var isOpen: Bool { status == .open && token != nil }
+
+        /// Something Merc wrote is on screen here: the worked explanation
+        /// has its own label.
+        var hasMercsWords: Bool {
+            verdict != nil || (question != nil && isOpen) || exchange.contains { !$0.fromStudent }
+        }
     }
 
     public let item: PracticeItem
@@ -102,6 +111,9 @@ public struct PracticeItemState: Equatable, Sendable {
     /// The targeted question couldn't load; the verdict and the worked
     /// explanation still work.
     public private(set) var feedbackFailed = false
+    /// The server is checking this question's answer right now (the practice
+    /// job's `checking` event): the only time the screen says so.
+    public private(set) var isBeingChecked = false
     /// The student opened the worked explanation (after grading only).
     public private(set) var explanationShown = false
     /// The student reported this item.
@@ -168,7 +180,27 @@ public struct PracticeItemState: Equatable, Sendable {
     /// The fuller worked explanation from the feedback exchange when it
     /// came, else the grade's own.
     public var workedExplanation: String? {
-        feedback?.workedExplanation ?? result?.explanation
+        feedback?.workedExplanation ?? resultExplanation
+    }
+
+    /// The grade's own explanation, or the steps code worked out.
+    var resultExplanation: String? {
+        guard let result else { return nil }
+        if let text = result.explanation, !text.isEmpty { return text }
+        return result.steps.isEmpty ? nil : result.steps.joined(separator: "\n")
+    }
+
+    /// Whether `workedExplanation` was checked. False unless the server said so.
+    public var isExplanationChecked: Bool {
+        feedback?.workedExplanation == nil ? result?.checked == true : feedback?.workedIsChecked == true
+    }
+
+    /// Something Merc wrote about the answer is on screen, with its own
+    /// "Report a problem".
+    public var showsExplanation: Bool {
+        guard let result, !reported else { return false }
+        if result.outcome == .correct { return resultExplanation != nil }
+        return feedback != nil || (explanationShown && workedExplanation != nil)
     }
 
     // MARK: - Transitions
@@ -215,6 +247,8 @@ public struct PracticeItemState: Equatable, Sendable {
     }
 
     public mutating func markRecorded() { recorded = true }
+
+    public mutating func setBeingChecked(_ checking: Bool) { isBeingChecked = checking }
 
     /// The targeted question is on its way: the opening turn (`reply`
     /// nil, once) or the student's reply to the open question (once per
@@ -266,13 +300,16 @@ public struct PracticeItemState: Equatable, Sendable {
             current.status = next.status
             current.token = next.status == .open ? next.token : nil
             current.turn = next.turn
-            current.workedExplanation = next.workedExplanation ?? current.workedExplanation
+            if let worked = next.workedExplanation {
+                current.workedExplanation = worked
+                current.workedIsChecked = next.checked
+            }
             current.pendingReply = nil
             feedback = current
         } else {
             feedback = Feedback(verdict: next.verdict, question: next.question, choices: next.choices,
                                 status: next.status, token: next.status == .open ? next.token : nil,
-                                turn: next.turn, workedExplanation: next.workedExplanation,
+                                turn: next.turn, workedExplanation: next.workedExplanation, workedIsChecked: next.checked,
                                 pendingReply: nil, exchange: [])
         }
         if next.status == .explained { explanationShown = true }
@@ -543,18 +580,65 @@ public final class PracticeSessionModel {
             self.run = run
         }
         try await run.open()
-        let end = try await run.follow { [weak self] items in
-            guard let self, generation == self.loadGeneration else { return false }
-            guard self.results.isCurrent else {   // erased meanwhile
-                self.leave()
-                return false
-            }
-            return !self.show(items.map(\.item))
-        }
-        guard generation == loadGeneration else { return }
+        let end = try await firstQuestion(of: run, generation: generation)
+        guard generation == loadGeneration, current == nil else { return }
         self.run = nil
         // It ended, and nothing that could be shown had come.
         if let end { throw end.error }
+    }
+
+    /// Returns as soon as the question is on screen (or the job ended without
+    /// one). The stream then goes on by itself for as long as the server
+    /// checks that question, so the screen can say so.
+    private func firstQuestion(of run: PracticeJobRun, generation: Int) async throws -> PracticeJobSnapshot? {
+        let arrival = Arrival()
+        let following = Task { [weak self] in
+            let result: Result<PracticeJobSnapshot?, Error>
+            do {
+                result = .success(try await run.follow(onItems: { items in
+                    guard let self, generation == self.loadGeneration else { return false }
+                    guard self.results.isCurrent else {   // erased meanwhile
+                        self.leave()
+                        return false
+                    }
+                    if self.current == nil, self.show(items.map(\.item)) {
+                        run.settle()
+                        arrival.finish(.success(nil))
+                    }
+                    return true
+                }, onChecking: { indexes in
+                    guard let self, generation == self.loadGeneration else { return }
+                    self.current?.setBeingChecked(!indexes.isEmpty)
+                }))
+            } catch {
+                result = .failure(error)
+            }
+            if let self, self.run === run, self.current != nil { self.run = nil }
+            arrival.finish(result)
+        }
+        return try await withTaskCancellationHandler {
+            try await arrival.value()
+        } onCancel: {
+            following.cancel()
+        }
+    }
+
+    /// The first of: a question on screen, the job's end, a failure.
+    private final class Arrival {
+        private var result: Result<PracticeJobSnapshot?, Error>?
+        private var waiting: CheckedContinuation<PracticeJobSnapshot?, Error>?
+
+        func finish(_ result: Result<PracticeJobSnapshot?, Error>) {
+            guard self.result == nil else { return }
+            self.result = result
+            waiting?.resume(with: result)
+            waiting = nil
+        }
+
+        func value() async throws -> PracticeJobSnapshot? {
+            if let result { return try result.get() }
+            return try await withCheckedThrowingContinuation { waiting = $0 }
+        }
     }
 
     /// Show the first question not served here before. False: none of them.
@@ -623,7 +707,8 @@ public final class PracticeSessionModel {
             itemId: state.item.itemId, skill: launch.skill, origin: result.origin ?? state.item.origin,
             correct: result.outcome == .correct, eligible: result.eligible, submittedAt: now(),
             launchSource: launch.source, excluded: state.isExcluded,
-            submissionId: state.submission?.submissionId, reason: result.reason, item: state.item)
+            submissionId: state.submission?.submissionId, reason: result.reason, item: state.item,
+            checked: result.checked, steps: result.steps)
         unsaved.append(attempt)
         retrySave()
         if state.isExcluded { excludeResult(itemId: state.item.itemId) }
@@ -732,20 +817,22 @@ public final class PracticeSessionModel {
 
     /// Report the item on screen (the existing reporting path, surface
     /// `practice`). The item is kept out of scores at once, whatever the
-    /// report's fate, and the screen offers a replacement.
+    /// report's fate, and the screen offers a replacement. `explanation`: it
+    /// was made beside an explanation, whose words go with it.
     @discardableResult
-    public func report(reason: ReportReason) async -> ChatViewModel.ReportOutcome {
+    public func report(reason: ReportReason, explanation: Bool = false) async -> ChatViewModel.ReportOutcome {
         guard var state = current else { return .failed("There's nothing to report yet.") }
         let firstReport = !state.reported
         state.markReported()
         current = state
         if firstReport, state.recorded, !state.invalidatedByMerc { excludeResult(itemId: state.item.itemId) }
-        let outcome = await sendReport(for: state, reason: reason)
+        let outcome = await sendReport(for: state, reason: reason, explanation: explanation)
         reportOutcome = outcome
         return outcome
     }
 
-    private func sendReport(for state: PracticeItemState, reason: ReportReason) async -> ChatViewModel.ReportOutcome {
+    private func sendReport(for state: PracticeItemState, reason: ReportReason,
+                            explanation: Bool) async -> ChatViewModel.ReportOutcome {
         guard let reporting else { return .failed("Reporting isn't available right now.") }
         let sessionId: String
         do {
@@ -755,7 +842,7 @@ public final class PracticeSessionModel {
         }
         do {
             try await reporting.reportResponse(
-                content: Self.reportContent(state),
+                content: Self.reportContent(state, explanation: explanation),
                 reason: reason,
                 userMessage: Self.reportUserMessage(state),
                 context: ReportContext(surface: ReportContext.practiceSurface, appVersion: Self.appVersion,
@@ -771,7 +858,7 @@ public final class PracticeSessionModel {
 
     /// What a reviewer sees: the item exactly as the student saw it, and
     /// after grading the keyed answer the server returned (never before).
-    public static func reportContent(_ state: PracticeItemState) -> String {
+    public static func reportContent(_ state: PracticeItemState, explanation: Bool = false) -> String {
         var lines = ["Practice item: \(state.item.question)"]
         for (index, choice) in state.item.choices.enumerated() {
             lines.append("\(ChatAnnouncement.letter(index))) \(choice.label)")
@@ -780,8 +867,17 @@ public final class PracticeSessionModel {
         if let result = state.result {
             lines.append("Graded: \(result.outcome == .correct ? "correct" : "incorrect")")
             if let solution = result.solution { lines.append("Key: \(solution)") }
+            if explanation { lines += explanationLines(state) }
         }
         return lines.joined(separator: "\n")
+    }
+
+    private static func explanationLines(_ state: PracticeItemState) -> [String] {
+        var lines = [state.feedback?.verdict, state.feedback?.question].compactMap { $0 }.map { "Merc: \($0)" }
+        if let worked = state.workedExplanation, state.explanationShown || state.result?.outcome == .correct {
+            lines.append("Explanation (\(ExplanationLabel.text(checked: state.isExplanationChecked))): \(worked)")
+        }
+        return lines
     }
 
     /// The student's own answer, when they gave one.

@@ -110,6 +110,8 @@ extension APIClient {
             let tutoring: String?
             let directive: String?
             let coach: CoachReplyPayload?
+            // R2 fixes pass 2: the card that was open when this was asked.
+            let openCard: OpenCardPayload?
         }
         // Without coach_v1 the body is exactly what a build before Spec R2
         // sent: none of the coaching fields go out.
@@ -124,7 +126,8 @@ extension APIClient {
                 requestId: coaching ? options.requestId : nil,
                 tutoring: coaching ? options.tutoring?.rawValue : nil,
                 directive: coaching ? options.directive?.rawValue : nil,
-                coach: coaching ? options.coach : nil
+                coach: coaching ? options.coach : nil,
+                openCard: coaching && options.coach == nil ? options.openCard : nil
             ))
         } catch {
             throw APIError.invalidRequest(reason: "Failed to encode chat body")

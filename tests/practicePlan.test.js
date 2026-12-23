@@ -195,13 +195,13 @@ describe('POST /api/practice/items with a plan (several skills, one turn)', () =
     assert.deepEqual(r.json.plan, [{ requested: 2, returned: 2 }, { requested: 2, returned: 0 }]);
   });
 
-  test('cannot_generate is believed: no second try; 422 when no skill could be written on, a short set otherwise', async () => {
-    replies.push(CANNOT, CANNOT, CANNOT);
+  test('cannot_generate is believed the second time; 422 when no skill could be written on, a short set otherwise', async () => {
+    replies.push(...Array(6).fill(CANNOT));
     let r = await items({ plan: [{ skill: MATH, count: 2 }, { skill: CHEM, count: 1 }] });
     assert.deepEqual([r.status, r.json.error, r.json.retryable], [422, 'cannot_generate', false]);
     assert.equal(calls.length, 3);
-    assert.equal(replies.length, 0);
-    replies.push(CANNOT, chem(6, 5));
+    assert.equal(replies.length, 0, 'two tries each');
+    replies.push(CANNOT, chem(6, 5), CANNOT); // the two skills are asked about side by side
     r = await items({ plan: [{ skill: MATH, count: 1 }, { skill: CHEM, count: 1 }] });
     assert.deepEqual([r.status, r.json.short, r.json.items.length], [200, true, 1]);
   });

@@ -15,8 +15,8 @@
  *   --postgres      read DATABASE_URL. Without this flag DATABASE_URL is
  *                   ignored, so a stray variable never points it at a server.
  *
- * Rows: model calls only. Refused turns, photo uploads and network counts
- * are not calls. Calls are grouped by call_type; a lesson turn's answer is
+ * Rows: model calls only. Refused turns, photo uploads, network counts and
+ * the cost of erased sessions are not calls. Calls are grouped by call_type; a lesson turn's answer is
  * "answer (lesson)", and a row from before the column is "(unlabelled)".
  *
  * A FAILURE is any of:
@@ -24,7 +24,7 @@
  *   - stop_reason is max_tokens or refusal (not on prewarm, which asks for
  *     one token on purpose);
  *   - a failing validation: any code but ok, none, short, crisis,
- *     no_misconception and reply_* (lib/callLog validationPassed).
+ *     no_misconception, reply_* and unaudited_* (lib/callLog validationPassed).
  * A client_abort (the student pressed Stop or left) is not a failure, and
  * such calls are left out of the rate's total and of the total-time
  * percentiles. Percentiles are nearest-rank, over the calls that have the
@@ -46,7 +46,7 @@ const require = createRequire(import.meta.url);
 const callLog = require('../lib/callLog');
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const NOT_CALLS = new Set(['image', 'session', 'report']);
+const NOT_CALLS = new Set(['image', 'session', 'report', 'erased']);
 const DEFAULT_SINCE = '7d';
 
 /** A finite number, or null (Postgres returns BIGINT as a string). */

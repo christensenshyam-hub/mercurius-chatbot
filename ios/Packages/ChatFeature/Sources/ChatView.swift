@@ -291,6 +291,8 @@ public struct ChatView: View {
             activeCoachMessageId: model.activeCoachMessageId,
             canRetryCard: { [model] in model.canRetryCardQuestion($0) },
             cardsRetrying: model.cardRetryInFlight,
+            cardHelp: model.cardHelp,
+            introLine: emptyAnswersFirst ? nil : MessageListView.introLine,
             studyInvitation: studyInvitation
         )
     }
@@ -323,9 +325,11 @@ public struct ChatView: View {
         return CoachCardActions(
             answerChoice: { [model] id, choice in model.answerCard(messageId: id, choiceId: choice) },
             answerText: { [model] id, text in model.answerCard(messageId: id, text: text) },
-            directHelp: { [model] directive in model.requestDirectHelp(directive) },
+            help: { [model] id, kind in model.requestCardHelp(messageId: id, kind: kind) },
             moveOn: { [model] id in model.dismissCard(messageId: id) },
             reactivate: { [model] id in model.reactivateCard(messageId: id) },
+            resend: { [model] id in model.resendCardReply(messageId: id) },
+            canResend: { [model] id in model.canResendCardReply(id) },
             retryQuestion: { [model] id in Task { await model.retryCardQuestion(messageId: id) } },
             // One practice screen at a time: a second tap while it is up
             // (or on its way up) does nothing.
@@ -335,7 +339,12 @@ public struct ChatView: View {
             },
             saveForReview: model.studyTopics == nil ? nil : { [model] id in model.saveForReview(messageId: id) },
             isSavedForReview: { [model] id in model.isSavedForReview(id) },
-            saveFailed: { [model] id in model.reviewSaveFailed.contains(id) }
+            saveFailed: { [model] id in model.reviewSaveFailed.contains(id) },
+            report: { [model] id, reason in
+                Task { @MainActor in
+                    reportFeedback = ReportFeedback(await model.reportCard(messageId: id, reason: reason))
+                }
+            }
         )
         #endif
     }
@@ -629,7 +638,8 @@ public struct ChatView: View {
                 model: QuizViewModel(
                     tools: apiClient,
                     sessionIdProvider: { [sessionIdentity] in try sessionIdentity.current() },
-                    achievementStore: achievementStore
+                    achievementStore: achievementStore,
+                    reporting: apiClient
                 ),
                 dismissAction: { activeSheet = nil }
             )
@@ -667,6 +677,19 @@ public struct ChatView: View {
 /// area. A plain constant, so the geometry closures (which run off the main
 /// actor) can read it.
 private let messageListSpace = "messageList"
+
+private extension View {
+    /// Takes no room and says nothing, but keeps its place in the list (what
+    /// scrolling aims at).
+    @ViewBuilder
+    func collapsed(_ isCollapsed: Bool) -> some View {
+        if isCollapsed {
+            Color.clear.frame(height: 0).accessibilityHidden(true)
+        } else {
+            self
+        }
+    }
+}
 
 /// The lesson coach card's content, drawn as the first row of the lesson's
 /// message list so it scrolls away with the lesson (AUD-08).
@@ -815,6 +838,12 @@ struct MessageListView: View {
     var canRetryCard: (UUID) -> Bool = { _ in false }
     /// `ChatViewModel.cardRetryInFlight`.
     var cardsRetrying: Set<UUID> = []
+    /// `ChatViewModel.cardHelp`.
+    var cardHelp: [UUID: CoachHelpProgress] = [:]
+    /// The line under Merc above a new thread. Nil in an answer-first chat:
+    /// Merc answers there, he doesn't sharpen the question first.
+    var introLine: String? = MessageListView.introLine
+    static let introLine = "Let’s sharpen this question together."
     /// Spec R2 Pass 3: "Save topics for practice?" at the end of the thread,
     /// below every answer and card (never over one). Nil: not shown.
     var studyInvitation: AnyView? = nil
@@ -1029,6 +1058,9 @@ struct MessageListView: View {
                             // message avatars stay neutral; after it collapses the
                             // latest assistant avatar becomes the live one.
                             let isLive = isFocal && !showsCoachIntro
+                            let cardMessage = cardHosts[message.id].flatMap { owner in
+                                owner == message.id ? message : messages.first(where: { $0.id == owner })
+                            }
                             MessageBubbleView(
                                 message: message,
                                 onReport: { reason in onReport(message, reason) },
@@ -1047,6 +1079,7 @@ struct MessageListView: View {
                                 replyWait: ReplyWait.stage(for: message, pending: replyWait)
                             )
                             .equatable()
+                            .collapsed(cardRepeats(message, owner: cardMessage))
                             .id(message.id)
                             .onGeometryChange(for: CGFloat.self) { geo in
                                 geo.frame(in: .named(messageListSpace)).minY
@@ -1060,9 +1093,7 @@ struct MessageListView: View {
                             // Merc's newest follow-up). Its arrival scrolls
                             // nothing: the answer stays where the student is
                             // reading.
-                            if let owner = cardHosts[message.id],
-                               let cardMessage = owner == message.id
-                                ? message : messages.first(where: { $0.id == owner }) {
+                            if let cardMessage {
                                 coachCard(for: cardMessage)
                             }
                             #endif
@@ -1257,7 +1288,20 @@ struct MessageListView: View {
             // (AUD-23).
             .onChange(of: phase) { old, new in
                 if let line = ChatAnnouncement.afterPhaseChange(from: old, to: new, latest: messages.last,
-                                                                photoLimitNotice: photoLimitNotice) {
+                                                                photoLimitNotice: photoLimitNotice,
+                                                                mayAskAgain: cardStates.values.contains(where: \.mayAskAgain)) {
+                    AccessibilityNotification.Announcement(line).post()
+                }
+            }
+            // The cards too. Here, not in the card: it moves under Merc's
+            // follow-up as a new view, so it can't tell what changed.
+            .onChange(of: cardStates) { old, new in
+                if let line = ChatAnnouncement.cardChanges(from: old, to: new, saysHeld: phase == .idle) {
+                    AccessibilityNotification.Announcement(line).post()
+                }
+            }
+            .onChange(of: cardHelp) { old, new in
+                if let line = ChatAnnouncement.helpChange(from: old, to: new) {
                     AccessibilityNotification.Announcement(line).post()
                 }
             }
@@ -1456,6 +1500,10 @@ struct MessageListView: View {
 
     #endif
 
+    private var introAccessibilityLabel: String {
+        introLine.map { "Merc, your tutor: \($0)" } ?? "Merc, your tutor"
+    }
+
     /// The larger Merc coach moment above a brand-new thread — the handoff
     /// beat between the empty-state intro ("Hi, I'm Merc") and the compact
     /// per-message avatars. Carries the live thinking/speaking motion while
@@ -1465,15 +1513,17 @@ struct MessageListView: View {
         // Night Studio: Merc in his lamp, on the page.
         VStack(spacing: 10) {
             NightMercLamp(.idle, size: 64, mood: mercMood, activity: mercActivity, antics: true)
-            Text("Let’s sharpen this question together.")
-                .nightFont(.callout)
-                .foregroundStyle(Night.ink2)
-                .multilineTextAlignment(.center)
+            if let introLine {
+                Text(introLine)
+                    .nightFont(.callout)
+                    .foregroundStyle(Night.ink2)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, BrandSpacing.xs)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Merc, your tutor: Let’s sharpen this question together.")
+        .accessibilityLabel(introAccessibilityLabel)
     }
 
     #else
@@ -1483,16 +1533,18 @@ struct MessageListView: View {
                        mood: mercMood, activity: mercActivity,
                        idleAntics: true, pokeable: true)
                 .accessibilityHidden(true)
-            Text("Let’s sharpen this question together.")
-                .font(.system(.footnote, design: .rounded).weight(.semibold))
-                .foregroundStyle(BrandColor.textSecondary)
-                .multilineTextAlignment(.center)
+            if let introLine {
+                Text(introLine)
+                    .font(.system(.footnote, design: .rounded).weight(.semibold))
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, BrandSpacing.xs)
         .padding(.bottom, BrandSpacing.sm)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Merc, your tutor: Let’s sharpen this question together.")
+        .accessibilityLabel(introAccessibilityLabel)
     }
 
     #endif
@@ -1595,23 +1647,44 @@ struct MessageListView: View {
 
     #endif
 
+    /// The cards that are drawn, by message.
+    private var cardStates: [UUID: CoachCardState] {
+        guard coachActions != nil else { return [:] }
+        return Dictionary(messages.compactMap { message in message.coach.map { (message.id, $0) } },
+                          uniquingKeysWith: { _, newer in newer })
+    }
+
+    private func cardPresentation(_ message: ChatMessage, card: CoachCardState,
+                                  actions: CoachCardActions) -> MercAsksPresentation {
+        let canInteract: Bool = {
+            switch phase {
+            case .idle, .failed: return true
+            case .sending, .streaming: return false
+            }
+        }()
+        return MercAsksPresentation.make(
+            card: card, isActive: message.id == activeCoachMessageId,
+            canInteract: canInteract, canRetry: canRetryCard(message.id),
+            readOnly: actions.readOnly)
+    }
+
+    /// Merc's follow-up to a tap says only what the card right under it says
+    /// too: the card has the words, and the bubble isn't drawn.
+    private func cardRepeats(_ message: ChatMessage, owner: ChatMessage?) -> Bool {
+        guard let owner, owner.id != message.id, let card = owner.coach, let coachActions,
+              message.status == .idle else { return false }
+        return cardPresentation(owner, card: card, actions: coachActions).showsWords && CoachCardFace(card).says(message.content)
+    }
+
     /// The "Merc asks" card under an answer, if it has one to draw.
     @ViewBuilder
     private func coachCard(for message: ChatMessage) -> some View {
         if let card = message.coach, let coachActions {
-            let canInteract: Bool = {
-                switch phase {
-                case .idle, .failed: return true
-                case .sending, .streaming: return false
-                }
-            }()
-            let presentation = MercAsksPresentation.make(
-                card: card, isActive: message.id == activeCoachMessageId,
-                canInteract: canInteract, canRetry: canRetryCard(message.id),
-                readOnly: coachActions.readOnly)
+            let presentation = cardPresentation(message, card: card, actions: coachActions)
             if presentation.style != .hidden {
                 MercAsksCard(messageId: message.id, card: card, presentation: presentation,
-                             actions: coachActions, isRetrying: cardsRetrying.contains(message.id))
+                             actions: coachActions, isRetrying: cardsRetrying.contains(message.id),
+                             helpProgress: cardHelp[message.id])
                     .frame(maxWidth: 560, alignment: .leading)
                     .padding(.leading, alignsWithAvatar
                         ? BrandSpacing.lg + ChatAvatarMetrics.footprint + BrandSpacing.sm

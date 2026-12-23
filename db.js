@@ -760,6 +760,19 @@ function streakDay(now = new Date()) {
   return productDay.dayKey(now.getTime());
 }
 
+// The cost of an erased session's usage rows → [[start of product day, usd], …].
+const ERASED_COLUMNS = '(ts, route, kind, cost_usd, status, answered)';
+function erasedCosts(rows) {
+  const days = new Map();
+  for (const r of rows || []) {
+    const usd = num(r.cost_usd);
+    if (!(usd > 0)) continue;
+    const day = productDay.startOfDayMs(num(r.ts));
+    days.set(day, (days.get(day) || 0) + usd);
+  }
+  return [...days];
+}
+
 // ─── Recently erased ids ───
 // A model call still in flight when its session is erased settles its usage
 // row and lesson event afterwards, and neither table has a foreign key to
@@ -848,9 +861,9 @@ function erasedSince(sessionId, sinceMs) {
 // dN RETAINED: the session has activity on cohort day + N (exactly that
 // product day, as before; not "on or after").
 // Ledger kinds that are never activity: network rows ('session', 'report')
-// and stored photo uploads ('image'). One list, used by every activity test
+// stored photo uploads ('image') and what erased sessions cost ('erased'). One list, used by every activity test
 // (DAU, cohorts, refusals before first activity).
-const NON_ACTIVITY_KINDS = "('session', 'report', 'image')";
+const NON_ACTIVITY_KINDS = "('session', 'report', 'image', 'erased')";
 const ACTIVITY_USAGE_WHERE = `session_id IS NOT NULL AND status <> 'refused' AND kind NOT IN ${NON_ACTIVITY_KINDS}`;
 const RETENTION_DAYS_N = [1, 7, 30];
 const COHORT_LOOKBACK_DAYS = 30;
@@ -1052,8 +1065,10 @@ function snapshotFromRow(r) {
 
 // ─── Exported async API (same interface as before, but now async) ───
 module.exports = {
-  // 'pg' | 'sqlite' — reported by /api/health and the boot alert.
+  // 'pg' | 'sqlite' — reported by the boot alert.
   driver: USE_PG ? 'pg' : 'sqlite',
+  // What /api/health says about it: nothing in production.
+  healthStore: DEPLOYED ? null : USE_PG ? 'postgres' : 'sqlite',
   initSchema,
   scrubLegacyNames,
   runRaw,
@@ -2035,7 +2050,10 @@ module.exports = {
   // (initSchema drops it) — probe for those first so a DELETE against
   // a missing table never aborts the transaction. The usage ledger and the
   // lesson_events funnel are session-keyed too, so they are part of the
-  // cascade. Returns the per-table row counts for an auditable receipt.
+  // cascade. What the erased calls cost stays, as one total per product day
+  // with nothing in it but the day and the dollars (erasedCosts): the day's
+  // and the month's caps are read back from the ledger after a restart
+  // (sumCostSince). Returns the per-table row counts for an auditable receipt.
   async deleteSession(sessionId) {
     // Child tables first (FK order), then the parent `sessions` row.
     const base = ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'practice_jobs'];
@@ -2070,8 +2088,13 @@ module.exports = {
         }
         const deleted = {};
         for (const t of [...present, ...base, 'sessions']) {
-          const r = await client.query(`DELETE FROM ${t} WHERE session_id = $1`, [sessionId]);
+          const r = await client.query(`DELETE FROM ${t} WHERE session_id = $1${t === 'usage' ? ' RETURNING ts, cost_usd' : ''}`, [sessionId]);
           deleted[t] = r.rowCount;
+          if (t !== 'usage') continue;
+          for (const [day, usd] of erasedCosts(r.rows)) {
+            const added = await client.query("UPDATE usage SET cost_usd = cost_usd + $1 WHERE kind = 'erased' AND ts = $2", [usd, day]);
+            if (!added.rowCount) await client.query(`INSERT INTO usage ${ERASED_COLUMNS} VALUES ($1, 'erased', 'erased', $2, 'ok', 0)`, [day, usd]);
+          }
         }
         await client.query('COMMIT');
         noteErasureEnded(sessionId, true);
@@ -2096,6 +2119,15 @@ module.exports = {
     const deleted = {};
     const txn = sqliteDb.transaction(() => {
       for (const t of order) {
+        if (t === 'usage') {
+          const rows = sqliteDb.prepare('DELETE FROM usage WHERE session_id = ? RETURNING ts, cost_usd').all(sessionId);
+          deleted.usage = rows.length;
+          for (const [day, usd] of erasedCosts(rows)) {
+            const added = sqliteDb.prepare("UPDATE usage SET cost_usd = cost_usd + ? WHERE kind = 'erased' AND ts = ?").run(usd, day);
+            if (!added.changes) sqliteDb.prepare(`INSERT INTO usage ${ERASED_COLUMNS} VALUES (?, 'erased', 'erased', ?, 'ok', 0)`).run(day, usd);
+          }
+          continue;
+        }
         const info = sqliteDb.prepare(`DELETE FROM ${t} WHERE session_id = ?`).run(sessionId);
         deleted[t] = info.changes;
       }

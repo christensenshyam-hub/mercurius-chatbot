@@ -34,6 +34,7 @@ const webApp = require('./lib/webApp');
 const {
   validate,
   ChatRequest,
+  CoachHelpRequest,
   CoachRetryRequest,
   PracticeItemsRequest,
   PracticeJobRequest,
@@ -104,7 +105,9 @@ const coachIntent = require('./lib/coach/intent');
 const coachPrompt = require('./lib/coach/prompt');
 const coachToken = require('./lib/coach/token');
 const coachDedupe = require('./lib/coach/dedupe');
-const { requestCard } = require('./lib/coach/cardCall');
+const { requestCard, requestStepTwo } = require('./lib/coach/cardCall');
+const cardTapReply = require('./lib/coach/tap');
+const { requestHelp, HELP_RULES } = require('./lib/coach/help');
 const { scrubCoachText } = require('./lib/coach/cutStage');
 const coachFrames = require('./lib/coach/frames');
 const { quietReply, quietQuestion } = require('./lib/coach/quiet');
@@ -1605,7 +1608,13 @@ app.use('/api/', globalLimiter);
 // gzip body is a ~1000x memory amplifier (415 instead). The image upload
 // route reads its own larger body after its limiter (see POST /api/images).
 const json32k = express.json({ limit: '32kb', inflate: false });
-app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/images' ? next() : json32k(req, res, next)));
+// A test is graded in one request: ten sealed questions, each up to the
+// token's own limit (lib/coach/token SEAL_MAX_CHARS), and the answers.
+const jsonGrade = express.json({ limit: 10 * (coachToken.SEAL_MAX_CHARS + 1024), inflate: false });
+app.use((req, res, next) => {
+  if (req.method === 'POST' && req.path === '/api/images') return next();
+  return (req.method === 'POST' && req.path === '/api/practice/grade' ? jsonGrade : json32k)(req, res, next);
+});
 
 // ---------------------------------------------------------------------------
 // POST /api/chat
@@ -1748,6 +1757,14 @@ function callsBlocked() {
   return spendCap.isCeilingExceeded() ? 'spend_cap' : null;
 }
 
+// Whose limit 'spend_cap' is and when it opens again: at the gate, and on a
+// practice job that ran into it.
+function spendCapMessage() {
+  return spendCap.monthSpent()
+    ? "Mercurius has reached this month's usage limit and is resting. Please try again next month."
+    : "Mercurius has reached today's usage limit and is resting. Please try again tomorrow.";
+}
+
 function gate(req, res, { kind = 'chat', sessionId = null, counted = true, queued = false } = {}) {
   if (draining) {
     return sendRefusal(req, res, {
@@ -1770,8 +1787,9 @@ function gate(req, res, { kind = 'chat', sessionId = null, counted = true, queue
   if (spendCap.isCeilingExceeded()) {
     metrics.quotaRejectionsTotal.inc({ scope: 'budget' });
     // Not retryable (AUD-30): the budget opens again at the product-day
-    // midnight, which `retryAfterSec` (and the Retry-After header) count
-    // down to, so "tomorrow" is true.
+    // midnight (or on the first of the month, when the month's is spent),
+    // which `retryAfterSec` (and the Retry-After header) count down to, so
+    // "tomorrow" is true.
     // Every client shows `message` (the SSE frame's `error` is `message`),
     // so it says whose limit this is: Mercurius's, for every student, not
     // the student's own ("You've reached today's usage limit.").
@@ -1779,7 +1797,7 @@ function gate(req, res, { kind = 'chat', sessionId = null, counted = true, queue
       status: 503,
       error: 'spend_cap',
       scope: 'global',
-      message: "Mercurius has reached today's usage limit and is resting. Please try again tomorrow.",
+      message: spendCapMessage(),
       retryAfterSec: spendCap.secondsUntilReset(),
     });
   }
@@ -2057,12 +2075,10 @@ const hydrateNetworkQuota = dailyLedgerRead('network', async (ip, since, day) =>
 // Every route that checks the daily quotas awaits this before its check.
 // ---------------------------------------------------------------------------
 // Spec R2 coaching limits and refusals (docs/spec-r2/API.md). The limits are
-// code, not prompt (lib/coach/frames): at most MAX_REPLIES student replies
-// per card, and MAX_MISSES misses in a row end the sequence with a worked
-// explanation. A card reply the token says can't be taken is refused as one
+// code, not prompt (lib/coach/frames): a card has at most MAX_STEPS questions. A card reply the token says can't be taken is refused as one
 // SSE error frame (streaming) or a 409 envelope, with no state change.
 // ---------------------------------------------------------------------------
-const COACH_OUTCOME_TOKENS = 180;
+const COACH_OUTCOME_TOKENS = 280;
 const COACH_RETRY_MAX = 2;
 const COACH_REFUSAL_COPY = {
   coach_invalid: "That question isn't open any more. Ask Merc something new.",
@@ -2083,6 +2099,194 @@ function abortWhenGone(req, res) {
   if (res.destroyed || !req.socket || req.socket.destroyed) note();
   else res.once('close', note);
   return gone;
+}
+
+// Which (card, turn) was answered, what a tap on it got, and which card was
+// helped, in memory (lib/coach/dedupe): the token itself is stateless.
+const cardTurnKey = (p) => `turn:${p.cid}:${p.turn}`;
+const cardTapKey = (p) => `tap:${p.cid}:${p.turn}`;
+const cardHelpKey = (p) => `help:${p.cid}`;
+
+/**
+ * A finished card reply, kept in memory for 10 minutes (lib/coach/dedupe): a
+ * phone that lost its network as the last frames went out sends the same
+ * submission again, and gets the same reply, with no model call and no turn.
+ * `done` is the `complete` frame without its type.
+ */
+const replyKey = (submissionId) => `done:${submissionId}`;
+const replyChoice = (p, c) => JSON.stringify([p.cid, p.turn, c.choiceId || null, c.text || null]);
+function keepReply(coachReply, { state, done, suggestSummary = false }) {
+  const { sid, submissionId, submissionKey, choice } = coachReply;
+  // Not once the chat was deleted (forgetSession) while this was written.
+  if (coachDedupe.count(sid, submissionKey) === 0) return;
+  coachDedupe.remember(sid, replyKey(submissionId), { choice, state, done, suggestSummary });
+}
+
+/** The kept reply to a repeated submission, or 'other' when that one was a different choice, or null. */
+function keptReply({ sessionId, coach, capabilities }) {
+  if (!coach || !ANSWER_FIRST_READY || !coachConfig.isOn() || !coachConfig.hasCoach(capabilities)) return null;
+  const { payload: p } = readOpenCard(coach, sessionId);
+  const kept = p && coachDedupe.recall(p.sid, replyKey(coach.submissionId));
+  if (!kept) return null;
+  return kept.choice === replyChoice(p, coach) ? kept : 'other';
+}
+
+/** Sends it as it was, except that the ids name the request asking now: the app drops a frame of another one. */
+function sendKeptReply(req, res, { state, done, suggestSummary }) {
+  const requestId = req.validated.requestId || null;
+  const coach = { ...state, requestId };
+  const complete = { ...done, requestId };
+  if (!(req.headers.accept || '').includes('text/event-stream')) return res.json({ ...complete, suggestSummary, coach });
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  const frames = [{ type: 'delta', text: done.reply }, { type: 'answer_done', requestId, messageId: done.messageId }, coach, { type: 'complete', ...complete }];
+  return res.end(`${frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('')}data: [DONE]\n\n`);
+}
+
+/** A request's card object → { payload } when it is this session's open card (and a tap names one of its options), else { error, payload: null }. */
+function readOpenCard(c, sessionId) {
+  const v = coachToken.verify(c.token, { sessionId, typ: 'card' });
+  const p = v.ok ? v.payload : null;
+  const error = !v.ok ? v.error
+    : (p.mid !== c.messageId || p.cid !== c.cardId) ? 'coach_invalid'
+      : p.turn !== c.turn ? 'stale_turn'
+        : p.status !== 'open' ? 'coach_closed'
+          : c.choiceId && c.choiceId !== 'unsure' && !(p.choices || []).includes(c.choiceId) ? 'coach_invalid' : null;
+  return error ? { error, payload: null } : { payload: p };
+}
+
+/**
+ * A chat request that is a tap on a card → { tap, error }: lib/coach/tap's
+ * reading of it, or why it is refused. Both null when it needs the model.
+ */
+function readCardTap({ sessionId, coach, capabilities }) {
+  if (!coach || !coach.choiceId || !ANSWER_FIRST_READY || !coachConfig.isOn() || !coachConfig.hasCoach(capabilities)) return { tap: null, error: null };
+  const { payload, error } = readOpenCard(coach, sessionId);
+  return { tap: payload && cardTapReply.readTap(payload, { sessionId, choiceId: coach.choiceId }), error: error || null };
+}
+
+/**
+ * What a tap does once, however often its connection drops: the smaller
+ * question's call, the two saved messages and the counters. `work` settles with
+ * { reply, next }; it never rejects. The call is not stopped when the student
+ * leaves: it is paid for either way, and the same tap sent again gets its result.
+ */
+async function startCardTap(req, { coachReply, tap, callKind }) {
+  const { sessionId, messages } = req.validated;
+  const { payload: p, choiceId } = coachReply;
+  const said = (text, role, options) => db.saveMessage(sessionId, role, text, callKind, options);
+  await said(messages[messages.length - 1].content, 'user');
+  const doneAt = Date.now();
+  const finish = async () => {
+    let next = null;
+    if (tap.stepTwo && !callsBlocked()) {
+      const card = await requestStepTwo({
+        ...tap.stepTwo, question: (p.src || {}).q || '', answer: (p.src || {}).a || '',
+        blocked: callsBlocked, route: '/api/chat', sessionId, ip: req.ip, traceId: req.traceId,
+      }).catch((err) => {
+        logger.forRequest(req).error({ err: err && err.message }, 'step-two card call failed');
+        return null;
+      });
+      if (card && card.status === 'open') next = cardTapReply.nextOf(card);
+    }
+    const reply = cardTapReply.endText(tap, next);
+    await said(reply, 'assistant', { at: doneAt }).catch((e) => {
+      logger.forRequest(req).error({ err: e.message }, 'card tap: assistant save failed');
+    });
+    metrics.coachTapTotal.inc({ step: String(tap.question.step), result: tap.result });
+    if (tap.stepTwo) metrics.coachStepTwoTotal.inc({ status: next ? 'shown' : 'dropped' });
+    return { reply, next };
+  };
+  return { choiceId, left: false, messageId: coachToken.newMessageId(), work: finish() };
+}
+
+/**
+ * A tap on a card, answered from its sealed fields: no tutor-model call, no
+ * daily turn, no streak. The frames are a card reply's (`delta`, `answer_done`,
+ * `coach_state`, `complete`, [DONE]). A miss at step one asks for a smaller
+ * question after `answer_done`, so the student can already type; without one
+ * the card is explained at once, and `complete.reply` has the reason too.
+ *
+ * The choice is taken once its message is saved. A student who left before
+ * `coach_state` may send the same one again (`left`), and gets the same reply;
+ * another choice for that turn is stale (POST /api/chat).
+ */
+async function answerCardTap(req, res, { coachReply, tap, release, requestId, mode, callKind, msgCount }) {
+  const { sessionId } = req.validated;
+  const { payload: p, choiceId } = coachReply;
+  const { question } = tap;
+  const wantsStream = (req.headers.accept || '').includes('text/event-stream');
+  const gone = abortWhenGone(req, res);
+  const write = (data) => {
+    if (!wantsStream || res.writableEnded || res.destroyed) return;
+    try { res.write(data); } catch (e) { logger.warn({ err: e.message }, 'SSE write failed'); }
+  };
+  const frame = (o) => write(`data: ${JSON.stringify(o)}\n\n`);
+
+  let { taken } = coachReply;
+  let streak;
+  try {
+    streak = (await db.getStreakData(sessionId)).streak;
+    if (!taken) {
+      taken = await startCardTap(req, { coachReply, tap, callKind });
+      coachDedupe.remember(p.sid, cardTapKey(p), taken);
+    }
+  } catch (err) {
+    if (taken) taken.left = true;
+    else release();
+    throw err;
+  }
+
+  const { messageId } = taken;
+  // From the moment nobody listens, not once the work is done.
+  const leave = () => { taken.left = true; };
+  if (gone.signal.aborted) leave();
+  else gone.signal.addEventListener('abort', leave, { once: true });
+  if (wantsStream) {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    write(': connected\n\n');
+  }
+  // A drain waits for this turn's last frame, as for any other stream.
+  inflightSse += 1;
+  const keepalive = setInterval(() => write(': ping\n\n'), SSE_KEEPALIVE_MS);
+  try {
+    frame({ type: 'delta', text: tap.text });
+    frame({ type: 'answer_done', requestId, messageId });
+    const { reply, next } = await taken.work;
+    // Nobody got the card's next state: the same choice may be sent again.
+    if (gone.signal.aborted) return undefined;
+
+    const helped = Boolean(p.hp) || coachDedupe.count(p.sid, cardHelpKey(p)) > 0 || !coachDedupe.knows(p);
+    const right = tap.result === 'correct';
+    const state = coachFrames.followupFrame({
+      p, requestId, messageId, sessionId,
+      decision: cardTapReply.tapDecision(p, tap, next),
+      pick: { choiceId, result: tap.result },
+      resolution: next ? null : coachFrames.resolutionOf(question, {
+        by: 'student', outcome: right ? 'correct' : 'explained', firstTry: right && question.step === 1 && !helped,
+      }),
+    });
+    coachDedupe.remember(p.sid, cardTapKey(p), { choiceId, left: false }); // `work` is no longer needed
+    const done = { reply, sessionId, mode, streak, lessonComplete: false, requestId, messageId };
+    const suggestSummary = msgCount > 0 && msgCount % 8 === 0;
+    keepReply(coachReply, { state, done, suggestSummary });
+    metrics.recordCoachFrame(coachFrames.frameMetricLabels(state));
+    if (!wantsStream) {
+      return res.json({ ...done, suggestSummary, coach: state });
+    }
+    frame(state);
+    frame({ type: 'complete', ...done });
+    write('data: [DONE]\n\n');
+    return res.end();
+  } catch (err) {
+    taken.left = true;
+    if (!res.headersSent) throw err;
+    logger.forRequest(req).error({ err: err && err.message }, 'card tap failed');
+    frame({ type: 'error', code: 'upstream_error', error: 'Mercurius hit a snag. Try again in a moment.' });
+    return res.end();
+  } finally {
+    clearInterval(keepalive);
+    inflightSse -= 1;
+  }
 }
 
 function readQuotasBack(req, sessionId) {
@@ -2151,8 +2355,17 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   // streaming and JSON model calls below (this handler is the only entry).
   if (await refuseUnseenSession(req, res, sessionId)) return;
   res.locals.refusalLedger.sessionKnown = true;
+  // A card reply that was finished already, sent again: before anything that
+  // asks for a turn, a model or a fresh card.
+  const kept = keptReply(req.validated);
+  if (kept) return kept === 'other' ? sendCoachRefusal(req, res, 'stale_turn') : sendKeptReply(req, res, kept);
   await readQuotasBack(req, sessionId);
-  if (gate(req, res, { kind: callKind, sessionId })) return;
+  // A tap on a card is answered by code (answerCardTap), so nothing here can
+  // refuse it but a restart, and a tap on a card that isn't open is told so.
+  // Any other end to the routing below asks the gate.
+  const { tap: cardTap, error: tapError } = readCardTap(req.validated);
+  const byCode = Boolean(cardTap || tapError);
+  if ((!byCode || draining) && gate(req, res, { kind: callKind, sessionId })) return;
 
   // Every user turn gets the same budget, the latest AND the replayed ones,
   // so a turn cut when it was first sent is never replayed in full later.
@@ -2220,6 +2433,10 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   const routeFirst = routeUserTurns.length > 1 ? routeUserTurns[0] : '';
   // Only a coach_v1 request on a server with coaching on reads the thread here.
   const coachEligible = ANSWER_FIRST_READY && coachConfig.isOn() && coachConfig.hasCoach(capabilities);
+  // A card that is open while this message is sent (a chip or a new question),
+  // also one the student folded away and moved past.
+  const beside = coachEligible && !req.validated.coach && req.validated.openCard ? readOpenCard(req.validated.openCard, sessionId).payload : null;
+  const besideOpen = beside && coachDedupe.count(beside.sid, cardTurnKey(beside)) === 0 ? beside : null;
   const coachRoute = coachRouting.routeTurn({
     coachOn: coachEligible,
     capable: coachEligible,
@@ -2231,6 +2448,9 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     directive: req.validated.directive || null,
     userTurns: routeUserTurns,
     hasImage: Boolean(imageId),
+    cardAnswer: Boolean(besideOpen) && !imageId && coachIntent.asksCardAnswer(routeLatest, {
+      payload: besideOpen, replies: clientMessages.filter((m) => m && m.role === 'assistant').map(coachTextOf),
+    }),
     // The same safety reading as the answer guard's (safetyAsked below).
     crisis: coachEligible && Boolean(crisisSignal(routeLatest)),
     safety: coachEligible && homeworkGuard.safetyTurn(routeLatest, {
@@ -2254,6 +2474,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     });
     if (!safetyText) return sendCoachRefusal(req, res, 'coach_closed');
   }
+  if (byCode && coachRoute.policy !== 'coach_followup' && gate(req, res, { kind: callKind, sessionId })) return;
   const coachFramed = coachRouting.coachFramed(coachRoute);
   // What a card's token remembers as the question (an image-only turn has no text).
   const coachQuestion = routeLatest.trim() ? routeLatest : (imageId ? '[The student sent a photo of a problem]' : '');
@@ -2262,23 +2483,20 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   let coachReply = null; // { payload, submissionKey } on coach_followup
   if (coachRoute.policy === 'coach_followup') {
     const c = req.validated.coach;
-    const v = coachToken.verify(c.token, { sessionId, typ: 'card' });
-    const p = v.ok ? v.payload : null;
-    const fail = !v.ok ? v.error
-      : (p.mid !== c.messageId || p.cid !== c.cardId) ? 'coach_invalid'
-        : p.turn !== c.turn ? 'stale_turn'
-          : p.status !== 'open' ? 'coach_closed'
-            : (c.choiceId && c.choiceId !== 'unsure' && !(Array.isArray(p.choices) && p.choices.includes(c.choiceId))) ? 'coach_invalid'
-              : null;
-    if (fail) return sendCoachRefusal(req, res, fail);
+    const { payload: p, error } = readOpenCard(c, sessionId);
+    if (error) return sendCoachRefusal(req, res, error);
     // The token is stateless, so the server remembers which (card, turn) it
-    // already took a reply for (lib/coach/dedupe, 10 min): the same
-    // submission again is a duplicate (a double tap, a network retry), a
-    // different one for a turn already answered is stale.
+    // already took a reply for (lib/coach/dedupe, as long as the token
+    // lives): the same submission again is a duplicate (a double tap, a
+    // network retry), a different one for a turn already answered is stale.
+    // A tap whose connection dropped is taken again for the same choice.
     const submissionKey = `sub:${c.submissionId}`;
-    const turnKey = `turn:${p.cid}:${p.turn}`;
-    if (!coachDedupe.firstSeen(p.sid, submissionKey)) return sendCoachRefusal(req, res, 'duplicate_submission');
-    if (!coachDedupe.firstSeen(p.sid, turnKey)) {
+    const turnKey = cardTurnKey(p);
+    const taken = coachDedupe.recall(p.sid, cardTapKey(p));
+    const again = Boolean(cardTap && taken && taken.left && taken.choiceId === c.choiceId);
+    if (again) taken.left = false; // one connection at a time
+    if (!coachDedupe.firstSeen(p.sid, submissionKey) && !again) return sendCoachRefusal(req, res, 'duplicate_submission');
+    if (!coachDedupe.firstSeen(p.sid, turnKey) && !again) {
       coachDedupe.forget(p.sid, submissionKey);
       return sendCoachRefusal(req, res, 'stale_turn');
     }
@@ -2287,14 +2505,15 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     const direct = typeof c.text === 'string' ? coachIntent.directRequest(c.text) : null;
     // Pass 2 (spec §5.4): what the server already knows about this reply,
     // in code: a tap on a card whose key it sealed is right or wrong, "I'm
-    // not sure" (tapped or typed) is unsure, and the limits (3 replies, 2
-    // misses in a row) force the worked explanation before the call.
+    // not sure" (tapped or typed) is unsure, and a miss it can see at a
+    // limit gets the worked explanation. A tap it can judge ends here:
+    // answerCardTap needs no model call for it.
     const pre = coachFrames.preAssess(p, {
       choiceId: c.choiceId || null,
       unsureText: typeof c.text === 'string' && coachIntent.unsureReply(c.text),
       sessionId,
     });
-    coachReply = { payload: p, sid: p.sid, submissionKey, turnKey, choiceId: c.choiceId || null, direct, pre };
+    coachReply = { payload: p, sid: p.sid, submissionId: c.submissionId, choice: replyChoice(p, c), submissionKey, turnKey, choiceId: c.choiceId || null, direct, pre, taken: again ? taken : null };
   }
   // A refused or failed card reply never reached the model: it may be sent
   // again (same submission id).
@@ -2302,6 +2521,24 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     if (!coachReply) return;
     coachDedupe.forget(coachReply.sid, coachReply.submissionKey);
     coachDedupe.forget(coachReply.sid, coachReply.turnKey);
+  };
+  if (cardTap && coachReply) {
+    return answerCardTap(req, res, { coachReply, tap: cardTap, release: releaseCoachSubmission, requestId, mode, callKind, msgCount });
+  }
+  // On a direct request the note says not to answer the open card, and a reply
+  // that does closes it. Asked for its answer, Merc gives it, and it closes.
+  const openCard = answerFirst ? besideOpen : null;
+  const askedCard = coachRoute.reason === 'card_answer';
+  // The `coach_state` of an open card the finished reply gave away, or null.
+  const givenAway = (reply, { refused }) => {
+    if (!openCard || refused || coachCloses(reply)) return null;
+    if (!askedCard && !coachFrames.givesAway(reply, coachFrames.openQuestion(openCard, sessionId))) {
+      if (coachRoute.policy === 'direct') coachDedupe.bump(openCard.sid, cardHelpKey(openCard));
+      return null;
+    }
+    // Answered by a tap while the reply was being written: nothing left to close.
+    if (!coachDedupe.firstSeen(openCard.sid, cardTurnKey(openCard))) return null;
+    return coachFrames.mercFrame({ p: openCard, requestId, sessionId });
   };
   // Any failure that ends in a server error before the reply went out (a
   // DB write, a photo reattach, anything thrown between the marks above and
@@ -2314,6 +2551,19 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   // under a reply that declines or sends the student to someone (lib/coach/quiet).
   const coachQuiet = (reply) => coachCloses(reply) || quietReply(reply)
     || homeworkGuard.safetyTopic(routeLatest) || needsSafetyBudget(routeLatest) || quietQuestion(routeLatest);
+  // The end of a typed card reply: `asked` is a question its text closes with
+  // (lib/coach/closingQuestion). Kept in a safety reply, and when the card has
+  // no next question of its own; otherwise dropped, and never to a blank reply.
+  const closeReplyText = (said, asked, block) => {
+    if (!asked) {
+      // To go on, with no question anywhere: the card ends with its reason.
+      const why = coachQuiet(said) ? '' : coachFrames.closingReason({ coachReply, block, text: said, sessionId });
+      return why && `${said.trim() ? '\n\n'.slice(/\n*$/.exec(said)[0].length) : ''}${why}`;
+    }
+    const instead = coachQuiet(said + asked) ? null : coachFrames.dropClosingQuestion({ coachReply, block, sessionId });
+    if (instead === null) return asked;
+    return said.trim() ? '' : instead;
+  };
   // An answer-first turn runs on the model and settings of lib/callConfig;
   // every other turn on the tutor model, as always.
   const turnModel = answerFirst ? callConfig('answer').model : chosenModel;
@@ -2419,7 +2669,8 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   // follow-up context (from the signed token, never the client's text).
   let coachNote = '';
   if (answerFirst) {
-    if (coachRoute.policy === 'direct') coachNote = coachPrompt.directNote(coachRoute.directive);
+    if (askedCard) coachNote = coachPrompt.cardAnswerNote(coachFrames.openQuestion(openCard, sessionId));
+    else if (coachRoute.policy === 'direct') coachNote = coachPrompt.directNote(coachRoute.directive, { openPrompt: openCard && (openCard.card || {}).prompt });
     else if (coachRoute.policy === 'coach_followup') {
       const p = coachReply.payload;
       const labels = p.card && Array.isArray(p.card.labels) ? p.card.labels : [];
@@ -3062,7 +3313,9 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // Gated like the frames: with COACH_ENABLED off a coach_v1 client's
       // deltas are today's too (lib/coach/config).
       const cutLive = !isCurriculumMsg && coachEligible;
-      const pipeline = createReplyPipeline({ ...replyTransforms, cutCoach: cutLive });
+      // A typed card reply may not end in a second question: the pipeline keeps
+      // one back until the outcome block says whether the card asks the next.
+      const pipeline = createReplyPipeline({ ...replyTransforms, cutCoach: cutLive, holdQuestion: Boolean(coachReply) });
       const voice = isBasicsLesson ? createBasicsVoice() : null;
       // Spec R2 frames (coach_v1 answer-first turns only; DESIGN.md §3):
       // `answer_done` the moment the answer is final (the stream ended, or a
@@ -3126,7 +3379,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           fullText += out;
           if (!holdBack) writeDelta(out);
         }
-        if (pipeline.coach && pipeline.coach.opened) sendAnswerDone();
+        if (pipeline.coach && pipeline.coach.opened && !pipeline.question()) sendAnswerDone();
       });
 
       // Run by the stream's 'end' (registered below, where a throw in it is
@@ -3156,7 +3409,10 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           // stream mid-reply still leaves that turn in the student's thread.
           if (modelSpoke) linkPhoto(fullText);
           // A card reply whose turn never completed (no coach_state went
-          // out) was not taken: its Retry, same submission, is answered.
+          // out) was not taken: its Retry, same submission, is answered. What
+          // the student read of it counts as help, though.
+          if (coachReply && fullText.trim()) coachDedupe.bump(coachReply.sid, cardHelpKey(coachReply.payload));
+          else if (askedCard && fullText.trim()) coachDedupe.bump(openCard.sid, cardHelpKey(openCard));
           releaseCoachSubmission();
           if (answerKept) {
             const kept = fullText.trimEnd();
@@ -3181,6 +3437,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         const received = Array.isArray(stream.receivedMessages) ? stream.receivedMessages : [];
         const stopReason = received.length ? received[received.length - 1].stop_reason : null;
         const refused = isRefusedReply(stopReason, fullText);
+        if (coachReply && !refused) {
+          // After `answer_done`, only a closing reason is still added, and only
+          // `complete.reply` has it (a question was written before it).
+          const asked = pipeline.question();
+          const more = answerDoneSent && asked ? '' : closeReplyText(fullText, asked, pipeline.coach ? pipeline.coach.block() : null);
+          if (more) { fullText += more; if (!answerDoneSent) writeDelta(more); }
+        }
         if (holdBack && !refused) {
           fullText = await guardReply(fullText);
           if (fullText) writeDelta(fullText);
@@ -3232,6 +3495,14 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         const exposedUsage = process.env.EVAL_EXPOSE_USAGE === '1' && typeof stream.accounting === 'function' && stream.accounting()
           ? { usage: stream.accounting().usage }
           : {};
+        const done = {
+          reply,
+          sessionId,
+          mode,
+          streak: currentStreak,
+          lessonComplete: lessonOutcome.lessonComplete,
+          ...(coachFramed ? { requestId, messageId } : {}),
+        };
         if (coachFramed) {
           // The answer's own ledger row doesn't wait for the card call.
           if (!coachReply) stream.releaseLedger();
@@ -3252,7 +3523,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
             sessionId,
             coachReply,
           });
+          if (coachReply) keepReply(coachReply, { state: frame, done });
           safeWrite(`data: ${JSON.stringify(frame)}\n\n`);
+          const closedCard = givenAway(reply, { refused });
+          if (closedCard) {
+            safeWrite(`data: ${JSON.stringify(closedCard)}\n\n`);
+            metrics.recordCoachFrame(coachFrames.frameMetricLabels(closedCard));
+          }
           stream.reportValidation(coachFrames.validationCode(frame));
           // A card dropped because the student left says nothing about cards.
           if (!clientGone.signal.aborted) {
@@ -3260,16 +3537,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           }
         }
         stopTimers();
-        safeWrite(`data: ${JSON.stringify({
-          type: 'complete',
-          reply,
-          sessionId,
-          mode,
-          streak: currentStreak,
-          lessonComplete: lessonOutcome.lessonComplete,
-          ...(coachFramed ? { requestId, messageId } : {}),
-          ...exposedUsage,
-        })}\n\n`);
+        safeWrite(`data: ${JSON.stringify({ type: 'complete', ...done, ...exposedUsage })}\n\n`);
 
         safeWrite('data: [DONE]\n\n');
         stream.releaseLedger();
@@ -3325,7 +3593,11 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         // saves it and sends 'complete', without a card call ('cut_off').
         if (timedOut && coachFramed) {
           // A throw here has nobody to catch it (finishTurn's has).
-          try { flushTail(); } catch (e) { logger.forRequest(req).error({ err: e.message }, 'SSE tail lost at the time limit'); }
+          try {
+            flushTail();
+            const asked = pipeline.question();
+            if (asked && !answerDoneSent) { fullText += asked; writeDelta(asked); }
+          } catch (e) { logger.forRequest(req).error({ err: e.message }, 'SSE tail lost at the time limit'); }
           if (fullText.trim()) sendAnswerDone();
           if (answerDoneSent) return;
         }
@@ -3406,9 +3678,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // Spec R2: a free-chat reply's coach block is cut before the transforms
       // (the stream's cut stage, one-shot), so it never reaches the reply.
       const cut = !refused && !isCurriculumMsg ? scrubCoachText(replyText, { eligible: coachEligible }) : { text: replyText, block: null };
-      let reflowed = refused
-        ? REFUSAL_COPY
-        : transformReply(isBasicsLesson ? basicsVoiceText(cut.text) : cut.text, replyTransforms);
+      let reflowed;
+      if (refused) reflowed = REFUSAL_COPY;
+      else if (coachReply) {
+        const pipeline = createReplyPipeline({ ...replyTransforms, holdQuestion: true });
+        const said = pipeline.push(cut.text) + pipeline.flush();
+        reflowed = said + closeReplyText(said, pipeline.question(), cut.block);
+      } else reflowed = transformReply(isBasicsLesson ? basicsVoiceText(cut.text) : cut.text, replyTransforms);
       if (cut.block) reflowed = reflowed.trimEnd();
       if (!refused && holdBackTurn) reflowed = await guardReply(reflowed);
       // Same non-capable scrub as the streaming path (defense in depth).
@@ -3433,6 +3709,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // twin of the stream's frames): the coaching frame rides as `coach`.
       const jsonMessageId = coachFramed ? coachToken.newMessageId() : null;
       let jsonCoach = null;
+      let jsonOpenCard = null; // the stream's second frame, `openCard` here
       if (coachFramed) {
         const card = await cardFor(reply, { refused, stopReason: response.stop_reason, signal: clientGone.signal });
         jsonCoach = buildCoachFrame({
@@ -3440,17 +3717,25 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           requestId, messageId: jsonMessageId, sessionId, coachReply,
         });
         response.reportValidation(coachFrames.validationCode(jsonCoach));
+        jsonOpenCard = givenAway(reply, { refused });
+        if (jsonOpenCard) metrics.recordCoachFrame(coachFrames.frameMetricLabels(jsonOpenCard));
         // Counted like the stream's frame (no timing: nothing streams here).
         if (!clientGone.signal.aborted) metrics.recordCoachFrame(coachFrames.frameMetricLabels(jsonCoach, { card }));
       }
-      return res.json({
+      const done = {
         reply,
         sessionId,
         mode,
         streak: currentStreak,
-        suggestSummary: shouldSuggestSummary,
         lessonComplete: lessonOutcome.lessonComplete,
-        ...(coachFramed ? { requestId, messageId: jsonMessageId, coach: jsonCoach } : {}),
+        ...(coachFramed ? { requestId, messageId: jsonMessageId } : {}),
+      };
+      if (coachReply) keepReply(coachReply, { state: jsonCoach, done, suggestSummary: shouldSuggestSummary });
+      return res.json({
+        ...done,
+        suggestSummary: shouldSuggestSummary,
+        ...(coachFramed ? { coach: jsonCoach } : {}),
+        ...(jsonOpenCard ? { openCard: jsonOpenCard } : {}),
       });
     }
 
@@ -3895,6 +4180,92 @@ app.post('/api/coach/retry', chatLimiter, validate(CoachRetryRequest, { endpoint
 }));
 
 // ---------------------------------------------------------------------------
+// POST /api/coach/help — "Show steps", "Explain simply" and "Explain more"
+// inside an open card (docs/r2-fixes/CONTRACT-PASS2-3.md section 1;
+// lib/coach/help). One counted helper turn. Nothing is saved to the thread.
+//   200 { text, checked: false, resolved, coach_state }
+//   400 not_for_this_card (show_steps on a card with nothing to work out)
+//   409 a card that can't be helped any more · 422 invalid_result ·
+//   502 api_error · 504 timeout · 503 crisis, coach_disabled or a rail · 429
+// Help that gives the open question away closes the card first ("explained",
+// resolution.by "merc"). The same requestId again gets the same answer.
+// ---------------------------------------------------------------------------
+const COACH_HELP_COPY = {
+  not_for_this_card: 'There are no steps to work through on this question. Try "Explain simply".',
+  invalid_result: "Merc couldn't explain that one well enough. Try again, or ask in the chat.",
+  timeout: 'That took too long. Try again.',
+  api_error: "Merc couldn't help with that right now. Try again in a moment.",
+};
+app.post('/api/coach/help', chatLimiter, validate(CoachHelpRequest, { endpoint: '/api/coach/help', hasMessages: false }), asyncRoute(async (req, res) => {
+  if (!ANSWER_FIRST_READY || !coachConfig.isOn()) {
+    return res.status(503).json({ error: 'coach_disabled', message: "Merc's questions are off right now." });
+  }
+  const { sessionId, requestId, coach, kind } = req.validated;
+  const refuse = (status, code) => res.status(status).json({ error: code, message: COACH_HELP_COPY[code] || COACH_REFUSAL_COPY[code] || COACH_REFUSAL_COPY.coach_invalid });
+  if (await refuseIfRateLimited(req, res, sessionId, (wait) => `Give it a moment, then try again in ${wait}.`)) return;
+  if (!(await db.sessionExists(sessionId))) return refuse(409, 'coach_invalid');
+  const sid = coachToken.sessionTag(sessionId);
+  const answerKey = `helped:${requestId}`;
+  const gone = abortWhenGone(req, res).signal;
+
+  // `asked` is { help, body }: the call's result, and the reply once a student got it.
+  const reply = (asked, p) => {
+    if (asked.body) return res.json(asked.body);
+    if (gone.aborted) return undefined; // nobody to answer; the same request may come again
+    const { help } = asked;
+    if (help.status !== 'ok') {
+      metrics.coachHelpTotal.inc({ kind, status: 'failed' });
+      if (help.rule === 'crisis') return sendCrisisResult(res);
+      // A limit reached since the gate below.
+      if (['quota', 'restarting', 'service_disabled', 'spend_cap'].includes(help.rule) && gate(req, res, { kind: 'helper', sessionId })) return undefined;
+      if (help.rule === 'timeout') return refuse(504, 'timeout');
+      return HELP_RULES.includes(help.rule) ? refuse(422, 'invalid_result') : refuse(502, 'api_error');
+    }
+    // The student may have answered the card while this was written.
+    if (coachDedupe.count(p.sid, cardTurnKey(p)) > 0) return refuse(409, 'stale_turn');
+    if (help.resolves) coachDedupe.firstSeen(p.sid, cardTurnKey(p));
+    else coachDedupe.bump(p.sid, cardHelpKey(p));
+    const state = help.resolves
+      ? coachFrames.mercFrame({ p, requestId, sessionId })
+      : coachFrames.helpedFrame({ p, requestId, sessionId });
+    metrics.coachHelpTotal.inc({ kind, status: help.resolves ? 'resolved' : 'open' });
+    if (help.resolves) metrics.recordCoachFrame(coachFrames.frameMetricLabels(state));
+    asked.body = { text: help.text, checked: false, resolved: help.resolves, coach_state: state };
+    return res.json(asked.body);
+  };
+
+  const before = coachDedupe.recall(sid, answerKey);
+  if (before && before.asked.body) return res.json(before.asked.body);
+  const { error, payload: p } = readOpenCard(coach, sessionId);
+  if (error) return refuse(409, error);
+  if (coachDedupe.count(p.sid, cardTurnKey(p)) > 0) return refuse(409, 'stale_turn');
+  const open = coachFrames.openQuestion(p, sessionId);
+  if (kind === 'show_steps' && !(open.key && open.why && ['numeric', 'procedural'].includes(open.itemType))) return refuse(400, 'not_for_this_card');
+
+  await readQuotasBack(req, sessionId);
+  // The same request, still running (sent twice, or again after a dropped
+  // connection): wait for that call instead of paying for another.
+  let running = coachDedupe.recall(sid, answerKey);
+  if (!running) {
+    if (gate(req, res, { kind: 'helper', sessionId })) return;
+    const asked = { help: null, body: null };
+    running = {
+      asked,
+      call: requestHelp({
+        kind, open, question: (p.src || {}).q || '', answer: (p.src || {}).a || '',
+        blocked: callsBlocked, route: '/api/coach/help', sessionId, ip: req.ip, traceId: req.traceId,
+      }).then((help) => { asked.help = help; }),
+    };
+    coachDedupe.remember(sid, answerKey, running);
+    // A failed one may be asked again.
+    const drop = () => { if (coachDedupe.recall(sid, answerKey) === running) coachDedupe.forget(sid, answerKey); };
+    running.call.then(() => { if (asked.help.status !== 'ok') drop(); }, drop);
+  }
+  await running.call;
+  return reply(running.asked, p);
+}));
+
+// ---------------------------------------------------------------------------
 // Spec R2 Pass 2 — practice (lib/practice/routes; docs/spec-r2/API.md
 // "Practice"): POST /api/practice/items (one fresh item from a skill, no chat
 // history, one helper turn), /jobs (a set as a job that survives a restart),
@@ -3924,6 +4295,7 @@ const practice = practiceRoutes.mount(app, {
   db,
   quotas,
   practiceBlocked: callsBlocked,
+  spendCapMessage,
   hydrateSession: (sessionId) => hydrateSessionQuota(sessionId),
   sessionIdOf: (req) => { const id = req.get(SESSION_ID_HEADER); return isValidSessionId(id) ? id : null; },
   jobLimiter: ipLimiter('practice-jobs', { windowMs: 60 * 1000, max: envInt('PRACTICE_JOBS_IP_PER_MIN', 300) }),
@@ -4793,6 +5165,8 @@ app.get('/api/health', async (_req, res) => {
     bootedAt: BOOTED_AT,
     // The tutor model (TUTOR_MODEL): what an operator checks after switching it.
     model: MODEL,
+    // Which database a test or dev server is on; production doesn't say.
+    ...(db.healthStore ? { store: db.healthStore } : {}),
   };
   try {
     // SELECT 1 with a 2s timeout — the probe used to run a COUNT(DISTINCT)
@@ -4984,8 +5358,9 @@ db.initSchema().then(async () => {
     // Today's spend so far, from the start of the product day the cap keys on.
     const spentToday = await db.sumCostSince(productDay.startOfDayMs());
     if (spentToday > 0) spendCap.hydrate(spentToday);
+    spendCap.hydrateMonth(await db.sumCostSince(productDay.startOfMonthMs()));
   } catch (e) {
-    logger.warn({ err: e.message }, 'spend hydrate failed — starting today at $0');
+    logger.warn({ err: e.message }, 'spend hydrate failed — counting from $0');
   }
   // Practice sets a restart cut short: picked up now, or when the process
   // that had them lets go (lib/practice/jobs).
@@ -5014,7 +5389,7 @@ db.initSchema().then(async () => {
     // A boot alert makes a crash loop visible from the phone (Railway
     // restarts up to 10 times before giving up).
     if (process.env.NODE_ENV === 'production') {
-      alerts.notify('boot', `🚀 Mercurius server booted (${BUILD_COMMIT}, db: ${db.driver}; budget today: $${spendCap.state().usd.toFixed(2)} of $${spendCap.budgetUsd()}${killSwitch.isKilled() ? ' — KILL SWITCH ON' : ''}).`).catch(() => {});
+      alerts.notify('boot', `🚀 Mercurius server booted (${BUILD_COMMIT}, db: ${db.driver}; budget today: $${spendCap.state().usd.toFixed(2)} of $${spendCap.budgetUsd()}, this month: $${spendCap.state().month.usd.toFixed(2)} of $${spendCap.monthlyBudgetUsd()}${killSwitch.isKilled() ? ' — KILL SWITCH ON' : ''}).`).catch(() => {});
       // The ephemeral cache lives ~5 minutes, so a boot-time prewarm only
       // helps when traffic follows a deploy immediately; it is opt-in. The
       // admin endpoint right before a session is the real use.

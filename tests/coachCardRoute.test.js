@@ -120,7 +120,7 @@ describe('a card call that fails', () => {
   for (const [script, rows] of [
     ['max_tokens,max_tokens', [['ok', 'max_tokens'], ['ok', 'max_tokens']]],
     ['refusal,refusal', [['ok', 'refusal'], ['ok', 'refusal']]],
-    ['malformed,bad', [['ok', 'malformed'], ['ok', 'question']]],
+    ['malformed,bad', [['ok', 'malformed'], ['ok', 'shape']]],
     ['error,overloaded', [['error', null], ['error', null]]],
   ]) {
     test(`${script}: the whole answer, answer_done, coach none, complete; each try has its row`, async () => {

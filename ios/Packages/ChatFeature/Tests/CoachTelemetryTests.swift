@@ -182,9 +182,10 @@ struct CoachTelemetryTests {
 
         #expect(telemetry.count(.firstCoachReply) == 1)
         #expect(telemetry.recent.first { $0.event == .firstCoachReply }?.fields == ["reply": "unsure"])
+        #expect(telemetry.recent.filter { $0.event == .cardReply }.map(\.fields) == [["reply": "unsure", "step": "1"]])
         #expect(telemetry.count(.exchangeFinished) == 1)
         #expect(telemetry.recent.first { $0.event == .exchangeFinished }?.fields
-                == ["outcome": "finished", "turns": "1", "invalidated": "no"])
+                == ["outcome": "finished", "turns": "1", "invalidated": "no", "by": "student"])
         // A card reply is not a question and its answer is not a new answer.
         #expect(telemetry.count(.newQuestion) == 1)
         #expect(telemetry.count(.answerRendered) == 1)
@@ -281,7 +282,7 @@ struct CoachTelemetryTests {
         await client.finish(1)
         await until({ model.phase == .idle && model.cardStreamCount == 0 }, "reply done")
         #expect(telemetry.recent.filter { $0.event == .exchangeFinished }.map(\.fields)
-                == [["outcome": "finished", "turns": "1", "invalidated": "yes"]])
+                == [["outcome": "finished", "turns": "1", "invalidated": "yes", "by": "student"]])
         #expect(telemetry.recent.first { $0.event == .firstCoachReply }?.fields == ["reply": "typed"])
     }
 
@@ -352,7 +353,8 @@ struct CoachTelemetryTests {
         let client = CoachStreamClient()
         let (model, telemetry) = makeModel(client, store: store)
         await askAndAnswer(model, client, index: 0, messageId: "m1", card: "c1")
-        #expect(model.answerCard(messageId: model.messages.last!.id, choiceId: "a"))
+        // Typed: a choice cut off like this can only go again as it was.
+        #expect(model.answerCard(messageId: model.messages.last!.id, text: "the inside"))
         await until({ client.callCount == 2 }, "reply")
         #expect(telemetry.count(.firstCoachReply) == 1)
 

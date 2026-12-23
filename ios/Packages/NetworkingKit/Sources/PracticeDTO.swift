@@ -240,10 +240,16 @@ public struct PracticeGradeResult: Equatable, Sendable {
     /// The server's own verdict on whether this counts as an independent
     /// attempt (`origin ∈ {practice,test}`, no hint, no reveal).
     public let eligible: Bool
+    /// Code worked the answer out itself and the explanation agrees with it
+    /// ("Checked"). A server that doesn't say so means no.
+    public let checked: Bool
+    /// The worked solution as code computed it, in short lines (only with
+    /// `checked`).
+    public let steps: [String]
 
     public init(submissionId: String, itemId: String, origin: String? = nil, outcome: Outcome,
                 reason: String? = nil, solution: String? = nil, explanation: String? = nil,
-                eligible: Bool = false) {
+                eligible: Bool = false, checked: Bool = false, steps: [String] = []) {
         self.submissionId = submissionId
         self.itemId = itemId
         self.origin = origin
@@ -252,6 +258,8 @@ public struct PracticeGradeResult: Equatable, Sendable {
         self.solution = solution
         self.explanation = explanation
         self.eligible = eligible
+        self.checked = checked
+        self.steps = steps
     }
 
     public var isGraded: Bool {
@@ -289,9 +297,15 @@ public struct PracticeFeedback: Equatable, Sendable {
     /// Merc rechecked and found the item's own key wrong: the item is
     /// excluded from scores and a replacement is offered (spec §7).
     public let invalidated: Bool
+    /// `workedExplanation` was checked by code. The verdict and the question
+    /// are Merc's own words and never are.
+    public let checked: Bool
+    /// As on a grade result.
+    public let steps: [String]
 
     public init(verdict: String?, question: String?, choices: [CoachChoice] = [], workedExplanation: String?,
-                token: String?, status: Status, turn: Int = 0, invalidated: Bool = false) {
+                token: String?, status: Status, turn: Int = 0, invalidated: Bool = false,
+                checked: Bool = false, steps: [String] = []) {
         self.verdict = verdict
         self.question = question
         self.choices = choices
@@ -300,6 +314,8 @@ public struct PracticeFeedback: Equatable, Sendable {
         self.status = status
         self.turn = turn
         self.invalidated = invalidated
+        self.checked = checked
+        self.steps = steps
     }
 }
 
@@ -393,6 +409,8 @@ enum PracticeFrames {
         let solution: Solution?
         let explanation: String?
         let eligible: Bool?
+        let checked: CoachFrames.Tolerant<Bool>?
+        let steps: CoachFrames.Tolerant<[String]>?
     }
 
     /// The keyed answer, as text. Servers may send a string, or an object
@@ -451,8 +469,15 @@ enum PracticeFrames {
                 // Nothing about the key is kept from an answer that wasn't graded.
                 solution: graded ? result.solution?.text.map(clean) : nil,
                 explanation: graded ? result.explanation.map(clean) : nil,
-                eligible: graded && result.eligible == true)
+                eligible: graded && result.eligible == true,
+                checked: graded && result.checked?.value == true,
+                steps: graded ? steps(result.steps?.value, checked: result.checked?.value) : [])
         }
+    }
+
+    /// Steps are code's own words, so they come only with `checked`.
+    private static func steps(_ raw: [String]?, checked: Bool?) -> [String] {
+        checked == true ? (raw ?? []).map(clean).filter { !$0.isEmpty } : []
     }
 
     struct RawFeedback: Decodable {
@@ -464,6 +489,8 @@ enum PracticeFrames {
         let status: String?
         let turn: Int?
         let invalidated: Bool?
+        let checked: CoachFrames.Tolerant<Bool>?
+        let steps: CoachFrames.Tolerant<[String]>?
     }
 
     /// Nil when it can't be shown: the item's verdict and "See the worked
@@ -487,7 +514,8 @@ enum PracticeFrames {
             choices: status == .open ? choices : [],
             workedExplanation: raw.workedExplanation.map(clean).flatMap { $0.isEmpty ? nil : $0 },
             token: status == .open ? raw.token : nil, status: status, turn: max(raw.turn ?? 0, 0),
-            invalidated: status != .open && raw.invalidated == true)
+            invalidated: status != .open && raw.invalidated == true,
+            checked: raw.checked?.value == true, steps: steps(raw.steps?.value, checked: raw.checked?.value))
     }
 
     static func choices(_ raw: [CoachFrames.RawChoice]) -> [CoachChoice]? {

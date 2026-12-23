@@ -44,15 +44,22 @@ public final class QuizViewModel {
     private let tools: ToolsProviding
     private let sessionIdProvider: @Sendable () throws -> String
     private let achievementStore: AchievementStore?
+    private let reporting: Reporting?
+    /// Questions already reported: each takes one report.
+    public private(set) var reported: Set<String> = []
+    /// The last report's fate, for the alert.
+    private(set) var reportFeedback: ReportFeedback?
 
     public init(
         tools: ToolsProviding,
         sessionIdProvider: @escaping @Sendable () throws -> String,
-        achievementStore: AchievementStore? = nil
+        achievementStore: AchievementStore? = nil,
+        reporting: Reporting? = nil
     ) {
         self.tools = tools
         self.sessionIdProvider = sessionIdProvider
         self.achievementStore = achievementStore
+        self.reporting = reporting
     }
 
     // MARK: - Actions
@@ -69,6 +76,7 @@ public final class QuizViewModel {
             }
             phase = .ready(quiz)
             selections = [:]
+            reported = []
             isSubmitted = false
         } catch APIError.crisisSupport {
             phase = .support
@@ -107,6 +115,37 @@ public final class QuizViewModel {
 
     public func restart() {
         Task { await load() }
+    }
+
+    /// "Report a problem" under a question's explanation. Not offered again
+    /// once it was sent, nor where there is nowhere to send it.
+    func canReport(_ question: QuizQuestion) -> Bool {
+        reporting != nil && !reported.contains(question.id)
+    }
+
+    func report(_ question: QuizQuestion, reason: ReportReason) async {
+        guard canReport(question), let reporting else { return }
+        reported.insert(question.id)
+        do {
+            // The server's `surface` list has no quiz; the text says it.
+            try await reporting.reportResponse(content: Self.reportContent(question), reason: reason, userMessage: nil,
+                                               context: ReportContext(surface: "chat", appVersion: ChatViewModel.appVersion),
+                                               sessionId: try sessionIdProvider())
+            reportFeedback = ReportFeedback(.sent)
+        } catch {
+            reported.remove(question.id)
+            reportFeedback = ReportFeedback(.failed((error as? APIError)?.userFacingMessage ?? "Couldn't send report. Try again."))
+        }
+    }
+
+    static func reportContent(_ question: QuizQuestion) -> String {
+        let options = question.options.enumerated().map { index, option in
+            let letter = QuizQuestion.letter(forIndex: index)
+            return option.hasPrefix(letter + ")") ? option : "\(letter)) \(option)"
+        }
+        return (["Quiz question: \(question.q)"] + options
+            + ["Key: \(question.answer)",
+               "Explanation (\(ExplanationLabel.text(checked: false))): \(question.explanation)"]).joined(separator: "\n")
     }
 
     // MARK: - Derived state

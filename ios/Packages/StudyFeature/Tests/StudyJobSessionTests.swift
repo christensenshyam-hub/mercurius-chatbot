@@ -49,6 +49,10 @@ final class PracticeJobServer: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var questionNames: [Int: String] = [:]
     nonisolated(unsafe) private static var gone = false
     nonisolated(unsafe) private static var gradeHeld = false
+    /// More fields of every grade.
+    nonisolated(unsafe) private static var gradeFields = ""
+
+    static func grades(with fields: String) { lock.withLock { gradeFields = fields } }
 
     static func reset(_ scripts: [[Step]], createStatus: Int = 202) {
         lock.withLock {
@@ -58,6 +62,7 @@ final class PracticeJobServer: URLProtocol, @unchecked Sendable {
             state = ("running", nil, false)
             gone = false
             gradeHeld = false
+            gradeFields = ""
         }
     }
 
@@ -113,7 +118,7 @@ final class PracticeJobServer: URLProtocol, @unchecked Sendable {
             let itemId = (submission["itemToken"] as? String ?? "").dropFirst(3)
             let right = (submission["response"] as? [String: String])?["choiceId"] == "a"
             return #"{"submissionId":"\#(id)","itemId":"\#(itemId)","origin":"practice","status":"graded","#
-                + #""correct":\#(right),"solution":"Right","explanation":"Because.","eligible":true}"#
+                + #""correct":\#(right),"solution":"Right","explanation":"Because.","eligible":true\#(lock.withLock { gradeFields })}"#
         }
         return #"{"results":[\#(results.joined(separator: ","))]}"#
     }
@@ -307,6 +312,24 @@ struct StudyJobSessionTests {
         #expect(bank.unfinishedSessions.count == 1 && !bank.isStillWriting(id: model.id, on: .saved))
     }
 
+    @Test("The last question is the last one while the server still checks: no wait, and only the checked one says so")
+    func checking() async throws {
+        Server.reset([[.snapshot, .item(0), .item(1), .item(2), .item(3), .item(4),
+                       .raw(#"{"type":"checking","index":1}"#), .gate,
+                       .raw(#"{"type":"checking_done","index":1}"#), .gate, .end("done")]])
+        let (bank, _) = makeBank()
+        let (model, loading) = try open(bank)
+        await until({ model.states.contains(where: \.isBeingChecked) }, "checking")
+        #expect(model.states.filter(\.isBeingChecked).map(\.item.itemId) == ["item-1"])
+        #expect(!model.loadingMore && model.expectedTotal == 5, "every question is here")
+        Server.openGate()
+        await until({ !model.states.contains(where: \.isBeingChecked) }, "checked")
+        Server.openGate()
+        await loading.value
+        #expect(model.shortfall == 0 && !bank.isStillWriting(id: model.id, on: .saved))
+        #expect(Server.count("/cancel") == 0)
+    }
+
     @Test("Questions out of order take their planned place, but never one before the question on screen")
     func outOfOrder() async throws {
         Server.reset([[.snapshot, .item(0), .item(3), .item(2), .gate, .item(1), .item(4), .end("done")]])
@@ -367,6 +390,22 @@ struct StudyJobSessionTests {
         #expect(ids(model) == ["item-0", "item-1"])
         #expect(Server.count("/events") == 1)
         #expect(model.phase == .ready && model.shortfall == 3)
+    }
+
+    @Test("A saved question keeps whether its explanation was checked, and its steps; without the field it wasn't",
+          arguments: [true, false])
+    func keepsChecked(_ checked: Bool) async throws {
+        Server.reset([[.snapshot, .item(0), .end("done")]])
+        if checked { Server.grades(with: #","checked":true,"steps":["2 × 3 = 6"]"#) }
+        let (bank, _) = makeBank()
+        let (model, loading) = try open(bank)
+        await loading.value
+        model.select(choiceId: "a")
+        await model.submit()
+        #expect(model.current?.isExplanationChecked == checked)
+        let saved = try #require(bank.data.item(id: "item-0"))
+        #expect(saved.checked == checked)
+        #expect(saved.steps == (checked ? ["2 × 3 = 6"] : []))
     }
 
     @Test("A shorter set is a shorter set: it ends in its results, never as a failure")

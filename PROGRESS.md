@@ -2651,7 +2651,7 @@ Choices made without the founder, safest reading first. (Numbered on from here; 
 - D5. A student who says in chat that they are under 13: the default is lock the app and keep the stored chats unreachable, because erasing cannot be undone. The other behaviors sit on the same switch. For the lawyer.
 - D6. The hashed device id is an HMAC of the anonymous session id, and an erase clears it with the session id.
 - D7. The consent version stays 1 while the copy is a draft; whether the new wording needs fresh consent is a lawyer question.
-- D8. A card or practice question whose wrong option came without its named misconception is used, not refused. Section 3 item 3 asks for one for each wrong option; the prompt and the schema ask for it, but a refusal would cost a second call and sometimes the question, and the student never sees the field. The call log counts it (`no_misconception`), so the choice can be made again from numbers.
+- D8. A card or practice question whose wrong option came without its named misconception is used, not refused. Section 3 item 3 asks for one for each wrong option; the prompt and the schema ask for it, but a refusal would cost a second call and sometimes the question, and the student never sees the field. The call log counts it (`no_misconception`), so the choice can be made again from numbers. **Since pass 2 this holds for practice questions only:** a card whose wrong option has no named misconception is refused and asked for again (`misconception` in `lib/coach/cardValidators.js`).
 
 Pass 1 (all reversible, none sent anywhere):
 
@@ -2791,5 +2791,74 @@ Not closed in this pass: answers at effort `low` (needs the golden set, so it ru
 | 12-22 | 20 practice sets, thinking off | 116 | $0.08 (ledger) |
 | 12-22 | Golden set, first run, on the pass 1 relay | 83 | $0.31 (ledger) |
 | 12-22 | 6 practice sets after the "corrects itself" rule | 34 | $0.02 (ledger) |
+| 12-22 | Pass 2: golden set, all 25 | 91 | $0.32 (ledger) |
+| 12-22 | Pass 2: 11 golden items at effort low | 42 | $0.20 (ledger) |
+| 12-22 | Pass 2: golden set again, all 25 | 88 | $0.13 (ledger) |
+| 12-22 | Pass 2: cards only, first version of the tool (exited before its ledger was written) | about 34 | about $0.01 |
+| 12-22 | Pass 3: safety set, 40 cases (see pass 3) | 42 | $0.45 (ledger) |
+| 12-22 | Pass 2: cards only, 25 | 30 | under $0.01 |
+| 12-22 | Pass 2: cards only, 10 on the final rules | 12 | under $0.01 |
 
-Total: 349 calls, about $0.60, of the 700 allowed.
+Total: about 688 calls, about $1.75, of the 700 allowed.
+
+## R2F: cards, server half (branch r2f-audit, 2026-12-22, mock only)
+
+- The card call uses `lib/coach/cardValidators.js` and `lib/notation.js`; `why` is sealed with the key (`card-2`).
+- Taps: `lib/coach/tap.js`. Step two: `card_step2`. Help: `lib/coach/help.js`, `POST /api/coach/help`.
+- `MONTHLY_BUDGET_USD` (default 150): `docs/r2-fixes/RELAY_CHANGES.md` "Limits".
+- Wire: transcripts 1 to 4 re-recorded, new `wire/cards-transcript.json`. The Swift replay suites are not updated.
+- Not measured live: the new card, step-two and help prompts.
+- Review fixes (2026-12-22): giveaways by formula, steps that end elsewhere, unvalidated typed-reply questions, taps and help
+  sent again after a dropped connection, wrong reasons, garbled feedback, erased spend. Behavior: `docs/spec-r2/API.md`.
+
+## R2F: cards and practice merged (branch r2f-audit, 2026-12-22, mock only)
+
+- `r2f-job` merged in. The §13 demo is now 5 model calls and 2 turns (answer, card, smaller question, practice question, its explanation).
+- A practice job stopped by the monthly budget says "next month" (`spendCapMessage` in `server.js`, one copy for both).
+- Golden runner: uses the arithmetic, unit and reason sealed in a card, and lists the `unaudited_*` reasons.
+- Found while merging: a card's reason could name a wrong option when the options count something with no known unit ("51 miles"). `whyRule` refuses it now.
+- Safety is not merged here; that is branch `r2f-safety`.
+
+## Pass 2 measured (live, 2026-12-22)
+
+| Run | Code | Calls | Cards delivered | Answers as expected | Step errors | Practice | Cost |
+|---|---|---|---|---|---|---|---|
+| Golden 1, all 25 | first merge | 91 | 22 of 25 | 24 of 25 | 0 | 22 of 25 | $0.323 |
+| `ANSWER_EFFORT=low`, 11 items | same | 42 | 11 of 11 | 11 of 11 | 0 | 10 of 11 | $0.202 |
+| Golden 2, all 25 | after the first fixes | 88 | 23 of 25 | 25 of 25 | 0 | 24 of 25 | $0.132 |
+| Cards only, on golden 2's answers | thinking off | about 34 (its ledger was cut off) | 21 of 25 | | | | about $0.01 |
+| Cards only, on golden 2's answers | 0944539 | 30 | 25 of 25 | | | | under $0.01 |
+
+- **Effort stays `medium` for answers** (closes the open item of pass 1). First token at `low`: p50 407 ms, p95 2,655 ms; at `medium`: 390 and 1,983. No gain, and no step errors either way.
+- **Cards don't think.** With thinking, calls ran out of tokens and took 9 to 14 s. Without: p50 2.1 s, p95 4.9 s in the last run.
+- **"Delivered" is not "right".** The runner counts a card that passes the validators. All 25 cards of the 0944539 run were then read by hand, and three were faulty:
+  1. `ai-token`: wrong key. 'playfully fully playfully' was keyed 3 tokens; by the card's own split it is 5.
+  2. `chem-ammonia`: the right option said "limited by H₂", the reason said N₂ was the limit, and 4 mol N₂ with 12 mol H₂ match exactly.
+  3. `alg-quadratic`: a wrong option was labelled "(wrong pair)".
+  Lesser faults: `bio-punnett` asks "how many" and offers percents; `chem-ph` has a false note on a wrong option; `chem-h2-o2` asks the student's own question again.
+- **After that, stricter rules** (`card-5`, `card-step2-4`): counts are checked whatever the item type, a bare result is not arithmetic, a claim about the limiting reactant is checked against the equation, no option says it is right or wrong. A second agent attacked them with its own wrong and good cards; six findings fixed (`tests/cardTruth.test.js`).
+- **Final code, live, 10 of the 25 questions** (the ones the new rules touch most): 10 of 10 delivered, 12 calls, p50 2.4 s, p95 6.0 s. All 10 keys worked out again by hand: right. The other 15 were not run on the final rules: a full run could have passed the 700-call limit.
+- **Still not checkable by code:** a remembered fact dressed as arithmetic ("14 protons in carbon-14", 7 + 7), a number question outside the solvers, keys in words, a false reason in new wording. Good cards about remembered counts (codon bases, DNA strands) are refused on purpose.
+
+Decisions for review, pass 2:
+
+- D18. Cards are written with thinking off, both tries (measured above).
+- D19. An option loses its trailing "because …" only when the keyed option alone has a reason, or every shortened option is one quantity. Otherwise the card is asked for again.
+- D20. A card whose number only the model's own arithmetic supports is still shown and logged as `ok_expression`; one that code solved is `ok_code`. Refusing the first kind would lose many good cards.
+- D21. Practice: `cannot_generate` is asked once more; an equation in an explanation that is false refuses the question; "$" counts as dollars in a student's answer too.
+- D22. A typed request for the card's answer is answered plainly and closes the card as "Merc explained this one". It is recognised by fixed wording (`lib/coach/intent.js`); other phrasings go the ordinary way.
+- D23. A finished card reply is kept 10 minutes in memory, so "Try again" after a dropped connection gets the same result without a call or a turn. A relay restart forgets it.
+- D24. A step-two or explanation text that code can't support is blanked rather than shown: the student gets the plain "Not quite" line.
+- D25. The app shows one label per card, "Checked" only when every part shown was checked. Practice feedback is always "AI-written, not checked".
+- D26. `MONTHLY_BUDGET_USD` defaults to 150 (`docs/r2-fixes/RELAY_CHANGES.md`). The monthly limit on the API key itself is set in Anthropic's Console: for the founder.
+- The pass 2 app work also edited one sentence of `CLAUDE.md` (held-back replies now say "Merc is writing…"). Please check it.
+
+## Pass 2: "Done when"
+
+| Check | Result | Evidence |
+|---|---|---|
+| Ammonia regression test, and unit tests for every validator rule on fixtures from the preview's bad cards | Pass | `practiceAudit`, `practiceChecked`, `cardValidators` ("the 2.5 card", "the duplicated prose question", "the \"Explain simply\" giveaway"), `cardValidatorsReview`, `cardTruth`, `goldenSet`: 493 of 493. The three preview cards are reconstructed from the spec's description |
+| Golden-set command runs end to end: no card that fails a validator is shown, a card for at least 24 of 25 answers, regenerations and dropped cards listed by rule | **Miss** | It runs, shows no refused card and lists both by rule. But its last complete run gave 23 of 25. The later cards-only run gave 25 of 25 with rules that let three faulty cards through; the final rules ran on 10 questions only (10 of 10) |
+| A UI test shows an unaudited explanation with "AI-written, not checked" and an audited one with "Checked" | Pass | `ExplanationLabelUITests`, 3 of 3 on the iPhone 16 simulator, on this pass's app code (`testPracticeExplanationSaysWhetherItWasChecked`); stubbed relay |
+
+Full runs on the final code: Node 3771 of 3771; Swift 2380 of 2380 without `LoopbackNetworkTests`; iOS and Mac builds; compat lint 0 findings.

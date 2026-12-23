@@ -1,0 +1,1507 @@
+{
+  "description": "What happens inside a card: taps answered by code, the smaller question, help, and a directive beside an open card. Mock model, invented questions. Recorded by tests/specR2CardWireContract.test.js; replayed by the Swift tests. Never production data.",
+  "placeholders": {
+    "{{sid}}": "the session id (client)",
+    "{{rid}}": "this step's requestId (client-minted UUID, echoed)",
+    "{{sub:N}}": "a client-minted submissionId (UUID)",
+    "{{mid:N}}": "a server-minted messageId",
+    "{{cid:N}}": "a server-minted cardId",
+    "{{tok:N}}": "a server-signed card token (sent back with the next reply)"
+  },
+  "steps": [
+    {
+      "name": "right-first",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:1}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "itemType": "concept",
+            "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "Increase"
+              },
+              {
+                "id": "b",
+                "label": "Decrease"
+              },
+              {
+                "id": "c",
+                "label": "Stay the same"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Chemistry",
+            "topic": "Stoichiometry",
+            "skill": "Limiting reactants",
+            "objective": "Determine product yield when two reactant amounts are known."
+          },
+          "bankEligible": true,
+          "token": "{{tok:1}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "right-first-tap",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCard",
+        "card": "right-first",
+        "choiceId": "c"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first."
+          },
+          {
+            "role": "user",
+            "content": "Stay the same"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:1}}",
+          "cardId": "{{cid:1}}",
+          "turn": 0,
+          "submissionId": "{{sub:1}}",
+          "token": "{{tok:1}}",
+          "choiceId": "c"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "The oxygen is all used up, so the extra hydrogen has nothing to react with."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:2}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:1}}",
+          "replyMessageId": "{{mid:2}}",
+          "cardId": "{{cid:1}}",
+          "turn": 1,
+          "status": "finished",
+          "pick": {
+            "choiceId": "c",
+            "result": "correct"
+          },
+          "resolution": {
+            "by": "student",
+            "outcome": "correct",
+            "correctChoiceId": "c",
+            "correctLabel": "Stay the same",
+            "why": "The oxygen is all used up, so the extra hydrogen has nothing to react with.",
+            "checked": false,
+            "firstTry": true
+          },
+          "practiceOffer": {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            }
+          },
+          "token": "{{tok:2}}"
+        },
+        {
+          "type": "complete",
+          "reply": "The oxygen is all used up, so the extra hydrogen has nothing to react with.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:2}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "wrong-right",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_STEP2_B64:eyJwcm9tcHQiOiJXaGVuIHlvdSBkaWZmZXJlbnRpYXRlIGEgcG93ZXIsIHdoYXQgaGFwcGVucyB0byBpdHMgZXhwb25lbnQ/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiJJdCBkcm9wcyBieSBvbmUifSx7ImlkIjoiYiIsImxhYmVsIjoiSXQgZ29lcyB1cCBieSBvbmUifSx7ImlkIjoiYyIsImxhYmVsIjoiSXQgc3RheXMgdGhlIHNhbWUifV0sImtleSI6ImEiLCJ3aHkiOiJUaGUgcG93ZXIgcnVsZSBsb3dlcnMgdGhlIGV4cG9uZW50IGJ5IG9uZS4ifQ== MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsIndoeSI6IlRoZSBkZXJpdmF0aXZlIG9mIHjCsyBpcyAzeMKyLCBhbmQgdGhlIGNoYWluIHJ1bGUgcHV0cyBpdCBpbiBmcm9udCBvZiB0aGUgY29zaW5lLiIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:2}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "itemType": "concept",
+            "prompt": "If the inside changed to x³, what factor would go in front of the cosine?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "3x"
+              },
+              {
+                "id": "b",
+                "label": "x³"
+              },
+              {
+                "id": "c",
+                "label": "3x²"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Math",
+            "topic": "Derivatives",
+            "skill": "Chain rule",
+            "objective": "Differentiate a composite trigonometric function with the chain rule."
+          },
+          "bankEligible": true,
+          "token": "{{tok:3}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "wrong-right-tap-1",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCard",
+        "card": "wrong-right",
+        "choiceId": "b"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_STEP2_B64:eyJwcm9tcHQiOiJXaGVuIHlvdSBkaWZmZXJlbnRpYXRlIGEgcG93ZXIsIHdoYXQgaGFwcGVucyB0byBpdHMgZXhwb25lbnQ/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiJJdCBkcm9wcyBieSBvbmUifSx7ImlkIjoiYiIsImxhYmVsIjoiSXQgZ29lcyB1cCBieSBvbmUifSx7ImlkIjoiYyIsImxhYmVsIjoiSXQgc3RheXMgdGhlIHNhbWUifV0sImtleSI6ImEiLCJ3aHkiOiJUaGUgcG93ZXIgcnVsZSBsb3dlcnMgdGhlIGV4cG9uZW50IGJ5IG9uZS4ifQ== MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsIndoeSI6IlRoZSBkZXJpdmF0aXZlIG9mIHjCsyBpcyAzeMKyLCBhbmQgdGhlIGNoYWluIHJ1bGUgcHV0cyBpdCBpbiBmcm9udCBvZiB0aGUgY29zaW5lLiIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
+          },
+          {
+            "role": "assistant",
+            "content": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x²."
+          },
+          {
+            "role": "user",
+            "content": "x³"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:3}}",
+          "cardId": "{{cid:2}}",
+          "turn": 0,
+          "submissionId": "{{sub:2}}",
+          "token": "{{tok:3}}",
+          "choiceId": "b"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "Not quite: that option uses only part of what is given."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:4}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}",
+          "replyMessageId": "{{mid:4}}",
+          "cardId": "{{cid:2}}",
+          "turn": 1,
+          "status": "open",
+          "step": 2,
+          "prompt": "When you differentiate a power, what happens to its exponent?",
+          "kind": "single_choice",
+          "choices": [
+            {
+              "id": "a",
+              "label": "It goes up by one"
+            },
+            {
+              "id": "b",
+              "label": "It drops by one"
+            },
+            {
+              "id": "c",
+              "label": "It stays the same"
+            }
+          ],
+          "itemType": "concept",
+          "pick": {
+            "choiceId": "b",
+            "result": "incorrect"
+          },
+          "practiceOffer": null,
+          "token": "{{tok:4}}"
+        },
+        {
+          "type": "complete",
+          "reply": "Not quite: that option uses only part of what is given.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:4}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "wrong-right-tap-2",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCard",
+        "card": "wrong-right",
+        "choiceId": "b"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "Differentiate sin(x²). MOCK_STEP2_B64:eyJwcm9tcHQiOiJXaGVuIHlvdSBkaWZmZXJlbnRpYXRlIGEgcG93ZXIsIHdoYXQgaGFwcGVucyB0byBpdHMgZXhwb25lbnQ/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiJJdCBkcm9wcyBieSBvbmUifSx7ImlkIjoiYiIsImxhYmVsIjoiSXQgZ29lcyB1cCBieSBvbmUifSx7ImlkIjoiYyIsImxhYmVsIjoiSXQgc3RheXMgdGhlIHNhbWUifV0sImtleSI6ImEiLCJ3aHkiOiJUaGUgcG93ZXIgcnVsZSBsb3dlcnMgdGhlIGV4cG9uZW50IGJ5IG9uZS4ifQ== MOCK_SAY_B64:KioyeCBjb3MoeMKyKSoqCgpUaGUgY2hhaW4gcnVsZSBtdWx0aXBsaWVzIHRoZSBkZXJpdmF0aXZlIG9mIHRoZSBvdXRlciBzaW5lIGZ1bmN0aW9uIGJ5IHRoZSBkZXJpdmF0aXZlIG9mIHjCsi4KCjxtZXJjX2Fza3M+eyJ2IjoxLCJraW5kIjoic2luZ2xlX2Nob2ljZSIsInByb21wdCI6IklmIHRoZSBpbnNpZGUgY2hhbmdlZCB0byB4wrMsIHdoYXQgZmFjdG9yIHdvdWxkIGdvIGluIGZyb250IG9mIHRoZSBjb3NpbmU/IiwiY2hvaWNlcyI6W3siaWQiOiJhIiwibGFiZWwiOiIzeMKyIn0seyJpZCI6ImIiLCJsYWJlbCI6IjN4In0seyJpZCI6ImMiLCJsYWJlbCI6InjCsyJ9XSwia2V5IjoiYSIsIndoeSI6IlRoZSBkZXJpdmF0aXZlIG9mIHjCsyBpcyAzeMKyLCBhbmQgdGhlIGNoYWluIHJ1bGUgcHV0cyBpdCBpbiBmcm9udCBvZiB0aGUgY29zaW5lLiIsInNraWxsIjp7InN1YmplY3QiOiJDYWxjdWx1cyIsInRvcGljIjoiRGVyaXZhdGl2ZXMiLCJza2lsbCI6IkNoYWluIHJ1bGUiLCJvYmplY3RpdmUiOiJEaWZmZXJlbnRpYXRlIGEgY29tcG9zaXRlIHRyaWdvbm9tZXRyaWMgZnVuY3Rpb24gd2l0aCB0aGUgY2hhaW4gcnVsZS4ifX08L21lcmNfYXNrcz4="
+          },
+          {
+            "role": "assistant",
+            "content": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x²."
+          },
+          {
+            "role": "user",
+            "content": "x³"
+          },
+          {
+            "role": "assistant",
+            "content": "Not quite: that option uses only part of what is given."
+          },
+          {
+            "role": "user",
+            "content": "It drops by one"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:3}}",
+          "cardId": "{{cid:2}}",
+          "turn": 1,
+          "submissionId": "{{sub:3}}",
+          "token": "{{tok:4}}",
+          "choiceId": "b"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "The power rule lowers the exponent by one."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:5}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:3}}",
+          "replyMessageId": "{{mid:5}}",
+          "cardId": "{{cid:2}}",
+          "turn": 2,
+          "status": "finished",
+          "pick": {
+            "choiceId": "b",
+            "result": "correct"
+          },
+          "resolution": {
+            "by": "student",
+            "outcome": "correct",
+            "correctChoiceId": "b",
+            "correctLabel": "It drops by one",
+            "why": "The power rule lowers the exponent by one.",
+            "checked": false,
+            "firstTry": false,
+            "first": {
+              "correctChoiceId": "c",
+              "correctLabel": "3x²",
+              "why": "The derivative of x³ is 3x², and the chain rule puts it in front of the cosine."
+            }
+          },
+          "practiceOffer": {
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite trigonometric function with the chain rule."
+            }
+          },
+          "token": "{{tok:5}}"
+        },
+        {
+          "type": "complete",
+          "reply": "The power rule lowers the exponent by one.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:5}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "unsure-wrong",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:6}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:6}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:3}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "itemType": "concept",
+            "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "Increase"
+              },
+              {
+                "id": "b",
+                "label": "Decrease"
+              },
+              {
+                "id": "c",
+                "label": "Stay the same"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Chemistry",
+            "topic": "Stoichiometry",
+            "skill": "Limiting reactants",
+            "objective": "Determine product yield when two reactant amounts are known."
+          },
+          "bankEligible": true,
+          "token": "{{tok:6}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:6}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "unsure-wrong-tap-1",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCard",
+        "card": "unsure-wrong",
+        "choiceId": "unsure"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first."
+          },
+          {
+            "role": "user",
+            "content": "I'm not sure."
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:6}}",
+          "cardId": "{{cid:3}}",
+          "turn": 0,
+          "submissionId": "{{sub:4}}",
+          "token": "{{tok:6}}",
+          "choiceId": "unsure"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "That's okay: not being sure is a normal place to start."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:7}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:6}}",
+          "replyMessageId": "{{mid:7}}",
+          "cardId": "{{cid:3}}",
+          "turn": 1,
+          "status": "open",
+          "step": 2,
+          "prompt": "After the reaction, which reactant is all used up?",
+          "kind": "single_choice",
+          "choices": [
+            {
+              "id": "a",
+              "label": "Oxygen"
+            },
+            {
+              "id": "b",
+              "label": "Hydrogen"
+            },
+            {
+              "id": "c",
+              "label": "Neither one"
+            }
+          ],
+          "itemType": "concept",
+          "pick": {
+            "choiceId": "unsure",
+            "result": "unsure"
+          },
+          "practiceOffer": null,
+          "token": "{{tok:7}}"
+        },
+        {
+          "type": "complete",
+          "reply": "That's okay: not being sure is a normal place to start.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:7}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "unsure-wrong-tap-2",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCard",
+        "card": "unsure-wrong",
+        "choiceId": "b"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first."
+          },
+          {
+            "role": "user",
+            "content": "I'm not sure."
+          },
+          {
+            "role": "assistant",
+            "content": "That's okay: not being sure is a normal place to start."
+          },
+          {
+            "role": "user",
+            "content": "Hydrogen"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:6}}",
+          "cardId": "{{cid:3}}",
+          "turn": 1,
+          "submissionId": "{{sub:5}}",
+          "token": "{{tok:7}}",
+          "choiceId": "b"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen.\n\nThe oxygen is all used up, so the extra hydrogen has nothing to react with."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:8}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:6}}",
+          "replyMessageId": "{{mid:8}}",
+          "cardId": "{{cid:3}}",
+          "turn": 2,
+          "status": "explained",
+          "pick": {
+            "choiceId": "b",
+            "result": "incorrect"
+          },
+          "resolution": {
+            "by": "student",
+            "outcome": "explained",
+            "correctChoiceId": "a",
+            "correctLabel": "Oxygen",
+            "why": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen.",
+            "checked": false,
+            "firstTry": false,
+            "first": {
+              "correctChoiceId": "c",
+              "correctLabel": "Stay the same",
+              "why": "The oxygen is all used up, so the extra hydrogen has nothing to react with."
+            }
+          },
+          "practiceOffer": {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            }
+          },
+          "token": "{{tok:8}}"
+        },
+        {
+          "type": "complete",
+          "reply": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen.\n\nThe oxygen is all used up, so the extra hydrogen has nothing to react with.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:8}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "unsure-wrong-tap-3",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCard",
+        "card": "unsure-wrong",
+        "choiceId": "unsure"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_STEP2_B64:eyJwcm9tcHQiOiJBZnRlciB0aGUgcmVhY3Rpb24sIHdoaWNoIHJlYWN0YW50IGlzIGFsbCB1c2VkIHVwPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSHlkcm9nZW4ifSx7ImlkIjoiYiIsImxhYmVsIjoiT3h5Z2VuIn0seyJpZCI6ImMiLCJsYWJlbCI6Ik5laXRoZXIgb25lIn1dLCJrZXkiOiJiIiwid2h5IjoiVGhlIDIgbW9sIG9mIG94eWdlbiByZWFjdCB3aXRoIDQgb2YgdGhlIDUgbW9sIG9mIGh5ZHJvZ2VuLiJ9 MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first."
+          },
+          {
+            "role": "user",
+            "content": "I'm not sure."
+          },
+          {
+            "role": "assistant",
+            "content": "That's okay: not being sure is a normal place to start."
+          },
+          {
+            "role": "user",
+            "content": "Hydrogen"
+          },
+          {
+            "role": "assistant",
+            "content": "The 2 mol of oxygen react with 4 of the 5 mol of hydrogen.\n\nThe oxygen is all used up, so the extra hydrogen has nothing to react with."
+          },
+          {
+            "role": "user",
+            "content": "I'm not sure."
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:6}}",
+          "cardId": "{{cid:3}}",
+          "turn": 1,
+          "submissionId": "{{sub:6}}",
+          "token": "{{tok:7}}",
+          "choiceId": "unsure"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "error",
+          "code": "stale_turn",
+          "error": "That answer was for an earlier step. Your latest one is already in.",
+          "retryable": false
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "help-open",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_HELP_B64:VGhpbmsgb2Ygc2FuZHdpY2hlczogd2l0aCB0ZW4gc2xpY2VzIG9mIGJyZWFkIGFuZCB0d28gc2xpY2VzIG9mIGNoZWVzZSwgdGhlIGNoZWVzZSBydW5zIG91dCBmaXJzdCwgc28gbW9yZSBicmVhZCBtYWtlcyBubyBtb3JlIHNhbmR3aWNoZXMu MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n"
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:9}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:9}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:4}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "itemType": "concept",
+            "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "Increase"
+              },
+              {
+                "id": "b",
+                "label": "Decrease"
+              },
+              {
+                "id": "c",
+                "label": "Stay the same"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Chemistry",
+            "topic": "Stoichiometry",
+            "skill": "Limiting reactants",
+            "objective": "Determine product yield when two reactant amounts are known."
+          },
+          "bankEligible": true,
+          "token": "{{tok:9}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:9}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "help-open-steps",
+      "method": "POST",
+      "path": "/api/coach/help",
+      "client": {
+        "action": "helpInCard",
+        "card": "help-open",
+        "kind": "show_steps"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "requestId": "{{rid}}",
+        "coach": {
+          "messageId": "{{mid:9}}",
+          "cardId": "{{cid:4}}",
+          "turn": 0,
+          "submissionId": "{{sub:7}}",
+          "token": "{{tok:9}}"
+        },
+        "kind": "show_steps"
+      },
+      "status": 400,
+      "body": {
+        "error": "not_for_this_card",
+        "message": "There are no steps to work through on this question. Try \"Explain simply\"."
+      }
+    },
+    {
+      "name": "help-open-simply",
+      "method": "POST",
+      "path": "/api/coach/help",
+      "client": {
+        "action": "helpInCard",
+        "card": "help-open",
+        "kind": "explain_simply"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "requestId": "{{rid}}",
+        "coach": {
+          "messageId": "{{mid:9}}",
+          "cardId": "{{cid:4}}",
+          "turn": 0,
+          "submissionId": "{{sub:8}}",
+          "token": "{{tok:9}}"
+        },
+        "kind": "explain_simply"
+      },
+      "status": 200,
+      "body": {
+        "text": "Think of sandwiches: with ten slices of bread and two slices of cheese, the cheese runs out first, so more bread makes no more sandwiches.",
+        "checked": false,
+        "resolved": false,
+        "coach_state": {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:9}}",
+          "cardId": "{{cid:4}}",
+          "turn": 0,
+          "status": "open",
+          "prompt": "If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?",
+          "kind": "single_choice",
+          "choices": [
+            {
+              "id": "a",
+              "label": "Increase"
+            },
+            {
+              "id": "b",
+              "label": "Decrease"
+            },
+            {
+              "id": "c",
+              "label": "Stay the same"
+            }
+          ],
+          "itemType": "concept",
+          "practiceOffer": null,
+          "token": "{{tok:10}}"
+        }
+      }
+    },
+    {
+      "name": "help-open-tap",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "answerCard",
+        "card": "help-open",
+        "choiceId": "c"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms? MOCK_HELP_B64:VGhpbmsgb2Ygc2FuZHdpY2hlczogd2l0aCB0ZW4gc2xpY2VzIG9mIGJyZWFkIGFuZCB0d28gc2xpY2VzIG9mIGNoZWVzZSwgdGhlIGNoZWVzZSBydW5zIG91dCBmaXJzdCwgc28gbW9yZSBicmVhZCBtYWtlcyBubyBtb3JlIHNhbmR3aWNoZXMu MOCK_SAY_B64:Kio0IG1vbCBI4oKCTyoqCgpUaGUgZXF1YXRpb24gMkjigoIgKyBP4oKCIOKGkiAySOKCgk8gc2hvd3MgdGhhdCB0aGUgMiBtb2wgb2Ygb3h5Z2VuIHVzZSA0IG1vbCBvZiBoeWRyb2dlbi4gT3h5Z2VuIHJ1bnMgb3V0IGZpcnN0LgoKPG1lcmNfYXNrcz57InYiOjEsImtpbmQiOiJzaW5nbGVfY2hvaWNlIiwicHJvbXB0IjoiSWYgeW91IGFkZGVkIGFub3RoZXIgMyBtb2wgb2YgaHlkcm9nZW4gd2l0aG91dCBhZGRpbmcgb3h5Z2VuLCB3aGF0IHdvdWxkIGhhcHBlbiB0byB0aGUgYW1vdW50IG9mIHdhdGVyPyIsImNob2ljZXMiOlt7ImlkIjoiYSIsImxhYmVsIjoiSW5jcmVhc2UifSx7ImlkIjoiYiIsImxhYmVsIjoiU3RheSB0aGUgc2FtZSJ9LHsiaWQiOiJjIiwibGFiZWwiOiJEZWNyZWFzZSJ9XSwia2V5IjoiYiIsIndoeSI6IlRoZSBveHlnZW4gaXMgYWxsIHVzZWQgdXAsIHNvIHRoZSBleHRyYSBoeWRyb2dlbiBoYXMgbm90aGluZyB0byByZWFjdCB3aXRoLiIsInNraWxsIjp7InN1YmplY3QiOiJDaGVtaXN0cnkiLCJ0b3BpYyI6IlN0b2ljaGlvbWV0cnkiLCJza2lsbCI6IkxpbWl0aW5nIHJlYWN0YW50cyIsIm9iamVjdGl2ZSI6IkRldGVybWluZSBwcm9kdWN0IHlpZWxkIHdoZW4gdHdvIHJlYWN0YW50IGFtb3VudHMgYXJlIGtub3duLiJ9fTwvbWVyY19hc2tzPg=="
+          },
+          {
+            "role": "assistant",
+            "content": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first."
+          },
+          {
+            "role": "user",
+            "content": "Stay the same"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:9}}",
+          "cardId": "{{cid:4}}",
+          "turn": 0,
+          "submissionId": "{{sub:9}}",
+          "token": "{{tok:10}}",
+          "choiceId": "c"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "The oxygen is all used up, so the extra hydrogen has nothing to react with."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:10}}"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:9}}",
+          "replyMessageId": "{{mid:10}}",
+          "cardId": "{{cid:4}}",
+          "turn": 1,
+          "status": "finished",
+          "pick": {
+            "choiceId": "c",
+            "result": "correct"
+          },
+          "resolution": {
+            "by": "student",
+            "outcome": "correct",
+            "correctChoiceId": "c",
+            "correctLabel": "Stay the same",
+            "why": "The oxygen is all used up, so the extra hydrogen has nothing to react with.",
+            "checked": false,
+            "firstTry": false
+          },
+          "practiceOffer": {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Determine product yield when two reactant amounts are known."
+            }
+          },
+          "token": "{{tok:11}}"
+        },
+        {
+          "type": "complete",
+          "reply": "The oxygen is all used up, so the extra hydrogen has nothing to react with.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:10}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "help-resolves",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "How much water do 5 mol H2 and 2 mol O2 make? MOCK_HELP_B64:SHlkcm9nZW4gZmlyc3Q6IDUgbW9sIG9mIGl0IG1ha2VzIDUgbW9sIG9mIHdhdGVyLgpUaGUgb3h5Z2VuIGNvdWxkIG1ha2UgNiBtb2wsIHNvIGh5ZHJvZ2VuIGlzIHRoZSBsaW1pdC4KVGhlIHJlc3VsdCBpcyA1IG1vbC4= MOCK_CARD_B64:eyJmaXQiOiJhc2siLCJpdGVtX3R5cGUiOiJudW1lcmljIiwicXVlc3Rpb24iOiJXaXRoIDMgbW9sIG9mIE8yIGFuZCBzdGlsbCA1IG1vbCBvZiBIMiwgaG93IG11Y2ggd2F0ZXIgZm9ybXM/Iiwib3B0aW9uX2EiOiI1IG1vbCIsIm9wdGlvbl9iIjoiNiBtb2wiLCJvcHRpb25fYyI6IjggbW9sIiwib3B0aW9uX2QiOm51bGwsImtleSI6ImEiLCJ3aHkiOiJUaGUgaHlkcm9nZW4gcnVucyBvdXQgZmlyc3QsIGFuZCBlYWNoIG1vbGUgb2YgaXQgbWFrZXMgb25lIG1vbGUgb2Ygd2F0ZXIuIiwibWlzY29uY2VwdGlvbl9hIjpudWxsLCJtaXNjb25jZXB0aW9uX2IiOiJUYWtlcyB0aGUgb3h5Z2VuIGFzIHRoZSBsaW1pdCIsIm1pc2NvbmNlcHRpb25fYyI6IkFkZHMgdGhlIHR3byBhbW91bnRzIiwibWlzY29uY2VwdGlvbl9kIjpudWxsLCJhbnN3ZXJfZXhwcmVzc2lvbiI6IjUgKiAyIC8gMiIsImFuc3dlcl91bml0IjoibW9sIiwic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRmluZCB0aGUgeWllbGQgd2hlbiB0d28gYW1vdW50cyBhcmUga25vd24uIn0="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**Short answer first.** For \"How much water do 5 mol H2 and 2 mol O2 make?\n\nMOCK_HELP_B64…\", the result follows from one decisive step.\n\nThat step is what makes the answer work."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:11}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:11}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:5}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "itemType": "numeric",
+            "prompt": "With 3 mol of O₂ and still 5 mol of H₂, how much water forms?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "6 mol"
+              },
+              {
+                "id": "b",
+                "label": "5 mol"
+              },
+              {
+                "id": "c",
+                "label": "8 mol"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Chemistry",
+            "topic": "Stoichiometry",
+            "skill": "Limiting reactants",
+            "objective": "Find the yield when two amounts are known."
+          },
+          "bankEligible": true,
+          "token": "{{tok:12}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**Short answer first.** For \"How much water do 5 mol H2 and 2 mol O2 make?\n\nMOCK_HELP_B64…\", the result follows from one decisive step.\n\nThat step is what makes the answer work.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:11}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "help-resolves-steps",
+      "method": "POST",
+      "path": "/api/coach/help",
+      "client": {
+        "action": "helpInCard",
+        "card": "help-resolves",
+        "kind": "show_steps"
+      },
+      "request": {
+        "sessionId": "{{sid}}",
+        "requestId": "{{rid}}",
+        "coach": {
+          "messageId": "{{mid:11}}",
+          "cardId": "{{cid:5}}",
+          "turn": 0,
+          "submissionId": "{{sub:10}}",
+          "token": "{{tok:12}}"
+        },
+        "kind": "show_steps"
+      },
+      "status": 200,
+      "body": {
+        "text": "Hydrogen first: 5 mol of it makes 5 mol of water.\nThe oxygen could make 6 mol, so hydrogen is the limit.\nThe result is 5 mol.",
+        "checked": false,
+        "resolved": true,
+        "coach_state": {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:11}}",
+          "cardId": "{{cid:5}}",
+          "turn": 1,
+          "status": "explained",
+          "resolution": {
+            "by": "merc",
+            "outcome": "explained",
+            "correctChoiceId": "b",
+            "correctLabel": "5 mol",
+            "why": "The hydrogen runs out first, and each mole of it makes one mole of water.",
+            "checked": false,
+            "firstTry": false
+          },
+          "practiceOffer": {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the yield when two amounts are known."
+            }
+          },
+          "token": "{{tok:13}}"
+        }
+      }
+    },
+    {
+      "name": "help-resolves-tap-late",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "staleReply",
+        "card": "help-resolves",
+        "choiceId": "b"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "How much water do 5 mol H2 and 2 mol O2 make? MOCK_HELP_B64:SHlkcm9nZW4gZmlyc3Q6IDUgbW9sIG9mIGl0IG1ha2VzIDUgbW9sIG9mIHdhdGVyLgpUaGUgb3h5Z2VuIGNvdWxkIG1ha2UgNiBtb2wsIHNvIGh5ZHJvZ2VuIGlzIHRoZSBsaW1pdC4KVGhlIHJlc3VsdCBpcyA1IG1vbC4= MOCK_CARD_B64:eyJmaXQiOiJhc2siLCJpdGVtX3R5cGUiOiJudW1lcmljIiwicXVlc3Rpb24iOiJXaXRoIDMgbW9sIG9mIE8yIGFuZCBzdGlsbCA1IG1vbCBvZiBIMiwgaG93IG11Y2ggd2F0ZXIgZm9ybXM/Iiwib3B0aW9uX2EiOiI1IG1vbCIsIm9wdGlvbl9iIjoiNiBtb2wiLCJvcHRpb25fYyI6IjggbW9sIiwib3B0aW9uX2QiOm51bGwsImtleSI6ImEiLCJ3aHkiOiJUaGUgaHlkcm9nZW4gcnVucyBvdXQgZmlyc3QsIGFuZCBlYWNoIG1vbGUgb2YgaXQgbWFrZXMgb25lIG1vbGUgb2Ygd2F0ZXIuIiwibWlzY29uY2VwdGlvbl9hIjpudWxsLCJtaXNjb25jZXB0aW9uX2IiOiJUYWtlcyB0aGUgb3h5Z2VuIGFzIHRoZSBsaW1pdCIsIm1pc2NvbmNlcHRpb25fYyI6IkFkZHMgdGhlIHR3byBhbW91bnRzIiwibWlzY29uY2VwdGlvbl9kIjpudWxsLCJhbnN3ZXJfZXhwcmVzc2lvbiI6IjUgKiAyIC8gMiIsImFuc3dlcl91bml0IjoibW9sIiwic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRmluZCB0aGUgeWllbGQgd2hlbiB0d28gYW1vdW50cyBhcmUga25vd24uIn0="
+          },
+          {
+            "role": "assistant",
+            "content": "**Short answer first.** For \"How much water do 5 mol H2 and 2 mol O2 make?\n\nMOCK_HELP_B64…\", the result follows from one decisive step.\n\nThat step is what makes the answer work."
+          },
+          {
+            "role": "user",
+            "content": "5 mol"
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "coach": {
+          "messageId": "{{mid:11}}",
+          "cardId": "{{cid:5}}",
+          "turn": 0,
+          "submissionId": "{{sub:11}}",
+          "token": "{{tok:12}}",
+          "choiceId": "b"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "error",
+          "code": "stale_turn",
+          "error": "That answer was for an earlier step. Your latest one is already in.",
+          "retryable": false
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "directive-reveals",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "send"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "How much water do 5 mol H2 and 2 mol O2 make? MOCK_HELP_B64:SHlkcm9nZW4gZmlyc3Q6IDUgbW9sIG9mIGl0IG1ha2VzIDUgbW9sIG9mIHdhdGVyLgpUaGUgb3h5Z2VuIGNvdWxkIG1ha2UgNiBtb2wsIHNvIGh5ZHJvZ2VuIGlzIHRoZSBsaW1pdC4KVGhlIHJlc3VsdCBpcyA1IG1vbC4= MOCK_CARD_B64:eyJmaXQiOiJhc2siLCJpdGVtX3R5cGUiOiJudW1lcmljIiwicXVlc3Rpb24iOiJXaXRoIDMgbW9sIG9mIE8yIGFuZCBzdGlsbCA1IG1vbCBvZiBIMiwgaG93IG11Y2ggd2F0ZXIgZm9ybXM/Iiwib3B0aW9uX2EiOiI1IG1vbCIsIm9wdGlvbl9iIjoiNiBtb2wiLCJvcHRpb25fYyI6IjggbW9sIiwib3B0aW9uX2QiOm51bGwsImtleSI6ImEiLCJ3aHkiOiJUaGUgaHlkcm9nZW4gcnVucyBvdXQgZmlyc3QsIGFuZCBlYWNoIG1vbGUgb2YgaXQgbWFrZXMgb25lIG1vbGUgb2Ygd2F0ZXIuIiwibWlzY29uY2VwdGlvbl9hIjpudWxsLCJtaXNjb25jZXB0aW9uX2IiOiJUYWtlcyB0aGUgb3h5Z2VuIGFzIHRoZSBsaW1pdCIsIm1pc2NvbmNlcHRpb25fYyI6IkFkZHMgdGhlIHR3byBhbW91bnRzIiwibWlzY29uY2VwdGlvbl9kIjpudWxsLCJhbnN3ZXJfZXhwcmVzc2lvbiI6IjUgKiAyIC8gMiIsImFuc3dlcl91bml0IjoibW9sIiwic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRmluZCB0aGUgeWllbGQgd2hlbiB0d28gYW1vdW50cyBhcmUga25vd24uIn0="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "concise",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first"
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "**Short answer first.** For \"How much water do 5 mol H2 and 2 mol O2 make?\n\nMOCK_HELP_B64…\", the result follows from one decisive step.\n\nThat step is what makes the answer work."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:12}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:12}}",
+          "status": "open",
+          "card": {
+            "cardId": "{{cid:6}}",
+            "turn": 0,
+            "kind": "single_choice",
+            "itemType": "numeric",
+            "prompt": "With 3 mol of O₂ and still 5 mol of H₂, how much water forms?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "6 mol"
+              },
+              {
+                "id": "b",
+                "label": "5 mol"
+              },
+              {
+                "id": "c",
+                "label": "8 mol"
+              }
+            ]
+          },
+          "skill": {
+            "version": 1,
+            "subject": "Chemistry",
+            "topic": "Stoichiometry",
+            "skill": "Limiting reactants",
+            "objective": "Find the yield when two amounts are known."
+          },
+          "bankEligible": true,
+          "token": "{{tok:14}}"
+        },
+        {
+          "type": "complete",
+          "reply": "**Short answer first.** For \"How much water do 5 mol H2 and 2 mol O2 make?\n\nMOCK_HELP_B64…\", the result follows from one decisive step.\n\nThat step is what makes the answer work.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:12}}"
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "directive-reveals-steps",
+      "method": "POST",
+      "path": "/api/chat",
+      "client": {
+        "action": "directive",
+        "directive": "show_steps",
+        "card": "directive-reveals"
+      },
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "How much water do 5 mol H2 and 2 mol O2 make? MOCK_HELP_B64:SHlkcm9nZW4gZmlyc3Q6IDUgbW9sIG9mIGl0IG1ha2VzIDUgbW9sIG9mIHdhdGVyLgpUaGUgb3h5Z2VuIGNvdWxkIG1ha2UgNiBtb2wsIHNvIGh5ZHJvZ2VuIGlzIHRoZSBsaW1pdC4KVGhlIHJlc3VsdCBpcyA1IG1vbC4= MOCK_CARD_B64:eyJmaXQiOiJhc2siLCJpdGVtX3R5cGUiOiJudW1lcmljIiwicXVlc3Rpb24iOiJXaXRoIDMgbW9sIG9mIE8yIGFuZCBzdGlsbCA1IG1vbCBvZiBIMiwgaG93IG11Y2ggd2F0ZXIgZm9ybXM/Iiwib3B0aW9uX2EiOiI1IG1vbCIsIm9wdGlvbl9iIjoiNiBtb2wiLCJvcHRpb25fYyI6IjggbW9sIiwib3B0aW9uX2QiOm51bGwsImtleSI6ImEiLCJ3aHkiOiJUaGUgaHlkcm9nZW4gcnVucyBvdXQgZmlyc3QsIGFuZCBlYWNoIG1vbGUgb2YgaXQgbWFrZXMgb25lIG1vbGUgb2Ygd2F0ZXIuIiwibWlzY29uY2VwdGlvbl9hIjpudWxsLCJtaXNjb25jZXB0aW9uX2IiOiJUYWtlcyB0aGUgb3h5Z2VuIGFzIHRoZSBsaW1pdCIsIm1pc2NvbmNlcHRpb25fYyI6IkFkZHMgdGhlIHR3byBhbW91bnRzIiwibWlzY29uY2VwdGlvbl9kIjpudWxsLCJhbnN3ZXJfZXhwcmVzc2lvbiI6IjUgKiAyIC8gMiIsImFuc3dlcl91bml0IjoibW9sIiwic3ViamVjdCI6IkNoZW1pc3RyeSIsInRvcGljIjoiU3RvaWNoaW9tZXRyeSIsInNraWxsIjoiTGltaXRpbmcgcmVhY3RhbnRzIiwib2JqZWN0aXZlIjoiRmluZCB0aGUgeWllbGQgd2hlbiB0d28gYW1vdW50cyBhcmUga25vd24uIn0="
+          },
+          {
+            "role": "assistant",
+            "content": "**Short answer first.** For \"How much water do 5 mol H2 and 2 mol O2 make?\n\nMOCK_HELP_B64…\", the result follows from one decisive step.\n\nThat step is what makes the answer work."
+          },
+          {
+            "role": "user",
+            "content": "Show me the steps. MOCK_SAY_B64:SHlkcm9nZW4gaXMgdGhlIGxpbWl0IGhlcmUuCgpXaXRoIDMgbW9sIG9mIE8yIHRoZSB3YXRlciBjb21lcyB0byA1IG1vbCwgdGhlIHNhbWUgYXMgYmVmb3JlLg=="
+          }
+        ],
+        "sessionId": "{{sid}}",
+        "responseMode": "balanced",
+        "capabilities": [
+          "blocks_v1",
+          "platform_ios",
+          "coach_v1"
+        ],
+        "requestId": "{{rid}}",
+        "tutoring": "answer_first",
+        "directive": "show_steps",
+        "openCard": {
+          "messageId": "{{mid:12}}",
+          "cardId": "{{cid:6}}",
+          "turn": 0,
+          "submissionId": "{{sub:12}}",
+          "token": "{{tok:14}}"
+        }
+      },
+      "status": 200,
+      "frames": [
+        {
+          "type": "delta",
+          "text": "Hydrogen is the limit here.\n\nWith 3 mol of O2 the water comes to 5 mol, the same as before."
+        },
+        {
+          "type": "answer_done",
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:13}}"
+        },
+        {
+          "type": "coach",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:13}}",
+          "status": "none"
+        },
+        {
+          "type": "coach_state",
+          "v": 1,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:12}}",
+          "cardId": "{{cid:6}}",
+          "turn": 1,
+          "status": "explained",
+          "resolution": {
+            "by": "merc",
+            "outcome": "explained",
+            "correctChoiceId": "b",
+            "correctLabel": "5 mol",
+            "why": "The hydrogen runs out first, and each mole of it makes one mole of water.",
+            "checked": false,
+            "firstTry": false
+          },
+          "practiceOffer": {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the yield when two amounts are known."
+            }
+          },
+          "token": "{{tok:15}}"
+        },
+        {
+          "type": "complete",
+          "reply": "Hydrogen is the limit here.\n\nWith 3 mol of O2 the water comes to 5 mol, the same as before.",
+          "sessionId": "{{sid}}",
+          "mode": "socratic",
+          "streak": 1,
+          "lessonComplete": false,
+          "requestId": "{{rid}}",
+          "messageId": "{{mid:13}}"
+        },
+        "[DONE]"
+      ]
+    }
+  ]
+}

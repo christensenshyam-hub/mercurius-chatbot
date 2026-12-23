@@ -301,15 +301,15 @@ struct PracticeWireReplayTests {
         let chem = try await ask("chemistry")
         #expect(model.messages.last?.coach?.status == .open)
 
-        // 2. A misconception: the SAME card asks a smaller question (two choices).
+        // 2. A misconception: the SAME card asks a smaller question.
         chat.next("chemistry-reply-incorrect")
         #expect(model.answerCard(messageId: chem, choiceId: "a"))
         await until({ model.phase == .idle && model.messages.first { $0.id == chem }?.coach?.card?.turn == 1 }, "miss")
         try expectCardReply(chat, index: 1, matches: "chemistry-reply-incorrect")
         let smaller = try #require(model.messages.first { $0.id == chem }?.coach)
         #expect(smaller.status == .open)
-        #expect(smaller.card?.choices.map(\.label) == ["The first value", "The second value"])
-        #expect(smaller.card?.prompt == "After the first step is done, which given value is still left over?")
+        #expect(smaller.card?.choices.map(\.label) == ["Oxygen", "Hydrogen", "Neither one"])
+        #expect(smaller.card?.prompt == "After the reaction, which reactant is all used up?")
         #expect(model.messages.filter { $0.coach?.card != nil }.count == 1, "never a second card")
         // "Practice this" is already there on a live card: one exchange is enough.
         #expect(model.practiceLaunch(for: chem)?.source == .practiceThis)
@@ -351,6 +351,7 @@ struct PracticeWireReplayTests {
         Replay2URLProtocol.expect("grade-correct-network-retry")
         await session.submit()
         #expect(session.current?.result?.outcome == .correct)
+        #expect(session.current?.result?.checked == true && session.current?.result?.steps.count == 5)
         #expect(results.attempts.count == 1)
         #expect(results.independent.map(\.correct) == [true], "one independent result, 1 of 1")
         #expect(session.current?.feedback == nil, "no question after a correct answer")
@@ -406,6 +407,7 @@ struct PracticeWireReplayTests {
         Replay2URLProtocol.expect("grade-calculus-correct")
         await calcSession.submit()
         #expect(calcSession.current?.result?.outcome == .correct)
+        #expect(calcSession.current?.result?.checked == false, "AI-written, not checked")
         #expect(calcResults.independent.count == 1)
 
         // 12. Merc was wrong: the card is dropped with its practice.

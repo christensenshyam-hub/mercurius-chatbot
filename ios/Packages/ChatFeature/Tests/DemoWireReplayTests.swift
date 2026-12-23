@@ -172,6 +172,9 @@ final class Replay4URLProtocol: URLProtocol, @unchecked Sendable {
         if let caps = got["capabilities"] as? [String] {
             got["capabilities"] = caps.map { $0 == "platform_mac" ? "platform_ios" : $0 }
         }
+        // Recorded before R2 fixes pass 2: the app now names the open card it
+        // asks past (`openCard`, checked in ChatViewModelCardHelpTests).
+        if want["openCard"] == nil { got["openCard"] = nil }
         let resolved = substitute(want, against: got)
         if !NSDictionary(dictionary: got).isEqual(to: resolved) { fail("\(step): \(got) ≠ \(resolved)") }
     }
@@ -364,8 +367,10 @@ struct DemoWireReplayTests {
             .init(event: .answerRendered, fields: ["card": "expected"]),
             .init(event: .eligibleAnswer, fields: ["card": "shown"]),
             .init(event: .cardDisplayed, fields: ["active": "yes", "retried": "no"]),
+            .init(event: .cardReply, fields: ["reply": "choice", "step": "1"]),
             .init(event: .firstCoachReply, fields: ["reply": "choice"]),
-            .init(event: .exchangeFinished, fields: ["outcome": "finished", "turns": "2", "invalidated": "no"]),
+            .init(event: .cardReply, fields: ["reply": "choice", "step": "2"]),
+            .init(event: .exchangeFinished, fields: ["outcome": "finished", "turns": "2", "invalidated": "no", "by": "student"]),
             .init(event: .practiceStarted, fields: ["source": "try_on_your_own"]),
             .init(event: .independentSubmission, fields: ["origin": "practice"]),
         ]

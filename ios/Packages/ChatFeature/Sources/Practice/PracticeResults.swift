@@ -26,12 +26,17 @@ public struct PracticeAttempt: Equatable, Sendable, Codable, Identifiable {
     /// The item as the student saw it (Pass 3 caches it with the result so
     /// a session can be resumed and its stems avoided next time).
     public let item: PracticeItem?
+    /// The grade's `checked` and `steps`. Optional: an attempt recorded
+    /// before R2 fixes pass 2 has neither, which means not checked.
+    public let checked: Bool?
+    public let steps: [String]?
 
     public var id: String { itemId }
 
     public init(itemId: String, skill: CoachSkill, origin: String, correct: Bool, eligible: Bool,
                 submittedAt: Date, launchSource: PracticeLaunch.Source, excluded: Bool = false,
-                submissionId: String? = nil, reason: String? = nil, item: PracticeItem? = nil) {
+                submissionId: String? = nil, reason: String? = nil, item: PracticeItem? = nil,
+                checked: Bool? = nil, steps: [String]? = nil) {
         self.itemId = itemId
         self.skill = skill
         self.origin = origin
@@ -43,6 +48,8 @@ public struct PracticeAttempt: Equatable, Sendable, Codable, Identifiable {
         self.submissionId = submissionId
         self.reason = reason
         self.item = item
+        self.checked = checked
+        self.steps = steps
     }
 
     /// Counts toward independent results: eligible and not excluded.

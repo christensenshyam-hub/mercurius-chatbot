@@ -167,7 +167,7 @@ Server checks in `lib/coach/followup.js` `admitReply(coach, sessionId)`, in orde
 error frame with a new code and NO state change: token signature + session (`409 coach_invalid`),
 ids match token (`coach_invalid`), `turn === token.turn` (`409 stale_turn`), status open
 (`coach_closed`), `choiceId ∈ token.choices ∪ {unsure}` (`coach_invalid`), `submissionId` not seen
-(in-memory LRU 10 min / 5,000 entries, `lib/coach/dedupe.js`; duplicate → `duplicate_submission`).
+(in memory, 10 min / 5,000 entries; an answered card 7 days / 20,000, `lib/coach/dedupe.js`; duplicate → `duplicate_submission`, or the finished reply again: API.md).
 
 **Limits in code, not prompt.** `replies` counts accepted replies; `misses` counts consecutive
 `assessment ∈ {incorrect, unsure}`. Before the call: if `replies + 1 >= 3` or `misses >= 2`, the dynamic
@@ -382,7 +382,8 @@ chip (`ModePromptProvider` answer-first list).
 
 Local only: `AppFeature/Sources/Coach/CoachTelemetry.swift` (OSLog sink, like `LessonPlayerTelemetry`,
 no install id, ids/enums/counts only): first_question, answer_rendered, eligible_answer, card_displayed,
-first_coach_reply, exchange_finished, dismissed, new_question, practice_started, independent_submission,
+first_coach_reply, card_reply (every reply: `reply` choice/unsure/typed, `step` 1/2; never right or wrong),
+exchange_finished (`by` student/merc), dismissed, new_question, practice_started, independent_submission,
 quiz_completed, return_session. Server: existing `usage` rows (`route` labels `chat`, `coach_followup`,
 `coach_retry`, `practice_items`, `practice_feedback`) and metric `coach_card_total`. Pilot counts from a
 manual worksheet (Pass 4 docs).

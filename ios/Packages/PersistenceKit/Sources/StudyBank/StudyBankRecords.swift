@@ -115,8 +115,13 @@ public final class PracticeItemRecord {
     public var invalidated: Bool
     public var reported: Bool
     public var createdAt: Date
+    // R2 fixes pass 2: optional, so a store written before opens as it is.
+    public var checked: Bool?
+    public var stepsJSON: Data?
 
     init(_ value: StudyItem) {
+        checked = value.checked
+        stepsJSON = Self.encoded(value.steps)
         id = value.id
         skillId = value.skillId
         sourceMessageId = value.sourceMessageId
@@ -138,6 +143,13 @@ public final class PracticeItemRecord {
         if invalidated != value.invalidated { invalidated = value.invalidated }
         if reported != value.reported { reported = value.reported }
         if itemToken != value.itemToken { itemToken = value.itemToken }
+        if checked != value.checked { checked = value.checked }
+        let steps = Self.encoded(value.steps)
+        if stepsJSON != steps { stepsJSON = steps }
+    }
+
+    private static func encoded(_ steps: [String]?) -> Data? {
+        steps.flatMap { try? JSONEncoder().encode($0) }
     }
 
     var value: StudyItem {
@@ -145,7 +157,8 @@ public final class PracticeItemRecord {
                   responseType: responseType,
                   choices: (try? JSONDecoder().decode([StudyChoice].self, from: choicesJSON)) ?? [],
                   unit: unit, itemToken: itemToken, origin: origin, genVersion: genVersion,
-                  invalidated: invalidated, reported: reported, createdAt: createdAt)
+                  invalidated: invalidated, reported: reported, createdAt: createdAt, checked: checked,
+                  steps: stepsJSON.flatMap { try? JSONDecoder().decode([String].self, from: $0) })
     }
 }
 

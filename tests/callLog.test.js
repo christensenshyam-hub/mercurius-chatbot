@@ -488,9 +488,11 @@ test('every model call in the routes names a known call type', () => {
   }
   for (const [, label] of src.matchAll(/callType: '([a-z_]+)'/g)) assert.equal(callLog.callType(label), label);
   // The card and the practice questions go through lib/structured, which takes the label as `type`.
-  for (const [file, type] of [['coach/cardCall.js', 'card'], ['practice/author.js', 'practice_item']]) {
+  for (const [file, types] of [['coach/help.js', ['card_help']], ['practice/author.js', ['practice_item', 'practice_explain']]]) {
     const calls = fs.readFileSync(path.join(__dirname, '..', 'lib', file), 'utf8').split('structuredCall({').slice(1);
-    assert.deepEqual(calls.map((c) => /^\s*type: '([a-z_0-9]+)',/.exec(c)?.[1]), [type], file);
-    assert.equal(callLog.callType(type), type);
+    assert.deepEqual(calls.map((c) => /^\s*type: '([a-z_0-9]+)',/.exec(c)?.[1]), types, file);
+    for (const type of types) assert.equal(callLog.callType(type), type);
   }
+  const cardCall = fs.readFileSync(path.join(__dirname, '..', 'lib', 'coach', 'cardCall.js'), 'utf8');
+  assert.deepEqual([...cardCall.matchAll(/ask\(\{\s*type: '([a-z_0-9]+)'/g)].map((m) => callLog.callType(m[1])), ['card', 'card_step2']);
 });

@@ -122,25 +122,41 @@ struct CoachWireTranscriptDecodingTests {
             return nil
         }
         // R2 fixes: the server knows which option is right, so a wrong one gets a
-        // smaller question to answer (it was the same question once more).
-        #expect(states == [CoachStateEvent(
+        // smaller question to answer (it was the same question once more), and
+        // the state says what the tap was.
+        let smaller = [CoachChoice(id: "a", label: "Read the answer again"),
+                       CoachChoice(id: "b", label: "Compare the size with an estimate"),
+                       CoachChoice(id: "c", label: "Round every number up")]
+        let expected = CoachStateEvent(
             requestId: Self.requestId, messageId: "{{mid:1}}", cardId: "{{cid:1}}", turn: 1, status: .open,
-            prompt: "After the first step is done, which given value is still left over?",
-            choices: [CoachChoice(id: "a", label: "The first value"), CoachChoice(id: "b", label: "The second value")],
-            kind: .singleChoice, token: "{{tok:2}}")])
+            prompt: "Which step should you do first when you check a result like this one?",
+            choices: smaller, kind: .singleChoice, token: "{{tok:2}}", step: 2, itemType: .concept,
+            pick: CoachPick(choiceId: "a", result: .incorrect))
+        #expect(states == [expected])
         #expect(!events.contains { if case .coach = $0 { return true } else { return false } })
     }
 
-    @Test("Three replies close the card (explained); a typed 'show me the steps' reply closes it too")
+    // R2 fixes pass 2: two questions, never three, so the second reply ends
+    // the card (it was the third).
+    @Test("Two replies close the card (finished); a typed 'show me the steps' reply closes it too (explained, by Merc)")
     func limits() throws {
-        let statuses = try ["calculus-reply-unsure", "calculus-reply-typed", "calculus-reply-third-explained",
-                            "chemistry-reply-typed-direct"].map { name -> CoachStateEvent.Status? in
-            try events(name).compactMap { event -> CoachStateEvent.Status? in
-                if case .coachState(let state) = event { return state.status }
+        let states = try ["calculus-reply-unsure", "calculus-reply-typed",
+                          "chemistry-reply-typed-direct"].map { name -> CoachStateEvent in
+            try #require(try events(name).compactMap { event -> CoachStateEvent? in
+                if case .coachState(let state) = event { return state }
                 return nil
-            }.first
+            }.first, "\(name)")
         }
-        #expect(statuses == [.open, .open, .explained, .explained])
+        #expect(states.map(\.status) == [.open, .finished, .explained])
+        #expect(states.map(\.turn) == [1, 2, 2])
+        #expect(states[0].step == 2 && states[0].pick == CoachPick(choiceId: "unsure", result: .unsure))
+        #expect(states[0].resolution == nil, "an open card says nothing about its answer")
+        #expect(states.dropFirst().map(\.resolution?.by) == [.student, .merc])
+        let first = CoachResolution.Answer(correctChoiceId: "c", correctLabel: "3x²",
+                                           why: "It follows from the step that decided the result.")
+        #expect(states[1].resolution?.first == first)
+        #expect(states[1].resolution?.answer.correctLabel == "Compare the size with an estimate")
+        #expect(states.allSatisfy { $0.resolution?.checked != true && $0.resolution?.firstTry != true })
     }
 
     @Test("Refused replies are their own event with the server's copy, never a refusal the student could retry")
@@ -197,7 +213,7 @@ struct CoachWireTranscriptDecodingTests {
             let raw = try JSONDecoder().decode(CoachFrames.Raw.self, from: data)
             let event = try #require(CoachFrames.coachEvent(from: raw))
             guard case .open(let card) = event.status else { Issue.record("\(name): open"); continue }
-            #expect(event.messageId == "{{mid:9}}")
+            #expect(event.messageId == "{{mid:8}}")
             #expect(card.choices.count >= 2)
             #expect(event.token?.isEmpty == false)
         }
@@ -265,7 +281,8 @@ struct CoachWireTranscriptRequestTests {
     @Test("Every recorded /api/chat request is exactly what buildChatRequest encodes for that turn")
     func chatBodies() throws {
         let steps = try #require(WireTranscript.steps).filter { $0["path"] as? String == "/api/chat" }
-        #expect(steps.count >= 17)
+        // One fewer than before R2 fixes pass 2: a card has no third reply.
+        #expect(steps.count == 16)
         for step in steps {
             let name = step["name"] as? String ?? "?"
             let want = try expected(step)
@@ -338,10 +355,14 @@ struct CoachServerSourceContractTests {
 
     @Test("CoachReply's keys are the ones CoachReplyPayload encodes; the text cap matches")
     func coachReplyShape() throws {
-        let reply = try block("const CoachReply = z.object({", in: try #require(schemasSource))
-        let keys = Set(reply.split(separator: "\n").compactMap { line -> String? in
+        let schemas = try #require(schemasSource)
+        // Which card it is (shared with help and `openCard`), then the answer.
+        let card = try block("const CARD_FIELDS = {", in: schemas.replacingOccurrences(of: "\n};", with: "\n})"))
+        let reply = try block("const CoachReply = z.object({", in: schemas)
+        #expect(reply.contains("...CARD_FIELDS,"))
+        let keys = Set((card + "\n" + reply).split(separator: "\n").compactMap { line -> String? in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard let colon = trimmed.firstIndex(of: ":") else { return nil }
+            guard !trimmed.hasPrefix("//"), let colon = trimmed.firstIndex(of: ":") else { return nil }
             return String(trimmed[..<colon])
         })
         let payload = CoachReplyPayload(messageId: "m", cardId: "c", turn: 0, submissionId: "s", token: "t",
@@ -350,6 +371,12 @@ struct CoachServerSourceContractTests {
         #expect(Set(encoded.keys) == keys)
         #expect(reply.contains("text: z.string().min(1).max(\(CoachReplyPayload.textLimit))"))
         #expect(reply.contains("'unsure'") && CoachChoice.unsureId == "unsure")
+        // Help and `openCard` name the card without an answer to it: this app
+        // sends no submission id there.
+        #expect(schemas.contains("submissionId: CARD_FIELDS.submissionId.optional() }).strict();"))
+        let named = OpenCardPayload(messageId: "m", cardId: "c", turn: 0, token: "t")
+        let sent = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(named)) as? [String: Any])
+        #expect(Set(sent.keys).union(["submissionId", "choiceId", "text"]) == keys)
     }
 
     @Test("Every card-reply refusal the server can send is a CoachRejectionCode")

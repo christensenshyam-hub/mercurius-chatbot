@@ -116,6 +116,19 @@ describe('card token', () => {
 describe('dedupe', () => {
   beforeEach(() => dedupe._resetForTest());
 
+  test('a finished reply is kept 10 minutes, in a small store of its own, and goes with its session', () => {
+    dedupe.remember('s', 'done:a', { n: 1 }, 0);
+    assert.deepEqual(dedupe.recall('s', 'done:a', dedupe.TTL_MS), { n: 1 });
+    assert.equal(dedupe.recall('t', 'done:a', 1), undefined);
+    assert.equal(dedupe.recall('s', 'done:a', dedupe.TTL_MS + 1), undefined);
+    dedupe.firstSeen('s', 'sub:a', 0);
+    for (let i = 0; i < dedupe.MAX_RESULTS + 5; i += 1) dedupe.remember('u', `done:${i}`, i, 2);
+    assert.equal(dedupe.size(), dedupe.MAX_RESULTS + 1);
+    assert.equal(dedupe.recall('u', 'done:4', 2), undefined, 'the oldest go');
+    dedupe.forgetSession('u');
+    assert.equal(dedupe.size(), 1);
+  });
+
   test('first seen once, a repeat refused, forgotten on request and per session, expired after the TTL', () => {
     assert.equal(dedupe.firstSeen('s', 'sub:1', 0), true);
     assert.equal(dedupe.firstSeen('s', 'sub:1', 1), false);
@@ -132,6 +145,25 @@ describe('dedupe', () => {
   test('bounded', () => {
     for (let i = 0; i < dedupe.MAX_ENTRIES + 50; i += 1) dedupe.firstSeen('s', `x${i}`, 100);
     assert.ok(dedupe.size() <= dedupe.MAX_ENTRIES + 1);
+  });
+
+  test('what became of a card is kept as long as its token, in a store of its own', () => {
+    dedupe.firstSeen('s', 'turn:c:0', 0);
+    dedupe.bump('s', 'help:c', 0);
+    for (let i = 0; i < dedupe.MAX_ENTRIES + 50; i += 1) dedupe.firstSeen('t', `sub:${i}`, 1);
+    assert.equal(dedupe.count('s', 'turn:c:0', dedupe.CARD_TTL_MS), 1);
+    assert.equal(dedupe.count('s', 'help:c', dedupe.CARD_TTL_MS), 1);
+    assert.equal(dedupe.count('s', 'turn:c:0', dedupe.CARD_TTL_MS + 1), 0);
+    assert.equal(dedupe.CARD_TTL_MS, token.MAX_AGE_SEC * 1000);
+  });
+
+  test('knows(): not a card of another process, nor one whose marks may have been dropped for room', () => {
+    const card = (sec, bt = token.BOOT_ID) => ({ bt, iat: sec });
+    assert.equal(dedupe.knows(card(100)), true);
+    assert.equal(dedupe.knows(card(100, 'another')), false);
+    assert.equal(dedupe.knows({ iat: 100 }), false, 'a card from before this field');
+    for (let i = 0; i <= dedupe.MAX_CARD_ENTRIES; i += 1) dedupe.firstSeen('s', `turn:${i}:0`, 200_000);
+    assert.deepEqual([dedupe.knows(card(200)), dedupe.knows(card(201))], [false, true]);
   });
 });
 
@@ -176,11 +208,11 @@ describe('buildCoachFrame', () => {
     }
   });
 
-  test('coach_followup advances the SAME card; the third reply explains and closes it', () => {
+  test('coach_followup advances the SAME card; the second reply closes it', () => {
     const open = frames.buildCoachFrame({ ...common, route: answerFirst, card: openCard });
     let payload = token.verify(open.token, { sessionId: 'sess' }).payload;
     const statuses = [];
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 2; i += 1) {
       const f = frames.buildCoachFrame({ ...common, messageId: `reply${i}`.padEnd(22, 'x'), route: { policy: 'coach_followup', card: false }, block: null, coachReply: { payload } });
       assert.equal(f.type, 'coach_state');
       assert.equal(f.cardId, open.card.cardId, 'never a second card');
@@ -189,8 +221,8 @@ describe('buildCoachFrame', () => {
       statuses.push(f.status);
       payload = token.verify(f.token, { sessionId: 'sess' }).payload;
     }
-    assert.deepEqual(statuses, ['open', 'open', 'explained']);
-    assert.equal(payload.replies, 3);
+    assert.deepEqual(statuses, ['open', 'explained']);
+    assert.equal(payload.replies, 2);
   });
 
   test('two misses in a row explain and close', () => {

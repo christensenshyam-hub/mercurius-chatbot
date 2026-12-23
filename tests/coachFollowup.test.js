@@ -3,8 +3,9 @@
 // Spec R2 Pass 2 (docs/spec-r2/DESIGN.md §4, §13 Pass 2): a reply to a
 // "Merc asks" card responds to what the student actually said (spec §5.4).
 // Where the exchange goes is decided in code (lib/coach/frames
-// decideFollowup); the model's <merc_outcome> block is read only where the
-// server can't know, and clamped. Unit tests first, then the real server with
+// decideFollowup, lib/coach/tap); a tap is answered by code, and the model's
+// <merc_outcome> block after a typed reply is read only where the server can't
+// know, and clamped. Unit tests first, then the real server with
 // ANTHROPIC_MOCK=1 and the synthetic follow-up fixtures
 // (tests/fixtures/spec-r2/followup-*.json) scripted through MOCK_SAY_B64.
 
@@ -20,6 +21,8 @@ const frames = require('../lib/coach/frames');
 const { parseOutcome } = require('../lib/coach/outcome');
 const intent = require('../lib/coach/intent');
 const prompt = require('../lib/coach/prompt');
+const tap = require('../lib/coach/tap');
+const { createQuestionHold } = require('../lib/coach/closingQuestion');
 const { spawnServer } = require('./support/spawnServer');
 
 const FIX = path.join(__dirname, 'fixtures', 'spec-r2');
@@ -39,7 +42,8 @@ const parsed = {
     choices: [{ id: 'a', label: 'Increase' }, { id: 'b', label: 'Stay the same' }, { id: 'c', label: 'Decrease' }],
   },
   key: 'b',
-  misconceptions: { a: 'Forgets that oxygen runs out first.' },
+  misconceptions: { a: 'Forgets that oxygen runs out first.', c: 'Mixes up adding and removing.' },
+  why: 'The oxygen is already used up.',
   skill: { version: 1, subject: 'Chemistry', topic: 'Stoichiometry', skill: 'Limiting reactants', objective: 'Find the yield.' },
 };
 function openPayload() {
@@ -61,8 +65,10 @@ describe('the card key is sealed, never sent', () => {
   });
 
   test('a smaller question whose key is not one of its ids loses the key and still works', () => {
-    const next = (o) => outcome({ assessment: 'incorrect', outcome: 'continue', prompt: 'Which one runs out first?', choices: [{ id: 'a', label: 'Hydrogen' }, { id: 'b', label: 'Oxygen' }], ...o }).next;
+    const next = (o) => outcome({ assessment: 'incorrect', outcome: 'continue', prompt: 'Which one runs out first?', choices: [{ id: 'a', label: 'Hydrogen' }, { id: 'b', label: 'Oxygen' }], why: 'The oxygen is used up first.', ...o }).next;
     assert.equal(next({ key: 'b' }).key, 'b');
+    assert.equal(next({ key: 'b' }).why, 'The oxygen is used up first.');
+    for (const why of [undefined, 'Is it?', 7]) assert.equal(next({ key: 'b', why }).key, null, 'code answers a tap with the reason, so a key without one is not kept');
     for (const key of ['d', 'z', 3, null]) assert.equal(next({ key }).key, null, String(key));
     assert.equal(next({ choices: undefined, key: 'a' }).key, null, 'a typed answer has no key');
   });
@@ -79,13 +85,13 @@ describe('preAssess: what the server knows before the model writes', () => {
     assert.equal(frames.preAssess(payload, { choiceId: 'a', sessionId: S }).keyLabel, 'Stay the same');
     assert.equal(frames.preAssess({ ...payload, ks: undefined }, { choiceId: 'b', sessionId: S }).assessment, null, 'no key: the reply judges it');
   });
-  test('a second visible miss or the third reply forces the worked explanation; one miss + a typed reply is the last chance', () => {
-    const oneMiss = { ...payload, misses: 1, replies: 1, turn: 1 };
-    assert.equal(frames.preAssess(oneMiss, { choiceId: 'a', sessionId: S }).forceExplain, true);
-    assert.equal(frames.preAssess(oneMiss, { choiceId: 'unsure', sessionId: S }).forceExplain, true);
-    assert.equal(frames.preAssess(oneMiss, { choiceId: 'b', sessionId: S }).forceExplain, false);
-    assert.equal(frames.preAssess(oneMiss, { sessionId: S }).lastChance, true);
-    assert.equal(frames.preAssess({ ...payload, replies: 2, turn: 2 }, { sessionId: S }).forceExplain, true);
+  test('the second reply is the last: a miss code can see is explained, any other is the last chance', () => {
+    const second = { ...payload, misses: 1, replies: 1, turn: 1 };
+    assert.deepEqual(pick(frames.preAssess(second, { choiceId: 'a', sessionId: S })), ['incorrect', true, false]);
+    assert.deepEqual(pick(frames.preAssess(second, { choiceId: 'unsure', sessionId: S })), ['unsure', true, false]);
+    assert.deepEqual(pick(frames.preAssess(second, { choiceId: 'b', sessionId: S })), ['correct', false, false]);
+    assert.deepEqual(pick(frames.preAssess(second, { sessionId: S })), [null, false, true]);
+    assert.equal(frames.preAssess({ ...second, misses: 0 }, { sessionId: S }).lastChance, true, 'also after a partly right first reply');
   });
   function pick(p) { return [p.assessment, p.forceExplain, p.lastChance]; }
 });
@@ -107,7 +113,7 @@ describe('decideFollowup: one row per spec §5.4 branch', () => {
   test('incorrect → continue with the smaller question; the server overrides the model', () => {
     const r = frames.decideFollowup(p0, { pre: { assessment: 'incorrect' }, outcome: outcome({ assessment: 'correct', outcome: 'finish' }) });
     assert.deepEqual([r.status, r.misses, r.offer], ['open', 1, false], 'a model "finish" on a miss the server saw keeps it open, and the miss stands');
-    const c = frames.decideFollowup(p0, { pre: { assessment: 'incorrect' }, outcome: outcome({ assessment: 'incorrect', outcome: 'continue', prompt: 'Which reactant is missing afterwards?', choices: [{ id: 'a', label: 'Hydrogen' }, { id: 'b', label: 'Oxygen' }], key: 'b' }) });
+    const c = frames.decideFollowup(p0, { pre: { assessment: 'incorrect' }, outcome: outcome({ assessment: 'incorrect', outcome: 'continue', prompt: 'Which reactant is missing afterwards?', choices: [{ id: 'a', label: 'Hydrogen' }, { id: 'b', label: 'Oxygen' }], key: 'b', why: 'The oxygen is used up first.' }) });
     assert.deepEqual([c.status, c.misses, c.next.kind, c.next.choices.length, c.next.key], ['open', 1, 'single_choice', 2, 'b']);
   });
   test('"I don\'t know" → a miss, continue (one clue, a smaller task)', () => {
@@ -118,6 +124,12 @@ describe('decideFollowup: one row per spec §5.4 branch', () => {
     assert.deepEqual(d(p1, { pre: { lastChance: true }, outcome: outcome({ assessment: 'incorrect', outcome: 'explain' }) }), ['explained', 2, true, false, 2]);
     assert.deepEqual(d({ turn: 2, replies: 2, misses: 0 }, { pre: { forceExplain: true }, outcome: outcome({ assessment: 'partial', outcome: 'explain' }) }), ['explained', 0, true, false, 3]);
     assert.deepEqual(d(p0, { pre: { forceExplain: true }, outcome: { ok: false, reason: 'missing' } }), ['explained', 0, true, false, 1]);
+  });
+  test('a card stops at two replies; practice feedback keeps its three', () => {
+    const partial = { pre: { forceExplain: false }, outcome: outcome({ assessment: 'partial', outcome: 'continue', prompt: 'Which reactant is missing?' }) };
+    const p1 = { turn: 1, replies: 1, misses: 0 };
+    assert.equal(frames.decideFollowup(p1, { ...partial, limit: frames.MAX_STEPS }).status, 'finished');
+    assert.equal(frames.decideFollowup(p1, partial).status, 'open');
   });
   test('review fix: a typed second miss the model did NOT explain closes as finished, never "explained"', () => {
     // The server couldn't judge the typed reply (lastChance); the model said
@@ -172,6 +184,26 @@ describe('parseOutcome', () => {
     assert.equal(unsureChoice.next, null);
     assert.equal(outcome({ assessment: 'correct', outcome: 'finish', prompt: 'Ignored on finish?' }).next, null);
   });
+  test('choices are shown only when the whole question passes; else it is asked alone, or not at all', () => {
+    const next = (o, ctx) => parseOutcome(JSON.stringify({ v: 1, assessment: 'incorrect', outcome: 'continue', ...o }), ctx).next;
+    const choices = (...labels) => labels.map((label, i) => ({ id: 'abc'[i], label }));
+    const alone = (prompt) => ({ kind: 'short_text', prompt, choices: [], key: null, why: null });
+    // No key: whatever is in the options, they are not shown.
+    const amount = 'How many moles of O2 react with 8 mol of H2?';
+    assert.deepEqual(next({ prompt: amount, choices: choices('All of the above', '4 mol', '4.0 moles') }), alone('How many moles of O₂ react with 8 mol of H₂?'));
+    assert.deepEqual(next({ prompt: 'Which gas is used up first?', choices: choices('It is always hydrogen, option B is wrong', '9 < 4 so oxygen'), key: 'd' }), alone('Which gas is used up first?'));
+    assert.equal(next({ prompt: 'Which one is right about 2 × 3 = 5?', choices: choices('It holds', 'It fails') }), null);
+    assert.equal(next({ prompt: 'Which of these is used up first?', choices: choices('Hydrogen', 'Oxygen') }), null, 'no question without its options');
+    // Asked before: not again, question mark or not.
+    assert.equal(next({ prompt: 'Solve 3x + 7 = 22 for x.' }, { asked: ['Solve 3x + 7 = 22 for x.'] }), null);
+    // A number: its arithmetic decides.
+    const how = { prompt: 'How many moles of O2 react with 4 mol of H2?', choices: choices('2 mol', '4 mol', '8 mol'), key: 'a', why: 'Each O₂ takes two H₂, and 4 / 2 = 2.' };
+    const kept = next({ ...how, answer_expression: '4 / 2', answer_unit: 'mol' });
+    assert.deepEqual([kept.key, kept.itemType, kept.expression, kept.unit, kept.choices.length], ['a', 'numeric', '4 / 2', 'mol', 3]);
+    assert.deepEqual(next(how), alone('How many moles of O₂ react with 4 mol of H₂?'));
+    assert.deepEqual(next({ ...how, answer_expression: '4 * 2', answer_unit: 'mol' }), alone('How many moles of O₂ react with 4 mol of H₂?'));
+    assert.deepEqual(next({ ...how, answer_expression: '4 / 2', answer_unit: 'mol', why: 'It is 8 mol, not 2 mol.' }), alone('How many moles of O₂ react with 4 mol of H₂?'));
+  });
   test('unknown fields, other versions, garbage → malformed', () => {
     assert.equal(parseOutcome('{"v":1,"assessment":"correct","outcome":"finish","score":10}').reason, 'malformed');
     assert.equal(parseOutcome('{"v":2,"assessment":"correct","outcome":"finish"}').reason, 'malformed');
@@ -203,7 +235,7 @@ describe('typed "I don\'t know" and the notes', () => {
     assert.match(notes.unsure, /one concrete clue/);
     assert.match(notes.typed, /merc_wrong/);
     assert.match(notes.typed, /never call an unclear reply wrong/);
-    assert.match(notes.last, /They already missed once/);
+    assert.match(notes.last, /This is the last reply on this question/);
     assert.match(notes.limit, /short worked explanation/);
     assert.match(notes.direct, /Respect that request now/);
     const distinct = new Set(Object.values(notes));
@@ -211,6 +243,130 @@ describe('typed "I don\'t know" and the notes', () => {
     for (const [k, n] of Object.entries(notes)) {
       assert.match(n, /<merc_outcome>/, k);
       assert.match(n, /never say they have mastered it/, k);
+    }
+  });
+});
+
+describe('a tap, answered from the sealed fields (lib/coach/tap)', () => {
+  const { payload } = openPayload();
+  const read = (p, choiceId) => tap.readTap(p, { sessionId: S, choiceId });
+  const stepTwo = (p) => {
+    const frame = frames.followupFrame({
+      p, requestId: null, messageId: 'reply_0001', sessionId: S, pick: { choiceId: 'a', result: 'incorrect' },
+      decision: tap.tapDecision(p, read(p, 'a'), {
+        kind: 'single_choice', itemType: 'concept', prompt: 'Which one is used up?', key: 'a', why: 'Oxygen has the smaller share.',
+        choices: [{ id: 'a', label: 'Oxygen' }, { id: 'b', label: 'Hydrogen' }, { id: 'c', label: 'Water' }], misconceptions: { b: 'Hydrogen is left over.' },
+      }),
+    });
+    return { frame, payload: token.verify(frame.token, { sessionId: S, typ: 'card' }).payload };
+  };
+
+  test('step one: the reason; the mistake, and what step two needs; a neutral line', () => {
+    assert.deepEqual([read(payload, 'b').result, read(payload, 'b').text, read(payload, 'b').stepTwo], ['correct', parsed.why, null]);
+    const miss = read(payload, 'a');
+    assert.deepEqual([miss.result, miss.text], ['incorrect', 'Not quite: that option forgets that oxygen runs out first.']);
+    assert.deepEqual(miss.stepTwo, {
+      first: { prompt: parsed.card.prompt, labels: ['Increase', 'Stay the same', 'Decrease'], keyLabel: 'Stay the same', why: parsed.why },
+      picked: { label: 'Increase', misconception: 'Forgets that oxygen runs out first.' },
+    });
+    const unsure = read(payload, 'unsure');
+    assert.deepEqual([unsure.result, unsure.text, unsure.stepTwo.picked], ['unsure', tap.UNSURE_LINE, null]);
+  });
+
+  test('step two: at most one more question, then both reasons', () => {
+    const { frame, payload: p2 } = stepTwo(payload);
+    assert.deepEqual([frame.status, frame.step, frame.turn, frame.itemType, frame.resolution], ['open', 2, 1, 'concept', undefined]);
+    assert.ok(!Buffer.from(frame.token.split('.')[0], 'base64url').toString().includes('smaller share'), 'its reason is sealed too');
+    assert.equal(read(p2, 'a').text, 'Oxygen has the smaller share.');
+    for (const id of ['b', 'unsure']) {
+      const end = read(p2, id);
+      assert.equal(end.stepTwo, null, 'never a third question');
+      assert.equal(end.text, `Oxygen has the smaller share.\n\n${parsed.why}`);
+      assert.equal(tap.tapDecision(p2, end).status, 'explained');
+    }
+    assert.deepEqual(frames.resolutionOf(frames.openQuestion(p2, S), { by: 'student', outcome: 'explained' }), {
+      by: 'student', outcome: 'explained', correctChoiceId: 'a', correctLabel: 'Oxygen', why: 'Oxygen has the smaller share.', checked: false, firstTry: false,
+      first: { correctChoiceId: 'b', correctLabel: 'Stay the same', why: parsed.why },
+    });
+  });
+
+  test('no step-two card: explained at once, with the first reason', () => {
+    const miss = read(payload, 'a');
+    assert.equal(tap.tapDecision(payload, miss, null).status, 'explained');
+    assert.equal(tap.endText(miss, null), `${miss.text}\n\n${parsed.why}`);
+  });
+
+  test('a card sealed before the reason was: not for code', () => {
+    const ks = token.seal({ key: 'b', mis: {} }, { sessionId: S, purpose: frames.CARD_KEY_PURPOSE });
+    for (const id of ['a', 'b', 'unsure']) assert.equal(read({ ...payload, ks }, id), null);
+  });
+
+  test('feedback reads as a sentence, asks nothing, and never gives the right option away', () => {
+    const q = frames.openQuestion(payload, S);
+    const said = {
+      'That is the mass of one mole, not two.': 'Not quite: that is the mass of one mole, not two.',
+      'Adding instead of subtracting': 'Not quite: that comes from adding instead of subtracting.',
+      'The student thinks mass is moles': 'Not quite: that option assumes mass is moles.',
+      'Confusion of mass and moles.': 'Not quite. Confusion of mass and moles.',
+      'NaCl is ionic': 'Not quite. NaCl is ionic.',
+      'What about the oxygen?': tap.PLAIN_MISS,
+      'The amount would stay the same.': tap.PLAIN_MISS,
+      'Works out 2 × 3 = 5.': tap.PLAIN_MISS,
+      '': tap.PLAIN_MISS,
+      // Whole sentences that begin like a note.
+      'Boiling point is not the same as heat.': 'Not quite. Boiling point is not the same as heat.',
+      'Changes in temperature do not change mass.': 'Not quite. Changes in temperature do not change mass.',
+      'They cancel out, but only when the signs differ.': 'Not quite: they cancel out, but only when the signs differ.',
+      'Students often forget the coefficient.': 'Not quite. Students often forget the coefficient.',
+      'Changes the sign of only one term': 'Not quite: that option changes the sign of only one term.',
+    };
+    for (const [from, to] of Object.entries(said)) assert.equal(tap.feedback(from, q), to, from);
+  });
+});
+
+describe('the question a typed reply ends in (lib/coach/closingQuestion)', () => {
+  const run = (text, size) => {
+    const hold = createQuestionHold();
+    let out = '';
+    for (let i = 0; i < text.length; i += size) out += hold.push(text.slice(i, i + size));
+    out += hold.flush();
+    return [out, hold.question()];
+  };
+  test('is kept back whole, wherever the chunks split', () => {
+    const cases = {
+      'The ratio matters. Which one runs out?': ['The ratio matters. ', 'Which one runs out?'],
+      'So close.\n\nWhich one runs out? Take a guess!': ['So close.\n\n', 'Which one runs out? Take a guess!'],
+      'Is it 2.5 g? Yes, it is 2.5 g.': ['Is it 2.5 g? Yes, it is 2.5 g.', ''],
+      'What do you mean?': ['', 'What do you mean?'],
+      'Good.': ['Good.', ''],
+    };
+    for (const [text, want] of Object.entries(cases)) for (const size of [1, 4, 400]) assert.deepEqual(run(text, size), want, `${size}: ${text}`);
+  });
+  test('is dropped when the card has the next question or is over, kept when it is the only one', () => {
+    const { payload } = openPayload();
+    const drop = (o, p = payload) => frames.dropClosingQuestion({ coachReply: { payload: p, pre: {} }, block: { tag: 'merc_outcome', raw: JSON.stringify({ v: 1, ...o }) }, sessionId: S });
+    assert.equal(drop({ assessment: 'unclear', outcome: 'continue' }), null);
+    assert.equal(drop({ assessment: 'partial', outcome: 'continue', prompt: 'Which one is used up?' }), "Let's take a smaller step.");
+    assert.equal(drop({ assessment: 'correct', outcome: 'finish' }), parsed.why);
+  });
+});
+
+describe('a typed reply that was to go on, with nothing left to answer', () => {
+  const { payload } = openPayload();
+  const block = (o) => ({ tag: 'merc_outcome', raw: JSON.stringify({ v: 1, assessment: 'incorrect', outcome: 'continue', ...o }) });
+  const coachReply = { payload, pre: {} };
+  const frameOf = (b, answer) => frames.buildCoachFrame({ route: { policy: 'coach_followup' }, block: b, answer, question: 'q', requestId: null, messageId: 'm'.repeat(22), sessionId: S, coachReply });
+  test('ends the card with its reason, and the call log knows', () => {
+    const text = 'That would use more hydrogen than there is.';
+    const cs = frameOf(block({}), text);
+    assert.deepEqual([cs.status, cs.resolution.by, cs.resolution.outcome, cs.resolution.why, Boolean(cs.practiceOffer)], ['explained', 'student', 'explained', parsed.why, true]);
+    assert.equal(frames.validationCode(cs), 'outcome_no_question');
+    assert.equal(frames.closingReason({ coachReply, block: block({}), text, sessionId: S }), parsed.why);
+  });
+  test('stays open with a question in its text or its block, and without a block at all', () => {
+    for (const [b, text] of [[block({}), 'Not yet. What did you compare?'], [block({ prompt: 'Which one is used up?' }), 'Not yet.'], [null, 'Not yet.']]) {
+      assert.equal(frameOf(b, text).status, 'open', text);
+      assert.equal(frames.closingReason({ coachReply, block: b, text, sessionId: S }), '');
     }
   });
 });
@@ -281,7 +437,8 @@ const noteFor = (marker) => {
 
 /** Opens a card from a fixture; returns the walk state. */
 async function openCard(fx, sessionId = sid()) {
-  const q = `${fx.question} MOCK_SAY_B64:${b64(fx.card)}`;
+  // The step-two script comes first: a token quotes the question's first 600 bytes.
+  const q = `${fx.question}${fx.stepTwo ? ` MOCK_STEP2_B64:${b64(JSON.stringify(fx.stepTwo))}` : ''} MOCK_SAY_B64:${b64(fx.card)}`;
   const fr = await chat(body(sessionId, q));
   const coach = one(fr, 'coach');
   assert.equal(coach.status, 'open');
@@ -299,7 +456,7 @@ async function openCard(fx, sessionId = sid()) {
 function tapped(walk, step) {
   const label = (/^I picked [A-D]\) (.+)$/.exec(step.visible) || [])[1];
   const hit = walk.choices.find((c) => c.label === label);
-  return hit ? { ...step.reply, choiceId: hit.id } : step.reply;
+  return hit && step.reply.choiceId ? { ...step.reply, choiceId: hit.id } : step.reply;
 }
 
 /** Sends one reply; `model` is scripted into the visible turn. */
@@ -338,6 +495,21 @@ async function walkFixture(name) {
     if (e.prompt) assert.equal(cs.prompt, e.prompt);
     if (e.noPrompt) assert.equal(cs.prompt, undefined);
     if (e.kind) assert.equal(cs.kind, e.kind);
+    assert.equal(cs.step, e.prompt || cs.prompt ? 2 : undefined);
+    if (e.sameChoices) assert.deepEqual(cs.choices.map((c) => c.label).sort(), [...e.sameChoices].sort());
+    if (e.pick) {
+      assert.equal(cs.pick.result, e.pick);
+      assert.equal(noteFor(nonce), '', `${name}: no tutor call for a tap`);
+      assert.ok(!text.includes('?'), `${name}: a tap's text asks nothing`);
+    } else assert.equal(cs.pick, undefined);
+    if (e.answer) assert.equal(one(fr, 'complete').reply, e.answer);
+    if (cs.status === 'open' || cs.invalidated) assert.equal(cs.resolution, undefined);
+    if (e.resolution) {
+      const { correctChoiceId, checked, first, ...rest } = cs.resolution;
+      assert.match(correctChoiceId, /^[a-d]$/);
+      assert.equal(checked, false);
+      assert.deepEqual({ ...rest, ...(first ? { first: { correctLabel: first.correctLabel, why: first.why } } : {}) }, e.resolution);
+    }
     if (e.choices) assert.deepEqual((cs.choices || []).map((c) => c.label), e.choices);
     if (e.noteIncludes) assert.ok(noteFor(nonce).includes(e.noteIncludes), `${name}: note has "${e.noteIncludes}"`);
     assert.equal(Boolean(cs.practiceOffer), e.practiceOffer, `${name}: practice offer`);
@@ -358,19 +530,36 @@ describe('every §5.4 branch, end to end (fixtures)', () => {
   test('a correct answer, a misconception and "I don\'t know" get different next steps', async () => {
     const chem = fixture('followup-chemistry.json');
     const outcomes = {};
-    for (const [label, reply, visible] of [['correct', { choiceId: 'b' }, 'I picked B) Stay the same'], ['miss', { choiceId: 'a' }, 'I picked A) Increase'], ['unsure', { text: "I don't know" }, "I don't know"]]) {
+    for (const [label, reply, visible] of [['correct', { choiceId: 'b' }, 'I picked B) Stay the same'], ['miss', { choiceId: 'a' }, 'I picked A) Increase'], ['unsure', { choiceId: 'unsure' }, "I'm not sure"], ['typed', { text: "I don't know" }, "I don't know"]]) {
       const walk = await openCard(chem);
       const { fr, nonce } = await sendReply(walk, { reply, visible }, { model: null });
       const cs = one(fr, 'coach_state');
-      outcomes[label] = { status: cs.status, offer: Boolean(cs.practiceOffer), prompt: cs.prompt || null, note: noteFor(nonce) };
+      outcomes[label] = { status: cs.status, offer: Boolean(cs.practiceOffer), prompt: cs.prompt || null, text: one(fr, 'complete').reply, pick: cs.pick && cs.pick.result, note: noteFor(nonce) };
     }
-    assert.deepEqual([outcomes.correct.status, outcomes.correct.offer], ['finished', true]);
-    assert.deepEqual([outcomes.miss.status, outcomes.miss.offer], ['open', false]);
-    assert.deepEqual([outcomes.unsure.status, outcomes.unsure.offer], ['open', false]);
-    assert.ok(outcomes.miss.prompt && outcomes.unsure.prompt && outcomes.miss.prompt !== outcomes.unsure.prompt);
-    assert.match(outcomes.correct.note, /it is the defensible answer/);
-    assert.match(outcomes.miss.note, /it is not the defensible answer/);
-    assert.match(outcomes.unsure.note, /They are not sure/);
+    assert.deepEqual([outcomes.correct.status, outcomes.correct.offer, outcomes.correct.pick], ['finished', true, 'correct']);
+    assert.deepEqual([outcomes.miss.status, outcomes.miss.offer, outcomes.miss.pick], ['open', false, 'incorrect']);
+    assert.deepEqual([outcomes.unsure.status, outcomes.unsure.offer, outcomes.unsure.pick], ['open', false, 'unsure']);
+    assert.notEqual(outcomes.miss.text, outcomes.unsure.text);
+    assert.equal(outcomes.miss.prompt, chem.stepTwo.prompt);
+    assert.equal(outcomes.unsure.prompt, chem.stepTwo.prompt);
+    // Typed, the same words go to the model.
+    assert.deepEqual([outcomes.typed.status, outcomes.typed.pick], ['open', undefined]);
+    assert.match(outcomes.typed.note, /They are not sure/);
+  });
+});
+
+describe('a typed reply with no question left', () => {
+  test('the card is explained, and the reply ends with its reason (stream and JSON)', async () => {
+    const fx = fixture('followup-chemistry.json');
+    const said = 'That would use more hydrogen than there is.';
+    for (const prompt of [undefined, 'Which of these runs out first?']) {
+      const walk = await openCard(fx);
+      const model = `${said}\n\n<merc_outcome>${JSON.stringify({ v: 1, assessment: 'incorrect', outcome: 'continue', prompt })}</merc_outcome>`;
+      const { fr } = await sendReply(walk, { reply: { text: 'it goes up' }, visible: 'it goes up', model });
+      const cs = one(fr, 'coach_state');
+      assert.deepEqual([cs.status, cs.resolution.outcome], ['explained', 'explained']);
+      assert.equal(one(fr, 'complete').reply, `${said}\n\n${cs.resolution.why}`);
+    }
   });
 });
 
@@ -415,38 +604,27 @@ describe('admission: stale turns, ownership, choice ids, limits (no state change
     assert.equal(d.fr[0].code, 'coach_invalid', 'a 3-choice card has no d');
     const first = await sendReply(walk, fx.steps[0]);
     advance(walk, first.visible, first.fr);
-    const c = await sendReply(walk, { reply: { choiceId: 'c' }, visible: 'I picked C)' }, { model: null });
-    assert.equal(c.fr[0].code, 'coach_invalid', 'the smaller question has only a and b');
+    const c = await sendReply(walk, { reply: { choiceId: 'd' }, visible: 'I picked D)' }, { model: null });
+    assert.equal(c.fr[0].code, 'coach_invalid', 'the smaller question has only a, b and c');
   });
 
-  test('the server, not the model, assesses a keyed tap', async () => {
-    const fx = fixture('followup-chemistry.json');
-    const walk = await openCard(fx);
-    // The model claims a wrong tap was right and finishes: the server counts the miss and continues.
-    const lie = `Exactly right!\n\n<merc_outcome>{"v":1,"assessment":"correct","outcome":"finish"}</merc_outcome>`;
-    const { fr } = await sendReply(walk, fx.steps[0], { model: lie });
-    const cs = advance(walk, 'x', fr);
-    assert.deepEqual([cs.status, cs.practiceOffer], ['open', null], 'no finish and no practice offer for a miss the model called correct');
-    // The token recorded the miss: "I'm not sure" next is the second miss in a row.
-    const { fr: fr2, nonce } = await sendReply(walk, { reply: { choiceId: 'unsure' }, visible: "I'm not sure" }, { model: null });
-    const cs2 = one(fr2, 'coach_state');
-    assert.deepEqual([cs2.status, Boolean(cs2.practiceOffer)], ['explained', true]);
-    assert.match(noteFor(nonce), /This exchange is at its limit/);
-  });
-
-  test('three replies at most; a fourth is coach_closed; a typed "I don\'t know" is unsure', async () => {
+  test('two questions at most; a third reply is coach_closed', async () => {
     const fx = fixture('followup-partial.json');
     const walk = await openCard(fx);
     for (const step of fx.steps) {
       const { fr, visible } = await sendReply(walk, step);
       advance(walk, visible, fr);
     }
-    const { fr, nonce, visible } = await sendReply(walk, { reply: { text: "I don't know" }, visible: "I don't know" }, { model: null });
-    const cs = advance(walk, visible, fr);
-    assert.deepEqual([cs.turn, cs.status, Boolean(cs.practiceOffer)], [3, 'explained', true]);
-    assert.match(noteFor(nonce), /This exchange is at its limit/);
     const closed = await sendReply(walk, { reply: { choiceId: 'unsure' }, visible: "I'm not sure" }, { model: null });
     assert.equal(closed.fr[0].code, 'coach_closed');
+    // Typed twice: the second "I don't know" gets the worked explanation.
+    const other = await openCard(fx);
+    for (const [turn, status] of [[1, 'open'], [2, 'explained']]) {
+      const { fr, nonce, visible } = await sendReply(other, { reply: { text: "I don't know" }, visible: "I don't know" }, { model: null });
+      const cs = advance(other, visible, fr);
+      assert.deepEqual([cs.turn, cs.status, Boolean(cs.practiceOffer)], [turn, status, turn === 2]);
+      if (turn === 2) assert.match(noteFor(nonce), /This exchange is at its limit/);
+    }
   });
 });
 

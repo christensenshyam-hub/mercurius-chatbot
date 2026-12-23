@@ -164,6 +164,50 @@ struct PracticeSessionTests {
         #expect(model.current?.result == nil)
     }
 
+    @Test("Checked only when the server says so; a miss's feedback never is; a report beside it carries the words")
+    func explanationLabels() async throws {
+        func graded(_ outcome: PracticeGradeResult.Outcome, checked: Bool = false, steps: [String] = [],
+                    explanation: String? = "Hydrogen limits.") -> PracticeGradeResult {
+            PracticeGradeResult(submissionId: "sub-1", itemId: "i1", origin: "practice", outcome: outcome, solution: "2 mol",
+                                explanation: explanation, eligible: true, checked: checked, steps: steps)
+        }
+        func submitted(_ result: PracticeGradeResult, feedback: PracticeFeedback? = nil,
+                       reporting: StubPracticeReporting? = nil,
+                       results: TransientPracticeResults? = nil) async -> PracticeSessionModel {
+            let service = StubPracticeService()
+            service.itemResults = [items(mcItem())]
+            service.gradeResults = [.success([result])]
+            service.feedbackResults = [.success(feedback)]
+            let model = makeSession(service, reporting: reporting, results: results)
+            await model.start()
+            #expect(model.current?.showsExplanation == false)
+            model.select(choiceId: "a")
+            await model.submit()
+            return model
+        }
+        let results = TransientPracticeResults()
+        let checked = await submitted(graded(.correct, checked: true, steps: ["2 × 1 = 2"]), results: results)
+        #expect(checked.current?.isExplanationChecked == true && checked.current?.showsExplanation == true)
+        #expect(results.attempts[0].checked == true && results.attempts[0].steps == ["2 × 1 = 2"])
+        // Steps alone are an explanation too.
+        let steps = await submitted(graded(.correct, checked: true, steps: ["2 × 1 = 2", "2 mol"], explanation: nil))
+        #expect(steps.current?.workedExplanation == "2 × 1 = 2\n2 mol")
+
+        let reporting = StubPracticeReporting()
+        let miss = await submitted(graded(.incorrect, checked: true),
+                                   feedback: PracticeFeedback(verdict: "Look at the ratio.", question: "What is it?",
+                                                              workedExplanation: "Fuller words.", token: "f", status: .open,
+                                                              turn: 0),
+                                   reporting: reporting)
+        #expect(miss.current?.showsExplanation == true, "the feedback is Merc's words")
+        #expect(miss.current?.isExplanationChecked == false, "the fuller explanation came without the field")
+        miss.showExplanation()
+        await miss.report(reason: .wrong, explanation: true)
+        let content = try #require(reporting.reports.first?.content)
+        #expect(content.contains("Merc: Look at the ratio.") && content.contains("(AI-written, not checked): Fuller words."))
+        #expect(miss.current?.showsExplanation == false, "reported once is enough")
+    }
+
     @Test("Before submitting nothing on screen or in a report carries a key")
     func noSolutionBeforeSubmit() async throws {
         let service = StubPracticeService()
@@ -383,6 +427,29 @@ struct PracticeSessionTests {
         await model.submit()
         #expect(model.current?.explanationShown == true)
         #expect(model.current?.workedExplanation == "Step 1…")
+    }
+
+    @Test("The feedback label needs words of Merc's above it: an explained reply with none has only the explanation's",
+          arguments: [true, false])
+    func feedbackLabelNeedsWords(checked: Bool) async {
+        let service = StubPracticeService()
+        service.itemResults = [items(mcItem())]
+        service.gradeResults = [.success([PracticeGradeResult(submissionId: "sub-1", itemId: "i1",
+                                                              outcome: .incorrect, eligible: true)])]
+        service.feedbackResults = [.success(PracticeFeedback(verdict: nil, question: nil, workedExplanation: "Step 1…",
+                                                             token: nil, status: .explained, checked: checked))]
+        let model = makeSession(service)
+        await model.start()
+        model.select(choiceId: "a")
+        await model.submit()
+        let state = model.current
+        #expect(state?.feedback != nil && state?.feedback?.hasMercsWords == false)
+        #expect(state?.explanationShown == true && state?.isExplanationChecked == checked)
+        var feedback = state?.feedback
+        feedback?.exchange = [.init(fromStudent: true, text: "3")]
+        #expect(feedback?.hasMercsWords == false)
+        feedback?.verdict = "Not quite."
+        #expect(feedback?.hasMercsWords == true)
     }
 
     @Test("Numeric: an unclear answer (missing unit) is not graded and not a miss; the fix is a new submission")

@@ -54,12 +54,12 @@ async function post(server, route, payload) {
 const calls = (server) => (fs.existsSync(server.captureFile) ? fs.readFileSync(server.captureFile, 'utf8').split('\n').filter(Boolean).length : 0);
 
 describe('plans on the real server', () => {
-  test('a 3/1/1 Quick review on a brand-new session: a call per question, 5 items, each on its own skill, gradeable', async () => {
+  test('a 3/1/1 Quick review on a brand-new session: a call per question and one per checked explanation, 5 items, each on its own skill, gradeable', async () => {
     const s = sid();
     const before = calls(servers.on);
     const r = await post(servers.on, '/api/practice/items', { sessionId: s, plan: [{ skill: CHEM, count: 3 }, { skill: CALC, count: 1 }, { skill: MATH, count: 1 }], basis: 'saved' });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.equal(calls(servers.on) - before, 5, 'one call per question');
+    assert.equal(calls(servers.on) - before, 7, 'one call per question; the two chemistry questions code can check have an explanation call each');
     assert.equal(r.json.items.length, 5);
     assert.deepEqual(r.json.plan.map((p) => p.returned), [3, 1, 1]);
     assert.deepEqual(r.json.items.map((i) => i.skill.subject), ['Chemistry', 'Chemistry', 'Chemistry', 'Math', 'Math'], 'the subject on our list');

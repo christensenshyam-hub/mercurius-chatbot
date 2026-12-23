@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import SwiftData
 @testable import PersistenceKit
 import NetworkingKit
 
@@ -24,6 +25,99 @@ private func attempt(_ item: String, skill: UUID, submission: String, correct: B
                      eligible: Bool = true) -> StudyAttempt {
     StudyAttempt(itemId: item, skillId: skill, submissionId: submission, at: at, correct: correct, isFirst: true,
                  serverEligible: eligible, origin: "practice")
+}
+
+/// The practice item's table as it was before R2 fixes pass 2: no `checked`,
+/// no `stepsJSON`. Same entity names, so a file written with it is what an
+/// upgrading device has.
+private enum StudyBankSchemaV1: VersionedSchema {
+    static let versionIdentifier = Schema.Version(1, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [StudySkillRecord.self, StudySourceRecord.self, PracticeItemRecord.self, AttemptRecord.self,
+         StudySessionRecord.self]
+    }
+
+    @Model
+    final class PracticeItemRecord {
+        @Attribute(.unique) var id: String
+        var skillId: UUID
+        var sourceMessageId: UUID?
+        var question: String
+        var responseType: String
+        var choicesJSON: Data
+        var unit: String?
+        var itemToken: String
+        var origin: String
+        var genVersion: Int
+        var invalidated: Bool
+        var reported: Bool
+        var createdAt: Date
+
+        init(id: String, skillId: UUID) {
+            self.id = id
+            self.skillId = skillId
+            question = "Q \(id)"
+            responseType = "numeric"
+            choicesJSON = Data("[]".utf8)
+            itemToken = "s1.old"
+            origin = "practice"
+            genVersion = 1
+            invalidated = false
+            reported = false
+            createdAt = t0
+        }
+    }
+}
+
+@Suite("Study bank: whether an explanation was checked (R2 fixes pass 2)", .serialized)
+@MainActor
+struct StudyItemCheckedTests {
+    @Test("A store from before opens with its items unchecked, then keeps checked and steps")
+    func upgrade() throws {
+        let url = tempStoreURL()
+        let folder = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let skill = UUID()
+        do {
+            let schema = Schema(versionedSchema: StudyBankSchemaV1.self)
+            let config = ModelConfiguration("StudyBank", schema: schema, url: url)
+            let context = ModelContext(try ModelContainer(for: schema, configurations: [config]))
+            context.insert(StudyBankSchemaV1.PracticeItemRecord(id: "old", skillId: skill))
+            try context.save()
+        }
+        let store = try SwiftDataStudyBankStore(url: url)
+        var bank = store.load()
+        #expect(bank.items.map(\.id) == ["old"] && bank.items[0].question == "Q old")
+        #expect(bank.items[0].checked == nil && bank.items[0].steps == nil)
+        bank.items[0].checked = true
+        bank.items[0].steps = ["2 × 3 = 6", "6 mol"]
+        try store.save(bank)
+        let after = try SwiftDataStudyBankStore(url: url).load().items[0]
+        #expect(after.checked == true && after.steps == ["2 × 3 = 6", "6 mol"])
+    }
+
+    @Test("A set that waits outside the bank, saved before, reads back unchecked")
+    func pendingItem() throws {
+        var json = try #require(try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(item("a", skill: UUID()))) as? [String: Any])
+        json["checked"] = nil
+        json["steps"] = nil
+        let old = try JSONDecoder().decode(StudyItem.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.checked == nil && old.steps == nil)
+    }
+
+    @Test("Seeing an item again without a grade keeps what is known about it")
+    func upsertKeeps() {
+        var bank = StudyBankData()
+        let skill = bank.recordEncounter(chem, conversationId: nil, messageId: UUID(), now: t0)!
+        var graded = item("a", skill: skill)
+        graded.checked = true
+        graded.steps = ["6 mol"]
+        bank.upsertItems([graded])
+        bank.upsertItems([item("a", skill: skill)])
+        #expect(bank.items[0].checked == true && bank.items[0].steps == ["6 mol"])
+    }
 }
 
 /// Spec R2 Pass 3 (spec §6): the study bank's rules and its own SwiftData

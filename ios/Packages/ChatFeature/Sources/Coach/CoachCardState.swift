@@ -41,6 +41,23 @@ public struct CoachCardState: Equatable, Sendable, Codable {
         public let text: String?
     }
 
+    /// What the student chose on one of the card's questions. "I'm not sure"
+    /// is `.unsure`, never a wrong answer.
+    public struct Pick: Equatable, Sendable, Codable {
+        /// 1, or 2 for the smaller question.
+        public let step: Int
+        public let choiceId: String
+        /// Nil when the server didn't say (one from before R2 fixes pass 2).
+        public let result: CoachPick.Result?
+    }
+
+    /// Help the student asked for inside the card, for the question on it.
+    public struct Help: Equatable, Sendable, Codable {
+        public let kind: CoachHelpKind
+        public let text: String
+        public let checked: Bool
+    }
+
     public private(set) var status: Status
     /// Nil while pending or unavailable.
     public private(set) var card: CoachCardPayload?
@@ -63,6 +80,33 @@ public struct CoachCardState: Equatable, Sendable, Codable {
     public private(set) var invalidated: Bool?
 
     public var isInvalidated: Bool { invalidated == true }
+
+    // R2 fixes pass 2. All optional, so cards saved before decode unchanged.
+
+    /// Which of the card's two questions this is, once the server says 2.
+    public private(set) var step: Int?
+    /// One entry for each question the student chose on.
+    public private(set) var picks: [Pick]?
+    /// What Merc said about the last choice (one line, asks nothing).
+    public private(set) var feedback: String?
+    /// How the card ended: who, the right option, and why.
+    public private(set) var resolution: CoachResolution?
+    public private(set) var help: Help?
+    /// The first question, once the smaller one took its place.
+    public private(set) var firstPrompt: String?
+    /// The sent choice may have reached the server, but where it left the
+    /// card never came back. The server takes only that choice again, so
+    /// nothing else on the card can be picked.
+    private(set) var held: Bool?
+    /// The server doesn't take answers or help on this card any more.
+    private(set) var refused: Bool?
+    /// What the server said about that, when nothing else on screen does.
+    private(set) var notice: String?
+
+    /// The card's last question: nothing opens after it.
+    static let lastStep = 2
+    /// A server from before R2 fixes pass 2 sends no `step`: the turn says it.
+    var currentStep: Int { step ?? min((card?.turn ?? 0) + 1, Self.lastStep) }
 
     init(status: Status, card: CoachCardPayload? = nil, token: String? = nil, replies: Int = 0,
          submission: Submission? = nil, skill: CoachSkill? = nil, bankEligible: Bool = false,
@@ -110,11 +154,29 @@ public struct CoachCardState: Equatable, Sendable, Codable {
         }
     }
 
+    /// The card as something else asked beside it names it (help, `openCard`).
+    /// A folded card can still be answered, so it has one too. A held choice
+    /// has used the token.
+    func openPayload(serverMessageId: String?) -> OpenCardPayload? {
+        guard status == .open || isSetAside, held != true,
+              let card, let token, let serverMessageId else { return nil }
+        return OpenCardPayload(messageId: serverMessageId, cardId: card.cardId, turn: card.turn, token: token)
+    }
+
     /// The choice the student picked on the current turn, while its reply
     /// is on its way.
     public var pendingChoiceId: String? {
         status == .awaitingReply ? submission?.choiceId : nil
     }
+
+    /// The choice that went out and has to go out again ("Try again").
+    public var heldChoiceId: String? {
+        guard status == .open, held == true, submission?.turn == card?.turn else { return nil }
+        return submission?.choiceId
+    }
+
+    /// A tap on the first question is on its way: a smaller question may follow.
+    var mayAskAgain: Bool { pendingChoiceId != nil && currentStep < Self.lastStep }
 
     // MARK: - Transitions
 
@@ -147,6 +209,7 @@ public struct CoachCardState: Equatable, Sendable, Codable {
                                     submissionId: String) -> CoachReplyPayload? {
         guard status == .open, let card, let token,
               (choiceId == nil) != (text == nil) else { return nil }
+        if let heldChoiceId, heldChoiceId != choiceId { return nil }
         if let choiceId, choiceId != CoachChoice.unsureId,
            !card.choices.contains(where: { $0.id == choiceId }) { return nil }
         // The server's cap counts UTF-16 code units (zod `.max()`).
@@ -160,6 +223,7 @@ public struct CoachCardState: Equatable, Sendable, Codable {
             id = previous.id
         } else {
             id = submissionId
+            held = nil
         }
         submission = Submission(id: id, turn: card.turn, choiceId: choiceId, text: trimmed)
         status = .awaitingReply
@@ -167,11 +231,24 @@ public struct CoachCardState: Equatable, Sendable, Codable {
                                  submissionId: id, token: token, choiceId: choiceId, text: trimmed)
     }
 
-    /// The reply never got an answer (network, refusal): the card is open
-    /// again, keeping the submission so a retry reuses its id.
+    /// The server didn't take the reply (a refusal, no connection): the card
+    /// is open again, keeping the submission so a retry reuses its id.
     public mutating func replyFailed() {
         guard status == .awaitingReply else { return }
         status = .open
+    }
+
+    /// The reply went out, and the stream ended before `coach_state`: the
+    /// server may have taken it.
+    public mutating func replyCutOff() {
+        guard status == .awaitingReply else { return }
+        hold()
+        status = .open
+    }
+
+    /// Only a tapped choice: words can be written again.
+    private mutating func hold() {
+        if submission?.choiceId != nil { held = true }
     }
 
     /// The reply is going out again (Retry).
@@ -181,17 +258,30 @@ public struct CoachCardState: Equatable, Sendable, Codable {
     }
 
     /// The server moved this card (`coach_state`). Stale or foreign states
-    /// change nothing; the same turn never applies twice. A card the student
-    /// set aside while its reply was being answered still takes the new turn
-    /// and token (it stays set aside): otherwise reactivating it would send
-    /// a turn the server already took (final review composer F3).
-    public mutating func apply(_ event: CoachStateEvent) {
+    /// change nothing; the same turn never applies twice. A card that is set
+    /// aside still takes the new turn and token (it stays set aside):
+    /// otherwise reactivating it would send a turn the server already took
+    /// (final review composer F3). A later answer can close it too.
+    /// `reply`: Merc's words for the tap this state answers; the card keeps
+    /// what `resolution` doesn't already say.
+    public mutating func apply(_ event: CoachStateEvent, reply: String? = nil) {
         guard let card, card.cardId == event.cardId,
-              status == .awaitingReply || status == .open || status == .released else { return }
-        let setAside = status == .released
+              status == .awaitingReply || status == .open || isSetAside else { return }
+        let next: Status = isSetAside ? status : .open
         switch event.status {
         case .open:
             guard event.turn > card.turn else { return }
+            guard currentStep < Self.lastStep, event.turn < Self.lastStep else {
+                // Two questions, never three, whatever a server sends.
+                notePick(event)
+                status = .finished
+                break
+            }
+            notePick(event)
+            feedback = event.pick == nil ? nil : Self.said(reply, besides: nil)
+            help = nil
+            if event.prompt != nil { firstPrompt = card.prompt }
+            step = event.step
             // A new prompt brings its own choices (or none: typed). No new
             // prompt: the same question stays, answered in words now — the
             // follow-up reply above the card says what Merc wants next.
@@ -203,22 +293,63 @@ public struct CoachCardState: Equatable, Sendable, Codable {
                 : (event.kind == .twoInterpretations && choices.count == 2 ? .twoInterpretations : .singleChoice)
             self.card = CoachCardPayload(cardId: card.cardId, turn: event.turn, kind: kind,
                                          prompt: event.prompt ?? card.prompt, choices: choices,
-                                         itemType: event.prompt == nil ? card.itemType : nil)
-            status = setAside ? .released : .open
+                                         itemType: event.prompt == nil ? card.itemType : event.itemType)
+            status = next
         case .finished, .explained:
             guard event.turn >= card.turn else { return }
             status = event.status == .finished ? .finished : .explained
             practiceOffer = event.practiceOffer
+            notePick(event)
+            resolution = event.resolution
+            feedback = event.pick == nil ? nil : Self.said(reply, besides: event.resolution)
             if event.invalidated {
                 invalidated = true
                 practiceOffer = nil
+                resolution = nil
+                feedback = nil
+                help = nil
                 skill = nil
                 bankEligible = false
             }
         }
         if let token = event.token { self.token = token }
-        replies += 1
+        // Merc's own help is not a reply of the student's.
+        if event.resolution?.by != .merc { replies += 1 }
         submission = nil
+        held = nil
+    }
+
+    /// The help the student asked for on turn `turn` came. The question stays
+    /// with a new token, or the card is over because the help answered it.
+    public mutating func applyHelp(_ reply: CoachHelpReply, kind: CoachHelpKind, turn: Int) {
+        guard let card, card.cardId == reply.state.cardId, card.turn == turn,
+              status == .open || status == .awaitingReply || status == .released else { return }
+        let help = Help(kind: kind, text: reply.text, checked: reply.checked)
+        if reply.state.status == .open {
+            // A tap already on its way took the old token with it.
+            guard status != .awaitingReply, reply.state.turn == card.turn else { return }
+            if let token = reply.state.token { self.token = token }
+        } else {
+            apply(reply.state)
+        }
+        self.help = help
+    }
+
+    /// Keep what the student chose, as the server read it. An older server
+    /// says nothing about it; "I'm not sure" is still not a wrong answer.
+    private mutating func notePick(_ event: CoachStateEvent) {
+        let choiceId = event.pick?.choiceId ?? submission?.choiceId
+        guard event.resolution?.by != .merc, let choiceId else { return }
+        let result = choiceId == CoachChoice.unsureId ? .unsure : event.pick?.result
+        picks = (picks ?? []).filter { $0.step != currentStep }
+            + [Pick(step: currentStep, choiceId: choiceId, result: result)]
+    }
+
+    /// The lines of `reply` that aren't one of `resolution`'s reasons.
+    private static func said(_ reply: String?, besides resolution: CoachResolution?) -> String? {
+        let known = Set([resolution?.answer.why, resolution?.first?.why].compactMap { $0 })
+        let lines = CoachCardFace.paragraphs(reply ?? "").filter { !known.contains($0) }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n\n")
     }
 
     /// The reply's turn ended without the server moving the card (an older
@@ -227,15 +358,20 @@ public struct CoachCardState: Equatable, Sendable, Codable {
         guard status == .awaitingReply else { return }
         status = .finished
         submission = nil
+        held = nil
     }
 
-    /// The server refused the reply without changing the exchange (stale
-    /// turn, closed, duplicate): close the card rather than offer a reply
-    /// that can't land.
-    public mutating func replyRejected() {
+    /// The server refused a reply, or help, without changing the exchange
+    /// (stale, closed, too old): close the card rather than offer what can't
+    /// land. It reads "Closed": nobody answered it. `notice`: why, when no
+    /// bubble says so.
+    public mutating func replyRejected(notice: String? = nil) {
         guard status == .awaitingReply || status == .open else { return }
         status = .finished
         submission = nil
+        held = nil
+        refused = true
+        self.notice = notice
     }
 
     /// The student asked a new question: the card stays readable, inert.
@@ -243,7 +379,10 @@ public struct CoachCardState: Equatable, Sendable, Codable {
     /// "Sent" forever).
     public mutating func release() {
         switch status {
-        case .pending, .open, .awaitingReply: status = .released
+        case .awaitingReply:
+            hold()
+            status = .released
+        case .pending, .open: status = .released
         default: break
         }
     }
@@ -258,7 +397,7 @@ public struct CoachCardState: Equatable, Sendable, Codable {
     public mutating func reactivate() {
         guard isSetAside else { return }
         status = .open
-        submission = nil
+        if held != true { submission = nil }
     }
 
     /// The pending card's stream ended without its `coach` frame.
@@ -281,14 +420,14 @@ public struct CoachCardState: Equatable, Sendable, Codable {
     }
 
     /// How a saved card comes back after a relaunch: without rerunning
-    /// anything. A reply that never landed is open again; a card that never
-    /// came (or failed) leaves nothing.
+    /// anything. A reply that never landed is open again, on the choice that
+    /// went out; a card that never came (or failed) leaves nothing.
     public func restored() -> CoachCardState? {
         switch status {
         case .pending, .unavailable: return nil
         case .awaitingReply:
             var copy = self
-            copy.status = .open
+            copy.replyCutOff()
             return copy
         case .released where card == nil: return nil
         default: return self

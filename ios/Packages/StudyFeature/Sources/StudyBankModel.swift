@@ -612,8 +612,10 @@ final class StudyResultRecorder: PracticeResultRecording {
         let shelf = bank.shelf(for: skill, messageId: sourceMessageId)
         let origin: StudySkill.Origin = attempt.launchSource == .study ? .topic : .chat
         let new = PendingStudySkill(skill: skill, origin: origin)
-        let item = attempt.item.map { StudyItem(practice: $0, skillId: new.id, sourceMessageId: sourceMessageId,
+        var item = attempt.item.map { StudyItem(practice: $0, skillId: new.id, sourceMessageId: sourceMessageId,
                                                 createdAt: attempt.submittedAt) }
+        item?.checked = attempt.checked
+        item?.steps = attempt.steps
         let record = StudyAttempt(itemId: attempt.itemId, skillId: new.id,
                                   submissionId: attempt.submissionId ?? "item:\(attempt.itemId)",
                                   at: attempt.submittedAt, correct: attempt.correct, isFirst: true,

@@ -61,7 +61,10 @@ const CHEM_ITEM = fixture('practice-chem-6h2-5o2.json');
 const CALC_ITEM = fixture('practice-calc-cos3x2.json');
 
 const b64 = (t) => Buffer.from(t, 'utf8').toString('base64');
-const scripted = (f) => `${f.question} MOCK_SAY_B64:${b64(f.card)}`;
+// The smaller question a missed tap gets; first, so it is inside the 600 bytes a token quotes.
+const stepTwo = (f) => (f.stepTwo ? ` MOCK_STEP2_B64:${b64(JSON.stringify(f.stepTwo))}` : '');
+const CANNOT = JSON.stringify({ status: 'cannot_generate', reason: 'needs a drawing' });
+const scripted = (f) => `${f.question}${stepTwo(f)} MOCK_SAY_B64:${b64(f.card)}`;
 // The card's skill as the iOS client sends it back (PracticeItemsRequest.Skill).
 const cardSkill = (f) => {
   const block = JSON.parse(/<merc_asks>([\s\S]*?)<\/merc_asks>/.exec(f.card)[1]);
@@ -106,7 +109,7 @@ const STEPS = [
     request: chat([
       user(scripted(CHEM)), assistant('{{reply:chemistry}}'),
       user('Increase'), assistant('{{reply:chemistry-reply-incorrect}}'),
-      user('The first value'),
+      user('Oxygen'),
     ], {
       coach: { messageId: '{{mid:1}}', cardId: '{{cid:1}}', turn: 1, submissionId: '{{sub:2}}', token: '{{tok:2}}', choiceId: 'a' },
     }),
@@ -223,7 +226,7 @@ const STEPS = [
       sessionId: '{{sid}}',
       skill: {
         version: 1, subject: 'Art', topic: 'Drawing', skill: 'Shading',
-        objective: `Shade a sphere. MOCK_PRACTICE_B64:${b64(JSON.stringify({ status: 'cannot_generate', reason: 'needs a drawing' }))}`,
+        objective: `Shade a sphere. MOCK_PRACTICE_B64:${b64(CANNOT)} MOCK_PRACTICE_REPAIR_B64:${b64(CANNOT)}`,
       },
       mode: 'practice',
       count: 1,
@@ -431,12 +434,12 @@ describe('Spec R2 Pass 2 wire transcript (server side of the iOS contract)', () 
     const wrong = state('chemistry-reply-incorrect');
     assert.deepEqual([wrong.cardId, wrong.turn, wrong.status], [card.card.cardId, 1, 'open']);
     assert.equal(wrong.kind, 'single_choice');
-    assert.equal(wrong.choices.length, 2, 'fewer choices');
+    assert.deepEqual(wrong.choices.map((c) => c.label), ['Oxygen', 'Hydrogen', 'Neither one'], 'the recorded reply taps the first');
     assert.ok(wrong.prompt && wrong.prompt !== card.card.prompt, 'a new, smaller question');
     assert.equal(wrong.practiceOffer, null);
     assert.ok(!frame(step('chemistry-reply-incorrect'), 'coach'), 'never a second card');
     const right = state('chemistry-reply-correct');
-    assert.deepEqual([right.turn, right.status], [2, 'finished']);
+    assert.deepEqual([right.turn, right.status, right.pick.result], [2, 'finished', 'correct']);
     assert.deepEqual(right.practiceOffer, { skill: CHEM_SKILL });
     for (const n of ['chemistry-reply-incorrect', 'chemistry-reply-correct']) {
       assert.equal(frame(step(n), 'complete').streak, frame(step('chemistry'), 'complete').streak, `${n}: no streak`);
@@ -504,7 +507,7 @@ describe('Spec R2 Pass 2 wire transcript (server side of the iOS contract)', () 
     assert.deepEqual([s.status, s.invalidated, s.practiceOffer], ['finished', true, null]);
   });
 
-  test('cannot_generate is final; invalid_result is retryable; neither invents an item', () => {
+  test('cannot_generate (said twice) is final; invalid_result is retryable; neither invents an item', () => {
     assert.deepEqual([step('items-cannot-generate').status, step('items-cannot-generate').body.error], [422, 'cannot_generate']);
     assert.equal(step('items-cannot-generate').body.retryable, false);
     assert.deepEqual([step('items-invalid-result').status, step('items-invalid-result').body.error], [422, 'invalid_result']);
