@@ -18,11 +18,25 @@ struct WelcomeStep: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     #if os(macOS)
     @NightSettings private var night
+    #else
+    @State private var merc = MercMotion(isOffstage: true)
     #endif
 
     /// How much room the top takes. The roomiest one that leaves all three
     /// rows and the link on screen is used; if none does, they scroll.
-    private enum Hero { case full, short, beside }
+    private enum Hero {
+        case full, short, beside
+
+        /// How tall Merc is. A small phone keeps the agreement on the screen
+        /// instead of him, so there he is smaller than on Meet Merc.
+        var visible: CGFloat {
+            switch self {
+            case .full: return MercSpec.size(.onboarding).target
+            case .short: return 96
+            case .beside: return 72
+            }
+        }
+    }
 
     private var isLarge: Bool { dynamicTypeSize.isAccessibilitySize }
     @ScaledMetric(relativeTo: .body) private var edgeFadeHeight: CGFloat = 40
@@ -76,25 +90,24 @@ struct WelcomeStep: View {
         switch hero {
         case .full, .short:
             VStack(spacing: BrandSpacing.sm) {
-                merc(size: hero == .full ? 120 : 88)
+                mercHero(hero)
                 words(centered: true, detail: hero == .full)
             }
         case .beside:
             HStack(spacing: BrandSpacing.md) {
-                merc(size: 72)
+                mercHero(hero)
                 words(centered: false, detail: false)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
 
-    private func merc(size: CGFloat) -> some View {
+    private func mercHero(_ hero: Hero) -> some View {
         #if os(macOS)
         NightMercLamp(.idle, size: 88, antics: !night.reduceMotion)
             .accessibilityHidden(true)
         #else
-        MercMascot(.idle, size: size, emphasis: .softGlow, idleAntics: true, pokeable: true)
-            .accessibilityHidden(true)
+        MercHero(merc, .greeting, visible: hero.visible, hasGlow: true)
         #endif
     }
 

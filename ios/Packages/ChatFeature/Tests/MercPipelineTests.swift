@@ -69,7 +69,39 @@ struct MercChatPipelineTests {
         let pick = ChatMessage(role: .user, content: "A", coachReply: CoachReplyRef(cardId: "c", turn: 0, choiceId: "a"))
         let next = ChatMessage(role: .assistant, content: "", status: .streaming)
         let old = Snapshot(messages: [turn, answer], phase: .idle)
-        #expect(Snapshot(messages: [turn, answer, pick, next], phase: .sending).events(since: old) == [.firstTokenWait])
+        let waiting = Snapshot(messages: [turn, answer, pick, next], phase: .sending)
+        #expect(waiting.events(since: old) == [.firstTokenWait])
+        // The words are the card's: he goes on thinking until it has a result.
+        let words = ChatMessage(id: next.id, role: .assistant, content: "Right", status: .streaming)
+        let answered = Snapshot(messages: [turn, answer, pick, words], phase: .streaming)
+        // (`errorCleared` does nothing unless he is in a knot.)
+        #expect(answered.events(since: waiting) == [.errorCleared])
+        let more = Snapshot(messages: [turn, answer, pick, ChatMessage(id: next.id, role: .assistant, content: "Right.", status: .streaming)], phase: .streaming)
+        #expect(more.events(since: answered) == [])
+    }
+
+    @Test("A tap that failed and is tried again: the first word undoes the knot")
+    func tapRetried() {
+        let answer = said("4 mol", .idle)
+        let pick = ChatMessage(role: .user, content: "A", coachReply: CoachReplyRef(cardId: "c", turn: 0, choiceId: "a"))
+        let next = ChatMessage(role: .assistant, content: "", status: .streaming)
+        let failed = Snapshot(messages: [turn, answer, pick], phase: .failed(reason: "No connection", isRetryable: true))
+        let again = Snapshot(messages: [turn, answer, pick, next], phase: .sending)
+        let words = ChatMessage(id: next.id, role: .assistant, content: "Right", status: .streaming)
+        #expect(again.events(since: failed) == [.firstTokenWait])
+        #expect(Snapshot(messages: [turn, answer, pick, words], phase: .streaming).events(since: again) == [.errorCleared])
+    }
+
+    @Test("Explain more, after a card answered with a tap, is a reply of its own")
+    func explainMoreAfterATap() {
+        let answer = said("4 mol", .idle), reply = said("Right.", .idle)
+        let pick = ChatMessage(role: .user, content: "A", coachReply: CoachReplyRef(cardId: "c", turn: 0, choiceId: "a"))
+        let next = ChatMessage(role: .assistant, content: "", status: .streaming)
+        let old = Snapshot(messages: [turn, answer, pick, reply], phase: .idle)
+        let sent = Snapshot(messages: [turn, answer, pick, reply, next], phase: .sending)
+        #expect(sent.events(since: old) == [.messageSent, .firstTokenWait])
+        let words = ChatMessage(id: next.id, role: .assistant, content: "In more depth", status: .streaming)
+        #expect(Snapshot(messages: [turn, answer, pick, reply, words], phase: .streaming).events(since: sent) == [.streaming(tick: 13)])
     }
 
     @Test("A safety turn stops him, and nothing moves him in that thread again")
@@ -127,6 +159,16 @@ struct MercCardPipelineTests {
         Snapshot.cardEvents(from: old.map { [id: $0] } ?? [:], to: [id: new]) { _ in onScreen }
     }
 
+    @Test("A question taken up again is asked again, if it is the newest")
+    func takenUpAgain() {
+        let open = CoachCardStateTests.openState()
+        var away = open
+        away.dismiss()
+        #expect(away.isSetAside)
+        #expect(Snapshot.cardEvents(from: [id: away], to: [id: open], newest: id) { _ in false } == [.cardReady(onScreen: true)])
+        #expect(Snapshot.cardEvents(from: [id: away], to: [id: open], newest: UUID()) { _ in false } == [])
+    }
+
     /// The open card after `choice` came back as `result`.
     private func answered(_ choice: String, _ result: CoachPick.Result, status: CoachStateEvent.Status,
                           resolution: CoachResolution? = nil) -> CoachCardState {
@@ -164,13 +206,27 @@ struct MercCardPipelineTests {
         #expect(events(open, answered("unsure", .unsure, status: .open)) == [.notSure])
     }
 
-    @Test("Only a first try is celebrated, and never what Merc explained")
+    @Test("Only a first try is celebrated: a later one gets a nod, and what Merc explained nothing")
     func endings() {
         let open = CoachCardStateTests.openState()
-        #expect(events(open, answered("b", .correct, status: .finished, resolution: resolution(firstTry: true))) == [.firstTryCorrect])
-        #expect(events(open, answered("b", .correct, status: .finished, resolution: resolution(firstTry: false))).isEmpty)
-        #expect(events(open, answered("a", .incorrect, status: .explained, resolution: resolution(firstTry: false))) == [.wrongAnswer])
-        #expect(events(open, answered("a", .incorrect, status: .explained, resolution: resolution(by: .merc, firstTry: false))).isEmpty)
+        #expect(events(open, answered("b", .correct, status: .finished, resolution: resolution(firstTry: true))) == [.cardClosed, .firstTryCorrect])
+        #expect(events(open, answered("b", .correct, status: .finished, resolution: resolution(firstTry: false))) == [.cardClosed, .laterCorrect])
+        #expect(events(open, answered("a", .incorrect, status: .explained, resolution: resolution(firstTry: false))) == [.cardClosed, .wrongAnswer])
+        #expect(events(open, answered("a", .incorrect, status: .explained, resolution: resolution(by: .merc, firstTry: false))) == [.cardClosed])
+    }
+
+    /// "Move on", the help card's Close, or a new question: he stops asking.
+    @Test("A question put away is over")
+    func putAway() {
+        let open = CoachCardStateTests.openState()
+        var dismissed = open, released = open
+        dismissed.dismiss()
+        released.release()
+        #expect(dismissed != open && released != open)
+        for away in [dismissed, released] {
+            #expect(events(open, away) == [.cardClosed])
+            #expect(events(away, away).isEmpty)
+        }
     }
 }
 
@@ -191,6 +247,61 @@ struct MercPracticePipelineTests {
         return state
     }
 
+    @Test("The page goes to a verdict, and to each of Merc's questions as it comes in")
+    func whatComesIntoView() {
+        #expect(PracticeScroll.asked(item()) == nil && PracticeScroll.page(nil) == nil)
+        var missed = graded(.incorrect)
+        #expect(PracticeScroll.page(missed) != PracticeScroll.page(item()) && PracticeScroll.asked(missed) == nil)
+        func question(_ turn: Int, _ status: PracticeFeedback.Status = .open) -> PracticeFeedback {
+            PracticeFeedback(verdict: "Not quite.", question: status == .open ? "How much H₂?" : nil, workedExplanation: nil, token: "f", status: status, turn: turn)
+        }
+        _ = missed.beginFeedback(reply: nil)
+        missed.applyFeedback(question(1))
+        let first = PracticeScroll.asked(missed)
+        #expect(first != nil)
+        _ = missed.beginFeedback(reply: .text("6"))
+        missed.applyFeedback(question(2))
+        #expect(PracticeScroll.asked(missed) != nil && PracticeScroll.asked(missed) != first)
+        _ = missed.beginFeedback(reply: .text("4"))
+        missed.applyFeedback(question(3, .finished))
+        #expect(PracticeScroll.asked(missed) == nil)
+        // What doesn't fit is read from its top.
+        #expect(PracticeScroll.anchor(toTop: false, height: 300, page: 580) == nil)
+        #expect(PracticeScroll.anchor(toTop: false, height: 700, page: 580) == .top)
+        #expect(PracticeScroll.anchor(toTop: true, height: 300, page: 580) == .top)
+    }
+
+    @Test("A verdict that was there before doesn't move the page, and the student's hand comes first")
+    @MainActor
+    func whoMovesThePage() {
+        let parts = PracticeParts()
+        // Answered on the page.
+        #expect(!parts.opens("i1", isGraded: false))
+        #expect(parts.opens("i1", isGraded: true) && parts.follows == "i1" && !parts.studentMoved)
+        // The page is redrawn: nothing new, but Merc's question may still come.
+        #expect(!parts.opens("i1", isGraded: true) && parts.follows == "i1")
+        // A test's problems, graded together and opened one by one after it.
+        #expect(!parts.opens("i2", isGraded: true) && parts.follows == nil)
+        #expect(!parts.opens("i1", isGraded: true) && parts.follows == nil)
+        // A test handed in from its last problem opens at its first.
+        #expect(!parts.opens("i3", isGraded: false))
+        #expect(!parts.opens("i1", isGraded: true) && parts.follows == nil)
+        // Moved before the answer went in: that is over.
+        #expect(!parts.opens("i4", isGraded: false))
+        parts.scrolls(true); parts.scrolls(false)
+        #expect(parts.studentMoved)
+        #expect(parts.opens("i4", isGraded: true) && !parts.studentMoved)
+        // Still being moved as the verdict comes: theirs, also once it stops.
+        #expect(!parts.opens("i5", isGraded: false))
+        parts.scrolls(true)
+        #expect(parts.opens("i5", isGraded: true) && parts.studentMoved)
+        parts.scrolls(false)
+        #expect(parts.studentMoved)
+        // Until they send a reply.
+        parts.follow("i5")
+        #expect(!parts.studentMoved && parts.follows == "i5")
+    }
+
     @Test("The lens is out only while the relay checks, and its end is no verdict")
     func audit() {
         var checking = item()
@@ -199,10 +310,10 @@ struct MercPracticePipelineTests {
         #expect(MercPracticeEvents.events(from: checking, to: item()) == [.auditEnded])
     }
 
-    @Test("A right first answer flares, a miss tilts, an ungraded one does neither")
+    @Test("A right first answer flares, a later one gets a nod, a miss tilts, an ungraded one does nothing")
     func grades() {
         #expect(MercPracticeEvents.events(from: item(), to: graded(.correct)) == [.firstTryCorrect])
-        #expect(MercPracticeEvents.events(from: item(), to: graded(.correct, eligible: false)).isEmpty)
+        #expect(MercPracticeEvents.events(from: item(), to: graded(.correct, eligible: false)) == [.laterCorrect])
         #expect(MercPracticeEvents.events(from: item(), to: graded(.incorrect)) == [.wrongAnswer])
         #expect(MercPracticeEvents.events(from: item(), to: graded(.unclear(reason: nil, message: nil))).isEmpty)
     }
@@ -223,5 +334,30 @@ struct MercPracticePipelineTests {
     @Test("Another question, or going back to an answered one, is no event")
     func otherItem() {
         #expect(MercPracticeEvents.events(from: item("i0"), to: graded(.correct, checked: true)).isEmpty)
+    }
+}
+
+@Suite("The room Merc has in a chat")
+struct MercRoomTests {
+    private func said(_ role: ChatMessage.Role) -> ChatMessage { ChatMessage(role: role, content: "Hi") }
+
+    @Test("Every part fits its place whole: nothing on the page moves or shrinks for him")
+    func rooms() {
+        for role in [MercRole.thinking, .writing, .asking] { #expect(MercStageSize.home.height >= MercSpec.size(role).target) }
+        #expect(MercStageSize.card.height >= MercSpec.size(.correct).target)
+        #expect(MercStageSize.verdict(isCorrect: true).height >= MercSpec.size(.correct).target)
+        #expect(MercStageSize.verdict(isCorrect: false).height >= MercSpec.size(.asking).target)
+        #expect(MercStageSize.badge.range.contains(MercStageSize.badge.target))
+    }
+
+    @Test("Only a reply with no bubble of the student's above it keeps room, and it keeps it for good")
+    @MainActor
+    func overReplies() {
+        let thread = [said(.assistant), said(.user), said(.assistant), said(.assistant), said(.user), said(.assistant)]
+        let rooms = MessageListView.repliesWithMercRoom(thread, covered: [])
+        #expect(rooms == [thread[0].id, thread[3].id])
+        // More of the thread changes nothing that is already on the page.
+        let longer = thread + [said(.user), said(.assistant)]
+        #expect(MessageListView.repliesWithMercRoom(longer, covered: []) == rooms)
     }
 }

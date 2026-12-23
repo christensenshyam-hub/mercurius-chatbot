@@ -287,7 +287,7 @@ public struct ChatView: View {
         #if os(iOS)
         // Where a sent message leaves from.
         .overlay(alignment: .bottom) { Color.clear.frame(height: 1).mercSpot(.composer).allowsHitTesting(false) }
-        .mercStage(merc, size: MercStageSize.height)
+        .mercStage(merc)
         .mercSkipsOnTouch(merc)
         #endif
     }
@@ -836,7 +836,7 @@ private struct PillFadeIn: ViewModifier {
 
 /// Reports when the student starts and stops dragging or flinging the list
 /// (iOS 18+), so the scroll policy needn't guess it from offset changes.
-private struct StudentScrollTracking: ViewModifier {
+struct StudentScrollTracking: ViewModifier {
     /// Before iOS 18, a drag says so too (the Ask chat's policy has no guess).
     var watchesDrags = false
     let onChange: (Bool) -> Void
@@ -872,6 +872,12 @@ final class MessageListScrollState {
     }()
     /// The iPhone's Ask chat (`MessageListView.anchorsSends`).
     var ask = AskScrollPolicy()
+    /// For Merc. Before iOS 18 nothing says when a fling ends, so there every
+    /// scroll counts as the student's.
+    let hand: MercScrollHand? = {
+        if #available(iOS 18.0, macOS 15.0, *) { return MercScrollHand() }
+        return nil
+    }()
     /// Each row's height: a message that is sent again (Retry) doesn't move,
     /// so nothing would report it a second time.
     var rowHeights: [UUID: CGFloat] = [:]
@@ -1188,6 +1194,7 @@ struct MessageListView: View {
                     #if os(iOS)
                     let mercHome = mercHomeId(covered: covered, cardHosts: cardHosts)
                     let mercCard = mercCardId
+                    let mercRooms = merc == nil ? [] : Self.repliesWithMercRoom(messages, covered: covered)
                     #endif
                     ForEach(messages) { message in
                         #if os(macOS)
@@ -1229,7 +1236,8 @@ struct MessageListView: View {
                         if message.id == sentTurnId { SentTurnMark(inset: sentTurnInset) }
                         if message.id == commitPrompt?.messageId {
                             // In the reply's place, under Merc's own line.
-                            CommitPromptRow(merc: message.id == mercHome ? liveMerc : nil, onChoose: onCommit)
+                            CommitPromptRow(merc: message.id == mercHome ? liveMerc : nil,
+                                            keepsMercRoom: mercRooms.contains(message.id), onChoose: onCommit)
                                 .id(message.id)
                                 .onGeometryChange(for: CGRect.self) { geo in
                                     geo.frame(in: .named(messageListSpace))
@@ -1243,6 +1251,8 @@ struct MessageListView: View {
                                 showAvatar: !lessonStyle,
                                 merc: message.id == mercHome ? liveMerc : nil,
                                 mercHasCard: message.id == mercHome && mercCard != nil,
+                                keepsMercRoom: mercRooms.contains(message.id),
+                                isNearMerc: liveMerc != nil && messages.suffix(4).contains { $0.id == message.id },
                                 onCheckTap: onCheckTap,
                                 quizInteraction: quizInteraction(for: message),
                                 // The lesson's interactive, between this
@@ -1336,6 +1346,7 @@ struct MessageListView: View {
             }
             .coordinateSpace(.named(messageListSpace))
             #if os(iOS)
+            .mercWindow(fade: Self.bottomFade, hand: scroll.hand)
             .mask {
                 VStack(spacing: 0) {
                     Rectangle()
@@ -1393,6 +1404,7 @@ struct MessageListView: View {
                              }
                          })
             .modifier(StudentScrollTracking(watchesDrags: anchorsSends) { scrolling in
+                scroll.hand?.isScrolling = scrolling
                 guard anchorsSends else { return scroll.policy.studentScrolling(scrolling) }
                 scroll.ask.studentScrolling(scrolling)
                 // Help that came while the list was moving.
@@ -1524,7 +1536,8 @@ struct MessageListView: View {
                 // Here, in the update that puts the card on the page: later, it
                 // would show finished and then unfold.
                 if let liveMerc {
-                    for event in MercChatSnapshot.cardEvents(from: old, to: new, revealed: readsReplyId, isOnScreen: willShowCard) {
+                    let newest = messages.last { $0.coach != nil }?.id
+                    for event in MercChatSnapshot.cardEvents(from: old, to: new, revealed: readsReplyId, newest: newest, isOnScreen: willShowCard) {
                         liveMerc.send(event)
                     }
                 }
@@ -1623,10 +1636,10 @@ struct MessageListView: View {
     private var sentTurnInset: CGFloat { max(0, sentTurnHeight - readingHeight * 0.4) }
 
     /// Once the rows of this update have their places.
-    private func afterLayout(_ work: @escaping @MainActor () -> Void) {
+    private func afterLayout(_ work: @escaping @MainActor () async -> Void) {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(50))
-            work()
+            await work()
         }
     }
 
@@ -1662,6 +1675,17 @@ struct MessageListView: View {
 
     private func cardArrived(_ arrival: CardArrival, proxy: ScrollViewProxy) {
         afterLayout {
+            // His nod for a right answer plays on a page that stands still;
+            // the rest of the result comes into view after it. Moving under
+            // it, a small phone had him off the top before he had finished.
+            // Not for a nod nobody sees, with the card's head off the top.
+            if arrival.part == .outcome, liveMerc?.isCelebrating == true,
+               (scroll.cardParts[arrival.messageId]?[.lead]?.minY ?? 0) >= 0 {
+                // `sentTurnId` is live; `messages` is this view's own copy.
+                let turn = sentTurnId
+                try? await Task.sleep(for: .seconds(MercSpec.celebration))
+                guard sentTurnId == turn else { return }
+            }
             scroll.newsCard = arrival.messageId
             performAsk(scroll.ask.cardChanged(arrival.part, frame: scroll.cardParts[arrival.messageId]?[arrival.part]),
                        proxy: proxy)
@@ -1685,8 +1709,11 @@ struct MessageListView: View {
 
     // MARK: Merc (`MercPipeline`)
 
-    /// Nil in a thread with a help card: he keeps still there.
-    private var liveMerc: MercMotion? { MercChatSnapshot.isQuiet(messages) ? nil : merc }
+    /// Nil in a thread with a help card, under a reply or in place of a
+    /// question: he keeps still there.
+    private var liveMerc: MercMotion? {
+        MercChatSnapshot.isQuiet(messages) || cardHelp.values.contains(.support) ? nil : merc
+    }
 
     #if os(iOS)
     /// The reply he stands over: the latest one that is drawn.
@@ -1708,6 +1735,17 @@ struct MessageListView: View {
         }
     }
     #endif
+
+    /// The replies with no bubble of the student's right above them. Decided
+    /// by the thread alone, so a turn keeps its height as it gets older.
+    static func repliesWithMercRoom(_ messages: [ChatMessage], covered: Set<UUID>) -> Set<UUID> {
+        var rooms: Set<UUID> = [], followsStudent = false
+        for message in messages where !covered.contains(message.id) {
+            if message.role == .assistant, !followsStudent { rooms.insert(message.id) }
+            followsStudent = message.role == .user
+        }
+        return rooms
+    }
 
     /// Whether the card that just came will be in view: what the scroll rules
     /// say, asked with the place its outline had.
@@ -2007,12 +2045,13 @@ struct MessageListView: View {
             .accessibilityLabel("Retry sending the last message")
             .accessibilityValue(RetryCountdown.accessibilityValue(secondsLeft: retrySecondsLeft))
             .announcesRetryReady(secondsLeft: retrySecondsLeft)
-            .overlay(alignment: .leading) {
+            .overlay(alignment: .bottomLeading) {
                 if liveMerc != nil {
+                    let place = MercStageSize.home
                     Color.clear
-                        .frame(width: MercStageSize.width, height: MercStageSize.height)
+                        .frame(width: place.width, height: place.height)
                         .mercSpot(.retry)
-                        .offset(x: -(MercStageSize.width + BrandSpacing.sm))
+                        .offset(x: -(place.width + BrandSpacing.sm))
                         .allowsHitTesting(false)
                 }
             }
@@ -2020,7 +2059,7 @@ struct MessageListView: View {
         }
         // The knot over his head stays clear of the line that says what went
         // wrong. No knot after Stop.
-        .padding(.top, liveMerc == nil || phase == .failed(reason: ChatViewModel.stoppedReason, isRetryable: true) ? 0 : 20)
+        .padding(.top, liveMerc == nil || phase == .failed(reason: ChatViewModel.stoppedReason, isRetryable: true) ? 0 : 44)
         .padding(.bottom, BrandSpacing.sm)
     }
 
@@ -2167,11 +2206,12 @@ struct MessageListView: View {
                              actions: noticingUse(coachActions), isRetrying: cardsRetrying.contains(message.id),
                              helpProgress: cardHelp[message.id], merc: merc, yourTurn: yourTurn,
                              onPartMoved: { part, frame in scroll.cardParts[message.id, default: [:]][part] = frame })
-                    // He has a place of his own in its head, so no room over it.
+                    // He stands in its head; the room over it is below.
                     .mercCardDelivery(merc, spaceAbove: .infinity)
                     .frame(maxWidth: 560, alignment: .leading)
                     .padding(.horizontal, BrandSpacing.lg)
-                    .padding(.top, BrandSpacing.xs)
+                    .padding(.top, self.merc != nil && presentation.hasMercsPlace
+                        ? MercStageSize.overCard - BrandSpacing.sm : BrandSpacing.xs)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id("merc-asks-\(message.id)")
             }

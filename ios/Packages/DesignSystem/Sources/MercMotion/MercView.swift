@@ -13,46 +13,90 @@ import AppKit
 /// the real places on the screen:
 ///
 ///     ChatScreen()                         // composer: .mercSpot(.composer)
-///         .mercStage(motion, size: 44)     // exchange: .mercSpot(.home)
+///         .mercStage(motion)               // exchange: .mercSpot(.home)
 public struct MercView: View {
     private let motion: MercMotion
     private let size: CGFloat
 
-    public init(_ motion: MercMotion, size: CGFloat = 120) {
+    /// `size` is the art box's height; `MercSpec.artHeight` gives it for a
+    /// part or a visible height.
+    public init(_ motion: MercMotion, size: CGFloat) {
         self.motion = motion
         self.size = size
     }
 
     public var body: some View {
-        MercLayer(motion: motion, map: .inline(size: size), margin: size)
+        MercLayer(motion: motion, map: .inline(size: size), margin: size * MercStageMap.inlineReach)
             .frame(width: size * 160 / 180, height: size, alignment: .topLeading)
             .modifier(MercLifecycle(motion: motion))
     }
 }
 
+/// How a mark sets his size.
+public enum MercFit: Sendable {
+    /// As big as his part asks for (`MercSpec.size`), up to the mark's
+    /// height, his soles on its lower edge.
+    case part
+    /// The same, and he waits for the student here: he rests as big as he is
+    /// beside a question.
+    case waiting
+    /// His art box is exactly the mark: a picture of its own, such as the one
+    /// over the empty chat.
+    case fill
+}
+
 public extension View {
     /// Marks this view's bounds as one of Merc's places.
-    func mercSpot(_ spot: MercSpot) -> some View {
-        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) { $0[spot] = $1 }
+    func mercSpot(_ spot: MercSpot, fit: MercFit = .part) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) { $0.set(spot, $1, fit) }
     }
 
     /// Marks a part of this view, which may reach outside it.
     func mercSpot(_ spot: MercSpot, in rect: CGRect) -> some View {
-        transformAnchorPreference(key: MercSpotKey.self, value: .rect(rect)) { $0[spot] = $1 }
+        transformAnchorPreference(key: MercSpotKey.self, value: .rect(rect)) { $0.set(spot, $1, .part) }
     }
 
     /// Marks it only while `isOn`: for one row out of many.
     func mercSpot(_ spot: MercSpot, when isOn: Bool) -> some View {
-        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) { spots, bounds in
-            if isOn { spots[spot] = bounds }
+        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) { marks, bounds in
+            if isOn { marks.set(spot, bounds, .part) }
+        }
+    }
+
+    /// Text, a bubble or a control near him: he never flies over it, and
+    /// nothing that falls from him lies on it. Mark what is around his places
+    /// now, not the whole page.
+    func mercKeepsClear(when isOn: Bool = true) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) { marks, bounds in
+            if isOn { marks.keepClear.append(bounds) }
+        }
+    }
+
+    /// The same for a part of this view.
+    func mercKeepsClear(in rect: CGRect, when isOn: Bool = true) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .rect(rect)) { marks, bounds in
+            if isOn { marks.keepClear.append(bounds) }
+        }
+    }
+
+    /// The part of the page his places scroll in: he goes under its edges
+    /// with them, and near the top he is no taller than what is left there.
+    /// `fade`: how much of its lower end the page fades out over. `hand`: kept
+    /// up to date by the page, where it can tell; without one every scroll
+    /// counts as the student's.
+    func mercWindow(fade: CGFloat = 0, hand: MercScrollHand? = nil) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) {
+            $0.window = $1
+            $0.fade = fade
+            $0.hand = hand
         }
     }
 
     /// Draws Merc over this view, at the places marked inside it with
     /// `mercSpot(_:)`. The overlay never takes a touch. He isn't drawn while
     /// `.home` is not marked.
-    func mercStage(_ motion: MercMotion, size: CGFloat = 44) -> some View {
-        environment(\.mercStageSize, size).modifier(MercStage(motion: motion, size: size))
+    func mercStage(_ motion: MercMotion) -> some View {
+        environment(\.isOnMercStage, true).modifier(MercStage(motion: motion))
     }
 
     /// Any touch in the window (or key, on the Mac) ends a celebration. It
@@ -62,34 +106,73 @@ public extension View {
     }
 }
 
+/// Whether the student is moving the page Merc stands on, by finger or by the
+/// swing after it. His size waits for that; it follows the app's own scrolls.
+@MainActor
+public final class MercScrollHand {
+    public var isScrolling = false
+
+    public init() {}
+}
+
 extension EnvironmentValues {
-    /// Merc's height on the stage around this view, or 0 without one.
-    @Entry var mercStageSize: CGFloat = 0
+    /// Whether this view is inside a `mercStage`.
+    @Entry var isOnMercStage = false
 }
 
 struct MercSpotKey: PreferenceKey {
-    static let defaultValue: [MercSpot: Anchor<CGRect>] = [:]
-    static func reduce(value: inout [MercSpot: Anchor<CGRect>], nextValue: () -> [MercSpot: Anchor<CGRect>]) {
-        value.merge(nextValue()) { $1 }
+    struct Marks {
+        var spots: [MercSpot: Anchor<CGRect>] = [:]
+        var fits: [MercSpot: MercFit] = [:]
+        var keepClear: [Anchor<CGRect>] = []
+        var window: Anchor<CGRect>?
+        var fade: CGFloat = 0
+        var hand: MercScrollHand?
+
+        mutating func set(_ spot: MercSpot, _ bounds: Anchor<CGRect>, _ fit: MercFit) {
+            spots[spot] = bounds
+            fits[spot] = fit
+        }
+    }
+
+    static let defaultValue = Marks()
+    static func reduce(value: inout Marks, nextValue: () -> Marks) {
+        let next = nextValue()
+        value.fits.merge(next.fits) { $1 }
+        value.spots.merge(next.spots) { $1 }
+        value.keepClear += next.keepClear
+        if let window = next.window { (value.window, value.fade, value.hand) = (window, next.fade, next.hand) }
     }
 }
 
 private struct MercStage: ViewModifier {
     let motion: MercMotion
-    let size: CGFloat
 
     func body(content: Content) -> some View {
-        content.overlayPreferenceValue(MercSpotKey.self) { anchors in
+        content.overlayPreferenceValue(MercSpotKey.self) { marks in
             GeometryReader { proxy in
                 let map = MercStageMap(bounds: CGRect(origin: .zero, size: proxy.size),
-                                       rects: anchors.mapValues { proxy[$0] }, size: size,
-                                       peeksElsewhere: anchors[.pill] != nil)
-                MercLayer(motion: motion, map: map, margin: 0)
-                    .modifier(MercLifecycle(motion: motion, isOnStage: map.shows(motion.state.place)))
+                                       window: marks.window.map { proxy[$0] },
+                                       rects: marks.spots.mapValues { proxy[$0] }, fits: marks.fits,
+                                       keepClear: marks.keepClear.map { proxy[$0] },
+                                       peeksElsewhere: marks.spots[.pill] != nil)
+                MercLayer(motion: motion, map: map, margin: 0, isShown: map.shows(motion.state.place),
+                          fade: marks.window == nil ? 0 : marks.fade, hand: marks.hand)
+                    .modifier(MercLifecycle(motion: motion))
             }
-            .clipped()
+            // The keyboard makes the stage shorter at once, before the page has
+            // moved: over a list, the list's own lower end is where he stops.
+            .clipShape(StageClip(below: marks.window == nil ? 0 : 1000))
             .allowsHitTesting(false)
         }
+    }
+}
+
+/// The stage's bounds, and this much more under them.
+private struct StageClip: Shape {
+    let below: CGFloat
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + below))
     }
 }
 
@@ -97,7 +180,7 @@ private extension MercStageMap {
     /// Whether the place he rests at is on the stage right now.
     func shows(_ place: MercSpot) -> Bool {
         guard let stand = stand(place) else { return false }
-        return bounds.insetBy(dx: -stand.height / 2, dy: -stand.height / 2).contains(CGPoint(x: stand.x, y: stand.y))
+        return open.insetBy(dx: -30, dy: 0).intersects(MercFigure.body(x: stand.x, feet: stand.feet, visible: min(stand.room, 80)))
     }
 }
 
@@ -108,26 +191,63 @@ struct MercLayer: View {
     let map: MercStageMap
     /// How far the effects may reach outside this view.
     let margin: CGFloat
-    @State private var memory = MercPlaceMemory()
+    /// Whether he is in view. Worked out from the marks on every pass, never
+    /// sent to `motion` with `onChange`: a mark that goes and comes back in
+    /// one frame makes SwiftUI drop the second change, and he stood frozen,
+    /// half faded, until the page next moved.
+    var isShown = true
+    /// On a stage: he ends where the page does, over this much. Nil: nothing
+    /// cuts him off.
+    var fade: CGFloat?
+    var hand: MercScrollHand?
+    @State private var performer = MercPerformer()
+    /// Where the page ended when it last stood still. The keyboard makes the
+    /// stage and the list shorter at once and the screen follows, so his
+    /// lower edge needs frames to get there (`MercPerformer.bottom`), even if
+    /// he is at rest or his place already counts as out of view.
+    @State private var settledEnd: CGFloat?
 
     var body: some View {
-        let runs = motion.drawsFrames
-        TimelineView(.animation(minimumInterval: interval, paused: !runs)) { context in
-            // A paused timeline's date is old; a still Merc is drawn settled.
-            let now = runs ? motion.clock.time(context.date) : motion.clock.now()
-            let frame = MercChoreography.frame(motion.state, sway: motion.sway, map: memory.recall(motion.state, map), now: now,
-                                               reduceMotion: motion.reduceMotion, lowPower: motion.lowPower)
-            MercFrameView(frame: frame, margin: margin)
+        let end = map.window == nil ? nil : map.open.maxY
+        let settles = end != nil && settledEnd != nil && settledEnd != end
+        let runs = (motion.drawsFrames && isShown) || settles
+        MercFrames(runs: runs, isSlow: isSlow) {
+            let frame = frame(motion.clock.now(), runs: runs)
+            if let fade {
+                MercFrameView(frame: frame, margin: margin).mask(alignment: .topLeading) {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: fade)
+                    }
+                    .frame(width: map.open.width, height: max(frame.bottom - map.open.minY, fade))
+                    .offset(y: map.open.minY)
+                }
+            } else {
+                MercFrameView(frame: frame, margin: margin)
+            }
+        }
+        .task(id: end) {
+            if settledEnd != nil { try? await Task.sleep(for: .milliseconds(300)) }
+            if !Task.isCancelled { settledEnd = end }
         }
         #if DEBUG
         .overlay(alignment: .topLeading) { if MercDebug.probe { MercProbe(motion: motion) } }
         #endif
     }
 
-    /// The idle float is slow enough for 30 frames a second.
-    private var interval: Double? {
+    private func frame(_ now: TimeInterval, runs: Bool) -> MercFrame {
+        let frame = performer.frame(motion.state, sway: motion.sway, map: map, now: now,
+                                    reduceMotion: motion.reduceMotion, lowPower: motion.lowPower,
+                                    byHand: hand?.isScrolling ?? true, isStill: !runs)
+        #if DEBUG
+        if motion.hidesEffects { return MercFrame(figure: frame.figure, bottom: frame.bottom) }
+        #endif
+        return frame
+    }
+
+    private var isSlow: Bool {
         let state = motion.state
-        return state.reaction == nil && state.companions.isEmpty && !state.phase.isPipeline ? 1.0 / 30 : nil
+        return state.reaction == nil && state.companions.isEmpty && !state.phase.isPipeline
     }
 }
 
@@ -146,13 +266,15 @@ struct MercFrameView: View {
                 .equatable()
                 .padding(-margin)
             if let figure = frame.figure {
-                Merc(state: figure.face, size: figure.height, rig: figure.rig)
+                Merc(state: .idle, size: figure.height, rig: figure.rig)
                     .rotationEffect(.degrees(figure.spin))
                     // Faded as one picture; otherwise his layers show through
                     // each other.
                     .compositingGroup()
                     .opacity(figure.opacity)
                     .position(x: figure.x, y: figure.y)
+                    .id(frame.cut)
+                    .transition(.identity)
             }
             MercEffectsCanvas(particles: frame.particles, lens: frame.lens, knot: frame.knot, inset: margin)
                 .equatable()
@@ -166,7 +288,6 @@ struct MercFrameView: View {
 /// the background. Also passes on a change to Reduce Motion or Low Power.
 private struct MercLifecycle: ViewModifier {
     let motion: MercMotion
-    var isOnStage = true
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -174,12 +295,11 @@ private struct MercLifecycle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear {
-                motion.setVisible(isOnStage)
+                motion.setVisible(true)
                 motion.setActive(isActive(scenePhase))
                 motion.readConditions()
             }
             .onDisappear { motion.setVisible(false) }
-            .onChange(of: isOnStage) { _, shown in motion.setVisible(shown) }
             .onChange(of: scenePhase) { _, phase in motion.setActive(isActive(phase)) }
             .onChange(of: reduceMotion) { _, _ in motion.readConditions() }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
@@ -190,7 +310,7 @@ private struct MercLifecycle: ViewModifier {
                 guard let window = proxy.bounds(of: .scrollView) else { return true }
                 return window.intersects(CGRect(origin: .zero, size: proxy.size))
             } action: { shown in
-                motion.setVisible(shown && isOnStage)
+                motion.setVisible(shown)
             }
     }
 

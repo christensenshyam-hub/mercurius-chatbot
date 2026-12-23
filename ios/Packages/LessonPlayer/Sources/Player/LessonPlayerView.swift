@@ -351,6 +351,7 @@ struct FinishStepView: View {
     var headingFocused: AccessibilityFocusState<Bool>.Binding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var celebrated = false
+    @State private var merc = MercMotion(isOffstage: true)
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     /// Merc first, then each part a stagger later, once the step has come in.
@@ -360,12 +361,9 @@ struct FinishStepView: View {
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
             HStack {
                 Spacer()
-                MercMascot(.celebrate, size: 120, idleLife: !reduceMotion)
-                    .accessibilityHidden(true)
-                    .scaleEffect(celebrated || reduceMotion ? 1 : 0.6)
+                MercHero(merc, .milestone, after: reduceMotion ? 0 : arrives(0))
                 Spacer()
             }
-            .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(0))
             Text(finish.heading)
                 .font(BrandFont.roundedTitle)
                 .foregroundStyle(BrandColor.text)
@@ -405,11 +403,6 @@ struct FinishStepView: View {
             .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(4))
         }
         .haptic(.success, trigger: celebrated) { _, new in new }
-        .onAppear {
-            // Merc springs up to full size as he arrives.
-            let spring = Motion.resolved(.spring(duration: Motion.Duration.slow, bounce: 0.3),
-                                         reduceMotion: reduceMotion, fallback: .none)
-            withAnimation(spring?.delay(arrives(0))) { celebrated = true }
-        }
+        .onAppear { celebrated = true }
     }
 }

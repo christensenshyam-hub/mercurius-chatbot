@@ -1,8 +1,8 @@
 import SwiftUI
-import DesignSystem
-#if DEBUG
 import ChatFeature
 import CurriculumFeature
+import DesignSystem
+#if DEBUG
 import EngagementFeature
 import MercuriusActivity
 import NetworkingKit
@@ -34,6 +34,15 @@ public struct RootView: View {
     /// (`LaunchResume`), or nil for Home.
     @State private var resumeTab: AppShellView.Tab?
 
+    /// First Light, while it covers the first screen (`FirstLightLaunch`).
+    @State private var opening: FirstLightRun?
+    /// The app was left since it opened: too late for an opening.
+    @State private var wasLeft = false
+    /// Nil until the gate has read the age range. Until then a launch that
+    /// may open with First Light shows the same plain navy as the system's
+    /// launch screen, and never the usual welcome in front of it.
+    @State private var opensPlain: Bool?
+
     private enum BootstrapState: Equatable {
         case loading
         case ready
@@ -43,6 +52,8 @@ public struct RootView: View {
     public init() {}
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     public var body: some View {
         #if DEBUG
@@ -221,6 +232,9 @@ public struct RootView: View {
     }
     #endif
 
+    /// A link goes where it asks: First Light is over.
+    private func endOpening() { opening?.finish(.interrupted) }
+
     @ViewBuilder private var mainBody: some View {
         ZStack {
             BrandColor.background.ignoresSafeArea()
@@ -229,8 +243,14 @@ public struct RootView: View {
             case .loading:
                 loadingView
             case .ready:
-                AppEntryView(resumeTab: resumeTab)
-                    .transition(.opacity)
+                // In a stack: the page's own `.transition(.opacity)`, further
+                // in, would be used here instead of this one.
+                ZStack { AppEntryView(resumeTab: resumeTab, onLink: endOpening) }
+                    .modifier(OutOfLaunch())
+                    .transition(.identity)
+                    .environment(\.isUnderFirstLight, opening != nil)
+                    .accessibilityHidden(opening != nil)
+                    .allowsHitTesting(opening == nil)
             case .failed(let reason):
                 failureView(reason: reason)
             }
@@ -243,6 +263,28 @@ public struct RootView: View {
             #endif
         }
         .animation(.easeOut(duration: 0.2), value: bootstrapState)
+        #if os(iOS)
+        .overlayPreferenceValue(FirstLightHeaderKey.self) { header in
+            GeometryReader { proxy in
+                if let opening {
+                    let origin = proxy.frame(in: .global).origin
+                    FirstLightView(opening, tagline: IdentityCopy.line,
+                                   header: header.map { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) })
+                }
+            }
+        }
+        // An access check comes first, and an app that was left opens on the
+        // real screen. A link ends it too (`AppEntryView.onLink`).
+        .onChange(of: env.gate.ageLock.isStopped) { _, stopped in if stopped { opening?.finish(.interrupted) } }
+        .onChange(of: env.pendingLessonId) { _, id in if id != nil { opening?.finish(.interrupted) } }
+        .onChange(of: scenePhase) { old, phase in
+            guard phase == .background || (old == .active && phase != .active) else { return }
+            wasLeft = true
+            opening?.finish(.interrupted)
+        }
+        .onChange(of: reduceMotion) { _, on in if on { opening?.finish(.interrupted) } }
+        .onChange(of: voiceOver) { _, on in if on { opening?.finish(.interrupted) } }
+        #endif
         .preferredColorScheme(BrandAppearance.colorScheme)
         .task { await bootstrap() }
         // "Got it" couldn't store an ID (`AppGate.agree`).
@@ -306,7 +348,7 @@ public struct RootView: View {
         // launch screen would only flash for a frame.
         Color.clear
         #else
-        MercLaunchScreen()
+        if opensPlain ?? firstLightLaunch.plays { Color.clear } else { MercLaunchScreen() }
         #endif
     }
 
@@ -375,6 +417,11 @@ public struct RootView: View {
         #else
         if case .ready = result {
             let gateShows = gateShowsAtLaunch
+            if startsFirstLight(gateShows: gateShows) {
+                bootstrapState = .ready
+                return
+            }
+            opensPlain = false
             let resume = LaunchResume.tab(
                 store: env.lastActivityStore,
                 gateShows: gateShows
@@ -388,6 +435,52 @@ public struct RootView: View {
         bootstrapState = result
         #endif
     }
+
+    #if os(iOS)
+    /// What is known before the gate has read anything.
+    private var firstLightLaunch: FirstLightLaunch {
+        var launch = FirstLightLaunch(defaults: .standard, flags: env.r2Flags)
+        #if DEBUG
+        switch FirstLightLaunch.asked(ProcessInfo.processInfo.arguments) {
+        case .automatic: break
+        case .never: launch.isRouted = true
+        case .replay:
+            let system = launch
+            launch = FirstLightLaunch()
+            launch.reducesMotion = system.reducesMotion
+            launch.usesVoiceOver = system.usesVoiceOver
+        }
+        #endif
+        return launch
+    }
+
+    /// Puts First Light over the first screen if this is the first launch, and
+    /// remembers that the first run was shown.
+    private func startsFirstLight(gateShows: Bool) -> Bool {
+        var launch = firstLightLaunch
+        var remembers = true
+        #if DEBUG
+        remembers = FirstLightLaunch.asked(ProcessInfo.processInfo.arguments) != .replay
+        #endif
+        if remembers {
+            // Written for someone who is past the first run too: after they
+            // update and later delete everything, they are still not new.
+            defer { UserDefaults.standard.set(true, forKey: FirstLightLaunch.presentedKey) }
+            guard gateShows else { return false }
+            launch.isStopped = env.gate.ageLock.isStopped
+            launch.hasAgeRange = env.gate.ageLock.band != nil
+            launch.hasProgress = CurriculumTrack.allCases.contains { env.progressStore.totalCompleted(in: $0) > 0 }
+            // An ID that can't be read is not a sign of a new student.
+            do { launch.hasID = try env.sessionIdentity.existing() != nil } catch { launch.hasID = true }
+        }
+        #if DEBUG
+        FirstLightLaunch.logger.info("First Light plays: \(launch.plays) \(String(describing: launch), privacy: .public)")
+        #endif
+        guard launch.plays, !wasLeft else { return false }
+        opening = FirstLightRun { _ in opening = nil }
+        return true
+    }
+    #endif
 
     private var gateShowsAtLaunch: Bool {
         AppEntryView.gateShowsAtLaunch(isStopped: env.gate.ageLock.isStopped)
@@ -560,3 +653,35 @@ private struct CrisisPreviewTools: ToolsProviding {
     }
 }
 #endif
+
+/// The page comes out of the launch screen's navy. It is there at once and a
+/// veil fades off it: faded in itself, it went through the black behind the
+/// tabs, and Merc's layers showed through each other.
+private struct OutOfLaunch: ViewModifier {
+    @State private var isIn = false
+    /// Then the veil is taken away: clear, it still counted as something in
+    /// front of the page's buttons, for VoiceOver too.
+    @State private var isOver = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if !isOver {
+                    BrandColor.background
+                        .opacity(isIn ? 0 : 1)
+                        .animation(.easeOut(duration: 0.2), value: isIn)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .task {
+                // Once the page is drawn: making it holds the app up for
+                // longer than the fade takes.
+                try? await Task.sleep(for: .milliseconds(20))
+                isIn = true
+                try? await Task.sleep(for: .milliseconds(250))
+                isOver = true
+            }
+    }
+}

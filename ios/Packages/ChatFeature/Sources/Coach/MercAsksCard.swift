@@ -75,6 +75,14 @@ struct MercAsksPresentation: Equatable {
         }
     }
 
+    /// Merc has a place in its head.
+    var hasMercsPlace: Bool {
+        switch style {
+        case .pending, .full, .closed: return true
+        default: return false
+        }
+    }
+
     static func make(card: CoachCardState, isActive: Bool, canInteract: Bool, canRetry: Bool,
                      readOnly: Bool = false) -> MercAsksPresentation {
         if readOnly {
@@ -226,6 +234,16 @@ struct MercAsksCard: View {
                 RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
                     .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1)
             )
+            .background {
+                // All of it but its head, which is his.
+                if merc != nil {
+                    GeometryReader { card in
+                        let head: CGFloat = 32
+                        Color.clear.mercKeepsClear(in: CGRect(x: 0, y: head, width: card.size.width,
+                                                              height: max(card.size.height - head, 0)))
+                    }
+                }
+            }
     }
 
     /// One of the parts the list scrolls to. The mark reaches a little below

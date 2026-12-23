@@ -6,6 +6,9 @@ import SwiftUI
 /// the name on screen, for a recording. DEBUG only.
 public struct MercGalleryView: View {
     @State private var model = MercGalleryModel()
+    /// First Light over the gallery: nothing about the first run is read or
+    /// remembered.
+    @State private var firstLight: FirstLightRun?
 
     public init() {}
 
@@ -13,8 +16,9 @@ public struct MercGalleryView: View {
         VStack(spacing: 0) {
             header
             MercGalleryStage(model: model)
-                .mercStage(model.motion, size: 52)
-                .frame(maxHeight: model.isAutoplaying ? .infinity : 350)
+                .redacted(reason: model.isBare ? .placeholder : [])
+                .mercStage(model.motion)
+                .frame(maxHeight: model.isAutoplaying ? .infinity : 380)
                 .clipped()
             if !model.isAutoplaying { controls }
         }
@@ -22,6 +26,11 @@ public struct MercGalleryView: View {
         .foregroundStyle(BrandColor.text)
         .preferredColorScheme(.dark)
         .mercSkipsOnTouch(model.motion)
+        .overlay {
+            if let firstLight {
+                FirstLightView(firstLight, tagline: "Get the answer. Check it. Prove you know it.", header: nil)
+            }
+        }
         .task {
             if MercDebug.galleryAutoplay { await model.playAll() }
             if let demo = MercDebug.galleryPlay.flatMap(MercDemo.init(rawValue:)) { model.play(demo) }
@@ -30,7 +39,7 @@ public struct MercGalleryView: View {
 
     private var header: some View {
         VStack(spacing: 2) {
-            Text(model.demo.title).font(.system(.title3, design: .rounded).weight(.bold))
+            Text(model.isBare ? "?" : model.demo.title).font(.system(.title3, design: .rounded).weight(.bold))
                 .accessibilityIdentifier("merc.gallery.title")
             Text(model.caption).font(.system(.caption, design: .monospaced)).foregroundStyle(BrandColor.textSecondary)
                 .accessibilityIdentifier("merc.gallery.caption")
@@ -45,8 +54,11 @@ public struct MercGalleryView: View {
                 Toggle("Short version", isOn: $model.isShort).accessibilityIdentifier("merc.gallery.short")
                 Toggle("Reduce Motion", isOn: $model.reduceMotion).accessibilityIdentifier("merc.gallery.reduce")
                 Toggle("Low Power Mode", isOn: $model.lowPower).accessibilityIdentifier("merc.gallery.lowPower")
+                Toggle("Hide labels and effects", isOn: $model.isBare).accessibilityIdentifier("merc.gallery.bare")
                 Button("Auto-play all") { Task { await model.playAll() } }
                     .accessibilityIdentifier("merc.gallery.playAll")
+                Button("First Light") { firstLight = FirstLightRun { _ in firstLight = nil } }
+                    .accessibilityIdentifier("merc.gallery.firstLight")
             }
             ForEach([1, 2, 3], id: \.self) { group in
                 Section("Group \(group)") {
@@ -71,7 +83,7 @@ public struct MercGalleryView: View {
 
 /// One replay button: a row of the spec's table, or half of one.
 enum MercDemo: String, CaseIterable, Identifiable {
-    case hover, dash, thinking, writing, delivery, belowFold, wingFlare, headTilt, tangled
+    case hover, dash, thinking, writing, delivery, crowded, belowFold, wingFlare, nod, headTilt, tangled
     case hands, checking, perch, laurel, wreath, sideBySide
     case flyIn, leanIn, loop
 
@@ -84,9 +96,10 @@ enum MercDemo: String, CaseIterable, Identifiable {
         case .dash: return [.dash]
         case .thinking: return [.thinking]
         case .writing: return [.writing]
-        case .delivery: return [.specialDelivery]
+        case .delivery, .crowded: return [.specialDelivery]
         case .belowFold: return [.peek]
         case .wingFlare: return [.wingFlare]
+        case .nod: return [.nod]
         case .headTilt: return [.headTilt]
         case .tangled: return [.tangledScroll, .knotPull]
         case .hands: return [.handsBehindBack, .stepAside]
@@ -105,6 +118,7 @@ enum MercDemo: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .crowded: return "Special delivery, no clear way"
         case .belowFold: return "Special delivery, below the fold"
         case .checking: return "Checking, then The Seal"
         default: return moves[0].title
@@ -136,6 +150,11 @@ final class MercGalleryModel {
     }
     var lowPower = false {
         didSet { switches.lowPower = lowPower; motion.readConditions() }
+    }
+
+    /// Merc and nothing else: no name, no words, no effects.
+    var isBare = false {
+        didSet { motion.hidesEffects = isBare }
     }
 
     // What the pretend conversation shows.
@@ -208,7 +227,7 @@ final class MercGalleryModel {
         for move in MercMove.allCases { session.set(move, played: isShort) }
         words = [.dash, .thinking, .writing, .hover, .flyIn, .leanIn, .loop].contains(demo) ? 0 : 20
         hasMessage = ![.dash, .flyIn, .leanIn, .loop, .hover].contains(demo)
-        hasCard = [.wingFlare, .headTilt].contains(demo)
+        hasCard = [.wingFlare, .nod, .headTilt].contains(demo)
         hasError = false
         isCovered = false
         isChecked = false
@@ -216,12 +235,15 @@ final class MercGalleryModel {
         studyDays = 2
         skill = "gallery-\(runs)"
         tapped = "none"
-        motion.reset()
+        // His entrance starts off the page: nobody may see him there first.
+        motion.reset(isOffstage: demo == .flyIn && !reduceMotion)
+        // Feedback is given on a card he is already at.
+        if hasCard { motion.send(.cardReady(onScreen: true)) }
     }
 
     private func run(_ demo: MercDemo, place: String = "") async {
         stage(demo, place: place)
-        guard await wait(0.6) else { return }
+        guard await wait(demo == .flyIn ? 0.2 : 0.9) else { return }
         switch demo {
         case .hover:
             _ = await wait(7)
@@ -244,7 +266,7 @@ final class MercGalleryModel {
             }
             motion.send(.streamEnded)
             _ = await wait(0.9)
-        case .delivery:
+        case .delivery, .crowded:
             hasCard = true
             motion.send(.cardReady(onScreen: true))
             _ = await wait(1.6)
@@ -253,6 +275,10 @@ final class MercGalleryModel {
             _ = await wait(2.2)
         case .wingFlare:
             motion.send(.firstTryCorrect)
+            _ = await wait(1.5)
+        case .nod:
+            motion.send(.cardClosed)
+            motion.send(.laterCorrect)
             _ = await wait(1.5)
         case .headTilt:
             motion.send(.wrongAnswer)
@@ -337,7 +363,8 @@ private struct MercGalleryStage: View {
                     .frame(maxWidth: .infinity)
             }
             if isHero {
-                Color.clear.frame(width: 107, height: 120).mercSpot(.home)
+                let height = MercSpec.artHeight(.onboarding)
+                Color.clear.frame(width: height * 160 / 180, height: height).mercSpot(.home, fit: .fill)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 if model.hasMessage { exchange }
@@ -360,7 +387,7 @@ private struct MercGalleryStage: View {
         VStack(alignment: .leading, spacing: 8) {
             bubble("Which reactant runs out first?")
             HStack(alignment: .top, spacing: 8) {
-                Color.clear.frame(width: 44, height: 50).mercSpot(.home)
+                Color.clear.frame(width: 44, height: MercSpec.size(.asking).target).mercSpot(.home)
                 VStack(alignment: .leading, spacing: 6) {
                     if model.hasError {
                         HStack {
@@ -369,9 +396,13 @@ private struct MercGalleryStage: View {
                         }
                         .padding(.top, 18)
                     } else {
+                        // Crowded: the answer reaches across his way down.
                         Text(Self.answer.prefix(model.words).joined(separator: " "))
+                            .padding(.leading, model.demo == .crowded ? -52 : 0)
+                            .padding(.top, model.demo == .crowded ? 64 : 0)
                             .font(.system(.footnote))
                             .frame(maxWidth: .infinity, minHeight: model.hasCard ? nil : 64, alignment: .topLeading)
+                            .mercKeepsClear(when: model.words > 0)
                             .mercFrostedCommit(motion, isCovered: model.isCovered, label: "Show the answer") {
                                 model.sendCommitted()
                             }
@@ -396,6 +427,7 @@ private struct MercGalleryStage: View {
             .font(.system(.footnote, design: .rounded))
             .padding(10)
             .background(BrandColor.userBubble, in: RoundedRectangle(cornerRadius: 14))
+            .mercKeepsClear()
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 

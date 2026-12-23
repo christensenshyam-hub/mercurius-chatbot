@@ -211,7 +211,7 @@ struct EmptyChatView: View {
         if let merc {
             Color.clear
                 .frame(width: size * 160 / 180, height: size)
-                .mercSpot(.home)
+                .mercSpot(.home, fit: .fill)
                 .background { MercGlow(height: size) }
                 .contentShape(Rectangle())
                 .onLongPressGesture { merc.send(.longPressed) }

@@ -95,7 +95,7 @@ struct GateStepContainer<Content: View, CTA: View>: View {
         #endif
         return VStack(spacing: BrandSpacing.xl) {
             if !headingScrolls {
-                heading
+                heading.measuresGateStep()
             }
 
             ScrollViewReader { proxy in
@@ -103,9 +103,10 @@ struct GateStepContainer<Content: View, CTA: View>: View {
                     ScrollView {
                         VStack(spacing: BrandSpacing.xl) {
                             if headingScrolls {
-                                heading
+                                heading.measuresGateStep()
                             }
                             content()
+                                .measuresGateStep()
                                 .frame(maxWidth: .infinity)
                                 .padding(.horizontal, BrandSpacing.xl)
                         }
@@ -141,7 +142,7 @@ struct GateStepContainer<Content: View, CTA: View>: View {
                 }
             }
 
-            GatePinnedCTA(content: cta)
+            GatePinnedCTA(content: cta).measuresGateStep()
         }
     }
 
@@ -364,7 +365,7 @@ private struct GateRestScreen<Note: View, CTA: View>: View {
                     MercMascot(mercState, size: 112, idleLife: !night.reduceMotion)
                         .accessibilityHidden(true)
                     #else
-                    MercMascot(mercState, size: 150)
+                    MercMascot(mercState, size: MercSpec.artHeight(.onboarding))
                         .accessibilityHidden(true)
                     #endif
                 }
@@ -420,8 +421,12 @@ struct MeetMercStep: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if os(macOS)
     @State private var entered = false
     @State private var mercState: MercState = .idle
+    #else
+    @State private var merc = MercMotion(isOffstage: true)
+    #endif
 
     var body: some View {
         // Scrolls once the copy outgrows the screen, with Continue pinned
@@ -437,12 +442,9 @@ struct MeetMercStep: View {
                     .offset(y: entered ? 0 : 36)
                     .accessibilityHidden(true)
                 #else
-                MercMascot(mercState, size: dynamicTypeSize.isAccessibilitySize ? 150 : 216,
-                           emphasis: .softGlow, idleAntics: true, pokeable: true)
-                    .scaleEffect(entered ? 1 : 0.4, anchor: .bottom)
-                    .opacity(entered ? 1 : 0)
-                    .offset(y: entered ? 0 : 36)
-                    .accessibilityHidden(true)
+                // At the largest text the words need the room more.
+                MercHero(merc, .greeting, visible: dynamicTypeSize.isAccessibilitySize ? MercSpec.size(.onboarding).range.lowerBound : nil,
+                         hasGlow: true)
                 #endif
 
                 VStack(spacing: BrandSpacing.md) {
@@ -475,13 +477,14 @@ struct MeetMercStep: View {
                 .macDefaultAction()
                 .accessibilityIdentifier("onboarding.continue")
         }
+        #if os(macOS)
         .onAppear(perform: enter)
+        #endif
     }
 
+    #if os(macOS)
     private func enter() {
-        #if os(macOS)
         let reduceMotion = self.reduceMotion || Night.debugReduceMotion
-        #endif
         guard !reduceMotion else {
             entered = true
             return
@@ -493,6 +496,20 @@ struct MeetMercStep: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) {
             mercState = .idle
         }
+    }
+    #endif
+}
+
+/// What a step's heading, content and buttons need together. The scroll view
+/// between them takes what is left, so its own height says nothing.
+struct GateStepHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value += nextValue() }
+}
+
+private extension View {
+    func measuresGateStep() -> some View {
+        background(GeometryReader { Color.clear.preference(key: GateStepHeightKey.self, value: $0.size.height) })
     }
 }
 
@@ -512,7 +529,13 @@ struct AgeStep: View {
     /// Set once an age is taken, so a double tap or Return plus a click
     /// can't answer twice.
     @State private var answered = false
+    /// The screen inside its safe area, without a keyboard, and what the
+    /// words, the field and the button take of it.
+    @State private var screen = CGSize.zero
+    @State private var bottomInset: CGFloat = 0
+    @State private var needs: CGFloat = 0
     @FocusState private var focused: Bool
+    @Environment(\.isUnderFirstLight) private var isUnderFirstLight
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -536,6 +559,12 @@ struct AgeStep: View {
     var body: some View {
         let isEmpty = AgeEntry.isEmpty(typed)
         let showsHint = Self.showsHint(isEmpty: isEmpty, at: dynamicTypeSize)
+        VStack(spacing: 0) {
+        #if os(iOS)
+        if let size = mercSize {
+            AgeHeaderMerc(visible: size).padding(.top, BrandSpacing.sm)
+        }
+        #endif
         GateStepContainer(
             title: GateDraftCopy.ageTitle,
             subtitle: GateDraftCopy.ageSubtitle,
@@ -557,8 +586,20 @@ struct AgeStep: View {
                     .accessibilityIdentifier("onboarding.ageHint")
             }
         }
-        .task {
-            guard Self.focusesOnAppear(at: dynamicTypeSize, voiceOver: voiceOver) else { return }
+        }
+        .onPreferenceChange(GateStepHeightKey.self) { height in
+            MainActor.assumeIsolated { needs = height }
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onChange(of: proxy.size, initial: true) { _, size in screen = size }
+                    .onChange(of: proxy.safeAreaInsets.bottom, initial: true) { _, inset in bottomInset = inset }
+            }
+            .ignoresSafeArea(.keyboard)
+        }
+        .task(id: isUnderFirstLight) {
+            guard !isUnderFirstLight, Self.focusesOnAppear(at: dynamicTypeSize, voiceOver: voiceOver) else { return }
             // After the step's slide-in: focusing during it drops the slide.
             try? await Task.sleep(for: .milliseconds(350))
             if !Task.isCancelled { focused = true }
@@ -572,6 +613,18 @@ struct AgeStep: View {
             if !Task.isCancelled { revealRequest += 1 }
         }
     }
+
+    #if os(iOS)
+    private var mercSize: CGFloat? {
+        // At the accessibility sizes the words need the room, and a line under
+        // the button comes and goes with the first digit.
+        guard needs > 0, screen.height > 0, !dynamicTypeSize.isAccessibilitySize else { return nil }
+        return AgeHeaderMerc.size(height: screen.height, needs: needs + BrandSpacing.xl * 2 + edgeFadeHeight,
+                                  keyboard: AgeHeaderMerc.keyboard(bottomInset: bottomInset))
+    }
+    /// `GateStepContainer`'s fade, above the button.
+    @ScaledMetric(relativeTo: .body) private var edgeFadeHeight: CGFloat = 40
+    #endif
 
     private struct RevealTrigger: Equatable {
         let focused: Bool
@@ -634,6 +687,10 @@ struct AgeStep: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(GateDraftCopy.ageError)
                     .accessibilityIdentifier("onboarding.ageError")
+                    // It comes and goes; Merc over the question keeps his size.
+                    .background(GeometryReader {
+                        Color.clear.preference(key: GateStepHeightKey.self, value: -($0.size.height + BrandSpacing.sm))
+                    })
             }
         }
         .frame(maxWidth: 320)

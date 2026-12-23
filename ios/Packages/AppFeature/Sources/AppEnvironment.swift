@@ -463,7 +463,7 @@ public final class AppEnvironment: ObservableObject {
         if resets {
             let defaults = UserDefaults.standard
             for key in [ConsentGate.storageKey, OnboardingFlow.storageKey, LegacyAgeBlock.storageKey,
-                        FirstAnswerLimits.storageKey] {
+                        FirstAnswerLimits.storageKey, FirstLightLaunch.presentedKey] {
                 defaults.removeObject(forKey: key)
             }
         }

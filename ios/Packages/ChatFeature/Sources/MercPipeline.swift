@@ -38,7 +38,9 @@ struct MercChatSnapshot: Equatable {
         }
         let turn = messages.last { $0.role == .user }
         turnId = turn?.id
-        isTap = turn?.coachReply?.choiceId != nil
+        // The tap this reply answers, not one further up: "Explain more" after
+        // it has no turn of its own.
+        isTap = turn?.coachReply?.choiceId != nil && messages.suffix(2).contains { $0.id == turn?.id }
         isQuiet = Self.isQuiet(messages) || isClosed
     }
 
@@ -68,9 +70,13 @@ struct MercChatSnapshot: Equatable {
             // Tapped before a word had come.
             if isInFlight, replyId == old.replyId, textCount == 0 { events.append(.firstTokenWait) }
         }
-        if phase == .streaming, textCount > 0, textCount != old.textCount || old.phase != .streaming || replyId != old.replyId {
+        // The words after a tap are on the card, not in a reply he leans over:
+        // he goes on thinking until the result is in.
+        if phase == .streaming, !isTap, textCount > 0, textCount != old.textCount || old.phase != .streaming || replyId != old.replyId {
             events.append(.streaming(tick: textCount))
         }
+        // They do untie the knot a failed try left.
+        if phase == .streaming, isTap, textCount > 0, old.textCount == 0 || replyId != old.replyId { events.append(.errorCleared) }
         if !isInFlight, old.isInFlight {
             // The knot belongs to Try again; Stop is not an error.
             if case .failed(let reason, true) = phase, reason != ChatViewModel.stoppedReason {
@@ -85,23 +91,39 @@ struct MercChatSnapshot: Equatable {
     /// What became of the cards. `isOnScreen`: whether a card that just came
     /// is in view (or will be, once the list has moved).
     /// `revealed`: the reply the commit tap just showed; its card is news then.
+    /// `newest`: the last reply with a card, the only one he stands by.
     static func cardEvents(from old: [UUID: CoachCardState], to new: [UUID: CoachCardState],
-                           revealed: UUID? = nil, isOnScreen: (UUID) -> Bool) -> [MercEvent] {
-        new.compactMap { id, card in
-            if old[id] == nil, id == revealed, card.status == .open { return .cardReady(onScreen: isOnScreen(id)) }
-            guard let before = old[id], before != card, !card.isInvalidated else { return nil }
+                           revealed: UUID? = nil, newest: UUID? = nil, isOnScreen: (UUID) -> Bool) -> [MercEvent] {
+        // Put away, without a result. First: another card may come in the
+        // same update.
+        let putAway = new.contains { id, card in
+            guard let before = old[id], !before.isInvalidated, !before.isClosed else { return false }
+            guard before.status == .open || before.status == .awaitingReply else { return false }
+            return card.isInvalidated || card.status == .dismissed || card.status == .released || card.status == .inactive
+        }
+        return (putAway ? [.cardClosed] : []) + new.flatMap { id, card -> [MercEvent] in
+            if old[id] == nil, id == revealed, card.status == .open { return [.cardReady(onScreen: isOnScreen(id))] }
+            guard let before = old[id], before != card, !card.isInvalidated else { return [] }
             if card.isClosed {
-                guard !before.isClosed, card.resolution?.by != .merc else { return nil }
-                if card.resolution?.firstTry == true { return .firstTryCorrect }
-                return lastResult(card) == .incorrect ? .wrongAnswer : nil
+                guard !before.isClosed else { return [] }
+                // Over first, so he rests as someone who isn't waiting.
+                guard card.resolution?.by != .merc else { return [.cardClosed] }
+                if card.resolution?.firstTry == true { return [.cardClosed, .firstTryCorrect] }
+                switch lastResult(card) {
+                case .correct?: return [.cardClosed, .laterCorrect]
+                case .incorrect?: return [.cardClosed, .wrongAnswer]
+                case .unsure?, nil: return [.cardClosed]
+                }
             }
-            guard card.status == .open, let turn = card.card?.turn else { return nil }
-            guard let turnBefore = before.card?.turn else { return .cardReady(onScreen: isOnScreen(id)) }
-            guard turn > turnBefore else { return nil }
+            guard card.status == .open, let turn = card.card?.turn else { return [] }
+            // Taken up again: they have just tapped it, so it is in view.
+            if before.isSetAside, id == newest { return [.cardReady(onScreen: true)] }
+            guard let turnBefore = before.card?.turn else { return [.cardReady(onScreen: isOnScreen(id))] }
+            guard turn > turnBefore else { return [] }
             switch lastResult(card) {
-            case .unsure?: return .notSure
-            case .incorrect?: return .wrongAnswer
-            case .correct?, nil: return nil
+            case .unsure?: return [.notSure]
+            case .incorrect?: return [.wrongAnswer]
+            case .correct?, nil: return []
             }
         }
     }
@@ -122,7 +144,7 @@ enum MercPracticeEvents {
         guard new.item.itemId == old.item.itemId, !new.isExcluded else { return events }
         if old.result == nil, let result = new.result {
             // `eligible`: the server counts it as a first try, unaided.
-            if result.outcome == .correct, result.eligible { events.append(.firstTryCorrect) }
+            if result.outcome == .correct { events.append(result.eligible ? .firstTryCorrect : .laterCorrect) }
             if result.outcome == .incorrect { events.append(.wrongAnswer) }
         }
         if showsChecked(new), !showsChecked(old) { events.append(.auditPassed) }
@@ -139,7 +161,8 @@ enum MercPracticeEvents {
 
 /// One of Merc's places on the page. Clear while he stands there (the stage
 /// draws him, `mercStage`), else the small still face that was always there.
-/// It is as tall as the face: Merc reaches up out of it into the margin.
+/// It is as tall as the face: Merc reaches up out of it, into room the layout
+/// always keeps there (`MercStageSize`).
 struct MercSlot<Resting: View>: View {
     let merc: MercMotion
     /// `.home` (over the current reply) or `.besideCard` (in the card's head).
@@ -151,16 +174,20 @@ struct MercSlot<Resting: View>: View {
     var guards = false
     @ViewBuilder let resting: Resting
 
+    private var size: CGSize { spot == .besideCard ? MercStageSize.card : MercStageSize.home }
+
     var body: some View {
         resting
             .opacity(isHere ? 0 : 1)
-            .frame(width: MercStageSize.width)
+            // He settles into the badge he leaves, at its size and place, so
+            // the name is never alone; when he comes it is gone at once.
+            .animation(isHere ? nil : .easeOut(duration: 0.14).delay(0.05), value: isHere)
+            .frame(width: size.width)
             .background {
                 // He is taller than the face he stands in for. The mark says so
                 // without making the card (or its VoiceOver frame) any taller.
                 GeometryReader { face in
-                    let mark = CGRect(x: 0, y: face.size.height - MercStageSize.height,
-                                      width: MercStageSize.width, height: MercStageSize.height)
+                    let mark = CGRect(x: 0, y: face.size.height - size.height, width: size.width, height: size.height)
                     Color.clear.mercSpot(spot, in: mark)
                         .mercSpot(guards ? .panel : spot, in: mark)
                 }
@@ -171,18 +198,33 @@ struct MercSlot<Resting: View>: View {
     private var isHere: Bool {
         let place = merc.state.place
         if place == spot || (guards && place == .panel) { return true }
-        // Until he has landed there is no second one where he set off.
-        if let play = merc.state.reaction, play.from == spot, play.to != spot { return true }
         if spot == .home, place == .besideCard { return !hasCard }
         // The Try again row left with the tap on it, before its knot is undone.
         return spot == .home && place == .retry && merc.state.phase.isPipeline
     }
 }
 
-/// Merc's size in a chat or a practice problem.
+/// The room Merc has in a chat or a practice problem. How big he is there is
+/// `MercSpec`'s; these are never less than his part needs, so he isn't
+/// scaled down and nothing on the page has to move for him.
 enum MercStageSize {
-    static let height: CGFloat = 40
-    static let width: CGFloat = 36
+    /// Over a reply: he thinks at 56 points and holds the commit line at 60.
+    static let home = CGSize(width: 36, height: MercSpec.size(.asking).target)
+    /// In the head of a card: up to 78, when the answer is right.
+    static let card = CGSize(width: 44, height: (MercSpec.size(.correct).target * 1.05).rounded(.up))
+    /// Beside a practice verdict.
+    static func verdict(isCorrect: Bool) -> CGSize {
+        CGSize(width: 56, height: isCorrect ? card.height : (MercSpec.size(.asking).target * 1.05).rounded(.up))
+    }
+
+    /// The badge beside a message he isn't at.
+    static let badge = MercSpec.size(.history)
+    /// Kept free over a card: what he needs there less the card's own head.
+    /// Every card has it, so none moves when he comes or goes.
+    static let overCard: CGFloat = card.height - 30
+    /// Kept free over a reply that has no bubble of the student's above it.
+    /// Beside a bubble his side of the page is empty already.
+    static let overReply: CGFloat = home.height - badge.target
 }
 
 #if DEBUG

@@ -14,6 +14,8 @@ private func sample(_ kind: MercEvent.Kind) -> MercEvent {
     case .cardReady: return .cardReady(onScreen: true)
     case .cardSeen: return .cardSeen
     case .firstTryCorrect: return .firstTryCorrect
+    case .laterCorrect: return .laterCorrect
+    case .cardClosed: return .cardClosed
     case .wrongAnswer: return .wrongAnswer
     case .errorShown: return .errorShown
     case .errorCleared: return .errorCleared
@@ -29,6 +31,7 @@ private func sample(_ kind: MercEvent.Kind) -> MercEvent {
     case .studyDayEarned: return .studyDayEarned(count: 3)
     case .notSure: return .notSure
     case .onboardingShown: return .onboardingShown
+    case .milestoneReached: return .milestoneReached
     case .composerFocused: return .composerFocused(true)
     case .longPressed: return .longPressed
     }
@@ -45,6 +48,7 @@ private func recipe(_ move: MercMove) -> [MercEvent] {
     case .peek: return [.cardReady(onScreen: false)]
     case .wingFlare: return [.firstTryCorrect]
     case .headTilt: return [.wrongAnswer]
+    case .nod: return [.laterCorrect]
     case .tangledScroll: return [.errorShown]
     case .knotPull: return [.errorShown, .errorCleared]
     case .handsBehindBack: return [.commitPromptShown]
@@ -309,7 +313,7 @@ struct MercPrecedenceTests {
         rig.send(.wrongAnswer)
         rig.send(.cardReady(onScreen: true))
         #expect(rig.state.companions[.specialDelivery]?.startedAt == rig.now)
-        rig.wait(0.62)
+        rig.wait(MercMove.headTilt.duration(.full) + 0.02)
         #expect(rig.state.reaction?.move == .specialDelivery)
         #expect(rig.state.companions[.specialDelivery] == nil)
     }
@@ -346,13 +350,16 @@ struct MercCelebrationTests {
             rig.flown = []
             rig.send(sample(kind))
             rig.wait(2)
-            for play in rig.plays where play.move.isCelebration { #expect(play.move.celebrates == kind) }
+            for play in rig.plays where play.move.isCelebration {
+                // A finished lesson's page opens his wings too; nothing else may.
+                #expect(play.move.celebrates == kind || (kind == .milestoneReached && play.move == .wingFlare))
+            }
         }
     }
 
     @Test("Never for a wrong answer, an error, a failed check or giving up on one")
     func never() {
-        for event: MercEvent in [.wrongAnswer, .errorShown, .auditFailed, .notSure, .streamEnded, .composerFocused(false)] {
+        for event: MercEvent in [.wrongAnswer, .errorShown, .auditFailed, .notSure, .streamEnded, .laterCorrect, .cardClosed, .composerFocused(false)] {
             var rig = Rig()
             rig.send(event)
             rig.wait(3)
@@ -494,19 +501,19 @@ struct MercChoreographyTests {
             .card: CGRect(x: 14, y: 300, width: 347, height: 180), .panel: CGRect(x: 60, y: 190, width: 300, height: 90),
             .numbers: CGRect(x: 80, y: 260, width: 160, height: 24), .skill: CGRect(x: 90, y: 90, width: 180, height: 44),
             .retry: CGRect(x: 14, y: 220, width: 39, height: 44),
-        ], size: 44)
+        ])
 
     private func each(_ move: MercMove, reduceMotion: Bool = false, lowPower: Bool = false, short: Bool = false,
                       map: MercStageMap = stage, _ check: (MercFrame, TimeInterval) -> Void) {
         var rig = Rig(reduceMotion: reduceMotion)
         if short { rig.played = Set(MercMove.allCases) }
         for event in recipe(move) { rig.send(event) }
-        let start = rig.now
+        let start = rig.now, performer = MercPerformer()
         while rig.now < start + 2.5 {
             var sway = MercSway()
             sway.feed(tick: 1, at: rig.now)
-            check(MercChoreography.frame(rig.state, sway: sway, map: map, now: rig.now,
-                                         reduceMotion: reduceMotion, lowPower: lowPower), rig.now - start)
+            check(performer.frame(rig.state, sway: sway, map: map, now: rig.now,
+                                  reduceMotion: reduceMotion, lowPower: lowPower), rig.now - start)
             rig.wait(1.0 / 60)
         }
     }
@@ -565,24 +572,27 @@ struct MercChoreographyTests {
         }
     }
 
-    @Test("Reduced moves have no particles, lens, travel, tilt or scale", arguments: MercMove.allCases)
+    @Test("Reduced moves hold the same poses and sizes: no particles, lens, travel or turning", arguments: MercMove.allCases)
     func reduced(_ move: MercMove) {
+        typealias Pose = MercSpec.Pose
+        let stills = [Pose.listening, Pose.thinking, Pose.writing, Pose.asking, Pose.helping, Pose.proud, Pose.guarding,
+                      Pose.perched, Pose.checking, Pose.leaning, Pose.tangled]
         var stands: Set<[Double]> = []
         each(move, reduceMotion: true) { frame, _ in
             #expect(frame.particles.isEmpty && frame.trail.points.isEmpty)
             #expect(frame.lens == nil)
             #expect((frame.knot?.pull ?? 0) == 0)
             guard let figure = frame.figure else { return }
-            stands.insert([figure.x, figure.y])
-            let rig = figure.rig
-            #expect(rig.tilt == 0 && rig.lift == 0 && figure.spin == 0)
-            #expect(rig.stretchX == 1 && rig.stretchY == 1 && rig.eyeOpen == 1 && rig.wings == 0)
+            stands.insert([figure.x, figure.feet])
+            #expect(figure.spin == 0)
+            // One of the held stills, whole: never part way between two.
+            #expect(stills.contains(figure.rig))
         }
         // Where he was and where he is, never in between.
         #expect(stands.count <= 3)
     }
 
-    @Test("Once settled he is exactly the still drawing under Reduce Motion")
+    @Test("Under Reduce Motion he settles in his resting pose and asks for no more frames")
     func stillDrawing() {
         var rig = Rig(reduceMotion: true)
         rig.send(.messageSent)
@@ -590,21 +600,22 @@ struct MercChoreographyTests {
         #expect(!rig.state.needsFrames(reduceMotion: true))
         let frame = MercChoreography.frame(rig.state, sway: MercSway(), map: Self.stage, now: rig.now,
                                            reduceMotion: true, lowPower: false)
-        #expect(frame.figure?.rig == .rest)
+        #expect(frame.figure?.rig == MercSpec.Pose.listening)
         #expect(frame.figure?.opacity == 1)
     }
 
-    @Test("Hover floats 3 pt on a 3 second cycle, at any size")
-    func hover() {
-        for size: CGFloat in [44, 120] {
-            var most = 0.0
-            each(.hover, map: .inline(size: size)) { frame, _ in
-                guard let figure = frame.figure else { return }
-                most = max(most, Double(figure.rig.lift) * figure.height / 180)
-            }
-            #expect(abs(most - 3) < 0.05)
+    @Test("Standing, his feet never move and his size never changes",
+          arguments: [MercMove.hover, .thinking, .writing, .checking, .leanIn])
+    func planted(_ move: MercMove) {
+        var feet: Set<Double> = [], places: Set<Double> = [], heights: Set<Double> = []
+        each(move) { frame, t in
+            guard t > 0.5, let figure = frame.figure else { return }
+            feet.insert(figure.feet)
+            places.insert(figure.x)
+            heights.insert(figure.height)
+            #expect(figure.rig.lift == 0 && figure.spin == 0 && figure.rig.leftLeg == 0 && figure.rig.rightLeg == 0)
         }
-        #expect(MercMove.hover.duration(.full) == 3)
+        #expect(feet.count == 1 && places.count == 1 && heights.count == 1)
     }
 
     @Test("Blinks are 4 to 7 seconds apart and always finish")
@@ -618,36 +629,40 @@ struct MercChoreographyTests {
     }
 
     @Test("The dash leaves the composer and lands at his place")
-    func dash() {
+    func dash() throws {
+        let performer = MercPerformer()
         var rig = Rig()
         rig.send(.messageSent)
         func figure() -> MercFigure? {
-            MercChoreography.frame(rig.state, sway: MercSway(), map: Self.stage, now: rig.now,
-                                   reduceMotion: false, lowPower: false).figure
+            performer.frame(rig.state, map: Self.stage, now: rig.now, reduceMotion: false, lowPower: false).figure
         }
-        rig.now += 0.07
-        let start = figure()
-        #expect((start?.y ?? 0) > 440)
-        rig.now += 0.379
-        let end = figure()
-        #expect(abs((end?.x ?? 0) - 33.5) < 0.5)
-        #expect(abs((end?.y ?? 0) - 222) < 0.5)
+        let start = try #require(figure())
+        #expect(abs(start.feet - 510) < 1)
+        // Nothing of him shows on the composer before he moves.
+        #expect(start.opacity == 0)
+        rig.now += 0.449
+        let end = try #require(figure())
+        #expect(abs(end.x - 33.5) < 0.5)
+        #expect(abs(end.feet - 244) < 0.5)
     }
 
     @Test("A cut-off move blends out: no jump between two frames")
-    func noJumps() {
-        var rig = Rig()
-        rig.send(.cardReady(onScreen: true))
-        rig.wait(0.15)
-        func figure() -> MercFigure? {
-            MercChoreography.frame(rig.state, sway: MercSway(), map: Self.stage, now: rig.now,
-                                   reduceMotion: false, lowPower: false).figure
+    func noJumps() throws {
+        for cut in [0.05, 0.15, 0.3, 0.42] {
+            let performer = MercPerformer()
+            var rig = Rig()
+            func figure() -> MercFigure? {
+                performer.frame(rig.state, map: Self.stage, now: rig.now, reduceMotion: false, lowPower: false).figure
+            }
+            _ = figure()
+            rig.send(.cardReady(onScreen: true))
+            for _ in 0..<Int(cut * 120) { _ = figure(); rig.wait(1.0 / 120) }
+            let before = try #require(figure())
+            rig.send(.streaming(tick: 1))
+            let after = try #require(figure())
+            #expect(abs(before.x - after.x) < 0.01 && abs(before.feet - after.feet) < 0.01)
+            #expect(abs(before.height - after.height) < 0.01 && abs(before.spin - after.spin) < 0.01)
         }
-        let before = figure()
-        rig.send(.streaming(tick: 1))
-        let after = figure()
-        #expect(abs((before?.x ?? 0) - (after?.x ?? 99)) < 0.01)
-        #expect(abs((before?.y ?? 0) - (after?.y ?? 99)) < 0.01)
     }
 
     @Test("Sway follows the text and stops when it stalls")
@@ -668,8 +683,8 @@ struct MercChoreographyTests {
         for move in MercMove.allCases {
             each(move, map: .inline(size: 60)) { frame, _ in #expect(frame.figure != nil) }
         }
-        let empty = MercStageMap(bounds: CGRect(x: 0, y: 0, width: 300, height: 300), rects: [:], size: 44)
-        each(.wingFlare, map: empty) { frame, _ in #expect(frame == MercFrame()) }
+        let empty = MercStageMap(bounds: CGRect(x: 0, y: 0, width: 300, height: 300), rects: [:])
+        each(.wingFlare, map: empty) { frame, _ in #expect(frame == MercFrame(bottom: frame.bottom)) }
     }
 }
 
@@ -677,38 +692,47 @@ struct MercChoreographyTests {
 
 @Suite("Merc among what is on the page")
 struct MercPageTests {
-    private static let home = CGRect(x: 14, y: 250, width: 44, height: 50)
-    private static let panel = CGRect(x: 66, y: 250, width: 290, height: 64)
-    private static let card = CGRect(x: 14, y: 360, width: 347, height: 130)
+    private static let home = CGRect(x: 14, y: 250, width: 36, height: 60)
+    private static let panel = CGRect(x: 66, y: 240, width: 44, height: 64)
+    private static let card = CGRect(x: 14, y: 400, width: 347, height: 130)
+    private static let slot = CGRect(x: 26, y: 348, width: 44, height: 82)
+    private static let composer = CGRect(x: 14, y: 510, width: 347, height: 40)
 
-    private func map(_ rects: [MercSpot: CGRect], height: CGFloat = 560) -> MercStageMap {
-        MercStageMap(bounds: CGRect(x: 0, y: 0, width: 375, height: height), rects: rects, size: 52,
+    private func map(_ rects: [MercSpot: CGRect], height: CGFloat = 560, keepClear: [CGRect] = []) -> MercStageMap {
+        MercStageMap(bounds: CGRect(x: 0, y: 0, width: 375, height: height), rects: rects, keepClear: keepClear,
                      peeksElsewhere: rects[.pill] != nil)
     }
 
-    private func draw(_ rig: Rig, _ map: MercStageMap) -> MercFrame {
-        MercChoreography.frame(rig.state, sway: MercSway(), map: map, now: rig.now,
-                               reduceMotion: rig.reduceMotion, lowPower: false)
+    private func draw(_ rig: Rig, _ map: MercStageMap, _ performer: MercPerformer = MercPerformer()) -> MercFrame {
+        performer.frame(rig.state, map: map, now: rig.now, reduceMotion: rig.reduceMotion, lowPower: false)
+    }
+
+    /// Every frame of `seconds`, at 120 a second.
+    private func play(_ rig: inout Rig, _ map: MercStageMap, _ performer: MercPerformer, _ seconds: Double) -> [MercFigure] {
+        (0..<Int(seconds * 120)).compactMap { _ in
+            defer { rig.wait(1.0 / 120) }
+            return draw(rig, map, performer).figure
+        }
     }
 
     @Test("Stepping aside starts at the panel, though the panel has gone", arguments: [false, true])
     func stepsAside(_ still: Bool) throws {
         let covered = map([.home: Self.home, .panel: Self.panel]), open = map([.home: Self.home])
-        let memory = MercPlaceMemory()
+        let performer = MercPerformer()
         var rig = Rig(reduceMotion: still)
         rig.send(.commitPromptShown)
         rig.wait(1)
-        let before = try #require(draw(rig, memory.recall(rig.state, covered)).figure)
+        let before = try #require(draw(rig, covered, performer).figure)
         #expect(abs(before.x - Double(Self.panel.midX)) < 0.5)
         rig.send(.committed)
         var last = before
         while rig.state.reaction != nil {
-            let now = try #require(draw(rig, memory.recall(rig.state, open)).figure)
+            let now = try #require(draw(rig, open, performer).figure)
             // Moving, never jumping; reduced, he may only change place unseen.
             if still {
                 #expect(now.x == last.x || (now.opacity < 0.2 && last.opacity < 0.2))
             } else {
-                #expect(abs(now.x - last.x) < 30)
+                #expect(abs(now.x - last.x) < 12)
             }
             last = now
             rig.wait(1.0 / 120)
@@ -717,24 +741,20 @@ struct MercPageTests {
     }
 
     @Test("A place that has gone is forgotten once he has left it")
-    func forgets() {
-        let memory = MercPlaceMemory()
+    func forgets() throws {
+        let performer = MercPerformer()
         var rig = Rig()
         rig.send(.commitPromptShown)
-        _ = memory.recall(rig.state, map([.home: Self.home, .panel: Self.panel]))
-        rig.send(.committed)
-        #expect(memory.recall(rig.state, map([.home: Self.home])).gone[.panel] != nil)
         rig.wait(1)
-        #expect(memory.recall(rig.state, map([.home: Self.home])).gone.isEmpty)
-    }
-
-    @Test("With his hands behind his back no arm layer leaves its place")
-    func hands() {
-        var rig = Rig()
-        rig.send(.commitPromptShown)
-        rig.wait(1.3)
-        let figure = draw(rig, map([.home: Self.home, .panel: Self.panel])).figure
-        #expect(figure?.rig.rightArm == 0 && figure?.rig.leftArm == 0)
+        _ = draw(rig, map([.home: Self.home, .panel: Self.panel]), performer)
+        rig.send(.committed)
+        let open = map([.home: Self.home])
+        _ = play(&rig, open, performer, 1)
+        let there = try #require(draw(rig, open, performer).figure)
+        // The next move sets off from where he stands, not from the old panel.
+        rig.send(.wrongAnswer)
+        let next = try #require(draw(rig, open, performer).figure)
+        #expect(abs(next.x - there.x) < 0.01 && abs(next.feet - there.feet) < 0.01)
     }
 
     @Test("The peek comes up once", arguments: [false, true])
@@ -745,17 +765,19 @@ struct MercPageTests {
         rig.send(.cardReady(onScreen: false))
         // `MercPeek`'s own map: one slot that is both places.
         let slot = CGRect(x: 0, y: 0, width: 46, height: 52)
-        let own = MercStageMap(bounds: slot, rects: [.home: slot, .pill: slot], size: 52)
-        let first = try #require(draw(rig, own).figure)
-        #expect(first.y - 26 > 25)
-        var last = first.y
+        let own = MercStageMap(bounds: slot, rects: [.home: slot, .pill: slot], fits: [.home: .fill, .pill: .fill])
+        let performer = MercPerformer()
+        let first = try #require(draw(rig, own, performer).figure)
+        let ground = Double(slot.height * MercSpec.solesShare)
+        #expect(first.feet - ground > 20)
+        var last = first.feet
         for _ in 0..<60 {
             rig.wait(1.0 / 120)
-            let y = try #require(draw(rig, own).figure).y
-            #expect(y <= last + 0.001)
-            last = y
+            let feet = try #require(draw(rig, own, performer).figure).feet
+            #expect(feet <= last + 0.001)
+            last = feet
         }
-        #expect(abs(last - 26) < 0.01)
+        #expect(abs(last - ground) < 0.01)
     }
 
     @Test("On the stage he fades from where he was as he goes to peek", arguments: [false, true])
@@ -764,8 +786,9 @@ struct MercPageTests {
         var rig = Rig(reduceMotion: still)
         rig.send(.cardReady(onScreen: false))
         var last = 1.0
+        let performer = MercPerformer()
         for _ in 0..<40 {
-            let figure = draw(rig, page).figure
+            let figure = draw(rig, page, performer).figure
             if let figure { #expect(abs(figure.x - Double(Self.home.midX)) < 1) }
             #expect((figure?.opacity ?? 0) <= last)
             last = figure?.opacity ?? 0
@@ -774,59 +797,218 @@ struct MercPageTests {
         #expect(last == 0)
     }
 
-    @Test("He is at the card while it is still opening", arguments: [MercMove.specialDelivery, .sideBySide])
-    func inTime(_ move: MercMove) throws {
-        let page = map([.home: Self.home, .card: Self.card])
-        let stand = try #require(page.marked(.besideCard))
+    @Test("Special delivery: a dip, off in a curve, wings open to brake, and both feet down by 350 ms")
+    func delivery() throws {
+        let page = map([.home: Self.home, .besideCard: Self.slot, .card: Self.card])
+        let performer = MercPerformer()
         var rig = Rig()
-        for event in recipe(move) { rig.send(event) }
-        rig.wait(0.2)
-        let figure = try #require(draw(rig, page).figure)
-        #expect(abs(figure.x - stand.x) < 0.5 && abs(figure.y - stand.y) < 0.5)
-        #expect(abs(figure.rig.rightArm) > 10)
-        let play = try #require(rig.state.companions[move])
-        #expect(MercOptionArrival.arrival(play, 0.2, index: 2) < 1)
+        rig.wait(1)
+        let from = try #require(draw(rig, page, performer).figure)
+        rig.send(.cardReady(onScreen: true))
+        let figures = play(&rig, page, performer, 0.6)
+        func at(_ t: Double) -> MercFigure { figures[Int(t * 120)] }
+        // 0–80: he sights the card and dips, feet still down.
+        #expect(abs(at(0.06).x - from.x) < 0.5 && abs(at(0.06).feet - from.feet) < 0.5)
+        #expect(at(0.05).rig.crouch > from.rig.crouch + 3)
+        #expect(at(0.07).rig.gaze.height > 1)
+        // 80–270: wings back and feet trailing.
+        #expect(at(0.18).rig.wings > 20 && at(0.18).rig.leftLeg != 0)
+        #expect(at(0.18).rig.shadowOpacity < 0.1)
+        // From 350 on nothing moves his feet.
+        for figure in figures[Int(0.352 * 120)...] {
+            #expect(abs(figure.feet - Double(Self.slot.maxY)) < 0.5 && abs(figure.x - Double(Self.slot.midX)) < 0.5)
+        }
+        // His knees give, and by 460 he is still and in the asking pose.
+        #expect(at(0.4).rig.crouch > 2)
+        #expect(abs(at(0.5).rig.rightArm.upper - MercSpec.Pose.asking.rightArm.upper) < 3)
     }
 
-    @Test("Side by side comes down onto the card from above it")
-    func fromAbove() throws {
-        let page = map([.home: Self.home, .card: Self.card])
-        let stand = try #require(page.marked(.besideCard))
-        let play = MercPlay(id: 1, move: .sideBySide, variant: .full, startedAt: 0, from: .home, to: .besideCard)
-        let late = MercChoreography.position(play, t: 0.13, map: page, stand: stand)
-        #expect(stand.y - late.y > 15)
-        #expect(abs(late.x - stand.x) < 5)
+    @Test("He reaches the size of the question on the way: nothing grows after he lands")
+    func grownByLanding() throws {
+        let page = map([.home: Self.home, .besideCard: Self.slot, .card: Self.card])
+        let performer = MercPerformer()
+        var rig = Rig()
+        rig.wait(1)
+        _ = draw(rig, page, performer)
+        rig.send(.cardReady(onScreen: true))
+        let figures = play(&rig, page, performer, 1)
+        for figure in figures[Int(0.36 * 120)...] { #expect(abs(figure.visible - 60) < 0.01) }
+    }
+
+    @Test("With text in the way he goes out in one place and in at the other, and crosses none of it")
+    func local() throws {
+        let text = CGRect(x: 14, y: 312, width: 347, height: 34), body = CGRect(x: 14, y: 432, width: 347, height: 98)
+        let page = map([.home: Self.home, .besideCard: Self.slot, .card: Self.card], keepClear: [text, body])
+        let performer = MercPerformer()
+        var rig = Rig()
+        rig.wait(1)
+        let from = try #require(draw(rig, page, performer).figure)
+        rig.send(.cardReady(onScreen: true))
+        var seen = 0
+        for figure in play(&rig, page, performer, 0.6) where figure.opacity > 0.02 {
+            let atHome = abs(figure.x - from.x) < 0.5 && abs(figure.feet - from.feet) < 0.5
+            let atCard = abs(figure.x - Double(Self.slot.midX)) < 0.5 && abs(figure.feet - Double(Self.slot.maxY)) < 9
+            #expect(atHome || atCard)
+            if atCard { seen += 1 }
+        }
+        #expect(seen > 30)
+    }
+
+    @Test("Whatever way he takes, none of him flies over a marked area")
+    func neverOver() {
+        var generator = SplitMix(seed: 7)
+        var flown = 0
+        for _ in 0..<150 {
+            func n(_ range: ClosedRange<Int>) -> CGFloat {
+                CGFloat(range.lowerBound + Int(generator.next() % UInt64(range.count)))
+            }
+            let slot = CGRect(x: n(14...300), y: n(200...380), width: 44, height: 82)
+            let ends = [Self.home, slot].map { MercFigure.body(x: $0.midX, feet: $0.maxY, visible: 62) }
+            let areas = (0..<3).map { _ in CGRect(x: n(0...250), y: n(0...460), width: n(40...200), height: n(20...90)) }
+                .filter { area in !ends.contains { $0.intersects(area) } }
+            let page = map([.home: Self.home, .besideCard: slot], keepClear: areas)
+            let performer = MercPerformer()
+            var rig = Rig()
+            rig.wait(1)
+            _ = draw(rig, page, performer)
+            rig.send(.cardReady(onScreen: true))
+            for figure in play(&rig, page, performer, 0.5) where figure.opacity > 0.02 {
+                if figure.rig.shadowOpacity < 0.1 { flown += 1 }
+                let hit = areas.contains { $0.insetBy(dx: 3, dy: 3).intersects(figure.body) }
+                #expect(!hit)
+            }
+        }
+        #expect(flown > 500)
+    }
+
+    @Test("Between the end of a check and its result he goes on thinking, and never shrinks on the card")
+    func betweenCheckAndResult() throws {
+        let page = map([.home: Self.home, .besideCard: Self.slot, .card: Self.card])
+        let performer = MercPerformer()
+        var rig = Rig()
+        rig.send(.cardReady(onScreen: true))
+        _ = play(&rig, page, performer, 1.5)
+        rig.send(.firstTokenWait)
+        let thinking = try #require(play(&rig, page, performer, 1.2).last)
+        rig.send(.streamEnded)
+        for figure in play(&rig, page, performer, 0.2) {
+            #expect(abs(figure.rig.rightArm.fore - thinking.rig.rightArm.fore) < 12)
+            #expect(figure.height > thinking.height - 1)
+        }
+        // No result after all: back to asking.
+        let after = try #require(play(&rig, page, performer, 0.8).last)
+        #expect(abs(after.rig.rightArm.fore - MercSpec.Pose.asking.rightArm.fore) < 12)
+    }
+
+    @Test("Whatever interrupts him, he never jumps: only out of sight does he change place")
+    func continuous() {
+        let page = map([.home: Self.home, .besideCard: Self.slot, .card: Self.card, .composer: Self.composer,
+                        .panel: Self.panel, .retry: CGRect(x: 60, y: 250, width: 36, height: 60)])
+        for seed in 1...6 as ClosedRange<UInt64> {
+            var generator = SplitMix(seed: seed)
+            let performer = MercPerformer()
+            var rig = Rig()
+            var last: MercFigure?, before = ""
+            for step in 0..<6000 {
+                if step % 9 == 0, generator.next() % 3 == 0 {
+                    rig.send(sample(MercEvent.Kind.allCases[Int(generator.next() % UInt64(MercEvent.Kind.allCases.count))]))
+                }
+                let figure = draw(rig, page, performer).figure
+                if let a = last, let b = figure, a.opacity > 0.12, b.opacity > 0.12 {
+                    let what = "seed \(seed), step \(step): \(before) to \(rig.state.current.move) at \(rig.state.place)"
+                    #expect(hypot(a.x - b.x, a.feet - b.feet) < 32, "\(what)")
+                    #expect(abs(a.height - b.height) < 6, "\(what)")
+                }
+                last = figure
+                before = "\(rig.state.current.move) at \(rig.state.place)"
+                rig.wait(1.0 / 120)
+            }
+        }
+    }
+
+    @Test("A list that scrolls under a flight takes him along")
+    func scrolls() throws {
+        let performer = MercPerformer()
+        var rig = Rig()
+        func page(_ dy: CGFloat) -> MercStageMap {
+            map([.home: Self.home.offsetBy(dx: 0, dy: dy), .besideCard: Self.slot.offsetBy(dx: 0, dy: dy)])
+        }
+        rig.wait(1)
+        _ = draw(rig, page(0), performer)
+        rig.send(.cardReady(onScreen: true))
+        var last: MercFigure?
+        for i in 0..<72 {
+            let figure = try #require(draw(rig, page(-CGFloat(i)), performer).figure)
+            if let last { #expect(hypot(figure.x - last.x, figure.feet - last.feet) < 20) }
+            last = figure
+            rig.wait(1.0 / 120)
+        }
+        #expect(abs((last?.feet ?? 0) - Double(Self.slot.maxY - 71)) < 0.5)
+    }
+
+    @Test("An answer tapped before he lands goes straight to the wait, from where he is in the air")
+    func tappedEarly() throws {
+        let page = map([.home: Self.home, .besideCard: Self.slot, .card: Self.card])
+        let performer = MercPerformer()
+        var rig = Rig()
+        rig.wait(1)
+        _ = draw(rig, page, performer)
+        rig.send(.cardReady(onScreen: true))
+        _ = play(&rig, page, performer, 0.2)
+        let before = try #require(draw(rig, page, performer).figure)
+        rig.send(.firstTokenWait)
+        #expect(rig.state.reaction == nil && rig.state.current.move == .thinking)
+        // The card he was bringing finishes unfolding on its own.
+        #expect(rig.state.companions[.specialDelivery] != nil)
+        let after = try #require(draw(rig, page, performer).figure)
+        #expect(hypot(before.x - after.x, before.feet - after.feet) < 0.01)
+        let end = try #require(play(&rig, page, performer, 0.5).last)
+        #expect(abs(end.feet - Double(Self.slot.maxY)) < 0.01)
+        #expect(end.rig.rightArm.depth == .overFace)
     }
 
     @Test("A card keeps all the room he stands in")
     func headroom() throws {
         for spot in [MercSpot.besideCard, .perch] {
             let stand = try #require(map([.home: Self.home, .card: Self.card]).marked(spot))
-            let top = stand.y - stand.height / 2
-            #expect(Double(Self.card.minY) - top <= Double(MercStageMap.headroom(size: 52)))
+            #expect(stand.feet == Double(Self.card.minY))
+            #expect(CGFloat(stand.room) * (1 + MercSpec.reachAbove) <= MercSpec.headroom)
         }
-        #expect(MercHeadroom.room(size: 44, spaceAbove: 0) == 36)
-        #expect(MercHeadroom.room(size: 44, spaceAbove: 10) == 26)
-        #expect(MercHeadroom.room(size: 44, spaceAbove: .infinity) == 0)
-        // Off a stage nothing changes.
-        #expect(MercHeadroom.room(size: 0, spaceAbove: 0) == 0)
+        #expect(MercHeadroom.room(spaceAbove: 0) == MercSpec.headroom)
+        #expect(MercHeadroom.room(spaceAbove: 10) == MercSpec.headroom - 10)
+        #expect(MercHeadroom.room(spaceAbove: .infinity) == 0)
     }
 
     @Test("The trail runs from a point to where he is, and is gone 300 ms after him")
     func trail() throws {
-        let page = map([.home: Self.home, .composer: CGRect(x: 14, y: 510, width: 347, height: 40)])
+        let page = map([.home: Self.home, .composer: Self.composer])
+        let performer = MercPerformer()
         var rig = Rig()
         rig.send(.messageSent)
+        _ = draw(rig, page, performer)
         rig.now += 0.25
-        let frame = draw(rig, page)
+        let frame = draw(rig, page, performer)
         let points = frame.trail.points
         let figure = try #require(frame.figure)
         let head = try #require(points.last)
-        #expect(abs(head.x - figure.x) < 0.5 && abs(head.y - figure.y) < figure.height * 0.3)
+        #expect(abs(head.x - figure.x) < 0.5 && figure.body.contains(CGPoint(x: head.x, y: head.y)))
         #expect(zip(points, points.dropFirst()).allSatisfy { $0.width < $1.width && $0.life < $1.life })
         #expect((points.first?.width ?? 9) < 1)
         rig.wait(0.33 + 0.3 - 0.25)
-        #expect(draw(rig, page).trail.points.allSatisfy { $0.life < 0.01 })
+        #expect(draw(rig, page, performer).trail.points.allSatisfy { $0.life < 0.01 })
+    }
+
+    @Test("Special delivery leaves no trail behind it")
+    func noTrail() {
+        let page = map([.home: Self.home, .besideCard: Self.slot])
+        let performer = MercPerformer()
+        var rig = Rig()
+        rig.send(.cardReady(onScreen: true))
+        for _ in 0..<60 {
+            let frame = draw(rig, page, performer)
+            #expect(frame.trail.points.isEmpty && frame.particles.isEmpty)
+            rig.wait(1.0 / 120)
+        }
     }
 
     @Test("The knot goes over and under three times, and pulls out straight")
@@ -906,7 +1088,7 @@ struct MercLaurelTests {
     func landing(_ variant: MercVariant) {
         let name = CGRect(x: 92, y: 120, width: 190, height: 50)
         let map = MercStageMap(bounds: CGRect(x: 0, y: 0, width: 375, height: 560),
-                               rects: [.home: CGRect(x: 14, y: 250, width: 44, height: 50), .skill: name], size: 52)
+                               rects: [.home: CGRect(x: 14, y: 250, width: 44, height: 50), .skill: name])
         var rig = Rig()
         if variant == .short { rig.played = [.laurelFlight] }
         rig.send(.keptIt(skill: "s1"))
@@ -926,34 +1108,66 @@ struct MercLaurelTests {
         #expect(shown(rig) == 1)
     }
 
-    @Test("He never crosses the name, wherever it and he are")
-    func clearOfTheName() {
+    @Test("He never crosses the name or anything marked, wherever it and he are: with no way round he stays")
+    func clearOfTheName() throws {
         let names = [
             CGRect(x: 92, y: 104, width: 190, height: 50), CGRect(x: 92, y: 20, width: 190, height: 50),
             CGRect(x: 14, y: 220, width: 200, height: 44), CGRect(x: 160, y: 220, width: 201, height: 44),
             CGRect(x: 8, y: 300, width: 359, height: 50), CGRect(x: 92, y: 470, width: 190, height: 50),
         ]
-        let homes = [CGPoint(x: 36, y: 40), CGPoint(x: 36, y: 420), CGPoint(x: 330, y: 420), CGPoint(x: 187, y: 420)]
-        for size in [44.0, 52.0] {
+        let homes = [CGPoint(x: 36, y: 60), CGPoint(x: 36, y: 440), CGPoint(x: 330, y: 440), CGPoint(x: 187, y: 440)]
+        var flown = 0
+        for size in [44.0, 60.0] {
             for name in names {
                 for home in homes {
-                    let box = CGRect(x: home.x - size * 0.45, y: home.y - size / 2, width: size * 0.9, height: size)
+                    let box = CGRect(x: home.x - 22, y: home.y - size, width: 44, height: size)
                     guard !box.intersects(name) else { continue }
                     let map = MercStageMap(bounds: CGRect(x: 0, y: 0, width: 375, height: 560),
-                                           rects: [.home: box, .skill: name], size: size)
-                    let route = LaurelRoute(from: .init(x: home.x, y: home.y, height: size), map: map)
+                                           rects: [.home: box, .skill: name], keepClear: [name])
+                    var rig = Rig()
+                    rig.send(.keptIt(skill: "s1"))
+                    let route = MercRoute.plan(try #require(rig.plays.last), .init(state: rig.state, map: map, now: rig.now))
+                    guard route.way == .fly, let path = route.laurel else {
+                        #expect(route.way == .stay)
+                        continue
+                    }
+                    flown += 1
+                    let h = route.height
                     let crosses = (0...200).contains { i in
-                        let p = route.point(Double(i) / 200)
-                        return CGRect(x: p.x - size * 0.4, y: p.y - size * 0.48, width: size * 0.8, height: size * 0.96)
-                            .intersects(name)
+                        let p = path.point(Double(i) / 200)
+                        return CGRect(x: p.x - h * 0.4, y: p.y - h * 0.48, width: h * 0.8, height: h * 0.96)
+                            .intersects(name.insetBy(dx: 2, dy: 2))
                     }
                     #expect(!crosses, "name \(name), home \(home), size \(size)")
-                    let start = route.point(0), end = route.point(1)
-                    #expect(abs(start.x - home.x) + abs(start.y - home.y) < 0.1)
-                    #expect(abs(end.x - home.x) + abs(end.y - home.y) < 0.1)
+                    let start = path.point(0), end = path.point(1)
+                    #expect(abs(start.x - end.x) + abs(start.y - end.y) < 0.1)
+                    #expect(abs(start.x - home.x) < 0.1)
                 }
             }
         }
+        // It isn't only ever staying put.
+        #expect(flown >= 5)
+    }
+
+    @Test("Where he can't fly, the leaves draw in round the name and he keeps his place")
+    func staysPut() throws {
+        let name = CGRect(x: 92, y: 120, width: 190, height: 50)
+        let map = MercStageMap(bounds: CGRect(x: 0, y: 0, width: 375, height: 560),
+                               rects: [.home: CGRect(x: 14, y: 250, width: 44, height: 46), .skill: name],
+                               keepClear: [CGRect(x: 0, y: 60, width: 375, height: 180)])
+        let performer = MercPerformer()
+        var rig = Rig()
+        rig.send(.keptIt(skill: "s1"))
+        var leaves = 0
+        while rig.state.reaction != nil {
+            let frame = performer.frame(rig.state, map: map, now: rig.now, reduceMotion: false, lowPower: false)
+            let figure = try #require(frame.figure)
+            #expect(abs(figure.x - 36) < 0.01 && abs(figure.feet - 296) < 0.01)
+            #expect(frame.trail.points.isEmpty)
+            leaves = max(leaves, frame.particles.count)
+            rig.wait(1.0 / 60)
+        }
+        #expect(leaves == MercLaurel.leafCount)
     }
 }
 
@@ -1046,7 +1260,7 @@ private final class Bench {
 
     func motion() -> MercMotion {
         MercMotion(
-            clock: MercClock(now: { self.now }, time: { _ in self.now },
+            clock: MercClock(now: { self.now },
                              sleep: { _ in try await Task.sleep(for: .seconds(3600)) }),
             conditions: MercConditions(reduceMotion: { self.still }, lowPower: { self.saver }),
             session: session, laurels: laurels,

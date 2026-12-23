@@ -9,7 +9,7 @@ import LessonInteractives
 /// page itself, full width, under a small line with his face and name.
 struct MessageBubbleView: View {
     /// `MercLine`'s height, for the flag beside it.
-    @ScaledMetric(relativeTo: .footnote) private var lineSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .footnote) private var lineSize: CGFloat = MercStageSize.badge.target
     let message: ChatMessage
     /// Invoked when the user long-presses an assistant message and picks a
     /// reason under "Report response" (App Store Guideline 1.2).
@@ -29,6 +29,11 @@ struct MessageBubbleView: View {
     var merc: MercMotion? = nil
     /// The chat has a card he can stand in instead.
     var mercHasCard = false
+    /// Nothing of the student's is right above this reply: room over its line
+    /// for Merc to stand in, whether he is there or not.
+    var keepsMercRoom = false
+    /// One of the newest turns: Merc flies round it, never over it.
+    var isNearMerc = false
     /// Invoked when the user taps the lesson check-question callout — the host
     /// focuses the input bar so "tap the question, keyboard opens". Nil (the
     /// default) renders the callout as a plain card, exactly as before.
@@ -172,6 +177,7 @@ struct MessageBubbleView: View {
                                 .stroke(BrandColor.border, lineWidth: 1)
                         )
                         .accessibilityLabel("Attached photo")
+                        .mercKeepsClear(when: isNearMerc)
                 }
                 if shouldShowAvatar { mercLine }
                 if message.role == .assistant && lessonStyle && !isEmptyTyping && !isEmptyFailure
@@ -183,6 +189,7 @@ struct MessageBubbleView: View {
                 // error line alone says what happened (AUD-29).
                 if Self.drawsBubble(message), Self.drawsBlocks(segment) {
                     bubble(segment)
+                        .mercKeepsClear(when: isNearMerc)
                 }
                 if !segment.isHead {
                     if case .failed(let reason) = message.status, message.role == .assistant {
@@ -211,7 +218,7 @@ struct MessageBubbleView: View {
         .overlay(alignment: lessonStyle ? .bottomTrailing : .topTrailing) {
             if offersFlag, !segment.isHead {
                 ReportFlag(onReport: onReport)
-                    .offset(y: lessonStyle ? 0 : -(ReportFlag.height - min(lineSize, 30)) / 2)
+                    .offset(y: lessonStyle ? 0 : mercRoom - (ReportFlag.height - MercLine.faceSize(lineSize)) / 2)
             }
         }
     }
@@ -251,8 +258,10 @@ struct MessageBubbleView: View {
 
     /// Above the reply, never beside it: the words keep the whole width.
     private var mercLine: some View {
-        MercLine(merc: merc, hasCard: mercHasCard)
+        MercLine(merc: merc, hasCard: mercHasCard).padding(.top, mercRoom)
     }
+
+    private var mercRoom: CGFloat { keepsMercRoom ? MercStageSize.overReply - BrandSpacing.sm : 0 }
 
     // MARK: - Pieces
 
@@ -650,6 +659,8 @@ extension MessageBubbleView: Equatable {
             && lhs.showAvatar == rhs.showAvatar
             && lhs.merc === rhs.merc
             && lhs.mercHasCard == rhs.mercHasCard
+            && lhs.keepsMercRoom == rhs.keepsMercRoom
+            && lhs.isNearMerc == rhs.isNearMerc
             && (lhs.quizInteraction == nil) == (rhs.quizInteraction == nil)
             && lhs.quizInteraction?.isEnabled == rhs.quizInteraction?.isEnabled
             && lhs.quizInteraction?.answeredIndex == rhs.quizInteraction?.answeredIndex
@@ -759,14 +770,15 @@ struct MercLine: View {
     /// The answer waits behind this line: his place in front of it.
     var guards = false
 
-    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 20
+    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = MercStageSize.badge.target
 
     var body: some View {
         HStack(spacing: BrandSpacing.sm) {
             if let merc {
                 MercSlot(merc: merc, spot: .home, hasCard: hasCard, guards: guards) { face }
             } else {
-                face
+                // As wide as his place, so the name stays put when he goes.
+                face.frame(width: MercStageSize.home.width)
             }
             Text("Merc")
                 .font(BrandFont.caption.weight(.semibold))
@@ -779,6 +791,11 @@ struct MercLine: View {
     /// `.bust` zooms the art onto Merc's face/visor so he's recognizable
     /// this small.
     private var face: some View {
-        MercMascot(.idle, size: min(size, 30), presentation: .bust, emphasis: .badge, idleLife: false)
+        MercMascot(.idle, size: Self.faceSize(size), presentation: .bust, emphasis: .badge, idleLife: false)
+    }
+
+    static func faceSize(_ scaled: CGFloat) -> CGFloat {
+        let range = MercStageSize.badge.range
+        return min(max(scaled, range.lowerBound), range.upperBound)
     }
 }

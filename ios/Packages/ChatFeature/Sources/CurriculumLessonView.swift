@@ -66,6 +66,8 @@ public struct CurriculumLessonView: View {
     @State private var model: ChatViewModel
     private let achievementStore: AchievementStore?
     @State private var didBegin = false
+    /// Merc beside the lesson's opening line.
+    @State private var introMerc = MercMotion(isOffstage: true)
     /// Outcome of the most recent report, driving the one feedback alert.
     @State private var reportFeedback: ReportFeedback?
     @State private var showCelebration = false
@@ -817,7 +819,7 @@ public struct CurriculumLessonView: View {
                             // at accessibility sizes (decoration) he steps out.
                             if !dynamicTypeSize.isAccessibilitySize {
                                 HStack {
-                                    MercMascot(.wave, size: 150).accessibilityHidden(true)
+                                    MercHero(introMerc, .greeting)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 24)

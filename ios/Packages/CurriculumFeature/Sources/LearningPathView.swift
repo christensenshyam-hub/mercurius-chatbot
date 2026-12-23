@@ -121,7 +121,7 @@ struct LearningPathView: View {
             // path is finished — no current node for him to stand next to —
             // does he return here, celebrating.
             if currentStopId == nil {
-                MercMascot(.celebrate, size: 92, pokeable: true)
+                MercMascot(.celebrate, size: MercSpec.artHeight(.milestone), pokeable: true)
                     .accessibilityHidden(true)
             }
             Text("Your learning path")
@@ -146,7 +146,7 @@ struct LearningPathView: View {
         let total = progress.totalLessons(in: .basics)
         return VStack(spacing: BrandSpacing.sm) {
             if currentStopId == nil {
-                MercMascot(.celebrate, size: 92, pokeable: true)
+                MercMascot(.celebrate, size: MercSpec.artHeight(.milestone), pokeable: true)
                     .accessibilityHidden(true)
             }
             Text(BasicsPathCopy.finished(done: done, total: total))

@@ -12,9 +12,8 @@ private struct MercPlayReader<Content: View>: View {
     @ViewBuilder let content: (MercPlay?, TimeInterval) -> Content
 
     var body: some View {
-        let runs = play != nil && motion?.isActive == true
-        TimelineView(.animation(paused: !runs)) { context in
-            let now = runs ? (motion?.clock.time(context.date) ?? 0) : (motion?.clock.now() ?? 0)
+        MercFrames(runs: play != nil && motion?.isActive == true) {
+            let now = motion?.clock.now() ?? 0
             content(play, play.map { max(now - $0.startedAt, 0) } ?? 0)
         }
     }
@@ -128,18 +127,16 @@ public extension View {
 struct MercHeadroom: ViewModifier {
     let isOn: Bool
     let spaceAbove: CGFloat
-    @Environment(\.mercStageSize) private var size
+    @Environment(\.isOnMercStage) private var isOnStage
     @State private var wasOn = false
 
     func body(content: Content) -> some View {
         content
-            .padding(.top, isOn || wasOn ? Self.room(size: size, spaceAbove: spaceAbove) : 0)
+            .padding(.top, isOnStage && (isOn || wasOn) ? Self.room(spaceAbove: spaceAbove) : 0)
             .onChange(of: isOn, initial: true) { _, on in if on { wasOn = true } }
     }
 
-    static func room(size: CGFloat, spaceAbove: CGFloat) -> CGFloat {
-        size > 0 ? max(MercStageMap.headroom(size: size) - spaceAbove, 0) : 0
-    }
+    static func room(spaceAbove: CGFloat) -> CGFloat { max(MercSpec.headroom - spaceAbove, 0) }
 }
 
 // MARK: - The peek
@@ -147,21 +144,22 @@ struct MercHeadroom: ViewModifier {
 /// Merc's head over the bottom edge, beside the "Jump to latest" pill, while
 /// a card waits below the fold. Tapping him goes to it.
 public struct MercPeek: View {
+    /// The art box: he waits for the student here, as he does on the card.
+    private static let size = MercSpec.artHeight(.asking)
+
     private let motion: MercMotion
-    private let size: CGFloat
     private let label: String
     private let action: () -> Void
 
-    public init(_ motion: MercMotion, size: CGFloat = 52, label: String, action: @escaping () -> Void) {
+    public init(_ motion: MercMotion, label: String, action: @escaping () -> Void) {
         self.motion = motion
-        self.size = size
         self.label = label
         self.action = action
     }
 
     public var body: some View {
         let isUp = motion.state.phase == .peeking && motion.state.reaction == nil
-        let width = size * 160 / 180
+        let size = Self.size, width = size * 160 / 180
         Button(action: action) {
             Group {
                 if isUp {
@@ -186,8 +184,8 @@ public struct MercPeek: View {
     }
 
     private func map(_ width: CGFloat) -> MercStageMap {
-        let frame = CGRect(x: 0, y: 0, width: width, height: size)
-        return MercStageMap(bounds: frame, rects: [.home: frame, .pill: frame], size: size)
+        let frame = CGRect(x: 0, y: 0, width: width, height: Self.size)
+        return MercStageMap(bounds: frame, rects: [.home: frame, .pill: frame], fits: [.home: .fill, .pill: .fill])
     }
 }
 

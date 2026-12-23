@@ -37,6 +37,7 @@ public struct PracticeView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(PracticeScroll(model.current))
             .background(BrandColor.background)
             .navigationTitle(Self.title)
             #if os(iOS)

@@ -50,12 +50,15 @@ struct CommitPromptView: View {
 struct CommitPromptRow: View {
     /// The chat's Merc: he stands in front of the answer, hands behind his back.
     var merc: MercMotion? = nil
+    var keepsMercRoom = false
     let onChoose: (CommitPrompt.Choice) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             MercLine(merc: merc, guards: true)
+                .padding(.top, keepsMercRoom ? MercStageSize.overReply - BrandSpacing.sm : 0)
             CommitPromptView(onChoose: onChoose)
+                .mercKeepsClear(when: merc != nil)
         }
         .padding(.horizontal, BrandSpacing.lg)
         .frame(maxWidth: .infinity, alignment: .leading)

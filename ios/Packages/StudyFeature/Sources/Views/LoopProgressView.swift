@@ -56,10 +56,11 @@ public struct LoopProgressView<Extras: View>: View {
                 .frame(maxWidth: 720, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
+            .mercWindow()
             .background(BrandColor.background)
             .navigationTitle(StudyCopy.progressTitle)
         }
-        .mercStage(merc, size: 40)
+        .mercStage(merc)
         .mercSkipsOnTouch(merc)
         .onAppear { showNews(state) }
         .onChange(of: ProgressSeen(state, days: loop.week.days)) { _, _ in showNews(state) }
@@ -304,9 +305,9 @@ struct StudyDaysCard: View {
                 Spacer(minLength: 0)
                 // The week's wreath grows a leaf for each study day, with him
                 // inside it. The line beside it says the same.
-                WeekWreath(merc, days: loop.week.count, size: 72, label: loop.week.line)
+                WeekWreath(merc, days: loop.week.count, size: 96, label: loop.week.line)
                     .accessibilityHidden(true)
-                    .overlay { Color.clear.frame(width: 36, height: 40).mercSpot(.home) }
+                    .overlay { Color.clear.frame(width: 40, height: MercSpec.size(.writing).target).mercSpot(.home) }
             }
             Text(LoopCopy.studyDaysNote)
                 .font(BrandFont.caption)
@@ -386,5 +387,8 @@ private extension View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg))
             .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg).stroke(BrandColor.border, lineWidth: 1))
+            // Words on every side of him: his laurel draws itself round the
+            // skill and he stays where he is (`MercRoute`).
+            .mercKeepsClear()
     }
 }

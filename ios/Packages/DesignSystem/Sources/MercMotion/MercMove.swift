@@ -18,7 +18,11 @@ public enum MercEvent: Equatable, Sendable {
     case cardSeen
     /// A first answer, on a fresh problem, that was right.
     case firstTryCorrect
+    /// Right, but not at the first go: a nod, and no celebration.
+    case laterCorrect
     case wrongAnswer
+    /// The question is over, however it ended. Its result comes after it.
+    case cardClosed
     case errorShown
     /// The retry worked.
     case errorCleared
@@ -38,6 +42,8 @@ public enum MercEvent: Equatable, Sendable {
     case studyDayEarned(count: Int)
     case notSure
     case onboardingShown
+    /// The page for a finished lesson, unit or path is up.
+    case milestoneReached
     case composerFocused(Bool)
     /// A long press on Merc in the empty state.
     case longPressed
@@ -45,10 +51,10 @@ public enum MercEvent: Equatable, Sendable {
     /// The event without its payload, for the transition table and the tests.
     public enum Kind: String, CaseIterable, Sendable {
         case messageSent, firstTokenWait, streaming, streamEnded, cardReady, cardSeen
-        case firstTryCorrect, wrongAnswer, errorShown, errorCleared
+        case firstTryCorrect, laterCorrect, wrongAnswer, cardClosed, errorShown, errorCleared
         case commitPromptShown, committed, auditStarted, auditEnded, auditPassed, auditFailed
         case yourTurnOpened, yourTurnSubmitted, keptIt, studyDayEarned, notSure
-        case onboardingShown, composerFocused, longPressed
+        case onboardingShown, milestoneReached, composerFocused, longPressed
     }
 
     public var kind: Kind {
@@ -60,7 +66,9 @@ public enum MercEvent: Equatable, Sendable {
         case .cardReady: return .cardReady
         case .cardSeen: return .cardSeen
         case .firstTryCorrect: return .firstTryCorrect
+        case .laterCorrect: return .laterCorrect
         case .wrongAnswer: return .wrongAnswer
+        case .cardClosed: return .cardClosed
         case .errorShown: return .errorShown
         case .errorCleared: return .errorCleared
         case .commitPromptShown: return .commitPromptShown
@@ -75,6 +83,7 @@ public enum MercEvent: Equatable, Sendable {
         case .studyDayEarned: return .studyDayEarned
         case .notSure: return .notSure
         case .onboardingShown: return .onboardingShown
+        case .milestoneReached: return .milestoneReached
         case .composerFocused: return .composerFocused
         case .longPressed: return .longPressed
         }
@@ -100,11 +109,13 @@ public enum MercMove: String, CaseIterable, Sendable {
     case handsBehindBack, stepAside, checking, seal, perch, hopDown, laurelFlight, weekWreath, sideBySide
     // Group 3
     case flyIn, leanIn, loop
+    // Feedback without a celebration
+    case nod
 
     public var group: Int {
         switch self {
         case .hover, .dash, .thinking, .writing, .specialDelivery, .peek, .wingFlare, .headTilt,
-             .tangledScroll, .knotPull:
+             .tangledScroll, .knotPull, .nod:
             return 1
         case .handsBehindBack, .stepAside, .checking, .seal, .perch, .hopDown, .laurelFlight,
              .weekWreath, .sideBySide:
@@ -131,8 +142,18 @@ public enum MercMove: String, CaseIterable, Sendable {
         case .peek, .tangledScroll, .handsBehindBack, .perch: return .held
         case .knotPull, .seal, .weekWreath: return .companion
         case .dash, .specialDelivery, .wingFlare, .headTilt, .stepAside, .hopDown, .laurelFlight,
-             .sideBySide, .flyIn, .loop:
+             .sideBySide, .flyIn, .loop, .nod:
             return .reaction
+        }
+    }
+
+    /// He goes from one place to another.
+    var travels: Bool {
+        switch self {
+        case .dash, .specialDelivery, .sideBySide, .stepAside, .hopDown, .perch, .handsBehindBack, .flyIn, .laurelFlight:
+            return true
+        default:
+            return false
         }
     }
 
@@ -167,32 +188,34 @@ public enum MercMove: String, CaseIterable, Sendable {
         switch self {
         case .hover: return (3, 3, 0)
         case .dash: return (0.45, 0.32, 0.2)
-        case .thinking: return (1.6, 1.6, 2.4)
+        case .thinking: return (1.6, 1.6, 0)
         case .writing: return (1.2, 1.2, 0)
-        case .specialDelivery: return (0.55, 0.4, 0.2)
+        case .specialDelivery: return (0.55, 0.46, 0.2)
         case .peek: return (0.3, 0.2, 0.2)
-        case .wingFlare: return (0.65, 0.4, 0.6)
-        case .headTilt: return (0.6, 0.4, 0)
+        case .wingFlare: return (0.62, 0.5, 0.6)
+        case .nod: return (0.6, 0.5, 0.6)
+        case .headTilt: return (0.64, 0.5, 0.6)
         case .tangledScroll: return (0.3, 0.2, 0)
         case .knotPull: return (0.35, 0.25, 0.2)
-        case .handsBehindBack: return (0.3, 0.2, 0.2)
-        case .stepAside: return (0.25, 0.2, 0.2)
+        case .handsBehindBack: return (0.36, 0.3, 0.2)
+        case .stepAside: return (0.32, 0.26, 0.2)
         case .checking: return (1.6, 1.6, 0)
         case .seal: return (0.25, 0.2, 0)
-        case .perch: return (0.4, 0.3, 0.2)
-        case .hopDown: return (0.35, 0.25, 0.2)
+        case .perch: return (0.46, 0.38, 0.2)
+        case .hopDown: return (0.38, 0.3, 0.2)
         case .laurelFlight: return (1.2, 0.8, 0.3)
         case .weekWreath: return (0.3, 0.2, 0)
-        case .sideBySide: return (0.45, 0.35, 0.2)
-        case .flyIn: return (1.1, 0.6, 0)
+        case .sideBySide: return (0.5, 0.42, 0.2)
+        case .flyIn: return (0.98, 0.9, 0.2)
         case .leanIn: return (0.2, 0.2, 0)
         case .loop: return (0.6, 0.5, 0)
         }
     }
 
-    /// Extra seconds its particles need after Merc has stopped. The dash's
-    /// trail takes 300 ms to fade behind him.
-    var tail: TimeInterval { self == .dash ? 0.18 : 0 }
+    /// Extra seconds a move is kept after its time: the dash's trail takes
+    /// 300 ms to fade behind him, and he is pleased with a new leaf a little
+    /// longer than it takes to open.
+    var tail: TimeInterval { self == .dash ? 0.18 : self == .weekWreath ? 0.6 : 0 }
 
     /// The row of the spec's table it belongs to.
     public var title: String {
@@ -219,6 +242,7 @@ public enum MercMove: String, CaseIterable, Sendable {
         case .flyIn: return "Fly-in"
         case .leanIn: return "Lean in"
         case .loop: return "Loop"
+        case .nod: return "Nod"
         }
     }
 
@@ -227,7 +251,7 @@ public enum MercMove: String, CaseIterable, Sendable {
     var rank: Int {
         switch self {
         case .laurelFlight: return 3
-        case .wingFlare: return 2
+        case .wingFlare, .nod: return 2
         case .specialDelivery, .sideBySide: return 1
         default: return 0
         }

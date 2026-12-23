@@ -177,7 +177,7 @@ struct MercTrailCanvas: View, Equatable {
 /// checking lens and the knot.
 struct MercEffectsCanvas: View, Equatable {
     let particles: [MercParticle]
-    let lens: MercStageMap.Stand?
+    let lens: MercFrame.Lens?
     let knot: MercFrame.Knot?
     /// How far this canvas reaches past the frame's origin.
     var inset: CGFloat = 0
@@ -228,8 +228,8 @@ struct MercEffectsCanvas: View, Equatable {
                                            startPoint: CGPoint(x: -size / 2, y: 0), endPoint: CGPoint(x: size / 2, y: 0)))
     }
 
-    private func draw(lens: MercStageMap.Stand, in context: GraphicsContext) {
-        let r = CGFloat(lens.height)
+    private func draw(lens: MercFrame.Lens, in context: GraphicsContext) {
+        let r = CGFloat(lens.radius)
         let ring = CGRect(x: CGFloat(lens.x) - r, y: CGFloat(lens.y) - r, width: r * 2, height: r * 2)
         var handle = Path()
         handle.move(to: CGPoint(x: ring.midX + r * 0.74, y: ring.midY + r * 0.74))

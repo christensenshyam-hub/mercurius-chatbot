@@ -62,16 +62,26 @@ public struct PracticeItemPanel: View {
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
             itemCard(state)
                 .mercSpot(.perch, when: perches)
+                .mercKeepsClear(when: perches)
                 .overlay(alignment: .topTrailing) {
-                    // The stage draws him only where he has a home.
-                    if perches, state.result == nil, !state.isBeingChecked {
-                        Color.clear.frame(width: MercStageSize.width, height: 1).mercSpot(.home).accessibilityHidden(true)
+                    // The stage draws him only where he has a home. It stays
+                    // here while the item is checked: moved to the row under
+                    // the card, it took him across the answers.
+                    if perches, state.result == nil {
+                        // Where he sits, so he never flies in over the page.
+                        let place = CGSize(width: 44, height: MercSpec.size(.asking).target)
+                        Color.clear.frame(width: place.width, height: place.height)
+                            .mercSpot(.home, fit: .waiting)
+                            .offset(x: place.width / 2 - 34, y: -place.height)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                 }
                 .mercHeadroom(when: perches)
             if state.isBeingChecked { checkingRow }
             if let result = state.result {
                 verdictCard(state, result: result)
+                    .practicePart(.verdict)
             }
         }
         // A draft belongs to its item's question: the next item starts empty.
@@ -79,7 +89,7 @@ public struct PracticeItemPanel: View {
             feedbackTyped = ""
             if perches, state.result == nil { merc.send(.yourTurnOpened) }
         }
-        .mercStage(merc, size: MercStageSize.height)
+        .mercStage(merc)
         .mercSkipsOnTouch(merc)
         .onChange(of: state) { old, new in
             if perches, old.result == nil, new.result != nil { merc.send(.yourTurnSubmitted) }
@@ -92,16 +102,16 @@ public struct PracticeItemPanel: View {
     }
 
     /// Where he stands on this screen.
-    private var mercSlot: some View {
+    private func mercSlot(_ size: CGSize) -> some View {
         Color.clear
-            .frame(width: MercStageSize.width, height: MercStageSize.height)
-            .mercSpot(.home)
+            .frame(width: size.width, height: size.height)
+            .mercSpot(.home, fit: .waiting)
             .accessibilityHidden(true)
     }
 
     private var checkingRow: some View {
         HStack(spacing: BrandSpacing.sm) {
-            if state.result == nil { mercSlot }
+            if state.result == nil, !perches { mercSlot(CGSize(width: 48, height: MercSpec.size(.thinking).target)) }
             Text(PracticeView.checkingCopy)
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
@@ -279,7 +289,7 @@ public struct PracticeItemPanel: View {
         let correct = result.outcome == .correct
         return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             HStack(spacing: BrandSpacing.sm) {
-                mercSlot
+                mercSlot(MercStageSize.verdict(isCorrect: correct))
                 Label(correct ? PracticeView.correctVerdict : PracticeView.missVerdict,
                       systemImage: correct ? "checkmark.circle.fill" : "arrow.uturn.backward.circle")
                     .font(BrandFont.bodyEmphasized)
@@ -337,6 +347,7 @@ public struct PracticeItemPanel: View {
             }
             if let question = feedback.question, feedback.isOpen {
                 feedbackQuestion(state, feedback: feedback, question: question)
+                    .practicePart(.question)
             }
             // The verdict and the question are Merc's own words, always.
             if feedback.hasMercsWords { explanationFooter(state, checked: false) }

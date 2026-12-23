@@ -13,30 +13,26 @@ import AppKit
 @MainActor
 public struct MercClock {
     public var now: () -> TimeInterval
-    /// Maps a `TimelineView` date onto this clock.
-    var time: (Date) -> TimeInterval
     var sleep: (TimeInterval) async throws -> Void
 
     public init(now: @escaping () -> TimeInterval,
-                time: @escaping (Date) -> TimeInterval,
                 sleep: @escaping (TimeInterval) async throws -> Void) {
         self.now = now
-        self.time = time
         self.sleep = sleep
     }
 
+    /// Time since the device started, not the time of day: that can be set
+    /// back in the middle of a move, which would then never end.
     public static let live = MercClock(
-        now: { Date().timeIntervalSinceReferenceDate },
-        time: { $0.timeIntervalSinceReferenceDate },
+        now: { ProcessInfo.processInfo.systemUptime },
         sleep: { try await Task.sleep(for: .seconds($0)) }
     )
 
     /// `scale` 0.1 runs ten times slower.
     static func scaled(_ scale: Double) -> MercClock {
-        let origin = Date().timeIntervalSinceReferenceDate
+        let origin = ProcessInfo.processInfo.systemUptime
         return MercClock(
-            now: { origin + (Date().timeIntervalSinceReferenceDate - origin) * scale },
-            time: { origin + ($0.timeIntervalSinceReferenceDate - origin) * scale },
+            now: { origin + (ProcessInfo.processInfo.systemUptime - origin) * scale },
             sleep: { try await Task.sleep(for: .seconds($0 / scale)) }
         )
     }
@@ -165,11 +161,18 @@ public final class MercMotion {
     /// One entry per move, `move:variant`, oldest first. Never a skill or any
     /// text.
     public private(set) var log: [String] = []
+    /// The gallery's switch: only Merc himself, to see whether his pose says
+    /// it alone.
+    var hidesEffects = false
     #endif
 
     /// Everything left out is the real thing: the wall clock, the system's
     /// settings, the app-wide session and the on-device store.
-    public init(clock: MercClock? = nil,
+    ///
+    /// `isOffstage`: he is off the page until his entrance is asked for with
+    /// `.onboardingShown`, so nobody sees him standing there first.
+    public init(isOffstage: Bool = false,
+                clock: MercClock? = nil,
                 conditions: MercConditions? = nil,
                 session: MercSession? = nil,
                 laurels: MercLaurelStore? = nil,
@@ -190,7 +193,7 @@ public final class MercMotion {
         let still = conditions.reduceMotion()
         reduceMotion = still
         lowPower = conditions.lowPower()
-        state = MercMotionState(now: clock.now(), reduceMotion: still)
+        state = MercMotionState(now: clock.now(), reduceMotion: still, isOffstage: isOffstage)
     }
 
     /// The student's own day, so a laurel can fly again tomorrow.
@@ -258,10 +261,10 @@ public final class MercMotion {
 
     #if DEBUG
     /// Back to rest, for the gallery. The log stays.
-    func reset() {
+    func reset(isOffstage: Bool = false) {
         sway = MercSway()
         readConditions()
-        state = MercMotionState(now: clock.now(), reduceMotion: reduceMotion)
+        state = MercMotionState(now: clock.now(), reduceMotion: reduceMotion, isOffstage: isOffstage)
         schedule()
     }
     #endif
@@ -274,6 +277,12 @@ public final class MercMotion {
     /// Six seconds with no text: the host shows its one line about what is
     /// taking time.
     public var isLongWait: Bool { state.isLongWait }
+
+    /// He is showing that an answer was right, and moves to do it.
+    public var isCelebrating: Bool {
+        guard let play = state.reaction, isVisible, play.variant != .reduced else { return false }
+        return play.move == .wingFlare || play.move == .nod
+    }
 
     /// Whether `MercView`'s timeline runs.
     var drawsFrames: Bool {
@@ -367,7 +376,7 @@ struct MercSway: Equatable, Sendable {
 /// - `-MercTimeScale 0.1`: his clock, ten times slower.
 public enum MercDebug {
     static let logger = Logger(subsystem: "com.mayoailiteracy.mercurius", category: "mercMotion")
-    static let reduceMotion = isOn("-MercReduceMotion")
+    public static let reduceMotion = isOn("-MercReduceMotion")
     static let motionOff = isOn("-MercMotionOff")
     static let probe = isOn("-MercMotionProbe")
     static let timeScale = value("-MercTimeScale").flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil } ?? 1

@@ -48,7 +48,7 @@ final class MercGalleryUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 60), "autoplay never finished")
         let log = probe("merc.motion.log", app).split(separator: ",").map(String.init)
         XCTAssertTrue(log.allSatisfy { $0.hasSuffix(":reduced") }, "not reduced: \(log)")
-        for move in ["dash", "thinking", "writing", "specialDelivery", "peek", "wingFlare", "headTilt",
+        for move in ["dash", "thinking", "writing", "specialDelivery", "peek", "wingFlare", "nod", "headTilt",
                      "tangledScroll", "knotPull", "handsBehindBack", "stepAside", "checking", "seal",
                      "perch", "hopDown", "laurelFlight", "weekWreath", "sideBySide", "flyIn", "leanIn", "loop"] {
             XCTAssertTrue(log.contains("\(move):reduced"), "\(move) never played: \(log)")

@@ -27,6 +27,7 @@ struct StudySessionView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(PracticeScroll(model.current))
             .background(BrandColor.background)
             .navigationTitle(model.feedback ? "Practice" : StudyCopy.testModeLabel)
             #if os(iOS)

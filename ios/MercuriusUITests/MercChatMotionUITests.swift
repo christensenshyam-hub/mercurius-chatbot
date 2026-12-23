@@ -102,7 +102,7 @@ final class MercChatMotionUITests: XCTestCase {
     }
 
     /// Send, wait, write, deliver, and a head tilt for the wrong option; then
-    /// no celebration for a right answer on the second question.
+    /// a nod, and no celebration, for a right answer on the second question.
     @MainActor
     func testATurnPlaysItsMovesInOrder() {
         let app = launch(["-Flag_commitFirst", "NO"])
@@ -115,8 +115,83 @@ final class MercChatMotionUITests: XCTestCase {
         waitForMove("headTilt", app)
         app.buttons["card.option.B"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["card.asked"].waitForExistence(timeout: 10))
-        Thread.sleep(forTimeInterval: 1)
+        waitForMove("nod", app)
         XCTAssertFalse(log(app).contains { $0.hasPrefix("wingFlare") }, "\(log(app))")
+        // Every token fed the one move: none of them began it again.
+        XCTAssertEqual(log(app).filter { $0.hasPrefix("dash") }.count, 1, "\(log(app))")
+    }
+
+    /// He comes, grows and goes over the page, never in it: the words
+    /// are where they are with his motion turned off.
+    @MainActor
+    func testNothingOnThePageMovesForHim() {
+        func places(_ extra: [String]) -> [CGRect] {
+            let app = launch(["-Flag_commitFirst", "NO", "-StubFullestCard"] + extra)
+            ask(app)
+            XCTAssertTrue(app.buttons["card.option.A"].waitForExistence(timeout: 20), "the card")
+            Thread.sleep(forTimeInterval: 2)
+            // Not the card: it is still unfolding itself.
+            let reply = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'is used up first'")).firstMatch
+            XCTAssertTrue(reply.exists, "the reply")
+            return [app.staticTexts["Merc"].firstMatch.frame, reply.frame]
+        }
+        let moving = places([]), still = places(["-MercMotionOff", "YES"])
+        XCTAssertGreaterThan(moving[1].height, 40)
+        for (a, b) in zip(moving, still) {
+            XCTAssertEqual(a.minX, b.minX, accuracy: 1)
+            XCTAssertEqual(a.minY, b.minY, accuracy: 1)
+            XCTAssertEqual(a.height, b.height, accuracy: 1)
+        }
+    }
+
+    /// He is on the page the whole time he thinks and writes. The log can't
+    /// tell: once he had stopped being drawn half way through coming in.
+    @MainActor
+    func testHeIsThereWhileHeThinksAndWrites() throws {
+        let app = launch(["-StubSlow", "-Flag_commitFirst", "NO"])
+        ask(app)
+        waitForMove("thinking", app)
+        let name = app.staticTexts["Merc"].firstMatch
+        for i in 0..<5 {
+            Thread.sleep(forTimeInterval: 0.6)
+            guard probe("merc.motion.now", app).hasPrefix("waitingFirstToken") || probe("merc.motion.now", app).hasPrefix("streaming") else { break }
+            let beside = CGRect(x: name.frame.minX - 48, y: name.frame.maxY - 60, width: 44, height: 60)
+            XCTAssertGreaterThan(try whiteShare(of: beside, in: app), 0.08, "no toga beside his name, look \(i)")
+        }
+        shot("chat-thinking-writing")
+    }
+
+    /// How much of `area` is his toga and headband.
+    @MainActor
+    private func whiteShare(of area: CGRect, in app: XCUIApplication) throws -> Double {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let scale = CGFloat(image.width) / app.frame.width
+        let part = try XCTUnwrap(image.cropping(to: area.applying(CGAffineTransform(scaleX: scale, y: scale)).integral))
+        var pixels = [UInt8](repeating: 0, count: part.width * part.height * 4)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: part.width, height: part.height, bitsPerComponent: 8,
+                                              bytesPerRow: part.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
+        let white = stride(from: 0, to: pixels.count, by: 4).filter { min(pixels[$0], pixels[$0 + 1], pixels[$0 + 2]) > 205 }.count
+        return Double(white) / Double(part.width * part.height)
+    }
+
+    /// Away to another tab in the middle of a reply and back: one Merc, where
+    /// he belongs, and no entrance played again.
+    @MainActor
+    func testComingBackToTheTabPlaysNothingAgain() {
+        let app = launch(["-Flag_commitFirst", "NO"])
+        ask(app)
+        waitForMove("specialDelivery", app)
+        Thread.sleep(forTimeInterval: 1)
+        let before = log(app)
+        app.tabBars.buttons["Progress"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        app.tabBars.buttons["Ask"].tap()
+        XCTAssertTrue(app.buttons["card.option.A"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(log(app), before)
+        shot("chat-back-from-tab")
     }
 
     /// With the commit line: he waits with his hands behind his back, and the
@@ -236,6 +311,7 @@ final class MercChatMotionUITests: XCTestCase {
         app.buttons["card.option.B"].tap()
         let practice = app.buttons["Your turn: one like it"]
         XCTAssertTrue(practice.waitForExistence(timeout: 10))
+        waitUntilStill(practice)
         practice.tap()
         answer(app, "B, O 2")
         Thread.sleep(forTimeInterval: 1)
@@ -259,6 +335,20 @@ final class MercChatMotionUITests: XCTestCase {
     private func logs(_ app: XCUIApplication) -> String {
         app.descendants(matching: .any).matching(identifier: "merc.motion.log").allElementsBoundByIndex
             .compactMap { $0.value as? String }.joined(separator: " | ")
+    }
+
+    /// The list brings the rest of the result into view after his nod. A tap
+    /// aimed while it moves lands on whatever is there by then.
+    @MainActor
+    private func waitUntilStill(_ element: XCUIElement) {
+        var last = CGRect.null
+        for _ in 0..<20 {
+            let frame = element.frame
+            if frame == last, element.isHittable { return }
+            last = frame
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTFail("still moving: \(element)")
     }
 
     @MainActor

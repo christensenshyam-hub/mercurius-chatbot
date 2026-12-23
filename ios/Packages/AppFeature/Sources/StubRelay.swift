@@ -20,6 +20,26 @@ enum StubRelay {
     /// With it: the first turn fails before any text.
     static let failsFirst = "-StubFailsFirst"
     nonisolated(unsafe) private static var chats = 0
+    /// With it: a real pace. The first word after three seconds, then the
+    /// answer a few words at a time, and the card a moment after it.
+    static let slow = "-StubSlow"
+    fileprivate static var isSlow: Bool { ProcessInfo.processInfo.arguments.contains(slow) }
+
+    /// `frames` at the pace a model writes.
+    private static func paced(_ frames: [JSON]) -> [(TimeInterval, JSON)] {
+        frames.flatMap { frame -> [(TimeInterval, JSON)] in
+            switch frame["type"] as? String {
+            case "delta":
+                let words = (frame["text"] as? String ?? "").split(separator: " ", omittingEmptySubsequences: false)
+                return stride(from: 0, to: words.count, by: 2).map { i in
+                    let part = words[i..<min(i + 2, words.count)].joined(separator: " ")
+                    return (i == 0 ? 3 : 0.09, ["type": "delta", "text": i + 2 < words.count ? part + " " : part])
+                }
+            case "coach": return [(0.9, frame)]
+            default: return [(0.1, frame)]
+            }
+        }
+    }
 
     static func client(identity: SessionIdentity) -> APIClient? {
         guard ProcessInfo.processInfo.arguments.contains(argument) else { return nil }
@@ -193,6 +213,7 @@ enum StubRelay {
                 return .stream([(0.3, ["type": "error", "error": "Something went wrong. Please try again."])])
             }
             if arguments.contains(support) { return .stream(supportChat(body)) }
+            if isSlow { return .stream(paced(chat(body))) }
             // The fullest card takes a while, as a real one does.
             return .stream(chat(body).map { (isFullest && $0["type"] as? String == "coach" ? 4 : 0.15, $0) })
         case "/api/coach/help":
@@ -236,7 +257,9 @@ final class StubRelayProtocol: URLProtocol, @unchecked Sendable {
         switch StubRelay.reply(to: path, body: body) {
         case .json(let status, let object):
             let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) { [self] in
+            // Merc's question after a miss is a model call, and takes its time.
+            let pause = StubRelay.isSlow && path == "/api/practice/feedback" ? 2.5 : 0.4
+            DispatchQueue.global().asyncAfter(deadline: .now() + pause) { [self] in
                 begin(status, "application/json")
                 send(data)
                 finish()

@@ -67,8 +67,6 @@ public struct MercMotionState: Equatable, Sendable {
     static let pendingLifetime: TimeInterval = 4
     static let longWait: TimeInterval = 6
     static let loopInterval: TimeInterval = 10
-    /// How long one move takes to blend into another that cuts it off.
-    static let blend: TimeInterval = 0.14
 
     enum Text: Sendable { case none, waiting, streaming }
 
@@ -76,13 +74,6 @@ public struct MercMotionState: Equatable, Sendable {
         var move: MercMove
         var askedAt: TimeInterval
         var skill: String?
-    }
-
-    /// The move just left, frozen where it was cut.
-    struct Previous: Equatable, Sendable {
-        var play: MercPlay
-        var place: MercSpot
-        var at: TimeInterval
     }
 
     public private(set) var phase: MercPhase = .idle
@@ -98,7 +89,13 @@ public struct MercMotionState: Equatable, Sendable {
     public private(set) var companions: [MercMove: MercPlay] = [:]
     /// Where he rests, or is on his way to.
     public private(set) var place: MercSpot = .home
-    private(set) var previous: Previous?
+    /// The newest card still waits for its answer.
+    public private(set) var isCardOpen = false
+    /// On a finished lesson's page: he stays pleased after his celebration.
+    public private(set) var isPleased = false
+    /// Not on yet: he waits off the page for his entrance, so its first frame
+    /// is the first anyone sees.
+    public private(set) var isOffstage: Bool
     /// Six seconds without a first token.
     public private(set) var isLongWait = false
 
@@ -109,7 +106,8 @@ public struct MercMotionState: Equatable, Sendable {
     private var lastLoopAt: TimeInterval?
     private var nextID = 1
 
-    public init(now: TimeInterval = 0, reduceMotion: Bool = false) {
+    public init(now: TimeInterval = 0, reduceMotion: Bool = false, isOffstage: Bool = false) {
+        self.isOffstage = isOffstage
         ambient = MercPlay(id: 0, move: .hover, variant: reduceMotion ? .reduced : .full, startedAt: now)
     }
 
@@ -133,10 +131,13 @@ public struct MercMotionState: Equatable, Sendable {
         var outcome = advance(context)
         let before = self
         var started: [MercPlay] = []
+        // Anything that happens brings him on.
+        isOffstage = false
 
         switch event {
         case .messageSent:
             text = .none
+            isCardOpen = false
             endPose()
             companions = [:]
             dropPending(context)
@@ -153,6 +154,9 @@ public struct MercMotionState: Equatable, Sendable {
             }
             text = .waiting
             isLongWait = false
+            // A tap while he is still on his way with the card: straight to
+            // the answer. The card finishes unfolding on its own.
+            if reaction?.move == .specialDelivery || reaction?.move == .sideBySide { cutReaction() }
 
         case .streaming:
             text = .streaming
@@ -170,6 +174,7 @@ public struct MercMotionState: Equatable, Sendable {
 
         case .cardReady(let onScreen):
             // The card unfolds now, whatever Merc is doing.
+            isCardOpen = true
             if onScreen {
                 request(.specialDelivery, context, &started)
                 companion(.specialDelivery, context, &started)
@@ -186,10 +191,17 @@ public struct MercMotionState: Equatable, Sendable {
         case .firstTryCorrect:
             request(.wingFlare, context, &started)
 
+        case .laterCorrect:
+            request(.nod, context, &started)
+
         case .wrongAnswer:
             request(.headTilt, context, &started)
 
+        case .cardClosed:
+            isCardOpen = false
+
         case .notSure:
+            isCardOpen = true
             request(.sideBySide, context, &started)
             companion(.sideBySide, context, &started)
 
@@ -244,6 +256,11 @@ public struct MercMotionState: Equatable, Sendable {
         case .onboardingShown:
             if phase == .idle, reaction == nil { begin(.flyIn, from: .home, context, &started) }
 
+        case .milestoneReached:
+            isPleased = true
+            if before.isOffstage, reaction == nil { begin(.flyIn, from: .home, context, &started) }
+            request(.wingFlare, context, &started)
+
         case .composerFocused(let focused):
             composerFocused = focused
 
@@ -295,7 +312,6 @@ public struct MercMotionState: Equatable, Sendable {
         var started: [MercPlay] = []
 
         companions = companions.filter { $0.value.endsAt + $0.key.tail > now }
-        if let previous, previous.at + Self.blend <= now { self.previous = nil }
         if let pose, pose.endsAt <= now { poseSettled = true }
         if text == .waiting, phase == .waitingFirstToken, now - ambient.startedAt >= Self.longWait { isLongWait = true }
         if let play = reaction, play.endsAt <= now { reaction = nil }
@@ -309,7 +325,6 @@ public struct MercMotionState: Equatable, Sendable {
     public func nextDeadline(after now: TimeInterval) -> TimeInterval? {
         var times = companions.map { $0.value.endsAt + $0.key.tail }
         if let reaction { times.append(reaction.endsAt) }
-        if let previous { times.append(previous.at + Self.blend) }
         if let pending { times.append(pending.askedAt + Self.pendingLifetime) }
         if let pose, !poseSettled { times.append(pose.endsAt) }
         if text == .waiting, phase == .waitingFirstToken, !isLongWait { times.append(ambient.startedAt + Self.longWait) }
@@ -319,8 +334,9 @@ public struct MercMotionState: Equatable, Sendable {
     /// Whether `MercView` has anything to animate. Under Reduce Motion a
     /// still Merc needs no frames at all.
     public func needsFrames(reduceMotion: Bool) -> Bool {
-        if reaction != nil || previous != nil || !companions.isEmpty || !poseSettled { return true }
-        return reduceMotion ? phase == .waitingFirstToken : true
+        if isOffstage { return false }
+        if reaction != nil || !companions.isEmpty || !poseSettled { return true }
+        return !reduceMotion
     }
 
     /// Whether this skill's laurel is on its way but hasn't set off. The badge
@@ -462,7 +478,7 @@ public struct MercMotionState: Equatable, Sendable {
         begin(move, from: from, skill: skill, waited: waited, context, &started)
     }
 
-    /// After any change: the phase, its ambient move and the blend.
+    /// After any change: the phase and its ambient move.
     private mutating func settle(from before: MercMotionState, _ context: MercContext, _ started: inout [MercPlay]) {
         phase = derivedPhase
         let move = phase.ambientMove
@@ -472,13 +488,6 @@ public struct MercMotionState: Equatable, Sendable {
             if !phase.isHeld { started.append(ambient) }
         } else if phase == .waitingFirstToken, before.phase != phase {
             isLongWait = false
-        }
-        let left = before.current
-        guard current.id != left.id else { return }
-        if context.reduceMotion || current.move == .dash || current.move == .flyIn {
-            previous = nil
-        } else {
-            previous = Previous(play: left, place: before.place, at: context.now)
         }
     }
 }

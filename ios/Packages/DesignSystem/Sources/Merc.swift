@@ -145,27 +145,46 @@ private struct MercArt: View {
     private var character: some View {
         ZStack(alignment: .topLeading) {
             // Wings (behind the head), fluttering
-            wing(mirrored: false)
-                .rotationEffect(.degrees((anim(t) ? -17 : -3) - (rig?.wingLeft ?? 0)), anchor: .bottomTrailing)
-                .animation(loop(0.8), value: t)
-                .placed(x: 22, y: 0, w: 44, h: 52, anchor: .bottomTrailing)
-            wing(mirrored: true)
-                .rotationEffect(.degrees((anim(t) ? 17 : 3) + (rig?.wingRight ?? 0)), anchor: .bottomLeading)
-                .animation(loop(0.8), value: t)
-                .placed(x: 94, y: 0, w: 44, h: 52, anchor: .bottomLeading)
+            ZStack(alignment: .topLeading) {
+                wing(mirrored: false)
+                    .rotationEffect(.degrees((anim(t) ? -17 : -3) - (rig?.wingLeft ?? 0)), anchor: .bottomTrailing)
+                    .animation(loop(0.8), value: t)
+                    .placed(x: 22, y: 0, w: 44, h: 52, anchor: .bottomTrailing)
+                wing(mirrored: true)
+                    .rotationEffect(.degrees((anim(t) ? 17 : 3) + (rig?.wingRight ?? 0)), anchor: .bottomLeading)
+                    .animation(loop(0.8), value: t)
+                    .placed(x: 94, y: 0, w: 44, h: 52, anchor: .bottomLeading)
+            }
+            .modifier(RiggedPart(rig: rig, part: .head))
 
-            // Legs + feet
-            leg().placed(x: 67, y: 148, w: 11, h: 24)
-            leg().placed(x: 83, y: 148, w: 11, h: 24)
-            foot().placed(x: 61, y: 167, w: 19, h: 10)
-            foot().placed(x: 81, y: 167, w: 19, h: 10)
+            // Legs + feet. They stay down while the rest leans over them.
+            Group {
+                leg().placed(x: 67, y: 148, w: 11, h: 24)
+                foot().placed(x: 61, y: 167, w: 19, h: 10)
+            }
+            .modifier(RiggedLeg(degrees: rig?.leftLeg, hip: 72.5))
+            Group {
+                leg().placed(x: 83, y: 148, w: 11, h: 24)
+                foot().placed(x: 81, y: 167, w: 19, h: 10)
+            }
+            .modifier(RiggedLeg(degrees: rig?.rightLeg, hip: 88.5))
 
-            // Left arm (rests)
-            limb().rotationEffect(.degrees(rig?.leftArm ?? 0), anchor: .top)
-                .placed(x: 45, y: 97, w: 13, h: 42, rotation: 7)
+            upperBody
+                .modifier(RiggedPart(rig: rig, part: .body))
+        }
+    }
 
-            // The raised right arm comes out from under the toga.
-            if arm.behindTorso { rightArm }
+    private var upperBody: some View {
+        ZStack(alignment: .topLeading) {
+            if let rig {
+                jointed(rig, .behind)
+            } else {
+                // Left arm (rests)
+                limb().placed(x: 45, y: 97, w: 13, h: 42, rotation: 7)
+
+                // The raised right arm comes out from under the toga.
+                if arm.behindTorso { rightArm }
+            }
 
             // Torso / toga
             UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 18.5,
@@ -184,11 +203,24 @@ private struct MercArt: View {
                 .placed(x: 76, y: 126, w: 8, h: 8)
 
             // Right arm (state-driven; waves/cheers)
-            if !arm.behindTorso { rightArm }
+            if let rig {
+                jointed(rig, .front)
+            } else if !arm.behindTorso {
+                rightArm
+            }
 
             // Neck
             limb(lin(160, 0x5F33D6, 0x8A35D4)).placed(x: 73, y: 80, w: 14, h: 18)
 
+            headAndHelmet
+                .modifier(RiggedPart(rig: rig, part: .headOnBody))
+
+            if let rig { jointed(rig, .overFace) }
+        }
+    }
+
+    private var headAndHelmet: some View {
+        ZStack(alignment: .topLeading) {
             // Head + helmet: the dome sits ON the head (Merc.dc.html draws
             // it after the head), and the brim covers its lower edge.
             head().placed(x: 52, y: 26, w: 56, h: 62)
@@ -200,14 +232,26 @@ private struct MercArt: View {
 
             face
 
-            // Sparkle (front, twinkling)
-            SparkleStar()
-                .fill(lin(135, 0x8FB3FF, 0xCF8BFF))
-                .scaleEffect(anim(t) ? 1.05 : 0.55)
-                .rotationEffect(.degrees(anim(t) ? 45 : 0))
-                .opacity(anim(t) ? 1 : 0.3)
-                .animation(loop(1.3), value: t)
-                .placed(x: 118, y: 22, w: 22, h: 22)
+            // Sparkle (front, twinkling). With a rig his pose says it alone.
+            if rig == nil {
+                SparkleStar()
+                    .fill(lin(135, 0x8FB3FF, 0xCF8BFF))
+                    .scaleEffect(anim(t) ? 1.05 : 0.55)
+                    .rotationEffect(.degrees(anim(t) ? 45 : 0))
+                    .opacity(anim(t) ? 1 : 0.3)
+                    .animation(loop(1.3), value: t)
+                    .placed(x: 118, y: 22, w: 22, h: 22)
+            }
+        }
+    }
+
+    /// The arms of a rig that belong at `depth`.
+    @ViewBuilder private func jointed(_ rig: MercRig, _ depth: MercArm.Depth) -> some View {
+        if rig.leftArm.depth == depth {
+            JointedArm(arm: rig.leftArm).scaleEffect(x: -1, y: 1)
+        }
+        if rig.rightArm.depth == depth {
+            JointedArm(arm: rig.rightArm)
         }
     }
 
@@ -225,17 +269,19 @@ private struct MercArt: View {
 
     // MARK: face (expression per state)
 
-    private var face: some View {
-        ZStack(alignment: .topLeading) {
-            Capsule().fill(Color(hex: 0x2A1F63)).placed(x: 61, y: 53, w: 11, h: 3)
-            Capsule().fill(Color(hex: 0x2A1F63)).placed(x: 88, y: 53, w: 11, h: 3)
-            eye().placed(x: 64 + gaze.width, y: 56 + gaze.height, w: 7, h: 11)
-            eye().placed(x: 89 + gaze.width, y: 56 + gaze.height, w: 7, h: 11)
-            mouth.placed(x: 71, y: 76, w: 14, h: 8)
+    @ViewBuilder private var face: some View {
+        if let rig {
+            RiggedFace(rig: rig)
+        } else {
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(Color(hex: 0x2A1F63)).placed(x: 61, y: 53, w: 11, h: 3)
+                Capsule().fill(Color(hex: 0x2A1F63)).placed(x: 88, y: 53, w: 11, h: 3)
+                eye().placed(x: 64, y: 56, w: 7, h: 11)
+                eye().placed(x: 89, y: 56, w: 7, h: 11)
+                mouth.placed(x: 71, y: 76, w: 14, h: 8)
+            }
         }
     }
-
-    private var gaze: CGSize { rig?.gaze ?? .zero }
 
     @ViewBuilder private func eye() -> some View {
         switch state {
@@ -246,12 +292,8 @@ private struct MercArt: View {
             Arc(start: .degrees(20), end: .degrees(160))
                 .stroke(Color(hex: 0x241B5E), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
         default:
-            ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(hex: 0x241B5E))
-                Circle().fill(.white).frame(width: 2.6, height: 2.6).offset(x: -1.2, y: 1.4)
-            }
-            .modifier(EyeBlink(active: !reduceMotion && ambient))
-            .scaleEffect(x: 1, y: rig?.eyeOpen ?? 1, anchor: .center)
+            OpenEye()
+                .modifier(EyeBlink(active: !reduceMotion && ambient))
         }
     }
 
@@ -333,7 +375,6 @@ private struct MercArt: View {
     private var arm: MercArmPose { MercArmPose.pose(for: state) }
     private var armPhase: Bool { arm.oscillates ? t : false }
     private var armRotation: Double {
-        if let rig { return rig.rightArm }
         if arm.oscillates { return anim(t) ? arm.swing : arm.rest }
         return arm.rest
     }
@@ -396,12 +437,15 @@ private struct MercArt: View {
             (26, 10, -62, 12, 21, (0x5274FF, 0xBCC7FF)),
             (20,  9, -78, 18, 30, (0x6F8EFF, 0xD2DBFF)),  // tip (near-vertical)
         ]
+        // A rig's tips trail the root, the outermost feather most.
+        let tip = (mirrored ? rig?.tipRight : rig?.tipLeft) ?? 0
         return ZStack(alignment: .topLeading) {
             ForEach(0..<feathers.count, id: \.self) { i in
                 let f = feathers[i]
                 feather(w: f.0, h: f.1, g: f.5)
                     .placed(x: 44 - f.3 - f.0, y: 52 - f.4 - f.1,
                             w: f.0, h: f.1, rotation: f.2, anchor: .center)
+                    .rotationEffect(.degrees(-tip * Double(i + 1) / 4), anchor: .bottomTrailing)
             }
         }
         .frame(width: 44, height: 52, alignment: .bottomTrailing)
@@ -455,6 +499,180 @@ private struct RiggedBody: ViewModifier {
                 .offset(y: -rig.lift)
         } else {
             content
+        }
+    }
+}
+
+private extension UnitPoint {
+    /// A point of the art box.
+    init(art p: CGPoint) { self.init(x: p.x / 160, y: p.y / 180) }
+}
+
+/// The upper body over his hips, and the head on its neck. The wings are
+/// drawn behind his body, so they take both turns by themselves.
+private struct RiggedPart: ViewModifier {
+    enum Part { case body, headOnBody, head }
+    let rig: MercRig?
+    let part: Part
+
+    func body(content: Content) -> some View {
+        if let rig {
+            switch part {
+            case .body: onBody(content, rig)
+            case .headOnBody: onNeck(content, rig)
+            case .head: onBody(onNeck(content, rig), rig)
+            }
+        } else {
+            content
+        }
+    }
+
+    private func onNeck(_ view: some View, _ rig: MercRig) -> some View {
+        view.rotationEffect(.degrees(rig.head), anchor: UnitPoint(art: MercRig.neck)).offset(rig.headShift)
+    }
+
+    private func onBody(_ view: some View, _ rig: MercRig) -> some View {
+        view.rotationEffect(.degrees(rig.lean), anchor: UnitPoint(art: MercRig.waist)).offset(y: rig.crouch)
+    }
+}
+
+/// A leg and its foot, about the hip.
+private struct RiggedLeg: ViewModifier {
+    let degrees: Double?
+    let hip: CGFloat
+    func body(content: Content) -> some View {
+        if let degrees {
+            ZStack(alignment: .topLeading) { content }
+                .rotationEffect(.degrees(-degrees), anchor: UnitPoint(art: CGPoint(x: hip, y: 150)))
+        } else {
+            content
+        }
+    }
+}
+
+/// An arm with an elbow and a wrist, in the drawn limbs' own colours: blue at
+/// its upper end, violet at its lower one, whichever end the hand is.
+private struct JointedArm: View {
+    let arm: MercArm
+
+    var body: some View {
+        let shoulder = arm.shoulder, elbow = arm.elbow, hand = arm.hand
+        let top = min(shoulder.y, elbow.y, hand.y) - MercArm.width / 2
+        let bottom = max(shoulder.y, elbow.y, hand.y) + MercArm.width / 2
+        let fill = LinearGradient(colors: [Color(hex: 0x4A5FF2), Color(hex: 0x7C3AED)],
+                                  startPoint: UnitPoint(x: 0.5, y: top / 180),
+                                  endPoint: UnitPoint(x: 0.5, y: max(bottom, top + 30) / 180))
+        ZStack {
+            if arm.depth == .overFace {
+                // The hand rests on his chin: without this it melts into it.
+                shape.fill(Color(hex: 0x280A50).opacity(0.3)).offset(x: -0.5, y: 1.6).blur(radius: 1.2)
+            }
+            shape.fill(fill)
+        }
+        .frame(width: 160, height: 180)
+    }
+
+    private var shape: Path {
+        var line = Path()
+        line.move(to: arm.shoulder)
+        line.addLine(to: arm.elbow)
+        line.addLine(to: arm.hand)
+        var path = line.strokedPath(StrokeStyle(lineWidth: MercArm.width, lineCap: .round, lineJoin: .round))
+        guard arm.open > 0.01 else { return path }
+        // The palm turns at the wrist, and the thumb comes out of it.
+        let a = CGFloat((arm.fore + arm.wrist) * .pi / 180), open = arm.open
+        func point(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
+            CGPoint(x: arm.hand.x + sin(a) * along + cos(a) * across, y: arm.hand.y + cos(a) * along - sin(a) * across)
+        }
+        var palm = Path()
+        palm.move(to: arm.hand)
+        palm.addLine(to: point(9 * open, -1 * open))
+        path.addPath(palm.strokedPath(StrokeStyle(lineWidth: MercArm.width - 1.5 * open, lineCap: .round)))
+        // On the upper side of a hand held out, so the palm is up. Short, and
+        // along the fingers: stood up, it was a thumbs-up, and beside a
+        // question that says "right".
+        var thumb = Path()
+        thumb.move(to: point(-1, 2))
+        thumb.addLine(to: point(3.5 * open, 2 + 4.5 * open))
+        path.addPath(thumb.strokedPath(StrokeStyle(lineWidth: 5.5, lineCap: .round)))
+        return path
+    }
+}
+
+/// The art's open eye.
+private struct OpenEye: View {
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(hex: 0x241B5E))
+            Circle().fill(.white).frame(width: 2.6, height: 2.6).offset(x: -1.2, y: 1.4)
+        }
+    }
+}
+
+/// The art's face with every part free to move a little. A rig at rest draws
+/// the still one.
+private struct RiggedFace: View {
+    let rig: MercRig
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            brow(left: true).placed(x: 61, y: 53 - rig.brow, w: 11, h: 3)
+            brow(left: false).placed(x: 88, y: 53 - rig.brow, w: 11, h: 3)
+            Group {
+                eye(happy: max(rig.happy, rig.wink)).placed(x: 64, y: 56, w: 7, h: 11)
+                eye(happy: rig.happy).placed(x: 89, y: 56, w: 7, h: 11)
+            }
+            .offset(rig.gaze)
+            RiggedMouth(smile: rig.smile, open: rig.mouthOpen)
+                .placed(x: 71, y: 74, w: 14, h: 12)
+        }
+        .offset(rig.look)
+    }
+
+    private func brow(left: Bool) -> some View {
+        Capsule().fill(Color(hex: 0x2A1F63)).rotationEffect(.degrees(left ? -rig.browTilt : rig.browTilt))
+    }
+
+    /// The happy arcs take over at the bottom of a blink, so nothing swaps in
+    /// plain sight.
+    @ViewBuilder private func eye(happy: CGFloat) -> some View {
+        if happy > 0.5 {
+            Arc(start: .degrees(200), end: .degrees(340))
+                .stroke(Color(hex: 0x241B5E), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+        } else {
+            OpenEye().scaleEffect(x: 1, y: max(rig.eyeOpen * (1 - 1.7 * happy), 0.12), anchor: .center)
+        }
+    }
+}
+
+/// The art's 9 by 3 mouth, bent by `smile` and opened by `open`.
+private struct RiggedMouth: View {
+    let smile: CGFloat
+    let open: CGFloat
+
+    var body: some View {
+        let y: CGFloat = 3.5, half = 3 + 1.1 * max(smile, 0) + 0.7 * open
+        let left = CGPoint(x: 7 - half, y: y), right = CGPoint(x: 7 + half, y: y)
+        let ink = Color(hex: 0x241B5E)
+        ZStack(alignment: .topLeading) {
+            Path { p in
+                p.move(to: left)
+                p.addQuadCurve(to: right, control: CGPoint(x: 7, y: y + 5 * smile * (1 - open)))
+            }
+            .stroke(ink, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            if open > 0.02 {
+                let jaw = Path { p in
+                    p.move(to: left)
+                    p.addLine(to: right)
+                    p.addQuadCurve(to: left, control: CGPoint(x: 7, y: y + 13 * open))
+                    p.closeSubpath()
+                }
+                jaw.fill(ink)
+                jaw.stroke(ink, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                Ellipse().fill(Color(hex: 0xFF7DA8))
+                    .frame(width: 5.4 * open, height: 2.8 * open)
+                    .offset(x: 7 - 2.7 * open, y: y + 3.6 * open)
+            }
         }
     }
 }
