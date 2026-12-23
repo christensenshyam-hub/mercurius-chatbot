@@ -37,6 +37,13 @@ final class FirstLightUITests: XCTestCase {
         XCTAssertFalse(app.buttons["onboarding.ageContinue"].isEnabled, "nothing was filled in", line: line)
     }
 
+    /// The picture itself, not only its Skip button.
+    @MainActor
+    private func isDrawn(_ app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "firstLight.header").firstMatch
+            .waitForExistence(timeout: 3), "First Light is drawn", line: line)
+    }
+
     /// It is not on screen at launch, and doesn't come later.
     @MainActor
     private func neverPlays(_ app: XCUIApplication, line: UInt = #line) {
@@ -48,6 +55,7 @@ final class FirstLightUITests: XCTestCase {
         let first = app(Self.fresh)
         first.launch()
         XCTAssertTrue(skip(first).waitForExistence(timeout: 10), "a new install opens with it")
+        isDrawn(first)
         XCTAssertGreaterThanOrEqual(skip(first).frame.width, 44)
         XCTAssertGreaterThanOrEqual(skip(first).frame.height, 44)
         XCTAssertFalse(age(first).exists, "the screen under it can't be reached yet")
@@ -141,6 +149,7 @@ final class FirstLightUITests: XCTestCase {
         let app = app(Self.fresh + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         app.launch()
         XCTAssertTrue(skip(app).waitForExistence(timeout: 10))
+        isDrawn(app)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "first-light-largest"
         shot.lifetime = .keepAlways

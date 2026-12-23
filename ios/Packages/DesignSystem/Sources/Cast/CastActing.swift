@@ -148,7 +148,7 @@ enum CastActing {
         var m = Moment(pose: p, shift: CGSize(width: 0.036 * shows - 0.041 * perk, height: -hover - 0.06 * perk))
         let glint = pulse(t, 0.465, 0.605, 0.81, 1.14), d = MercChoreography.easeOut((t - 0.465) / 0.655)
         // Down between his points, clear of the label at his side.
-        if glint > 0.01 { m.spark = Spark(x: 0.32 + 0.05 * d, y: 0.04 + 0.37 * d * d, size: 0.092 * glint, turn: 0.36 * d) }
+        if glint > 0.01 { m.spark = Spark(x: 0.28 + 0.04 * d, y: 0.04 + 0.37 * d * d, size: 0.092 * glint, turn: 0.36 * d) }
         return m
     }
 

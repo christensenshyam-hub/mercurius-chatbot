@@ -20,6 +20,8 @@ enum StubRelay {
     /// With it: the first turn fails before any text.
     static let failsFirst = "-StubFailsFirst"
     nonisolated(unsafe) private static var chats = 0
+    /// What /api/mode was last asked for: a chat request doesn't say.
+    nonisolated(unsafe) private static var mode = "socratic"
     /// With it: a real pace. The first word after three seconds, then the
     /// answer a few words at a time, and the card a moment after it.
     static let slow = "-StubSlow"
@@ -121,7 +123,7 @@ enum StubRelay {
     private static func chat(_ body: JSON) -> [JSON] {
         let id = body["requestId"] as? String ?? ""
         let coach = body["coach"] as? JSON
-        let mode = body["mode"] as? String ?? "socratic"
+        let mode = Self.mode
         var frames: [JSON]
         let text: String
         if let coach, let choice = coach["choiceId"] as? String {
@@ -153,7 +155,7 @@ enum StubRelay {
                      "When you feel ready, tell me who you could talk to today."]
         let frames: [(TimeInterval, JSON)] = [(0.15, safety)] + words.map { (0.5, ["type": "delta", "text": $0]) }
         return frames + [(0.3, ["type": "answer_done", "requestId": id, "messageId": "m1"]), (0.1, safety),
-                         (0.1, ["type": "complete", "reply": words.joined(), "mode": body["mode"] as? String ?? "socratic",
+                         (0.1, ["type": "complete", "reply": words.joined(), "mode": Self.mode,
                                 "streak": 1, "requestId": id, "messageId": "m1", "safety": "crisis"])]
     }
 
@@ -225,7 +227,8 @@ enum StubRelay {
             // The fullest card takes a while, as a real one does.
             return .stream(chat(body).map { (isFullest && $0["type"] as? String == "coach" ? 4 : 0.15, $0) })
         case "/api/mode":
-            return .json(200, ["mode": body["mode"] as? String ?? "socratic", "unlocked": true])
+            mode = body["mode"] as? String ?? "socratic"
+            return .json(200, ["mode": mode, "unlocked": true])
         case "/api/coach/help":
             return .json(200, help(body))
         case "/api/practice/jobs":

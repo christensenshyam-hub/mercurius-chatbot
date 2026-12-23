@@ -29,7 +29,9 @@ public struct FirstLightView: View {
             .hidden()
             .anchorPreference(key: PlacesKey.self, value: .bounds) { Places(tagline: $0) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .anchorPreference(key: PlacesKey.self, value: .bounds) { Places(room: $0) }
+            // Added to the words' place: a second `anchorPreference` would
+            // take it away, and then nothing is drawn.
+            .transformAnchorPreference(key: PlacesKey.self, value: .bounds) { $0.room = $1 }
             .accessibilityHidden(true)
             .overlayPreferenceValue(PlacesKey.self) { places in
                 GeometryReader { whole in
@@ -41,6 +43,7 @@ public struct FirstLightView: View {
             .overlay(alignment: .topTrailing) { skip }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("firstLight")
+            .task { await run.watch() }
     }
 
     // MARK: Where things are

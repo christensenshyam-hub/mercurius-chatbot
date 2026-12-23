@@ -344,6 +344,25 @@ struct FirstLightRunTests {
         // The frames that were still to come show nothing of it.
         #expect(run.time(of: 8) == 8)
     }
+
+    @Test("A picture that is never drawn, or stops, doesn't keep the student out")
+    func watch() async {
+        let time = Time()
+        let clock = MercClock(now: { time.now }, sleep: { _ in })
+        let blank = FirstLightRun(clock: clock)
+        await blank.watch(every: .milliseconds(1))
+        #expect(blank.end == .interrupted)
+
+        let stuck = FirstLightRun(clock: clock)
+        #expect(stuck.time(of: 8) == 0)
+        let watching = Task { await stuck.watch(every: .milliseconds(1)) }
+        time.now += 8
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(stuck.isPlaying, "it may still be drawing its last frames")
+        time.now += 1
+        await watching.value
+        #expect(stuck.end == .played)
+    }
 }
 
 @Suite("The wordmark's dot")
