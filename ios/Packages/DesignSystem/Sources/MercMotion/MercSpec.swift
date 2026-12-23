@@ -5,12 +5,14 @@ import Foundation
 public enum MercRole: String, CaseIterable, Sendable {
     /// Meet Merc and the other first-run screens.
     case onboarding
+    /// Over the empty chat.
+    case landing
     case thinking
     /// Writing an answer, and standing by it afterwards.
     case writing
     /// Asking a question, or waiting for the student.
     case asking
-    /// A confirmed right answer.
+    /// A right answer in the ordinary run of things.
     case correct
     /// A lesson, a unit, a kept skill.
     case milestone
@@ -33,10 +35,11 @@ public enum MercSpec {
     public static func size(_ role: MercRole) -> Size {
         switch role {
         case .onboarding: return Size(target: 130, range: 120...140)
+        case .landing: return Size(target: 126, range: 120...132)
         case .thinking: return Size(target: 56, range: 52...60)
         case .writing: return Size(target: 46, range: 44...48)
         case .asking: return Size(target: 60, range: 56...64)
-        case .correct: return Size(target: 78, range: 72...84)
+        case .correct: return Size(target: 62, range: 60...64)
         case .milestone: return Size(target: 120, range: 110...130)
         case .history: return Size(target: 26, range: 24...28)
         }
@@ -113,8 +116,9 @@ public enum MercSpec {
         case .writing: return 0.22
         case .hover: return 0.3
         case .checking, .leanIn, .tangledScroll: return 0.24
-        case .headTilt: return 0.2
-        default: return 0.16
+        // Where he stands he is already in the pose the greeting starts from.
+        case .glance: return 0.04
+        default: return 0.2
         }
     }
 
@@ -218,6 +222,16 @@ public enum MercSpec {
             r.crouch = -1.5
             r.wings = 6
             r.rightArm = onHip
+            r.leftArm = r.rightArm
+            return r
+        }()
+
+        /// Both arms up, for something earned.
+        static let cheering: MercRig = {
+            var r = proud
+            r.crouch = -3
+            r.wings = 22
+            r.rightArm = .reach(CGPoint(x: 128, y: 74), from: CGPoint(x: 105, y: 102), wrist: 0, open: 1)
             r.leftArm = r.rightArm
             return r
         }()

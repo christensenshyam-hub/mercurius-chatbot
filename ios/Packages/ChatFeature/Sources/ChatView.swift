@@ -195,6 +195,7 @@ public struct ChatView: View {
         .animation(.easeInOut(duration: 0.25), value: hasSeenChatInputHint)
         #if os(iOS)
         .onChange(of: mercSnapshot) { old, new in tellMerc(from: old, to: new) }
+        .onChange(of: performer, initial: true) { old, new in merc.perform(new, isNew: old == new) }
         .onChange(of: isCovered || activeSheet != nil) { _, covered in merc.setCovered(covered) }
         #if DEBUG
         .task { await ChatTurnTiming.run(model) }
@@ -566,6 +567,12 @@ public struct ChatView: View {
                          isCommitting: model.commitPrompt != nil)
     }
 
+    /// Who stands on the page (docs/merc-motion/CAST.md).
+    private var performer: CastMember {
+        CastMember.performing(model.castTask, showsHint: RequestedClue.shows(in: model.displayedMessages),
+                              isQuiet: mercSnapshot.isQuiet)
+    }
+
     private func tellMerc(from old: MercChatSnapshot, to new: MercChatSnapshot) {
         #if DEBUG
         ChatTurnTiming.note(from: old, to: new, sentAt: model.messages.last?.createdAt)
@@ -575,6 +582,7 @@ public struct ChatView: View {
             // Nothing of the last thread's (a pose, a card on its way) belongs here.
             merc = MercMotion()
             merc.setCovered(isCovered || activeSheet != nil)
+            merc.perform(performer, acts: false, isNew: true)
             old = MercChatSnapshot()
         }
         // Help came in place of the answer he stood in front of.
@@ -788,6 +796,20 @@ struct LessonCoach: Equatable {
     let line: String
     let reaction: CoachReaction?
     let activity: MercActivity
+    /// Mina, in a lesson whose whole task is checking (`LessonCast`).
+    var performer = CastMember.merc
+}
+
+/// The lessons that are one evidence task from start to end, by what their
+/// objectives say. Named here, not worked out from anything on the page.
+enum LessonCast {
+    /// "Verify a viral claim", "Research and fact-finding with AI" and
+    /// "Checking answers that matter".
+    static let evidenceLessons: Set<String> = ["u6_l5", "u7_l2", "b5_l1"]
+
+    static func performer(lessonId: String) -> CastMember {
+        .performing(evidenceLessons.contains(lessonId) ? .evidence : .general)
+    }
 }
 
 /// The thread's stack. Eager in lessons: a few very tall rows, whose heights
@@ -1164,7 +1186,7 @@ struct MessageListView: View {
 
                     if let coach, hasCoachRow {
                         MercCoachCard(line: coach.line, reaction: coach.reaction,
-                                      liveActivity: coach.activity)
+                                      liveActivity: coach.activity, performer: coach.performer)
                             .fixedSize(horizontal: false, vertical: true)
                             .onGeometryChange(for: CGFloat.self) { geo in
                                 geo.size.height

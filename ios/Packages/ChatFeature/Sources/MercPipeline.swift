@@ -133,6 +133,26 @@ struct MercChatSnapshot: Equatable {
     }
 }
 
+/// When the clue a student asked for ("I'm not sure") is the newest thing on
+/// the page: Sol's moment, until the next answer.
+enum RequestedClue {
+    /// On the newest card, while it is open. The words are there: not while
+    /// they are on their way.
+    static func shows(in messages: [ChatMessage]) -> Bool {
+        guard let card = messages.last(where: { $0.coach != nil })?.coach, card.status == .open, !card.isInvalidated,
+              card.pendingChoiceId == nil, let turn = card.card?.turn else { return false }
+        guard let last = card.picks?.max(by: { $0.step < $1.step }) else { return false }
+        return last.result == .unsure && turn > 1
+    }
+
+    /// Under a practice miss.
+    static func shows(in state: PracticeItemState) -> Bool {
+        guard let feedback = state.feedback, feedback.isOpen, feedback.question != nil, feedback.pendingReply == nil,
+              !state.feedbackInFlight else { return false }
+        return feedback.isClue
+    }
+}
+
 /// The same for one practice item.
 enum MercPracticeEvents {
     static func events(from old: PracticeItemState, to new: PracticeItemState) -> [MercEvent] {
@@ -210,7 +230,7 @@ struct MercSlot<Resting: View>: View {
 enum MercStageSize {
     /// Over a reply: he thinks at 56 points and holds the commit line at 60.
     static let home = CGSize(width: 36, height: MercSpec.size(.asking).target)
-    /// In the head of a card: up to 78, when the answer is right.
+    /// In the head of a card: up to 62, when the answer is right.
     static let card = CGSize(width: 44, height: (MercSpec.size(.correct).target * 1.05).rounded(.up))
     /// Beside a practice verdict.
     static func verdict(isCorrect: Bool) -> CGSize {

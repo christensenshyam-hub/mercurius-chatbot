@@ -219,12 +219,13 @@ final class MercPerformer {
     private var wasPeeking = false
     /// `MercFrame.cut`
     private var cuts = 0
+    private let helpers = CastStage()
 
     /// A figure drawn longer ago than this is no longer on the screen: he was
     /// scrolled away, or covered.
     private static let memory: TimeInterval = 0.4
 
-    func frame(_ state: MercMotionState, sway: MercSway = MercSway(), map: MercStageMap, now: TimeInterval,
+    func frame(_ state: MercMotionState, cast: CastTurn = CastTurn(), sway: MercSway = MercSway(), map: MercStageMap, now: TimeInterval,
                reduceMotion: Bool, lowPower: Bool, byHand: Bool = true, isStill: Bool = false) -> MercFrame {
         if byHand { isHandled = true }
         // A stage without a scroll view grows with what is on it.
@@ -274,6 +275,9 @@ final class MercPerformer {
         rest = MercChoreography.settled(scene)
         wasPeeking = MercChoreography.fadesOut(scene)
         last = frame.figure.map { ($0, state.place, stand, now) }
+        // After him: he goes on underneath, so he is where he belongs when it
+        // is his turn again.
+        helpers.apply(cast, to: &frame, scene)
         return frame
     }
 

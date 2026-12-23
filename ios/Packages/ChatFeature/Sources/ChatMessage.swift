@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import CoreGraphics
 import ImageIO
@@ -54,6 +55,14 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
     /// opened again. The only safety outcome that is ever stored.
     public var needsSupport: Bool
 
+    /// Who the reply is shown under when it isn't Merc: Mars, in Debate. Kept
+    /// with the message, so a thread that changed mode still reads right.
+    /// Never on the wire, and never beside a help card.
+    var helper: CastMember?
+
+    /// Who the reply is shown under.
+    var speaker: CastMember { needsSupport ? .merc : helper ?? .merc }
+
     /// The client request this reply belongs to. In memory only: late
     /// frames from an older request never land on a newer reply.
     var requestId: String?
@@ -88,7 +97,8 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
     /// The Spec R2 metadata to store with the message, nil when there is none.
     var storedMeta: Data? {
         MessageMeta(serverMessageId: serverMessageId, coach: coach, coachReply: coachReply,
-                    support: needsSupport ? true : nil).encoded()
+                    support: needsSupport ? true : nil,
+                    helper: speaker == .merc ? nil : speaker.rawValue).encoded()
     }
 
     /// Map to the DTO sent to the server. Text only — the image travels via the

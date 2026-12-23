@@ -21,6 +21,9 @@ struct ModeDescriptionSheet: View {
     let onContinue: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var performer: CastMember { .performing(description.mode == .debate ? .debate : .general) }
 
     var body: some View {
         #if os(macOS)
@@ -30,7 +33,19 @@ struct ModeDescriptionSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: BrandSpacing.xl) {
-                    header
+                    HStack(alignment: .bottom, spacing: BrandSpacing.lg) {
+                        header
+                        Spacer(minLength: 0)
+                        // Who they'll be talking to. Not where the text needs
+                        // the width.
+                        if performer != .merc, !dynamicTypeSize.isAccessibilitySize {
+                            VStack(spacing: BrandSpacing.xs) {
+                                CastView(performer, .act)
+                                CastLabel(performer)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
                     body(label: "What it's for", text: description.purpose)
                     body(label: "When to use it", text: description.whenToUse)
                     exampleCard

@@ -90,6 +90,11 @@ enum MercChoreography {
     /// Up and back down, 0 at both ends.
     static func bump(_ u: Double) -> Double { u <= 0 || u >= 1 ? 0 : sin(u * .pi) }
 
+    /// Up between `a` and `b`, down between `c` and `d`.
+    static func bell(_ t: Double, _ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double {
+        ease((t - a) / (b - a)) * (1 - ease((t - c) / (d - c)))
+    }
+
     /// 0 to 1 on a spring. `response` is its natural period.
     static func spring(_ t: Double, response: Double, damping zeta: Double = 0.7) -> Double {
         guard t > 0 else { return 0 }
@@ -182,12 +187,14 @@ enum MercChoreography {
     /// How big he is during a move, before the room is taken into account.
     static func role(_ move: MercMove, _ state: MercMotionState, _ map: MercStageMap) -> MercRole {
         switch move {
-        case .dash, .thinking, .tangledScroll, .checking: return .thinking
+        case .dash, .thinking, .tangledScroll: return .thinking
         // Nothing on a card is written by him standing smaller.
         case .writing: return state.place == .besideCard ? .asking : .writing
         case .stepAside: return .writing
         case .hover, .leanIn, .loop, .knotPull, .seal, .weekWreath: return state.place == .home && map.fits[.home] != .waiting ? .writing : .asking
-        case .specialDelivery, .sideBySide, .headTilt, .handsBehindBack, .perch, .hopDown, .peek: return .asking
+        case .specialDelivery, .sideBySide, .headTilt, .handsBehindBack, .perch, .hopDown, .peek, .checking: return .asking
+        // He keeps the size he has.
+        case .glance: return restingRole(at: state.place, map)
         case .wingFlare, .nod: return .correct
         case .laurelFlight: return .milestone
         case .flyIn: return .onboarding
@@ -362,13 +369,37 @@ enum MercChoreography {
             f.rig.look.height += 2 * nod
             f.rig.headShift.height += 6 * nod
             f.rig.head *= 1 - nod
-            if play.move == .wingFlare { click(&f.rig, t - 0.1, by: play.variant == .short ? 24 : 34) }
+            if scene.state.isPleased {
+                // A finished lesson: both arms up, once.
+                f.rig = .mix(f.rig, MercSpec.Pose.cheering, ease(t / 0.16) * (1 - ease((t - 0.36) / 0.24)))
+                click(&f.rig, t - 0.1, by: 30)
+            } else {
+                // One wing, and after help a wink with it.
+                f.rig.wingRight += 26 * bump((t - 0.08) / 0.42)
+                if play.move == .nod { f.rig.wink = CGFloat(ease((t - 0.2) / 0.07) * (1 - ease((t - 0.38) / 0.09))) }
+            }
             f.height = grown(rest, to: .correct, scene, resize(t) * (1 - back))
 
         case .headTilt:
             f.rig = .mix(rest.rig, MercSpec.Pose.helping, MercRig.Progress(t, over: 0.26))
             // The hand curls in and opens down toward the hint.
             f.rig.rightArm.fore += 35 * bump(t / 0.24)
+
+        case .glance:
+            // Up at the light on his wing, a blink and a nod, and he is as he
+            // was before the light has gone.
+            let up = bell(t, 0, 0.15, 0.17, 0.38), nod = bell(t, 0.15, 0.237, 0.26, 0.425)
+            f.rig.gaze.width += 2.6 * up
+            f.rig.gaze.height -= 2.2 * up
+            f.rig.look.width += 1.5 * ease((t - 0.05) / 0.12) * up
+            f.rig.look.height += 1.6 * nod
+            f.rig.headShift.height += 3 * nod
+            f.rig.head += 5 * nod
+            f.rig.crouch += 1.2 * nod
+            f.rig.wingRight += 13 * up
+            f.rig.wingLeft += 2.5 * nod
+            f.rig.eyeOpen *= 1 - 0.88 * bell(t, 0.148, 0.222, 0.242, 0.314)
+            f.rig.smile += (1 - f.rig.smile) * bell(t, 0.082, 0.23, 0.29, 0.477)
 
         case .laurelFlight:
             let k = MercRig.Progress(t, over: 0.24)
@@ -566,7 +597,13 @@ enum MercChoreography {
 
     /// Up over the skill's name, round it in one smooth bank, and home.
     private static func laurel(_ play: MercPlay, t: Double, route: MercRoute, rest: MercFigure, _ scene: Scene) -> MercFigure {
-        guard let path = route.laurel else { return act(play, rest: rest, scene) }
+        guard let path = route.laurel else {
+            // No name on the page to fly round: where he stands, and from the
+            // size and pose he has.
+            let f = act(play, rest: rest, scene)
+            guard let take = scene.take, let leaving = take.leaving(on: scene.map) else { return f }
+            return .mix(leaving, f, scene.now - take.at, over: MercSpec.blend(into: play.move))
+        }
         let end = MercRoute.window(play.move).end
         let u = ease(t / end)
         var f = rest
@@ -615,6 +652,8 @@ enum MercChoreography {
             return trailSparks(play, elapsed: elapsed, count: short ? 4 : 7, rest: rest, scene)
         case .wingFlare:
             return feathers(figure(scene) ?? rest, elapsed: elapsed, count: short ? 6 : 8, life: play.duration)
+        case .glance:
+            return [fleck(figure(scene) ?? rest, t: elapsed)].compactMap { $0 }
         case .laurelFlight:
             return laurelFeathers(play, elapsed: elapsed, rest: rest, scene)
         default:
@@ -706,6 +745,20 @@ enum MercChoreography {
                 opacity: elapsed < 0.1 ? 0 : 1 - ease((u - 0.45) / 0.55)
             )
         }
+    }
+
+    /// The fleck of Sol's light, over one wing and gone.
+    private static func fleck(_ figure: MercFigure, t: Double) -> MercParticle? {
+        let level = bell(t, 0, 0.091, 0.172, 0.439), u = clamp(t / 0.255), w = 1 - u
+        guard level > 0.01 else { return nil }
+        // In the reference's units: 280 to his height, from the top of him.
+        let k = figure.visible / 280
+        func at(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double {
+            w * w * w * a + 3 * w * w * u * b + 3 * w * u * u * c + u * u * u * d
+        }
+        return MercParticle(shape: .light, x: figure.x + k * at(42, 61, 82, 112),
+                            y: figure.feet - figure.visible + k * at(22, -8, -17, 12),
+                            size: 13 * max(k, 0.3) * level, opacity: 1)
     }
 
     /// When the last feather is in its place, in the full version's seconds.

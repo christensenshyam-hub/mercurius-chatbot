@@ -219,6 +219,15 @@ struct MercEffectsCanvas: View, Equatable {
             context.translateBy(x: at.x, y: at.y)
             context.rotate(by: .degrees(particle.rotation))
             MercEffectsCanvas.fillLeaf(size: size, in: context)
+        case .light:
+            // Sol's light, small: the same star as in First Light.
+            var pen = CastPen(context)
+            let r = particle.size / 2.18
+            pen.move(particle.x, particle.y)
+            pen.glow(0, 0, r * 4.7, r * 4.7, 0xFFAB1B, 0.52)
+            pen.glow(0, 0, r * 2.15, r * 2.1, 0xFFC543, 0.87)
+            pen.star(0, 0, r * 1.09, 0xFFCB56, turned: 0.08)
+            pen.star(0, 0, r * 0.78, 0xFFFAD9, turned: 0.08)
         }
     }
 

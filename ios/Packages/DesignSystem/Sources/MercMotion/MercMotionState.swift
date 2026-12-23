@@ -270,6 +270,14 @@ public struct MercMotionState: Equatable, Sendable {
                 lastLoopAt = context.now
                 begin(.loop, from: place, context, &started)
             }
+
+        case .returned:
+            guard before.isAtRest, !context.reduceMotion else {
+                self = before
+                outcome.refused = true
+                return outcome
+            }
+            begin(.glance, from: place, context, &started)
         }
 
         // The phase alone decides whether a waiting reaction may start.
@@ -343,6 +351,11 @@ public struct MercMotionState: Equatable, Sendable {
     /// shows no laurel until then, so it never comes, goes and comes back.
     public func laurelWaits(for skill: String) -> Bool {
         pending?.move == .laurelFlight && pending?.skill == skill
+    }
+
+    /// Nothing is going on, and nothing is about to.
+    public var isAtRest: Bool {
+        phase == .idle && place == .home && reaction == nil && pending == nil && pose == nil && companions.isEmpty && !isOffstage
     }
 
     // MARK: Pieces

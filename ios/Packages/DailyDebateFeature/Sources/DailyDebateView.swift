@@ -308,12 +308,12 @@ public struct DailyDebateView: View {
                         .padding(.bottom, BrandSpacing.xs)
 
                     if let opener = model.opener {
-                        MercLine(text: opener)
+                        MarsLine(text: opener, isHis: latestLine == 0)
                     }
                     ForEach(model.attempt?.rounds ?? []) { round in
                         StudentLine(text: round.argument)
                         RoundVerdict(round: round, animate: round.round == model.revealedRound && !reduceMotion)
-                        MercLine(text: round.rebuttal)
+                        MarsLine(text: round.rebuttal, isHis: latestLine == round.round)
                     }
                     if let pending = model.pendingArgument {
                         StudentLine(text: pending)
@@ -385,9 +385,17 @@ public struct DailyDebateView: View {
         }
     }
 
+    /// The line Mars stands beside: the newest one, 0 for the opener. Nil
+    /// while he waits for the next (he is in that row then) and once it is
+    /// over. The rounds say so, never the score.
+    private var latestLine: Int? {
+        guard model.pendingArgument == nil, model.attempt?.status != .complete else { return nil }
+        return model.attempt?.rounds.last?.round ?? 0
+    }
+
     private var waiting: some View {
         HStack(alignment: .center, spacing: BrandSpacing.md) {
-            MercMascot(.thinking, size: 64, mood: .thinking, activity: .aiThinking)
+            CastView(.mars, .working, visible: MercSpec.size(.thinking).target)
             Text(model.isSlow ? DailyDebateCopy.slow : DailyDebateCopy.thinking)
                 .font(BrandFont.roundedCaption)
                 .foregroundStyle(BrandColor.textSecondary)
@@ -517,25 +525,41 @@ public struct DailyDebateView: View {
 
 // MARK: - Transcript pieces
 
-/// Merc's line, with his small badge.
-private struct MercLine: View {
+/// The other side's line. Mars stands beside the newest one and puts his
+/// point; beside the others is his still face.
+private struct MarsLine: View {
     let text: String
+    let isHis: Bool
+
+    private static let badge: CGFloat = 34
 
     var body: some View {
-        HStack(alignment: .top, spacing: BrandSpacing.sm) {
-            MercMascot(.idle, size: 34, presentation: .bust, emphasis: .badge, idleLife: false)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.assistantBubbleText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(BrandSpacing.md)
-                .background(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                    .fill(BrandColor.assistantBubble))
-            Spacer(minLength: BrandSpacing.xl)
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            CastLabel(.mars)
+                .padding(.leading, Self.badge + BrandSpacing.sm)
+            HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                CastBadge(.mars, size: Self.badge)
+                    .opacity(isHis ? 0 : 1)
+                    .overlay(alignment: .bottom) {
+                        // Taller than the badge he stands in for: up into the
+                        // room beside the label, so the words keep their width.
+                        if isHis {
+                            CastView(.mars, .act)
+                                .fixedSize()
+                        }
+                    }
+                Text(text)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.assistantBubbleText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(BrandSpacing.md)
+                    .background(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                        .fill(BrandColor.assistantBubble))
+                Spacer(minLength: BrandSpacing.xl)
+            }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(DailyDebateCopy.mercSpeaker): \(text)")
+        .accessibilityLabel("\(CastMember.mars.label): \(text)")
     }
 }
 

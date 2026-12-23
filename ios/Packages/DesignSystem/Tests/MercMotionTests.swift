@@ -34,6 +34,7 @@ private func sample(_ kind: MercEvent.Kind) -> MercEvent {
     case .milestoneReached: return .milestoneReached
     case .composerFocused: return .composerFocused(true)
     case .longPressed: return .longPressed
+    case .returned: return .returned
     }
 }
 
@@ -63,6 +64,7 @@ private func recipe(_ move: MercMove) -> [MercEvent] {
     case .flyIn: return [.onboardingShown]
     case .leanIn: return [.composerFocused(true)]
     case .loop: return [.longPressed]
+    case .glance: return [.returned]
     }
 }
 
@@ -430,10 +432,13 @@ struct MercVariantTests {
         }
         let variants = rig.plays.filter { $0.move == move }.map(\.variant)
         #expect(variants == [.full, .short])
-        #expect(move.duration(.short) < move.duration(.full))
+        // A trip is always the same one, dip to landing; hello again is short
+        // as it is.
+        #expect([.specialDelivery, .perch, .glance].contains(move) ? move.duration(.short) == move.duration(.full)
+            : move.duration(.short) < move.duration(.full))
     }
 
-    @Test("Under Reduce Motion every move is its reduced version", arguments: MercMove.allCases)
+    @Test("Under Reduce Motion every move is its reduced version", arguments: MercMove.allCases.filter { $0 != .glance })
     func reduced(_ move: MercMove) {
         var rig = Rig(reduceMotion: true)
         for event in recipe(move) { rig.send(event) }

@@ -26,6 +26,8 @@ struct MercCoachCard: View {
     /// Used when no reaction is showing — it both animates the coach in sync
     /// with the conversation and pauses the idle antics while Merc "works".
     var liveActivity: MercActivity = .idle
+    /// Merc, or Mina where the lesson is hers (`LessonCast`).
+    var performer = CastMember.merc
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var mercState: MercState = .idle
@@ -74,16 +76,22 @@ struct MercCoachCard: View {
             // Large + softGlow so the coach reads cleanly on the dark surface.
             // Idle antics + poke keep the coach alive between lesson turns
             // (both pause automatically whenever a reaction drives the card).
-            MercMascot(
-                expression,
-                size: 108,
-                emphasis: .softGlow,
-                mood: reaction?.mood ?? .neutral,
-                activity: reaction?.activity ?? liveActivity,
-                idleAntics: true,
-                pokeable: true
-            )
-            .accessibilityHidden(true)
+            if performer == .merc {
+                MercMascot(
+                    expression,
+                    size: 108,
+                    emphasis: .softGlow,
+                    mood: reaction?.mood ?? .neutral,
+                    activity: reaction?.activity ?? liveActivity,
+                    idleAntics: true,
+                    pokeable: true
+                )
+                .accessibilityHidden(true)
+            } else {
+                CastView(performer, cue)
+                    .padding(.vertical, BrandSpacing.sm)
+                    .padding(.trailing, BrandSpacing.xs)
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(eyebrow)
@@ -117,7 +125,7 @@ struct MercCoachCard: View {
         // Copy snaps (no muddy text overlap); the liveliness comes from Merc's
         // own pop motion, which already honors Reduce Motion.
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Your coach, Mercurius. \(displayLine)")
+        .accessibilityLabel(performer == .merc ? "Your coach, Mercurius. \(displayLine)" : "\(performer.label). \(displayLine)")
         .onAppear {
             // Welcome wave only when no reaction is driving the card.
             guard reaction == nil, !reduceMotion else { return }
@@ -144,7 +152,20 @@ struct MercCoachCard: View {
         }
     }
 
-    private var eyebrow: String { reaction == nil ? "YOUR COACH" : "PROGRESS" }
+    private var eyebrow: String {
+        guard reaction == nil else { return "PROGRESS" }
+        return performer == .merc ? "YOUR COACH" : performer.label.uppercased()
+    }
+
+    /// Her own gesture as the lesson opens; after that, what the chat does.
+    private var cue: CastCue {
+        if reaction != nil { return .pleased }
+        switch liveActivity {
+        case .aiThinking: return .working
+        case .aiSpeaking: return .speaking
+        default: return .act
+        }
+    }
 
     /// The eyebrow is text, so it takes the text tokens (AUD-21); the card's
     /// outline keeps the fill hues.

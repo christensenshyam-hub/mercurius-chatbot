@@ -206,6 +206,8 @@ struct MercLayer: View {
     /// lower edge needs frames to get there (`MercPerformer.bottom`), even if
     /// he is at rest or his place already counts as out of view.
     @State private var settledEnd: CGFloat?
+    /// A helper has just come in, or is just going (`CastStage`).
+    @State private var isActing = false
 
     var body: some View {
         let end = map.window == nil ? nil : map.open.maxY
@@ -230,24 +232,30 @@ struct MercLayer: View {
             if settledEnd != nil { try? await Task.sleep(for: .milliseconds(300)) }
             if !Task.isCancelled { settledEnd = end }
         }
+        .task(id: motion.cast) {
+            guard motion.cast.previous != nil else { return }
+            isActing = true
+            try? await Task.sleep(for: .seconds(CastActing.actLength))
+            if !Task.isCancelled { isActing = false }
+        }
         #if DEBUG
         .overlay(alignment: .topLeading) { if MercDebug.probe { MercProbe(motion: motion) } }
         #endif
     }
 
     private func frame(_ now: TimeInterval, runs: Bool) -> MercFrame {
-        let frame = performer.frame(motion.state, sway: motion.sway, map: map, now: now,
+        let frame = performer.frame(motion.state, cast: motion.cast, sway: motion.sway, map: map, now: now,
                                     reduceMotion: motion.reduceMotion, lowPower: motion.lowPower,
                                     byHand: hand?.isScrolling ?? true, isStill: !runs)
         #if DEBUG
-        if motion.hidesEffects { return MercFrame(figure: frame.figure, bottom: frame.bottom) }
+        if motion.hidesEffects { return MercFrame(figure: frame.figure, cast: frame.cast, bottom: frame.bottom) }
         #endif
         return frame
     }
 
     private var isSlow: Bool {
         let state = motion.state
-        return state.reaction == nil && state.companions.isEmpty && !state.phase.isPipeline
+        return state.reaction == nil && state.companions.isEmpty && !state.phase.isPipeline && !isActing
     }
 }
 
@@ -276,6 +284,7 @@ struct MercFrameView: View {
                     .id(frame.cut)
                     .transition(.identity)
             }
+            ForEach(frame.cast, id: \.member) { CastFigureView(figure: $0).equatable().transition(.identity) }
             MercEffectsCanvas(particles: frame.particles, lens: frame.lens, knot: frame.knot, inset: margin)
                 .equatable()
                 .padding(-margin)
@@ -334,6 +343,7 @@ struct MercProbe: View {
         VStack(spacing: 0) {
             element("merc.motion.log", motion.log.joined(separator: ","))
             element("merc.motion.now", "\(motion.state.phase.rawValue)/\(motion.state.current.move.rawValue)")
+            element("merc.motion.cast", motion.cast.member.rawValue)
         }
     }
 

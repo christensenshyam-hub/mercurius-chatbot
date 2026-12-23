@@ -175,9 +175,10 @@ struct EmptyChatView: View {
     /// Branded intro coach — Merc, the tutor, greeting the learner.
     private var intro: some View {
         VStack(spacing: BrandSpacing.md) {
-            mascot(size: 140)
+            mascot(size: MercSpec.artHeight(.landing))
 
             VStack(spacing: 4) {
+                if performer != .merc { CastLabel(performer) }
                 greeting
                     .multilineTextAlignment(.center)
                 Text(lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.stackedSubtitle))
@@ -195,6 +196,7 @@ struct EmptyChatView: View {
             mascot(size: 84)
 
             VStack(alignment: .leading, spacing: 4) {
+                if performer != .merc { CastLabel(performer) }
                 greeting
                 Text(lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.subtitle))
                     .font(BrandFont.caption)
@@ -205,6 +207,9 @@ struct EmptyChatView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+
+    /// Whose chat it is, before anything is said (`ChatViewModel.castTask`).
+    private var performer: CastMember { merc?.cast.member ?? .merc }
 
     @ViewBuilder
     private func mascot(size: CGFloat) -> some View {

@@ -146,6 +146,9 @@ public final class MercMotion {
     private var isOnScreen = true
     private var isCovered = false
 
+    /// Who stands in his place. Merc, unless the task is a helper's.
+    public private(set) var cast = CastTurn()
+
     /// How the text is arriving. Read once a frame, never observed: a token
     /// must not redraw the screen.
     @ObservationIgnored private(set) var sway = MercSway()
@@ -220,6 +223,15 @@ public final class MercMotion {
         }
         readConditions()
         commit { $0.apply(event, context(now)) }
+    }
+
+    /// Gives his place to `member` (`CastMember.performing`). `acts`: they
+    /// come in with their own gesture. `isNew`: the page has only just opened
+    /// with them on it, so there is no change to show.
+    public func perform(_ member: CastMember, acts: Bool = true, isNew: Bool = false) {
+        guard member != cast.member else { return }
+        let now = clock.now()
+        cast = CastTurn(member: member, previous: isNew ? nil : cast.member, at: now, acts: acts)
     }
 
     /// Any touch, anywhere (`mercSkipsOnTouch`): ends a celebration.

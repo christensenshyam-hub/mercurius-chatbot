@@ -143,7 +143,7 @@ struct MercFigure: Equatable, Sendable {
 }
 
 struct MercParticle: Equatable, Sendable {
-    enum Shape: Sendable { case spark, feather }
+    enum Shape: Sendable { case spark, feather, light }
     var shape: Shape
     var x: Double
     var y: Double
@@ -169,6 +169,8 @@ struct MercTrail: Equatable, Sendable {
 /// Everything drawn in one frame.
 struct MercFrame: Equatable, Sendable {
     var figure: MercFigure?
+    /// The helper in his place (`CastStage`).
+    var cast: [CastFigure] = []
     var trail = MercTrail()
     var particles: [MercParticle] = []
     /// The checking lens.

@@ -258,7 +258,7 @@ struct MessageBubbleView: View {
 
     /// Above the reply, never beside it: the words keep the whole width.
     private var mercLine: some View {
-        MercLine(merc: merc, hasCard: mercHasCard).padding(.top, mercRoom)
+        MercLine(speaker: message.speaker, merc: merc, hasCard: mercHasCard).padding(.top, mercRoom)
     }
 
     private var mercRoom: CGFloat { keepsMercRoom ? MercStageSize.overReply - BrandSpacing.sm : 0 }
@@ -762,8 +762,11 @@ private struct TypingDots: View {
     }
 }
 
-/// Merc's face and name over what he says in the free chat.
+/// The face and name over a reply in the free chat: Merc's, or Mars's in a
+/// debate.
 struct MercLine: View {
+    /// Who said it (`ChatMessage.speaker`).
+    var speaker = CastMember.merc
     /// The chat's Merc, when this is where he stands. Nil: a small still face.
     var merc: MercMotion? = nil
     var hasCard = false
@@ -780,7 +783,7 @@ struct MercLine: View {
                 // As wide as his place, so the name stays put when he goes.
                 face.frame(width: MercStageSize.home.width)
             }
-            Text("Merc")
+            Text(speaker.label)
                 .font(BrandFont.caption.weight(.semibold))
                 .foregroundStyle(BrandColor.textSecondary)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -791,7 +794,7 @@ struct MercLine: View {
     /// `.bust` zooms the art onto Merc's face/visor so he's recognizable
     /// this small.
     private var face: some View {
-        MercMascot(.idle, size: Self.faceSize(size), presentation: .bust, emphasis: .badge, idleLife: false)
+        CastBadge(speaker, size: Self.faceSize(size))
     }
 
     static func faceSize(_ scaled: CGFloat) -> CGFloat {

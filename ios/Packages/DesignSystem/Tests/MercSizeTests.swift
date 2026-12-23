@@ -28,7 +28,7 @@ struct MercSizeTests {
     func table() {
         let table: [MercRole: (CGFloat, ClosedRange<CGFloat>)] = [
             .onboarding: (130, 120...140), .thinking: (56, 52...60), .writing: (46, 44...48), .asking: (60, 56...64),
-            .correct: (78, 72...84), .milestone: (120, 110...130), .history: (26, 24...28),
+            .correct: (62, 60...64), .landing: (126, 120...132), .milestone: (120, 110...130), .history: (26, 24...28),
         ]
         #expect(Set(table.keys) == Set(MercRole.allCases))
         for (role, row) in table {
@@ -49,7 +49,7 @@ struct MercSizeTests {
         #expect(try abs(visible([.streaming(tick: 1)]) - 46) < 0.01)
         #expect(try abs(visible([.streaming(tick: 1), .streamEnded]) - 46) < 0.01)
         #expect(try abs(visible([.cardReady(onScreen: true)], after: 1) - 60) < 0.01)
-        #expect(try abs(visible([.cardReady(onScreen: true), .cardClosed, .firstTryCorrect], after: still ? 0.5 : 0.88) - 78) < 0.6)
+        #expect(try abs(visible([.cardReady(onScreen: true), .cardClosed, .firstTryCorrect], after: still ? 0.5 : 0.88) - 62) < 0.6)
         // Back to the size he waits at when it is over.
         #expect(try abs(visible([.cardReady(onScreen: true), .cardClosed, .firstTryCorrect], after: 2.5) - 60) < 0.01)
     }

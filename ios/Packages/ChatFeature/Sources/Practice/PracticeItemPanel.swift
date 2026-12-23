@@ -95,6 +95,9 @@ public struct PracticeItemPanel: View {
             if perches, old.result == nil, new.result != nil { merc.send(.yourTurnSubmitted) }
             for event in MercPracticeEvents.events(from: old, to: new) { merc.send(event) }
         }
+        .onChange(of: RequestedClue.shows(in: state), initial: true) { old, clue in
+            merc.perform(.performing(.general, showsHint: clue), isNew: old == clue)
+        }
         .onAppear {
             if state.isBeingChecked { merc.send(.auditStarted) }
             if perches, state.result == nil { merc.send(.yourTurnOpened) }
@@ -111,7 +114,7 @@ public struct PracticeItemPanel: View {
 
     private var checkingRow: some View {
         HStack(spacing: BrandSpacing.sm) {
-            if state.result == nil, !perches { mercSlot(CGSize(width: 48, height: MercSpec.size(.thinking).target)) }
+            if state.result == nil, !perches { mercSlot(CGSize(width: 48, height: MercSpec.size(.asking).target)) }
             Text(PracticeView.checkingCopy)
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
@@ -379,10 +382,11 @@ public struct PracticeItemPanel: View {
         let interactive = feedback.pendingReply == nil && !state.feedbackInFlight
         return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             HStack(spacing: BrandSpacing.sm) {
-                MercMascot(.idle, size: 20, presentation: .bust, emphasis: .badge, idleLife: false)
+                let isClue = RequestedClue.shows(in: state)
+                CastBadge(isClue ? .sol : .merc, size: 20)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
-                Text(MercAsksCard.heading.uppercased())
+                Text((isClue ? CastMember.sol.label : MercAsksCard.heading).uppercased())
                     .font(BrandFont.caption.weight(.heavy))
                     .tracking(1.1)
                     .foregroundStyle(BrandColor.accentText)

@@ -239,7 +239,8 @@ public struct CurriculumLessonView: View {
                     // (thinking pulse while a reply streams; antics at rest).
                     // Not beside the help card.
                     coach: model.messages.last?.needsSupport == true ? nil
-                        : LessonCoach(line: coachLine, reaction: coachReaction, activity: coachActivity),
+                        : LessonCoach(line: coachLine, reaction: coachReaction, activity: coachActivity,
+                                      performer: LessonCast.performer(lessonId: lessonId)),
                     // Where the header drops the title (accessibility
                     // sizes), the thread opens with it, in full.
                     threadTitle: LessonHeaderBar.showsTitle(at: dynamicTypeSize) ? nil : title,

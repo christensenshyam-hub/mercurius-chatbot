@@ -32,6 +32,9 @@ struct ActivityStepView: View {
     @State private var shakeTick = 0
     @State private var successTick = 0
     @State private var warningTick = 0
+    /// The hint they asked for, by its number, until they answer. Hints that
+    /// come by themselves after a miss are only the list.
+    @State private var askedHint: Int?
 
     init(model: LessonPlayerModel, step: LessonStep, activity: Activity, record: StepRecord,
          headingFocused: AccessibilityFocusState<Bool>.Binding, scrollToFeedback: @escaping () -> Void = {}) {
@@ -85,6 +88,9 @@ struct ActivityStepView: View {
     var body: some View {
         let reveal = self.reveal
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+            if PlayerCast.owner(lessonId: model.lesson.id, step: step) == .mina {
+                HelperRow(member: .mina, cue: minaCue, isResting: solHasIt)
+            }
             if let scenario = activity.scenario { MaterialCard(material: scenario) }
             if let evidence = activity.evidence { MaterialCard(material: evidence, emphasis: true) }
             Text(activity.prompt)
@@ -107,6 +113,11 @@ struct ActivityStepView: View {
                 PracticeView(model: model, practice: practice, record: record)
             }
 
+            if let askedHint, leavingPanel == nil {
+                // Up and to the left of the hint, where his glint falls on it.
+                HelperRow(member: .sol, cue: .act, isResting: !solHasIt, play: askedHint)
+                    .padding(.bottom, -BrandSpacing.sm)
+            }
             if record.hintsShown > 0, leavingPanel == nil {
                 HintList(hints: Array(activity.hints.prefix(record.hintsShown)), animateFrom: hintsAtOpen)
                     .haptic(.lightImpact, trigger: record.hintsShown) { old, new in new > old }
@@ -126,7 +137,7 @@ struct ActivityStepView: View {
             }
             if showsHintChip || !step.depth.isEmpty || model.canAskMerc {
                 DepthSection(model: model, step: step, record: record,
-                             onShowHint: showsHintChip ? { model.send(.showHint) } : nil)
+                             onShowHint: showsHintChip ? { showHint() } : nil)
             }
         }
         .haptic(.success, trigger: successTick)
@@ -164,6 +175,33 @@ struct ActivityStepView: View {
             }
         }
         .onDisappear { playTask?.cancel() }
+    }
+
+    // MARK: Who helps
+
+    private func showHint() {
+        let before = record.hintsShown
+        model.send(.showHint)
+        askedHint = before + 1
+    }
+
+    /// Sol has the page from the tap on Show a hint until the next answer.
+    private var solHasIt: Bool { askedHint != nil && record.phase == .viewing }
+
+    /// Mina goes by what the app has decided and shown, never by the answer.
+    private var minaCue: CastCue {
+        switch record.phase {
+        case .awaitingGrade: return .working
+        case .feedback, .done:
+            guard reveal.panel, let last = record.lastSubmission else { return .ready }
+            switch last.status.verdict {
+            case .correct: return .pleased
+            case .incorrect: return .kind
+            // Partly, or no verdict at all: nothing to be glad or sorry about.
+            case .partial, nil: return .ready
+            }
+        default: return .act
+        }
     }
 
     // MARK: The result sequence
