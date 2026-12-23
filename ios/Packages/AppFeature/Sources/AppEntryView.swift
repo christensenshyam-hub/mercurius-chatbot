@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import LessonPlayer
 import DesignSystem
 import NetworkingKit
@@ -28,10 +29,10 @@ import SettingsFeature
 ///    talks to the server waits for the gate to clear.
 ///
 /// 2. **Home** — gate cleared, `!hasEnteredApp`. The branded entry screen
-///    with the next-stop and Chat with Merc CTAs. While Spec R2 coaching is
-///    on (`landsOnAsk`) a launch, a first run and a re-consent land on Ask
-///    instead, and Home opens from the Home buttons (Ask's and Learn AI's
-///    headers); it is otherwise unchanged.
+///    with the next-stop and Chat with Merc CTAs, for the older app with
+///    answer first off. With it on (`homeIsGone`) there is no Home: every
+///    way in lands on Ask, whose empty chat says the greeting and the next
+///    step. (`R2Flag.identityCopy` off brings back the Home buttons.)
 ///
 /// 3. **App shell** — `hasEnteredApp`. The main `TabView`. Shown once the
 ///    user taps a CTA (or finishes the full first-run flow, which routes
@@ -159,6 +160,14 @@ struct AppEntryView: View {
         landsOnAsk(platformRenders: CoachFlag.platformRenders, coachOn: env.coachFlag.isOn)
     }
 
+    /// No Home, and no way to it (R2 fixes, section 9 item 4). Not with answer
+    /// first off: that app is as it was, Home included.
+    static func homeIsGone(landsOnAsk: Bool, flags: R2Flags) -> Bool {
+        landsOnAsk && flags.isOn(.identityCopy)
+    }
+
+    private var homeIsGone: Bool { Self.homeIsGone(landsOnAsk: Self.landsOnAsk(env: env), flags: env.r2Flags) }
+
     /// The gate decision for a launch, read from the same defaults
     /// `@AppStorage` reads (argument domain included).
     static func gateShowsAtLaunch(defaults: UserDefaults = .standard, isStopped: Bool = false) -> Bool {
@@ -197,7 +206,8 @@ struct AppEntryView: View {
     @State private var entryUnitTest: CurriculumFeature.Unit?
 
     /// Re-plans the reminders; shared with the shell's Progress hub.
-    @State private var scheduler = NotificationScheduler()
+    @State private var scheduler = NotificationScheduler(
+        isRetired: AppEnvironment.retiresOlderReminders(flags: .launch, hasStudy: CoachFlag.platformRenders))
     @Environment(\.scenePhase) private var scenePhase
 
     /// Where iOS stands on notifications, for the Home reminder card. Nil
@@ -303,6 +313,14 @@ struct AppEntryView: View {
                     env.pendingLessonId = lessonId
                 }
                 #endif
+                #if os(iOS)
+                // A tapped review reminder opens Study, where the review is.
+                NotificationRouter.shared.onOpenStudy = {
+                    entryTab = .study
+                    requestedTab = .study
+                    hasEnteredApp = true
+                }
+                #endif
                 routePendingLesson()
                 refreshReminders()
                 if !showsGate { env.coachTelemetry.sessionBegan() }
@@ -320,6 +338,7 @@ struct AppEntryView: View {
                 if phase == .background, hasEnteredApp, !showsGate {
                     env.lastActivityStore.touch()
                 }
+                if phase == .background { Task { await env.usage.flush() } }
                 // Permission may have changed in the iOS Settings app. And
                 // the server's streak may have moved without the cache (a
                 // chat turn that failed mid-stream): seed it again if the
@@ -332,11 +351,13 @@ struct AppEntryView: View {
                     if !showsGate { Task { await env.reseedStreakIfStale() } }
                 }
             }
+            .modifier(ClockChanges(onChange: { refreshReminders() }))
             .onChange(of: env.streakStore.lastUpdatedAt) { _, _ in refreshReminders() }
             .onChange(of: env.progressStore.revision) { _, _ in refreshReminders() }
             // Withdrawing consent cancels at once; agreeing re-plans.
             .onChange(of: consentVersion) { _, _ in refreshReminders() }
             .onChange(of: gateClearedThisLaunch) { _, _ in refreshReminders() }
+            .onChange(of: env.coachFlag.isOn) { _, _ in refreshReminders() }
             // The under-13 stop: cancel them, and forget where a link or a
             // reminder was about to go. `AppEnvironment` ends the rest.
             .onChange(of: isStopped) { _, stopped in
@@ -353,6 +374,13 @@ struct AppEntryView: View {
                 guard !showsGate else { return }
                 await refreshNotificationPermission()
                 await env.seedStreakIfNeeded()
+            }
+            // The server turned answer first on while Home was up, or the gate
+            // cleared with nothing else chosen: Ask.
+            .onChange(of: homeIsGone && !showsGate, initial: true) { _, opensAsk in
+                guard opensAsk, !hasEnteredApp else { return }
+                entryTab = .chat
+                hasEnteredApp = true
             }
             .onChange(of: hasEnteredApp) { _, entered in
                 // Home's Done only offers the way back from this one visit.
@@ -408,7 +436,14 @@ struct AppEntryView: View {
                 }
             },
             landsOnAskNow: Self.landsOnAsk(env: env),
-            resolveAskLanding: { await resolveAskLanding() }
+            resolveAskLanding: { await resolveAskLanding() },
+            short: env.r2Flags.isOn(.shortOnboarding),
+            mentionsUsage: env.usage.isOffered,
+            welcomeLead: env.r2Flags.isOn(.identityCopy)
+                ? IdentityCopy.welcome(canAnswerFirst: CoachFlag.platformRenders, coaching: env.coachFlag.known) : nil,
+            courses: YourPathCopy.order.filter { env.trackStore.offers($0) },
+            onAgreed: { env.usage.agreed(isFirstRun: !hasSeenOnboarding) },
+            onFinished: { env.usage.finishedOnboarding() }
         )
     }
 
@@ -483,15 +518,7 @@ struct AppEntryView: View {
                 initialTab: entryTab,
                 initialLesson: entryLesson,
                 initialUnitTest: entryUnitTest,
-                onGoHome: { returnTab in
-                    homeReturnTab = returnTab
-                    hasEnteredApp = false
-                    entryLesson = nil
-                    entryUnitTest = nil
-                    // Going Home on purpose isn't activity, and the next cold
-                    // launch should honour it rather than resume the shell.
-                    env.lastActivityStore.lastTab = nil
-                },
+                onGoHome: goHome,
                 // Withdrawing consent in Settings drops the user back onto the
                 // gate (gate-only mode, since the first run already happened).
                 // The entry stop/tab are cleared too — otherwise a first-run
@@ -566,6 +593,20 @@ struct AppEntryView: View {
 
     // MARK: - Home
 
+    /// The shell's way back to Home, where there is one.
+    private var goHome: (@MainActor (AppShellView.Tab) -> Void)? {
+        guard !homeIsGone else { return nil }
+        return { returnTab in
+            homeReturnTab = returnTab
+            hasEnteredApp = false
+            entryLesson = nil
+            entryUnitTest = nil
+            // Going Home on purpose isn't activity, and the next cold
+            // launch should honour it rather than resume the shell.
+            env.lastActivityStore.lastTab = nil
+        }
+    }
+
     private var homeState: HomeState {
         HomeState.build(
             // Only a streak the server confirmed recently and hasn't yet
@@ -611,7 +652,7 @@ struct AppEntryView: View {
         ReminderCardStore.shows(
             weeklyEnabled: env.reminderStore.weeklyEnabled,
             dailyEnabled: env.reminderStore.enabled,
-            handled: env.reminderCardStore.isHandled,
+            handled: env.reminderCardStore.isHandled || scheduler.isRetired,
             onboardingComplete: hasSeenOnboarding,
             hasFinishedLesson: env.progressStore.totalCompleted(in: .deepDive)
                 + env.progressStore.totalCompleted(in: .basics) > 0,
@@ -629,7 +670,7 @@ struct AppEntryView: View {
             showsStreakOffer: ReminderCardStore.showsStreakOffer(
                 streak: streak,
                 dailyEnabled: env.reminderStore.enabled,
-                handled: env.reminderCardStore.streakOfferHandled,
+                handled: env.reminderCardStore.streakOfferHandled || scheduler.isRetired,
                 permission: notificationPermission
             ),
             showsWeeklyCard: showsWeeklyCard
@@ -721,6 +762,11 @@ struct AppEntryView: View {
     }
 
     private func refreshReminders() {
+        // With answer first off nothing can be reviewed: the student's switch
+        // and time are kept, and the older reminders are the ones in use.
+        env.reviewPlan?.refresh(isPermitted: consentIsInForce && env.coachFlag.isOn)
+        scheduler.isRetired = AppEnvironment.retiresOlderReminders(
+            flags: .launch, hasStudy: CoachFlag.platformRenders && env.coachFlag.isOn)
         switch Self.reminderReplan(consentVersion: consentVersion, clearedThisLaunch: gateClearedThisLaunch,
                                    isStopped: isStopped) {
         case .plan:
@@ -744,5 +790,25 @@ struct AppEntryView: View {
         entryUnitTest = nil
         entryTab = .curriculum
         hasEnteredApp = true
+    }
+}
+
+/// The clock, the day or the time zone moved: pending reminders were planned
+/// in the old one.
+private struct ClockChanges: ViewModifier {
+    let onChange: @MainActor () -> Void
+
+    private static let names: [Notification.Name] = {
+        var names: [Notification.Name] = [.NSSystemTimeZoneDidChange, .NSSystemClockDidChange, .NSCalendarDayChanged]
+        #if os(iOS)
+        names.append(UIApplication.significantTimeChangeNotification)
+        #endif
+        return names
+    }()
+
+    func body(content: Content) -> some View {
+        content.onReceive(
+            Publishers.MergeMany(Self.names.map { NotificationCenter.default.publisher(for: $0) })
+                .receive(on: DispatchQueue.main)) { _ in onChange() }
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import ChatFeature
 import DesignSystem
 import CurriculumFeature
 import EngagementFeature
@@ -25,7 +26,12 @@ import PersistenceKit
 ///   path) reopens on Your path rather than replaying Meet Merc, the age
 ///   check and the agreement (AUD-35).
 ///
-/// Spec R2 Pass 4 (§4, DESIGN §8): while answer-first coaching is on, the
+/// R2 fixes, section 9 item 3 (`short`, `R2Flag.shortOnboarding`): two screens
+/// instead, age → `welcome`, whose one button is the agreement. It always ends
+/// on Ask. "What Merc can't do" is then a card under the first answer
+/// (`FirstAnswerLimits`), and Settings keeps it. Every rule above still holds.
+///
+/// Spec R2 Pass 4 (§4, DESIGN §8), without `short`: while answer-first coaching is on, the
 /// full flow ends at the limits screen and lands on Ask, with no course to
 /// pick ("Your path" is skipped; Learn AI holds both courses, the Progress
 /// hub the reminders). The switch is only known after consent, so "Got it"
@@ -40,7 +46,7 @@ struct OnboardingFlow: View {
 
     /// Raw values double as the DEBUG `-GateStep <step>` launch-arg spelling.
     enum Step: String, CaseIterable {
-        case meet, age, underThirteen, disclosure, paused, limits, path
+        case meet, age, underThirteen, disclosure, paused, limits, path, welcome
     }
 
     /// Kept as the pre-2.3.0 literal so installs that finished the old
@@ -66,6 +72,19 @@ struct OnboardingFlow: View {
     /// Spec R2: after consent in full mode, whether the flow lands on Ask
     /// (coaching on) instead of showing Your path. The host bounds the wait.
     let resolveAskLanding: @MainActor () async -> Bool
+    /// Two screens instead of four.
+    let short: Bool
+    /// This student's app will send usage counts: the agreement says so.
+    let mentionsUsage: Bool
+    /// The agreement's first words (`IdentityCopy.welcome`). Nil:
+    /// `R2Flag.identityCopy` is off.
+    let welcomeLead: IdentityCopy.Lead?
+    /// The courses "Your path" offers.
+    let courses: [CurriculumTrack]
+    /// Consent was just recorded.
+    let onAgreed: () -> Void
+    /// The first run is over.
+    let onFinished: () -> Void
 
     /// How long "Got it" may wait for the coaching switch on a first run
     /// (DESIGN §1: 1.5 s, then the cached value, then off).
@@ -95,7 +114,13 @@ struct OnboardingFlow: View {
         onJustChat: @escaping () -> Void,
         onGateCleared: @escaping () -> Void,
         landsOnAskNow: Bool = false,
-        resolveAskLanding: @escaping @MainActor () async -> Bool = { false }
+        resolveAskLanding: @escaping @MainActor () async -> Bool = { false },
+        short: Bool = false,
+        mentionsUsage: Bool = false,
+        welcomeLead: IdentityCopy.Lead? = nil,
+        courses: [CurriculumTrack] = YourPathCopy.order,
+        onAgreed: @escaping () -> Void = {},
+        onFinished: @escaping () -> Void = {}
     ) {
         self.mode = mode
         self.gate = gate
@@ -107,17 +132,24 @@ struct OnboardingFlow: View {
         self.onJustChat = onJustChat
         self.onGateCleared = onGateCleared
         self.resolveAskLanding = resolveAskLanding
+        self.short = short
+        self.mentionsUsage = mentionsUsage
+        self.welcomeLead = welcomeLead
+        self.courses = courses
+        self.onAgreed = onAgreed
+        self.onFinished = onFinished
         let debugStep = Self.debugStartStep(arguments: ProcessInfo.processInfo.arguments)
         let initial = debugStep
             ?? Self.initialStep(
                 for: mode,
                 band: gate.ageLock.band,
-                consentCurrent: gate.consentIsCurrent
+                consentCurrent: gate.consentIsCurrent,
+                short: short
             )
         _step = State(initialValue: initial)
         // `-GateStep path` still shows Your path (screenshots).
         _opensOnAsk = State(initialValue: debugStep == nil
-            && Self.opensOnAsk(initial: initial, mode: mode, landsOnAsk: landsOnAskNow))
+            && Self.opensOnAsk(initial: initial, mode: mode, landsOnAsk: landsOnAskNow || short))
     }
 
     /// Whether the agreement on record is the current one, read from the
@@ -154,6 +186,7 @@ struct OnboardingFlow: View {
                 // per-step state (the typed age, the consent toggle) starts
                 // fresh every time a step is entered.
                 .id(shownStep)
+                .debugGateSize()
         }
         #if os(macOS)
         .animation(night.reduceMotion ? Night.Motion.fade : .easeInOut(duration: 0.3), value: shownStep)
@@ -183,32 +216,29 @@ struct OnboardingFlow: View {
     private var content: some View {
         switch shownStep {
         case .meet:
-            MeetMercStep(onContinue: { step = Self.stepAfterMeet(band: gate.ageLock.band) })
+            MeetMercStep(onContinue: { step = Self.stepAfterMeet(band: gate.ageLock.band, short: short) })
         case .age:
             AgeStep(onContinue: { band in
                 OnboardingTelemetry.ageAnswered()
                 gate.ageLock.record(band)
-                step = Self.step(afterAge: band)
+                step = Self.step(afterAge: band, short: short)
             })
         case .underThirteen:
             UnderThirteenView(gate: gate)
         case .disclosure:
             DisclosureStep(
+                mentionsUsage: mentionsUsage,
                 onAgree: {
                     OnboardingTelemetry.disclosureAccepted()
                     step = .limits
                 },
-                onNotNow: {
-                    OnboardingTelemetry.disclosurePaused()
-                    // Also drops consent a previous launch recorded without
-                    // finishing the flow, so nothing that waits for consent
-                    // (the reminders included) runs behind this screen.
-                    gate.notNow()
-                    step = .paused
-                }
+                onNotNow: pause
             )
+        case .welcome:
+            WelcomeStep(lead: welcomeLead, mentionsUsage: mentionsUsage,
+                        isWaiting: resolvingLanding, onAgree: agreeOnWelcome, onNotNow: pause)
         case .paused:
-            PausedView(onReview: { step = .disclosure })
+            PausedView(onReview: { step = short ? .welcome : .disclosure })
         case .limits:
             LimitsStep(onAcknowledge: acknowledgeLimits, isWaiting: resolvingLanding)
         case .path where opensOnAsk:
@@ -225,7 +255,8 @@ struct OnboardingFlow: View {
                 streakStore: streakStore,
                 reminderCardStore: reminderCardStore,
                 onStart: { finish(startingLesson: $0) },
-                onJustChat: { finish(startingLesson: nil) }
+                onJustChat: { finish(startingLesson: nil) },
+                courses: courses
             )
         }
     }
@@ -240,6 +271,7 @@ struct OnboardingFlow: View {
     private func acknowledgeLimits() {
         guard !resolvingLanding, gate.agree() else { return }
         OnboardingTelemetry.limitsAcked()
+        onAgreed()
         guard mode == .full else {
             route(Self.exit(afterLimitsIn: mode, landsOnAsk: false))
             return
@@ -250,6 +282,33 @@ struct OnboardingFlow: View {
             resolvingLanding = false
             route(Self.exit(afterLimitsIn: mode, landsOnAsk: landsOnAsk))
         }
+    }
+
+    /// "Agree and continue" on the two-screen flow: the same one place, one
+    /// screen earlier. A first run still fetches the coaching switch (a
+    /// bounded wait) so Ask opens the way it will stay.
+    private func agreeOnWelcome() {
+        guard !resolvingLanding, gate.agree() else { return }
+        OnboardingTelemetry.disclosureAccepted()
+        FirstAnswerLimits.makeDue(in: .standard)
+        onAgreed()
+        guard mode == .full else { return onGateCleared() }
+        resolvingLanding = true
+        Task { @MainActor in
+            _ = await resolveAskLanding()
+            resolvingLanding = false
+            // The stop can't be left by finishing.
+            if !gate.ageLock.isStopped { finishOnAsk() }
+        }
+    }
+
+    /// "Not now" also drops consent a previous launch recorded without
+    /// finishing the flow, so nothing that waits for consent (the reminders
+    /// included) runs behind the paused screen.
+    private func pause() {
+        OnboardingTelemetry.disclosurePaused()
+        gate.notNow()
+        step = .paused
     }
 
     private func route(_ exit: Exit) {
@@ -264,6 +323,7 @@ struct OnboardingFlow: View {
     /// course chosen (Learn AI offers both whenever they want).
     private func finishOnAsk() {
         OnboardingTelemetry.landedOnAsk()
+        onFinished()
         onJustChat()
         hasSeenOnboarding = true
     }
@@ -271,6 +331,7 @@ struct OnboardingFlow: View {
     /// Route first, then flip the flag: `AppEntryView` re-renders on the flag
     /// change and must already know which tab / lesson to open.
     private func finish(startingLesson track: CurriculumTrack?) {
+        onFinished()
         if let track {
             OnboardingTelemetry.startLesson1(track: track.rawValue)
             onStartLesson1(track)
@@ -287,21 +348,26 @@ struct OnboardingFlow: View {
     /// before the full flow ends, so a full run that finds it current was
     /// interrupted on Your path and resumes there (AUD-35). The under-13
     /// band always wins. `band` nil: this device hasn't been asked.
-    static func initialStep(for mode: Mode, band: AgeBand? = nil, consentCurrent: Bool = false) -> Step {
+    static func initialStep(for mode: Mode, band: AgeBand? = nil, consentCurrent: Bool = false,
+                            short: Bool = false) -> Step {
         if band == .under13 { return .underThirteen }
         switch mode {
-        case .full: return consentCurrent ? .path : .meet
-        case .gateOnly: return stepAfterMeet(band: band)
+        // With `short`, `.path` only means "done but for the landing": the
+        // flow goes straight to Ask (`opensOnAsk`).
+        case .full where consentCurrent: return .path
+        case .full where !short: return .meet
+        case .full, .gateOnly: return stepAfterMeet(band: band, short: short)
         }
     }
 
     /// The age screen, unless this device already holds a range.
-    static func stepAfterMeet(band: AgeBand?) -> Step {
-        band.map(step(afterAge:)) ?? .age
+    static func stepAfterMeet(band: AgeBand?, short: Bool = false) -> Step {
+        band.map { step(afterAge: $0, short: short) } ?? .age
     }
 
-    static func step(afterAge band: AgeBand) -> Step {
-        band == .under13 ? .underThirteen : .disclosure
+    static func step(afterAge band: AgeBand, short: Bool = false) -> Step {
+        guard band != .under13 else { return .underThirteen }
+        return short ? .welcome : .disclosure
     }
 
     /// `nil` means the flow is done (gate-only installs fall through to Home).
@@ -333,7 +399,7 @@ struct OnboardingFlow: View {
         mode == .full && initial == .path && landsOnAsk
     }
 
-    /// DEBUG `-GateStep <meet|age|underThirteen|disclosure|paused|limits|path>`
+    /// DEBUG `-GateStep <meet|age|underThirteen|disclosure|paused|limits|path|welcome>`
     /// starts the flow on that step so each screen can be screenshotted
     /// without tapping through (pair with `-ResetConsent`).
     static func debugStartStep(arguments: [String]) -> Step? {
@@ -343,6 +409,20 @@ struct OnboardingFlow: View {
         return Step(rawValue: arguments[flag + 1])
         #else
         return nil
+        #endif
+    }
+}
+
+private extension View {
+    /// DEBUG `-GateSize 375x647`: lay the step out in that much room, the way
+    /// a 375x667 iPhone gives it, on whatever simulator is running.
+    @ViewBuilder
+    func debugGateSize() -> some View {
+        #if DEBUG
+        let size = (UserDefaults.standard.string(forKey: "GateSize") ?? "").split(separator: "x").compactMap { Double($0) }
+        if size.count == 2 { frame(width: size[0], height: size[1]) } else { self }
+        #else
+        self
         #endif
     }
 }

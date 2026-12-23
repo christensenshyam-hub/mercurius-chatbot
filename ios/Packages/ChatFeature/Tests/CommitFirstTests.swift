@@ -115,6 +115,37 @@ struct CommitFirstTests {
         #expect(world.telemetry.count(.commitAbandoned) == 0)
     }
 
+    @Test("The usage counts hear the line and which button, once the reply is in", arguments: CommitPrompt.Choice.allCases)
+    func usage(choice: CommitPrompt.Choice) async {
+        let world = World()
+        var heard: [UsageEvent] = []
+        world.telemetry.onUsage = { if case .commit = $0 { heard.append($0) } }
+        await world.ask(problem)
+        world.model.commit(choice)
+        #expect(heard.isEmpty, "until the reply says what turn it was")
+        await world.client.emit(.delta(text: answer), on: 0)
+        await world.finish(0)
+        #expect(heard == [.commit(.shown), .commit(.init(choice))])
+        await world.ask("Differentiate cos(x²).", index: 1)
+        await world.client.emit(.delta(text: answer), on: 1)
+        await world.finish(1)
+        world.model.startNewConversation()
+        #expect(heard.suffix(2) == [.commit(.shown), .commit(.abandoned)])
+    }
+
+    @Test("A crisis turn counts nothing, the line included")
+    func usageOnACrisisTurn() async {
+        let world = World()
+        var heard: [UsageEvent] = []
+        world.telemetry.onUsage = { heard.append($0) }
+        await world.ask(problem)
+        world.model.commit(.noIdea)
+        let handoff = "Please call or text 988, or text HOME to 741741."
+        await world.client.emit(.delta(text: handoff), on: 0)
+        await world.finish(0, reply: handoff)
+        #expect(heard.isEmpty)
+    }
+
     @Test("The request started before the tap, on one monotonic clock")
     func requestBeforeTap() async throws {
         let world = World()

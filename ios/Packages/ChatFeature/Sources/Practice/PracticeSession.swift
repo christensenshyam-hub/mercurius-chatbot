@@ -13,6 +13,8 @@ public struct PracticeLaunch: Identifiable, Equatable, Sendable {
         case tryOnYourOwn = "try_on_your_own"
         /// Pass 3: one skill from Study or Progress ("Practice this skill").
         case study
+        /// A review that is due (Study's "Ready for review").
+        case review
     }
 
     public let id: UUID
@@ -561,7 +563,10 @@ public final class PracticeSessionModel {
             }
             let response = try await service.practiceItems(request)
             guard generation == loadGeneration, !Task.isCancelled else { return }
-            if !show(response.items) { phase = .failed(reason: Self.noValidItem, retryable: true) }
+            if !show(response.items) {
+                phase = .failed(reason: Self.noValidItem, retryable: true)
+                noteFailed()
+            }
         } catch {
             guard generation == loadGeneration else { return }
             if Self.isCancellation(error) {
@@ -569,7 +574,13 @@ public final class PracticeSessionModel {
                 return
             }
             phase = Self.failure(for: error)
+            if phase != .support { noteFailed() }
         }
+    }
+
+    /// `practice_failed`: a sheet that never got a question. Not a crisis.
+    private func noteFailed() {
+        if servedStems.isEmpty { telemetry?.report(.practiceFailed, once: launch.id.uuidString) }
     }
 
     /// One question as a job (docs/r2-fixes/CONTRACT-PASS1.md section 4).
@@ -652,6 +663,8 @@ public final class PracticeSessionModel {
         current = PracticeItemState(item: item)
         phase = .ready
         arrival = PracticeArrival(itemId: item.itemId, text: Self.questionReady)
+        telemetry?.report(.practiceStarted, once: launch.id.uuidString)
+        if launch.source == .review { telemetry?.report(.reviewShown, once: launch.id.uuidString) }
         return true
     }
 
@@ -721,7 +734,9 @@ public final class PracticeSessionModel {
         if result.eligible, !state.isExcluded {
             telemetry?.record(.independentSubmission, once: attempt.submissionId ?? "item:\(attempt.itemId)",
                               ["origin": attempt.origin == "test" ? "test" : "practice"])
+            if launch.source == .review { telemetry?.report(.reviewDone, once: launch.id.uuidString) }
         }
+        telemetry?.report(.practiceFinished, once: launch.id.uuidString)
         state.markRecorded()
         current = state
     }

@@ -78,6 +78,7 @@ A variable that is already set wins over the new default. Remove these, or set t
 | `USAGE_RETENTION_DAYS`, `LESSON_EVENTS_RETENTION_DAYS` | 400 (unchanged) | those rows do |
 | `NETWORK_COUNT_RETENTION_DAYS` | 2 (unchanged) | those rows do |
 | `SESSION_RETENTION_DAYS` | 365 (unchanged) | idle sessions do |
+| `USAGE_EVENTS_RETENTION_DAYS` | 90 (new) | usage counts do. Nothing is counted while `USAGE_EVENTS_ENABLED` is unset; leave it unset until an adult has approved the words |
 
 `0` or `off` turns a purge off, so data is never deleted. `SCHEDULER_ENABLED=0` turns all of them off, and nothing warns about that one. At boot the server logs "retention is longer than the privacy page says" or "photos are kept after their reply" for the others.
 
@@ -91,7 +92,8 @@ I have not looked at what is set on Railway.
 4. Deploy the relay. The pages in `public/` and `web/app.html` go with it.
 5. In the log, check that neither warning is there and that `scheduler: frequent purge` shows a count for `messages`.
 6. Publish `marketing/` (privacy, support, trust). Not before step 4: the pages would promise deletions that don't happen yet.
-7. Ship the app with `safety_v1`. Its own screens still say 90 days and 24 hours (`OnboardingSteps.swift`, `PrivacyChoicesView.swift`); change them in the same release.
+7. Ship the app with `safety_v1`. Its screens now say 30 days, and that a photo goes once its reply is done or after an hour. That is true only after step 4, with no variable set to keep data longer. `COACH_ENABLED=1` must be on before the app ships.
+8. Leave `USAGE_EVENTS_ENABLED` unset until an adult has approved the words about usage counts.
 
 ### To go back
 

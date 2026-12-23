@@ -20,10 +20,25 @@ import SettingsFeature
 @MainActor
 @Observable
 public final class CurriculumTrackStore {
-    /// The course Home and the path open on.
-    public private(set) var track: CurriculumTrack
+    /// The course Home and the path open on. Never a course that isn't
+    /// offered: a stored Basics choice waits, unused, and comes back if
+    /// Basics does.
+    public var track: CurriculumTrack { offersBasics ? chosen : .deepDive }
+    private var chosen: CurriculumTrack
     /// The learner picked a track (onboarding's cards or the switch).
     public private(set) var hasChosen: Bool
+
+    /// Whether Basics is offered (`BasicsAccess`, set by AppFeature). The one
+    /// answer every way into Basics asks for.
+    @ObservationIgnored public var basicsRule: @MainActor () -> Bool = { true }
+    public var offersBasics: Bool { basicsRule() }
+    /// The courses to show, in order.
+    public var courses: [CurriculumTrack] { CurriculumTrack.allCases.filter(offers) }
+
+    public func offers(_ track: CurriculumTrack) -> Bool { track != .basics || offersBasics }
+
+    /// Whether this learner picked Basics at some point.
+    public var hasChosenBasics: Bool { hasChosen && chosen == .basics }
 
     private let preferences: PreferenceStore
     private let storageKey: String
@@ -35,7 +50,7 @@ public final class CurriculumTrackStore {
         self.preferences = preferences
         self.storageKey = storageKey
         let stored = preferences.string(for: storageKey).flatMap(CurriculumTrack.init(rawValue:))
-        self.track = stored ?? .deepDive
+        self.chosen = stored ?? .deepDive
         self.hasChosen = stored != nil
         for key in [".readingSize", ".readingSizeOffered"] where preferences.string(for: storageKey + key) != nil {
             preferences.set(nil, for: storageKey + key)
@@ -44,7 +59,8 @@ public final class CurriculumTrackStore {
 
     /// Follow `track` from now on.
     public func choose(_ track: CurriculumTrack) {
-        self.track = track
+        guard offers(track) else { return }
+        chosen = track
         hasChosen = true
         preferences.set(track.rawValue, for: storageKey)
     }

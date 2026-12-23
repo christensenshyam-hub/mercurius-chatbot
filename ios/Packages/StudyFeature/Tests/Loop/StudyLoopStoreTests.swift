@@ -39,6 +39,21 @@ struct StudyLoopStoreTests {
         #expect(relaunched.week.count == 2)
     }
 
+    @Test("\"Review done\" goes by the test's days: an early problem is extra practice")
+    func reviewDoneWithATest() {
+        let early = LoopBank.history(parse("0+ 3+")).bank.data
+        let store = loopStore(suite(), on: 3)
+        store.tests = [SubjectTest(subject: "Math", testDay: dayZero.adding(30), setOn: dayZero)]
+        store.record(early)
+        #expect(store.earned.map(\.kind) == [.ownAnswer])
+        store.now = { at(5) }
+        store.record(LoopBank.history(parse("0+ 3+ 5+")).bank.data)
+        #expect(store.earned.map(\.kind) == [.reviewDone, .ownAnswer])
+        let undated = loopStore(suite(), on: 3)
+        undated.record(early)
+        #expect(undated.earned.count == 2, "with no date the review was due on day 2")
+    }
+
     @Test("A new week starts at the goal alone, with no word about the last one")
     func newWeek() {
         let store = loopStore(suite(), on: 2)
@@ -176,7 +191,7 @@ struct StudyLoopStoreTests {
         try store.save(saved.data)
         let loop = loopStore(suite(), on: last)
         let model = StudyBankModel(store: store, preferences: StudyPreferences(defaults: suite()), loop: loop)
-        return (loop, LoopProgress(saved: model.data, transient: model.transient, now: at(last, 20), calendar: chicago))
+        return (loop, LoopProgress(saved: model.data, transient: model.transient, tests: [], now: at(last, 20), calendar: chicago))
     }
 
     private func kept(_ loop: StudyLoopStore) -> [EffortAchievement] { loop.earned.filter { $0.kind == .keptSkill } }
@@ -262,8 +277,52 @@ struct StudyLoopStoreTests {
 /// The one Progress screen's list (section 8 item 5).
 @Suite("Loop progress")
 struct LoopProgressTests {
-    private func progress(_ saved: LoopBank, _ transient: LoopBank = LoopBank(), on day: Int = 1) -> LoopProgress {
-        LoopProgress(saved: saved.data, transient: transient.data, now: at(day), calendar: chicago)
+    private func progress(_ saved: LoopBank, _ transient: LoopBank = LoopBank(), on day: Int = 1,
+                          tests: [SubjectTest] = []) -> LoopProgress {
+        LoopProgress(saved: saved.data, transient: transient.data, tests: tests, now: at(day), calendar: chicago)
+    }
+
+    @Test("A saved test date moves the label, the counts line and what is ready next, for its subject only")
+    func testDates() {
+        var bank = LoopBank()
+        for name in ["Chain rule", "Limits"] { bank.answer(bank.skill(name), true, at: at(0)) }
+        bank.answer(bank.skill("Moles", subject: "Chemistry"), true, at: at(0))
+        // 30 days out: days 5, 14 and 27. With no date: day 2.
+        let test = SubjectTest(subject: "math", testDay: dayZero.adding(30), setOn: dayZero)
+        func labels(_ state: LoopProgress) -> [String: ProgressLabel] {
+            Dictionary(uniqueKeysWithValues: state.groups.flatMap(\.rows).map { ($0.standing.name, $0.standing.label) })
+        }
+        let without = progress(bank, on: 3)
+        #expect(labels(without) == ["Chain rule": .checkDue, "Limits": .checkDue, "Moles": .checkDue])
+        let with = progress(bank, on: 3, tests: [test])
+        #expect(labels(with) == ["Chain rule": .limitedEvidence, "Limits": .limitedEvidence, "Moles": .checkDue])
+        #expect(with.queue.ready.map(\.name) == ["Moles"])
+        let row = with.groups.flatMap(\.rows).first { $0.standing.name == "Limits" }
+        #expect(row?.standing.review == dayZero.adding(5))
+        let due = progress(bank, on: 5, tests: [test])
+        #expect(due.queue.ready.count == 3)
+        #expect(labels(due)["Limits"] == .checkDue)
+    }
+
+    @Test("What the empty Ask chat offers is Progress's first ready topic, and nothing without practice")
+    @MainActor
+    func readyReview() throws {
+        let bank = StudyBankModel(store: InMemoryStudyBankStore(),
+                                  preferences: StudyPreferences(defaults: suite()))
+        var isAvailable = true
+        let study = StudyLauncher(bank: bank, service: FakePlanService(), reporting: nil,
+                                  sessionIdProvider: { "s" }, isAvailable: { isAvailable })
+        #expect(study.readyReview == nil)
+        bank.saveForReview(skill: chemSkill, conversationId: nil, messageId: UUID())
+        study.now = { Date().addingTimeInterval(3 * 86_400) }
+        let ready = try #require(study.readyReview)
+        #expect(ready.line.hasPrefix("Ready now: a first problem on "))
+        #expect(ready.title.hasPrefix("Practice "))
+        #expect(study.singleSkill == nil)
+        ready.start()
+        #expect(study.singleSkill != nil)
+        isAvailable = false
+        #expect(study.readyReview == nil)
     }
 
     @Test("A topic typed in Study and the card's skill of that name are one row with both answers")

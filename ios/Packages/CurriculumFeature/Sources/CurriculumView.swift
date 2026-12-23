@@ -93,7 +93,7 @@ public struct CurriculumView<TopBar: View>: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 topBar
-                TrackSwitch(tracks: tracks)
+                if tracks.courses.count > 1 { TrackSwitch(tracks: tracks) }
             }
         }
 #else

@@ -74,4 +74,22 @@ enum PrivacyDraftCopy {
     static let studyDaysDisclosure =
         "The days you studied, your weekly goal and what you earned are kept on this device, even with Save topics off, and aren't sent to us. "
         + "Clearing saved topics removes the days and what you earned; deleting your data removes all of it."
+
+    // MARK: Test dates and reminders
+
+    static let reviewTitle = "Test dates and reminders"
+    static let reviewToggle = "Remind me on review days"
+    static let review =
+        "A test date you set, and the time you pick for reminders, are kept on this device and never sent to us. "
+        + "The device itself shows the reminder. It says a review is ready, without naming a topic. "
+        + "Deleting your data removes the dates and any reminder still to come."
+
+    // MARK: Usage counts
+
+    static let usageTitle = "Usage counts"
+    static let usageToggle = "Share usage counts"
+    static let usage =
+        "Counts of what gets used, such as a question sent or a review done, so we can tell whether the app helps. "
+        + "They carry no ID, message text, photo, subject or topic. Our server adds them to a daily total, "
+        + "kept for 90 days, and can't tell whose they were. That also means a count already sent can't be taken back out."
 }

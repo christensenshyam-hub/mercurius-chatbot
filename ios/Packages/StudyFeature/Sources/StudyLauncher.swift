@@ -22,6 +22,9 @@ public final class StudyLauncher {
     /// is shown, practice buttons say it isn't available.
     @ObservationIgnored public var isAvailable: @MainActor () -> Bool
 
+    /// Test dates and review reminders (nil: `R2Flag.testDates` is off).
+    @ObservationIgnored public var reviews: ReviewPlanModel?
+
     public var activeSession: ActiveSession?
     public var singleSkill: PracticeLaunch?
 
@@ -46,7 +49,7 @@ public final class StudyLauncher {
     /// At launch, so what is earned before Progress is first opened is news there.
     public func noteProgress(_ loop: StudyLoopStore) {
         guard progressSeen == nil else { return }
-        let state = LoopProgress(saved: bank.data, transient: bank.transient, now: now(), calendar: .current)
+        let state = LoopProgress(saved: bank.data, transient: bank.transient, tests: reviews?.tests ?? [], now: now(), calendar: .current)
         progressSeen = ProgressSeen(state, days: loop.week.days)
     }
 
@@ -94,6 +97,12 @@ public final class StudyLauncher {
     /// skill): the Pass 2 practice screen.
     public func practice(skill: StudySkill) {
         singleSkill = PracticeLaunch(skill: skill.payload, sourceQuestion: nil, source: .study)
+    }
+
+    /// A review that is due: one new question, answered without help.
+    public func review(skillId: UUID) {
+        guard let skill = bank.data.skill(id: skillId) else { return }
+        singleSkill = PracticeLaunch(skill: skill.payload, sourceQuestion: nil, source: .review)
     }
 
     /// A new session on these slots ("Retry missed skills", "Try a harder one").

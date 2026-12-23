@@ -1,7 +1,7 @@
 import Foundation
 
 /// Content-free usage events (R2 fixes, section 9 item 5). The wire shape is
-/// in docs/r2-fixes/EVENTS.md. Nothing here sends anything yet.
+/// in docs/r2-fixes/EVENTS.md; `APIClient.sendEvents` is the request.
 ///
 /// Every detail is one of the small enums below, so there is nowhere to put
 /// a message, subject, skill, name, photo, grade, id or time: a String
@@ -12,6 +12,10 @@ public enum UsageEvent: Hashable, Sendable {
     /// Recorded when consent is given, once per install. Nothing is recorded
     /// before that.
     case firstOpen
+    /// With the first question, practice or review of a week: how many weeks
+    /// since `firstOpen`. The weekly table is made of these, so nothing has
+    /// to say which student sent what.
+    case activeWeek(since: WeeksSince)
     case onboardingStep(OnboardingStep)
     case questionSent(input: QuestionInput, mode: Mode)
     /// From tapping send to the first visible words.
@@ -28,6 +32,19 @@ public enum UsageEvent: Hashable, Sendable {
     case reviewShown
     case reviewDone
     case reminder(ReminderChoice)
+
+    /// Whole weeks (Monday to Sunday, UTC) since the week of `firstOpen`.
+    public enum WeeksSince: String, CaseIterable, Sendable {
+        case w0 = "0", w1 = "1", w2 = "2", w3 = "3", w4 = "4", w5 = "5", w6 = "6", w7 = "7", w8 = "8"
+        case w9 = "9", w10 = "10", w11 = "11", w12 = "12"
+        case over12 = "over_12"
+        /// Agreed before events existed: there was no `firstOpen`.
+        case beforeEvents = "before_events"
+
+        public init(weeks: Int) {
+            self = weeks > 12 ? .over12 : WeeksSince(rawValue: String(max(weeks, 0))) ?? .w0
+        }
+    }
 
     /// Only steps after the student agrees: earlier ones can't be recorded.
     public enum OnboardingStep: String, CaseIterable, Sendable {
@@ -82,6 +99,7 @@ public enum UsageEvent: Hashable, Sendable {
 
     public enum Name: String, CaseIterable, Sendable {
         case firstOpen = "first_open"
+        case activeWeek = "active_week"
         case onboardingStep = "onboarding_step"
         case questionSent = "question_sent"
         case answerShown = "answer_shown"
@@ -101,12 +119,13 @@ public enum UsageEvent: Hashable, Sendable {
 
     enum Key: String, CodingKey, CaseIterable {
         case event = "e"
-        case step, input, mode, latency, result, choice
+        case since, step, input, mode, latency, result, choice
     }
 
     public var name: Name {
         switch self {
         case .firstOpen: return .firstOpen
+        case .activeWeek: return .activeWeek
         case .onboardingStep: return .onboardingStep
         case .questionSent: return .questionSent
         case .answerShown: return .answerShown
@@ -125,10 +144,11 @@ public enum UsageEvent: Hashable, Sendable {
         }
     }
 
-    /// Every event there can be: 36 of them.
+    /// Every event there can be: 51 of them.
     public static let all: [UsageEvent] = {
         var all: [UsageEvent] = [.firstOpen, .cardShown, .cardFailed, .practiceStarted, .practiceFinished,
                                  .practiceFailed, .skillSaved, .testDateSet, .reviewShown, .reviewDone]
+        all += WeeksSince.allCases.map { .activeWeek(since: $0) }
         all += OnboardingStep.allCases.map(UsageEvent.onboardingStep)
         for input in QuestionInput.allCases {
             all += Mode.allCases.map { .questionSent(input: input, mode: $0) }
@@ -150,6 +170,7 @@ extension UsageEvent: Encodable {
         }
         try put(name, .event)
         switch self {
+        case .activeWeek(let since): try put(since, .since)
         case .onboardingStep(let step): try put(step, .step)
         case .questionSent(let input, let mode):
             try put(input, .input)

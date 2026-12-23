@@ -2907,6 +2907,41 @@ Run on 2026-12-22 on this branch, mock model only:
 | iOS and Mac builds | Both succeed |
 | `ios/scripts/ci-compat-lint.py` | 0 findings |
 
+## Passes 6 and 7 together (branch r2f-return, 2026-12-22, mock only)
+
+`r2f-loop` (passes 1 to 3 and 6) merged into pass 7. What waited for it:
+
+- **Test dates count everywhere.** `ReviewPlanModel.tests` goes into the Progress labels, counts line and "ready next"
+  (`LoopProgress`), and into "Review done" (`StudyLoopStore.tests`, set before the bank is read at launch). Study's list and
+  the reminders now read the same topics as Progress (`StudyBankData.shown`), so a topic there under two names is one review.
+- **Commit choice** is a usage count: `shown`, then the button or `abandoned`. It goes through `TurnCredit`, so a safety turn
+  and a turn with no reply count nothing.
+- **`card_answered`** reads `coach_state.pick` for a tap, on a card with no skill too. Typed replies and older servers are
+  read from the card's state as before. A card Merc's help answered isn't counted.
+- **"What Merc can't do"** waits until the first answer is on screen, not behind the commit line.
+- `tests/appRetentionCopy.test.js`: no TODO left. It also holds `.env.example` to the server's retention defaults;
+  `PRACTICE_JOB_RETENTION_HOURS` and `MONTHLY_BUDGET_USD` were missing there.
+- `COPY_REVIEW.md` section 9 has the agreement, the 30-day paragraph and the identity strings.
+
+Flags of passes 6 and 7, all on, `-Flag_<name> YES|NO` (`R2Flags.swift`): `commitFirst`, `yourTurnDefault`, `effortRewards`,
+`studyDays`, `testDates`, `reviewReminders`, `shortOnboarding`, `identityCopy`, `basicsForAdultsOnly`, `usageEvents`. On the
+server, `USAGE_EVENTS_ENABLED` is off.
+
+Pass 3's gate rules hold on the two screens: no ID and no request on the age screen, on the agreement, after "Not now", on
+under 13 and after a relaunch behind the stop (`ReturnUITests`, request counter).
+
+Home went later: see "Pass 4 merged into pass 7, and Home goes".
+
+| Run (this branch, mock model only) | Result |
+|---|---|
+| Whole Node suite | 4114 pass, 0 fail |
+| Whole Swift suite on the Mac, without `LoopbackNetworkTests` | 2673 tests in 406 suites pass |
+| `LoopbackNetworkTests` alone | 3 of 5 pass; the 2 known macOS 27.2 failures |
+| iOS (build for testing) and Mac builds | Both succeed |
+| UI tests, relay with the mock model: `ReturnUITests`, `CommitFirstUITests` | 7 of 7 and 11 of 11 pass |
+| `testUnderThirteenIsBlocked`, `testNotNowPausesAndReviewReturns` with no relay running | 2 of 2 pass. They hold the four-screen flow; with a relay that has coaching on, the second ends on Ask instead of Your path, by design, and fails |
+| `ios/scripts/ci-compat-lint.py` | 0 findings |
+
 ## R2F: the card and the chat on iPhone (branch r2f-card, 2026-12-22, stub and mock relay only)
 
 - Section 6 items 1 to 3; from item 6: onboarding under the status bar, 44 pt targets, VoiceOver text.
@@ -3046,3 +3081,83 @@ A second agent read the diff against section 8. No blocker. Fixed:
 | `CardFitsUITests` | 10 of 10 over two runs. `testScrolledAwayGetsAPill` failed first: it expected a commit line on a follow-up, which gets none |
 
 Screens looked at: the commit line with Merc's hands behind his back, the answer it reveals, "Your turn", the Perch on the practice problem, Progress with the week wreath. Nothing clipped.
+
+## Pass 4 merged into pass 7, and Home goes (branch r2f-return, 2026-12-22, mock and stub only)
+
+- `r2f-loop` at 050c2d23 (with pass 4) merged; its later commits (pass 5 motion) are not here. Conflicts: the two sides' notes, a test comment, `StudyLoopStore.record` (test dates and
+  `justEarned` both kept) and Progress's ready button (drawn names and `review` both kept).
+- **No Home with answer first on** (`AppEntryView.homeIsGone`: `landsOnAsk` and `identityCopy`). A launch, a first run, a new
+  agreement, and the server turning answer first on while Home is up all open Ask. The Home buttons in More and on Learn AI are gone.
+- The empty Ask chat says the greeting and one next step (`AskNext`): a topic that is ready, else the next lesson once a course is
+  started (or Basics was chosen), else "Start with one problem you're working on." It names no streak.
+- **Kept:** Home, its buttons and Done with answer first off (the older app, also with saved Study data after a rollback), and with
+  `-Flag_identityCopy NO`. The Mac keeps Today. A launch within 30 minutes still reopens the last tab.
+- Links and reminders go where they went: a lesson, the path or Study. None went to Home.
+- Launch arguments are unchanged; `-UITests` without `-Coach YES` is the older app, so tests that start from Home still do.
+- New chat asks which kind: a question, Debate or Discussion. The title menu switches between Answer first and Guide me first, and changes no other chat. (Until the review of pass 7 the other two were in the title menu only, where nobody would look.)
+- "What Merc can't do" goes under the first answer and moves nothing (asserted in `testTwoScreensThenAFirstAnswer`).
+- A `BrandButton` title on two lines is centered with room above and below; one line is as tall as before.
+
+UI test expectations changed: `ReturnUITests` opens Settings from the More menu and scrolls to the limits card (no "Jump to latest"
+in Ask). `CardFitsUITests`: a follow-up in a thread gets no commit line, by design, so `testScrolledAwayGetsAPill` no longer taps
+one; `testHelpAfterAScrollComesIntoView` looks for the spoken form of a formula.
+
+Seen on screen: with "Your turn" and "Not now" the closed card is more than 485 pt tall (read off a screenshot; its end is below the fold); the 340 pt limit is for the open first
+question. At the largest text size the student's own message fills the screen and the commit line is a scroll below it.
+
+| Run (this branch, mock model only) | Result |
+|---|---|
+| Whole Node suite | 4115 pass, 0 fail |
+| Whole Swift suite on the Mac, without `LoopbackNetworkTests` | 2742 tests in 420 suites pass |
+| iOS (build for testing) and Mac builds | Both succeed |
+| `ReturnUITests`, `CommitFirstUITests`, `ToolbarAndHistoryUITests` with the mock relay | 8, 11 and 2 pass |
+| `CardFitsUITests` | 10 pass (2 of them after the expectations above were corrected) |
+| `testUnderThirteenIsBlocked`, `testNotNowPausesAndReviewReturns`, no relay | 2 pass |
+| `ios/scripts/ci-compat-lint.py` | 0 findings |
+
+## Pass 7: "Done when" (2026-12-22)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Unit tests: 5 days out gives reviews on days 1, 2, 4; 10 gives 2, 5, 9; 14 gives 2, 6, 13; 30 gives 5, 14, 27; two or fewer gives one the next day; no date gives gaps of 2, 7, 21 and 60 days | Pass | `ReviewScheduleTests` ("The spec's days", "Two days out: one review the next day", "No date: 2, 7, 21, 60 days, and 60 again"), in the Swift run below |
+| No reminder can be scheduled in the quiet windows | Pass | `ReviewReminderPlannerTests` ("A reminder can't be made for any quiet minute of the week", and for every time a student can pick, on every weekday and across clock changes) |
+| A UI test completes onboarding in two screens and reaches a first answer | Pass | `ReturnUITests.testTwoScreensThenAFirstAnswer`, mock relay |
+| A test shows that no event payload contains message text | Pass | `UsageEventTests` ("Every event encodes to listed words only"), `UsageEventReporterTests` ("No event body holds a message, topic, subject, photo or id"), `tests/usageEvents.test.js` |
+
+### Review and what it changed
+
+A second agent read the diff against section 9, and one read the privacy text against the code. No blocker. Fixed:
+
+- With a test date set, an undone review brought one reminder and then silence. Every planned day brings its own now ("With a test in 10 days, days 2, 5 and 9 each get one, though none is done"). My first fix was wrong for the planned day itself; that test caught it.
+- With answer first off, neither the older reminders nor the new ones came. The older ones run then.
+- A reminder tapped while History or Progress was open went to Study behind the sheet. The sheet closes now.
+- Debate and Discussion were hard to find. New chat offers them.
+- "Review done" left test dates out in one of its two places.
+- The agreement said usage counts can't be linked to anyone. Lesson results, the cost ledger and return counts **are** kept under the ID for 400 days, and the switch doesn't cover them. The sentence now claims only what the code does; `COPY_REVIEW.md` section 9 asks the lawyer about the rest.
+- `scripts/cohorts.mjs` showed zeros for weeks older than the 90 days that are kept. It says so now.
+
+### Runs on the final tree (passes 1 to 7)
+
+| Run | Result |
+|---|---|
+| Swift suite on the Mac, without `LoopbackNetworkTests` | 2823 of 2823. The run before it failed 1: "The pieces of a streaming reply stay out of the shared cache" reads an `NSCache`, which may drop entries when memory is short, and three other jobs were running. Test and code unchanged |
+| Node suite | 4116 of 4116 |
+| Signed iOS UI-test build, Mac build, `ci-compat-lint.py` | Succeed, 0 findings |
+| `ReturnUITests`, `ToolbarAndHistoryUITests` | 8 of 8 and 2 of 2 |
+| `CommitFirstUITests`, `ExplanationLabelUITests` | 11 of 11 and 4 of 4 |
+| `MercChatMotionUITests`, `MercGalleryUITests`, `CardFitsUITests` | 9 of 9, 2 of 2 and 10 of 10 (cards 314 and 337 pt) |
+| `testUnderThirteenIsBlocked`, `testNotNowPausesAndReviewReturns`, no relay running | 2 of 2 |
+
+Decisions for review, pass 7: usage counts are off on the server until the words are approved; every weekday counts as a school day, holidays too; one reminder for each planned review day; the reminders before this pass stop on iPhone while answer first is on; "Clear saved topics" keeps test dates; Basics is hidden for 13 to 17; there is no Home with answer first on; the consent version is not raised (lawyer).
+
+Not verified: a reminder arriving on a phone (only what gets scheduled is tested), the Mac's screens, iPad, VoiceOver by ear, a real device, live replies with passes 4 to 7 (the call limit was used up).
+
+## Misses, tried once more before the end (2026-12-22)
+
+| Miss | Retry |
+|---|---|
+| Pass 2, cards for 24 of 25 golden answers | **Not retried.** It needs about 28 live calls and 8 are left. Stays a miss at 23 of 25 |
+| Pass 3, safety set | Retried once in pass 3, checks unchanged: 1 of the 4 then passed. 37 of 40 |
+| Pass 5, timing with motion on and off | Third run, same result: first word -32.6 ms, card -39.3 ms, with two runs of one kind 0.7 to 4.7 ms apart. Stays a miss: with motion on, replies come sooner |
+
+Live calls for the whole run: about 692 of 700, about $1.90. The handoff is `docs/r2-fixes/HANDOFF.md`.

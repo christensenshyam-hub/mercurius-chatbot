@@ -5,7 +5,7 @@ import PersistenceKit
 
 @Suite("Review schedule (R2 fixes, section 9 item 1)")
 struct ReviewScheduleTests {
-    private func test(on day: Int, setOn: Int = 0, subject: String = "Mathematics") -> SubjectTest {
+    private func test(on day: Int, setOn: Int = 0, subject: String = "Math") -> SubjectTest {
         SubjectTest(subject: subject, testDay: dayZero.adding(day), setOn: dayZero.adding(setOn))
     }
 
@@ -84,7 +84,7 @@ struct ReviewScheduleTests {
     @Test("Another subject's test changes nothing; of two tests the nearest leads")
     func whichTest() {
         #expect(due("0+ 2+", tests: [test(on: 10, subject: "Biology")], today: 2) == 9)
-        #expect(due("0+", tests: [test(on: 10, subject: "mathematics")], today: 0) == 2)
+        #expect(due("0+", tests: [test(on: 10, subject: "math")], today: 0) == 2)
         #expect(due("0+", tests: [test(on: 30), test(on: 5)], today: 0) == 1)
         #expect(due("0+", tests: [test(on: 30), test(on: 5)], today: 6) == 5, "then the later one")
     }

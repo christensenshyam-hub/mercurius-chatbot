@@ -27,8 +27,9 @@ struct ReviewReminderPlannerTests {
     }
 
     private func replan(_ bank: LoopBank, _ time: ReminderTime, _ log: inout ReviewReminderLog, now: Date,
-                        calendar: Calendar = chicago, isOn: Bool = true, taken: Set<StudyDay> = []) -> [ReviewReminder] {
-        let queue = ReviewQueue(data: bank.data, tests: [], now: now, calendar: calendar)
+                        calendar: Calendar = chicago, isOn: Bool = true, taken: Set<StudyDay> = [],
+                        tests: [SubjectTest] = []) -> [ReviewReminder] {
+        let queue = ReviewQueue(data: bank.data, tests: tests, now: now, calendar: calendar)
         return ReviewReminderPlanner.plan(queue: queue, time: time, isOn: isOn, log: &log, taken: taken, now: now,
                                           calendar: calendar)
     }
@@ -72,7 +73,7 @@ struct ReviewReminderPlannerTests {
             if plan.count != 15 { bad.append("\(plan.count) for \(minute)") }
             if Set(plan.map(\.day)).count != plan.count { bad.append("two on a day for \(minute)") }
             for reminder in plan {
-                let date = calendar.date(from: reminder.fireDate)!
+                let date = calendar.date(from: reminder.fireDate(in: calendar))!
                 let clock = calendar.dateComponents([.hour, .minute], from: date)
                 if clock.hour != reminder.time.hour || clock.minute != reminder.time.minute { bad.append("moved: \(reminder)") }
                 if isQuiet(date, calendar) || date <= now { bad.append("\(reminder)") }
@@ -127,10 +128,25 @@ struct ReviewReminderPlannerTests {
         // Reviews due on days 2, 3 and 4 (Wednesday to Friday).
         let plan = plan(bank(3), ReminderTime(hour: 16, minute: 30), now: at(2, 9))
         #expect(plan.map(\.id) == ["mercurius.review.2026-01-07", "mercurius.review.2026-01-08", "mercurius.review.2026-01-09"])
-        #expect(plan.allSatisfy { $0.fireDate.hour == 16 && $0.fireDate.minute == 30 })
-        #expect(plan.allSatisfy { $0.fireDate.timeZone == nil })
+        #expect(plan.allSatisfy { $0.fireDate(in: chicago).hour == 16 && $0.fireDate(in: chicago).minute == 30 })
         #expect(self.plan(bank(3), ReminderTime(hour: 16, minute: 30), now: at(2, 9), isOn: false).isEmpty)
         #expect(self.plan(LoopBank(), ReminderTime(hour: 16, minute: 30), now: at(2, 9)).isEmpty)
+    }
+
+    @Test("The same moment in whatever calendar the device uses, and tied to no zone",
+          arguments: [Calendar.Identifier.gregorian, .buddhist, .japanese, .islamicUmmAlQura, .hebrew, .chinese])
+    func deviceCalendar(identifier: Calendar.Identifier) throws {
+        var device = Calendar(identifier: identifier)
+        for zone in ["America/Chicago", "Asia/Tokyo"] {
+            device.timeZone = try #require(TimeZone(identifier: zone))
+            for n in stride(from: 0, through: 400, by: 7) {
+                let day = dayZero.adding(n)
+                let parts = try #require(ReviewReminder(day: day, time: ReminderTime(hour: 16, minute: 0))).fireDate(in: device)
+                #expect(device.date(from: parts) == at(n, 16, in: loopCalendar(zone)), "\(day) \(zone)")
+                // A calendar brings its zone, and a flight would then move the time.
+                #expect(parts.calendar == nil && parts.timeZone == nil)
+            }
+        }
     }
 
     @Test("A day that already has a reminder gets no second")
@@ -221,6 +237,24 @@ struct ReviewReminderPlannerTests {
             }
         }
         #expect(fired == [dayZero.adding(2)])
+    }
+
+    @Test("With a test in 10 days, days 2, 5 and 9 each get one, though none is done")
+    func onceForEachPlannedDay() {
+        let one = bank(1)
+        let test = SubjectTest(subject: one.data.skills[0].subject, testDay: dayZero.adding(10), setOn: dayZero)
+        // The app is never opened again: all three are already with iOS.
+        var log = ReviewReminderLog()
+        #expect(replan(one, four, &log, now: at(0, 9), tests: [test]).map(\.day) == [2, 5, 9].map(dayZero.adding))
+        // Opened every day, still nothing done: the same three, once each.
+        log = ReviewReminderLog()
+        var fired: [StudyDay] = []
+        for day in 0...10 {
+            for hour in [9, 17, 20] {
+                fired += replan(one, four, &log, now: at(day, hour), tests: [test]).map(\.day).filter { hour == 9 && $0 == dayZero.adding(day) }
+            }
+        }
+        #expect(fired == [2, 5, 9].map(dayZero.adding))
     }
 
     @Test("A new review of the same skill gets its own")

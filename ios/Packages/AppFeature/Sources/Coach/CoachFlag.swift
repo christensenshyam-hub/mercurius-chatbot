@@ -60,6 +60,10 @@ public final class CoachFlag {
                      debugOverride: debugOverride, cached: cached)
     }
 
+    /// What the server last said. Nil: it has never answered this install
+    /// (nothing is asked before the agreement).
+    var known: Bool? { debugOverride ?? cached?.enabled }
+
     /// Pure, for tests.
     nonisolated static func resolve(platformRenders: Bool, clientAllowed: Bool, debugOverride: Bool?,
                                     cached: CoachConfig?) -> Bool {

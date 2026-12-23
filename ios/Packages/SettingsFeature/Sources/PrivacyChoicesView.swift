@@ -18,6 +18,7 @@ struct PrivacyChoicesView: View {
             #if os(iOS)
             Group {
                 disclosureSection
+                usageSection
                 withdrawSection
             }
             // Night's lit surface for the rows, and its hairline between
@@ -27,6 +28,7 @@ struct PrivacyChoicesView: View {
             .listRowSeparatorTint(BrandColor.border)
             #else
             disclosureSection
+            usageSection
             withdrawSection
             #endif
         }
@@ -102,6 +104,15 @@ struct PrivacyChoicesView: View {
                     title: "Saved study topics",
                     text: PrivacyDraftCopy.studyDisclosure
                 )
+                if model.keepsTestDates {
+                    DisclosureRow(title: PrivacyDraftCopy.reviewTitle, text: PrivacyDraftCopy.review)
+                    if let reminders = model.reminderControls, reminders.isShown() {
+                        Toggle(PrivacyDraftCopy.reviewToggle,
+                               isOn: Binding(get: { reminders.isOn() }, set: { reminders.setOn($0) }))
+                            .tint(BrandColor.accent)
+                            .accessibilityIdentifier("settings.reviewReminders")
+                    }
+                }
             }
             if model.keepsStudyDays {
                 DisclosureRow(title: "Study days", text: PrivacyDraftCopy.studyDaysDisclosure)
@@ -113,6 +124,23 @@ struct PrivacyChoicesView: View {
         } header: {
             Text("How Mercurius uses your data")
                 .nightSectionCaption()
+        }
+    }
+
+    @ViewBuilder
+    private var usageSection: some View {
+        if let usage = model.usageControls {
+            Section {
+                Toggle(PrivacyDraftCopy.usageToggle, isOn: Binding(get: { usage.isOn() }, set: { usage.setOn($0) }))
+                    .tint(BrandColor.accent)
+                    .accessibilityIdentifier("settings.usageCounts")
+            } header: {
+                Text(PrivacyDraftCopy.usageTitle)
+                    .nightSectionCaption()
+            } footer: {
+                Text(PrivacyDraftCopy.usage)
+                    .nightSectionCaption()
+            }
         }
     }
 

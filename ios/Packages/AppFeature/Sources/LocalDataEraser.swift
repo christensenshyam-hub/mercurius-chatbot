@@ -29,7 +29,11 @@ struct LocalDataEraser {
     /// The on-device study bank.
     var studyBank: StudyBankModel?
     /// The pilot recorder's stored days.
+    /// (Its reset also clears the usage events waiting to go and their two
+    /// dates: `UsageEventReporter.erase`.)
     var telemetry: CoachTelemetry?
+    /// Test dates, the reminder time and log, and pending review reminders.
+    var reviews: ReviewPlanModel?
 
     /// - Parameter chatsDeleted: runs right after the stored chats are gone:
     ///   Settings clears the open chat there (which starts a new, empty one)
@@ -57,6 +61,7 @@ struct LocalDataEraser {
         certificates?.reset()
         // Saved topics, practice results, unfinished sessions and the saving
         // choice, and the explicit "Start new chats with" choice.
+        reviews?.eraseAll()
         studyBank?.eraseAll()
         // Which of them had their laurel today.
         MercLaurelDefaults().erase()

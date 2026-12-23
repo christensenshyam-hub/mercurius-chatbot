@@ -354,6 +354,18 @@ async function initSchema() {
       );
       CREATE INDEX IF NOT EXISTS idx_daily_stats_start ON daily_stats(day_start);
 
+      -- Content-free usage events (docs/r2-fixes/EVENTS.md): how many of each
+      -- arrived on a UTC day. No id, hash or text, so no row belongs to a
+      -- session and erasing one has nothing to remove here. Purged at
+      -- USAGE_EVENTS_RETENTION_DAYS (90).
+      CREATE TABLE IF NOT EXISTS usage_event_counts (
+        day TEXT NOT NULL,
+        event TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        n INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, event, detail)
+      );
+
       -- Read-path indexes for the admin/ops queries (recent sessions, per-session
       -- report lookups, time-windowed message counts).
       CREATE INDEX IF NOT EXISTS idx_sessions_last_active ON sessions(last_active);
@@ -531,6 +543,13 @@ async function initSchema() {
         cost_usd REAL NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS idx_daily_stats_start ON daily_stats(day_start);
+      CREATE TABLE IF NOT EXISTS usage_event_counts (
+        day TEXT NOT NULL,
+        event TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        n INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, event, detail)
+      );
       CREATE INDEX IF NOT EXISTS idx_sessions_last_active ON sessions(last_active);
       CREATE INDEX IF NOT EXISTS idx_reports_session ON reports(session_id);
       CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);
@@ -1883,6 +1902,27 @@ module.exports = {
 
   async purgeDailyStatsBefore(tsMs) {
     return purgeBatched('purgeDailyStatsBefore', 'daily_stats', 'day', 'day_start < ?', [num(tsMs)]);
+  },
+
+  // ─── Usage event counts (docs/r2-fixes/EVENTS.md) ───
+  //   addUsageEventCounts(day, [{ event, detail, n }]) → adds to that UTC
+  //     day's counts. One statement: all of a batch is stored, or none. Rows
+  //     go in one fixed order, whatever the batch's: in Postgres two batches
+  //     that lock the same rows in different orders can deadlock.
+  //   purgeUsageEventsBefore(tsMs) → rows of UTC days that ended by tsMs.
+  async addUsageEventCounts(day, counts) {
+    if (!counts.length) return;
+    const key = (c) => `${c.event}|${c.detail}`;
+    const ordered = [...counts].sort((a, b) => (key(a) < key(b) ? -1 : 1));
+    await query(
+      `INSERT INTO usage_event_counts (day, event, detail, n) VALUES ${ordered.map(() => '(?, ?, ?, ?)').join(', ')}
+       ON CONFLICT (day, event, detail) DO UPDATE SET n = usage_event_counts.n + excluded.n`,
+      ordered.flatMap((c) => [day, c.event, c.detail, c.n]),
+    );
+  },
+
+  async purgeUsageEventsBefore(tsMs) {
+    return purgeBatched('purgeUsageEventsBefore', 'usage_event_counts', 'day', 'day < ?', [new Date(num(tsMs)).toISOString().slice(0, 10)]);
   },
 
   // ─── Data retention (minors' data is not kept forever) ───

@@ -635,20 +635,24 @@ final class MercuriusUITests: XCTestCase {
     /// anchor gets.
     static let firstScreenTimeout: TimeInterval = 15
 
+    /// These tests hold the four-screen flow, which stays behind
+    /// `R2Flag.shortOnboarding` off. ReturnUITests has the two screens.
+    static let fourScreens = ["-Flag_shortOnboarding", "NO"]
+
     /// Launch arguments for a brand-new install: the tutorial flag and
     /// the consent flag are both unset. Overrides the `launchApp`
     /// defaults because `extraArgs` is appended after them.
     static let freshInstallArgs = [
         "-hasSeenOnboarding", "NO",
         "-consentVersion", "0",   // 0 = never consented; any value below ConsentGate.currentVersion gates
-    ]
+    ] + fourScreens
 
     /// Launch arguments for an install that finished onboarding before
     /// 2.3.0 and has never seen the consent gate.
     static let preConsentInstallArgs = [
         "-hasSeenOnboarding", "YES",
         "-consentVersion", "0",   // 0 = never consented; any value below ConsentGate.currentVersion gates
-    ]
+    ] + fourScreens
 
     /// Look an onboarding element up by its accessibility identifier,
     /// whatever element type SwiftUI happens to expose it as (button,
@@ -747,12 +751,13 @@ final class MercuriusUITests: XCTestCase {
 
     /// Basics: "I'm new to AI: start with the Basics" opens the first Basics
     /// lesson on its intro, which says "Start".
+    /// An adult's age: Basics is hidden for 13 to 17.
     @MainActor
     func testFirstRunCanStartTheBasics() {
         let app = launchApp(extraArgs: Self.freshInstallArgs)
 
         tapOnboarding(app, "onboarding.continue", timeout: Self.firstScreenTimeout)
-        typeAge(app, "15")
+        typeAge(app, "35")
         acceptDisclosure(app)
         tapOnboarding(app, "onboarding.limitsAck")
         tapOnboarding(app, "onboarding.startBasics")
@@ -772,7 +777,7 @@ final class MercuriusUITests: XCTestCase {
         let app = launchApp(extraArgs: [
             "-hasSeenOnboarding", "NO",
             "-consentVersion", "1",   // ConsentGate.currentVersion: agreed at "Got it"
-        ])
+        ] + Self.fourScreens)
 
         XCTAssertTrue(
             onboardingElement(app, "onboarding.startLesson1").waitForExistence(timeout: Self.firstScreenTimeout),

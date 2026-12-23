@@ -20,6 +20,17 @@ struct CoachFlagTests {
         #expect(!CoachFlag.resolve(platformRenders: true, clientAllowed: true, debugOverride: false, cached: on))
     }
 
+    @Test("`known` tells \"off\" from \"never asked\", which onboarding's words need")
+    func known() async {
+        let flag = CoachFlag(preferences: InMemoryPreferenceStore(), arguments: [])
+        #expect(flag.known == nil)
+        await flag.refresh(using: { CoachConfig(enabled: false) })
+        #expect(flag.known == false)
+        await flag.refresh(using: { CoachConfig(enabled: true) })
+        #expect(flag.known == true)
+        #expect(CoachFlag(preferences: InMemoryPreferenceStore(), arguments: ["-Coach", "NO"]).known == false)
+    }
+
     @Test("-Coach YES|NO")
     func override() {
         #expect(CoachFlag.override(in: ["-Coach", "YES"]) == true)

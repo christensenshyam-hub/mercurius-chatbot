@@ -172,7 +172,7 @@ await step('A1 load the 2026-07-25 production schema + July-era rows', async () 
   await db.queryRaw('INSERT INTO images (id, session_id, content_type, file_name, size_bytes, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['julyimg' + hex(8), JULY.sid, 'image/png', null, 3, Buffer.from([1, 2, 3]), t]);
 });
 
-const EXPECTED_TABLES = ['sessions', 'messages', 'events', 'images', 'reports', 'lesson_events', 'settings', 'usage', 'curriculum_progress', 'daily_stats', 'practice_jobs'];
+const EXPECTED_TABLES = ['sessions', 'messages', 'events', 'images', 'reports', 'lesson_events', 'settings', 'usage', 'curriculum_progress', 'daily_stats', 'practice_jobs', 'usage_event_counts'];
 const EXPECTED_INDEXES = [
   'idx_messages_session', 'idx_messages_session_kind', 'idx_sessions_leaderboard', 'idx_images_session',
   'idx_reports_created', 'idx_lesson_events_ts', 'idx_lesson_events_session', 'idx_usage_ts', 'idx_usage_session',
@@ -629,6 +629,16 @@ await step('C9 getAdminStats({ days: 7 }) + daily snapshot: product days, activi
   assert.ok(purged >= 1);
   assert.equal(await count('daily_stats', 'day = ?', [d1.key]), 0);
   await db.deleteSession(R);
+});
+
+await step('C9b usage event counts: one statement adds, typed, purged by day', async () => {
+  await db.addUsageEventCounts('2026-01-05', [{ event: 'first_open', detail: '', n: 2 }, { event: 'active_week', detail: 'since=0', n: 1 }]);
+  await db.addUsageEventCounts('2026-01-05', [{ event: 'first_open', detail: '', n: 3 }]);
+  const [row] = await db.queryRaw("SELECT n FROM usage_event_counts WHERE day = ? AND event = 'first_open'", ['2026-01-05']);
+  assert.equal(Number(row.n), 5);
+  const purged = await db.purgeUsageEventsBefore(Date.parse('2026-01-06T01:00:00Z'));
+  assertNum(purged, 'purgeUsageEventsBefore');
+  assert.equal(purged, 2);
 });
 
 await step('C10 curriculum progress: forward-only upsert, downgrade refused, version rises, concurrent pushes', async () => {

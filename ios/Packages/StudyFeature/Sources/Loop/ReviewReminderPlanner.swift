@@ -48,10 +48,9 @@ public enum QuietHours {
 /// One local notification, before it becomes a request. It can't be made for
 /// a quiet time: the initializer returns nil.
 ///
-/// Schedule it with a calendar trigger on `fireDate`, which has no time zone
-/// on purpose: it then goes off at this wall-clock time wherever the phone
-/// is, so neither DST nor travel can move it into a quiet window. The year is
-/// Gregorian, whatever calendar the device uses.
+/// Schedule it with a calendar trigger on `fireDate(in:)`, which has no time
+/// zone on purpose: it then goes off at this wall-clock time wherever the
+/// phone is, so neither DST nor travel can move it into a quiet window.
 public struct ReviewReminder: Equatable, Sendable {
     public static let idPrefix = "mercurius.review."
 
@@ -67,8 +66,13 @@ public struct ReviewReminder: Equatable, Sendable {
     /// One per day, so planning again replaces and never adds a second.
     public var id: String { Self.idPrefix + day.description }
 
-    public var fireDate: DateComponents {
-        var parts = day.components
+    /// The parts as `calendar` writes them, era included. A trigger reads its
+    /// parts in the device's own calendar, so pass that one: 2027 is no year
+    /// to come in the Buddhist or Japanese calendar. Don't set `calendar` on
+    /// the parts instead: it brings a time zone, and after a flight the
+    /// trigger would still go off on the old zone's clock.
+    public func fireDate(in calendar: Calendar) -> DateComponents {
+        var parts = calendar.dateComponents([.era, .year, .month, .day], from: day.start(in: calendar))
         parts.hour = time.hour
         parts.minute = time.minute
         return parts
@@ -130,7 +134,7 @@ public struct ReviewReminderLog: Codable, Equatable, Sendable {
     fileprivate mutating func add(_ reminder: ReviewReminder, reviews: [ReviewQueue.Entry], calendar: Calendar) {
         var local = Calendar(identifier: .gregorian)
         local.timeZone = calendar.timeZone
-        let moment = local.date(from: reminder.fireDate) ?? reminder.day.start(in: calendar)
+        let moment = local.date(from: reminder.fireDate(in: local)) ?? reminder.day.start(in: calendar)
         pending.append(Pending(day: reminder.day, time: reminder.time, moment: moment, reviews: [:]))
         cover(reviews, on: reminder.day)
     }
@@ -169,11 +173,20 @@ public enum ReviewReminderPlanner {
         // The first day that can still have one.
         var first = time(chosen, on: today).minuteOfDay > minuteNow ? today : today.adding(1)
         if let last = log.lastFired { first = max(first, last.adding(1)) }
-        var reminders: [ReviewReminder] = []
+        // With a test date, each planned day is a review of its own: one left
+        // undone on day 2 doesn't cost the reminder on day 5.
+        var ahead: [StudyDay: [ReviewQueue.Entry]] = [:]
         for planned in queue.days {
-            let reviews = planned.entries.filter { !log.hasReminded($0) }
+            ahead[planned.day, default: []] += planned.entries
+            for entry in planned.entries {
+                for day in entry.later { ahead[max(day, planned.day), default: []].append(entry.due(on: day)) }
+            }
+        }
+        var reminders: [ReviewReminder] = []
+        for (planned, entries) in ahead.sorted(by: { $0.key < $1.key }) {
+            let reviews = entries.filter { !log.hasReminded($0) }
             // A review whose time has gone today waits, so the next day will do.
-            let day = max(planned.day, first)
+            let day = max(planned, first)
             guard today.days(to: day) <= horizonDays else { break }
             guard !reviews.isEmpty, !taken.contains(day) else { continue }
             if reminders.last?.day == day {

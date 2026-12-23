@@ -135,6 +135,20 @@ struct ChatModePerThreadTests {
         }
     }
 
+    @Test("New chat in a mode is always a new one, whatever is open", arguments: StoreKind.allCases)
+    private func newChatInAMode(_ kind: StoreKind) async throws {
+        let store = try makeStore(kind)
+        let model = makeModel(store, relay: RelaySession())
+        var seen: Set<UUID> = []
+        for mode: ChatMode in [.debate, .debate, .socratic, .discussion, .debate, .socratic] {
+            await model.startNewConversation(in: mode)
+            #expect(model.currentMode == mode)
+            #expect(model.messages.isEmpty)
+            #expect(seen.insert(try #require(model.conversationId)).inserted, "an earlier chat was reused")
+            await exchange("Should phones be in class?", "Some say so.", in: store, model)
+        }
+    }
+
     @Test("From Debate, a style opens the latest chat of that style and never re-tags another",
           arguments: StoreKind.allCases)
     private func stylesDontRetag(_ kind: StoreKind) async throws {

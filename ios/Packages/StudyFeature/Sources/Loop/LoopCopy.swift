@@ -87,4 +87,32 @@ public enum LoopCopy {
 
     static let reminderTitle = "Merc"
     static let reminderBody = "A short review is ready whenever you'd like it."
+
+    // MARK: In Study
+
+    static let readyTitle = "Ready for review"
+    static let readyNote = "One new question each. Answer it on your own and it counts as the review."
+    static let testDatesTitle = "Test dates"
+    static let testDatesNote = "Set a date and Merc spreads short reviews before your test."
+    static let addTestDate = "Add a test date"
+    static let changeTestDate = "Change test date"
+    static let subjectLabel = "Subject"
+    static let dateLabel = "Test date"
+    static let saveDate = "Save date"
+    static let removeDate = "Remove date"
+    static let dateNotSaved = "That didn't save on this device. Try again."
+    static func testOn(_ date: String) -> String { "Test \(date)" }
+
+    static let reminderOffer = "Want a reminder on review days?"
+    static let reminderToggle = "Remind me on review days"
+    static let reminderRules = "At most one a day, and only when a review is ready. Never between 9 PM and 7 AM, or from 8 AM to 3 PM on weekdays. The reminder doesn't name your topics."
+    static let reminderTime = "Time"
+    static let remindMe = "Remind me"
+    static let noReminder = "Not now"
+    static let turnOffLater = "You can turn this off in Study whenever you like."
+    static func schoolDays(_ time: String) -> String { "On weekdays it comes at \(time), outside school hours." }
+    static func weekends(_ time: String) -> String { "On weekends it comes at \(time)." }
+    static func everyDay(_ time: String) -> String { "It comes at \(time), outside the quiet hours." }
+    static let notificationsOff = "Notifications are off for Mercurius. You can turn them on in the Settings app."
+    static let openSettings = "Open Settings"
 }

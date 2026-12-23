@@ -66,9 +66,15 @@ public final class AppEnvironment: ObservableObject {
     /// store file) and the launcher Study and Progress share.
     public let studyBank: StudyBankModel
     public let studyLauncher: StudyLauncher
+    /// Test dates and review reminders. There with their flag off too, to take
+    /// back what an earlier launch scheduled and to be erased; only
+    /// `studyLauncher.reviews` is what Study shows. Nil on the Mac: no Study.
+    let reviewPlan: ReviewPlanModel?
     /// Spec R2 §10: the local pilot event recorder (device log + memory, no
     /// network, no ids), shared by Ask, practice and Study.
     public let coachTelemetry: CoachTelemetry
+    /// The one place that sends content-free usage counts (EVENTS.md).
+    public let usage: UsageEventReporter
     /// When the student last did something, for the cold-launch resume.
     public let lastActivityStore: LastActivityStore
     /// The per-device App Store review prompt budget. Never reset.
@@ -169,6 +175,10 @@ public final class AppEnvironment: ObservableObject {
         var policy: UnderThirteenPolicy = .current
         /// Between two tries at a Keychain that can't be read.
         var ageRetryDelay: Duration = .milliseconds(250)
+        var flags: R2Flags?
+        var reviewCenter: ReviewNotificationCenter?
+        /// Test dates and reminder settings (nil: memory, for a test).
+        var reviewFile: ReviewPlanFile?
     }
 
     init(environment: APIEnvironment, chatStore: ChatStore?, studyStore: StudyBankStore?, seams: Seams) {
@@ -178,6 +188,8 @@ public final class AppEnvironment: ObservableObject {
             ?? Self.makeKeychain(service: AgeBandStore.service, arguments: launchArguments)
         // Not permitted until `AppGate.start()` finds the agreement in force.
         let identity = SessionIdentity(keychain: sessionKeychain, permitted: false)
+        let flags = seams.flags ?? R2Flags(arguments: launchArguments, defaults: .standard)
+        self.r2Flags = flags
         self.sessionIdentity = identity
         let live = APIClient(
             environment: environment,
@@ -223,13 +235,14 @@ public final class AppEnvironment: ObservableObject {
         self.lessonPlayerFlag = LessonPlayerFlag(preferences: Self.curriculumProgressPreferences, arguments: arguments)
         self.lessonAttempts = LessonAttemptStore(preferences: Self.curriculumProgressPreferences)
         self.coachFlag = CoachFlag(preferences: Self.curriculumProgressPreferences, arguments: arguments)
-        let flags = R2Flags(arguments: arguments, defaults: .standard)
-        self.r2Flags = flags
         Self.apply(flags, to: streakStore, achievementStore)
         let studyLoop = StudyLoopStore(
             defaults: Self.makeDefaults(suite: Self.uiTestStudyLoopSuite, arguments: arguments),
             isOn: flags.isOn(.studyDays) || flags.isOn(.effortRewards))
         self.studyLoop = studyLoop
+        let reviewFile = seams.reviewFile ?? Self.reviewPlanFile(arguments: arguments)
+        // Before the bank below tells the loop what it read.
+        if CoachFlag.platformRenders, flags.isOn(.testDates) { studyLoop.tests = ReviewPlanModel.savedTests(in: reviewFile) }
         let studyBank = StudyBankModel(
             store: studyStore ?? InMemoryStudyBankStore(),
             preferences: StudyPreferences(defaults: Self.makeDefaults(suite: Self.uiTestStudySuite, arguments: arguments)),
@@ -253,6 +266,23 @@ public final class AppEnvironment: ObservableObject {
             bank: studyBank, service: apiClient, reporting: apiClient,
             sessionIdProvider: { try identity.current() },
             isAvailable: { flag.isOn })
+        self.reviewPlan = Self.makeReviewPlan(
+            flags: flags, hasStudy: CoachFlag.platformRenders, bank: studyBank,
+            file: reviewFile,
+            center: seams.reviewCenter ?? SystemReviewNotificationCenter())
+        if let reviewPlan, reviewPlan.offersTests { studyLauncher.reviews = reviewPlan }
+        // A clock that was ahead is set right before anything is due.
+        studyBank.settleFutureDates()
+        let gate = self.gate
+        let usage = UsageEventReporter(
+            flagOn: flags.isOn(.usageEvents) && !Self.isNetworkFree(arguments: arguments),
+            sender: apiClient,
+            defaults: seams.gateDefaults ?? Self.makeDefaults(suite: Self.uiTestUsageSuite, arguments: arguments),
+            band: { gate.ageLock.band },
+            consented: { gate.consentIsCurrent && !gate.ageLock.isStopped })
+        self.usage = usage
+        telemetry.onUsage = { usage.report($0) }
+        telemetry.onReset = { usage.erase() }
         self.progressSync = CurriculumProgressSync(
             progress: progress,
             remote: apiClient,
@@ -270,6 +300,8 @@ public final class AppEnvironment: ObservableObject {
         self.certificates = CertificateCenter.make(
             progress: progress,
             defaults: Self.makeDefaults(suite: Self.uiTestCertificateSuite, arguments: arguments))
+        BasicsAccess.apply(flagOn: flags.isOn(.basicsForAdultsOnly), ageLock: gate.ageLock, tracks: tracks,
+                           progress: progress, certificates: certificates)
         if isUITesting {
             // Every UI test anchors on Home's CTAs; a card would push them
             // down. Their logic is covered by the AppFeature unit tests.
@@ -286,13 +318,15 @@ public final class AppEnvironment: ObservableObject {
             lastActivityStore: lastActivityStore,
             chatStore: chatStore,
             makeChatModel: {
-                ChatViewModel(
+                let model = ChatViewModel(
                     apiClient: client,
                     sessionIdentity: identity,
                     store: chatStore,
                     streakStore: streak,
                     achievementStore: achievements
                 )
+                model.configureTelemetry(telemetry)
+                return model
             }
         )
         #endif
@@ -309,6 +343,19 @@ public final class AppEnvironment: ObservableObject {
         }
     }
 
+    static func makeReviewPlan(flags: R2Flags, hasStudy: Bool, bank: StudyBankModel, file: ReviewPlanFile,
+                               center: ReviewNotificationCenter) -> ReviewPlanModel? {
+        guard hasStudy else { return nil }
+        return ReviewPlanModel(bank: bank, file: file, center: center, offersTests: flags.isOn(.testDates),
+                               offersReminders: flags.isOn(.reviewReminders))
+    }
+
+    /// Whether review reminders have taken over from the older ones
+    /// (`NotificationScheduler.isRetired`): only where they can be set.
+    static func retiresOlderReminders(flags: R2Flags, hasStudy: Bool) -> Bool {
+        hasStudy && flags.isOn(.testDates) && flags.isOn(.reviewReminders)
+    }
+
     /// Study days in place of the streak, effort in place of the older
     /// achievements: set on the stores, which every screen and reminder reads.
     static func apply(_ flags: R2Flags, to streaks: StreakStore, _ achievements: AchievementStore) {
@@ -323,6 +370,7 @@ public final class AppEnvironment: ObservableObject {
     private func stopForUnderThirteen() {
         apiClient.cancelAllRequests()
         progressSync.cancelPending()
+        usage.clear()
         #if os(iOS)
         // The Lock Screen card and the Dynamic Island, the app's only widget.
         LearningActivityController.shared.endSession(immediately: true)
@@ -345,7 +393,7 @@ public final class AppEnvironment: ObservableObject {
             chatStore: chatStore, streakStore: streakStore, achievementStore: achievementStore,
             progress: progressStore, progressSync: progressSync, certificates: certificates,
             lessonAttempts: lessonAttempts, homeOffers: reminderCardStore, studyBank: studyBank,
-            telemetry: coachTelemetry)
+            telemetry: coachTelemetry, reviews: reviewPlan)
     }
 
     /// The Keychain an item lives in: the session id's service, or the age
@@ -414,7 +462,8 @@ public final class AppEnvironment: ObservableObject {
         let resets = arguments.contains("-ResetConsent")
         if resets {
             let defaults = UserDefaults.standard
-            for key in [ConsentGate.storageKey, OnboardingFlow.storageKey, LegacyAgeBlock.storageKey] {
+            for key in [ConsentGate.storageKey, OnboardingFlow.storageKey, LegacyAgeBlock.storageKey,
+                        FirstAnswerLimits.storageKey] {
                 defaults.removeObject(forKey: key)
             }
         }
@@ -487,6 +536,14 @@ public final class AppEnvironment: ObservableObject {
         return InMemoryStudyBankStore()
         #else
         #if DEBUG
+        // `-SeedReviews YES` (UI tests and screenshots, with `-UITests`):
+        // invented topics saved four days ago, so they are ready for review.
+        if shouldUseCleanInMemoryStore(), UserDefaults.standard.bool(forKey: "SeedReviews") {
+            let saved = Date().addingTimeInterval(-4 * 86_400)
+            let skills = [("Math", "Derivatives", "Chain rule"), ("Chemistry", "Stoichiometry", "Limiting reactants")]
+                .map { StudySkill(subject: $0.0, topic: $0.1, skill: $0.2, objective: "", createdAt: saved) }
+            return InMemoryStudyBankStore(StudyBankData(skills: skills))
+        }
         if shouldUseCleanInMemoryStore(), ProcessInfo.processInfo.arguments.contains(StudyDemoSeed.argument) {
             let store = InMemoryStudyBankStore()
             try? store.save(StudyDemoSeed.bank())
@@ -503,6 +560,15 @@ public final class AppEnvironment: ObservableObject {
             return InMemoryStudyBankStore()
         }
         #endif
+    }
+
+    /// Test dates and reminder settings: a file beside the study bank, or
+    /// memory wherever the bank is only in memory.
+    private static func reviewPlanFile(arguments: [String]) -> ReviewPlanFile {
+        let hooks = testHookArguments(arguments)
+        guard Bundle.main.bundleIdentifier != nil, !hooks.contains(uiTestArgument),
+              !hooks.contains(seedDemoChatArgument) else { return ReviewPlanFile(url: nil) }
+        return ReviewPlanFile(url: try? ReviewPlanFile.defaultURL())
     }
 
     private static func makeDefaultChatStore() -> ChatStore? {
@@ -571,6 +637,7 @@ public final class AppEnvironment: ObservableObject {
     static let uiTestReminderCardSuite = "com.mayoailiteracy.mercurius.uitests.reminderCard"
     static let uiTestCertificateSuite = "com.mayoailiteracy.mercurius.uitests.certificate"
     static let uiTestStudySuite = "com.mayoailiteracy.mercurius.uitests.study"
+    static let uiTestUsageSuite = "com.mayoailiteracy.mercurius.uitests.usage"
     static let uiTestStudyLoopSuite = "com.mayoailiteracy.mercurius.uitests.studyloop"
     static let uiTestCoachPilotSuite = "com.mayoailiteracy.mercurius.uitests.coachPilot"
 

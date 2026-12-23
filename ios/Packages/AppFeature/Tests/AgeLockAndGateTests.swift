@@ -13,7 +13,7 @@ import SettingsFeature
 // root, with every request it would send recorded.
 
 /// A Keychain that can refuse, as a locked one does before the first unlock.
-private final class FlakyKeychain: KeychainStore, @unchecked Sendable {
+final class FlakyKeychain: KeychainStore, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: String] = [:]
     private var refusals = 0
@@ -62,10 +62,27 @@ private final class FlakyKeychain: KeychainStore, @unchecked Sendable {
 final class RecordingURLProtocol: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var seen: [String: [String]] = [:]
+    nonisolated(unsafe) private static var sent: [String: [(path: String, headers: [String: String], body: Data)]] = [:]
     nonisolated(unsafe) private static var chatReplies: [String: String] = [:]
     nonisolated(unsafe) private static var refusals: [String: String] = [:]
 
     static func requests(to host: String) -> [String] { lock.withLock { seen[host] ?? [] } }
+
+    /// What was sent to one path: headers and body.
+    static func bodies(to host: String, path: String) -> [(headers: [String: String], body: Data)] {
+        lock.withLock { (sent[host] ?? []).filter { $0.path == path }.map { ($0.headers, $0.body) } }
+    }
+
+    private static func body(of request: URLRequest) -> Data {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { data.append(buffer, count: count) }
+        return data
+    }
 
     /// What POST /api/chat on `host` streams back. Anything else still fails.
     static func answerChat(on host: String, with stream: String) { lock.withLock { chatReplies[host] = stream } }
@@ -78,7 +95,11 @@ final class RecordingURLProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
     override func startLoading() {
         if let url = request.url, let host = url.host {
-            Self.lock.withLock { Self.seen[host, default: []].append("\(request.httpMethod ?? "?") \(url.path)") }
+            let body = Self.body(of: request)
+            Self.lock.withLock {
+                Self.seen[host, default: []].append("\(request.httpMethod ?? "?") \(url.path)")
+                Self.sent[host, default: []].append((url.path, request.allHTTPHeaderFields ?? [:], body))
+            }
         }
         if let url = request.url, url.path == "/api/chat", let host = url.host,
            let stream = Self.lock.withLock({ Self.chatReplies[host] }),
@@ -104,13 +125,14 @@ final class RecordingURLProtocol: URLProtocol, @unchecked Sendable {
 
 /// One device: its Keychain items, its defaults, and the app launched on it.
 @MainActor
-private final class Device {
+final class Device {
     let host = "gate-\(UUID().uuidString.lowercased()).test"
     let sessionKeychain = FlakyKeychain()
     let ageKeychain = FlakyKeychain()
     private(set) var defaults = freshDefaults("gate")
     let chatStore = InMemoryChatStore()
     var policy = UnderThirteenPolicy.current
+    var flags = R2Flags()
     private(set) var app: AppEnvironment!
 
     init() { relaunch() }
@@ -124,7 +146,7 @@ private final class Device {
             chatStore: chatStore, studyStore: nil,
             seams: .init(sessionConfiguration: configuration, sessionKeychain: sessionKeychain,
                          ageKeychain: ageKeychain, gateDefaults: defaults, policy: policy,
-                         ageRetryDelay: .zero))
+                         ageRetryDelay: .zero, flags: flags))
     }
 
     /// The app is deleted and installed again: its defaults go, the Keychain

@@ -329,6 +329,13 @@ public struct SettingsView: View {
             }
             .accessibilityIdentifier("settings.howItTeaches")
 
+            NavigationLink {
+                MercLimitsPage()
+            } label: {
+                Text(MercLimits.title)
+            }
+            .accessibilityIdentifier("settings.limits")
+
             if let faq = URL(string: "https://trymercurius.com/support") {
                 Link("Help & FAQ", destination: faq)
                     .foregroundStyle(BrandColor.accentText)

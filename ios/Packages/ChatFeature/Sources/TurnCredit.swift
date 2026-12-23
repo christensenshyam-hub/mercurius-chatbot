@@ -1,4 +1,5 @@
 import Foundation
+import NetworkingKit
 
 /// What one sent turn earns and records (achievements, the pilot's local
 /// events, a reasoning move), held until its reply is in. A safety turn (a
@@ -10,6 +11,20 @@ final class TurnCredit {
     private var waiting: [@MainActor () -> Void] = []
     private var isDropped = false
     private var isSettled = false
+    private var sentAt = ContinuousClock.now
+    /// From tapping send (or Retry) to the first words, on screen or, where
+    /// the commit line still covers them, ready behind it.
+    private(set) var latency: UsageEvent.Latency?
+
+    func sent() {
+        sentAt = .now
+        latency = nil
+    }
+
+    func firstWords() {
+        guard latency == nil else { return }
+        latency = UsageEvent.Latency(seconds: (ContinuousClock.now - sentAt) / .seconds(1))
+    }
 
     /// Once the reply is in, an item (a tap on the commit line) counts at once.
     func add(_ item: @escaping @MainActor () -> Void) {

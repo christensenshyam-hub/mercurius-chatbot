@@ -258,7 +258,7 @@ public final class ChatViewModel {
 
     /// A lesson thread sets `onLessonComplete`; normal chat leaves it nil. Used
     /// to gate marker handling so ordinary chat text is never touched.
-    private var isLessonConversation: Bool { onLessonComplete != nil }
+    var isLessonConversation: Bool { onLessonComplete != nil }
 
     /// The curriculum lesson this thread belongs to (e.g. `"u1_l1"`), set by
     /// `beginLessonConversation` / `resumeLesson`. Nil in free chat. Travels
@@ -1063,6 +1063,13 @@ public final class ChatViewModel {
         study.recordEncounter(skill: skill, conversationId: conversationId, messageId: messageId)
     }
 
+    /// `card_answered`, once per card. `card`: as it was when the student replied.
+    private func noteCardResult(_ event: CoachStateEvent, card: CoachCardState?) {
+        guard let result = UsageEvent.CardResult(choiceId: card?.submission?.choiceId, skill: card?.skill,
+                                                 state: event) else { return }
+        telemetry?.report(.cardAnswered(result), once: event.cardId)
+    }
+
     /// The saved card of a message in `conversationId` (any thread).
     private func storedCoach(of messageId: UUID, in conversationId: UUID?) -> CoachCardState? {
         guard let store, let conversationId else { return nil }
@@ -1109,12 +1116,15 @@ public final class ChatViewModel {
         guard let id else { return }
         if !messages.contains(where: { $0.id == id }) {
             // The thread was left after the reply's answer: move the saved card.
-            var answered = false
+            var before: CoachCardState?
             let moved = updateStoredCoach(of: id, in: requestConversationId) { meta in
-                answered = meta.coach?.submission != nil && event.resolution?.by != .merc
+                before = meta.coach
                 meta.coach?.apply(event, reply: reply)
             }
-            if answered { noteCardAnswered(moved, messageId: id, conversationId: requestConversationId) }
+            if before?.submission != nil {
+                if event.resolution?.by != .merc { noteCardAnswered(moved, messageId: id, conversationId: requestConversationId) }
+                noteCardResult(event, card: before)
+            }
             return
         }
         // Only a reply of the student's counts as an answer, not a card the
@@ -1125,6 +1135,7 @@ public final class ChatViewModel {
         offerYourTurn(for: id, before: before, after: after)
         if before?.submission != nil, before != after, event.resolution?.by != .merc {
             noteCardAnswered(after, messageId: id, conversationId: conversationId)
+            noteCardResult(event, card: before)
         }
         cardMoved(to: event, cardMessageId: id)
     }
@@ -1323,7 +1334,11 @@ public final class ChatViewModel {
               !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         questionAnswerIds.remove(message.id)
         let card = message.coach == nil ? "none" : "expected"
-        credit.add { telemetry.record(.answerRendered, once: message.id.uuidString, ["card": card]) }
+        credit.firstWords()   // a reply that came in one piece
+        credit.add { [weak credit] in
+            telemetry.record(.answerRendered, once: message.id.uuidString, ["card": card])
+            if let latency = credit?.latency { telemetry.report(.answerShown(latency: latency), once: message.id.uuidString) }
+        }
     }
 
     /// A `coach` frame that changed an expected card: `eligible_answer`
@@ -2006,6 +2021,7 @@ public final class ChatViewModel {
         placeholder.requestId = options.requestId
         messages.append(placeholder)
         startReplyWait(for: placeholder.id)
+        request.credit?.sent()
         phase = .sending
         photoLimitNotice = nil
         lastResponseMode = request.responseMode
@@ -2367,6 +2383,14 @@ public final class ChatViewModel {
         }
         applyLoadedConversation(convo)
         return true
+    }
+
+    /// A new chat in `mode`, from whichever is open. A switch the server
+    /// refuses leaves this chat as it is and says why (`modeSwitchError`).
+    public func startNewConversation(in mode: ChatMode) async {
+        if mode != currentMode { guard await switchMode(to: mode) else { return } }
+        // The switch opens the latest chat of that mode; this one is new.
+        startNewConversation()
     }
 
     /// Lightweight read of the saved conversation list, used by the
@@ -2837,6 +2861,7 @@ public final class ChatViewModel {
                     if !sawAnyDelta { ChatTurnTiming.received("token", sentAt: messages.last?.createdAt) }
                     #endif
                     sawAnyDelta = true
+                    credit?.firstWords()
                     markCommit(.firstText, for: assistantId)
                     if phase == .sending { phase = .streaming }
                     receiveDelta(text, to: assistantId)

@@ -242,10 +242,19 @@ public final class StudySessionModel: PracticeItemDriving {
         guard !states.isEmpty else {
             phase = lastError.map(Self.failure(for:))
                 ?? .failed(reason: StudyCopy.shortSession(got: 0, asked: entries.count), retryable: true)
+            noteLoaded()
             return
         }
         if phase == .loading { phase = .ready }
+        noteLoaded()
         persist()
+    }
+
+    /// `practice_started` when the first question is on screen, or
+    /// `practice_failed` when none came; once per set. A crisis is neither.
+    private func noteLoaded() {
+        guard !resuming, phase != .support else { return }
+        bank?.telemetry?.report(states.isEmpty ? .practiceFailed : .practiceStarted, once: session.id.uuidString)
     }
 
     private var isStopped: Bool { hasLeft || hasEnough || Task.isCancelled }
@@ -350,6 +359,7 @@ public final class StudySessionModel: PracticeItemDriving {
         if states.isEmpty {
             phase = lastError.map(Self.failure(for:))
                 ?? .failed(reason: StudyCopy.shortSession(got: 0, asked: entries.count), retryable: true)
+            noteLoaded()
         } else if phase == .loading {
             // Picked up again with every question checked, and no other came.
             showResults()
@@ -377,7 +387,10 @@ public final class StudySessionModel: PracticeItemDriving {
         }
         // Nothing left to answer here: the screen says what happened. With
         // questions to answer, only the row under them does.
-        if phase == .loading { phase = failure }
+        if phase == .loading {
+            phase = failure
+            noteLoaded()
+        }
     }
 
     /// Questions of the job, new or seen again: each goes to its place once.
@@ -423,6 +436,7 @@ public final class StudySessionModel: PracticeItemDriving {
             index = states.firstIndex { !isSettled($0) } ?? index
             furthest = index
             phase = .ready
+            noteLoaded()
             announceArrival(at: index)
         } else if waiting {
             announceArrival(at: index + 1)
@@ -897,6 +911,7 @@ public final class StudySessionModel: PracticeItemDriving {
     private func noteCompleted() {
         bank?.telemetry?.record(.quizCompleted, once: session.id.uuidString,
                                 ["kind": telemetryKind, "size": String(min(states.count, 99))])
+        bank?.telemetry?.report(.practiceFinished, once: session.id.uuidString)
     }
 
     /// A grade: its item is kept with whether the explanation was checked.

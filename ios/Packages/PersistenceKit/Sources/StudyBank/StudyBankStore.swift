@@ -101,6 +101,38 @@ struct PendingPracticeFile {
     }
 }
 
+/// The student's test dates and review reminders: one small JSON file beside
+/// the study store, so the store itself doesn't change. (`StudyFeature` knows
+/// what is in it.) `url` nil keeps it in memory, for tests and previews.
+@MainActor
+public final class ReviewPlanFile {
+    private let url: URL?
+    private var memory: Data?
+
+    public init(url: URL?) { self.url = url }
+
+    /// `Application Support/StudyReviewPlan.json`.
+    public static func defaultURL() throws -> URL {
+        try SwiftDataStudyBankStore.defaultURL().deletingLastPathComponent()
+            .appendingPathComponent("StudyReviewPlan.json")
+    }
+
+    public func load() -> Data? {
+        guard let url else { return memory }
+        return try? Data(contentsOf: url)
+    }
+
+    /// Nil removes it. A file that can't be removed is emptied instead.
+    public func save(_ data: Data?) throws {
+        guard let url else {
+            memory = data
+            return
+        }
+        if let data { return try data.write(to: url, options: .atomic) }
+        do { try removeIfPresent(url) } catch { try Data().write(to: url) }
+    }
+}
+
 /// SwiftData in its own store file (`StudyBank.store` in Application
 /// Support), separate from the chat store.
 @MainActor

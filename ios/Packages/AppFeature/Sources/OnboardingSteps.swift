@@ -123,15 +123,7 @@ struct GateStepContainer<Content: View, CTA: View>: View {
                     // overlay covered the switch or the age field it had just
                     // scrolled to (the fade is ~125 pt at AX5).
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        // Opaque well before the edge, so a sliced line is
-                        // fully covered while the line above still fades out.
-                        LinearGradient(stops: [.init(color: BrandColor.background.opacity(0), location: 0),
-                                               .init(color: BrandColor.background.opacity(0.9), location: 0.5),
-                                               .init(color: BrandColor.background, location: 0.75)],
-                                       startPoint: .top, endPoint: .bottom)
-                            .frame(height: edgeFadeHeight)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                        GateEdgeFade(height: edgeFadeHeight)
                     }
                     // On a short screen the rows run on under the pinned controls
                     // (the consent switch, AUD-50): flash the indicator so it's clear
@@ -183,8 +175,25 @@ struct GateStepContainer<Content: View, CTA: View>: View {
     }
 }
 
+/// Under a gate screen's scrolling rows, above its pinned buttons: opaque
+/// well before the edge, so a sliced line is fully covered while the line
+/// above still fades out.
+struct GateEdgeFade: View {
+    let height: CGFloat
+
+    var body: some View {
+        LinearGradient(stops: [.init(color: BrandColor.background.opacity(0), location: 0),
+                               .init(color: BrandColor.background.opacity(0.9), location: 0.5),
+                               .init(color: BrandColor.background, location: 0.75)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// The CTAs under a gate screen, pinned below its scrolling content.
-private struct GatePinnedCTA<Content: View>: View {
+struct GatePinnedCTA<Content: View>: View {
     let content: () -> Content
 
     init(@ViewBuilder content: @escaping () -> Content) {
@@ -717,6 +726,8 @@ struct StopParentNote: View {
 // MARK: - Disclosure
 
 struct DisclosureStep: View {
+    /// Usage counts will be sent (`UsageEventReporter`): one more row.
+    var mentionsUsage = false
     let onAgree: () -> Void
     let onNotNow: () -> Void
 
@@ -778,6 +789,9 @@ struct DisclosureStep: View {
                 VStack(alignment: .leading, spacing: BrandSpacing.lg) {
                     ForEach(Self.rows, id: \.symbol) { row in
                         GateIconRow(symbol: row.symbol, text: row.text)
+                    }
+                    if mentionsUsage {
+                        GateIconRow(symbol: "chart.bar", text: GateDraftCopy.usageCounts)
                     }
                 }
                 #if !os(macOS)
@@ -946,23 +960,14 @@ struct LimitsStep: View {
     /// whether to land on Ask; the button rests until it knows.
     var isWaiting: Bool = false
 
-    /// The rows, in order. Plain data so the copy is pinned by a test.
-    static let rows: [(symbol: String, text: String)] = [
-        ("exclamationmark.triangle",
-         "It can be wrong. Check important claims against a real source."),
-        ("hand.raised",
-         "It isn't a counselor, doctor or lawyer."),
-        ("lock",
-         "Don't share your full name, address or anything private."),
-        ("phone",
-         "If you're in crisis, call or text 988, or text HOME to 741741."),
-    ]
+    /// Shared with the card under the first answer and Settings.
+    static let rows = MercLimits.rows
 
     static let subtitle = "Four things to keep in mind every time you chat."
 
     var body: some View {
         GateStepContainer(
-            title: "What Merc can't do",
+            title: MercLimits.title,
             subtitle: Self.subtitle
         ) {
             VStack(alignment: .leading, spacing: BrandSpacing.lg) {

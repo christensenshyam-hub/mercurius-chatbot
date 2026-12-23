@@ -47,4 +47,29 @@ enum GateDraftCopy {
 
     static let pausedTitle = "Mercurius is paused"
     static let pausedMessage = "You can agree any time — nothing is sent until you do."
+
+    // MARK: The two-screen flow's one agreement ("Meet Merc")
+
+    static let welcomeTitle = "Meet Merc"
+    /// With `R2Flag.identityCopy` off.
+    static let welcomeLine = "Your AI study tutor for homework and questions about AI."
+    static let welcomeLead = "What you agree to"
+    static let welcomeMessages =
+        "Your messages and any photos are sent through our server to Anthropic's Claude to generate replies."
+    static let welcomeRetention =
+        "Our server deletes messages after 30 days (180 if you report one), or any time from Settings. "
+        + "Deleting the app doesn't. Anthropic keeps its copy up to 30 days, "
+        + "longer if flagged or required by law."
+    static let welcomeIdentity =
+        "No account. An anonymous ID on this device keeps your chats together."
+    /// Added to the row above, and a row of its own on the four-screen flow.
+    static let usageCounts =
+        "The app also sends usage counts without the ID. You can turn those off in Settings."
+
+    static func welcomeRows(mentionsUsage: Bool) -> [(symbol: String, text: String)] {
+        [("paperplane", welcomeMessages),
+         ("clock.arrow.circlepath", welcomeRetention),
+         ("person.crop.circle.badge.questionmark",
+          mentionsUsage ? welcomeIdentity + " " + usageCounts : welcomeIdentity)]
+    }
 }

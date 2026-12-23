@@ -202,6 +202,12 @@ public final class StudyBankModel: StudyTopicSaving {
 
     // MARK: - From the chat (StudyTopicSaving)
 
+    /// On launch: a date from when the clock was ahead must not start to
+    /// count once that day comes. (Also before each graded answer: `commit`.)
+    public func settleFutureDates() {
+        for shelf in [Shelf.saved, .transient] { attempt(shelf) { $0.settleFutureDates(now: now()) } }
+    }
+
     /// The student answered Merc's card on that answer.
     public func recordEncounter(skill: CoachSkill, conversationId: UUID?, messageId: UUID) {
         guard savesTopics else { return }
@@ -439,6 +445,7 @@ public final class StudyBankModel: StudyTopicSaving {
         if let session = answer.session, removedSessionIds.contains(session.id) { answer.session = nil }
         var outcome = StudyCommitOutcome.dropped
         try mutate(shelf) {
+            // A date from when this device's clock was ahead (spec §9 item 1).
             _ = $0.settleFutureDates(now: now())
             outcome = $0.commit(answer, now: now())
         }
@@ -601,7 +608,9 @@ public final class StudyBankModel: StudyTopicSaving {
                 // Only now: a refused write leaves the undo as it was.
                 cleared = nil
                 noteGone(from: data, to: next)
+                let isNewSkill = next.skills.count > data.skills.count
                 data = next
+                if isNewSkill { telemetry?.report(.skillSaved) }
                 tellLoop()
             }
             if !owed.isEmpty { owed = [] }
@@ -705,7 +714,7 @@ final class StudyResultRecorder: PracticeResultRecording {
     func record(_ attempt: PracticeAttempt) throws {
         guard let bank, bank.epoch == epoch else { return }
         let shelf = bank.shelf(for: skill, messageId: sourceMessageId)
-        let origin: StudySkill.Origin = attempt.launchSource == .study ? .topic : .chat
+        let origin: StudySkill.Origin = [.study, .review].contains(attempt.launchSource) ? .topic : .chat
         let new = PendingStudySkill(skill: skill, origin: origin)
         var item = attempt.item.map { StudyItem(practice: $0, skillId: new.id, sourceMessageId: sourceMessageId,
                                                 createdAt: attempt.submittedAt) }

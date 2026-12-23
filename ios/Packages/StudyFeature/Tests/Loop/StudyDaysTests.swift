@@ -258,6 +258,12 @@ struct LoopCopyTests {
                      LoopCopy.planned(topics: 12, most: 3, everyTopic: false, without: 2),
                      LoopCopy.tomorrow(topics: 1, reviewed: 1), LoopCopy.tomorrow(topics: 3, reviewed: 3),
                      LoopCopy.tomorrow(topics: 12, reviewed: 5)]
+        lines += [LoopCopy.readyTitle, LoopCopy.readyNote, LoopCopy.testDatesTitle, LoopCopy.testDatesNote,
+                  LoopCopy.addTestDate, LoopCopy.changeTestDate, LoopCopy.saveDate, LoopCopy.removeDate,
+                  LoopCopy.dateNotSaved, LoopCopy.testOn("Jan 5"), LoopCopy.reminderOffer, LoopCopy.reminderToggle]
+        lines += [LoopCopy.reminderRules, LoopCopy.remindMe, LoopCopy.noReminder, LoopCopy.turnOffLater,
+                  LoopCopy.schoolDays("3 PM"), LoopCopy.weekends("3 PM"), LoopCopy.everyDay("3 PM"),
+                  LoopCopy.notificationsOff, LoopCopy.openSettings]
         lines += (0...7).map { LoopCopy.studyDays(count: $0, goal: 3) }
         lines += (0...2).map(LoopCopy.cramming)
         lines += EffortAchievement.Kind.allCases.flatMap { kind -> [String] in

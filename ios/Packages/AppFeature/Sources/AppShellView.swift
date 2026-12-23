@@ -26,8 +26,9 @@ import StudyFeature
 ///   because the user model is "common actions live in the bottom
 ///   bar."
 /// - Settings stays as a sheet accessible from the Chat tab's
-///   header; a leading Home button in the chat header returns the
-///   user to the branded `HomeView`.
+///   header. With answer first off, Home in the chat's More menu and on
+///   the learning path returns the user to `HomeView`; with it on there is
+///   no Home, and the empty Ask chat says its greeting and next step.
 struct AppShellView: View {
 
     // MARK: - Dependencies (from AppEnvironment)
@@ -69,8 +70,9 @@ struct AppShellView: View {
     /// learning path's bar, with the tab they left (`Tab.homeReturn`).
     /// `AppEntryView` wires this to flip `hasEnteredApp` back to
     /// false, which returns the user to `HomeView`, whose Done button
-    /// brings them back to that tab.
-    let onGoHome: @MainActor (Tab) -> Void
+    /// brings them back to that tab. Nil where there is no Home
+    /// (`AppEntryView.homeIsGone`): no button, and Ask greets instead.
+    let onGoHome: (@MainActor (Tab) -> Void)?
 
     /// Called by Settings when the user withdraws the data-use agreement.
     /// `AppEntryView` wires this to reset `consentVersion`, which re-mounts
@@ -203,7 +205,7 @@ struct AppShellView: View {
         initialTab: Tab = .chat,
         initialLesson: Lesson? = nil,
         initialUnitTest: CurriculumFeature.Unit? = nil,
-        onGoHome: @escaping @MainActor (Tab) -> Void,
+        onGoHome: (@MainActor (Tab) -> Void)?,
         onConsentWithdrawn: (@MainActor () -> Void)? = nil
     ) {
         self.apiClient = apiClient
@@ -499,7 +501,8 @@ struct AppShellView: View {
         let delay = Self.pendingLessonDelay(closingUnitTest: activeUnitTest != nil, fromTab: selectedTab)
         selectedTab = .curriculum
         // Either course: a Basics reminder or link names a `b` id.
-        guard let unit = CurriculumTrack.unit(containingLesson: lessonId),
+        guard CurriculumTrack.of(id: lessonId).map(trackStore.offers) ?? true,
+              let unit = CurriculumTrack.unit(containingLesson: lessonId),
               let lesson = unit.lessons.first(where: { $0.id == lessonId }),
               progress.isLessonUnlocked(lesson, in: unit),
               activeLesson?.id != lessonId
@@ -528,7 +531,15 @@ struct AppShellView: View {
     private func selectRequestedTab() {
         guard let request = requestedTab else { return }
         requestedTab = nil
-        if let tab = Self.tab(forRequest: request, showsStudyTabs: showsStudyTabs) { selectedTab = tab }
+        guard let tab = Self.tab(forRequest: request, showsStudyTabs: showsStudyTabs) else { return }
+        if tab == .study {
+            // A tapped reminder: nothing may cover the review it is about. A
+            // lesson stays; Study is behind it when it closes.
+            showChatHistory = false
+            showProgress = false
+            chatSheetsDismissToken += 1
+        }
+        selectedTab = tab
     }
 
     /// The tab a link's request selects: a destination this tab bar has.
@@ -593,6 +604,7 @@ struct AppShellView: View {
                                   reminderStore, scheduler, onConsentWithdrawn,
                                   certificates = env.certificates, lessonAttempts = env.lessonAttempts,
                                   homeOffers = env.reminderCardStore, studyBank = env.studyBank,
+                                  reviews = env.reviewPlan, usage = env.usage,
                                   showsStudy = showsStudyTabs] in
                 AnyView(
                     SettingsSheet(
@@ -622,6 +634,8 @@ struct AppShellView: View {
                         homeOffers: homeOffers,
                         // Spec R2 Pass 3: erased with the rest.
                         studyBank: studyBank,
+                        reviews: reviews,
+                        usage: usage,
                         showsStudySettings: showsStudy
                     )
                 )
@@ -630,15 +644,80 @@ struct AppShellView: View {
             onNewChat: { [chatModel] in chatModel.startNewConversation() },
             // The R2 tab bar has a Progress tab.
             onShowProgress: openProgressFromChat,
-            onGoHome: { onGoHome(selectedTab.homeReturn) },
+            onGoHome: goHome,
+            askNextStep: askGreeting,
             dismissSheetsToken: chatSheetsDismissToken,
             isCovered: showChatHistory || showProgress
         )
     }
 
+    private var goHome: (@MainActor () -> Void)? {
+        onGoHome.map { go in { go(selectedTab.homeReturn) } }
+    }
+
+    /// What Home said, for the empty Ask chat, where there is no Home.
+    private var askGreeting: (@MainActor () -> AskNextStep?)? {
+        guard onGoHome == nil else { return nil }
+        return { nextStepInAsk }
+    }
+
+    private var nextStepInAsk: AskNextStep {
+        let review = env.studyLauncher.readyReview
+        let home = HomeState.build(streak: 0, progress: progress, track: trackStore.track, movesPastPendingCheck: true)
+        let next = AskNext.decide(review: review.map { ($0.line, $0.title) }, home: home,
+                                  hour: Calendar.current.component(.hour, from: Date()))
+        return AskNextStep(line: next.line, actionTitle: next.title, actionHint: next.hint) {
+            switch next.go {
+            case .review: review?.start()
+            case .path: openFromAsk(home)
+            case .ask: break
+            }
+        }
+    }
+
+    /// The next stop opens over the learning path, as it did from Home.
+    private func openFromAsk(_ home: HomeState) {
+        if home.primarySwitchesToDeepDive { trackStore.choose(.deepDive) }
+        selectedTab = .curriculum
+        switch home.primaryStop {
+        case .lesson(let lesson): handleStartLesson(lesson)
+        case .unitTest(let unit): handleStartUnitTest(unit)
+        case nil: break
+        }
+    }
+
     private var openProgressFromChat: (@MainActor () -> Void)? {
         guard !showsStudyTabs else { return nil }
         return { showProgress = true }
+    }
+
+    /// The path's Home button, where there is a Home. It sits in the
+    /// navigation bar, as the chat header's controls do, not in an extra row
+    /// of chrome above the switch (that row cost ~60 pt).
+    private var pathHomeButton: AnyView? {
+        guard let goHome else { return nil }
+        return AnyView(
+            Button(action: goHome) {
+                // Basics keeps the word as well as the house: plain, labelled
+                // buttons for beginners (docs/basics/CLIENTS.md). A toolbar
+                // shows a Label's icon alone (on iOS 26 even with
+                // .titleAndIcon), so Basics spells the pair out.
+                if trackStore.track == .basics {
+                    HStack(spacing: 6) {
+                        Image(systemName: "house")
+                        Text("Home")
+                    }
+                } else {
+                    Label("Home", systemImage: "house")
+                }
+            }
+            .accessibilityLabel("Home")
+            .accessibilityHint("Return to the Mercurius home screen")
+            // A bar has a fixed height: cap the word like the streak
+            // chip, and offer the long-press magnifier above the cap.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .accessibilityShowsLargeContentViewer()
+        )
     }
 
     private var curriculumTab: some View {
@@ -648,31 +727,7 @@ struct AppShellView: View {
             tracks: trackStore,
             onStartLesson: handleStartLesson,
             onStartUnitTest: handleStartUnitTest,
-            // The path's controls sit in the navigation bar, as the chat
-            // header's do, not in an extra row of chrome above the switch
-            // (that row cost ~60 pt). The streak is on Progress.
-            // Basics keeps the word as well as the house: plain, labelled
-            // buttons for beginners (docs/basics/CLIENTS.md). A toolbar
-            // shows a Label's icon alone (on iOS 26 even with
-            // .titleAndIcon), so Basics spells the pair out.
-            trailingBarItem: AnyView(
-                Button(action: { onGoHome(selectedTab.homeReturn) }) {
-                    if trackStore.track == .basics {
-                        HStack(spacing: 6) {
-                            Image(systemName: "house")
-                            Text("Home")
-                        }
-                    } else {
-                        Label("Home", systemImage: "house")
-                    }
-                }
-                .accessibilityLabel("Home")
-                .accessibilityHint("Return to the Mercurius home screen")
-                // A bar has a fixed height: cap the word like the streak
-                // chip, and offer the long-press magnifier above the cap.
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                .accessibilityShowsLargeContentViewer()
-            ),
+            trailingBarItem: pathHomeButton,
             topBar: { EmptyView() }
         )
     }

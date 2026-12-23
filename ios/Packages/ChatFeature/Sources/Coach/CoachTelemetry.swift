@@ -1,4 +1,5 @@
 import Foundation
+import NetworkingKit
 import OSLog
 
 /// Spec R2 §10 pilot events (DESIGN §9). Local only: there is no telemetry
@@ -111,6 +112,10 @@ public final class CoachTelemetry {
     public private(set) var recent: [CoachTelemetryRecord] = []
     private var seen: Set<String> = []
     private var seenOrder: [String] = []
+    /// Set by AppFeature: where the content-free usage events go
+    /// (CoachTelemetry+Usage.swift), and what forgets them with the rest.
+    public var onUsage: (@MainActor (UsageEvent) -> Void)?
+    public var onReset: (@MainActor () -> Void)?
 
     public init(defaults: UserDefaults, sink: CoachTelemetrySink? = OSLogCoachTelemetrySink(),
                 calendar: Calendar = .current, now: @escaping () -> Date = Date.init) {
@@ -131,19 +136,20 @@ public final class CoachTelemetry {
     @discardableResult
     public func record(_ event: CoachTelemetryEvent, once key: String? = nil,
                        _ fields: [String: String] = [:]) -> Bool {
-        if let key {
-            let dedupe = "\(event.rawValue)|\(key)"
-            guard !seen.contains(dedupe) else { return false }
-            seen.insert(dedupe)
-            seenOrder.append(dedupe)
-            if seenOrder.count > Self.dedupeLimit {
-                seen.remove(seenOrder.removeFirst())
-            }
-        }
+        if let key, !isFirst("\(event.rawValue)|\(key)") { return false }
         let record = CoachTelemetryRecord(event: event, fields: Self.sanitized(fields))
         recent.append(record)
         if recent.count > Self.recentLimit { recent.removeFirst(recent.count - Self.recentLimit) }
         sink?.write(record)
+        if let usage = Self.usage(for: event, record.fields) { onUsage?(usage) }
+        return true
+    }
+
+    /// Whether this dedupe key is new in this run.
+    func isFirst(_ key: String) -> Bool {
+        guard seen.insert(key).inserted else { return false }
+        seenOrder.append(key)
+        if seenOrder.count > Self.dedupeLimit { seen.remove(seenOrder.removeFirst()) }
         return true
     }
 
@@ -160,7 +166,7 @@ public final class CoachTelemetry {
         "reply": ["choice", "unsure", "typed"],
         "outcome": ["finished", "explained"],
         "by": ["student", "merc"], "step": ["1", "2"],
-        "source": ["practice_this", "try_on_your_own", "study", "quick_review", "test", "topic"],
+        "source": ["practice_this", "try_on_your_own", "study", "review", "quick_review", "test", "topic"],
         "kind": ["quick_review", "test", "topic"],
         "origin": ["practice", "test"],
         "commit": ["have_answer", "quick_guess", "no_idea"],
@@ -218,6 +224,7 @@ public final class CoachTelemetry {
         seen.removeAll()
         seenOrder.removeAll()
         recent.removeAll()
+        onReset?()
     }
 
     private func startOfToday() -> Double {

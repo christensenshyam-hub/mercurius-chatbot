@@ -325,6 +325,11 @@ struct AskComposerAndModeMenuTests {
     func choices() {
         #expect(ModeSelectorView.choices(coach: true).map(\.title) == ["Answer first", "Guide me first", "Debate", "Discussion"])
         #expect(ModeSelectorView.choices(coach: false).map(\.title) == ["Guide me first", "Debate", "Discussion"])
+        // New chat starts Debate and Discussion: the title offers the two
+        // ways to be tutored, and names the debate that is open.
+        #expect(ModeSelectorView.offered(coach: true, selection: .answerFirst, newChatStartsModes: true) == [.answerFirst, .guideFirst])
+        #expect(ModeSelectorView.offered(coach: true, selection: .debate, newChatStartsModes: true) == [.answerFirst, .guideFirst, .debate])
+        #expect(ModeSelectorView.offered(coach: true, selection: .debate, newChatStartsModes: false).count == 4)
         #expect(ModeSelectorView.selected(mode: .socratic, answersFirst: true, coach: true) == .answerFirst)
         #expect(ModeSelectorView.selected(mode: .socratic, answersFirst: false, coach: true) == .guideFirst)
         #expect(ModeSelectorView.selected(mode: .socratic, answersFirst: true, coach: false) == .guideFirst)

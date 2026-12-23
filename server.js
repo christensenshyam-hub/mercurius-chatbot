@@ -69,6 +69,7 @@ const { modelNotesFor } = require('./lib/modelNotes');
 const pricing = require('./lib/pricing');
 const metrics = require('./lib/metrics');
 const { ipLimiter, sessionLimiter } = require('./lib/rateLimiter');
+const { usageEventsRouter } = require('./lib/usageEvents');
 const spendCap = require('./lib/spendCap');
 const killSwitch = require('./lib/killSwitch');
 const quotas = require('./lib/quotas');
@@ -1616,6 +1617,14 @@ app.use(express.static(require('path').join(__dirname, 'public')));
 
 // Apply global rate limiter to all API routes — BEFORE any body is read, so a
 // malformed or oversized body still counts against it.
+// Usage events (docs/r2-fixes/EVENTS.md): counts only, off unless
+// USAGE_EVENTS_ENABLED=1. Ahead of the shared limiter and with its own bucket,
+// so events never use up a classroom's allowance.
+app.use('/api/events', usageEventsRouter({
+  express, logger,
+  limiter: ipLimiter('events', { windowMs: 60 * 1000, max: envInt('EVENTS_IP_PER_MIN', 240) }),
+  store: (day, counts) => db.addUsageEventCounts(day, counts),
+}));
 app.use('/api/', globalLimiter);
 
 // JSON bodies. inflate: false — no client sends Content-Encoding, and a
@@ -5604,6 +5613,7 @@ db.initSchema().then(async () => {
           practiceJobsBefore: (ts) => db.purgePracticeJobsBefore(ts),
           lessonEventsBefore: (ts) => db.purgeLessonEventsBefore(ts),
           dailyStatsBefore: (ts) => db.purgeDailyStatsBefore(ts),
+          usageEventsBefore: (ts) => db.purgeUsageEventsBefore(ts),
           inactiveSessionIds: (before, limit) => db.inactiveSessionIds(before, limit),
           deleteSession: (id) => db.deleteSession(id),
         },

@@ -37,6 +37,9 @@ public final class StudyLoopStore {
     /// Off (neither `studyDays` nor `effortRewards` is on): nothing new is
     /// counted. A clear still empties what an earlier run kept.
     @ObservationIgnored public let isOn: Bool
+    /// The student's saved test dates, which move the days a review is due
+    /// (`ReviewPlanModel` keeps them and passes them on). Not kept here.
+    @ObservationIgnored public var tests: [SubjectTest] = []
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored var now: () -> Date = Date.init
     @ObservationIgnored var calendar: () -> Calendar = { .current }
@@ -66,7 +69,7 @@ public final class StudyLoopStore {
         guard isOn else { return }
         var next = contents
         next.log.add(data, now: now(), calendar: calendar())
-        let new = EffortAchievement.newlyEarned(in: data, tests: [], earned: next.earned, now: now(),
+        let new = EffortAchievement.newlyEarned(in: data, tests: tests, earned: next.earned, now: now(),
                                                 calendar: calendar())
         next.earned += new
         guard next != contents else { return }

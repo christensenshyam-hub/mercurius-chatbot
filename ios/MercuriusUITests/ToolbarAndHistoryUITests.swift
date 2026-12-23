@@ -71,10 +71,22 @@ final class ToolbarAndHistoryUITests: XCTestCase {
         let menu = any(app, "identifier == %@", "chat.modeMenu")
         let modes = ["Answer first", "Guide me first", "Debate", "Discussion"]
         for (index, mode) in modes.enumerated() {
-            if index > 0 { tap(app.buttons["New chat"].firstMatch, "New chat") }
-            tap(menu, "The mode menu")
-            if index == 0 { shot("title-menu") }
-            tap(app.buttons[mode].firstMatch, mode)
+            // The two ways to be tutored are in the title menu; Debate and
+            // Discussion start from New chat.
+            if index > 0 {
+                tap(app.buttons["New chat"].firstMatch, "New chat")
+                if index == 1 { shot("new-chat-menu") }
+                tap(app.buttons[index == 1 ? "Ask a question" : mode].firstMatch, "New chat: \(mode)")
+            }
+            if index < 2 {
+                tap(menu, "The mode menu")
+                if index == 0 {
+                    XCTAssertTrue(app.buttons["Guide me first"].waitForExistence(timeout: Self.wait))
+                    XCTAssertFalse(app.buttons["Debate"].exists, "Debate is in New chat")
+                    shot("title-menu")
+                }
+                tap(app.buttons[mode].firstMatch, mode)
+            }
             XCTAssertTrue(any(app, "label BEGINSWITH %@", "Mode: \(mode)").waitForExistence(timeout: Self.wait))
             send("Question \(index + 1): what is x^2 when x = 3?", in: app)
         }

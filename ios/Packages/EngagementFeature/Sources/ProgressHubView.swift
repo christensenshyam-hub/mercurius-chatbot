@@ -122,8 +122,10 @@ public struct ProgressHubSections: View {
             // they're shown bare (wrapping them in section() would double
             // the title).
             if achievementStore.gallery != .empty { AchievementsGalleryView(store: achievementStore) }
-            RemindersSection(store: reminderStore, scheduler: scheduler,
-                             streakStore: streakStore, nextLessonId: nextLessonId)
+            if !scheduler.isRetired {
+                RemindersSection(store: reminderStore, scheduler: scheduler,
+                                 streakStore: streakStore, nextLessonId: nextLessonId)
+            }
         }
     }
 

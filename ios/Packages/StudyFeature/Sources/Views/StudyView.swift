@@ -57,6 +57,9 @@ public struct StudyView: View {
                         notSavingNote
                     }
                     reviewCard
+                    if let reviews = launcher.reviews {
+                        ReviewSections(launcher: launcher, reviews: reviews)
+                    }
                     unfinished
                     chooseTopic
                     savedSubjects

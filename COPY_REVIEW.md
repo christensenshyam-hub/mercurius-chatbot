@@ -4,7 +4,7 @@
 Mercurius and a lawyer need to read it before any of it ships. It says what
 the code does; it does not say that the law is met.
 
-It covers passes 1 to 3. Pass 7 adds the identity strings (section 9).
+It covers passes 1 to 3, and what pass 7 adds (section 9).
 
 Where things are: the app under `ios/Packages`, the server in `server.js` and
 `lib`, the site in `marketing`, the web app in `web` and `public`. Two longer
@@ -353,6 +353,71 @@ More detail behind these: "Questions for the lawyer" in both drafts files.
    and the stop screen? What would you change?
 8. Who approves this file, and where is that written down?
 
-## 9. Identity strings
+## 9. Pass 7: the two-screen first run and what comes after it
 
-Added by pass 7.
+The longer list, with every claim about test dates, reminders, usage counts
+and Basics, is `docs/r2-fixes/drafts/return.md`. All of it is a draft.
+
+### Identity strings: yours to edit
+
+One file, `ChatFeature/Sources/IdentityCopy.swift`.
+
+| String | Shows |
+|---|---|
+| "Get the answer. Check it. Prove you know it." | Onboarding screen 2 on iPhone and iPad, and an empty Ask chat |
+| "Bring a question. Understand the answer." | Onboarding screen 2 when the server has said answer first is off |
+| "Guided, not given" | Onboarding screen 2 on the Mac, and an empty Guide me first chat |
+| "Merc is an AI study tutor. Bring your homework, or a question about AI." | Under each on screen 2, where there is room |
+| "Type a question or snap a photo." ("or attach a photo." with no camera button) | Before the next two |
+| "You get the answer, then one quick question about how it works." | Ask |
+| "Merc helps you work it out before showing the answer." | Guide me first |
+| "Start with one problem you're working on." | An empty Ask chat with nothing ready, after "Good morning!" and so on (`AppFeature/AskNext.swift`) |
+| "Ready now: …" with "Practice …"; or the next lesson with "Continue · Lesson …" | The same place, when a topic is ready or a course has been started. The words are Progress's (`LoopCopy.ready`) and the old Home's (`HomeState`) |
+
+"Get the answer" is only true with answer first on (`COACH_ENABLED=1`), so it
+must be on in production before this ships.
+
+### The agreement, on screen 2 (`GateDraftCopy.welcome*`)
+
+An age is still asked first. Under 13 and "Not now" still send nothing and
+make no ID. One button, "Agree and continue", is now the agreement; there is no
+switch beside it. **For the lawyer: is that a clear enough act?**
+
+| Row | Words | What makes it true |
+|---|---|---|
+| Title and lead | "Meet Merc", "What you agree to" | |
+| Messages | "Your messages and any photos are sent through our server to Anthropic's Claude to generate replies." | `lib/claudeCall.js` is the only path to the model |
+| How long | "Our server deletes messages after 30 days (180 if you report one), or any time from Settings. Deleting the app doesn't. Anthropic keeps its copy up to 30 days, longer if flagged or required by law." | `lib/scheduler.js`; `DELETE /api/session`; Anthropic: section 3 |
+| ID | "No account. An anonymous ID on this device keeps your chats together." | `SessionIdentity`, made in `AppGate.agree()` and nowhere earlier |
+| Counts, only where the app will send them | "The app also sends usage counts without the ID. You can turn those off in Settings." | `UsageEventReporter`, `APIClient+Events.swift`. The server keeps nothing while `USAGE_EVENTS_ENABLED` is off. **Not covered by the switch:** lesson starts and completions, the request ledger and the return counts are kept 400 days under the anonymous ID (`db.js` `recordLessonEvent`, `usage`). The policy has to say so; the lawyer should decide whether the agreement does too |
+
+**The 30 days are true only once this version's server is live.** Production
+still deletes messages after 90 days and an unanswered photo after 24 hours.
+On this branch the server's defaults are 30 days (`MESSAGE_RETENTION_DAYS` in
+`lib/scheduler.js`) and one hour (`IMAGE_RETENTION_HOURS`), the same as in
+`GateDraftCopy.disclosureRetention` and `PrivacyDraftCopy.howLong`. Before any
+build with these words ships:
+
+1. that server is deployed, and
+2. Railway has no `MESSAGE_RETENTION_DAYS` or `IMAGE_RETENTION_HOURS`, or has
+   30 and 1. A value set there wins, and could keep chats longer than the app
+   says.
+
+`tests/appRetentionCopy.test.js` fails when the app's numbers, the server's
+defaults or `.env.example` differ. It can't see Railway.
+
+**Left out of the short rows**, and still in Settings, Privacy choices and the
+policy: photos are deleted once Merc has replied. The rows about what Merc
+can't do, 988 among them, are no longer a screen every student passes: they
+are a card under the first answer and a page in Settings.
+
+### Words that are new claims elsewhere
+
+- Privacy choices, `PrivacyDraftCopy.review`, `usage` and `studyDaysDisclosure`:
+  test dates, reminder time, study days and achievements stay on the device;
+  the counts carry no ID, are kept 90 days and can't be taken back out. The
+  90 days are not decided by you yet.
+- The privacy policy and the App Store privacy answers (section 6) don't
+  mention the counts yet. They have to before `USAGE_EVENTS_ENABLED` goes on.
+- "This is cramming: it can help for the test, but it fades fast." is a
+  teaching claim for you to confirm.

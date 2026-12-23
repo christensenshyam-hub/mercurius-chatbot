@@ -208,6 +208,29 @@ public final class SettingsViewModel {
 
     public var studyControls: StudyControls?
 
+    /// A switch the host keeps.
+    public struct SwitchControls {
+        /// Whether it is on screen now; the words about it stay either way.
+        public var isShown: @MainActor () -> Bool
+        public var isOn: @MainActor () -> Bool
+        public var setOn: @MainActor (Bool) -> Void
+
+        public init(isShown: @escaping @MainActor () -> Bool = { true },
+                    isOn: @escaping @MainActor () -> Bool, setOn: @escaping @MainActor (Bool) -> Void) {
+            self.isShown = isShown
+            self.isOn = isOn
+            self.setOn = setOn
+        }
+    }
+
+    /// The usage counts' switch (`UsageEventReporter`). Nil: this student's
+    /// app never sends any, so Privacy choices doesn't mention them.
+    public var usageControls: SwitchControls?
+    /// Study has test dates (`R2Flag.testDates`).
+    public var keepsTestDates = false
+    /// The review reminders' switch, beside the words about them.
+    public var reminderControls: SwitchControls?
+
     /// Optional hook for resetting app-side state that isn't owned by
     /// `SettingsFeature` — e.g. clearing the persisted chat history.
     /// Runs synchronously alongside the session reset.

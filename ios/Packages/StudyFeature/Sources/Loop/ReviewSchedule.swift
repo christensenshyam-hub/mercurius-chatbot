@@ -96,6 +96,8 @@ public enum ReviewSchedule {
     struct State: Equatable, Sendable {
         /// The next review's day. Nil between a plan's last review and its test.
         let due: StudyDay?
+        /// The rest of a test plan's days after `due`. Empty without one.
+        let later: [StudyDay]
         let completions: [Completion]
         /// The latest answer was a miss.
         let lastWasMiss: Bool
@@ -134,7 +136,9 @@ public enum ReviewSchedule {
             }
             lastDay = answer.day
         }
-        return State(due: due(on: evidence.today), completions: completions,
+        let next = due(on: evidence.today)
+        let plan = plans.first { $0.from <= evidence.today && evidence.today <= $0.through }
+        return State(due: next, later: next.map { next in plan?.days.filter { $0 > next } ?? [] } ?? [], completions: completions,
                      lastWasMiss: evidence.answers.last.map { !$0.correct } ?? false)
     }
 
@@ -160,6 +164,13 @@ public struct ReviewQueue: Equatable, Sendable {
         public let missed: Bool
         /// Answered before. If not, it is a first problem, not a review.
         public let tried: Bool
+        /// A test's planned days after `due`: reviews of their own, which
+        /// come whether or not the student does this one.
+        var later: [StudyDay] = []
+
+        func due(on day: StudyDay) -> Entry {
+            Entry(skillId: skillId, name: name, due: day, missed: missed, tried: tried)
+        }
     }
 
     public struct Day: Equatable, Sendable {
@@ -187,8 +198,8 @@ public struct ReviewQueue: Equatable, Sendable {
             let state = ReviewSchedule.state(evidence, tests: tests.filter { $0.covers(skill) })
             if state.completions.contains(where: { $0.answer.day == today }) { done += 1 }
             if let due = state.due {
-                waiting.append(Entry(skillId: skill.id, name: skill.displayName, due: due, missed: state.lastWasMiss,
-                                     tried: !evidence.answers.isEmpty))
+                waiting.append(Entry(skillId: skill.id, name: skill.shownName, due: due, missed: state.lastWasMiss,
+                                     tried: !evidence.answers.isEmpty, later: state.later))
             }
         }
         waiting.sort {

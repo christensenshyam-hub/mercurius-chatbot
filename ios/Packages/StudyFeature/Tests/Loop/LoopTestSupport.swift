@@ -29,7 +29,7 @@ struct LoopBank {
     var data = StudyBankData()
 
     @discardableResult
-    mutating func skill(_ name: String = "Chain rule", subject: String = "Mathematics", savedOn day: Int = 0,
+    mutating func skill(_ name: String = "Chain rule", subject: String = "Math", savedOn day: Int = 0,
                         in calendar: Calendar = chicago) -> StudySkill {
         let skill = StudySkill(subject: subject, topic: "Topic", skill: name, objective: "", createdAt: at(day, 16, in: calendar))
         data.skills.append(skill)

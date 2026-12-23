@@ -15,7 +15,13 @@ import UserNotifications
 /// the center's delegate — that's `NotificationRouter`, installed by the app.
 @MainActor
 public final class NotificationScheduler {
-    public init() {}
+    /// Review reminders took over (`AppEnvironment.retiresOlderReminders`):
+    /// this schedules nothing, asks nothing, and every re-plan clears what an
+    /// earlier version left pending. The stored preferences stay, for a flag turned off again.
+    /// It follows the server's answer first switch, so a rollback brings the older ones back.
+    public var isRetired: Bool
+
+    public init(isRetired: Bool = false) { self.isRetired = isRetired }
 
     /// This week's lessons against the weekly goal, read at every re-plan so
     /// the weekly nudges skip a week whose goal is met (AUD-36). Set by the
@@ -46,7 +52,7 @@ public final class NotificationScheduler {
 
     /// Ask for notification permission. Returns whether it was granted.
     public func requestPermission() async -> Bool {
-        guard let center = Self.center else { return false }
+        guard !isRetired, let center = Self.center else { return false }
         let granted = try? await center.requestAuthorization(options: [.alert, .sound])
         return granted ?? false
     }
@@ -122,7 +128,7 @@ public final class NotificationScheduler {
                 .filter(Self.isPlannedReminder)
             center.removePendingNotificationRequests(withIdentifiers: pending + [legacyReminderId])
 
-            let planned = ReminderPlanner.schedule(now: Date(), daily: daily, week: week)
+            let planned = self.plan(now: Date(), daily: daily, week: week)
             guard !planned.isEmpty, await self.notificationsAuthorized() else { return }
 
             // Render each pose tile once per refresh; every request needs its
@@ -144,6 +150,12 @@ public final class NotificationScheduler {
                 )
             }
         }
+    }
+
+    /// What a re-plan adds: nothing once retired.
+    func plan(now: Date, daily: ReminderPlanner.DailySettings?,
+              week: ReminderPlanner.WeekProgress?) -> [ReminderPlanner.PlannedReminder] {
+        isRetired ? [] : ReminderPlanner.schedule(now: now, daily: daily, week: week)
     }
 
     private static func isPlannedReminder(_ id: String) -> Bool {

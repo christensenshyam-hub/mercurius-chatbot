@@ -31,6 +31,9 @@ public struct ChatView: View {
     /// sending a first message implicitly hides it because
     /// `model.messages.isEmpty` flips to false.
     @AppStorage(ChatInputHint.storageKey) private var hasSeenChatInputHint: Bool = false
+    @AppStorage(FirstAnswerLimits.storageKey) private var firstAnswerLimits = ""
+    /// `R2Flag.identityCopy`, read once.
+    private let leadsWithIdentity = R2Flags.launch.isOn(.identityCopy)
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -65,8 +68,10 @@ public struct ChatView: View {
     private let onNewChat: (@MainActor () -> Void)?
     /// More > Progress, for a tab bar without a Progress tab.
     private let onShowProgress: (@MainActor () -> Void)?
-    /// More > Home, until Home goes.
+    /// More > Home, where there still is a Home (answer first off).
     private let onGoHome: (@MainActor () -> Void)?
+    /// The empty Ask chat's greeting and next step, read while it shows.
+    private let askNextStep: (@MainActor () -> AskNextStep?)?
 
     /// Each change closes whichever sheet this view is presenting, so a host
     /// about to present something of its own (a tapped reminder's lesson)
@@ -122,6 +127,7 @@ public struct ChatView: View {
         self.onNewChat = onNewChat
         self.onShowProgress = onShowProgress
         self.onGoHome = onGoHome
+        self.askNextStep = nil
         self.dismissSheetsToken = 0
         self.isCovered = false
         self.practiceResults = nil
@@ -140,6 +146,7 @@ public struct ChatView: View {
         onNewChat: (@MainActor () -> Void)? = nil,
         onShowProgress: (@MainActor () -> Void)? = nil,
         onGoHome: (@MainActor () -> Void)? = nil,
+        askNextStep: (@MainActor () -> AskNextStep?)? = nil,
         dismissSheetsToken: Int = 0,
         practiceResults: (@MainActor () -> any PracticeResultRecording)? = nil,
         isCovered: Bool = false
@@ -154,6 +161,7 @@ public struct ChatView: View {
         self.onNewChat = onNewChat
         self.onShowProgress = onShowProgress
         self.onGoHome = onGoHome
+        self.askNextStep = askNextStep
         self.dismissSheetsToken = dismissSheetsToken
         self.practiceResults = practiceResults
     }
@@ -240,6 +248,10 @@ public struct ChatView: View {
                     suggestions: ModePromptProvider.prompts(for: model.currentMode, answersFirst: emptyAnswersFirst),
                     answersFirst: emptyAnswersFirst,
                     merc: exchangeMerc,
+                    lead: leadsWithIdentity
+                        ? IdentityCopy.lead(mode: model.currentMode, answersFirst: emptyAnswersFirst,
+                                            hasCamera: composerHasCamera) : nil,
+                    nextStep: model.currentMode == .socratic && !model.isClosedForAge ? askNextStep?() : nil,
                     showsHint: ChatInputHint.isShown(chatIsEmpty: true,
                                                      hasSeen: hasSeenChatInputHint,
                                                      dynamicTypeSize: dynamicTypeSize),
@@ -323,6 +335,13 @@ public struct ChatView: View {
     /// Spec R2 Pass 3: the one-time "Save topics for practice?" (iOS; the
     /// Mac has no cards, so no exchange to save).
     private var studyInvitation: AnyView? {
+        // One card at a time: "What Merc can't do" first, once, and not
+        // under an answer the commit line still covers.
+        if let answer = FirstAnswerLimits.host(stored: firstAnswerLimits, messages: model.displayedMessages,
+                                               isIdle: model.displayedPhase == .idle && !model.isLessonConversation) {
+            return AnyView(MercLimitsCard(onDone: { firstAnswerLimits = FirstAnswerLimits.done })
+                .onAppear { firstAnswerLimits = answer.uuidString })
+        }
         #if os(macOS)
         return nil
         #else
@@ -335,6 +354,15 @@ public struct ChatView: View {
 
     /// The empty chat is an answer-first one (Spec R2 first-run copy).
     private var emptyAnswersFirst: Bool { model.coachEnabled && model.answersFirst }
+
+    /// The message box shows a camera button (`ChatInputBar.showsCamera`).
+    private var composerHasCamera: Bool {
+        #if os(iOS)
+        return model.coachEnabled && CameraAvailability.current != .unavailable
+        #else
+        return false
+        #endif
+    }
 
     /// Spec R2: what the "Merc asks" cards do. iOS only for now: the Mac
     /// doesn't declare `coach_v1`, so it never receives a card.
@@ -601,10 +629,14 @@ public struct ChatView: View {
                 }
             }
             .frame(width: 88, alignment: .leading)
-            ModeSelectorView(model: model)
+            ModeSelectorView(model: model, newChatStartsModes: newChatStartsModes)
             HStack(spacing: 0) {
                 if let onNewChat {
-                    HeaderButton("New chat", systemImage: "square.and.pencil", action: onNewChat)
+                    if newChatStartsModes {
+                        NewChatMenu(model: model)
+                    } else {
+                        HeaderButton("New chat", systemImage: "square.and.pencil", action: onNewChat)
+                    }
                 }
                 if hasMoreItems { moreMenu }
             }
@@ -627,6 +659,9 @@ public struct ChatView: View {
         // Chat History's sheet belongs to the host (`AppShellView`): the
         // legacy tab bar's History item opens it too.
     }
+
+    /// With answer first on; without it the older header, New chat a button.
+    private var newChatStartsModes: Bool { leadsWithIdentity && model.coachEnabled }
 
     private var hasMoreItems: Bool { settingsPresenter != nil || onShowProgress != nil || onGoHome != nil }
 

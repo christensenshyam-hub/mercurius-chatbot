@@ -72,7 +72,7 @@ struct OnboardingFlowRoutingTests {
     @Test("Every step has the documented -GateStep spelling")
     func stepSpellings() {
         #expect(OnboardingFlow.Step.allCases.map(\.rawValue) ==
-                ["meet", "age", "underThirteen", "disclosure", "paused", "limits", "path"])
+                ["meet", "age", "underThirteen", "disclosure", "paused", "limits", "path", "welcome"])
     }
 
     @Test("-GateStep parses a known step and ignores everything else")

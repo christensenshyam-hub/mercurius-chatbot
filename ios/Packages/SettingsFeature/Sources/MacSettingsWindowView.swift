@@ -19,6 +19,7 @@ public struct MacSettingsWindowView: View {
 
     @State private var showDeleteConfirm = false
     @State private var showPrivacyChoices = false
+    @State private var showLimits = false
     @State private var showCopied = false
     @State private var deleteFailure: String?
     @State private var resetFailure: String?
@@ -176,6 +177,8 @@ public struct MacSettingsWindowView: View {
                 LabeledContent("Version", value: "\(model.appVersion) (\(model.buildNumber))")
                 Button("How Mercurius Teaches…", action: onShowHowItTeaches)
                     .accessibilityIdentifier("settings.howItTeaches")
+                Button("What Merc Can't Do…") { showLimits = true }
+                    .accessibilityIdentifier("settings.limits")
             } footer: {
                 Text("Mercurius AI is an AI literacy tutor — built to help you think critically about AI, not think for you.")
                     .foregroundStyle(Night.ink3)
@@ -193,7 +196,17 @@ public struct MacSettingsWindowView: View {
         }
         .formStyle(.grouped)
         .nightSettingsPane()
-        .frame(height: 520)
+        .frame(height: 550)
+        .sheet(isPresented: $showLimits) {
+            NavigationStack {
+                MercLimitsPage()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showLimits = false } }
+                    }
+            }
+            .frame(minWidth: 420, idealWidth: 460, minHeight: 320)
+            .tint(Night.prominent)
+        }
     }
 
     @ViewBuilder

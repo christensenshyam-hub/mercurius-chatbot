@@ -58,6 +58,11 @@ public struct R2Flags: Equatable, Sendable {
         self.values = values
     }
 
+    /// What this launch says.
+    public static var launch: R2Flags {
+        R2Flags(arguments: ProcessInfo.processInfo.arguments, defaults: .standard)
+    }
+
     public func isOn(_ flag: R2Flag) -> Bool { values[flag] ?? flag.defaultValue }
 
     /// The last `-Flag_<name> YES|NO` wins.

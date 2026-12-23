@@ -48,6 +48,10 @@ struct SettingsSheet: View {
     /// Spec R2 Pass 3: the on-device study bank. Every reset erases it (and
     /// the saving choice); nothing in flight may write to it afterwards.
     var studyBank: StudyBankModel? = nil
+    /// Test dates and review reminders: erased with the rest, shown or not.
+    var reviews: ReviewPlanModel? = nil
+    /// The usage counts and their switch.
+    var usage: UsageEventReporter? = nil
     /// Show Settings' Study section (the saving switch, "Clear saved
     /// topics"): with the Spec R2 tab bar only.
     var showsStudySettings = false
@@ -66,12 +70,12 @@ struct SettingsSheet: View {
             themeStore: themeStore,
             extraReset: { [chatStore, chatModel, streakStore, achievementStore, progress, progressSync,
                            reminderStore, scheduler, afterReset, certificates, lessonAttempts,
-                           homeOffers, studyBank] in
+                           homeOffers, studyBank, reviews] in
                 LocalDataEraser(
                     chatStore: chatStore, streakStore: streakStore, achievementStore: achievementStore,
                     progress: progress, progressSync: progressSync, certificates: certificates,
                     lessonAttempts: lessonAttempts, homeOffers: homeOffers, studyBank: studyBank,
-                    telemetry: chatModel.telemetry
+                    telemetry: chatModel.telemetry, reviews: reviews
                 ).erase(chatsDeleted: {
                     // After the disk store is wiped, so the new conversation
                     // this opens is the only record in it. Clears the chat on
@@ -120,6 +124,21 @@ struct SettingsSheet: View {
                 clear: { studyBank.clearSavedTopics() },
                 canUndoClear: { studyBank.canUndoClear },
                 undoClear: { studyBank.undoClear() })
+        }
+        if let usage, usage.isOffered {
+            model.usageControls = SettingsViewModel.SwitchControls(
+                isOn: { usage.isSwitchedOn }, setOn: { usage.setOn($0) })
+        }
+        if let reviews, reviews.offersTests {
+            model.keepsTestDates = true
+            if reviews.offersReminders {
+                model.reminderControls = SettingsViewModel.SwitchControls(
+                    isShown: { reviews.showsReminderSwitch },
+                    isOn: { reviews.isAsking || (reviews.remindersOn && reviews.permission != .denied) },
+                    setOn: { on in
+                        if on { Task { await reviews.turnOnReminders() } } else { reviews.turnOffReminders() }
+                    })
+            }
         }
         // Close the sheet before its host (the shell) leaves the tree.
         model.onConsentWithdrawn = { [onConsentWithdrawn] in

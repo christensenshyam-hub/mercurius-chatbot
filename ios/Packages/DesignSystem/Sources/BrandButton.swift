@@ -67,6 +67,9 @@ public struct BrandButton: View {
         Button(action: action) {
             Text(title)
                 .font(BrandFont.bodyEmphasized)
+                // A title on two lines keeps room above and below.
+                .multilineTextAlignment(.center)
+                .padding(.vertical, BrandSpacing.sm)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .padding(.horizontal, BrandSpacing.lg)
         }

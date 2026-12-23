@@ -33,15 +33,15 @@ struct UsageEventTests {
             for (key, value) in fields {
                 let word = try #require(value as? String)
                 #expect(allowed[key]?.contains(word) == true, "\(name).\(key)=\(word)")
-                #expect(word.range(of: "^[a-z0-9_]{1,12}$", options: .regularExpression) != nil)
+                #expect(word.range(of: "^[a-z0-9_]{1,13}$", options: .regularExpression) != nil)
             }
         }
     }
 
     @Test("The list is complete: every name, and every documented value, comes up")
     func complete() throws {
-        #expect(UsageEvent.all.count == 36)
-        #expect(Set(UsageEvent.all).count == 36)
+        #expect(UsageEvent.all.count == 51)
+        #expect(Set(UsageEvent.all).count == 51)
         #expect(Set(UsageEvent.all.map(\.name)) == Set(UsageEvent.Name.allCases))
         let vocabulary = try documented()
         #expect(Set(vocabulary.keys) == Set(UsageEvent.Name.allCases.map(\.rawValue)))
@@ -89,6 +89,14 @@ struct UsageEventTests {
     @Test("Latency buckets", arguments: buckets)
     func latency(seconds: Double, bucket: UsageEvent.Latency) {
         #expect(UsageEvent.Latency(seconds: seconds) == bucket)
+    }
+
+    @Test("Weeks since the first open")
+    func weeks() {
+        #expect(UsageEvent.WeeksSince(weeks: 0) == .w0)
+        #expect(UsageEvent.WeeksSince(weeks: 12) == .w12)
+        #expect(UsageEvent.WeeksSince(weeks: 13) == .over12)
+        #expect(UsageEvent.WeeksSince(weeks: -1) == .w0, "the clock was moved back")
     }
 
     @Test("Nothing without the flag, consent, a band of 13 or over, and the switch")

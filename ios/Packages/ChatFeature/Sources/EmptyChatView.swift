@@ -20,6 +20,10 @@ struct EmptyChatView: View {
     /// The iPhone chat's Merc. He is drawn by the stage around this view
     /// (`mercStage`); nil (previews, the Mac) leaves a still one.
     var merc: MercMotion? = nil
+    /// `IdentityCopy`'s words for this chat. Nil: the greeting below.
+    var lead: IdentityCopy.Lead? = nil
+    /// The greeting and next step, under the intro (iPhone's Ask).
+    var nextStep: AskNextStep? = nil
     /// The one-time "Try a prompt above, or type your own below." hint. It
     /// sits at the end of this scroll content, under the prompts it points
     /// at, rather than pinned above the composer where it took ~50 pt from
@@ -79,11 +83,12 @@ struct EmptyChatView: View {
             VStack(spacing: Night.Space.section) {
                 VStack(spacing: 10) {
                     NightMercLamp(introState, size: 72, mood: mercMood, activity: mercActivity, antics: true)
-                    Text("Hi, I'm Merc")
+                    Text(lead?.title ?? "Hi, I'm Merc")
                         .nightFont(.title)
                         .foregroundStyle(Night.ink)
+                        .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
-                    Text(NightModeCopy.purpose(nightModeValue))
+                    Text(lead?.detail ?? NightModeCopy.purpose(nightModeValue))
                         .nightFont(.callout)
                         .foregroundStyle(Night.ink2)
                         .multilineTextAlignment(.center)
@@ -130,6 +135,8 @@ struct EmptyChatView: View {
                         intro
                     }
 
+                    if let nextStep { AskNextStepView(step: nextStep) }
+
                     VStack(spacing: BrandSpacing.sm) {
                         ForEach(suggestions, id: \.self) { prompt in
                             SuggestionButton(prompt: prompt) {
@@ -172,7 +179,8 @@ struct EmptyChatView: View {
 
             VStack(spacing: 4) {
                 greeting
-                Text(answersFirst ? Self.answerFirstSubtitle : Self.stackedSubtitle)
+                    .multilineTextAlignment(.center)
+                Text(lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.stackedSubtitle))
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
@@ -188,7 +196,7 @@ struct EmptyChatView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 greeting
-                Text(answersFirst ? Self.answerFirstSubtitle : Self.subtitle)
+                Text(lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.subtitle))
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.leading)
@@ -215,9 +223,11 @@ struct EmptyChatView: View {
     }
 
     private var greeting: some View {
-        Text(answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc")
+        Text(lead?.title ?? (answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc"))
             .font(.system(.title2, design: .rounded).weight(.heavy))
             .foregroundStyle(BrandColor.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -23,7 +23,8 @@ struct StudyShellTests {
         return (StudyBankModel(store: InMemoryStudyBankStore(), preferences: prefs), prefs)
     }
 
-    private func makeSheet(studyBank: StudyBankModel, showsStudySettings: Bool = true) -> SettingsSheet {
+    private func makeSheet(studyBank: StudyBankModel, reviews: ReviewPlanModel? = nil,
+                           showsStudySettings: Bool = true) -> SettingsSheet {
         let identity = SessionIdentity(keychain: InMemoryKeychain())
         let chatStore = InMemoryChatStore()
         let progress = CurriculumProgressStore(preferences: InMemoryPreferenceStore())
@@ -43,6 +44,7 @@ struct StudyShellTests {
             sessionDeleter: nil,
             onConsentWithdrawn: nil,
             studyBank: studyBank,
+            reviews: reviews,
             showsStudySettings: showsStudySettings
         )
     }
@@ -59,6 +61,26 @@ struct StudyShellTests {
         #expect(!bank.hasSavedData)
         #expect(prefs.saveChoice == .unset)
         #expect(!prefs.invitationHandled)
+    }
+
+    @Test("Privacy choices shows the reminder switch only once a test date is set, and no dates with testDates off")
+    func reminderSwitchWaitsForADate() throws {
+        let (bank, _) = makeBank("study.shell.reminders")
+        func reviews(tests: Bool = true) -> ReviewPlanModel {
+            ReviewPlanModel(bank: bank, file: ReviewPlanFile(url: nil), center: nil, offersTests: tests,
+                            offersReminders: true)
+        }
+        let plan = reviews()
+        let model = makeSheet(studyBank: bank, reviews: plan).makeModel(dismiss: {})
+        let controls = try #require(model.reminderControls)
+        #expect(model.keepsTestDates && !controls.isShown())
+        plan.setTest(subject: "Math", on: Date().addingTimeInterval(10 * 86_400))
+        #expect(controls.isShown())
+        plan.removeTest(subject: "Math")
+        #expect(!controls.isShown())
+
+        let off = makeSheet(studyBank: bank, reviews: reviews(tests: false)).makeModel(dismiss: {})
+        #expect(!off.keepsTestDates && off.reminderControls == nil)
     }
 
     @Test("Reset this device only erases the study bank too")

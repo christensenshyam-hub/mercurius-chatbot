@@ -236,6 +236,9 @@ is the founder's call, and it is not done.
 | `USAGE_RETENTION_DAYS` / `LESSON_EVENTS_RETENTION_DAYS` | analytics rows (no content) older than this are deleted | `400` |
 | `NETWORK_COUNT_RETENTION_DAYS` | a network's sign-up and report rows (`usage` kinds `session` / `report`: hashed address and day only) older than this are deleted. Only today's read-back after a restart needs them, and today's are never deleted, whatever the value | `2` |
 | `SESSION_RETENTION_DAYS` | sessions inactive this long are erased via the deletion cascade, 200 per sweep | `365` |
+| `USAGE_EVENTS_ENABLED` | `1`: keep the app's content-free usage counts (`docs/r2-fixes/EVENTS.md`). Off, `/api/events` answers 204 and keeps nothing. Leave it off until an adult has approved the privacy wording | off |
+| `USAGE_EVENTS_RETENTION_DAYS` | daily usage counts (day, event, detail, number; no session) older than this are deleted. The app says 90 days | `90` |
+| `EVENTS_IP_PER_MIN` | `/api/events` requests per client IP per minute, apart from the other limits | `240` |
 
 ### Removed variables
 

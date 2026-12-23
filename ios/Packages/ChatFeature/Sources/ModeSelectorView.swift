@@ -13,6 +13,7 @@ import NetworkingKit
 /// "Answer first" isn't offered.
 struct ModeSelectorView: View {
     @Bindable var model: ChatViewModel
+    var newChatStartsModes = false
 
     /// The explainer shown the first time a mode is chosen; nil when none
     /// is up.
@@ -46,6 +47,13 @@ struct ModeSelectorView: View {
 
     static func choices(coach: Bool) -> [Choice] {
         coach ? [.answerFirst, .guideFirst, .debate, .discussion] : [.guideFirst, .debate, .discussion]
+    }
+
+    /// What the title menu offers. With `newChatStartsModes` the two ways to
+    /// be tutored, and the open Debate or Discussion itself; New chat starts
+    /// those (`NewChatMenu`).
+    static func offered(coach: Bool, selection: Choice, newChatStartsModes: Bool) -> [Choice] {
+        choices(coach: coach).filter { !newChatStartsModes || $0.mode == .socratic || $0 == selection }
     }
 
     static func selected(mode: ChatMode, answersFirst: Bool, coach: Bool) -> Choice {
@@ -92,7 +100,7 @@ struct ModeSelectorView: View {
         let isSwitching = model.modeSwitchInFlight != nil
         return Menu {
             Picker("Mode", selection: Binding(get: { selection }, set: { choose($0) })) {
-                ForEach(Self.choices(coach: coach)) { choice in
+                ForEach(Self.offered(coach: coach, selection: selection, newChatStartsModes: newChatStartsModes)) { choice in
                     Text(choice.title).tag(choice)
                 }
             }
@@ -171,5 +179,43 @@ struct ModeSelectorView: View {
                 await model.switchMode(to: description.mode)
             }
         }
+    }
+}
+
+/// New chat, with a choice of what to start (R2 fixes, section 9 item 4). The
+/// first Debate or Discussion shows its explainer, as in the title menu.
+struct NewChatMenu: View {
+    let model: ChatViewModel
+
+    @State private var pendingDescription: ModeDescription?
+
+    static let title = "New chat"
+    static let question = "Ask a question"
+
+    var body: some View {
+        Menu {
+            Button(Self.question, systemImage: "text.bubble") { start(.socratic) }
+            ForEach([ChatMode.debate, .discussion], id: \.self) { mode in
+                Button(mode.displayName, systemImage: mode == .debate ? "arrow.left.arrow.right" : "bubble.left.and.bubble.right") {
+                    if ModeDescriptionStore.hasSeen(mode) { start(mode) } else { pendingDescription = .description(for: mode) }
+                }
+            }
+        } label: {
+            Image(systemName: "square.and.pencil")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(BrandColor.textSecondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(model.modeSwitchInFlight != nil)
+        .accessibilityLabel(Self.title)
+        .accessibilityShowsLargeContentViewer { Label(Self.title, systemImage: "square.and.pencil") }
+        .sheet(item: $pendingDescription) { description in
+            ModeDescriptionSheet(description: description) { start(description.mode) }
+        }
+    }
+
+    private func start(_ mode: ChatMode) {
+        Task { await model.startNewConversation(in: mode) }
     }
 }

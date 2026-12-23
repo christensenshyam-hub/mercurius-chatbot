@@ -29,7 +29,8 @@ public struct LoopProgressView<Extras: View>: View {
     private var available: Bool { launcher.isAvailable() }
 
     public var body: some View {
-        let state = LoopProgress(saved: bank.data, transient: bank.transient, now: launcher.now(), calendar: .current)
+        let state = LoopProgress(saved: bank.data, transient: bank.transient, tests: launcher.reviews?.tests ?? [],
+                                 now: launcher.now(), calendar: .current)
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: BrandSpacing.xl) {
@@ -83,7 +84,7 @@ public struct LoopProgressView<Extras: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let first = state.queue.ready.first, let skill = state.data.skill(id: first.skillId) {
                 BrandButton(StudyCopy.practiceSkill(skill.shownName), style: .primary, isEnabled: available) {
-                    launcher.practice(skill: skill)
+                    launcher.startReady(skill)
                 }
             } else if launcher.canQuickReview {
                 BrandButton(StudyCopy.reviewAction, style: .primary, isEnabled: available) {
@@ -119,6 +120,33 @@ public struct LoopProgressView<Extras: View>: View {
 }
 
 /// What the screen lists, worked out from the bank.
+/// The first review (or first problem on a saved topic) that is ready now,
+/// for the empty Ask chat.
+public struct ReadyReview {
+    /// "Ready now: a short review of Limits."
+    public let line: String
+    public let title: String
+    public let start: @MainActor () -> Void
+}
+
+extension StudyLauncher {
+    /// The same one Progress names. Nil when nothing is ready, or practice
+    /// isn't available.
+    public var readyReview: ReadyReview? {
+        guard isAvailable(), !bank.data.skills.isEmpty else { return nil }
+        let state = LoopProgress(saved: bank.data, transient: bank.transient, tests: reviews?.tests ?? [],
+                                 now: now(), calendar: .current)
+        guard let first = state.queue.ready.first, let skill = state.data.skill(id: first.skillId) else { return nil }
+        return ReadyReview(line: StudyDays.nextLine(state.queue, calendar: .current),
+                           title: StudyCopy.practiceSkill(skill.shownName),
+                           start: { [weak self] in self?.startReady(skill) })
+    }
+
+    func startReady(_ skill: StudySkill) {
+        if reviews == nil { practice(skill: skill) } else { review(skillId: skill.id) }
+    }
+}
+
 struct LoopProgress: Equatable {
     struct Row: Equatable, Identifiable {
         let skill: StudySkill
@@ -141,17 +169,17 @@ struct LoopProgress: Equatable {
     let skills: [StudySkill]
     let queue: ReviewQueue
 
-    init(saved: StudyBankData, transient: StudyBankData, now: Date, calendar: Calendar) {
+    init(saved: StudyBankData, transient: StudyBankData, tests: [SubjectTest], now: Date, calendar: Calendar) {
         let shown = saved.shown(with: transient)
         data = shown.saved
         skills = shown.saved.skills + shown.unsaved.skills
-        queue = ReviewQueue(data: data, tests: [], now: now, calendar: calendar)
-        groups = Self.groups(data, now: now, calendar: calendar)
-        unsaved = Self.groups(shown.unsaved, now: now, calendar: calendar)
+        queue = ReviewQueue(data: data, tests: tests, now: now, calendar: calendar)
+        groups = Self.groups(data, tests: tests, now: now, calendar: calendar)
+        unsaved = Self.groups(shown.unsaved, tests: tests, now: now, calendar: calendar)
     }
 
-    private static func groups(_ data: StudyBankData, now: Date, calendar: Calendar) -> [Group] {
-        let standings = Dictionary(uniqueKeysWithValues: SkillStanding.all(in: data, now: now, calendar: calendar)
+    private static func groups(_ data: StudyBankData, tests: [SubjectTest], now: Date, calendar: Calendar) -> [Group] {
+        let standings = Dictionary(uniqueKeysWithValues: SkillStanding.all(in: data, tests: tests, now: now, calendar: calendar)
             .map { ($0.skillId, $0) })
         return ProgressSummary(data: data).groups.map { group in
             Group(subject: group.subject, rows: group.skills.compactMap { progress in
