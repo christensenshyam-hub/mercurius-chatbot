@@ -22,6 +22,11 @@ public struct LessonPlayerView: View {
         _shownProgress = State(initialValue: model.machine.requiredProgress.done)
     }
 
+    /// The page without a keyboard, on a phone like the SE: Mina's row takes
+    /// one line there, or it pushes the answers under the button.
+    static func isShort(_ height: CGFloat) -> Bool { height < 700 }
+    @State private var isShort = false
+
     private var shownStep: LessonStep {
         model.content.step(id: transition.displayedStepId) ?? model.step
     }
@@ -79,6 +84,12 @@ public struct LessonPlayerView: View {
                 .animation(Motion.resolved(.easeInOut(duration: Motion.Duration.standard),
                                            reduceMotion: reduceMotion, fallback: .none),
                            value: model.step.id)
+        }
+        .environment(\.isShortLessonPage, isShort)
+        .background {
+            Color.clear
+                .onGeometryChange(for: Bool.self) { Self.isShort($0.size.height) } action: { isShort = $0 }
+                .ignoresSafeArea(.keyboard)
         }
         .background(BrandColor.background.ignoresSafeArea())
         .onChange(of: transition.displayedStepId) { _, _ in headingFocused = true }

@@ -17,6 +17,10 @@ enum PlayerCast {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var isShortLessonPage = false
+}
+
 /// A helper and their name, over the part of the step that is theirs.
 struct HelperRow: View {
     let member: CastMember
@@ -26,8 +30,27 @@ struct HelperRow: View {
     var play = 0
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isShortLessonPage) private var isShort
 
     var body: some View {
+        Group {
+            // Sol comes when he is asked for, and the page scrolls to him.
+            if isShort, member != .sol { slim } else { standing }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("player.helper.\(member.rawValue)")
+    }
+
+    /// One line, still, with the room around it taken in.
+    private var slim: some View {
+        HStack(spacing: BrandSpacing.sm) {
+            if dynamicTypeSize < .accessibility3 { CastBadge(member) }
+            CastLabel(member)
+        }
+        .padding(.vertical, -BrandSpacing.md)
+    }
+
+    private var standing: some View {
         HStack(alignment: .bottom, spacing: BrandSpacing.md) {
             // At the largest sizes the page is for the words.
             if dynamicTypeSize < .accessibility3 {
@@ -36,7 +59,5 @@ struct HelperRow: View {
             CastLabel(member)
                 .padding(.bottom, BrandSpacing.xs)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("player.helper.\(member.rawValue)")
     }
 }

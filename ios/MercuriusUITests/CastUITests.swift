@@ -126,6 +126,10 @@ final class CastUITests: XCTestCase {
         let mina = app.descendants(matching: .any).matching(identifier: "player.helper.mina").firstMatch
         XCTAssertTrue(mina.waitForExistence(timeout: 30), "Mina on the first step")
         XCTAssertEqual(mina.label, "Mina · Sources")
+        // On the smallest phone too, she doesn't push the answers off the page.
+        for option in ["player.option.supported", "player.option.unverified"] {
+            XCTAssertLessThanOrEqual(app.buttons[option].frame.maxY, app.buttons["player.primary"].frame.minY, "\(option) is under the button")
+        }
         Thread.sleep(forTimeInterval: 1)
         shot("mina-step")
         Thread.sleep(forTimeInterval: 2.5)

@@ -186,6 +186,12 @@ struct ActionPlanTests {
 
 @Suite("Whose step it is")
 struct PlayerCastTests {
+    @Test("Mina's row is one line on an SE, and stands on every taller phone")
+    func shortPages() {
+        #expect(LessonPlayerView.isShort(667 - 20))
+        #expect(!LessonPlayerView.isShort(812 - 50 - 34) && !LessonPlayerView.isShort(852 - 59 - 34))
+    }
+
     @Test("Mina has the evidence steps of the evidence lesson, and only those")
     func owners() throws {
         let lesson = try #require(LessonCatalog.library.latest(lessonId: "u1_l3"))
