@@ -58,7 +58,7 @@ public struct SaveTopicsInvitationCard: View {
 
     // Copy (pinned by tests).
     public static let title = "Save topics for practice?"
-    public static let body = "Merc can keep a short label for a topic (like Chemistry · Limiting reactants) when you answer his question or save it, and your practice results, so Study can quiz you later. They stay on this device, never your chats or photos. You can turn this off or clear them any time in Study."
+    public static let body = "Merc can keep a short label for a topic (like Chemistry · Limiting reactants) when you answer his question or save it, and your practice results, so Study can quiz you later. They are saved on this device, not your chats or photos. When you practice, the topic is sent to write the questions, with earlier practice questions so they don't repeat. If you start from a chat, your question is sent too (for a photo, Merc's answer to it as well). You can turn this off or clear them any time in Study."
     public static let saveLabel = "Save topics"
     public static let notNowLabel = "Not now"
 

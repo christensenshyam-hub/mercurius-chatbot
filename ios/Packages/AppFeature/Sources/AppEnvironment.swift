@@ -2,6 +2,7 @@ import Foundation
 import OSLog
 import CurriculumFeature
 import EngagementFeature
+import MercuriusActivity
 import DesignSystem
 import NetworkingKit
 import PersistenceKit
@@ -70,8 +71,9 @@ public final class AppEnvironment: ObservableObject {
     public let reviewPromptStore: ReviewPromptStore
     /// Whether the Home card offering weekly nudges has been answered.
     let reminderCardStore: ReminderCardStore
-    /// Whether this device answered under 13 recently.
-    let ageBlockStore: AgeBlockStore
+    /// Decides what may happen before the student has agreed (nothing), and
+    /// holds the age band and the under-13 stop.
+    public let gate: AppGate
 
     /// The printable certificates: who has earned which, and the name and
     /// dates they print (kept on this device only; Settings' resets erase
@@ -103,8 +105,7 @@ public final class AppEnvironment: ObservableObject {
         // instead of production. Never settable by users — only the launcher.
         var environment = environment
         #if DEBUG
-        // UI tests too, so none of them can reach production (r2f-gate has the full version: `usesLocalServer`).
-        if ["-UseLocalServer", "-UITests", "-SeedDemoChat"].contains(where: ProcessInfo.processInfo.arguments.contains) {
+        if Self.usesLocalServer(arguments: ProcessInfo.processInfo.arguments) {
             environment = .local
         }
         #endif
@@ -146,19 +147,53 @@ public final class AppEnvironment: ObservableObject {
     /// framework rather than throwing — we can't catch a `fatalError`,
     /// so we have to avoid calling into SwiftData at all in those
     /// contexts.
-    public init(environment: APIEnvironment = .production, chatStore: ChatStore?,
-                studyStore: StudyBankStore? = nil) {
-        let identity = SessionIdentity(keychain: Self.makeKeychain(arguments: ProcessInfo.processInfo.arguments))
+    ///
+    /// `seams` lets a test give the gate its own Keychain, defaults and
+    /// URLSession configuration, and see every request the app would send.
+    public convenience init(environment: APIEnvironment = .production, chatStore: ChatStore?,
+                            studyStore: StudyBankStore? = nil) {
+        self.init(environment: environment, chatStore: chatStore, studyStore: studyStore, seams: Seams())
+    }
+
+    /// What a test swaps out; each nil is what the app itself uses.
+    struct Seams {
+        var sessionConfiguration: URLSessionConfiguration?
+        var sessionKeychain: KeychainStore?
+        var ageKeychain: KeychainStore?
+        /// Where the agreement and the old under-13 marker are read.
+        var gateDefaults: UserDefaults?
+        var policy: UnderThirteenPolicy = .current
+        /// Between two tries at a Keychain that can't be read.
+        var ageRetryDelay: Duration = .milliseconds(250)
+    }
+
+    init(environment: APIEnvironment, chatStore: ChatStore?, studyStore: StudyBankStore?, seams: Seams) {
+        let launchArguments = ProcessInfo.processInfo.arguments
+        let sessionKeychain = seams.sessionKeychain ?? Self.makeKeychain(arguments: launchArguments)
+        let ageKeychain = seams.ageKeychain
+            ?? Self.makeKeychain(service: AgeBandStore.service, arguments: launchArguments)
+        // Not permitted until `AppGate.start()` finds the agreement in force.
+        let identity = SessionIdentity(keychain: sessionKeychain, permitted: false)
         self.sessionIdentity = identity
-        #if DEBUG
-        self.apiClient = StubRelay.client(identity: identity)
-            ?? APIClient(environment: environment, sessionIdentity: identity)
-        #else
-        self.apiClient = APIClient(
+        let live = APIClient(
             environment: environment,
-            sessionIdentity: identity
+            sessionIdentity: identity,
+            sessionConfiguration: seams.sessionConfiguration ?? Self.makeSessionConfiguration(arguments: launchArguments)
         )
+        #if DEBUG
+        self.apiClient = StubRelay.client(identity: identity) ?? live
+        #else
+        self.apiClient = live
         #endif
+        let gateDefaults = seams.gateDefaults ?? .standard
+        #if DEBUG
+        Self.applyDebugGateArguments(launchArguments, sessionKeychain: sessionKeychain,
+                                     ageKeychain: ageKeychain, identity: identity)
+        #endif
+        self.gate = AppGate(
+            ageLock: AgeLock(store: AgeBandStore(keychain: ageKeychain), legacyDefaults: gateDefaults,
+                             policy: seams.policy, retryDelay: seams.ageRetryDelay),
+            identity: identity, defaults: gateDefaults)
         self.themeStore = ThemePreferenceStore()
         self.chatStore = chatStore
         self.streakStore = StreakStore()
@@ -201,9 +236,9 @@ public final class AppEnvironment: ObservableObject {
             progress: progress,
             remote: apiClient,
             sessionId: { try identity.current() },
-            // UI tests are network-free, and a real pull could mark Lesson 1
-            // complete from the simulator's Keychain session.
-            isEnabled: !isUITesting
+            // UI tests are network-free: a real pull could mark Lesson 1
+            // complete.
+            isEnabled: !Self.isNetworkFree(arguments: arguments)
         )
         self.lastActivityStore = LastActivityStore(
             defaults: Self.makeDefaults(suite: Self.uiTestLastActivitySuite, arguments: arguments))
@@ -211,10 +246,6 @@ public final class AppEnvironment: ObservableObject {
             defaults: Self.makeDefaults(suite: Self.uiTestReviewPromptSuite, arguments: arguments))
         self.reminderCardStore = ReminderCardStore(
             defaults: Self.makeDefaults(suite: Self.uiTestReminderCardSuite, arguments: arguments))
-        // `-KeepAgeBlock` lets a UI test relaunch into the block it just made.
-        self.ageBlockStore = AgeBlockStore(
-            defaults: Self.makeDefaults(suite: Self.uiTestAgeBlockSuite, arguments: arguments,
-                                        wipe: !arguments.contains(Self.keepAgeBlockArgument)))
         self.certificates = CertificateCenter.make(
             progress: progress,
             defaults: Self.makeDefaults(suite: Self.uiTestCertificateSuite, arguments: arguments))
@@ -251,19 +282,121 @@ public final class AppEnvironment: ObservableObject {
             pendingLessonId = lessonId
         }
         #endif
+        gate.stopWork = { [weak self] in self?.stopForUnderThirteen() }
+        apiClient.onStatedUnder13 { [weak self] needsSupport in
+            self?.gate.ageLock.statedUnder13InChat(needsSupport: needsSupport)
+        }
     }
 
-    /// The Keychain the session id lives in. DEBUG `-EphemeralSession` keeps
+    /// The under-13 stop came up. `SessionIdentity` already refuses IDs and
+    /// requests; this ends what was running. (The entry view, which owns the
+    /// scheduler, cancels the reminders and shows the stop screen.)
+    private func stopForUnderThirteen() {
+        apiClient.cancelAllRequests()
+        progressSync.cancelPending()
+        #if os(iOS)
+        // The Lock Screen card and the Dynamic Island, the app's only widget.
+        LearningActivityController.shared.endSession(immediately: true)
+        #endif
+        guard gate.ageLock.policy.erasesDevice, gate.ageLock.band == .under13 else { return }
+        reminderStore.enabled = false
+        reminderStore.weeklyEnabled = false
+        studyBank.beginErase()
+        localDataEraser.erase()
+        lastActivityStore.lastTab = nil
+        // Reported nowhere if it fails: the next launch tries again, and
+        // nothing can use the ID meanwhile.
+        try? sessionIdentity.withdraw()
+    }
+
+    /// Everything this device keeps about the learner's work, for the reset
+    /// paths in Settings and `UnderThirteenPolicy.lockEraseChats`.
+    var localDataEraser: LocalDataEraser {
+        LocalDataEraser(
+            chatStore: chatStore, streakStore: streakStore, achievementStore: achievementStore,
+            progress: progressStore, progressSync: progressSync, certificates: certificates,
+            lessonAttempts: lessonAttempts, homeOffers: reminderCardStore, studyBank: studyBank,
+            telemetry: coachTelemetry)
+    }
+
+    /// The Keychain an item lives in: the session id's service, or the age
+    /// band's (`AgeBandStore.service`). DEBUG only: `-EphemeralSession` keeps
     /// it in memory instead, so screenshot runs (the Mac's `-MacSnapshot`)
-    /// never create or read a real Keychain item on the machine.
-    static func makeKeychain(arguments: [String]) -> KeychainStore {
+    /// never create or read a real Keychain item on the machine, and
+    /// `-UITests` uses a service of its own (`applyDebugGateArguments` empties
+    /// it), so a UI test never reads or erases a real session.
+    static func makeKeychain(service: String = "com.mayoailiteracy.mercurius", arguments: [String]) -> KeychainStore {
         #if DEBUG
         if arguments.contains(ephemeralSessionArgument) { return EphemeralKeychain() }
+        if arguments.contains(uiTestArgument) { return Keychain(service: service + uiTestKeychainSuffix) }
         #endif
-        return Keychain()
+        return Keychain(service: service)
     }
 
     static let ephemeralSessionArgument = "-EphemeralSession"
+    static let uiTestKeychainSuffix = ".uitests"
+    /// With `-UITests`: keep the UI-test Keychain items the last launch left,
+    /// as a relaunch or a reinstall would.
+    static let keepKeychainArgument = "-KeepKeychain"
+    /// With `-UITests`: let the app fetch what it fetches for a student, from
+    /// the local server. For the tests that prove nothing is sent.
+    static let liveFetchesArgument = "-UITestsLiveFetches"
+
+    /// Whether a UI test turned the app's own background requests off (the
+    /// streak seed, the progress sync, the feature switches). Always false in
+    /// Release, whose `testHookArguments` are empty.
+    static func isNetworkFree(arguments: [String]) -> Bool {
+        let hooks = testHookArguments(arguments)
+        return hooks.contains(uiTestArgument) && !hooks.contains(liveFetchesArgument)
+    }
+
+    /// DEBUG: whether to talk to the local dev server. Every UI and
+    /// performance test does, whatever its arguments say, so a request one of
+    /// them lets through can't reach production.
+    static func usesLocalServer(arguments: [String]) -> Bool {
+        let hooks = testHookArguments(arguments)
+        return ["-UseLocalServer", uiTestArgument, seedDemoChatArgument].contains { hooks.contains($0) }
+    }
+
+    /// `.default`, or DEBUG `-CountRequests YES` one that counts every
+    /// request (`DebugRequestCounter`).
+    private static func makeSessionConfiguration(arguments: [String]) -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.default
+        #if DEBUG
+        if DebugRequestCounter.isEnabled(arguments: arguments) {
+            configuration.protocolClasses = [DebugRequestCounter.self] + (configuration.protocolClasses ?? [])
+        }
+        #endif
+        return configuration
+    }
+
+    #if DEBUG
+    /// - `-ResetConsent`: forget the stored consent, first-run flag and age
+    ///   band before anything reads them, so the gate can be exercised on a
+    ///   simulator that already agreed. Unlike the argument domain
+    ///   (`-consentVersion 0`), this leaves later writes observable.
+    /// - `-UITests`: start with empty (UI-test) Keychain items, unless
+    ///   `-KeepKeychain`.
+    /// - The previews that replace the whole app (`-ChatPreview`,
+    ///   `-LessonPreview`, `-Interactive`) never run the gate, so they are
+    ///   allowed an ID here.
+    private static func applyDebugGateArguments(_ arguments: [String], sessionKeychain: KeychainStore,
+                                                ageKeychain: KeychainStore, identity: SessionIdentity) {
+        let resets = arguments.contains("-ResetConsent")
+        if resets {
+            let defaults = UserDefaults.standard
+            for key in [ConsentGate.storageKey, OnboardingFlow.storageKey, LegacyAgeBlock.storageKey] {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        let empties = arguments.contains(uiTestArgument) && !arguments.contains(keepKeychainArgument)
+        if resets || empties { try? AgeBandStore(keychain: ageKeychain).clear() }
+        if empties { try? identity.reset() }
+        if ["-ChatPreview", "-LessonPreview", "-Interactive"].contains(where: arguments.contains) {
+            identity.permit()
+        }
+    }
+    #endif
 
     /// DEBUG, for screenshots: `-CurriculumTrack basics|deepDive` picks the
     /// course at launch, `-BasicsReadingSize standard|larger|largest` sets
@@ -303,6 +436,8 @@ public final class AppEnvironment: ObservableObject {
     }
 
     private func seedStreak() async {
+        // Before `current()`: a network-free UI test asks for no ID either.
+        guard !Self.isNetworkFree(arguments: ProcessInfo.processInfo.arguments) else { return }
         guard !isSeedingStreak, let sid = try? sessionIdentity.current() else { return }
         isSeedingStreak = true
         defer { isSeedingStreak = false }
@@ -378,13 +513,13 @@ public final class AppEnvironment: ObservableObject {
         testHookArguments(ProcessInfo.processInfo.arguments).contains(uiTestArgument)
     }
 
-    /// The launch arguments the test hooks (`-UITests`, `-KeepAgeBlock`,
-    /// `-SeedDemoChat`) may read: all of them in a DEBUG build — the UI
-    /// tests and the screenshot harness run Debug — and none in Release.
-    /// On a Mac anyone can launch the store build with arguments (`open -a
-    /// Mercurius --args -UITests YES`), and `-UITests` would move the
-    /// under-13 block into a suite wiped at every launch, ending its 7-day
-    /// stop; on iOS an App Store build can't be given arguments at all.
+    /// The launch arguments the test hooks (`-UITests`, `-SeedDemoChat`, …)
+    /// may read: all of them in a DEBUG build — the UI tests and the
+    /// screenshot harness run Debug — and none in Release. On a Mac anyone
+    /// can launch the store build with arguments (`open -a Mercurius --args
+    /// -UITests YES`), and `-UITests` would swap the Keychain item holding
+    /// the under-13 stop for one emptied at every launch; on iOS an App Store
+    /// build can't be given arguments at all.
     static func testHookArguments(_ arguments: [String]) -> [String] {
         #if DEBUG
         arguments
@@ -405,11 +540,9 @@ public final class AppEnvironment: ObservableObject {
     static let uiTestLastActivitySuite = "com.mayoailiteracy.mercurius.uitests.lastActivity"
     static let uiTestReviewPromptSuite = "com.mayoailiteracy.mercurius.uitests.reviewPrompt"
     static let uiTestReminderCardSuite = "com.mayoailiteracy.mercurius.uitests.reminderCard"
-    static let uiTestAgeBlockSuite = "com.mayoailiteracy.mercurius.uitests.ageBlock"
     static let uiTestCertificateSuite = "com.mayoailiteracy.mercurius.uitests.certificate"
     static let uiTestStudySuite = "com.mayoailiteracy.mercurius.uitests.study"
     static let uiTestCoachPilotSuite = "com.mayoailiteracy.mercurius.uitests.coachPilot"
-    static let keepAgeBlockArgument = "-KeepAgeBlock"
 
     static func makeCurriculumProgressPreferences(arguments: [String]) -> PreferenceStore {
         guard arguments.contains(uiTestArgument) else { return UserDefaultsPreferenceStore() }
@@ -419,12 +552,12 @@ public final class AppEnvironment: ObservableObject {
     /// `.standard`, or under `-UITests` the named private suite, emptied —
     /// so what one UI test leaves behind (a recent-activity stamp that would
     /// skip Home, a dismissed card) never reaches the next launch.
-    static func makeDefaults(suite: String, arguments: [String], wipe: Bool = true) -> UserDefaults {
+    static func makeDefaults(suite: String, arguments: [String]) -> UserDefaults {
         guard arguments.contains(uiTestArgument),
               let defaults = UserDefaults(suiteName: suite) else {
             return .standard
         }
-        if wipe { defaults.removePersistentDomain(forName: suite) }
+        defaults.removePersistentDomain(forName: suite)
         return defaults
     }
 

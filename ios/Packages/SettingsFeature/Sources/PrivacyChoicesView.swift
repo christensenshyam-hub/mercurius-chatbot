@@ -46,7 +46,7 @@ struct PrivacyChoicesView: View {
             Button("Cancel", role: .cancel) { }
             Button("Withdraw", role: .destructive, action: withdraw)
         } message: {
-            Text("This erases your chats, lessons, streak\(studyAlso ? ", progress and saved study topics" : " and progress") on this device and on our server, gives you a new anonymous ID, and shows the agreement again before you can chat. This can't be undone.")
+            Text("This erases your chats, lessons, streak\(studyAlso ? ", progress and saved study topics" : " and progress") on this device and on our server, removes your anonymous ID, and shows the agreement again before you can chat. A new ID is made only if you agree again. This can't be undone.")
         }
         .modifier(DeleteFailureAlert(
             message: $withdrawFailure,
@@ -85,20 +85,22 @@ struct PrivacyChoicesView: View {
         Section {
             DisclosureRow(
                 title: "Where your messages go",
-                text: "Your messages, and any photos you attach, are sent through our server to Anthropic's Claude, which writes Merc's replies. Your chats are stored on our server under your anonymous ID for 90 days, then deleted. Deleting the app doesn't delete them."
+                text: PrivacyDraftCopy.whereMessagesGo
             )
+            DisclosureRow(title: PrivacyDraftCopy.howLongTitle, text: PrivacyDraftCopy.howLong)
+            DisclosureRow(title: PrivacyDraftCopy.anthropicTitle, text: PrivacyDraftCopy.anthropic)
             DisclosureRow(
                 title: "No accounts",
-                text: "There's no sign-up. This device holds a random ID, and that ID is the only thing linking you to your chats — no name or email. The age you pick during setup isn't saved."
+                text: PrivacyDraftCopy.noAccounts
             )
             DisclosureRow(
                 title: "You can delete everything",
-                text: "Deleting your data from Settings, or withdrawing consent below, erases your chats and progress\(studyAlso ? " (saved study topics included)" : "") on this device and on our server and gives you a new ID."
+                text: PrivacyDraftCopy.deleteEverything(studyAlso: studyAlso)
             )
             if model.studyControls != nil {
                 DisclosureRow(
                     title: "Saved study topics",
-                    text: Self.studyDisclosure
+                    text: PrivacyDraftCopy.studyDisclosure
                 )
             }
             if let privacy = URL(string: "https://trymercurius.com/privacy") {
@@ -114,10 +116,6 @@ struct PrivacyChoicesView: View {
     /// Spec R2 Pass 3: this device keeps a study bank (iOS), so the delete
     /// copy names it. The Mac has none, and its copy is unchanged.
     private var studyAlso: Bool { model.studyControls != nil }
-
-    /// Spec R2 Pass 3: how the on-device study bank relates to the server's
-    /// retention (spec §6, §9).
-    static let studyDisclosure = "If you turn on Save topics, a short subject, topic and skill and your practice results are kept on this device only, never on our server. To write practice questions, the topic is sent through our server to Claude like a chat message; questions you answer are checked on our server and not kept there after a day. Clearing saved topics, or deleting your data, removes them."
 
     private var withdrawSection: some View {
         Section {
@@ -135,7 +133,7 @@ struct PrivacyChoicesView: View {
             .disabled(model.isDeleteInProgress || model.isResetInProgress)
             .accessibilityIdentifier("settings.withdrawConsent")
         } footer: {
-            Text("Deletes your data\(studyAlso ? " (saved study topics included)" : "") on this device and on our server, gives you a new anonymous ID, and shows the agreement again before you can chat.")
+            Text("Deletes your data\(studyAlso ? " (saved study topics included)" : "") on this device and on our server, removes your anonymous ID, and shows the agreement again before you can chat.")
                 .nightSectionCaption()
         }
     }

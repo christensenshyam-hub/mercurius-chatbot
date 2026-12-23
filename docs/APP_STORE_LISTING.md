@@ -3,8 +3,12 @@
 > **Spec R2 (answer first + "Merc asks", Study, Progress):** this pack describes the shipped 2.3.x
 > app and stays accurate until the R2 build is live and `COACH_ENABLED=1` is set in production. The
 > draft copy for that release (name/subtitle candidates, description, What's New, review notes,
-> privacy deltas, screenshots) is in `docs/spec-r2/launch/store-copy.md`; the macOS section (§7) is
-> unchanged by R2.
+> privacy deltas, screenshots) is in `docs/spec-r2/launch/store-copy.md`.
+>
+> **This file is a record of what was submitted. Don't edit it to match newer code.** Its age gate (a
+> picker, a 7-day stop, "reinstall the app"), its retention (90 days, photos 24 hours) and the full
+> session ID on screen are 2.3.x's. The R2 fixes change all of them. The next version's text, the
+> macOS notes included, is drafted in `store-copy.md` (§4 to §8).
 
 Everything in **App Store Connect → Mercurius AI → 2.3.0**, as submitted.
 **2.3.0 (17) was submitted for review on 2026-10-29 at 01:43 UTC** (via the

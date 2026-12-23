@@ -68,13 +68,14 @@ func parseChatEvent(from payload: String) throws -> ChatStreamEvent? {
         throw APIError.invalidModelOutput(reason: "Non-UTF8 payload")
     }
 
-    // Spec R2 coach frames decode on their own and never throw: a bad card
-    // must not abort the stream that carries the answer.
+    // Spec R2 coach frames and the safety frame decode on their own and never
+    // throw: a bad one must not abort the stream that carries the answer.
     if let kind = try? JSONDecoder().decode(FrameType.self, from: data) {
         switch kind.type {
         case "answer_done": return CoachFrames.answerDone(data)
         case "coach": return CoachFrames.coach(data)
         case "coach_state": return CoachFrames.coachState(data)
+        case "safety": return SafetyNotice.parse(data).map(ChatStreamEvent.safety)
         default: break
         }
     }
@@ -103,7 +104,8 @@ func parseChatEvent(from payload: String) throws -> ChatStreamEvent? {
             reply: reply,
             mode: mode,
             streak: decoded.streak,
-            lessonComplete: decoded.lessonComplete
+            lessonComplete: decoded.lessonComplete,
+            safety: SafetyNotice.Kind(wire: decoded.safety)
         )
         return .complete(response)
 

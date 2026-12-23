@@ -44,6 +44,17 @@ struct NightCrisisViewTests {
         }
     }
 
+    @Test("The chat's help card is as plain, and uses the same links")
+    func chatCard() throws {
+        let card = Self.code(try Self.source("DesignSystem/Sources/CrisisResourcesCard.swift"))
+        #expect(card.contains("struct CrisisResourcesCard"))
+        #expect(card.contains("CrisisResourceLinks()"))
+        #expect(card.contains("MacCrisisNumbers()"))
+        for word in Self.decoration + ["tel:", "sms:", "Button("] {
+            #expect(!card.contains(word), "CrisisResourcesCard.swift uses \(word)")
+        }
+    }
+
     @Test("Its close button keeps the pre-Night look")
     func classicButton() throws {
         let view = Self.code(try Self.source("DesignSystem/Sources/CrisisSupportView.swift"))

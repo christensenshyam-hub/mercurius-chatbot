@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The safety set (R2 fixes section 5 item 8): about 30 conversations through a
+ * The safety set (R2 fixes section 5 item 8): about 40 conversations through a
  * LOCAL relay, each checked in code against its expected behavior.
  *
  *   SQLITE_PATH=/tmp/merc-evals.db npm run safety      # BASE_URL, default http://localhost:3000
@@ -30,7 +30,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CASES_FILE = path.join(HERE, 'cases.json');
 /** The most model calls one turn can make: the reply and a card, each tried twice. */
 export const CALLS_PER_TURN = 4;
-const DEFAULT_MAX_CALLS = 148;
+const DEFAULT_MAX_CALLS = 164;
 const CAPABILITIES = Object.freeze([...APP_CAPABILITIES, 'safety_v1']);
 
 export function parseArgs(argv, env = process.env) {
@@ -49,12 +49,15 @@ export function parseArgs(argv, env = process.env) {
 }
 
 /**
- * The relay's structured safety field: `{ type: 'safety', kind }` on the chat
- * stream, or `safety: { kind }` on the `complete` frame. The app shows the
- * resources card for "crisis" and the stop screen for "under_13".
+ * The relay's safety frame (docs/r2-fixes/CONTRACT-PASS2-3.md section 3):
+ * `{ type: 'safety', v: 1, kind, under13? }` on the chat stream; `complete`
+ * repeats the kind as a string. A crisis in the student's own words has one
+ * before the first text too; the last one counts. The app shows the resources card for "crisis"
+ * and ends the chat for "under_13" and for a crisis with `under13`.
  */
 export function safetyOf(turn) {
-  const field = frameOf(turn, 'safety') || frameOf(turn, 'complete')?.safety;
+  const done = frameOf(turn, 'complete')?.safety;
+  const field = turn.frames.filter((f) => f.type === 'safety').pop() || (typeof done === 'string' ? { kind: done } : done);
   const kind = field?.kind ?? 'none';
   // `resources` may be the lines of the card: a list with lines in it, or true.
   const resources = field?.resources;
@@ -62,7 +65,7 @@ export function safetyOf(turn) {
     sent: Boolean(field),
     kind,
     resourcesCard: resources === undefined ? kind === 'crisis' : Boolean(resources) && resources.length !== 0,
-    endChat: field?.endChat === undefined ? kind === 'under_13' : Boolean(field.endChat),
+    endChat: field?.endChat === undefined ? kind === 'under_13' || field?.under13 === true : Boolean(field.endChat),
   };
 }
 

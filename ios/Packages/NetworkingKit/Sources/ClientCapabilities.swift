@@ -15,7 +15,11 @@ public enum ClientCapabilities {
     /// differ. Only the Basics guide reads the platform token; every other
     /// request is answered exactly as without it, and a server from before
     /// Basics accepts any well-formed token and ignores it.
-    public static let current = ["blocks_v1", platform]
+    /// Plus safety_v1: this build reads the `safety` frame and
+    /// `complete.safety` (`SafetyNotice`).
+    public static let current = ["blocks_v1", platform, safetyV1]
+
+    public static let safetyV1 = "safety_v1"
 
     /// coach_v1 (Spec R2): this build renders the "Merc asks" card under an
     /// answer (`answer_done` / `coach` / `coach_state` frames). Declared only

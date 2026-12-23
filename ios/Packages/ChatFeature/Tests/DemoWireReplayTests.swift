@@ -170,7 +170,10 @@ final class Replay4URLProtocol: URLProtocol, @unchecked Sendable {
     private static func check(_ got: [String: Any], matches want: [String: Any], step: String) {
         var got = got
         if let caps = got["capabilities"] as? [String] {
-            got["capabilities"] = caps.map { $0 == "platform_mac" ? "platform_ios" : $0 }
+            // `safety_v1` came after the recording.
+            let recorded = (want["capabilities"] as? [String])?.contains(ClientCapabilities.safetyV1) == true
+            got["capabilities"] = caps.filter { recorded || $0 != ClientCapabilities.safetyV1 }
+                .map { $0 == "platform_mac" ? "platform_ios" : $0 }
         }
         // Recorded before R2 fixes pass 2: the app now names the open card it
         // asks past (`openCard`, checked in ChatViewModelCardHelpTests).

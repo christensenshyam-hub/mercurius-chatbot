@@ -5,8 +5,8 @@ import OSLog
 ///
 /// Visible in Console.app under subsystem `com.mayoailiteracy.mercurius`,
 /// category `Onboarding`; nothing leaves the device. Every value logged is
-/// a short, non-PII state marker. The self-declared age is never logged —
-/// only whether the check passed.
+/// a short, non-PII state marker. Nothing about the student's age is logged:
+/// not the number, not the range, not which way the check went.
 enum OnboardingTelemetry {
     private static let log = Logger(
         subsystem: "com.mayoailiteracy.mercurius",
@@ -18,12 +18,8 @@ enum OnboardingTelemetry {
         log.info("onboarding.gate_shown mode=\(mode, privacy: .public)")
     }
 
-    static func agePassed() {
-        log.info("onboarding.age_passed")
-    }
-
-    static func ageBlocked() {
-        log.info("onboarding.age_blocked")
+    static func ageAnswered() {
+        log.info("onboarding.age_answered")
     }
 
     static func disclosureAccepted() {

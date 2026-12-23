@@ -1,5 +1,23 @@
 import Foundation
 
+/// Whether the help card came in under the thread's latest message: the list
+/// announces that once.
+struct SupportArrival: Equatable {
+    let id: UUID?
+    let needsSupport: Bool
+
+    init(latest: ChatMessage?) {
+        id = latest?.id
+        needsSupport = latest?.needsSupport == true
+    }
+
+    /// The same message, now with help under it. Another message is another
+    /// thread or a new turn, whose card (if any) arrives later.
+    func isArrival(after old: SupportArrival) -> Bool {
+        id == old.id && needsSupport && !old.needsSupport
+    }
+}
+
 /// What VoiceOver hears when something happens off to the side of where the
 /// student's focus is: a reply settling, a send failing, a [Q] pick graded.
 /// Without these a blind student had to go looking for each (AUD-23). Pure,
@@ -24,7 +42,8 @@ enum ChatAnnouncement {
         switch new {
         case .idle:
             if let photoLimitNotice { return photoLimitNotice }
-            guard let latest, latest.role == .assistant,
+            // The help card has its own line (`SupportArrival`).
+            guard let latest, latest.role == .assistant, !latest.needsSupport,
                   !latest.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             if let question = question(in: latest.content) {
                 return "Merc replied. Question: \(question)"

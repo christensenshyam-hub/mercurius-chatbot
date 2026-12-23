@@ -286,6 +286,7 @@ struct TopicAndCopyTests {
             #expect(!text.contains(banned))
         }
         #expect(StudyCopy.startersNote.contains("Not official exam content"))
+        #expect(StudyCopy.savingExplainer.contains("your question (for a photo, Merc's answer to it as well)"))
     }
 
     @Test("Copy uses real values and singular/plural wording")

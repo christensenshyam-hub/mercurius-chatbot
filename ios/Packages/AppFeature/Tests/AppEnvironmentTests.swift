@@ -43,23 +43,23 @@ struct AppEnvironmentTests {
             AppEnvironment.uiTestLastActivitySuite,
             AppEnvironment.uiTestReviewPromptSuite,
             AppEnvironment.uiTestReminderCardSuite,
-            AppEnvironment.uiTestAgeBlockSuite,
-        ]).count == 5)
+        ]).count == 4)
     }
 
-    @Test("-KeepAgeBlock keeps the age-block suite across a relaunch; without it the suite starts empty")
-    func keepAgeBlockSurvivesRelaunch() {
-        let suite = AppEnvironment.uiTestAgeBlockSuite
-        let args = [AppEnvironment.uiTestArgument, "YES"]
-        let first = AgeBlockStore(defaults: AppEnvironment.makeDefaults(suite: suite, arguments: args))
-        first.record()
+    @Test("UI and performance tests talk to the local server, whatever else they pass")
+    func testsNeverReachProduction() {
+        #expect(AppEnvironment.usesLocalServer(arguments: ["-UITests", "YES"]))
+        #expect(AppEnvironment.usesLocalServer(arguments: ["-UITests", "YES", "-UITestsLiveFetches"]))
+        #expect(AppEnvironment.usesLocalServer(arguments: ["-SeedDemoChat"]))
+        #expect(AppEnvironment.usesLocalServer(arguments: ["-UseLocalServer"]))
+        #expect(!AppEnvironment.usesLocalServer(arguments: []))
+    }
 
-        let kept = AgeBlockStore(defaults: AppEnvironment.makeDefaults(
-            suite: suite, arguments: args + [AppEnvironment.keepAgeBlockArgument], wipe: false))
-        #expect(kept.isActive())
-
-        let wiped = AgeBlockStore(defaults: AppEnvironment.makeDefaults(suite: suite, arguments: args))
-        #expect(!wiped.isActive())
+    @Test("UI tests make no background requests of their own, unless a test asks for them")
+    func networkFree() {
+        #expect(AppEnvironment.isNetworkFree(arguments: ["-UITests", "YES"]))
+        #expect(!AppEnvironment.isNetworkFree(arguments: ["-UITests", "YES", "-UITestsLiveFetches"]))
+        #expect(!AppEnvironment.isNetworkFree(arguments: []))
     }
 
     @Test("Outside UI tests the stores use the standard defaults")

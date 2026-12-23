@@ -23,32 +23,39 @@ public enum ReportReason: String, Codable, CaseIterable, Sendable {
 /// server's strict `context` object: only these keys, and optional ones are
 /// omitted from the JSON (never `null`) when nil.
 ///
-/// - `surface`: `"chat"`, `"lesson"` or `"practice"` (Spec R2 Pass 2).
+/// - `surface`: `"chat"`, `"lesson"`, `"practice"` (Spec R2 Pass 2) or
+///   `"card"` (a "Merc asks" question; a server from before it answers 400).
 /// - `mode`: the chat mode's raw value (≤ 32 chars).
 /// - `lessonId`: the curriculum lesson, on the lesson surface (≤ 64 chars).
 /// - `appVersion`: `CFBundleShortVersionString` (≤ 32 chars).
 /// - `itemId`: the practice item, on the practice surface (server-minted).
+/// - `cardId`: the card, on the card surface (server-minted).
 public struct ReportContext: Codable, Sendable, Equatable {
     public var surface: String
     public var mode: String?
     public var lessonId: String?
     public var appVersion: String?
     public var itemId: String?
+    public var cardId: String?
 
     public init(
         surface: String,
         mode: String? = nil,
         lessonId: String? = nil,
         appVersion: String? = nil,
-        itemId: String? = nil
+        itemId: String? = nil,
+        cardId: String? = nil
     ) {
         self.surface = surface
         self.mode = mode
         self.lessonId = lessonId
         self.appVersion = appVersion
         self.itemId = itemId
+        self.cardId = cardId
     }
 
     /// The surface a practice item's report comes from.
     public static let practiceSurface = "practice"
+    /// The surface a "Merc asks" question's report comes from.
+    public static let cardSurface = "card"
 }

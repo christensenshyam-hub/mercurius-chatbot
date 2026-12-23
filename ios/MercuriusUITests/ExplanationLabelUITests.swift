@@ -52,6 +52,23 @@ final class ExplanationLabelUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Section 5 item 6: an answer can be reported without knowing about the
+    /// long press.
+    @MainActor
+    func testAnAnswerHasAVisibleReportFlag() {
+        let app = launch()
+        ask(app)
+        let flag = app.descendants(matching: .any)["answer.report"].firstMatch
+        XCTAssertTrue(flag.waitForExistence(timeout: 20), "the flag beside the answer")
+        if !flag.isHittable { app.swipeDown() }
+        XCTAssertGreaterThanOrEqual(flag.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(flag.frame.height, 44)
+        shot("answer-report-flag")
+        tap(flag, "the flag")
+        XCTAssertTrue(app.buttons["Wrong or misleading"].firstMatch.waitForExistence(timeout: 5))
+        shot("answer-report-reasons")
+    }
+
     /// Ask the stub's one question; its card is open.
     @MainActor
     private func ask(_ app: XCUIApplication) {

@@ -100,11 +100,11 @@ describe('db.linkedImages', () => {
 });
 
 describe('imageStore re-attach window', () => {
-  test('the store retention, capped at 24 hours', () => {
+  test('the store retention (1 hour by default), capped at 24 hours', () => {
     delete process.env.IMAGE_RETENTION_HOURS;
-    assert.equal(imageStore.reattachMaxAgeMs(), 24 * HOUR_MS);
-    process.env.IMAGE_RETENTION_HOURS = '1';
     assert.equal(imageStore.reattachMaxAgeMs(), HOUR_MS);
+    process.env.IMAGE_RETENTION_HOURS = '24';
+    assert.equal(imageStore.reattachMaxAgeMs(), 24 * HOUR_MS);
     process.env.IMAGE_RETENTION_HOURS = '72';
     assert.equal(imageStore.reattachMaxAgeMs(), 24 * HOUR_MS);
     process.env.IMAGE_RETENTION_HOURS = 'off';
@@ -113,6 +113,7 @@ describe('imageStore re-attach window', () => {
   });
 
   test('linkedForSession leaves out photos past the window', async () => {
+    process.env.IMAGE_RETENTION_HOURS = '24';
     const s = sid();
     const fresh = await seedImage(s, { createdAt: Date.now() - (24 * HOUR_MS - 60_000) });
     const stale = await seedImage(s, { createdAt: Date.now() - (24 * HOUR_MS + 60_000) });

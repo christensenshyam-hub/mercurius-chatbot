@@ -212,7 +212,7 @@ public struct ChatView: View {
                     #endif
                 }
 
-                composer
+                if !model.isClosedForAge { composer }
             }
         }
         // Animate the hint's appearance + dismissal so the transition
@@ -351,6 +351,7 @@ public struct ChatView: View {
 
     private var composer: some View {
         VStack(spacing: 0) {
+            AILabel()
             #if os(iOS)
             if model.composerReplyCandidate != nil {
                 CoachReplyLabel(isReply: model.composerReplyTarget != nil) {
@@ -519,6 +520,10 @@ public struct ChatView: View {
     /// via the centralized helper. Drives the intro Merc and the latest assistant
     /// avatar.
     private var focalMercState: MercMascotState {
+        // Beside the help card he is only there.
+        if model.messages.last?.needsSupport == true {
+            return MercMascotState(mood: .neutral, activity: .idle, priority: .ambient, duration: nil)
+        }
         let resolved = MercMascotState.resolve(MercSignals(
             screen: .chat,
             isUserTyping: !model.draft.isEmpty,
@@ -667,7 +672,8 @@ public struct ChatView: View {
     /// reply, though its phase ends idle too.
     static func earnsEncouragement(from old: ChatViewModel.Phase, to new: ChatViewModel.Phase,
                                    messages: [ChatMessage], photoLimitNotice: String?) -> Bool {
-        guard old == .streaming || old == .sending, new == .idle, photoLimitNotice == nil else { return false }
+        guard old == .streaming || old == .sending, new == .idle, photoLimitNotice == nil,
+              messages.last.map(LessonCrisisGuard.applies(to:)) != true else { return false }
         return messages.filter { $0.role == .user }.count >= 2
             && messages.count >= 4
     }
@@ -915,10 +921,13 @@ struct MessageListView: View {
     private struct ThreadEnd: Equatable {
         let footer: Footer
         let latestIsBareFailure: Bool
+        /// The help card came in under the latest reply.
+        let latestNeedsSupport: Bool
     }
 
     private var threadEnd: ThreadEnd {
-        ThreadEnd(footer: footer, latestIsBareFailure: Self.isBareFailure(messages.last))
+        ThreadEnd(footer: footer, latestIsBareFailure: Self.isBareFailure(messages.last),
+                  latestNeedsSupport: messages.last?.needsSupport == true)
     }
 
     /// A reply that failed before any text arrived: its row is the failure
@@ -957,7 +966,7 @@ struct MessageListView: View {
     /// avatars carry Merc from there. (A one-exchange thread resumed from
     /// history shows it too — there it reads as an invitation to continue.)
     private var showsCoachIntro: Bool {
-        !lessonStyle && messages.count <= 2
+        !lessonStyle && messages.count <= 2 && !messages.contains(where: \.needsSupport)
     }
 
     var body: some View {
@@ -1051,19 +1060,21 @@ struct MessageListView: View {
                                     perform(scroll.policy.latestMessageMoved(minY: minY), proxy: proxy)
                                 }
                             }
+                            if message.needsSupport { supportCard(for: message) }
                             #else
                             let isFocal = message.id == focalAssistantId
                             // One live Merc at a time: while the coach intro is up
                             // it carries the thinking/speaking motion and the
                             // message avatars stay neutral; after it collapses the
                             // latest assistant avatar becomes the live one.
-                            let isLive = isFocal && !showsCoachIntro
+                            let isLive = isFocal && !showsCoachIntro && !message.needsSupport
                             let cardMessage = cardHosts[message.id].flatMap { owner in
                                 owner == message.id ? message : messages.first(where: { $0.id == owner })
                             }
                             MessageBubbleView(
                                 message: message,
                                 onReport: { reason in onReport(message, reason) },
+                                showsReport: true,
                                 lessonStyle: lessonStyle,
                                 showAvatar: !lessonStyle,
                                 avatarMood: isLive ? mercMood : .neutral,
@@ -1093,7 +1104,9 @@ struct MessageListView: View {
                             // Merc's newest follow-up). Its arrival scrolls
                             // nothing: the answer stays where the student is
                             // reading.
-                            if let cardMessage {
+                            if message.needsSupport {
+                                supportCard(for: message)
+                            } else if let cardMessage {
                                 coachCard(for: cardMessage)
                             }
                             #endif
@@ -1304,6 +1317,13 @@ struct MessageListView: View {
                 if let line = ChatAnnouncement.helpChange(from: old, to: new) {
                     AccessibilityNotification.Announcement(line).post()
                 }
+            }
+            // The help card, once, when it comes in with a reply: not again on
+            // a redraw, nor when a saved chat opens with one.
+            .onChange(of: SupportArrival(latest: messages.last)) { old, new in
+                guard new.isArrival(after: old) else { return }
+                AccessibilityNotification.Announcement(CrisisCardCopy.announcement).post()
+                if let id = new.id { showSupportCard(under: id, proxy: proxy) }
             }
             // The interactive left the thread from above the reading place
             // (a crisis line arrived): a reply held at its top stays there.
@@ -1676,6 +1696,37 @@ struct MessageListView: View {
         return cardPresentation(owner, card: card, actions: coachActions).showsWords && CoachCardFace(card).says(message.content)
     }
 
+    /// The help card just came in: put it in view (its top, when it is taller
+    /// than the list), with the keyboard out of its way. No motion.
+    private func showSupportCard(under id: UUID, proxy: ScrollViewProxy) {
+        #if os(iOS)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+        Task {
+            // Once laid out, and again once the keyboard is gone.
+            for wait in [50, 400] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                proxy.scrollTo(Self.supportCardId(id), anchor: .top)
+            }
+        }
+    }
+
+    private static func supportCardId(_ id: UUID) -> String { "crisis-card-\(id)" }
+
+    /// The help card under a reply the server read as a crisis.
+    private func supportCard(for message: ChatMessage) -> some View {
+        CrisisResourcesCard()
+            .frame(maxWidth: 560, alignment: .leading)
+            #if os(macOS)
+            .padding(.horizontal, NightRowMetrics.gutter)
+            #else
+            .padding(.horizontal, BrandSpacing.lg)
+            #endif
+            .padding(.vertical, BrandSpacing.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .id(Self.supportCardId(message.id))
+    }
+
     /// The "Merc asks" card under an answer, if it has one to draw.
     @ViewBuilder
     private func coachCard(for message: ChatMessage) -> some View {
@@ -1889,7 +1940,7 @@ struct MessageListView: View {
     static func offersExplainMore(phase: ChatViewModel.Phase, messages: [ChatMessage]) -> Bool {
         guard case .idle = phase else { return false }
         guard let last = messages.last else { return false }
-        guard last.role == .assistant else { return false }
+        guard last.role == .assistant, !last.needsSupport else { return false }
         guard !last.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return false
         }

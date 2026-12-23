@@ -239,11 +239,16 @@ struct CoachWireTranscriptDecodingTests {
 struct CoachWireTranscriptRequestTests {
 
     /// The recorded request, with the capability token for THIS platform
-    /// (the transcript was recorded as an iPhone).
+    /// (the transcript was recorded as an iPhone), and `safety_v1`, which
+    /// this build declares and the recording predates.
     private func expected(_ step: [String: Any]) throws -> [String: Any] {
         var body = try #require(step["request"] as? [String: Any])
         if let caps = body["capabilities"] as? [String] {
-            body["capabilities"] = caps.map { $0 == "platform_ios" ? ClientCapabilities.platform : $0 }
+            var tokens = caps.map { $0 == "platform_ios" ? ClientCapabilities.platform : $0 }
+            if !tokens.contains(ClientCapabilities.safetyV1), let platform = tokens.firstIndex(of: ClientCapabilities.platform) {
+                tokens.insert(ClientCapabilities.safetyV1, at: platform + 1)
+            }
+            body["capabilities"] = tokens
         }
         return body
     }

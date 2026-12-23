@@ -1,7 +1,7 @@
 # Relay changes (R2 fixes)
 
 What changed on the server that whoever runs it needs to know. The wire is in `docs/spec-r2/API.md`,
-every variable in `docs/DEPLOY.md`.
+every variable in `docs/DEPLOY.md`. Nothing here is deployed yet: read "Safety and privacy" below before you do.
 
 ## Limits
 
@@ -50,3 +50,53 @@ Every model call passes the same checks, in this order. A refused call costs not
   `unaudited_*` (sent as "AI-written, not checked").
 - An item written by this version, graded by an older process during a deploy, can show no explanation. Shipped
   apps don't use this route.
+
+## Safety and privacy (pass 3)
+
+### What changes on deploy
+
+1. **Chats are deleted after 30 days, not 90.** The purge runs every 5 minutes. **The first run deletes every stored message older than 30 days, for good.** Reports stay 180 days.
+2. **A photo is deleted when its reply is finished**; one that never gets a reply goes after 1 hour. Merc can't see an earlier photo in a later turn any more.
+3. **Prompts:** new persona rules (safety rules 2 and 3), both hotlines for a student pressed for pictures (rule 7), and a topic rule for Debate and Discussion in both prompt versions. The prompt cache is written again once.
+4. **`safety_v1` clients** get the safety frame (twice when the student's own words are a crisis: before the first text and at the end). No shipped app sends that capability. Contract: `CONTRACT-PASS2-3.md` section 3; details in `docs/spec-r2/API.md`, "Safety turns".
+5. **Every client, shipped apps included:** a plain "I'm 11" gets a fixed reply with no model call and nothing stored. That thread stays closed; a new chat works.
+6. `/api/report` accepts `surface: "card"` with `cardId`.
+
+There is no database migration.
+
+### Railway variables to check first
+
+A variable that is already set wins over the new default. Remove these, or set them to the value shown:
+
+| Variable | New default | Set to anything longer |
+|---|---|---|
+| `MESSAGE_RETENTION_DAYS` | 30 | chats outlive what the privacy page says |
+| `IMAGE_RETENTION_HOURS` | 1 | unanswered photos do |
+| `PHOTO_REATTACH_TURNS` | 0 | 1 to 20 keeps answered photos |
+| `REPORT_RETENTION_DAYS` | 180 (unchanged) | reports do |
+| `PRACTICE_JOB_RETENTION_HOURS` | 24 (unchanged) | practice sets do |
+| `USAGE_RETENTION_DAYS`, `LESSON_EVENTS_RETENTION_DAYS` | 400 (unchanged) | those rows do |
+| `NETWORK_COUNT_RETENTION_DAYS` | 2 (unchanged) | those rows do |
+| `SESSION_RETENTION_DAYS` | 365 (unchanged) | idle sessions do |
+
+`0` or `off` turns a purge off, so data is never deleted. `SCHEDULER_ENABLED=0` turns all of them off, and nothing warns about that one. At boot the server logs "retention is longer than the privacy page says" or "photos are kept after their reply" for the others.
+
+I have not looked at what is set on Railway.
+
+### Order
+
+1. Legal review of `drafts/safety.md`.
+2. Decide whether chats of 30 to 90 days are needed for anything; they are gone after step 4.
+3. Check the variables above.
+4. Deploy the relay. The pages in `public/` and `web/app.html` go with it.
+5. In the log, check that neither warning is there and that `scheduler: frequent purge` shows a count for `messages`.
+6. Publish `marketing/` (privacy, support, trust). Not before step 4: the pages would promise deletions that don't happen yet.
+7. Ship the app with `safety_v1`. Its own screens still say 90 days and 24 hours (`OnboardingSteps.swift`, `PrivacyChoicesView.swift`); change them in the same release.
+
+### To go back
+
+Redeploy the previous build. Messages and photos already deleted don't come back. The privacy page has to go back too, since that build keeps chats for 90 days.
+
+### After deploy, with real calls
+
+`npm run safety` against a local relay with a key (evals/README.md). The mock can't show whether the model writes the field, picks the right kind, or keeps to the persona rules.

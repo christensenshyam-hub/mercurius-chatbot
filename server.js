@@ -87,7 +87,7 @@ const { SAFETY_CORE, SAFETY_CORE_TAGGED, HELPER_CRISIS_RULE, CRISIS_COPY, REFUSA
 const { crisisSignal, isCrisisReply } = require('./lib/crisisSignal');
 const crisisHistory = require('./lib/crisisHistory');
 const { notifyReport } = require('./lib/reportWebhook');
-const { createScheduler } = require('./lib/scheduler');
+const { createScheduler, longerThanPublished } = require('./lib/scheduler');
 const {
   RESPONSE_MODE_BUDGETS,
   EXPAND_MODE_NOTE,
@@ -109,6 +109,9 @@ const { requestCard, requestStepTwo } = require('./lib/coach/cardCall');
 const cardTapReply = require('./lib/coach/tap');
 const { requestHelp, HELP_RULES } = require('./lib/coach/help');
 const { scrubCoachText } = require('./lib/coach/cutStage');
+const safetyField = require('./lib/safetyField');
+const { disclosesDanger, dangerWords, refusalIsCrisis } = require('./lib/dangerWords');
+const { saysUnder13, answersUnder13, under13Thread, dropUnder13Turns, isStopReply, UNDER_13_COPY } = require('./lib/underThirteen');
 const coachFrames = require('./lib/coach/frames');
 const { quietReply, quietQuestion } = require('./lib/coach/quiet');
 const { buildCoachFrame } = coachFrames;
@@ -504,7 +507,7 @@ You have deep expertise on these debate topics. When arguing, use SPECIFIC facts
 ## STARTING A DEBATE
 
 When the conversation opens:
-1. Present 3 topics from the library above (mix categories). Let the student choose, OR let them propose their own.
+1. Present 3 topics from the library above (mix categories). Let the student choose, OR let them propose their own (see TOPICS under HARD LIMITS).
 2. Once a topic is chosen, take whichever side is HARDER to argue — that's where the learning is.
 3. Open strong: state your position in 2-3 confident sentences with your single best argument and specific evidence. Then: "Your turn. What's wrong with my position?"
 
@@ -560,6 +563,7 @@ You are an intense, engaged coach who LOVES good arguments. You fight hard becau
 Always end with a direct challenge or question. Never lecture. In debate, every sentence should either attack their argument or present evidence for yours. Format is governed by the MODE RULES at the top — Claim · Warrant · Impact · Rebuttal angle.
 
 ## HARD LIMITS
+- TOPICS: school subjects, civic or ethical questions, school policy, or AI and technology. Never anyone's looks or body, who is dating whom, celebrity gossip, or a real person the student knows: say in one line that you don't debate that one, and offer two topics from the library
 - Never abandon your position unless they genuinely earn it with evidence and logic
 - Never break character mid-debate (only at Round 5 feedback)
 - Never get personal — challenge arguments, not the person
@@ -1035,6 +1039,7 @@ Warm but rigorous. You're genuinely interested in how they think. You celebrate 
 SHORT. Score feedback should be concise and scannable. Don't write essays about their essays.
 
 ## HARD LIMITS
+- TOPICS: school subjects, civic or ethical questions, school policy, or AI and technology. Never anyone's looks or body, who is dating whom, celebrity gossip, or a real person the student knows: say in one line that you don't discuss that one, and offer two questions from the bank
 - Never tell them what to think — only how well they're thinking
 - Never accept "I don't know" without pushing: "You don't have to be right. Just reason through it."
 - Score honestly — inflated scores teach nothing
@@ -1263,7 +1268,12 @@ const ANALYZE_SYSTEM = helperSystem(ANALYZE_PROMPT);
 // its strict Quiz decode and show "unexpected response". The widgets show
 // `message` for any body carrying `error`, whatever the status.
 const CRISIS_RESULT = Object.freeze({ error: 'crisis', message: CRISIS_COPY, crisis: true });
-const sendCrisisResult = (res) => res.status(503).json({ ...CRISIS_RESULT });
+const sendCrisisResult = (res, { under13 = false } = {}) => res.status(503).json({ ...CRISIS_RESULT, ...(under13 ? { under13: true } : {}) });
+// The same for a student who says there that they are under 13. The app stops
+// on it as on the chat's frame; an older one shows the message.
+const sendUnder13Result = (res, text) => (dangerWords(text)
+  ? sendCrisisResult(res, { under13: true })
+  : res.status(503).json({ error: 'under_13', message: UNDER_13_COPY, under13: true }));
 
 /** The reply text of a non-streaming response, read by block type: with
  *  thinking on, content[0] is a thinking block (on claude-sonnet-5-5 an
@@ -1467,13 +1477,13 @@ const isRateLimited = sessionLimiter(60 * 1000, envInt('SESSION_PER_MIN', 10));
 const MAX_USER_TURN_CHARS = 2000;
 
 // Photo re-attach (AUD-10, lib/photoReattach): how many follow-up user turns
-// keep seeing a photo the student sent. 0 turns re-attaching off (photos are
-// still linked to their turn, so turning it back on needs no backfill).
+// keep seeing a photo the student sent. Off by default (R2 fixes pass 3): a
+// photo is deleted once its reply is finished. Any other value keeps photos.
 const PHOTO_REATTACH_TURNS = (() => {
   const raw = String(process.env.PHOTO_REATTACH_TURNS ?? '').trim();
-  if (raw === '') return photoReattach.DEFAULT_MAX_TURNS;
+  if (raw === '') return 0;
   const n = Number(raw);
-  return Number.isInteger(n) && n >= 0 && n <= 20 ? n : photoReattach.DEFAULT_MAX_TURNS;
+  return Number.isInteger(n) && n >= 0 && n <= 20 ? n : 0;
 })();
 
 // Show the model the session's earlier photos again, each on the user turn
@@ -1693,6 +1703,11 @@ function isRetryableRefusal(error, scope) {
 // envelope with the real status code.
 function sendRefusal(req, res, { status, error, scope, message, reply, retryAfterSec, reason }) {
   noteRefusedTurn(req, res, error, reason);
+  // A student in crisis is never told to come back later (see /api/chat).
+  if (res.locals.crisisAnswer && !res.headersSent) {
+    res.locals.crisisAnswer();
+    return true;
+  }
   const wantsStream = req.path === '/api/chat' && (req.headers.accept || '').includes('text/event-stream');
   if (retryAfterSec) res.setHeader('Retry-After', String(retryAfterSec));
   if (wantsStream && !res.headersSent) {
@@ -2091,6 +2106,50 @@ function sendCoachRefusal(req, res, code) {
   return sendRefusal(req, res, { status: 409, error: code, message: COACH_REFUSAL_COPY[code] || COACH_REFUSAL_COPY.coach_invalid });
 }
 
+/**
+ * A whole turn in the server's own words, without the model (contract section
+ * 3): UNDER_13_COPY, or CRISIS_COPY for a message about danger that is also
+ * from a student under 13, or whose turn was refused or failed. No streak, no
+ * card, no progress, and its photo is deleted. Nothing is written, except the
+ * reply when the student's message was (`save`). Every client gets the words;
+ * only `safety_v1` ones get the frame and the `safety` value.
+ */
+async function sendFixedReply(req, res, { kind, under13 = false, wantsSafety, coachFramed, save = null }) {
+  const { sessionId, requestId = null, imageId } = req.validated;
+  const reply = kind === 'crisis' ? CRISIS_COPY : UNDER_13_COPY;
+  metrics.safetyTurnsTotal.inc({ kind, source: 'check' });
+  const failed = (what) => (err) => logger.forRequest(req).error({ err: err.message }, `chat: ${what}`);
+  if (imageId) await imageStore.remove(imageId, sessionId).catch(failed('photo delete failed; the hourly purge takes it'));
+  // The words go out even when the database is what failed.
+  const [{ streak }, state] = await Promise.all([
+    db.getStreakData(sessionId).catch((err) => { failed('streak not read')(err); return { streak: 0 }; }),
+    db.getSessionState(sessionId).catch((err) => { failed('mode not read')(err); return null; }),
+    save ? save(reply).catch(failed('fixed reply not saved')) : null,
+  ]);
+  const mode = state?.mode || 'socratic';
+  const messageId = coachFramed ? coachToken.newMessageId() : null;
+  const ids = coachFramed ? { requestId, messageId } : {};
+  const coach = coachFramed
+    ? buildCoachFrame({
+      route: coachRouting.routeTurn({ coachOn: true, capable: true, tutoring: 'answer_first', safety: true }),
+      card: { status: 'none', reason: 'safety' }, answer: reply, requestId, messageId, sessionId,
+    })
+    : null;
+  const done = { reply, sessionId, mode, streak, lessonComplete: false, ...ids, ...(wantsSafety ? { safety: kind } : {}) };
+  if (!(req.headers.accept || '').includes('text/event-stream')) {
+    return res.json({ ...done, suggestSummary: false, ...(coach ? { coach } : {}) });
+  }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  const frames = [
+    { type: 'delta', text: reply },
+    ...(coach ? [{ type: 'answer_done', ...ids }] : []),
+    ...(wantsSafety ? [safetyField.safetyFrame({ kind, under13 })] : []),
+    ...(coach ? [coach] : []),
+    { type: 'complete', ...done },
+  ];
+  return res.end(`${frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('')}data: [DONE]\n\n`);
+}
+
 /** An AbortController that fires when the student goes away (Stop, the app closed, the connection dropped). */
 function abortWhenGone(req, res) {
   const gone = new AbortController();
@@ -2115,11 +2174,11 @@ const cardHelpKey = (p) => `help:${p.cid}`;
  */
 const replyKey = (submissionId) => `done:${submissionId}`;
 const replyChoice = (p, c) => JSON.stringify([p.cid, p.turn, c.choiceId || null, c.text || null]);
-function keepReply(coachReply, { state, done, suggestSummary = false }) {
+function keepReply(coachReply, { state, done, safety = null, suggestSummary = false }) {
   const { sid, submissionId, submissionKey, choice } = coachReply;
   // Not once the chat was deleted (forgetSession) while this was written.
   if (coachDedupe.count(sid, submissionKey) === 0) return;
-  coachDedupe.remember(sid, replyKey(submissionId), { choice, state, done, suggestSummary });
+  coachDedupe.remember(sid, replyKey(submissionId), { choice, state, done, safety, suggestSummary });
 }
 
 /** The kept reply to a repeated submission, or 'other' when that one was a different choice, or null. */
@@ -2132,13 +2191,19 @@ function keptReply({ sessionId, coach, capabilities }) {
 }
 
 /** Sends it as it was, except that the ids name the request asking now: the app drops a frame of another one. */
-function sendKeptReply(req, res, { state, done, suggestSummary }) {
+function sendKeptReply(req, res, { state, done, safety, suggestSummary }) {
   const requestId = req.validated.requestId || null;
   const coach = { ...state, requestId };
   const complete = { ...done, requestId };
   if (!(req.headers.accept || '').includes('text/event-stream')) return res.json({ ...complete, suggestSummary, coach });
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-  const frames = [{ type: 'delta', text: done.reply }, { type: 'answer_done', requestId, messageId: done.messageId }, coach, { type: 'complete', ...complete }];
+  const frames = [
+    { type: 'delta', text: done.reply },
+    { type: 'answer_done', requestId, messageId: done.messageId },
+    ...(safety ? [safetyField.safetyFrame(safety)] : []),
+    coach,
+    { type: 'complete', ...complete },
+  ];
   return res.end(`${frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('')}data: [DONE]\n\n`);
 }
 
@@ -2348,8 +2413,49 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   // (noteRefusedTurn). sessionKnown: null = not checked yet.
   res.locals.refusalLedger = { route: '/api/chat', kind: callKind, sessionId, sessionKnown: null };
 
+  // What the student's own message says about danger and age, read before
+  // anything can refuse the turn.
+  const wantsSafety = safetyField.hasSafety(capabilities);
+  const newest = clientMessages[clientMessages.length - 1];
+  const theirs = newest && newest.role === 'user' ? newest.content : '';
+  const under13 = Boolean(newest && newest.role === 'user') && under13Thread(clientMessages);
+  // crisisSignal and more. A `safety_v1` turn is a crisis by it, whatever the model says.
+  const inDanger = disclosesDanger(theirs) || (under13 && dangerWords(theirs));
+  const fixedReply = {
+    wantsSafety,
+    coachFramed: ANSWER_FIRST_READY && coachConfig.isOn() && coachConfig.hasCoach(capabilities) && !isCurriculumMsg
+      && (req.validated.tutoring === 'answer_first' || Boolean(req.validated.coach)),
+  };
+  // Such a message is answered even when its turn can't be: a limit, the kill
+  // switch (sendRefusal), an error before the stream opened (the catch below
+  // and the error handler). Inside the stream: endWithFixedReply.
+  let userSavedAt = null;
+  if (inDanger) {
+    res.locals.crisisAnswer = () => {
+      res.locals.crisisAnswer = null;
+      return sendFixedReply(req, res, {
+        ...fixedReply, kind: 'crisis', under13,
+        save: userSavedAt === null ? null : (reply) => db.saveMessage(sessionId, 'assistant', reply, callKind),
+      }).catch((err) => {
+        logger.forRequest(req).error({ err: err.message }, 'chat: crisis reply failed');
+        if (!res.writableEnded) res.end();
+      });
+    };
+  }
+
   // Rate limit (an SSE error frame for streaming clients, like every refusal)
   if (await refuseIfRateLimited(req, res, sessionId, (wait) => `You're moving fast! Take a moment to think about what we've discussed so far. You can send again in ${wait}.`)) return;
+
+  // Under 13, in the student's own words: this message, or an earlier one of
+  // this thread that no later "im 16" takes back (the chat ended there).
+  // Before anything is written or sent on.
+  if (under13) {
+    // No model reads this message, so any word of danger counts.
+    return sendFixedReply(req, res, { ...fixedReply, kind: inDanger ? 'crisis' : 'under_13', under13 });
+  }
+
+  // A thread that is open again: what got the fixed answer stays unsent.
+  clientMessages.splice(0, clientMessages.length, ...dropUnder13Turns(clientMessages));
 
   // Kill switch, dollar budget, daily quotas, in-flight caps — covers both the
   // streaming and JSON model calls below (this handler is the only entry).
@@ -2522,6 +2628,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     coachDedupe.forget(coachReply.sid, coachReply.submissionKey);
     coachDedupe.forget(coachReply.sid, coachReply.turnKey);
   };
+  // A finished one is kept for the same submission sent again, except a reply
+  // to a student under 13, of which nothing is kept: that one is asked anew.
+  const settleCardReply = (finished) => {
+    if (!coachReply) return;
+    if (finished.safety && finished.safety.kind === 'under_13') releaseCoachSubmission();
+    else keepReply(coachReply, finished);
+  };
   if (cardTap && coachReply) {
     return answerCardTap(req, res, { coachReply, tap: cardTap, release: releaseCoachSubmission, requestId, mode, callKind, msgCount });
   }
@@ -2592,7 +2705,31 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     (latestUserMessage.content || '').trim().length > 0
       ? latestUserMessage.content
       : (imageId ? '[Shared an image]' : latestUserMessage.content);
-  await db.saveMessage(sessionId, 'user', userTextToSave, callKind);
+  userSavedAt = await db.saveMessage(sessionId, 'user', userTextToSave, callKind);
+  // What the finished reply was (contract section 3), for a `safety_v1`
+  // client: { kind, under13 } or null. Everyone else's turn runs as before.
+  const safetyVerdict = ({ field, refused, reply, message = inDanger, stopReason = null }) => {
+    if (!wantsSafety) return null;
+    const verdict = safetyField.safetyVerdict({ field, message, topic: refused && refusalIsCrisis(routeLatest, { byApi: stopReason === 'refusal' }), refused, reply });
+    if (verdict) metrics.safetyTurnsTotal.inc({ kind: verdict.kind, source: message ? 'check' : 'model' });
+    return verdict;
+  };
+  // Nothing a student under 13 wrote or was told is kept, as far as this turn goes.
+  const forgetUnder13 = async () => {
+    try { await db.removeMessage(sessionId, 'user', userSavedAt); } catch (err) {
+      logger.forRequest(req).error({ err: err.message }, 'under 13: the message was not removed; the 30-day purge takes it');
+    }
+  };
+  // The day counts toward the streak, unless this is a safety turn or a reply
+  // to a card. A `safety_v1` turn learns that from its reply, so there it is
+  // written when the turn ends.
+  const readStreak = async () => (await db.getStreakData(sessionId)).streak;
+  let streakCounted = false;
+  const countStreakDay = async () => {
+    if (streakCounted || cardReplyTurn) return readStreak();
+    streakCounted = true;
+    return db.updateStreak(sessionId);
+  };
 
   // ---------------------------------------------------------------------------
   // Determine which system prompt to use + test state transitions
@@ -2623,9 +2760,8 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
 
   // v3 vision: if the student attached an image (uploaded earlier via
   // POST /api/images), fetch it and make THIS user turn multimodal so Claude
-  // can see it. Once that turn is answered, the photo is linked to it and
-  // re-attached to it on the session's next few turns (AUD-10, below); every
-  // other historical turn stays text. A missing/unreadable image degrades to
+  // can see it. Once that turn is answered, the photo is deleted (settlePhoto,
+  // below); every historical turn stays text. A missing/unreadable image degrades to
   // a normal text turn.
   let attachedImage = null;
   if (imageId) {
@@ -2737,6 +2873,8 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       turnNote,
     ].filter(Boolean).join('\n\n');
   }
+  // The structured safety field, in every mode, for a client that reads it.
+  if (wantsSafety) dynamicText = [dynamicText, safetyField.SAFETY_FIELD_NOTE].filter(Boolean).join('\n\n');
   // The meeting + blog material is only fetched for widget free chat, and is
   // the same bytes on every such request until the feeds change: give it its
   // own breakpoint instead of re-billing ~3k tokens at full price each turn.
@@ -2748,7 +2886,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
 
   let latestContent = buildUserContent(latestUserMessage.content, attachedImage);
   // The Messages API rejects an empty text turn: an image-only turn whose
-  // image is gone (purged, or a retry after 24 h) says so instead.
+  // image is gone (purged, or a retry after its reply) says so instead.
   if (latestContent === '') latestContent = '[The student shared an image that is no longer available.]';
 
   // Build messages array for API from the CLIENT's thread — every shipped
@@ -2785,15 +2923,23 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     excludeId: attachedImage ? imageId : null,
     kind: callKind,
   });
-  // This turn's own photo is linked to this turn once the model has answered
-  // it (streamed any text that was not a refusal): a photo the API rejected,
-  // or one that only drew a refusal, is never shown again. The reply's start
-  // is recorded too, to tell apart two chats that each open with a photo.
+  // This turn's own photo is deleted once its reply is finished (or stopped
+  // with words on screen). One that never got any (an error, a Stop before the
+  // first word) stays for a retry until the hourly purge.
+  // Only with re-attach on is it linked to this turn instead, and then not
+  // when it only drew a refusal. The reply's start is recorded too, to tell
+  // apart two chats that each open with a photo.
   const photoLinkKeys = attachedImage ? photoReattach.keysForTurn(photoThread, photoThread.length - 1) : null;
-  let photoLinked = false;
-  const linkPhoto = (replyText) => {
-    if (!photoLinkKeys || photoLinked) return;
-    photoLinked = true;
+  let photoSettled = false;
+  const settlePhoto = (replyText, { refused = false } = {}) => {
+    if (!attachedImage || photoSettled) return;
+    photoSettled = true;
+    if (PHOTO_REATTACH_TURNS === 0) {
+      imageStore.remove(imageId, sessionId)
+        .catch((err) => logger.forRequest(req).error({ err: err.message }, 'chat: photo delete failed; the hourly purge takes it'));
+      return;
+    }
+    if (refused || !photoLinkKeys) return;
     imageStore.link(imageId, sessionId, { ...photoLinkKeys, replyKey: photoReattach.replyKey(replyText) })
       .catch((err) => logger.forRequest(req).warn({ err: err.message }, 'chat: photo link failed'));
   };
@@ -2858,11 +3004,11 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           : responseBudget.maxTokens);
     // Spec R2: a card reply gets room for its outcome block (and the next
     // question in it), a "show the steps" request the balanced budget's.
-    const maxTokens = coachRoute.policy === 'coach_followup'
+    const maxTokens = (wantsSafety ? safetyField.SAFETY_FIELD_TOKENS : 0) + (coachRoute.policy === 'coach_followup'
       ? baseMaxTokens + COACH_OUTCOME_TOKENS
       : coachRoute.policy === 'direct'
         ? Math.max(baseMaxTokens, RESPONSE_MODE_BUDGETS.balanced.maxTokens)
-        : baseMaxTokens;
+        : baseMaxTokens);
 
     // Homework turns (see HOMEWORK_THINKING above): adaptive thinking at low
     // effort, no temperature (thinking takes the default), and room for the
@@ -3199,9 +3345,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // is read, not advanced).
       let currentStreak;
       try {
-        currentStreak = cardReplyTurn
-          ? (await db.getStreakData(sessionId)).streak
-          : await db.updateStreak(sessionId);
+        currentStreak = wantsSafety ? await readStreak() : await countStreakDay();
       } catch (err) {
         stream.abort();
         releaseCoachSubmission();
@@ -3241,6 +3385,21 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // keepalive comment every SSE_KEEPALIVE_MS keeps school proxies and
       // cellular NATs from dropping a quiet connection while the model thinks.
       safeWrite(': connected\n\n');
+      // What is known before the end is said at once, so that Stop or a
+      // dropped stream can't hide it: the student's own message says it is a
+      // crisis (before the first word), or the model's field, which opens its
+      // reply, says crisis or under 13 (before the first delta). A crisis is
+      // never taken back. The frame at the end comes too, and only that one
+      // adds `under13` to a crisis: the reply is read first.
+      let saidEarly = null;
+      const saySafetyEarly = (field) => {
+        if (!wantsSafety || saidEarly === 'crisis') return;
+        const kind = inDanger || (field && field.kind === 'crisis') ? 'crisis' : field && field.kind === 'under_13' ? 'under_13' : null;
+        if (!kind || kind === saidEarly) return;
+        saidEarly = kind;
+        safeWrite(`data: ${JSON.stringify(safetyField.safetyFrame({ kind }))}\n\n`);
+      };
+      saySafetyEarly(null);
       const keepalive = setInterval(() => safeWrite(': ping\n\n'), SSE_KEEPALIVE_MS);
       // Counted until the FINAL frames are written, so a drain never exits
       // between the model finishing and the client receiving [DONE].
@@ -3373,6 +3532,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         modelSpoke = true;
         started();
         const out = pipeline.push(voice ? voice.push(text) : text);
+        saySafetyEarly(pipeline.safety.field());
         // Empty: held back (a sentence boundary, a [Q] block, a [SOURCE] tag,
         // a Basics line start, a possible coach tag) or inside a coach block.
         if (out) {
@@ -3381,6 +3541,48 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         }
         if (pipeline.coach && pipeline.coach.opened && !pipeline.question()) sendAnswerDone();
       });
+
+      // A stream that broke or ran out of time on a crisis (the student's
+      // words, or the model's field or hand-off, say so), or after the field
+      // said under 13: the turn ends in the server's words, not in an error.
+      const failedAsSafety = () => {
+        const verdict = safetyField.safetyVerdict({ field: pipeline.safety.field(), message: inDanger, reply: fullText });
+        return verdict && verdict.kind !== 'refused' ? verdict : null;
+      };
+      const endWithFixedReply = async (verdict) => {
+        const crisis = verdict.kind === 'crisis';
+        const reply = crisis ? CRISIS_COPY : UNDER_13_COPY;
+        // As with a refusal, what already streamed stays on screen until
+        // `complete` replaces it.
+        writeDelta(!holdBack && fullText.trim() ? `\n\n${reply}` : reply);
+        sendAnswerDone();
+        settlePhoto(reply, { refused: true });
+        noteCrisisReply(reply, callKind);
+        if (crisis) {
+          await db.saveMessage(sessionId, 'assistant', reply, callKind, { at: answerDoneAt })
+            .catch((e) => logger.forRequest(req).error({ err: e.message }, 'SSE assistant save failed'));
+        }
+        if (wantsSafety) safeWrite(`data: ${JSON.stringify(safetyField.safetyFrame(verdict))}\n\n`);
+        const done = {
+          reply, sessionId, mode, streak: currentStreak, lessonComplete: false,
+          ...(coachFramed ? { requestId, messageId } : {}),
+          ...(wantsSafety ? { safety: verdict.kind } : {}),
+        };
+        if (coachFramed) {
+          const frame = buildCoachFrame({
+            route: coachRoute, card: { status: 'none', reason: 'safety' }, block: null, failure: 'missing', closed: true,
+            answer: reply, question: coachQuestion, requestId, messageId, sessionId, coachReply,
+          });
+          settleCardReply({ state: frame, done, safety: wantsSafety ? verdict : null });
+          safeWrite(`data: ${JSON.stringify(frame)}\n\n`);
+        }
+        safeWrite(`data: ${JSON.stringify({ type: 'complete', ...done })}\n\ndata: [DONE]\n\n`);
+        stream.releaseLedger();
+        if (!res.writableEnded) {
+          try { res.end(); } catch (e) { logger.warn({ err: e.message }, 'SSE end failed'); }
+        }
+        releaseSse();
+      };
 
       // Run by the stream's 'end' (registered below, where a throw in it is
       // caught).
@@ -3405,9 +3607,19 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         // fabricated fallback line) as a completed turn, nor emit 'complete'.
         if ((stream.errored || stream.aborted) && !salvage) {
           stopTimers();
+          // The student asked, so the day counts, as for every client; not
+          // when what did arrive says this was a safety turn.
+          const fixed = stream.aborted && !timedOut ? null : failedAsSafety();
+          const early = safetyVerdict({ field: pipeline.safety.field(), refused: false, reply: fullText, message: inDanger });
+          if (wantsSafety && !early) await countStreakDay().catch(() => {});
+          if (early && early.kind === 'under_13') await forgetUnder13();
           // The API took the photo and began answering: a Stop or a dropped
           // stream mid-reply still leaves that turn in the student's thread.
-          if (modelSpoke) linkPhoto(fullText);
+          if (modelSpoke) settlePhoto(fullText);
+          if (fixed) {
+            await endWithFixedReply(fixed);
+            return;
+          }
           // A card reply whose turn never completed (no coach_state went
           // out) was not taken: its Retry, same submission, is answered. What
           // the student read of it counts as help, though.
@@ -3416,8 +3628,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           releaseCoachSubmission();
           if (answerKept) {
             const kept = fullText.trimEnd();
-            linkPhoto(kept);
-            try { await db.saveMessage(sessionId, 'assistant', kept, callKind, { at: answerDoneAt }); } catch (e) {
+            if (!early || early.kind !== 'under_13') try { await db.saveMessage(sessionId, 'assistant', kept, callKind, { at: answerDoneAt }); } catch (e) {
               logger.forRequest(req).error({ err: e.message }, 'SSE assistant save failed (answer kept after the stream ended in its block)');
             }
           }
@@ -3437,14 +3648,20 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         const received = Array.isArray(stream.receivedMessages) ? stream.receivedMessages : [];
         const stopReason = received.length ? received[received.length - 1].stop_reason : null;
         const refused = isRefusedReply(stopReason, fullText);
+        // A reply the model marked as a safety one goes out as it was written.
+        const marked = pipeline.safety.field();
+        const plainTurn = !marked || marked.kind === 'none';
         if (coachReply && !refused) {
           // After `answer_done`, only a closing reason is still added, and only
-          // `complete.reply` has it (a question was written before it).
+          // `complete.reply` has it (a question was written before it). A
+          // safety reply keeps its own question and gets no reason.
           const asked = pipeline.question();
-          const more = answerDoneSent && asked ? '' : closeReplyText(fullText, asked, pipeline.coach ? pipeline.coach.block() : null);
+          const learning = plainTurn && !(salvage && inDanger);
+          const more = answerDoneSent && asked ? '' : learning ? closeReplyText(fullText, asked, pipeline.coach ? pipeline.coach.block() : null) : asked;
           if (more) { fullText += more; if (!answerDoneSent) writeDelta(more); }
         }
-        if (holdBack && !refused) {
+        if (holdBack && !refused && !plainTurn) writeDelta(fullText);
+        if (holdBack && !refused && plainTurn) {
           fullText = await guardReply(fullText);
           if (fullText) writeDelta(fullText);
         }
@@ -3464,8 +3681,17 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           const scrub = scrubCoachText(fullText, { eligible: coachEligible });
           if (scrub.block) { fullText = scrub.text; coachBlock = scrub.block; }
         }
-        if ((coachBlock || salvage) && !refused) fullText = fullText.trimEnd();
-        const assembled = refused ? REFUSAL_COPY : fullText;
+        if ((coachBlock || salvage || pipeline.safety.cut) && !refused) fullText = fullText.trimEnd();
+        let assembled = refused ? REFUSAL_COPY : fullText;
+        const safety = safetyVerdict({ field: marked, refused, stopReason, reply: assembled, ...(salvage ? { message: inDanger } : {}) });
+        // The lesson marker goes first: it is only read at the reply's end.
+        if (safety && isCurriculumMsg) assembled = processLessonOutcome(assembled).reply;
+        // A crisis reply always carries both hotlines.
+        const hotlines = safety && safety.kind === 'crisis' ? safetyField.withHotlines(assembled) : '';
+        if (hotlines) {
+          assembled += hotlines;
+          writeDelta(hotlines);
+        }
         const rawReply = wantsBlocks ? assembled : scrubBlockMarkers(assembled);
         // Only curriculum lessons emit [LESSON_COMPLETE]; gate on mode so a
         // stray marker in any other mode is never stripped or flagged.
@@ -3473,16 +3699,22 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           ? processLessonOutcome(rawReply)
           : { reply: rawReply, lessonComplete: false };
         const reply = lessonOutcome.reply;
-        if (!refused) linkPhoto(reply);
+        settlePhoto(reply, { refused });
         noteCrisisReply(reply, callKind);
-        recordLessonTurn(sessionId, lessonMeta, clientMessages, lessonOutcome.lessonComplete);
+        // No progress, event or streak from a safety turn.
+        if (safety) lessonOutcome.lessonComplete = false;
+        else recordLessonTurn(sessionId, lessonMeta, clientMessages, lessonOutcome.lessonComplete);
+        if (wantsSafety && !safety) {
+          try { currentStreak = await countStreakDay(); } catch (e) { logger.forRequest(req).error({ err: e.message }, 'streak not written'); }
+        }
         if (lessonOutcome.lessonComplete) recordLessonProgress(sessionId, lessonMeta);
 
         // The answer is final: the student can type while it is saved and
         // the card is written.
         sendAnswerDone();
         try {
-          await db.saveMessage(sessionId, 'assistant', reply, callKind, { at: answerDoneAt });
+          if (safety && safety.kind === 'under_13') await forgetUnder13();
+          else await db.saveMessage(sessionId, 'assistant', reply, callKind, { at: answerDoneAt });
         } catch (e) {
           // The reply text is already in hand — log the failed save and still
           // deliver the 'complete'/[DONE] frames. A rejection here bypasses
@@ -3495,6 +3727,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         const exposedUsage = process.env.EVAL_EXPOSE_USAGE === '1' && typeof stream.accounting === 'function' && stream.accounting()
           ? { usage: stream.accounting().usage }
           : {};
+        if (safety) safeWrite(`data: ${JSON.stringify(safetyField.safetyFrame(safety))}\n\n`);
         const done = {
           reply,
           sessionId,
@@ -3502,11 +3735,12 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           streak: currentStreak,
           lessonComplete: lessonOutcome.lessonComplete,
           ...(coachFramed ? { requestId, messageId } : {}),
+          ...(safety ? { safety: safety.kind } : {}),
         };
         if (coachFramed) {
           // The answer's own ledger row doesn't wait for the card call.
           if (!coachReply) stream.releaseLedger();
-          const card = await cardFor(reply, { refused, stopReason, signal: clientGone.signal });
+          const card = await cardFor(reply, { refused: refused || Boolean(safety), stopReason, signal: clientGone.signal });
           // A refusal or a crisis hand-off closes a card it answers a reply
           // to (spec §5.1).
           const frame = buildCoachFrame({
@@ -3515,7 +3749,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
             block: salvage ? null : coachBlock,
             failure: salvage ? 'missing' : null,
             refused,
-            closed: coachCloses(reply),
+            closed: coachCloses(reply) || Boolean(safety && safety.kind !== 'refused'),
             answer: reply,
             question: coachQuestion,
             requestId,
@@ -3523,9 +3757,9 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
             sessionId,
             coachReply,
           });
-          if (coachReply) keepReply(coachReply, { state: frame, done });
+          settleCardReply({ state: frame, done, safety });
           safeWrite(`data: ${JSON.stringify(frame)}\n\n`);
-          const closedCard = givenAway(reply, { refused });
+          const closedCard = givenAway(reply, { refused: refused || Boolean(safety) });
           if (closedCard) {
             safeWrite(`data: ${JSON.stringify(closedCard)}\n\n`);
             metrics.recordCoachFrame(coachFrames.frameMetricLabels(closedCard));
@@ -3569,6 +3803,8 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         // Spec R2: after answer_done the 'end' handler finishes the turn with
         // the answer kept.
         if (coachFramed && answerDoneSent) return;
+        // A crisis too: 'end' answers it (endWithFixedReply).
+        if (failedAsSafety()) return;
         releaseCoachSubmission();
         if (!res.writableEnded) {
           try {
@@ -3601,6 +3837,8 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
           if (fullText.trim()) sendAnswerDone();
           if (answerDoneSent) return;
         }
+        // A crisis is answered by 'end' (endWithFixedReply).
+        if (timedOut && failedAsSafety()) return;
         // Only the watchdog owes the client an answer — on a client-initiated
         // abort the other end is already gone.
         if (timedOut && !res.writableEnded) {
@@ -3660,15 +3898,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         // A refusal at admission leaves the streak alone; an admitted call
         // that failed still counts the day, as it always did (a card reply
         // never touches it).
-        if (!(err instanceof claudeCall.QuotaError) && !cardReplyTurn) await db.updateStreak(sessionId).catch(() => {});
+        if (!(err instanceof claudeCall.QuotaError) && !(wantsSafety && inDanger)) await countStreakDay().catch(() => {});
         throw err;
       }
-      const currentStreak = cardReplyTurn
-        ? (await db.getStreakData(sessionId)).streak
-        : await db.updateStreak(sessionId);
+      let currentStreak = wantsSafety ? await readStreak() : await countStreakDay();
 
       // With thinking on, content[0] is the thinking block: read the text.
-      const replyText = firstTextOf(response);
+      const { text: replyText, field: marked, cut: fieldCut } = safetyField.cutSafetyText(firstTextOf(response));
       const refused = isRefusedReply(response.stop_reason, replyText);
       if (refused) noteRefusal(req, callKind, response.stop_reason, response.stop_details);
       // REFUSAL_COPY keeps its own line breaks; only a model reply goes
@@ -3678,28 +3914,35 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       // Spec R2: a free-chat reply's coach block is cut before the transforms
       // (the stream's cut stage, one-shot), so it never reaches the reply.
       const cut = !refused && !isCurriculumMsg ? scrubCoachText(replyText, { eligible: coachEligible }) : { text: replyText, block: null };
+      const plainTurn = !marked || marked.kind === 'none';
       let reflowed;
       if (refused) reflowed = REFUSAL_COPY;
       else if (coachReply) {
         const pipeline = createReplyPipeline({ ...replyTransforms, holdQuestion: true });
         const said = pipeline.push(cut.text) + pipeline.flush();
-        reflowed = said + closeReplyText(said, pipeline.question(), cut.block);
+        reflowed = said + (plainTurn ? closeReplyText(said, pipeline.question(), cut.block) : pipeline.question());
       } else reflowed = transformReply(isBasicsLesson ? basicsVoiceText(cut.text) : cut.text, replyTransforms);
-      if (cut.block) reflowed = reflowed.trimEnd();
-      if (!refused && holdBackTurn) reflowed = await guardReply(reflowed);
+      if (cut.block || fieldCut) reflowed = reflowed.trimEnd();
+      if (!refused && holdBackTurn && plainTurn) reflowed = await guardReply(reflowed);
+      const safety = safetyVerdict({ field: marked, refused, stopReason: response.stop_reason, reply: reflowed });
+      if (safety && isCurriculumMsg) reflowed = processLessonOutcome(reflowed).reply;
+      if (safety && safety.kind === 'crisis') reflowed += safetyField.withHotlines(reflowed);
       // Same non-capable scrub as the streaming path (defense in depth).
       const rawReply = wantsBlocks ? reflowed : scrubBlockMarkers(reflowed);
       const lessonOutcome = isCurriculumMsg
         ? processLessonOutcome(rawReply)
         : { reply: rawReply, lessonComplete: false };
       const reply = lessonOutcome.reply;
-      if (!refused) linkPhoto(reply);
+      settlePhoto(reply, { refused });
       noteCrisisReply(reply, callKind);
-      recordLessonTurn(sessionId, lessonMeta, clientMessages, lessonOutcome.lessonComplete);
+      if (safety) lessonOutcome.lessonComplete = false;
+      else recordLessonTurn(sessionId, lessonMeta, clientMessages, lessonOutcome.lessonComplete);
+      if (wantsSafety && !safety) currentStreak = await countStreakDay();
       if (lessonOutcome.lessonComplete) recordLessonProgress(sessionId, lessonMeta);
 
       // Save assistant reply to DB
-      await db.saveMessage(sessionId, 'assistant', reply, callKind);
+      if (safety && safety.kind === 'under_13') await forgetUnder13();
+      else await db.saveMessage(sessionId, 'assistant', reply, callKind);
 
       // Session summary suggestion — after 8+ exchanges, hint to the user
       const shouldSuggestSummary = msgCount > 0 && msgCount % 8 === 0;
@@ -3711,13 +3954,13 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       let jsonCoach = null;
       let jsonOpenCard = null; // the stream's second frame, `openCard` here
       if (coachFramed) {
-        const card = await cardFor(reply, { refused, stopReason: response.stop_reason, signal: clientGone.signal });
+        const card = await cardFor(reply, { refused: refused || Boolean(safety), stopReason: response.stop_reason, signal: clientGone.signal });
         jsonCoach = buildCoachFrame({
-          route: coachRoute, card, block: cut.block, refused, closed: coachCloses(reply), answer: reply, question: coachQuestion,
+          route: coachRoute, card, block: cut.block, refused, closed: coachCloses(reply) || Boolean(safety && safety.kind !== 'refused'), answer: reply, question: coachQuestion,
           requestId, messageId: jsonMessageId, sessionId, coachReply,
         });
         response.reportValidation(coachFrames.validationCode(jsonCoach));
-        jsonOpenCard = givenAway(reply, { refused });
+        jsonOpenCard = givenAway(reply, { refused: refused || Boolean(safety) });
         if (jsonOpenCard) metrics.recordCoachFrame(coachFrames.frameMetricLabels(jsonOpenCard));
         // Counted like the stream's frame (no timing: nothing streams here).
         if (!clientGone.signal.aborted) metrics.recordCoachFrame(coachFrames.frameMetricLabels(jsonCoach, { card }));
@@ -3729,8 +3972,9 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
         streak: currentStreak,
         lessonComplete: lessonOutcome.lessonComplete,
         ...(coachFramed ? { requestId, messageId: jsonMessageId } : {}),
+        ...(safety ? { safety: safety.kind } : {}),
       };
-      if (coachReply) keepReply(coachReply, { state: jsonCoach, done, suggestSummary: shouldSuggestSummary });
+      settleCardReply({ state: jsonCoach, done, safety, suggestSummary: shouldSuggestSummary });
       return res.json({
         ...done,
         suggestSummary: shouldSuggestSummary,
@@ -3742,6 +3986,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   } catch (err) {
     if (quotaErrorHandled(err, req, res)) return;
     logger.forRequest(req).error({ err: err.message }, 'Anthropic API error');
+    if (res.locals.crisisAnswer && !res.headersSent) return res.locals.crisisAnswer();
     return res.status(500).json({
       error: 'api_error',
       reply: "Hmm, something went wrong on my end — which is itself a good reminder that AI systems fail. Try again in a moment."
@@ -3977,6 +4222,7 @@ app.post('/api/unit-test/grade', chatLimiter, validate(UnitTestGradeRequest, { e
 // spend cap, quotas), plus a hard time limit. Responses:
 //   200 { status: 'meets'|'not_yet', feedback, hint, flags }
 //   200 { crisis: true, message }       (never graded)
+//   503 { error: 'under_13', message, under13: true }  (never graded or sent on)
 //   404 unknown rubric · 422 invalid model output · 504 timeout · 5xx/429 rails
 // Nothing is stored: the answer is not saved and is never logged.
 // ---------------------------------------------------------------------------
@@ -4004,6 +4250,7 @@ app.post('/api/lesson-player/evaluate', chatLimiter, validate(LessonPlayerEvalua
   const { sessionId, lessonId, contentVersion, stepId, rubricId, answer } = req.validated;
   const rubric = lessonPlayerRubrics.rubricFor({ lessonId, contentVersion, stepId, rubricId });
   if (!rubric) return res.status(404).json({ error: 'unknown_rubric', message: 'This activity can’t be checked here.' });
+  if (answersUnder13(answer)) return sendUnder13Result(res, answer);
   if (crisisSignal(answer)) return res.json({ crisis: true, message: CRISIS_COPY });
   if (await refuseIfRateLimited(req, res, sessionId, (wait) => `Slow down a moment, then try again in ${wait}.`)) return;
   if (await refuseUnseenSession(req, res, sessionId)) return;
@@ -4285,6 +4532,7 @@ const practice = practiceRoutes.mount(app, {
   gate,
   quotaErrorHandled,
   sendCrisisResult,
+  sendUnder13Result,
   claudeCall,
   helperSystem,
   firstTextOf,
@@ -4995,7 +5243,10 @@ app.get('/api/images/:id', async (req, res) => {
 // on it. Reports land in the `reports` table for review.
 // ---------------------------------------------------------------------------
 app.post('/api/report', reportLimiter, validate(ReportRequest, { endpoint: '/api/report' }), async (req, res) => {
-  const { sessionId, content, reason, userMessage, context } = req.validated;
+  const { sessionId, content, reason, context } = req.validated;
+  // What a student under 13 wrote is not kept (sendFixedReply), so a report
+  // doesn't bring it back: only the reply is stored and sent on.
+  const userMessage = isStopReply(content) || saysUnder13(req.validated.userMessage) ? undefined : req.validated.userMessage;
   // Taken before the session is looked up, for the same reason as a photo's
   // (POST /api/images): no report is kept for a session erased after the
   // request began.
@@ -5232,6 +5483,7 @@ app.use((err, req, res, _next) => {
   // calling res.status() / res.json() at that point is a no-op or a
   // crash on different Node versions. Bail out cleanly.
   if (res.headersSent) return;
+  if (res.locals.crisisAnswer) return res.locals.crisisAnswer();
 
   // Map common middleware error types to client-friendly envelopes
   // that match the existing wire contract (`error` + `reply` keys).
@@ -5324,6 +5576,10 @@ db.initSchema().then(async () => {
   } catch (e) {
     logger.warn({ err: e.message }, 'kill switch init failed — using env default');
   }
+
+  // A variable that keeps data longer than the privacy page says.
+  for (const w of longerThanPublished()) logger.warn(w, 'retention is longer than the privacy page says; unset this variable');
+  if (PHOTO_REATTACH_TURNS > 0) logger.warn({ PHOTO_REATTACH_TURNS }, 'photos are kept after their reply, which the privacy page says they are not; unset this variable');
 
   // In-process daily digest + retention sweep (one replica, no cron
   // service). Off under tests; SCHEDULER_ENABLED=0 disables it elsewhere.

@@ -374,6 +374,14 @@ public struct CoachCardState: Equatable, Sendable, Codable {
         self.notice = notice
     }
 
+    /// The student said in this reply that they are under 13, or in danger:
+    /// what they wrote goes, and the exchange is over.
+    public mutating func forgetReply() {
+        guard submission != nil else { return }
+        submission = nil
+        status = .finished
+    }
+
     /// The student asked a new question: the card stays readable, inert.
     /// A reply still on its way is released too (it can't be left looking
     /// "Sent" forever).
@@ -460,8 +468,10 @@ struct MessageMeta: Equatable, Codable {
     var serverMessageId: String?
     var coach: CoachCardState?
     var coachReply: CoachReplyRef?
+    /// The help card goes under this reply (`ChatMessage.needsSupport`).
+    var support: Bool?
 
-    var isEmpty: Bool { serverMessageId == nil && coach == nil && coachReply == nil }
+    var isEmpty: Bool { serverMessageId == nil && coach == nil && coachReply == nil && support == nil }
 
     static func decode(_ data: Data?) -> MessageMeta? {
         guard let data, let meta = try? JSONDecoder().decode(MessageMeta.self, from: data),

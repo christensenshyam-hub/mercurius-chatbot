@@ -60,7 +60,7 @@ public struct MacSettingsWindowView: View {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive, action: deleteData)
         } message: {
-            Text("This erases your chats, lessons, streak and progress on this Mac and on our server, and gives you a new anonymous ID. This can't be undone.")
+            Text(PrivacyDraftCopy.deleteAlert(studyAlso: false, device: "Mac"))
         }
         .modifier(DeleteFailureAlert(
             message: $deleteFailure,
@@ -119,13 +119,13 @@ public struct MacSettingsWindowView: View {
             Section {
                 LabeledContent("Session ID") {
                     HStack(spacing: BrandSpacing.sm) {
-                        Text(model.sessionId.isEmpty ? "—" : model.sessionId)
+                        // The end of it only; Copy has the whole ID.
+                        Text(model.maskedSessionId)
                             .font(BrandFont.mono)
                             .foregroundStyle(Night.ink3)
-                            .textSelection(.enabled)
                             .lineLimit(1)
-                            .truncationMode(.middle)
-                            .accessibilityLabel("Session identifier: \(model.sessionId)")
+                            .accessibilityLabel(model.spokenSessionId)
+                            .accessibilityIdentifier("settings.sessionId")
                         Button {
                             copySessionId()
                         } label: {
@@ -133,6 +133,7 @@ public struct MacSettingsWindowView: View {
                         }
                         .disabled(!model.canCopySessionId)
                         .accessibilityLabel("Copy session ID")
+                        .accessibilityHint("Copies the whole ID")
                     }
                 }
                 HStack {
@@ -149,7 +150,7 @@ public struct MacSettingsWindowView: View {
             } header: {
                 Text("Your data")
             } footer: {
-                Text("Deleting your data erases your chats, lessons, streak and progress on this Mac and on our server right away, and gives you a new anonymous ID. Your session ID is the only thing that links this Mac to your data — copy it if you ever need to contact us about it.")
+                Text(PrivacyDraftCopy.deleteFooter(device: "Mac"))
                     .foregroundStyle(Night.ink3)
             }
 

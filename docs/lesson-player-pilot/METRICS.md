@@ -24,6 +24,7 @@ So the pilot adds a thin event interface (`LessonEventSink`, AppFeature) with on
 - `install_id` is a random UUID on the device. It is not the server session id, and "Delete my data" replaces it.
 - `attempt_id` is random per attempt.
 - No ages, names, or IP addresses.
+- A turn read as a crisis records nothing. So `answer_submitted` for written answers and practice messages waits for the result (it keeps the time of the tap), and is not recorded if the learner cancels or leaves first.
 
 ## Events
 

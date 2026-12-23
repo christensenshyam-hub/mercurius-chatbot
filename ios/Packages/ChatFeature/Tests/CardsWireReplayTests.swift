@@ -125,7 +125,10 @@ private final class CardsReplay: URLProtocol, @unchecked Sendable {
         got["requestId"] = "{{rid}}"
         // The test host is a Mac; the transcript is a phone's.
         if let caps = got["capabilities"] as? [String] {
-            got["capabilities"] = caps.map { $0 == ClientCapabilities.platform ? "platform_ios" : $0 }
+            // `safety_v1` came after the recording.
+            let recorded = (want["capabilities"] as? [String])?.contains(ClientCapabilities.safetyV1) == true
+            got["capabilities"] = caps.filter { recorded || $0 != ClientCapabilities.safetyV1 }
+                .map { $0 == ClientCapabilities.platform ? "platform_ios" : $0 }
         }
         // A card named without an answer to it needs no submission id
         // (lib/schemas.js OpenCard: optional); this app sends none.

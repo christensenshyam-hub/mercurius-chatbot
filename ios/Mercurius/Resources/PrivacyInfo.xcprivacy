@@ -51,8 +51,8 @@
            functionality), and lesson start/finish events used to see
            whether the lessons work (analytics). Not used for tracking.
 
-        Not collected: the age the student picks on first run is used
-        once to gate the flow and is never persisted or logged.
+        Not collected: the age the student types on first run. The device
+        keeps only an age range, and neither is ever sent or logged.
     -->
     <key>NSPrivacyCollectedDataTypes</key>
     <array>

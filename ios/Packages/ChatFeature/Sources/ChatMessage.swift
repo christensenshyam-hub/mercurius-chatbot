@@ -49,6 +49,11 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
     /// never counts toward achievements, streak badges or the Quiz-me chip.
     public var coachReply: CoachReplyRef?
 
+    /// The server read this turn as a crisis: the help card
+    /// (`CrisisResourcesCard`) goes under this reply, also when the chat is
+    /// opened again. The only safety outcome that is ever stored.
+    public var needsSupport: Bool
+
     /// The client request this reply belongs to. In memory only: late
     /// frames from an older request never land on a newer reply.
     var requestId: String?
@@ -62,7 +67,8 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
         image: ChatImage? = nil,
         serverMessageId: String? = nil,
         coach: CoachCardState? = nil,
-        coachReply: CoachReplyRef? = nil
+        coachReply: CoachReplyRef? = nil,
+        needsSupport: Bool = false
     ) {
         self.id = id
         self.role = role
@@ -73,6 +79,7 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
         self.serverMessageId = serverMessageId
         self.coach = coach
         self.coachReply = coachReply
+        self.needsSupport = needsSupport
     }
 
     /// A student turn that answered a "Merc asks" card.
@@ -80,7 +87,8 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
 
     /// The Spec R2 metadata to store with the message, nil when there is none.
     var storedMeta: Data? {
-        MessageMeta(serverMessageId: serverMessageId, coach: coach, coachReply: coachReply).encoded()
+        MessageMeta(serverMessageId: serverMessageId, coach: coach, coachReply: coachReply,
+                    support: needsSupport ? true : nil).encoded()
     }
 
     /// Map to the DTO sent to the server. Text only — the image travels via the

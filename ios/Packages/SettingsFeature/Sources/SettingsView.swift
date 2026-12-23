@@ -92,7 +92,7 @@ public struct SettingsView: View {
                 Button("Cancel", role: .cancel) { }
                 Button("Delete", role: .destructive, action: deleteData)
             } message: {
-                Text("This erases your chats, lessons, streak\(model.studyControls != nil ? ", progress and saved study topics" : " and progress") on this device and on our server, and gives you a new anonymous ID. This can't be undone.")
+                Text(PrivacyDraftCopy.deleteAlert(studyAlso: model.studyControls != nil))
             }
             .modifier(DeleteFailureAlert(
                 message: $deleteFailure,
@@ -196,7 +196,7 @@ public struct SettingsView: View {
             Text("Study")
                 .nightSectionCaption()
         } footer: {
-            Text(Self.studyFooter)
+            Text(PrivacyDraftCopy.studyFooter)
                 .nightSectionCaption()
         }
         .alert("Clear saved topics?", isPresented: $showClearStudy) {
@@ -207,10 +207,6 @@ public struct SettingsView: View {
         }
     }
 
-    static let studyFooter =
-        "Saves a short subject, topic and skill when you answer Merc's question or a practice question, or tap Save, "
-        + "plus your practice results and unfinished practice, on this device only. Never your chats, photos or names. "
-        + "Turning it off stops new saving; clearing deletes what's saved."
     static let clearStudyMessage =
         "This deletes every saved topic, practice result and unfinished practice on this device. "
         + "Your chats aren't touched. This can't be undone."
@@ -252,13 +248,15 @@ public struct SettingsView: View {
                     .tint(BrandColor.accentText)
                     .disabled(!model.canCopySessionId)
                     .accessibilityLabel("Copy session ID")
+                    .accessibilityHint("Copies the whole ID")
                 }
-                Text(model.sessionId.isEmpty ? "—" : model.sessionId)
+                // The end of it only; Copy has the whole ID (`SessionIDMask`).
+                Text(model.maskedSessionId)
                     .font(BrandFont.mono)
                     .foregroundStyle(BrandColor.textSecondary)
-                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Session identifier: \(model.sessionId)")
+                    .accessibilityLabel(model.spokenSessionId)
+                    .accessibilityIdentifier("settings.sessionId")
             }
             .padding(.vertical, BrandSpacing.xxs)
 #if os(iOS)
@@ -287,7 +285,7 @@ public struct SettingsView: View {
             Text("Session")
                 .nightSectionCaption()
         } footer: {
-            Text("Deleting your data erases your chats, lessons, streak and progress on this device and on our server right away, and gives you a new anonymous ID. Your session ID is the only thing that links this device to your data — copy it if you ever need to contact us about it.")
+            Text(PrivacyDraftCopy.deleteFooter())
                 .nightSectionCaption()
         }
     }

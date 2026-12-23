@@ -22,6 +22,9 @@ struct MessageBubbleView: View {
     /// Invoked when the user long-presses an assistant message and picks a
     /// reason under "Report response" (App Store Guideline 1.2).
     var onReport: (ReportReason) -> Void = { _ in }
+    /// A flag beside a finished reply, with the same reasons (the menu under
+    /// a long press can't be seen).
+    var showsReport = false
     /// Lesson screen styling: a white/elevated bubble with a soft shadow, a
     /// "Merc" presence line, and the tinted check-question callout. Defaults off
     /// so the free Chat tab keeps its standard bubble.
@@ -222,6 +225,21 @@ struct MessageBubbleView: View {
         .accessibilityLabel(Self.readsAsBlocks(message, lessonStyle: lessonStyle)
                             ? Text(segment.isTail ? "Merc's reply, continued" : "Merc's reply")
                             : accessibilityLabel)
+        // In the empty margin right of the bubble: it takes no height, so the
+        // question card under the answer stays where it is.
+        .overlay(alignment: .bottomTrailing) {
+            if showsReport, !segment.isHead, Self.offersReport(message) {
+                ReportFlag(onReport: onReport)
+            }
+        }
+    }
+
+    /// Whether there is a whole or cut-off reply to report.
+    static func offersReport(_ message: ChatMessage) -> Bool {
+        guard message.role == .assistant,
+              !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if case .streaming = message.status { return false }
+        return true
     }
 
     /// A half around Lesson 1.1's interactive with no blocks (the card
@@ -333,7 +351,9 @@ struct MessageBubbleView: View {
                 // Lesson 1.1's interactive, one half's blocks.
                 let blocks: [MessageBlock] = {
                     switch segment {
-                    case .whole: return BlockParser.parse(message.content)
+                    // Beside the help card, words only: no quiz, no callout.
+                    case .whole: return message.needsSupport
+                        ? [.prose(BlockParser.plainText(message.content))] : BlockParser.parse(message.content)
                     case .head(let half), .tail(let half): return half
                     }
                 }()
@@ -679,6 +699,7 @@ extension MessageBubbleView: Equatable {
     nonisolated static func == (lhs: MessageBubbleView, rhs: MessageBubbleView) -> Bool {
         lhs.message == rhs.message
             && lhs.lessonStyle == rhs.lessonStyle
+            && lhs.showsReport == rhs.showsReport
             && lhs.showAvatar == rhs.showAvatar
             && lhs.avatarMood == rhs.avatarMood
             && lhs.avatarActivity == rhs.avatarActivity
@@ -692,7 +713,38 @@ extension MessageBubbleView: Equatable {
     }
 }
 
-// MARK: - Report actions
+// MARK: - Report
+
+/// The quiet flag beside a reply (App Store Guideline 1.2), as on Merc's
+/// question card.
+struct ReportFlag: View {
+    static let label = "Report this answer"
+    var width: CGFloat = 44
+    let onReport: (ReportReason) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(ReportReason.allCases, id: \.self) { reason in
+                Button(reason.title) { onReport(reason) }
+                    .accessibilityIdentifier("answer.report.\(reason.rawValue)")
+            }
+        } label: {
+            Image(systemName: "flag")
+                // Fixed: the margin it sits in doesn't grow with the text.
+                .font(.system(size: 13))
+                .foregroundStyle(BrandColor.textSecondary)
+                .frame(width: width, height: 44)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(Self.label)
+        .accessibilityHint("Tell us this answer is wrong or not OK")
+        .accessibilityIdentifier("answer.report")
+    }
+}
 
 /// "Report response" as VoiceOver actions, one per reason, on each block of
 /// a lesson reply (the bubble's long-press menu, for a student who can't

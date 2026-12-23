@@ -7,10 +7,15 @@ import NetworkingKit
 /// without touching the Keychain. In production this is satisfied by
 /// `SessionIdentity`.
 public protocol SessionResetting: Sendable {
+    /// The stored session identifier, or nil when there is none. Never makes
+    /// one: what Settings shows and deletes with.
+    func existing() throws -> String?
     /// Returns the current session identifier (generates one if needed).
     func current() throws -> String
     /// Deletes the current session identifier.
     func reset() throws
+    /// Deletes it and makes no new one until the student agrees again.
+    func withdraw() throws
 }
 
 extension SessionIdentity: SessionResetting {}
@@ -130,6 +135,16 @@ public final class SettingsViewModel {
         }
     }
 
+    /// What the screen shows: the last four characters only (`SessionIDMask`).
+    public var maskedSessionId: String {
+        canCopySessionId ? SessionIDMask.shown(sessionId) : (sessionId.isEmpty ? "—" : sessionId)
+    }
+
+    /// What VoiceOver reads for it; never the whole ID.
+    public var spokenSessionId: String {
+        canCopySessionId ? SessionIDMask.spoken(sessionId) : "Session identifier: \(sessionId.isEmpty ? "none" : sessionId)"
+    }
+
     /// Whether `sessionId` holds a real identifier (not empty, not the
     /// "Unavailable" placeholder).
     public var canCopySessionId: Bool {
@@ -228,10 +243,10 @@ public final class SettingsViewModel {
 
     /// Resolves the current session id for display in the UI. No-throw
     /// wrapper — if resolution fails we show "Unavailable" rather than
-    /// surfacing the error.
+    /// surfacing the error. Reading never makes an ID.
     public func loadSessionId() {
         do {
-            sessionId = try sessionStorage.current()
+            sessionId = try sessionStorage.existing() ?? ""
         } catch {
             sessionId = Self.unavailableSessionId
         }
@@ -244,13 +259,17 @@ public final class SettingsViewModel {
     /// to this device.
     @discardableResult
     public func resetSession() async -> Bool {
+        await resetSession(withdrawing: false)
+    }
+
+    private func resetSession(withdrawing: Bool) async -> Bool {
         guard !isResetInProgress, !isDeleteInProgress else { return false }
         isResetInProgress = true
         resetErrorMessage = nil
         defer { isResetInProgress = false }
 
         do {
-            try resetLocally()
+            try resetLocally(withdrawing: withdrawing)
             return true
         } catch {
             resetErrorMessage = "Couldn't reset session. Try again."
@@ -265,14 +284,20 @@ public final class SettingsViewModel {
     /// capability that can delete that data.
     @discardableResult
     public func deleteServerDataAndStartOver() async -> Bool {
+        await deleteServerData(withdrawing: false)
+    }
+
+    private func deleteServerData(withdrawing: Bool) async -> Bool {
         guard !isDeleteInProgress, !isResetInProgress else { return false }
         isDeleteInProgress = true
         deleteErrorMessage = nil
         defer { isDeleteInProgress = false }
 
-        let oldId: String
+        // No ID: nothing was ever stored under one, so nothing to ask the
+        // server for.
+        let oldId: String?
         do {
-            oldId = try sessionStorage.current()
+            oldId = try sessionStorage.existing()
         } catch {
             deleteErrorMessage = "Couldn't read this device's session ID. Try again. " + Self.resetLeavesServerCopy
             return false
@@ -282,7 +307,7 @@ public final class SettingsViewModel {
         // its completion would otherwise write the session back.
         await cancelInFlight?()
 
-        if let sessionDeleter {
+        if let sessionDeleter, let oldId {
             do {
                 try await sessionDeleter.deleteSession(sessionId: oldId)
             } catch let error as APIError {
@@ -295,7 +320,7 @@ public final class SettingsViewModel {
         }
 
         do {
-            try resetLocally()
+            try resetLocally(withdrawing: withdrawing)
             return true
         } catch {
             // Server-side data is already gone (the endpoint is idempotent,
@@ -305,12 +330,12 @@ public final class SettingsViewModel {
         }
     }
 
-    /// Consent withdrawal = full deletion plus telling the host to show
-    /// the agreement again. The host callback only fires on success so a
+    /// Consent withdrawal = full deletion, with no new id made, plus telling
+    /// the host to show the agreement again. The host callback only fires on success so a
     /// failed server delete never leaves the app in a half-withdrawn state.
     @discardableResult
     public func withdrawConsent() async -> Bool {
-        let ok = await deleteServerDataAndStartOver()
+        let ok = await deleteServerData(withdrawing: true)
         if ok { onConsentWithdrawn?() }
         return ok
     }
@@ -320,7 +345,7 @@ public final class SettingsViewModel {
     /// under the old id stays on the server.
     @discardableResult
     public func withdrawConsentLocally() async -> Bool {
-        let ok = await resetSession()
+        let ok = await resetSession(withdrawing: true)
         if ok { onConsentWithdrawn?() }
         return ok
     }
@@ -343,21 +368,50 @@ public final class SettingsViewModel {
 
     // MARK: - Private
 
-    /// Shared tail of both reset paths: drop the Keychain id, clear the
-    /// host-owned local state, and immediately mint a fresh id so the next
-    /// request has a valid one.
-    private func resetLocally() throws {
-        try sessionStorage.reset()
-        extraReset?()
-        sessionId = try sessionStorage.current()
+    /// Shared tail of both reset paths: drop the Keychain id and clear the
+    /// host-owned local state. Starting over makes a fresh id at once, so the
+    /// next request has a valid one; withdrawing consent makes none.
+    private func resetLocally(withdrawing: Bool) throws {
+        if withdrawing {
+            try sessionStorage.withdraw()
+            extraReset?()
+            sessionId = ""
+        } else {
+            try sessionStorage.reset()
+            extraReset?()
+            sessionId = try sessionStorage.current()
+        }
+    }
+}
+
+/// How the session ID appears on screen: its last four characters. The whole
+/// ID opens the student's server data, so it is only ever copied, never shown
+/// (a screenshot or a glance would give it away) and never read aloud.
+public enum SessionIDMask {
+    /// Fewer characters than this and four of them would be too much of it.
+    private static let shortest = 12
+
+    public static func shown(_ id: String) -> String {
+        "…" + tail(id)
+    }
+
+    /// "Session identifier ending in 7, F, 3, A": letter by letter.
+    public static func spoken(_ id: String) -> String {
+        let tail = tail(id)
+        guard !tail.isEmpty else { return "Session identifier, hidden" }
+        return "Session identifier ending in " + tail.map(String.init).joined(separator: ", ")
+    }
+
+    private static func tail(_ id: String) -> String {
+        id.count >= shortest ? String(id.suffix(4)) : ""
     }
 }
 
 /// The warning before "Reset this device only" (AUD-54). A device-only reset
 /// drops the ID that is the only key to the student's server data, so after
 /// it nothing on the device can delete that data; only an email to
-/// `privacyEmail` quoting the old ID can. The sheet shows the ID with a Copy
-/// button first.
+/// `privacyEmail` quoting the old ID can. The sheet shows the end of the ID
+/// with a Copy button (which copies all of it) first.
 public struct DeviceOnlyResetNotice: Equatable, Identifiable, Sendable {
     /// Where a student who reset only this device can still have the old
     /// ID's data deleted (the privacy policy's email route).
@@ -374,7 +428,8 @@ public struct DeviceOnlyResetNotice: Equatable, Identifiable, Sendable {
         if sessionId != nil {
             return "Our server still has your chats and progress under the ID below. "
                 + "After this reset, the app can't delete them for you. "
-                + "To delete them later, email \(Self.privacyEmail) with this ID, so copy it first."
+                + "To delete them later, email \(Self.privacyEmail) with the whole ID, so copy it first. "
+                + "Only its last 4 characters are shown."
         }
         return "Our server still has your chats and progress under this device's ID, which can't be "
             + "read right now. After this reset, nothing on this device can delete them. "

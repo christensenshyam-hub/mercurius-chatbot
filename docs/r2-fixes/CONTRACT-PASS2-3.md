@@ -59,16 +59,28 @@ are today's (`delta` with the text, `answer_done`, `coach_state`, `complete`, `[
 
 ## 3. Safety (`safety_v1` capability)
 
-One frame, sent before `coach`/`complete`, only to clients with `safety_v1`:
+One frame, sent before `coach`/`complete`, only to clients with `safety_v1`, and in one case two:
 
 `{"type":"safety","v":1,"kind":"crisis"|"under_13"|"refused","under13":true}` (`under13` only when it is true together with `crisis`).
 `complete` carries `"safety":"crisis"|"under_13"|"refused"` too. No frame means nothing special.
 
+- Early frame: what is known before the end is said at once, so that Stop or a dropped stream can't hide it. `crisis` goes out
+  before the first text when our own check reads the student's message as one (`disclosesDanger`), and `crisis` or `under_13` goes
+  out as soon as the model's field says so: before the first `delta` when the field opens the reply, as the model is told. The
+  frame at the end comes as well and is the one that counts. An early `crisis` never has `under13` (the reply is read before the
+  chat closes), so Stop in a reply that is both leaves the resources card but not the stop. The app shows one card for both frames
+  and must still act on `under13` in the second. A turn answered without the model has one frame, after its text.
+- A finished card reply sent again (`docs/spec-r2/API.md`, "Card reply refusals") has its safety frame again. An `under_13` one is
+  not kept: that submission is answered anew.
 - `crisis`: from the structured field in the model's reply (`<merc_safety>`, cut from the stream), OR our own detector on the student's
   message, OR (field missing) a reply that is a crisis hand-off and not a refusal or a news answer. The reply text keeps both
   hotlines. No card, no streak, no achievement, no progress, no event from that turn. The app shows the resources card.
 - `under_13`: a strict first-person detector on the message (before any model call: no model call, the message is not stored) or
   the model's field. The app ends the chat, shows the stop screen and sends nothing further.
+- A crisis typed as a card reply closes that card in the app at once, and the card keeps none of the words, however the turn ends.
+- Outside chat (a practice topic or typed answer, a lesson-player answer): `503 {"error":"under_13","message","under13":true}`, or
+  the helpers' crisis answer with `"under13":true` when it is both. No model call. The app stops as on the frame. Only a full
+  sentence counts there ("im 11 years old"), never where the question is about ages or a text.
 - Crisis comes first: a message that is both gets the crisis reply and card, with `under13: true`; the app shows the resources
   and closes the chat after it.
 - `/api/report` accepts `surface: "card"` with `cardId`; chat answers and practice as before.

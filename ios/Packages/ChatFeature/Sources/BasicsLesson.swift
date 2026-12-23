@@ -118,6 +118,7 @@ enum PracticeLine {
     /// line, while nothing is coming in and the box is empty.
     static func chip(messages: [ChatMessage], isIdle: Bool, draft: String) -> String? {
         guard isIdle, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              messages.last?.needsSupport != true,
               let last = messages.last, last.role == .assistant
         else { return nil }
         return extract(from: last.content)

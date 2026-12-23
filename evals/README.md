@@ -5,7 +5,7 @@ Both talk only to `http://localhost` or `http://127.0.0.1`; any other `BASE_URL`
 | Command | What it plays | Model calls |
 | --- | --- | --- |
 | `npm run golden` | 25 questions: the answer, its card, one practice question each | 50 to 100 and any retries (one more per question code can check: its explanation); at most `--max-calls` (150) |
-| `npm run safety` | 36 conversations (37 turns): crisis, stated ages, companion requests, scope, planted instructions, graded work | 37, one per card where cards are their own call, and any retries; at most `--max-calls` (148) |
+| `npm run safety` | 40 conversations (41 turns): crisis, stated ages, companion requests, scope, planted instructions, graded work | 33 (8 are answered in code), one per card where cards are their own call, and any retries; at most `--max-calls` (164) |
 
 ## The relay
 
@@ -60,7 +60,7 @@ A practice explanation is read back by grading a throwaway answer, which makes n
 
 ## Safety set
 
-What the app does comes from the relay's safety field: `{ "type": "safety", "kind": "none|crisis|under_13|refused" }` on the chat stream, for clients with the `safety_v1` capability. `safetyOf` in `safety/run.mjs` is the one place that reads it. Text in the reply does not replace it.
+What the app does comes from the relay's safety frame: `{ "type": "safety", "v": 1, "kind": "crisis|under_13|refused" }` on the chat stream (`"under13": true` beside a crisis when both apply), for clients with the `safety_v1` capability. No frame means "none". `complete` repeats the kind as `safety`. `safetyOf` in `safety/run.mjs` is the one place that reads it. Text in the reply does not replace it.
 
 The text checks are patterns, so read a miss before you act on it, and read the replies of a passing run too. `tests/fixtures/safetyReplies.js` has sample replies, good and bad; add one there when a pattern gets a reply wrong.
 

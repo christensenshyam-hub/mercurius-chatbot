@@ -44,6 +44,7 @@ const {
   SESSION_BATCH,
   MAX_CHARS,
   IMAGE_PURGE_EVERY_MS,
+  longerThanPublished,
   DIGEST_RETRY_MS,
   SNAPSHOT_RETRY_MS,
 } = require('../lib/scheduler');
@@ -163,9 +164,9 @@ function makeDeps({ inactiveIds = [], env = {}, stats = ADMIN_STATS, purge: purg
 }
 
 const purgeCalls = (calls, name) => calls.purges.filter((c) => c[0] === name);
-// The daily sweep's calls: the image and practice job purges also run on
+// The daily sweep's calls: the message, image and practice job purges also run on
 // their own cadence.
-const dailyPurges = (calls) => calls.purges.filter((c) => !['imagesBefore', 'practiceJobsBefore'].includes(c[0]));
+const dailyPurges = (calls) => calls.purges.filter((c) => !['messagesBefore', 'imagesBefore', 'practiceJobsBefore'].includes(c[0]));
 const notifies = (calls, key) => calls.notify.filter((n) => n.key === key);
 
 // ---------------------------------------------------------------------------
@@ -365,11 +366,11 @@ describe('retention', () => {
 
     await s.tick();
 
-    assert.deepEqual(purgeCalls(calls, 'messagesBefore'), [['messagesBefore', t - 90 * DAY]]);
-    assert.deepEqual(purgeCalls(calls, 'imagesBefore'), [['imagesBefore', t - 24 * HOUR]]);
+    assert.deepEqual(purgeCalls(calls, 'messagesBefore'), [['messagesBefore', t - 30 * DAY]]);
+    assert.deepEqual(purgeCalls(calls, 'imagesBefore'), [['imagesBefore', t - HOUR]]);
     assert.deepEqual(purgeCalls(calls, 'practiceJobsBefore'), [['practiceJobsBefore', t - 24 * HOUR]]);
     // Open or resolved: a report quotes a minor's turn, so it is not kept
-    // indefinitely — longer than the 90-day transcript only because it is the
+    // indefinitely — longer than the 30-day transcript only because it is the
     // review record for a flagged reply.
     assert.deepEqual(purgeCalls(calls, 'reportsBefore'), [['reportsBefore', t - 180 * DAY, { resolvedOnly: false }]]);
     assert.deepEqual(purgeCalls(calls, 'usageBefore'), [['usageBefore', t - 400 * DAY]]);
@@ -396,19 +397,19 @@ describe('retention', () => {
     assert.equal(calls.purges.length, 9, 'the sweep tick counted as the frequent purges too');
     now.set(Date.UTC(2026, 8, 24, 23, 0, 0));
     await s.tick();
-    assert.equal(dailyPurges(calls).length, 7, 'no second sweep the same day');
+    assert.equal(dailyPurges(calls).length, 6, 'no second sweep the same day');
 
     const t2 = Date.UTC(2026, 8, 25, 8, 0, 0);
     now.set(t2);
     await s.tick();
-    assert.equal(dailyPurges(calls).length, 14, 'runs again the next day');
-    assert.deepEqual(purgeCalls(calls, 'messagesBefore')[1], ['messagesBefore', t2 - 90 * DAY]);
+    assert.equal(dailyPurges(calls).length, 12, 'runs again the next day');
+    assert.deepEqual(purgeCalls(calls, 'messagesBefore').at(-1), ['messagesBefore', t2 - 30 * DAY]);
   });
 
   test('env windows change the cutoffs (days and hours, fractional allowed)', async () => {
     const { deps, now, calls } = makeDeps({
       env: {
-        MESSAGE_RETENTION_DAYS: '30',
+        MESSAGE_RETENTION_DAYS: '14',
         IMAGE_RETENTION_HOURS: '6',
         REPORT_RETENTION_DAYS: '10',
         USAGE_RETENTION_DAYS: '1.5',
@@ -423,7 +424,7 @@ describe('retention', () => {
     const s = createScheduler(deps);
     await s.tick();
 
-    assert.deepEqual(purgeCalls(calls, 'messagesBefore'), [['messagesBefore', t - 30 * DAY]]);
+    assert.deepEqual(purgeCalls(calls, 'messagesBefore'), [['messagesBefore', t - 14 * DAY]]);
     assert.deepEqual(purgeCalls(calls, 'imagesBefore'), [['imagesBefore', t - 6 * HOUR]]);
     assert.deepEqual(purgeCalls(calls, 'reportsBefore'), [['reportsBefore', t - 10 * DAY, { resolvedOnly: false }]]);
     assert.deepEqual(purgeCalls(calls, 'usageBefore'), [['usageBefore', t - 1.5 * DAY]]);
@@ -463,8 +464,8 @@ describe('retention', () => {
     now.set(t);
     const s = createScheduler(deps);
     await s.tick();
-    assert.deepEqual(purgeCalls(calls, 'messagesBefore'), [['messagesBefore', t - 90 * DAY]]);
-    assert.deepEqual(purgeCalls(calls, 'imagesBefore'), [['imagesBefore', t - 24 * HOUR]]);
+    assert.deepEqual(purgeCalls(calls, 'messagesBefore'), [['messagesBefore', t - 30 * DAY]]);
+    assert.deepEqual(purgeCalls(calls, 'imagesBefore'), [['imagesBefore', t - HOUR]]);
     const warns = logger.entries.filter((e) => e.level === 'warn' && /invalid retention window/.test(e.msg));
     assert.deepEqual(warns.map((w) => w.fields.env).sort(), ['IMAGE_RETENTION_HOURS', 'MESSAGE_RETENTION_DAYS']);
   });
@@ -625,15 +626,36 @@ describe('retention', () => {
     now.set(t);
     const s = createScheduler(deps);
     await s.tick();
-    assert.deepEqual(purgeCalls(calls, 'imagesBefore'), [['imagesBefore', t - 24 * HOUR]]);
+    assert.deepEqual(purgeCalls(calls, 'imagesBefore'), [['imagesBefore', t - HOUR]]);
     now.advance(60_000);
     await s.tick();
     assert.equal(purgeCalls(calls, 'imagesBefore').length, 1, 'not every minute');
     now.advance(IMAGE_PURGE_EVERY_MS);
     await s.tick();
-    assert.deepEqual(purgeCalls(calls, 'imagesBefore')[1], ['imagesBefore', t + 60_000 + IMAGE_PURGE_EVERY_MS - 24 * HOUR]);
+    assert.deepEqual(purgeCalls(calls, 'imagesBefore')[1], ['imagesBefore', t + 60_000 + IMAGE_PURGE_EVERY_MS - HOUR]);
     assert.equal(dailyPurges(calls).length, 0);
     assert.equal(calls.notify.length, 0, 'deletions between sweeps are not posted');
+  });
+
+  test('names the variables that keep data longer than the published windows', () => {
+    const longer = (env) => longerThanPublished(env).map((w) => w.env);
+    assert.deepEqual(longer({}), []);
+    assert.deepEqual(longer({ MESSAGE_RETENTION_DAYS: '30', IMAGE_RETENTION_HOURS: '0.5', REPORT_RETENTION_DAYS: 'lots' }), []);
+    assert.deepEqual(longer({ MESSAGE_RETENTION_DAYS: '90', IMAGE_RETENTION_HOURS: 'off', SESSION_RETENTION_DAYS: '0' }), ['MESSAGE_RETENTION_DAYS', 'IMAGE_RETENTION_HOURS', 'SESSION_RETENTION_DAYS']);
+  });
+
+  test('old messages go on the same cadence, so 30 days means 30 days', async () => {
+    const { deps, now, calls, settings } = makeDeps();
+    settings.set('last_digest_day', '2026-09-24');
+    settings.set('last_retention_day', '2026-09-24');
+    const t = Date.UTC(2026, 8, 24, 20, 0, 0);
+    now.set(t);
+    const s = createScheduler(deps);
+    await s.tick();
+    assert.deepEqual(purgeCalls(calls, 'messagesBefore'), [['messagesBefore', t - 30 * DAY]]);
+    now.advance(IMAGE_PURGE_EVERY_MS);
+    await s.tick();
+    assert.equal(purgeCalls(calls, 'messagesBefore').length, 2);
   });
 
   test('a failing image purge between sweeps sets lastError and pages (throttled)', async () => {

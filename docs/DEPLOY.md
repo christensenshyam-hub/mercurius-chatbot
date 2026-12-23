@@ -117,7 +117,7 @@ applies) — unlike the quotas below, where `0` means refuse.
 |---|---|---|
 | `SQLITE_PATH` | SQLite file used only when `DATABASE_URL` is unset | `./mercurius.db` beside `db.js` |
 | `IMAGE_STORAGE_DRIVER` | Where uploaded images are persisted | `db` (bytes in the database). Object-storage drivers plug in via `lib/imageStore.js`. |
-| `PHOTO_REATTACH_TURNS` | How many follow-up user turns keep seeing a photo the student sent: the server re-attaches it to the turn it came with (`lib/photoReattach.js`, AUD-10), while it is under `IMAGE_RETENTION_HOURS` old (at most 24 h). Integer `0`–`20`; `0` turns re-attaching off (photos are still linked to their turn). Read once at boot. | `6` |
+| `PHOTO_REATTACH_TURNS` | How many follow-up user turns keep seeing a photo the student sent (`lib/photoReattach.js`, AUD-10). `0`: off, and a photo is deleted once its reply is finished. `1`–`20` keeps photos for `IMAGE_RETENTION_HOURS` instead, which the privacy page says we don't do. Read once at boot. | `0` |
 | `GAMIFICATION_ENABLED` | `1`/`true` activates the standby gamification tables and `/api/progression/*` | off; when off nothing gamification-related is created or served |
 
 ### Spend + safety rails
@@ -229,10 +229,10 @@ is the founder's call, and it is not done.
 | `SCHEDULER_ENABLED` | in-process daily digest + retention sweep (`lib/scheduler.js`); `0` disables. Off under `NODE_ENV=test`. | `1` |
 | `DIGEST_UTC_HOUR` | UTC hour after which the daily Discord digest posts once | `13` |
 | `RETENTION_UTC_HOUR` | UTC hour after which the daily retention sweep runs once | `8` |
-| `MESSAGE_RETENTION_DAYS` | chat/lesson transcripts older than this are deleted (`0`/`off` disables) | `90` |
-| `IMAGE_RETENTION_HOURS` | uploaded image bytes older than this are deleted (the photo's own turn and up to `PHOTO_REATTACH_TURNS` follow-ups are the only consumers). The image purge also runs every 5 minutes, whatever the hour, and an older image is never served or attached | `24` |
+| `MESSAGE_RETENTION_DAYS` | chat/lesson transcripts older than this are deleted, every 5 minutes (`0`/`off` disables). The privacy page, the consent screens and the tutor's own words say 30 days: a longer value here makes them untrue | `30` |
+| `IMAGE_RETENTION_HOURS` | photos that never got a reply are deleted after this; an answered photo is deleted with its turn. The image purge also runs every 5 minutes, whatever the hour, and an older image is never served or attached | `1` |
 | `PRACTICE_JOB_RETENTION_HOURS` | practice sets (`practice_jobs`: sealed questions) older than this are deleted, every 5 minutes with the image purge (`0`/`off` disables) | `24` |
-| `REPORT_RETENTION_DAYS` | content reports older than this are deleted, open or resolved. A report quotes a student's turn verbatim, so it is not kept indefinitely; it outlives the 90-day transcript because it is the review record for a flagged reply | `180` |
+| `REPORT_RETENTION_DAYS` | content reports older than this are deleted, open or resolved. A report quotes a student's turn verbatim, so it is not kept indefinitely; it outlives the 30-day transcript because it is the review record for a flagged reply | `180` |
 | `USAGE_RETENTION_DAYS` / `LESSON_EVENTS_RETENTION_DAYS` | analytics rows (no content) older than this are deleted | `400` |
 | `NETWORK_COUNT_RETENTION_DAYS` | a network's sign-up and report rows (`usage` kinds `session` / `report`: hashed address and day only) older than this are deleted. Only today's read-back after a restart needs them, and today's are never deleted, whatever the value | `2` |
 | `SESSION_RETENTION_DAYS` | sessions inactive this long are erased via the deletion cascade, 200 per sweep | `365` |

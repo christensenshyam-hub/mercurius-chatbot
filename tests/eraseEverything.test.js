@@ -161,7 +161,10 @@ async function seedEverything(base, sessionId) {
     skill: { version: 1, subject: 'Math', topic: 'Arithmetic', skill: 'Multiplication', objective: 'Multiply two whole numbers.' },
   }, { 'X-Session-Id': sessionId });
   assert.ok([200, 201, 202].includes(job.status), `practice job: ${JSON.stringify(job.json)}`);
-  return { imageId };
+  // The answered photo went with its turn; this one waits for a message.
+  const waiting = await upload(base, sessionId);
+  assert.equal(waiting.status, 201, JSON.stringify(waiting.json));
+  return { imageId: waiting.json.id };
 }
 
 // The writes that follow a reply are fire-and-forget: wait for every one.
@@ -170,10 +173,10 @@ async function settled(dbPath, sessionId) {
     () => withDb(dbPath, (sqlite) => ({
       usage: sqlite.prepare('SELECT COUNT(*) AS n FROM usage WHERE session_id = ?').get(sessionId).n,
       lessonEvents: sqlite.prepare('SELECT COUNT(*) AS n FROM lesson_events WHERE session_id = ?').get(sessionId).n,
-      linkedPhotos: sqlite.prepare('SELECT COUNT(*) AS n FROM images WHERE session_id = ? AND turn_key IS NOT NULL').get(sessionId).n,
+      photos: sqlite.prepare('SELECT COUNT(*) AS n FROM images WHERE session_id = ?').get(sessionId).n,
     })),
-    // Photo + chat + 2 lessons + quiz + 2 practice questions; a lesson event per lesson; the photo linked.
-    (n) => n.usage >= 7 && n.lessonEvents >= 2 && n.linkedPhotos >= 1,
+    // 2 photos + chat + 2 lessons + quiz + 2 practice questions; a lesson event per lesson; the answered photo gone.
+    (n) => n.usage >= 8 && n.lessonEvents >= 2 && n.photos === 1,
   );
 }
 

@@ -1,9 +1,10 @@
 import Foundation
 import Testing
 @testable import AppFeature
+import ChatFeature
 import CurriculumFeature
 import EngagementFeature
-import LessonPlayer
+@testable import LessonPlayer
 import NetworkingKit
 import PersistenceKit
 
@@ -331,6 +332,40 @@ struct LessonPlayerTelemetryTests {
 
 @Suite("Lesson player: practice replies")
 struct LessonPlayerPracticeTests {
+    /// Streams these events, then drops the connection.
+    private struct DroppedChat: ChatStreaming {
+        let events: [ChatStreamEvent]
+        func streamChat(messages: [ChatMessageDTO], sessionId: String, responseMode: ResponseMode,
+                        imageId: String?) -> AsyncThrowingStream<ChatStreamEvent, Error> {
+            AsyncThrowingStream { continuation in
+                for event in events { continuation.yield(event) }
+                continuation.finish(throwing: APIError.connectionLost)
+            }
+        }
+    }
+
+    private struct SameMode: ModeChanging {
+        func changeMode(to mode: ChatMode, sessionId: String) async throws -> APIClient.ModeChange {
+            throw APIError.offline
+        }
+    }
+
+    @Test("A crisis reply that is cut off still opens the help screen, not \"not graded yet\"")
+    @MainActor
+    func crisisCutOff() async {
+        let frame: [ChatStreamEvent] = [.delta(text: "I'm glad you told me."), .safety(SafetyNotice(kind: .crisis))]
+        let words: [ChatStreamEvent] = [.delta(text: "Call or text 988, or text HOME to 741741.")]
+        for events in [frame, words] {
+            let outcome = await LessonPlayerPractice.send(
+                PracticeRequest(lessonId: "b1_l1", stepId: "practice", text: "an invented message"),
+                makeModel: {
+                    ChatViewModel(chatClient: DroppedChat(events: events), modeClient: SameMode(),
+                                  sessionIdProvider: { "session-practice" })
+                })
+            #expect(outcome == .failed(.support))
+        }
+    }
+
     @Test("The chat's card markers, answer lines and Markdown are dropped from the reply")
     func plainText() {
         let raw = "No, I'm **Merc**, an AI.\n\n[KEY]A chatbot is a program.[/KEY]\n\n[Q]Which?\nA) x\nB) y\nANS: B\n[/Q]"

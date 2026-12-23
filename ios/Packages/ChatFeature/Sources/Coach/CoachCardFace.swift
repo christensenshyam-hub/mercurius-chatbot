@@ -117,7 +117,10 @@ struct CoachCardFace: Equatable {
 
     /// What a report of the card carries.
     var reportText: String {
-        var parts = [prompt] + choices.map(\.label) + [feedback, help?.text, why].compactMap { $0 }
+        let question = (["Merc asks: \(prompt)"] + choices.enumerated().map { index, choice in
+            "\(ChatAnnouncement.letter(index))) \(choice.label)"
+        }).joined(separator: "\n")
+        var parts = [question] + [feedback, help?.text, why].compactMap { $0 }
         if let first {
             parts += [[Self.firstQuestionLabel, first.prompt].compactMap { $0 }.joined(separator: ": "),
                       "Correct: \(first.answer)", first.why]

@@ -233,8 +233,9 @@ public struct CurriculumLessonView: View {
                     // while the student types and at accessibility sizes.
                     // Live activity keeps it in sync with the conversation
                     // (thinking pulse while a reply streams; antics at rest).
-                    coach: LessonCoach(line: coachLine, reaction: coachReaction,
-                                       activity: coachActivity),
+                    // Not beside the help card.
+                    coach: model.messages.last?.needsSupport == true ? nil
+                        : LessonCoach(line: coachLine, reaction: coachReaction, activity: coachActivity),
                     // Where the header drops the title (accessibility
                     // sizes), the thread opens with it, in full.
                     threadTitle: LessonHeaderBar.showsTitle(at: dynamicTypeSize) ? nil : title,
@@ -276,13 +277,16 @@ public struct CurriculumLessonView: View {
                 }
 
                 // Clean, fixed composer — nothing tucked behind it.
-                composer
-                    #if os(macOS)
-                    // Under the complete card the composer steps away, so the
-                    // card never sits on its ring (the card is centred in the
-                    // whole lesson).
-                    .opacity(showCelebration ? 0 : 1)
-                    #endif
+                if !model.isClosedForAge {
+                    AILabel()
+                    composer
+                        #if os(macOS)
+                        // Under the complete card the composer steps away, so
+                        // the card never sits on its ring (the card is centred
+                        // in the whole lesson).
+                        .opacity(showCelebration ? 0 : 1)
+                        #endif
+                }
             }
             // The intro and the celebration cover the lesson: VoiceOver and a
             // keyboard must not reach (or send from) what's underneath.

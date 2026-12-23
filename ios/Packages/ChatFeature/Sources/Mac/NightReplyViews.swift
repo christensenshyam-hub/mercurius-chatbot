@@ -127,6 +127,12 @@ struct NightMessageRow: View {
         // reads as one element (AUD-23).
         .accessibilityElement(children: readsAsBlocks ? .contain : .combine)
         .accessibilityLabel(readsAsBlocks ? Text("Merc's reply") : collapsedLabel)
+        // In the column's margin, so it takes no room from the reply.
+        .overlay(alignment: .bottomTrailing) {
+            if MessageBubbleView.offersReport(message) {
+                ReportFlag(width: NightRowMetrics.gutter, onReport: onReport)
+            }
+        }
     }
 
     private var collapsedLabel: Text {

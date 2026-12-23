@@ -4,6 +4,9 @@ import XCTest
 /// API. These tests **do not talk to the network** — every flow covered
 /// below is client-side only (boot, tab switch, empty state, settings sheet,
 /// mode selector, Dynamic Type). That keeps the suite fast and hermetic.
+/// `-UITests` also points the app at localhost, so a request that did get out
+/// could never reach production. The gate's "sends nothing" tests turn the
+/// app's own fetches back on (`-UITestsLiveFetches`) and count them.
 ///
 /// What gets covered
 /// =================
@@ -23,15 +26,15 @@ import XCTest
 ///    content, no clipped controls).
 /// 8. Home — the primary CTA is the next stop on the path ("Start Lesson 1"
 ///    on a fresh path), with "Chat with Merc" still beside it.
-/// 9. First-run gate (2.3.0) — Meet Merc → age picker → disclosure →
-///    limits → path lands in Lesson 1; under-13 is a dead end; "Not now"
-///    pauses and "Review" returns; an existing install (`hasSeenOnboarding`
-///    already true, consent never given) sees the gate once and then Home.
-///    All of it is client-side: the first network call happens only after
-///    the shell mounts, which the lesson-intro anchor sits in front of.
+/// 9. First-run gate — Meet Merc → typed age → disclosure → limits → path
+///    lands in Lesson 1; under-13 is a dead end, also after a relaunch;
+///    "Not now" pauses and "Review" returns; neither makes an anonymous ID
+///    or a request; an existing install (`hasSeenOnboarding` already true,
+///    consent never given) sees the gate once and then Home.
 ///
 /// `-UITests` gives lesson progress, last activity and the Home reminder
-/// card their own UserDefaults suites, wiped at every launch (AppFeature's
+/// card their own UserDefaults suites, and the session ID and age range
+/// their own Keychain items, all emptied at every launch (AppFeature's
 /// `AppEnvironment`), so every test starts on Home at Lesson 1 no matter
 /// what an earlier test did.
 ///
@@ -515,11 +518,18 @@ final class MercuriusUITests: XCTestCase {
             app.navigationBars["Settings"].firstMatch.waitForExistence(timeout: Self.lookupTimeout),
             "Settings sheet did not present"
         )
-        let idLabel = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH %@", "Session identifier: ")).firstMatch
+        // Settings shows, and VoiceOver reads, only the ID's last four
+        // characters; Copy has the rest.
+        let idLabel = app.staticTexts["settings.sessionId"]
         XCTAssertTrue(idLabel.waitForExistence(timeout: Self.lookupTimeout), "Settings shows no session ID")
-        let sessionId = String(idLabel.label.dropFirst("Session identifier: ".count))
-        XCTAssertGreaterThan(sessionId.count, 8, "Unexpected session ID '\(sessionId)'")
+        let spokenId = idLabel.label
+        let ending = spokenId.replacingOccurrences(of: "Session identifier ending in ", with: "")
+        XCTAssertEqual(ending.components(separatedBy: ", ").filter { $0.count == 1 }.count, 4,
+                       "Expected the last four characters, spelled out, got '\(spokenId)'")
+        let settingsShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        settingsShot.name = "settings-masked-session-id"
+        settingsShot.lifetime = .keepAlways
+        add(settingsShot)
 
         element(app, "settings.deleteData").tap()
         let confirmDelete = app.alerts.buttons["Delete"]
@@ -536,9 +546,8 @@ final class MercuriusUITests: XCTestCase {
         XCTAssertTrue(confirmReset.waitForExistence(timeout: Self.lookupTimeout),
                       "The fallback reset straight away instead of showing what it leaves behind")
         XCTAssertTrue(element(app, "settings.deviceReset.copyId").exists, "No Copy ID button")
-        XCTAssertTrue(app.staticTexts["Session ID: \(sessionId)"].exists
-                      || app.staticTexts[sessionId].exists,
-                      "The sheet doesn't show the ID the server data is under")
+        XCTAssertEqual(app.staticTexts["settings.deviceReset.sessionId"].label, spokenId,
+                       "The sheet doesn't name the ID the server data is under")
         XCTAssertTrue(
             app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "privacy@trymercurius.com")).firstMatch.exists,
             "The sheet doesn't say an email to privacy@ is the only way to delete it afterwards"
@@ -550,7 +559,22 @@ final class MercuriusUITests: XCTestCase {
 
         app.navigationBars.buttons["Cancel"].firstMatch.tap()
         XCTAssertFalse(confirmReset.waitForExistence(timeout: 2), "Cancel didn't close the sheet")
-        XCTAssertEqual(idLabel.label, "Session identifier: \(sessionId)", "Cancel must leave the ID alone")
+        XCTAssertEqual(idLabel.label, spokenId, "Cancel must leave the ID alone")
+    }
+
+    /// The masked ID at the largest text size: still only its last four
+    /// characters, on screen and to VoiceOver, with Copy in reach.
+    @MainActor
+    func testSessionIdStaysMaskedAtLargestTextSize() {
+        let app = launchApp(contentSize: Self.largestTextSize)
+        waitForBootComplete(app)
+        app.buttons["Settings"].tap()
+        let idLabel = app.staticTexts["settings.sessionId"]
+        XCTAssertTrue(idLabel.waitForExistence(timeout: Self.lookupTimeout), "Settings shows no session ID")
+        XCTAssertTrue(idLabel.label.hasPrefix("Session identifier ending in "), idLabel.label)
+        XCTAssertLessThan(idLabel.label.count, 45, "Too long for four letters: '\(idLabel.label)'")
+        XCTAssertTrue(app.buttons["Copy session ID"].isHittable, "Copy is out of reach at AX5")
+        attachScreenshot("settings-masked-session-id-AX5")
     }
 
     @MainActor
@@ -657,17 +681,46 @@ final class MercuriusUITests: XCTestCase {
         element.tap()
     }
 
-    /// Age step: wait for the picker, spin the wheel to `age`, continue.
-    /// The wheel values are the flow's own labels ("12 or younger",
-    /// "13" … "18 or older"), so `age` must match one exactly.
+    /// Age step: tap the field, type `age`, continue.
     @MainActor
-    private func chooseAge(_ app: XCUIApplication, _ age: String, timeout: TimeInterval = MercuriusUITests.lookupTimeout) {
+    private func typeAge(_ app: XCUIApplication, _ age: String, timeout: TimeInterval = MercuriusUITests.lookupTimeout) {
+        let field = app.textFields["onboarding.ageField"]
         XCTAssertTrue(
-            onboardingElement(app, "onboarding.agePicker").waitForExistence(timeout: timeout),
-            "Age picker (onboarding.agePicker) did not appear within \(timeout)s"
+            field.waitForExistence(timeout: timeout),
+            "Age field (onboarding.ageField) did not appear within \(timeout)s"
         )
-        app.pickerWheels.element.adjust(toPickerWheelValue: age)
+        field.tap()
+        field.typeText(age)
         tapOnboarding(app, "onboarding.ageContinue")
+    }
+
+    /// Turns the app's own fetches back on (they go to localhost) and shows
+    /// what it has made and sent (`DebugGateProbe`).
+    static let countingArgs = ["-UseLocalServer", "YES", "-UITestsLiveFetches", "-CountRequests", "YES"]
+
+    /// `requests=<n>;session=<yes|no>;install=<yes|no>`, as the app reports.
+    @MainActor
+    private func gateProbe(_ app: XCUIApplication) -> String {
+        element(app, "debug.gateProbe").value as? String ?? "(no probe)"
+    }
+
+    /// Watches for a few seconds, so a request or an ID made a moment late
+    /// still fails the test.
+    @MainActor
+    private func assertNothingMadeOrSent(_ app: XCUIApplication, _ moment: String, seconds: TimeInterval = 3) {
+        let end = Date().addingTimeInterval(seconds)
+        repeat {
+            XCTAssertEqual(gateProbe(app), "requests=0;session=no;install=no", moment)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        } while Date() < end
+    }
+
+    @MainActor
+    private func attachScreenshot(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     /// Disclosure step: tick the required consent checkbox, then agree.
@@ -683,7 +736,7 @@ final class MercuriusUITests: XCTestCase {
 
         // Meet Merc is the first screen a fresh install sees.
         tapOnboarding(app, "onboarding.continue", timeout: Self.firstScreenTimeout)
-        chooseAge(app, "15")
+        typeAge(app, "15")
         acceptDisclosure(app)
         tapOnboarding(app, "onboarding.limitsAck")
         tapOnboarding(app, "onboarding.startLesson1")
@@ -704,7 +757,7 @@ final class MercuriusUITests: XCTestCase {
         let app = launchApp(extraArgs: Self.freshInstallArgs)
 
         tapOnboarding(app, "onboarding.continue", timeout: Self.firstScreenTimeout)
-        chooseAge(app, "15")
+        typeAge(app, "15")
         acceptDisclosure(app)
         tapOnboarding(app, "onboarding.limitsAck")
         tapOnboarding(app, "onboarding.startBasics")
@@ -737,7 +790,7 @@ final class MercuriusUITests: XCTestCase {
             "An interrupted first run must not replay Meet Merc"
         )
         XCTAssertFalse(
-            onboardingElement(app, "onboarding.agePicker").exists,
+            onboardingElement(app, "onboarding.ageField").exists,
             "An interrupted first run must not ask for the age again"
         )
     }
@@ -775,27 +828,30 @@ final class MercuriusUITests: XCTestCase {
                                 timeout: timeout) == .completed
     }
 
+    /// Under 13: the stop screen, no way on, no anonymous ID and not one
+    /// request, then and after a relaunch.
     @MainActor
     func testUnderThirteenIsBlocked() {
-        let app = launchApp(extraArgs: Self.freshInstallArgs)
+        let app = launchApp(extraArgs: Self.freshInstallArgs + Self.countingArgs)
 
         tapOnboarding(app, "onboarding.continue", timeout: Self.firstScreenTimeout)
-
-        // The wheel opens on a placeholder, so Continue waits for a pick.
         XCTAssertTrue(
-            onboardingElement(app, "onboarding.agePicker").waitForExistence(timeout: Self.lookupTimeout),
-            "Age picker (onboarding.agePicker) did not appear"
+            onboardingElement(app, "onboarding.ageField").waitForExistence(timeout: Self.lookupTimeout),
+            "Age field (onboarding.ageField) did not appear"
         )
         XCTAssertFalse(
             onboardingElement(app, "onboarding.ageContinue").isEnabled,
-            "Continue must stay disabled until an age is picked"
+            "Continue must stay disabled until something is typed"
         )
-        chooseAge(app, "12 or younger")
+        assertNothingMadeOrSent(app, "on the age screen")
+        typeAge(app, "12")
         assertUnderThirteenDeadEnd(app)
+        assertNothingMadeOrSent(app, "after typing an age under 13")
+        attachScreenshot("under-13-stop")
 
-        // Relaunching doesn't undo it: the device remembers the block.
+        // Relaunching doesn't undo it: the device keeps the range.
         app.terminate()
-        let relaunched = launchApp(extraArgs: Self.freshInstallArgs + [Self.keepAgeBlockArgument])
+        let relaunched = launchApp(extraArgs: Self.freshInstallArgs + Self.countingArgs + [Self.keepKeychainArgument])
         XCTAssertTrue(
             onboardingElement(relaunched, "onboarding.underThirteen").waitForExistence(timeout: Self.firstScreenTimeout),
             "A relaunch after an under-13 answer must open on the under-13 screen"
@@ -805,39 +861,137 @@ final class MercuriusUITests: XCTestCase {
             "A relaunch after an under-13 answer must not offer Meet Merc again"
         )
         assertUnderThirteenDeadEnd(relaunched)
+        assertNothingMadeOrSent(relaunched, "after a relaunch behind the under-13 stop")
     }
 
-    /// Lets a relaunch keep the age block the previous launch recorded
-    /// (`-UITests` otherwise wipes it at every launch).
-    static let keepAgeBlockArgument = "-KeepAgeBlock"
+    /// What isn't an age gets a neutral line and another try, not a verdict.
+    @MainActor
+    func testAgeThatIsNotANumberAsksAgain() {
+        let app = launchApp(extraArgs: Self.freshInstallArgs)
+        tapOnboarding(app, "onboarding.continue", timeout: Self.firstScreenTimeout)
+        typeAge(app, "0")
+        let error = onboardingElement(app, "onboarding.ageError")
+        XCTAssertTrue(error.waitForExistence(timeout: Self.lookupTimeout), "No line says what to do")
+        XCTAssertEqual(error.label, "Enter your age as a number.")
+        attachScreenshot("age-error")
+        XCTAssertFalse(onboardingElement(app, "onboarding.underThirteen").exists)
+        let field = app.textFields["onboarding.ageField"]
+        field.typeText(XCUIKeyboardKey.delete.rawValue + "15")
+        XCTAssertFalse(error.waitForExistence(timeout: 1), "The line should go once the student types again")
+        tapOnboarding(app, "onboarding.ageContinue")
+        XCTAssertTrue(onboardingElement(app, "onboarding.agree").waitForExistence(timeout: Self.lookupTimeout))
+    }
+
+    /// Lets a relaunch keep the Keychain items the previous launch stored
+    /// (`-UITests` otherwise empties them at every launch).
+    static let keepKeychainArgument = "-KeepKeychain"
+
+    /// `AgeLock.statedUnder13InChat()`, what the chat will call, with the app
+    /// in use and Settings open over it: the same stop screen comes up, the
+    /// sheet goes, and nothing more is sent.
+    @MainActor
+    func testUnder13SaidInChatStopsTheRunningApp() {
+        let app = launchApp(extraArgs: Self.countingArgs + ["-StateUnder13After", "15"])
+        waitForBootComplete(app)
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].firstMatch.waitForExistence(timeout: Self.lookupTimeout),
+                      "Settings sheet did not present")
+        XCTAssertTrue(
+            onboardingElement(app, "onboarding.underThirteen").waitForExistence(timeout: 25),
+            "The stop screen did not replace the running app"
+        )
+        XCTAssertFalse(app.navigationBars["Settings"].firstMatch.waitForExistence(timeout: 1), "Settings is still up")
+        assertUnderThirteenDeadEnd(app, keepsID: true)
+        assertParentNote(app, screenshot: "under-13-stop-from-chat")
+        let before = gateProbe(app)
+        XCTAssertTrue(before.contains("session=yes"), "The default policy keeps the ID, unused: \(before)")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        XCTAssertEqual(gateProbe(app), before, "Something was sent behind the stop")
+
+        app.terminate()
+        let relaunched = launchApp(extraArgs: Self.countingArgs + [Self.keepKeychainArgument])
+        assertUnderThirteenDeadEnd(relaunched, keepsID: true)
+        XCTAssertTrue(gateProbe(relaunched).hasPrefix("requests=0;"), gateProbe(relaunched))
+    }
 
     /// The under-13 screen is showing and nothing on it moves the flow:
-    /// no forward control, and no way back to the age picker.
+    /// no forward control, and no way back to the age screen.
     @MainActor
-    private func assertUnderThirteenDeadEnd(_ app: XCUIApplication) {
+    private func assertUnderThirteenDeadEnd(_ app: XCUIApplication, keepsID: Bool = false) {
         XCTAssertTrue(
-            onboardingElement(app, "onboarding.underThirteen").waitForExistence(timeout: Self.lookupTimeout),
-            "Choosing '12 or younger' must land on the under-13 screen (onboarding.underThirteen missing)"
+            onboardingElement(app, "onboarding.underThirteen").waitForExistence(timeout: Self.firstScreenTimeout),
+            "The under-13 screen isn't showing (onboarding.underThirteen missing)"
         )
-        for identifier in ["onboarding.ageContinue", "onboarding.agePicker", "onboarding.ageRetry",
+        for identifier in ["onboarding.ageContinue", "onboarding.ageField", "onboarding.ageRetry",
                            "onboarding.consentToggle", "onboarding.agree"] {
             XCTAssertFalse(
                 onboardingElement(app, identifier).waitForExistence(timeout: 1),
                 "Under-13 screen must be a dead end — '\(identifier)' is still reachable"
             )
         }
+        // The one control: Copy, for a parent, where the device holds an ID.
+        let copyID = app.buttons["onboarding.parentNote.copyId"]
+        XCTAssertEqual(copyID.waitForExistence(timeout: keepsID ? Self.lookupTimeout : 1), keepsID,
+                       keepsID ? "No way for a parent to copy the ID" : "A parent note without an ID to copy")
         XCTAssertEqual(
-            app.buttons.count, 0,
-            "Under-13 screen must have no controls at all, found: \(app.buttons.allElementsBoundByIndex.map(\.label))"
+            app.buttons.count, keepsID ? 1 : 0,
+            "Under-13 screen must have no other controls, found: \(app.buttons.allElementsBoundByIndex.map(\.label))"
         )
     }
 
+    /// The parent's note: the masked ID, Copy, and where to send it.
+    @MainActor
+    private func assertParentNote(_ app: XCUIApplication, screenshot: String) {
+        let shown = element(app, "onboarding.parentNote.sessionId")
+        XCTAssertTrue(shown.waitForExistence(timeout: Self.lookupTimeout), "The parent note shows no ID")
+        XCTAssertTrue(shown.label.hasPrefix("Session identifier ending in "), shown.label)
+        XCTAssertLessThan(shown.label.count, 45, "Too long for four letters: '\(shown.label)'")
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "privacy@trymercurius.com")).firstMatch.exists,
+            "The parent note doesn't say where to send the ID"
+        )
+        let copyID = app.buttons["onboarding.parentNote.copyId"]
+        for _ in 0..<8 where !copyID.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(copyID.isHittable, "Copy is out of reach")
+        copyID.tap()
+        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: Self.lookupTimeout), "Copy gave no sign")
+        attachScreenshot(screenshot)
+    }
+
+    /// An under-13 answer on a device that already has an ID (chats from
+    /// before, then a reinstall): the stop screen lets a parent copy the ID,
+    /// at the largest text size too, and still sends nothing.
+    @MainActor
+    func testUnderThirteenWithAnIDLetsAParentCopyIt() {
+        let before = launchApp(extraArgs: Self.countingArgs)
+        waitForBootComplete(before, enterApp: false)
+        XCTAssertTrue(gateProbe(before).contains("session=yes"), gateProbe(before))
+        before.terminate()
+
+        let app = launchApp(extraArgs: Self.freshInstallArgs + Self.countingArgs + [Self.keepKeychainArgument])
+        tapOnboarding(app, "onboarding.continue", timeout: Self.firstScreenTimeout)
+        typeAge(app, "12")
+        assertUnderThirteenDeadEnd(app, keepsID: true)
+        attachScreenshot("under-13-stop-with-id")
+        assertParentNote(app, screenshot: "under-13-stop-with-id-copied")
+        XCTAssertTrue(gateProbe(app).hasPrefix("requests=0;session=yes;"), gateProbe(app))
+
+        app.terminate()
+        let large = launchApp(contentSize: Self.largestTextSize,
+                              extraArgs: Self.freshInstallArgs + Self.countingArgs + [Self.keepKeychainArgument])
+        assertUnderThirteenDeadEnd(large, keepsID: true)
+        assertParentNote(large, screenshot: "under-13-stop-with-id-AX5")
+        XCTAssertTrue(gateProbe(large).hasPrefix("requests=0;session=yes;"), gateProbe(large))
+    }
+
+    /// "Not now" makes no ID and sends nothing; agreeing later does both, so
+    /// the counter is known to count.
     @MainActor
     func testNotNowPausesAndReviewReturns() {
-        let app = launchApp(extraArgs: Self.freshInstallArgs)
+        let app = launchApp(extraArgs: Self.freshInstallArgs + Self.countingArgs)
 
         tapOnboarding(app, "onboarding.continue", timeout: Self.firstScreenTimeout)
-        chooseAge(app, "15")
+        typeAge(app, "15")
 
         // Declining the disclosure parks the student on the paused screen…
         tapOnboarding(app, "onboarding.notNow")
@@ -850,6 +1004,8 @@ final class MercuriusUITests: XCTestCase {
             onboardingElement(app, "onboarding.agree").waitForExistence(timeout: 1),
             "Paused screen must not expose the Agree control"
         )
+        assertNothingMadeOrSent(app, "after 'Not now'")
+        attachScreenshot("not-now-paused")
 
         // …and "Review" brings the disclosure back with its controls intact.
         tapOnboarding(app, "onboarding.review")
@@ -865,6 +1021,17 @@ final class MercuriusUITests: XCTestCase {
             paused.exists,
             "Paused screen title still present after returning to the disclosure"
         )
+        assertNothingMadeOrSent(app, "back on the disclosure", seconds: 1)
+
+        acceptDisclosure(app)
+        tapOnboarding(app, "onboarding.limitsAck")
+        XCTAssertTrue(onboardingElement(app, "onboarding.startLesson1").waitForExistence(timeout: Self.firstScreenTimeout))
+        let agreed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let probe = self.gateProbe(app)
+            return !probe.hasPrefix("requests=0;") && probe.contains("session=yes")
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [agreed], timeout: 10), .completed,
+                       "Agreeing should make the ID and let requests out, got \(gateProbe(app))")
     }
 
     @MainActor
@@ -873,7 +1040,7 @@ final class MercuriusUITests: XCTestCase {
         // and the path screen; it only has to clear the consent gate.
         let app = launchApp(extraArgs: Self.preConsentInstallArgs)
 
-        chooseAge(app, "15", timeout: Self.firstScreenTimeout)
+        typeAge(app, "15", timeout: Self.firstScreenTimeout)
         acceptDisclosure(app)
         tapOnboarding(app, "onboarding.limitsAck")
 
@@ -921,7 +1088,7 @@ final class MercuriusUITests: XCTestCase {
 
     /// AUD-12: at the largest text size a new student must be able to walk
     /// the whole first-run gate. Every step's CTA is pinned on screen
-    /// (hittable without scrolling), and the age wheel and consent switch
+    /// (hittable without scrolling), and the age field and consent switch
     /// stay reachable.
     @MainActor
     func testFirstRunGateCompletesAtLargestTextSize() {
@@ -938,15 +1105,24 @@ final class MercuriusUITests: XCTestCase {
         XCTAssertTrue(meetContinue.isHittable, "Meet Merc's Continue is off-screen at AX5")
         meetContinue.tap()
 
-        // Age: the wheel keeps a usable height; Continue is pinned.
-        let picker = onboardingElement(app, "onboarding.agePicker")
-        XCTAssertTrue(picker.waitForExistence(timeout: Self.lookupTimeout), "Age picker missing at AX5")
+        // Age: a visible line under the dimmed Continue says what it waits
+        // for, and brings up the field. Continue stays pinned over the keyboard.
         let ageContinue = onboardingElement(app, "onboarding.ageContinue")
-        XCTAssertTrue(scrollUntilHittable(app.pickerWheels.element, in: app, above: ageContinue),
-                      "Age wheel unreachable at AX5")
-        XCTAssertGreaterThanOrEqual(app.pickerWheels.element.frame.height, 100,
-                                    "Age wheel squeezed to \(app.pickerWheels.element.frame.height) pt at AX5")
-        app.pickerWheels.element.adjust(toPickerWheelValue: "15")
+        XCTAssertTrue(ageContinue.waitForExistence(timeout: Self.lookupTimeout), "Age step missing at AX5")
+        attachScreenshot("age-AX5")
+        let ageHint = onboardingElement(app, "onboarding.ageHint")
+        XCTAssertTrue(ageHint.isHittable, "No visible line says what Continue is waiting for")
+        ageHint.tap()
+        let field = app.textFields["onboarding.ageField"]
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Self.lookupTimeout),
+                      "The line didn't bring up the age field")
+        field.typeText("15")
+        let inView = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            field.isHittable && field.frame.minY >= 0 && field.frame.maxY <= ageContinue.frame.minY
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [inView], timeout: 4), .completed,
+                       "The keyboard hides the field being typed in: \(field.frame), Continue \(ageContinue.frame)")
+        attachScreenshot("age-AX5-typed")
         XCTAssertTrue(ageContinue.isHittable, "The age step's Continue is off-screen at AX5")
         ageContinue.tap()
 

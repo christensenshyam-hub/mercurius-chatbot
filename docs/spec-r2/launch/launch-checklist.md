@@ -52,7 +52,7 @@ Connect, posts and messages are yours.
 Synthetic problems only, on a moderator device: photo → answer → Merc asks → a wrong tap and its hint
 → "Try one on your own" → Study (Choose a topic) → Progress → Learn AI (Basics / Deep dive,
 certificates) → Settings (Delete my data). Then questions on privacy: no account, what goes to the
-server and to Claude, 90-day / 24-hour retention, topics saved only on the phone. Token
+server and to Claude, chats kept 30 days, photos deleted after the reply, topics saved only on the phone. Token
 `school-pres-<code>-<yyyymm>` or `club-demo-<yyyymm>`. Follow the school's rules on who may install.
 
 ## 7. April–May: AP review campaign

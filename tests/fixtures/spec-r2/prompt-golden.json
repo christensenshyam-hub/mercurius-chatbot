@@ -2,7 +2,7 @@
  "v1-46/old-client-fact": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "fa80160ed234466d545913b3",
     "params": "faf38beee9e1aa60d765106e"
@@ -99,7 +99,7 @@
  "v1-46/ios-fact": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d00d3e4b8c847cabeb0cdb32",
     "params": "faf38beee9e1aa60d765106e"
@@ -196,7 +196,7 @@
  "v1-46/ios-homework-held": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "522d0d7bfa511d133a6485e1",
     "params": "8e5eeea452319cc20ee4e06a"
@@ -225,7 +225,7 @@
  "v1-46/ios-homework-idk": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "cba2aae2b39bde2abc39ffd0",
     "messages": "e927e197dc4e6af25261f05d",
     "params": "8e5eeea452319cc20ee4e06a"
@@ -254,7 +254,7 @@
  "v1-46/ios-angles": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "a5321b440b7d148952c73b28",
     "params": "faf38beee9e1aa60d765106e"
@@ -275,11 +275,11 @@
    },
    {
     "type": "delta",
-    "text": ", a <m, a <m"
+    "text": ", a <m, a "
    },
    {
     "type": "delta",
-    "text": "e, a <merc a"
+    "text": "<me, a <merc a"
    },
    {
     "type": "delta",
@@ -319,7 +319,7 @@
  "v1-46/ios-deep": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "191490617ef816a455aad998",
     "messages": "263ae27e279f529b0d621813",
     "params": "39b4d3cd2ec9207f2582d5de"
@@ -420,7 +420,7 @@
  "v1-46/ios-photo": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "2d0984797d22c161a640234c",
     "messages": "de67b6c6aaba4b8aaa74c986",
     "params": "8e5eeea452319cc20ee4e06a"
@@ -449,7 +449,7 @@
  "v1-46/widget-sse": {
   "calls": [
    {
-    "static": "7bd3efb4283e2d38e566d0e1",
+    "static": "4028f534e579c33a6ba97275",
     "dynamic": "e5c5263ad490a0dcc8e9da90",
     "messages": "cdbbc8364a87dcddb8a8b695",
     "params": "faf38beee9e1aa60d765106e"
@@ -546,7 +546,7 @@
  "v1-46/widget-json": {
   "calls": [
    {
-    "static": "7bd3efb4283e2d38e566d0e1",
+    "static": "4028f534e579c33a6ba97275",
     "dynamic": "e5c5263ad490a0dcc8e9da90",
     "messages": "e583db7c24fbc06c0802e83e",
     "params": "faf38beee9e1aa60d765106e"
@@ -564,7 +564,7 @@
  "v1-46/debate": {
   "calls": [
    {
-    "static": "6169b25f9be27cc7361b5774",
+    "static": "014036029ec58e798502a334",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "27883a877d5effe3cbdbeb8a",
     "params": "1920d7fc47f480448401600a"
@@ -665,7 +665,7 @@
  "v1-46/discussion": {
   "calls": [
    {
-    "static": "9c99a50c120ab4b3e6eeadcd",
+    "static": "7a11a1e8c7fdc81d28168440",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "e4f90c4aa87426012c97946b",
     "params": "50186821fba8339fd26f132b"
@@ -766,7 +766,7 @@
  "v1-46/lesson-deep": {
   "calls": [
    {
-    "static": "2cd30561c27886e47927afec",
+    "static": "59eb6d0ba74195c3fc0644a7",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d78cb693b973e4a21812bad4",
     "params": "59eca6291d0356e27b19b0ad"
@@ -931,7 +931,7 @@
  "v1-46/lesson-basics": {
   "calls": [
    {
-    "static": "034c38af387f145919b8f93c",
+    "static": "a08f44b3accee8e30ab0d19f",
     "dynamic": "53bca7a1c6a9953818a13e45",
     "messages": "88a39370a0e6cf313254f41d",
     "params": "59eca6291d0356e27b19b0ad"
@@ -1108,7 +1108,7 @@
  "v1-46/coach-guide-first": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "522d0d7bfa511d133a6485e1",
     "params": "8e5eeea452319cc20ee4e06a"
@@ -1137,7 +1137,7 @@
  "v1-46/coach-no-tutoring": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d0173e07f5980f343d58689c",
     "params": "faf38beee9e1aa60d765106e"
@@ -1234,7 +1234,7 @@
  "v1-46/coach-lesson": {
   "calls": [
    {
-    "static": "2cd30561c27886e47927afec",
+    "static": "59eb6d0ba74195c3fc0644a7",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d78cb693b973e4a21812bad4",
     "params": "59eca6291d0356e27b19b0ad"
@@ -1399,7 +1399,7 @@
  "v1-46/coach-debate": {
   "calls": [
    {
-    "static": "6169b25f9be27cc7361b5774",
+    "static": "014036029ec58e798502a334",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "27883a877d5effe3cbdbeb8a",
     "params": "1920d7fc47f480448401600a"
@@ -1500,7 +1500,7 @@
  "v2-46/old-client-fact": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "fa80160ed234466d545913b3",
     "params": "faf38beee9e1aa60d765106e"
@@ -1597,7 +1597,7 @@
  "v2-46/ios-fact": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "d00d3e4b8c847cabeb0cdb32",
     "params": "faf38beee9e1aa60d765106e"
@@ -1694,7 +1694,7 @@
  "v2-46/ios-homework-held": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "522d0d7bfa511d133a6485e1",
     "params": "8e5eeea452319cc20ee4e06a"
@@ -1723,7 +1723,7 @@
  "v2-46/ios-homework-idk": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "0c8e86392ac565e31ede531f",
     "messages": "e927e197dc4e6af25261f05d",
     "params": "8e5eeea452319cc20ee4e06a"
@@ -1752,7 +1752,7 @@
  "v2-46/ios-angles": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "a5321b440b7d148952c73b28",
     "params": "faf38beee9e1aa60d765106e"
@@ -1773,11 +1773,11 @@
    },
    {
     "type": "delta",
-    "text": ", a <m, a <m"
+    "text": ", a <m, a "
    },
    {
     "type": "delta",
-    "text": "e, a <merc a"
+    "text": "<me, a <merc a"
    },
    {
     "type": "delta",
@@ -1817,7 +1817,7 @@
  "v2-46/ios-deep": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "33d112e561340f162ce017cd",
     "messages": "263ae27e279f529b0d621813",
     "params": "39b4d3cd2ec9207f2582d5de"
@@ -1918,7 +1918,7 @@
  "v2-46/ios-photo": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "d001bc11cec1c3e7a483d313",
     "messages": "de67b6c6aaba4b8aaa74c986",
     "params": "8e5eeea452319cc20ee4e06a"
@@ -1947,7 +1947,7 @@
  "v2-46/widget-sse": {
   "calls": [
    {
-    "static": "53340f1395d73b78c54fb805",
+    "static": "4b9b6f093fd196a96ede4f62",
     "dynamic": "0391fef78c8f9f5dad0a98c2",
     "messages": "cdbbc8364a87dcddb8a8b695",
     "params": "faf38beee9e1aa60d765106e"
@@ -2044,7 +2044,7 @@
  "v2-46/widget-json": {
   "calls": [
    {
-    "static": "53340f1395d73b78c54fb805",
+    "static": "4b9b6f093fd196a96ede4f62",
     "dynamic": "0391fef78c8f9f5dad0a98c2",
     "messages": "e583db7c24fbc06c0802e83e",
     "params": "faf38beee9e1aa60d765106e"
@@ -2062,7 +2062,7 @@
  "v2-46/debate": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "266fc39ba73fc19255dcbb8e",
     "messages": "27883a877d5effe3cbdbeb8a",
     "params": "1920d7fc47f480448401600a"
@@ -2163,7 +2163,7 @@
  "v2-46/discussion": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "6bc391bea67ededab088a551",
     "messages": "e4f90c4aa87426012c97946b",
     "params": "50186821fba8339fd26f132b"
@@ -2264,7 +2264,7 @@
  "v2-46/lesson-deep": {
   "calls": [
    {
-    "static": "2cd30561c27886e47927afec",
+    "static": "59eb6d0ba74195c3fc0644a7",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d78cb693b973e4a21812bad4",
     "params": "59eca6291d0356e27b19b0ad"
@@ -2429,7 +2429,7 @@
  "v2-46/lesson-basics": {
   "calls": [
    {
-    "static": "034c38af387f145919b8f93c",
+    "static": "a08f44b3accee8e30ab0d19f",
     "dynamic": "53bca7a1c6a9953818a13e45",
     "messages": "88a39370a0e6cf313254f41d",
     "params": "59eca6291d0356e27b19b0ad"
@@ -2606,7 +2606,7 @@
  "v2-46/coach-guide-first": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "522d0d7bfa511d133a6485e1",
     "params": "8e5eeea452319cc20ee4e06a"
@@ -2635,7 +2635,7 @@
  "v2-46/coach-no-tutoring": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "d0173e07f5980f343d58689c",
     "params": "faf38beee9e1aa60d765106e"
@@ -2732,7 +2732,7 @@
  "v2-46/coach-lesson": {
   "calls": [
    {
-    "static": "2cd30561c27886e47927afec",
+    "static": "59eb6d0ba74195c3fc0644a7",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d78cb693b973e4a21812bad4",
     "params": "59eca6291d0356e27b19b0ad"
@@ -2897,7 +2897,7 @@
  "v2-46/coach-debate": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "266fc39ba73fc19255dcbb8e",
     "messages": "27883a877d5effe3cbdbeb8a",
     "params": "1920d7fc47f480448401600a"
@@ -2998,7 +2998,7 @@
  "v1-55/old-client-fact": {
   "calls": [
    {
-    "static": "cd703ea557181c0bdf48d9c2",
+    "static": "6ad2402826428f278450bfa4",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "fa80160ed234466d545913b3",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -3095,7 +3095,7 @@
  "v1-55/ios-fact": {
   "calls": [
    {
-    "static": "cd703ea557181c0bdf48d9c2",
+    "static": "6ad2402826428f278450bfa4",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d00d3e4b8c847cabeb0cdb32",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -3192,7 +3192,7 @@
  "v1-55/ios-homework-held": {
   "calls": [
    {
-    "static": "cd703ea557181c0bdf48d9c2",
+    "static": "6ad2402826428f278450bfa4",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "522d0d7bfa511d133a6485e1",
     "params": "265de29965fffd18f985bb9b"
@@ -3221,7 +3221,7 @@
  "v1-55/ios-homework-idk": {
   "calls": [
    {
-    "static": "cd703ea557181c0bdf48d9c2",
+    "static": "6ad2402826428f278450bfa4",
     "dynamic": "cba2aae2b39bde2abc39ffd0",
     "messages": "e927e197dc4e6af25261f05d",
     "params": "265de29965fffd18f985bb9b"
@@ -3250,7 +3250,7 @@
  "v1-55/ios-angles": {
   "calls": [
    {
-    "static": "cd703ea557181c0bdf48d9c2",
+    "static": "6ad2402826428f278450bfa4",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "a5321b440b7d148952c73b28",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -3271,11 +3271,11 @@
    },
    {
     "type": "delta",
-    "text": ", a <m, a <m"
+    "text": ", a <m, a "
    },
    {
     "type": "delta",
-    "text": "e, a <merc a"
+    "text": "<me, a <merc a"
    },
    {
     "type": "delta",
@@ -3315,7 +3315,7 @@
  "v1-55/ios-deep": {
   "calls": [
    {
-    "static": "cd703ea557181c0bdf48d9c2",
+    "static": "6ad2402826428f278450bfa4",
     "dynamic": "191490617ef816a455aad998",
     "messages": "263ae27e279f529b0d621813",
     "params": "071bf2de2183ebdee52c5750"
@@ -3416,7 +3416,7 @@
  "v1-55/ios-photo": {
   "calls": [
    {
-    "static": "cd703ea557181c0bdf48d9c2",
+    "static": "6ad2402826428f278450bfa4",
     "dynamic": "2d0984797d22c161a640234c",
     "messages": "de67b6c6aaba4b8aaa74c986",
     "params": "265de29965fffd18f985bb9b"
@@ -3445,7 +3445,7 @@
  "v1-55/widget-sse": {
   "calls": [
    {
-    "static": "86456276f1d6a3ff7e874a1b",
+    "static": "6e41702f27ed98021c35eb3d",
     "dynamic": "e5c5263ad490a0dcc8e9da90",
     "messages": "cdbbc8364a87dcddb8a8b695",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -3542,7 +3542,7 @@
  "v1-55/widget-json": {
   "calls": [
    {
-    "static": "86456276f1d6a3ff7e874a1b",
+    "static": "6e41702f27ed98021c35eb3d",
     "dynamic": "e5c5263ad490a0dcc8e9da90",
     "messages": "e583db7c24fbc06c0802e83e",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -3560,7 +3560,7 @@
  "v1-55/debate": {
   "calls": [
    {
-    "static": "cb83d62046914e65958ac7fe",
+    "static": "e7f2095dddd497e7b7457e86",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "27883a877d5effe3cbdbeb8a",
     "params": "6807476e997fe3b525442da5"
@@ -3661,7 +3661,7 @@
  "v1-55/discussion": {
   "calls": [
    {
-    "static": "726de122d75da0bb57224295",
+    "static": "94813f10eef64229abb16782",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "e4f90c4aa87426012c97946b",
     "params": "4c203af7da6019f2ce339ff8"
@@ -3762,7 +3762,7 @@
  "v1-55/lesson-deep": {
   "calls": [
    {
-    "static": "2cd30561c27886e47927afec",
+    "static": "59eb6d0ba74195c3fc0644a7",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d78cb693b973e4a21812bad4",
     "params": "b81968bfa002781848e238fb"
@@ -3927,7 +3927,7 @@
  "v1-55/lesson-basics": {
   "calls": [
    {
-    "static": "034c38af387f145919b8f93c",
+    "static": "a08f44b3accee8e30ab0d19f",
     "dynamic": "53bca7a1c6a9953818a13e45",
     "messages": "88a39370a0e6cf313254f41d",
     "params": "b81968bfa002781848e238fb"
@@ -4104,7 +4104,7 @@
  "v1-55/coach-guide-first": {
   "calls": [
    {
-    "static": "cd703ea557181c0bdf48d9c2",
+    "static": "6ad2402826428f278450bfa4",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "522d0d7bfa511d133a6485e1",
     "params": "265de29965fffd18f985bb9b"
@@ -4133,7 +4133,7 @@
  "v1-55/coach-no-tutoring": {
   "calls": [
    {
-    "static": "cd703ea557181c0bdf48d9c2",
+    "static": "6ad2402826428f278450bfa4",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d0173e07f5980f343d58689c",
     "params": "265de29965fffd18f985bb9b"
@@ -4230,7 +4230,7 @@
  "v1-55/coach-lesson": {
   "calls": [
    {
-    "static": "2cd30561c27886e47927afec",
+    "static": "59eb6d0ba74195c3fc0644a7",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d78cb693b973e4a21812bad4",
     "params": "b81968bfa002781848e238fb"
@@ -4395,7 +4395,7 @@
  "v1-55/coach-debate": {
   "calls": [
    {
-    "static": "cb83d62046914e65958ac7fe",
+    "static": "e7f2095dddd497e7b7457e86",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "27883a877d5effe3cbdbeb8a",
     "params": "6807476e997fe3b525442da5"
@@ -4496,7 +4496,7 @@
  "v2-55/old-client-fact": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "fa80160ed234466d545913b3",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -4593,7 +4593,7 @@
  "v2-55/ios-fact": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "d00d3e4b8c847cabeb0cdb32",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -4690,7 +4690,7 @@
  "v2-55/ios-homework-held": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "522d0d7bfa511d133a6485e1",
     "params": "265de29965fffd18f985bb9b"
@@ -4719,7 +4719,7 @@
  "v2-55/ios-homework-idk": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "0c8e86392ac565e31ede531f",
     "messages": "e927e197dc4e6af25261f05d",
     "params": "265de29965fffd18f985bb9b"
@@ -4748,7 +4748,7 @@
  "v2-55/ios-angles": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "a5321b440b7d148952c73b28",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -4769,11 +4769,11 @@
    },
    {
     "type": "delta",
-    "text": ", a <m, a <m"
+    "text": ", a <m, a "
    },
    {
     "type": "delta",
-    "text": "e, a <merc a"
+    "text": "<me, a <merc a"
    },
    {
     "type": "delta",
@@ -4813,7 +4813,7 @@
  "v2-55/ios-deep": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "33d112e561340f162ce017cd",
     "messages": "263ae27e279f529b0d621813",
     "params": "071bf2de2183ebdee52c5750"
@@ -4914,7 +4914,7 @@
  "v2-55/ios-photo": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "d001bc11cec1c3e7a483d313",
     "messages": "de67b6c6aaba4b8aaa74c986",
     "params": "265de29965fffd18f985bb9b"
@@ -4943,7 +4943,7 @@
  "v2-55/widget-sse": {
   "calls": [
    {
-    "static": "d40e7178d4a09f41168e70b0",
+    "static": "850537e4e5f52518d0126b5b",
     "dynamic": "0391fef78c8f9f5dad0a98c2",
     "messages": "cdbbc8364a87dcddb8a8b695",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -5040,7 +5040,7 @@
  "v2-55/widget-json": {
   "calls": [
    {
-    "static": "d40e7178d4a09f41168e70b0",
+    "static": "850537e4e5f52518d0126b5b",
     "dynamic": "0391fef78c8f9f5dad0a98c2",
     "messages": "e583db7c24fbc06c0802e83e",
     "params": "fe57627650b31bb8c0d6bc79"
@@ -5058,7 +5058,7 @@
  "v2-55/debate": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "266fc39ba73fc19255dcbb8e",
     "messages": "27883a877d5effe3cbdbeb8a",
     "params": "6807476e997fe3b525442da5"
@@ -5159,7 +5159,7 @@
  "v2-55/discussion": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "6bc391bea67ededab088a551",
     "messages": "e4f90c4aa87426012c97946b",
     "params": "4c203af7da6019f2ce339ff8"
@@ -5260,7 +5260,7 @@
  "v2-55/lesson-deep": {
   "calls": [
    {
-    "static": "2cd30561c27886e47927afec",
+    "static": "59eb6d0ba74195c3fc0644a7",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d78cb693b973e4a21812bad4",
     "params": "b81968bfa002781848e238fb"
@@ -5425,7 +5425,7 @@
  "v2-55/lesson-basics": {
   "calls": [
    {
-    "static": "034c38af387f145919b8f93c",
+    "static": "a08f44b3accee8e30ab0d19f",
     "dynamic": "53bca7a1c6a9953818a13e45",
     "messages": "88a39370a0e6cf313254f41d",
     "params": "b81968bfa002781848e238fb"
@@ -5602,7 +5602,7 @@
  "v2-55/coach-guide-first": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "522d0d7bfa511d133a6485e1",
     "params": "265de29965fffd18f985bb9b"
@@ -5631,7 +5631,7 @@
  "v2-55/coach-no-tutoring": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "d0173e07f5980f343d58689c",
     "params": "265de29965fffd18f985bb9b"
@@ -5728,7 +5728,7 @@
  "v2-55/coach-lesson": {
   "calls": [
    {
-    "static": "2cd30561c27886e47927afec",
+    "static": "59eb6d0ba74195c3fc0644a7",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "d78cb693b973e4a21812bad4",
     "params": "b81968bfa002781848e238fb"
@@ -5893,7 +5893,7 @@
  "v2-55/coach-debate": {
   "calls": [
    {
-    "static": "bd429b4414d0117447928094",
+    "static": "7e9636b2a4d77f02c755a971",
     "dynamic": "266fc39ba73fc19255dcbb8e",
     "messages": "27883a877d5effe3cbdbeb8a",
     "params": "6807476e997fe3b525442da5"
@@ -5994,7 +5994,7 @@
  "v1-46-off/coach-off-answer-first": {
   "calls": [
    {
-    "static": "96f1a30bd62d9fe3d2cb1067",
+    "static": "063983bc1301f4b52f117f31",
     "dynamic": "e3b0c44298fc1c149afbf4c8",
     "messages": "e3568e1c1b33f57bd3f0501a",
     "params": "8e5eeea452319cc20ee4e06a"
@@ -6023,7 +6023,7 @@
  "v2-46-off/coach-off-answer-first": {
   "calls": [
    {
-    "static": "939d2bb9a5cf24993adcf6e8",
+    "static": "c28ccd0707f7130e1015c08b",
     "dynamic": "ad7c825ad21e3034c8cfbc3f",
     "messages": "e3568e1c1b33f57bd3f0501a",
     "params": "8e5eeea452319cc20ee4e06a"

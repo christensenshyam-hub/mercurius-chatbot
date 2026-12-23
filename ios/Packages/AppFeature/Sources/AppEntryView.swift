@@ -55,6 +55,8 @@ struct AppEntryView: View {
     /// the UserDefaults argument domain (`-consentVersion 0` in the UI
     /// tests) shadows the flow's own writes for the whole process.
     @State private var gateClearedThisLaunch = false
+    /// Whether this launch opened for someone new to the app.
+    @State private var opensForNewLearner: Bool?
     /// Home's "Pick up your last chat": read when Home appears
     /// (`HomeState.LastChat.latest`).
     @State private var lastChat: HomeState.LastChat?
@@ -70,21 +72,37 @@ struct AppEntryView: View {
         Self.showsGate(
             consentVersion: consentVersion,
             hasSeenOnboarding: hasSeenOnboarding,
-            clearedThisLaunch: gateClearedThisLaunch
+            clearedThisLaunch: gateClearedThisLaunch,
+            isStopped: isStopped
         )
+    }
+
+    /// The under-13 stop is up (`AgeLock`): from the age screen, from an
+    /// earlier launch, or from something said in chat while the app runs.
+    private var isStopped: Bool { env.gate.ageLock.isStopped }
+
+    /// The reminders, the pilot's local log and the config fetches all wait
+    /// for this.
+    private var consentIsInForce: Bool {
+        Self.reminderReplan(consentVersion: consentVersion, clearedThisLaunch: gateClearedThisLaunch,
+                            isStopped: isStopped) == .plan
     }
 
     private var fetchesLessonPlayerConfig: Bool {
         Self.fetchesLessonPlayerConfig(
             consentVersion: consentVersion,
             clearedThisLaunch: gateClearedThisLaunch,
+            isStopped: isStopped,
             arguments: ProcessInfo.processInfo.arguments
         )
     }
 
-    /// Pure gate decision (covered by AppEntryGateTests).
-    static func showsGate(consentVersion: Int, hasSeenOnboarding: Bool, clearedThisLaunch: Bool) -> Bool {
-        !clearedThisLaunch
+    /// Pure gate decision (covered by AppEntryGateTests). The under-13 stop
+    /// shows inside the gate, so it wins over everything.
+    static func showsGate(consentVersion: Int, hasSeenOnboarding: Bool, clearedThisLaunch: Bool,
+                          isStopped: Bool = false) -> Bool {
+        if isStopped { return true }
+        return !clearedThisLaunch
             && (ConsentGate.needsGate(storedVersion: consentVersion) || !hasSeenOnboarding)
     }
 
@@ -102,9 +120,11 @@ struct AppEntryView: View {
     /// "Your path" still shows the gate after consent is recorded and the
     /// reminders chosen there must stand. The preferences themselves are
     /// never cleared here, so a choice made before the gate appeared comes
-    /// back once the student agrees.
-    static func reminderReplan(consentVersion: Int, clearedThisLaunch: Bool) -> ReminderReplan {
-        clearedThisLaunch || !ConsentGate.needsGate(storedVersion: consentVersion) ? .plan : .cancel
+    /// back once the student agrees. The under-13 stop always cancels.
+    static func reminderReplan(consentVersion: Int, clearedThisLaunch: Bool,
+                               isStopped: Bool = false) -> ReminderReplan {
+        if isStopped { return .cancel }
+        return clearedThisLaunch || !ConsentGate.needsGate(storedVersion: consentVersion) ? .plan : .cancel
     }
 
     /// Pure consent guard for the lesson player pilot's config fetch
@@ -114,9 +134,11 @@ struct AppEntryView: View {
     /// reminders, rather than `showsGate`: consent is recorded on the limits
     /// screen, so the switch can land during "Your path" before Lesson 1
     /// opens. UI tests stay network-free.
-    static func fetchesLessonPlayerConfig(consentVersion: Int, clearedThisLaunch: Bool, arguments: [String]) -> Bool {
-        reminderReplan(consentVersion: consentVersion, clearedThisLaunch: clearedThisLaunch) == .plan
-            && !AppEnvironment.testHookArguments(arguments).contains(AppEnvironment.uiTestArgument)
+    static func fetchesLessonPlayerConfig(consentVersion: Int, clearedThisLaunch: Bool, isStopped: Bool = false,
+                                          arguments: [String]) -> Bool {
+        reminderReplan(consentVersion: consentVersion, clearedThisLaunch: clearedThisLaunch,
+                       isStopped: isStopped) == .plan
+            && !AppEnvironment.isNetworkFree(arguments: arguments)
     }
 
     /// Spec R2 Pass 4 (spec §4, DESIGN §8): whether the app opens on Ask
@@ -139,11 +161,12 @@ struct AppEntryView: View {
 
     /// The gate decision for a launch, read from the same defaults
     /// `@AppStorage` reads (argument domain included).
-    static func gateShowsAtLaunch(defaults: UserDefaults = .standard) -> Bool {
+    static func gateShowsAtLaunch(defaults: UserDefaults = .standard, isStopped: Bool = false) -> Bool {
         showsGate(
             consentVersion: defaults.integer(forKey: ConsentGate.storageKey),
             hasSeenOnboarding: defaults.bool(forKey: OnboardingFlow.storageKey),
-            clearedThisLaunch: false
+            clearedThisLaunch: false,
+            isStopped: isStopped
         )
     }
 
@@ -212,6 +235,7 @@ struct AppEntryView: View {
             .animation(.easeInOut(duration: 0.25), value: consentVersion)
             .animation(.easeInOut(duration: 0.25), value: gateClearedThisLaunch)
             .animation(.easeInOut(duration: 0.25), value: hasEnteredApp)
+            .animation(.easeInOut(duration: 0.25), value: isStopped)
             // `mercurius://lesson/<id>` (a reminder's link) opens that lesson;
             // `mercurius://session` (the Live Activity's tap target) skips the
             // Home doorman and lands on the learning path, where the
@@ -229,12 +253,22 @@ struct AppEntryView: View {
             }
             .onChange(of: env.pendingLessonId) { _, _ in routePendingLesson() }
             // The lesson player pilot: log the activation denominator once per
-            // new install, right away (docs/lesson-player-pilot/METRICS.md;
-            // local only).
-            .task {
+            // new install (docs/lesson-player-pilot/METRICS.md; local only),
+            // as soon as the student agrees. Not before: it makes the random
+            // install id, and nothing is made until then. Whether they are
+            // new is read as the app opens, before the first run can end.
+            .onAppear {
+                if opensForNewLearner == nil {
+                    opensForNewLearner = !hasSeenOnboarding && env.progressStore.totalCompleted() == 0
+                }
+            }
+            .task(id: consentIsInForce) {
+                guard consentIsInForce else { return }
                 LessonPlayerTelemetry.shared.recordFirstOpenIfNeeded(
-                    isNewLearner: !hasSeenOnboarding && env.progressStore.totalCompleted() == 0,
+                    isNewLearner: opensForNewLearner ?? false,
                     playerEligible: env.lessonPlayerFlag.knownEnabled(for: LessonCatalog.library.lessonIds))
+                // Agreeing again after a withdrawal isn't a new learner.
+                opensForNewLearner = false
             }
             // Then refresh the server's switch, cached for the lessons opened
             // later — only once consent is recorded (at launch, or on the
@@ -301,6 +335,15 @@ struct AppEntryView: View {
             // Withdrawing consent cancels at once; agreeing re-plans.
             .onChange(of: consentVersion) { _, _ in refreshReminders() }
             .onChange(of: gateClearedThisLaunch) { _, _ in refreshReminders() }
+            // The under-13 stop: cancel them, and forget where a link or a
+            // reminder was about to go. `AppEnvironment` ends the rest.
+            .onChange(of: isStopped) { _, stopped in
+                guard stopped else { return }
+                refreshReminders()
+                env.pendingLessonId = nil
+                entryLesson = nil
+                entryUnitTest = nil
+            }
             // Consent given in this launch: the launch hold skipped the
             // streak seed (it never fetches before consent), so run it now.
             // Entering the shell retries one that failed.
@@ -328,7 +371,7 @@ struct AppEntryView: View {
     private var onboardingFlow: some View {
         OnboardingFlow(
             mode: hasSeenOnboarding ? .gateOnly : .full,
-            ageBlockStore: env.ageBlockStore,
+            gate: env.gate,
             reminderStore: env.reminderStore,
             scheduler: scheduler,
             streakStore: env.streakStore,
@@ -399,7 +442,7 @@ struct AppEntryView: View {
             scheduler: scheduler,
             onConsentWithdrawn: {
                 ReminderEnabler.disableAll(store: env.reminderStore, scheduler: scheduler)
-                consentVersion = 0
+                env.gate.withdrawConsent()
                 gateClearedThisLaunch = false
                 env.lastActivityStore.lastTab = nil
             },
@@ -455,7 +498,7 @@ struct AppEntryView: View {
                 // reminders go too, not just while the gate shows.
                 onConsentWithdrawn: {
                     ReminderEnabler.disableAll(store: env.reminderStore, scheduler: scheduler)
-                    consentVersion = 0
+                    env.gate.withdrawConsent()
                     gateClearedThisLaunch = false
                     hasEnteredApp = false
                     entryLesson = nil
@@ -667,7 +710,8 @@ struct AppEntryView: View {
     }
 
     private func refreshReminders() {
-        switch Self.reminderReplan(consentVersion: consentVersion, clearedThisLaunch: gateClearedThisLaunch) {
+        switch Self.reminderReplan(consentVersion: consentVersion, clearedThisLaunch: gateClearedThisLaunch,
+                                   isStopped: isStopped) {
         case .plan:
             ReminderEnabler.refresh(
                 store: env.reminderStore,

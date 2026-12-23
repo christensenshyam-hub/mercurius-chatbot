@@ -3,7 +3,7 @@ import SwiftUI
 @testable import AppFeature
 
 // AUD-12: at accessibility sizes the gate's headings scroll with the content
-// (the CTAs are pinned), and the age wheel keeps a usable height.
+// (the CTAs are pinned).
 @Suite("First-run gate layout")
 struct GateLayoutTests {
 
@@ -23,11 +23,6 @@ struct GateLayoutTests {
         #expect(Container.headingScrolls(at: .xxxLarge, always: true))
         #expect(!Container.headingScrolls(at: .large, always: false))
     }
-
-    @Test("The age wheel never shrinks below three rows")
-    func wheelHeight() {
-        #expect(AgeStep.wheelMinHeight >= 120)
-    }
 }
 
 // AUD-27 / AUD-50: what the disclosure and limits screens say, and where
@@ -39,8 +34,9 @@ struct GateCopyTests {
 
     @Test("The disclosure says how long the server keeps chats, and that deleting the app doesn't delete them")
     func disclosureRetention() {
-        #expect(disclosure.contains("90 days"))
-        #expect(disclosure.contains("photos for 24 hours"))
+        #expect(disclosure.contains("Our server keeps your messages for 30 days"))
+        #expect(disclosure.contains("Photos are deleted once Merc has replied."))
+        #expect(disclosure.contains("Anthropic says it deletes its copy within 30 days, or later"))
         // Names the button as Settings labels it, and ends on a sentence.
         #expect(disclosure.contains("Settings → Delete my data & start over."))
         #expect(disclosure.contains("Deleting the app doesn't delete them."))
@@ -77,12 +73,39 @@ struct GateCopyTests {
     }
 
     @Test("At accessibility sizes, a visible line says Continue is waiting for an age")
-    func ageWheelHint() {
-        #expect(!AgeStep.showsWheelHint(hasPick: false, at: .large))
-        #expect(!AgeStep.showsWheelHint(hasPick: false, at: .xxxLarge))
-        #expect(AgeStep.showsWheelHint(hasPick: false, at: .accessibility1))
-        #expect(AgeStep.showsWheelHint(hasPick: false, at: .accessibility5))
-        #expect(!AgeStep.showsWheelHint(hasPick: true, at: .accessibility5))
+    func ageFieldHint() {
+        #expect(!AgeStep.showsHint(isEmpty: true, at: .large))
+        #expect(!AgeStep.showsHint(isEmpty: true, at: .xxxLarge))
+        #expect(AgeStep.showsHint(isEmpty: true, at: .accessibility1))
+        #expect(AgeStep.showsHint(isEmpty: true, at: .accessibility5))
+        #expect(!AgeStep.showsHint(isEmpty: false, at: .accessibility5))
+    }
+
+    @Test("The keyboard comes up by itself, but not over the question at AX sizes or over VoiceOver")
+    func ageFieldFocus() {
+        #expect(AgeStep.focusesOnAppear(at: .large, voiceOver: false))
+        #expect(!AgeStep.focusesOnAppear(at: .accessibility1, voiceOver: false))
+        #expect(!AgeStep.focusesOnAppear(at: .large, voiceOver: true))
+    }
+
+    @Test("Nothing the age screen says or reads out holds a number, or hints that an answer matters")
+    func ageCopyIsNeutral() {
+        let copy = [GateDraftCopy.ageTitle, GateDraftCopy.ageSubtitle, GateDraftCopy.ageFieldLabel,
+                    GateDraftCopy.ageError, GateDraftCopy.ageHint]
+        for line in copy {
+            #expect(line.rangeOfCharacter(from: .decimalDigits) == nil, "\(line)")
+            for word in ["thirteen", "older", "younger", "under", "minimum", "must be", "at least", "allowed"] {
+                #expect(!line.lowercased().contains(word), "\(line)")
+            }
+        }
+    }
+
+    @Test("The stop screen's note tells a parent what to copy and where to send it, and doesn't send them to Settings")
+    func stopParentNote() {
+        let note = GateDraftCopy.stopParentMessage
+        #expect(note.contains("copy the whole ID below and email it to privacy@trymercurius.com"))
+        #expect(note.contains("Only its last 4 characters are shown."))
+        #expect(!note.contains("Settings"))
     }
 
     @Test("The consent switch is pinned above Agree up to xxxLarge, and scrolls with the rows at accessibility sizes")

@@ -155,7 +155,7 @@ public enum StudyCopy {
 
     public static let savedTopicsTitle = "Saved topics"
     public static let savingToggle = "Save topics for practice"
-    public static let savingExplainer = "Saves a short subject, topic and skill when you answer Merc's question or a practice question, or when you tap Save. Your practice results and unfinished practice are kept too, on this device only. Never your chats, photos or names. Practice questions are written on our server from the topic and, when you practice from a chat, your question."
+    public static let savingExplainer = "Saves a short subject, topic and skill when you answer Merc's question or a practice question, or when you tap Save. Your practice results and unfinished practice are saved on this device too. Not your chats or photos. Practice questions are written by Claude, through our server, from the topic, some of your earlier practice questions and, when you practice from a chat, your question (for a photo, Merc's answer to it as well). Our server keeps each set it writes, encrypted, for up to 24 hours."
     public static let savingOffNote = "Turning this off stops new saving. What's already saved stays until you clear it."
     public static let clearLabel = "Clear saved topics"
     public static let clearTitle = "Clear saved topics?"

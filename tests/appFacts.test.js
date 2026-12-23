@@ -31,11 +31,11 @@ describe('APP_FACTS shape', () => {
   test('stays about 230 tokens (measured 194 real Sonnet tokens at 708 chars)', () => {
     // 13 of those tokens are the pre-2.3 email fallback, which can go once
     // 2.3 is the App Store build. The 2026-10-19 review added the no-training
-    // fact and the 180-day report retention (885 chars). 900 chars
-    // leaves room for a word or two, not for a new paragraph.
-    assert.ok(APP_FACTS.length <= 900, `too long: ${APP_FACTS.length} chars`);
+    // fact and the 180-day report retention; R2 fixes pass 3 that a photo goes
+    // with its reply. 925 chars leaves room for a word or two, not for a new paragraph.
+    assert.ok(APP_FACTS.length <= 925, `too long: ${APP_FACTS.length} chars`);
     assert.ok(APP_FACTS.length >= 400, `suspiciously short: ${APP_FACTS.length} chars`);
-    assert.ok(sb.staticSize(APP_FACTS).approxTokens <= 235);
+    assert.ok(sb.staticSize(APP_FACTS).approxTokens <= 240);
   });
 
   test('APP_FACTS_TAGGED wraps it in <app_facts> tags and nothing else', () => {
@@ -82,7 +82,7 @@ describe('the facts', () => {
   });
 
   test('AUD-03: what is stored, for how long, and how to delete it', () => {
-    assert.match(APP_FACTS, /Messages and photos go through the Mercurius server to Anthropic; the server keeps chats up to 90 days, photos 24 hours and reported replies \(with the message before\) 180 days, under a random ID, no name\./);
+    assert.match(APP_FACTS, /Messages and photos go through the Mercurius server to Anthropic; the server keeps chats up to 30 days, photos until answered \(1 hour if not\) and reported replies \(with the message before\) 180 days, under a random ID, no name\./);
     assert.match(APP_FACTS, /"Delete my data & start over" \(app: Settings; web: Privacy & your data\) erases it all \(before app 2\.3: email privacy@trymercurius\.com\)\./);
   });
 
@@ -104,24 +104,24 @@ describe('the facts', () => {
 
   test('agrees with SAFETY_CORE rule 5 on retention and the delete control', () => {
     const rule5 = SAFETY_CORE.split('\n').find((l) => l.startsWith('5. '));
-    assert.match(rule5, /up to 90 days/);
+    assert.match(rule5, /up to 30 days \(180 for a reply they report\)/);
     assert.match(rule5, /"Delete my data"/);
     assert.match(rule5, /Privacy & your data/);
   });
 });
 
 describe('the facts still match the server, the privacy page and the apps', () => {
-  test('retention: lib/scheduler.js defaults are 90 days (messages), 24 hours (photos) and 180 days (reports)', () => {
+  test('retention: lib/scheduler.js defaults are 30 days (messages), 1 hour (photos with no reply) and 180 days (reports)', () => {
     const src = read('lib', 'scheduler.js');
-    assert.match(src, /env: 'MESSAGE_RETENTION_DAYS', def: 90,/);
-    assert.match(src, /env: 'IMAGE_RETENTION_HOURS', def: 24,/);
+    assert.match(src, /env: 'MESSAGE_RETENTION_DAYS', def: 30,/);
+    assert.match(src, /env: 'IMAGE_RETENTION_HOURS', def: 1,/);
     assert.match(src, /env: 'REPORT_RETENTION_DAYS', def: 180,/);
   });
 
   test('reports and training: marketing/privacy.html says the same as APP_FACTS', () => {
     const html = read('marketing', 'privacy.html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
     // A reported reply plus the message before it, kept 180 days.
-    assert.match(html, /that reply and the message you sent just before it are saved as a report on our server/);
+    assert.match(html, /its text and the message you sent just before it are saved as a report on our server/);
     assert.match(html, /Content reports 180 days, whether or not we have reviewed them\./);
     // No training by default, and the page gives no Anthropic retention period
     // of its own (APP_FACTS points to Anthropic's terms, as the page does).
@@ -152,8 +152,8 @@ describe('the facts still match the server, the privacy page and the apps', () =
   test('retention + Anthropic + no accounts: marketing/privacy.html says the same', () => {
     // Tags stripped and whitespace collapsed: the page wraps its prose.
     const html = read('marketing', 'privacy.html').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-    assert.match(html, /stored on our server under your session ID for 90 days/);
-    assert.match(html, /Photos are deleted from our server after 24 hours/);
+    assert.match(html, /stored on our server under your session ID for 30 days/);
+    assert.match(html, /The photo is deleted from our server once that reply is finished\. If no reply comes, it is deleted after 1 hour\./);
     assert.match(html, /forwarded to Anthropic's Claude API to generate the reply/);
     assert.match(html, /There are no accounts\./);
     assert.match(html, /Delete my data &amp; start over/);

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The single entry point for every request to the Mercurius backend.
 ///
@@ -28,6 +29,7 @@ public final class APIClient: Sendable {
     let practiceJobSession: URLSession
     let practiceJobRouter: SSEStreamRouter
     let sessionIdentity: SessionIdentity
+    private let under13Handler = OSAllocatedUnfairLock<(@MainActor @Sendable (Bool) -> Void)?>(initialState: nil)
     /// Whether the device's network path is up (`NetworkPathMonitor`); nil
     /// until known. Injectable so tests don't depend on the host's network.
     let pathSatisfied: @Sendable () -> Bool?
@@ -129,6 +131,60 @@ public final class APIClient: Sendable {
         return config
     }
 
+    // MARK: - Permission to send
+
+    /// Thrown before a request is built while `sessionIdentity` isn't
+    /// permitted: nothing reaches the server without a current agreement, or
+    /// behind the under-13 stop. `.cancelled`, so no screen shows an error.
+    func requirePermission() throws {
+        guard sessionIdentity.isPermitted else { throw APIError.cancelled }
+    }
+
+    /// Told once, on the main actor, when a chat reply's `safety` says the
+    /// student is under 13. Whichever chat it was (a lesson, a sheet, one the
+    /// student already left): by the time this runs, `sessionIdentity`
+    /// refuses IDs and requests.
+    public func onStatedUnder13(_ handler: @escaping @MainActor @Sendable (_ needsSupport: Bool) -> Void) {
+        under13Handler.withLock { $0 = handler }
+    }
+
+    /// Called where the frame is read, before the chat sees it: nothing can
+    /// slip out between the two.
+    func noteUnder13(in event: ChatStreamEvent?) {
+        switch event {
+        case .safety(let found)?: noteUnder13(found)
+        case .complete(let response)?:
+            if let kind = response.safety { noteUnder13(SafetyNotice(kind: kind)) }
+        default: return
+        }
+    }
+
+    /// The same said outside chat, in a practice topic or a typed answer:
+    /// `{error: "under_13"}`, or the crisis answer with `under13: true`.
+    private func noteUnder13(inError data: Data) {
+        guard let body = Self.errorBody(from: data) else { return }
+        if body.isCrisis {
+            noteUnder13(SafetyNotice(kind: .crisis, under13: body.under13))
+        } else if body.error == SafetyNotice.Kind.under13.rawValue {
+            noteUnder13(SafetyNotice(kind: .under13))
+        }
+    }
+
+    private func noteUnder13(_ notice: SafetyNotice) {
+        guard notice.saysUnder13 else { return }
+        sessionIdentity.forbid()
+        guard let handler = under13Handler.withLock({ $0 }) else { return }
+        Task { @MainActor in handler(notice.needsSupport) }
+    }
+
+    /// Cancel every request in flight on this client (the under-13 stop said
+    /// in chat: a reply, a card or a practice set still on its way).
+    public func cancelAllRequests() {
+        for session in [urlSession, longRequestSession, streamSession, practiceJobSession] {
+            session.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
+        }
+    }
+
     // Convenience accessors used by `APIClient+Chat`.
     var environmentBaseURL: URL { environment.baseURL }
     var streamingTimeout: TimeInterval { environment.streamingTimeout }
@@ -202,6 +258,7 @@ public final class APIClient: Sendable {
     // MARK: - Request construction
 
     private func buildRequest(method: String, path: String) throws -> URLRequest {
+        try requirePermission()
         guard let url = URL(string: path, relativeTo: environment.baseURL)?.absoluteURL else {
             throw APIError.invalidRequest(reason: "Invalid URL: \(path)")
         }
@@ -246,6 +303,7 @@ public final class APIClient: Sendable {
         // A route's own refusal codes (e.g. practice's 422 `cannot_generate`),
         // read before the shared mapping, which keeps only the status. A
         // crisis body still outranks everything (`validate`).
+        if !(200...299).contains(http.statusCode) { noteUnder13(inError: data) }
         try Self.validate(statusCode: http.statusCode, data: data, mapError: mapError)
         if Self.isInterceptedPage(http, data: data) {
             throw APIError.unreachableOnThisNetwork
@@ -447,6 +505,8 @@ struct ErrorBody: Decodable {
     /// The server's crisis signal (`"crisis": true` on a helper route's
     /// crisis answer).
     @LenientFlag var crisis: Bool
+    /// The student also said they are under 13.
+    @LenientFlag var under13: Bool
 
     /// Whether this body is a crisis hand-off rather than an error.
     var isCrisis: Bool {

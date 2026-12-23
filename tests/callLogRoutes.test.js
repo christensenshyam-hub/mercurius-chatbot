@@ -147,6 +147,9 @@ describe('what each route writes', () => {
       const r = await briefing((await other.ready).base, bad);
       assert.deepEqual([r.status, (await r.json()).error], [500, 'parse_error']);
       assert.deepEqual((await rows(bad, 1)).map((x) => [x.call_type, x.status, x.validation]), [['briefing', 'ok', 'malformed']]);
+      // Its log line comes after the row: let it arrive before the server goes.
+      const trace = ledger.prepare('SELECT trace_id FROM usage WHERE session_id = ?').get(bad).trace_id;
+      await waitFor(() => stdout.split('\n').some((l) => l.includes('"msg":"model call"') && l.includes(trace)), Boolean);
     } finally {
       other.proc.kill('SIGKILL');
     }

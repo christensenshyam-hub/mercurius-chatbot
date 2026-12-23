@@ -356,7 +356,8 @@ struct CoachTelemetryTests {
         // Typed: a choice cut off like this can only go again as it was.
         #expect(model.answerCard(messageId: model.messages.last!.id, text: "the inside"))
         await until({ client.callCount == 2 }, "reply")
-        #expect(telemetry.count(.firstCoachReply) == 1)
+        // Counted once Merc's reply is in (`TurnCredit`): a safety turn isn't.
+        #expect(telemetry.count(.firstCoachReply) == 0)
 
         // The app is killed mid-reply; the next run has a fresh recorder.
         let relaunchClient = CoachStreamClient()
@@ -365,7 +366,7 @@ struct CoachTelemetryTests {
         #expect(reopened.messages.first { $0.id == cardMessage }?.coach?.status == .open)
         #expect(reopened.answerCard(messageId: cardMessage, choiceId: "b"))
         await until({ relaunchClient.callCount == 1 }, "reply after relaunch")
-        #expect(nextRun.count(.firstCoachReply) == 0, "already counted in the run that sent it")
+        #expect(nextRun.count(.firstCoachReply) == 0, "a reply sent again is never the first")
     }
 
     // MARK: - Helpers

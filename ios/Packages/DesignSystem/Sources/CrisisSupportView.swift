@@ -14,6 +14,72 @@ public enum CrisisResources {
     public static let call911 = URL(string: "tel:911")!
 }
 
+/// The four ways to reach help as full-width buttons: the whole-screen
+/// `CrisisSupportView` and the chat's `CrisisResourcesCard` share them.
+struct CrisisResourceLinks: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(spacing: BrandSpacing.sm) {
+            link("Call 988", detail: "Suicide & Crisis Lifeline · US, 24/7", systemImage: "phone.fill",
+                 url: CrisisResources.call988,
+                 spoken: "Call 9 8 8, the Suicide and Crisis Lifeline. US, 24/7.", identifier: "crisis.call988")
+            link("Text 988", detail: "Suicide & Crisis Lifeline · US, 24/7", systemImage: "message.fill",
+                 url: CrisisResources.text988,
+                 spoken: "Text 9 8 8, the Suicide and Crisis Lifeline. US, 24/7.", identifier: "crisis.text988")
+            link("Text HOME to 741741", detail: "Crisis Text Line · 24/7", systemImage: "message.fill",
+                 url: CrisisResources.textHomeTo741741,
+                 spoken: "Text HOME to 7 4 1 7 4 1, the Crisis Text Line. 24/7.", identifier: "crisis.text741741")
+            link("Call 911", detail: "If you might be in immediate danger", systemImage: "phone.fill",
+                 url: CrisisResources.call911,
+                 spoken: "Call 9 1 1 if you might be in immediate danger.", identifier: "crisis.call911")
+        }
+    }
+
+    private func link(_ title: String, detail: String, systemImage: String, url: URL, spoken: String,
+                      identifier: String) -> some View {
+        Link(destination: url) {
+            HStack(alignment: .center, spacing: BrandSpacing.md) {
+                // At accessibility sizes the title already says call or
+                // text; the icon column would only squeeze the words.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: systemImage)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(BrandColor.accent)
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                    Text(title)
+                        .font(BrandFont.bodyEmphasized)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(detail)
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, BrandSpacing.md)
+            .padding(.vertical, BrandSpacing.md)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .background(BrandColor.surface)
+            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                    .stroke(BrandColor.border, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The digits spelled out so VoiceOver reads "nine eight eight", not
+        // "nine hundred eighty-eight".
+        .accessibilityLabel(spoken)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
 /// What a student sees when the server reads something they wrote as a
 /// crisis: a warm line, the hotlines as tappable call/text links, a nudge to
 /// tell a trusted adult, and one quiet way back. Deliberately no Merc, no
@@ -62,40 +128,7 @@ public struct CrisisSupportView: View {
             // the call/text links come second.
             MacCrisisNumbers()
             #else
-            VStack(spacing: BrandSpacing.sm) {
-                resourceLink(
-                    title: "Call 988",
-                    detail: "Suicide & Crisis Lifeline · US, 24/7",
-                    systemImage: "phone.fill",
-                    url: CrisisResources.call988,
-                    accessibilityLabel: "Call 9 8 8, the Suicide and Crisis Lifeline. US, 24/7.",
-                    identifier: "crisis.call988"
-                )
-                resourceLink(
-                    title: "Text 988",
-                    detail: "Suicide & Crisis Lifeline · US, 24/7",
-                    systemImage: "message.fill",
-                    url: CrisisResources.text988,
-                    accessibilityLabel: "Text 9 8 8, the Suicide and Crisis Lifeline. US, 24/7.",
-                    identifier: "crisis.text988"
-                )
-                resourceLink(
-                    title: "Text HOME to 741741",
-                    detail: "Crisis Text Line · 24/7",
-                    systemImage: "message.fill",
-                    url: CrisisResources.textHomeTo741741,
-                    accessibilityLabel: "Text HOME to 7 4 1 7 4 1, the Crisis Text Line. 24/7.",
-                    identifier: "crisis.text741741"
-                )
-                resourceLink(
-                    title: "Call 911",
-                    detail: "If you might be in immediate danger",
-                    systemImage: "phone.fill",
-                    url: CrisisResources.call911,
-                    accessibilityLabel: "Call 9 1 1 if you might be in immediate danger.",
-                    identifier: "crisis.call911"
-                )
-            }
+            CrisisResourceLinks()
             #endif
 
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
@@ -131,55 +164,6 @@ public struct CrisisSupportView: View {
     }
 
     private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
-
-    private func resourceLink(
-        title: String,
-        detail: String,
-        systemImage: String,
-        url: URL,
-        accessibilityLabel: String,
-        identifier: String
-    ) -> some View {
-        Link(destination: url) {
-            HStack(alignment: .center, spacing: BrandSpacing.md) {
-                // At accessibility sizes the title already says call or
-                // text; the icon column would only squeeze the words.
-                if !isLargeText {
-                    Image(systemName: systemImage)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(BrandColor.accent)
-                        .frame(width: 24)
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
-                    Text(title)
-                        .font(BrandFont.bodyEmphasized)
-                        .foregroundStyle(BrandColor.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(detail)
-                        .font(BrandFont.caption)
-                        .foregroundStyle(BrandColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, BrandSpacing.md)
-            .padding(.vertical, BrandSpacing.md)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .background(BrandColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                    .stroke(BrandColor.border, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // The digits spelled out so VoiceOver reads "nine eight eight", not
-        // "nine hundred eighty-eight".
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityIdentifier(identifier)
-    }
 }
 
 #if os(macOS)

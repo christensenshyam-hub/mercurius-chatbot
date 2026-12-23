@@ -11,12 +11,20 @@ struct OnboardingFlowRoutingTests {
         #expect(OnboardingFlow.initialStep(for: .gateOnly) == .age)
     }
 
-    @Test("A remembered under-13 answer opens either mode on the under-13 screen")
+    @Test("A stored under-13 band opens either mode on the stop screen")
     func blockedInitialStep() {
-        #expect(OnboardingFlow.initialStep(for: .full, ageBlocked: true) == .underThirteen)
-        #expect(OnboardingFlow.initialStep(for: .gateOnly, ageBlocked: true) == .underThirteen)
-        #expect(OnboardingFlow.initialStep(for: .full, ageBlocked: false) == .meet)
-        #expect(OnboardingFlow.initialStep(for: .gateOnly, ageBlocked: false) == .age)
+        #expect(OnboardingFlow.initialStep(for: .full, band: .under13) == .underThirteen)
+        #expect(OnboardingFlow.initialStep(for: .gateOnly, band: .under13) == .underThirteen)
+        #expect(OnboardingFlow.initialStep(for: .full, band: nil) == .meet)
+        #expect(OnboardingFlow.initialStep(for: .gateOnly, band: nil) == .age)
+    }
+
+    @Test("A device that already holds a 13-or-over band isn't asked again", arguments: [AgeBand.teen13to17, .adult18plus])
+    func knownBandSkipsTheQuestion(band: AgeBand) {
+        #expect(OnboardingFlow.initialStep(for: .full, band: band) == .meet)
+        #expect(OnboardingFlow.stepAfterMeet(band: band) == .disclosure)
+        #expect(OnboardingFlow.initialStep(for: .gateOnly, band: band) == .disclosure)
+        #expect(OnboardingFlow.stepAfterMeet(band: nil) == .age)
     }
 
     @Test("A full run interrupted on Your path resumes there, not at Meet Merc (AUD-35)")
@@ -28,7 +36,7 @@ struct OnboardingFlowRoutingTests {
         // start at the age check.
         #expect(OnboardingFlow.initialStep(for: .gateOnly, consentCurrent: true) == .age)
         // A block in force wins over everything.
-        #expect(OnboardingFlow.initialStep(for: .full, ageBlocked: true, consentCurrent: true) == .underThirteen)
+        #expect(OnboardingFlow.initialStep(for: .full, band: .under13, consentCurrent: true) == .underThirteen)
     }
 
     @Test("Consent counts as current only at ConsentGate.currentVersion")
@@ -43,52 +51,17 @@ struct OnboardingFlowRoutingTests {
         #expect(OnboardingFlow.consentIsCurrent(defaults: defaults))
     }
 
-    @Test("The block holds through the cool-off and a clock set back, then lapses")
-    func ageBlockCoolOff() {
-        let blockedAt = Date(timeIntervalSince1970: 1_800_000_000)
-        let stamp = blockedAt.timeIntervalSince1970
-        #expect(!AgeBlock.isActive(blockedAt: nil, now: blockedAt))
-        #expect(!AgeBlock.isActive(blockedAt: 0, now: blockedAt))
-        #expect(AgeBlock.isActive(blockedAt: stamp, now: blockedAt))
-        #expect(AgeBlock.isActive(blockedAt: stamp, now: blockedAt.addingTimeInterval(AgeBlock.coolOff - 1)))
-        #expect(!AgeBlock.isActive(blockedAt: stamp, now: blockedAt.addingTimeInterval(AgeBlock.coolOff)))
-        #expect(AgeBlock.isActive(blockedAt: stamp, now: blockedAt.addingTimeInterval(-3600)))
-    }
-
-    @Test("The store records the time of the block, never an age")
-    func ageBlockStoreRecords() throws {
-        let suite = "agebloc-test-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let store = AgeBlockStore(defaults: defaults)
-        #expect(!store.isActive())
-
-        let now = Date()
-        store.record(now: now)
-        #expect(store.isActive(now: now))
-        #expect(defaults.dictionaryRepresentation().keys.contains(AgeBlock.storageKey))
-        #expect(defaults.double(forKey: AgeBlock.storageKey) == now.timeIntervalSince1970)
-    }
-
-    @Test("Age check routes to the disclosure or the terminal screen")
+    @Test("The age answer routes to the disclosure or the stop screen")
     func afterAge() {
-        #expect(OnboardingFlow.step(afterAgeEligible: true) == .disclosure)
-        #expect(OnboardingFlow.step(afterAgeEligible: false) == .underThirteen)
+        #expect(OnboardingFlow.step(afterAge: .teen13to17) == .disclosure)
+        #expect(OnboardingFlow.step(afterAge: .adult18plus) == .disclosure)
+        #expect(OnboardingFlow.step(afterAge: .under13) == .underThirteen)
     }
 
     @Test("After the limits ack, full mode shows Your path; gate-only is done")
     func afterLimits() {
         #expect(OnboardingFlow.stepAfterLimits(mode: .full) == .path)
         #expect(OnboardingFlow.stepAfterLimits(mode: .gateOnly) == nil)
-    }
-
-    @Test("The under-13 and paused dead ends drop consent, so the reminder guard cancels behind them")
-    func deadEndsDropConsent() {
-        let dropping = OnboardingFlow.Step.allCases.filter(OnboardingFlow.dropsConsent)
-        #expect(dropping == [.underThirteen, .paused])
-        // An install that consented in an earlier launch but never finished
-        // the full flow reads version 0 again once it reaches a dead end.
-        #expect(AppEntryView.reminderReplan(consentVersion: 0, clearedThisLaunch: false) == .cancel)
     }
 
     @Test("hasSeenOnboarding key is unchanged from 2.2.0")

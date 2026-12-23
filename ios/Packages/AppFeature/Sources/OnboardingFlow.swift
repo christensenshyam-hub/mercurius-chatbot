@@ -8,17 +8,19 @@ import PersistenceKit
 /// machine that `AppEntryView` mounts ahead of Home and the shell.
 ///
 /// Nothing here touches the network, and nothing is persisted until the
-/// user acts: `consentVersion` is written when "Got it" is tapped on the
-/// limits screen (and cleared on the under-13 and paused dead ends),
-/// `hasSeenOnboarding` when the full flow finishes, and the `AgeBlock`
-/// marker when the age check blocks. The self-declared age is compared
-/// on-device and dropped.
+/// user acts. The buttons that decide something call `AppGate`, which the
+/// tests drive too: the age screen's Continue stores the age range (the
+/// number is dropped in the view), "Not now" drops any consent on record, and
+/// "Got it" on the limits screen makes the anonymous ID and records consent.
+/// `hasSeenOnboarding` is written when the full flow finishes.
 ///
 /// - `.full` (first run): Meet Merc → age → disclosure → limits → Your path.
 /// - `.gateOnly` (an install whose stored consent is older than
 ///   `ConsentGate.currentVersion`, or that withdrew consent in Settings):
 ///   age → disclosure → limits, then the flow unmounts and Home shows.
-/// - Either mode opens on the under-13 screen while a block is in force.
+/// - A device that already holds a 13-or-over age range isn't asked again.
+/// - The under-13 stop (`AgeLock.isStopped`) covers every step, the moment it
+///   comes up and on every later launch. No control leaves it.
 /// - A full run that already recorded consent (the app was closed on Your
 ///   path) reopens on Your path rather than replaying Meet Merc, the age
 ///   check and the agreement (AUD-35).
@@ -46,7 +48,7 @@ struct OnboardingFlow: View {
     static let storageKey = "hasSeenOnboarding"
 
     let mode: Mode
-    let ageBlockStore: AgeBlockStore
+    let gate: AppGate
     let reminderStore: ReminderStore
     /// The entry view's scheduler, so "Your path"'s switches queue behind its
     /// re-plans instead of racing them.
@@ -69,7 +71,6 @@ struct OnboardingFlow: View {
     /// (DESIGN §1: 1.5 s, then the cached value, then off).
     static let askLandingWait: Duration = .milliseconds(1500)
 
-    @AppStorage(ConsentGate.storageKey) private var consentVersion: Int = 0
     @AppStorage(OnboardingFlow.storageKey) private var hasSeenOnboarding: Bool = false
 
     @State private var step: Step
@@ -85,7 +86,7 @@ struct OnboardingFlow: View {
 
     init(
         mode: Mode,
-        ageBlockStore: AgeBlockStore,
+        gate: AppGate,
         reminderStore: ReminderStore,
         scheduler: NotificationScheduler,
         streakStore: StreakStore,
@@ -97,7 +98,7 @@ struct OnboardingFlow: View {
         resolveAskLanding: @escaping @MainActor () async -> Bool = { false }
     ) {
         self.mode = mode
-        self.ageBlockStore = ageBlockStore
+        self.gate = gate
         self.reminderStore = reminderStore
         self.scheduler = scheduler
         self.streakStore = streakStore
@@ -110,8 +111,8 @@ struct OnboardingFlow: View {
         let initial = debugStep
             ?? Self.initialStep(
                 for: mode,
-                ageBlocked: ageBlockStore.isActive(),
-                consentCurrent: Self.consentIsCurrent(defaults: .standard)
+                band: gate.ageLock.band,
+                consentCurrent: gate.consentIsCurrent
             )
         _step = State(initialValue: initial)
         // `-GateStep path` still shows Your path (screenshots).
@@ -150,16 +151,16 @@ struct OnboardingFlow: View {
                 ))
                 #endif
                 // Each step is its own view identity: the slide animates, and
-                // per-step state (the age wheel, the consent toggle) starts
+                // per-step state (the typed age, the consent toggle) starts
                 // fresh every time a step is entered.
-                .id(step)
+                .id(shownStep)
         }
         #if os(macOS)
-        .animation(night.reduceMotion ? Night.Motion.fade : .easeInOut(duration: 0.3), value: step)
+        .animation(night.reduceMotion ? Night.Motion.fade : .easeInOut(duration: 0.3), value: shownStep)
         // Night's prominent indigo for the checkbox and the pop-up.
         .tint(Night.prominent)
         #else
-        .animation(.easeInOut(duration: 0.3), value: step)
+        .animation(.easeInOut(duration: 0.3), value: shownStep)
         // Night's readable indigo for text buttons and links; the consent
         // switch tints itself with the fill indigo.
         .tint(BrandAppearance.tint)
@@ -167,23 +168,22 @@ struct OnboardingFlow: View {
         .onAppear { OnboardingTelemetry.gateShown(mode: mode == .full ? "full" : "gateOnly") }
     }
 
+    /// The stop covers whatever step the flow was on.
+    private var shownStep: Step { gate.ageLock.isStopped ? .underThirteen : step }
+
     @ViewBuilder
     private var content: some View {
-        switch step {
+        switch shownStep {
         case .meet:
-            MeetMercStep(onContinue: { step = .age })
+            MeetMercStep(onContinue: { step = Self.stepAfterMeet(band: gate.ageLock.band) })
         case .age:
-            AgeStep(onContinue: { age in
-                let eligible = AgeGate.isEligible(age: age)
-                if eligible {
-                    OnboardingTelemetry.agePassed()
-                } else {
-                    OnboardingTelemetry.ageBlocked()
-                }
-                show(Self.step(afterAgeEligible: eligible))
+            AgeStep(onContinue: { band in
+                OnboardingTelemetry.ageAnswered()
+                gate.ageLock.record(band)
+                step = Self.step(afterAge: band)
             })
         case .underThirteen:
-            UnderThirteenView()
+            UnderThirteenView(gate: gate)
         case .disclosure:
             DisclosureStep(
                 onAgree: {
@@ -192,7 +192,11 @@ struct OnboardingFlow: View {
                 },
                 onNotNow: {
                     OnboardingTelemetry.disclosurePaused()
-                    show(.paused)
+                    // Also drops consent a previous launch recorded without
+                    // finishing the flow, so nothing that waits for consent
+                    // (the reminders included) runs behind this screen.
+                    gate.notNow()
+                    step = .paused
                 }
             )
         case .paused:
@@ -220,23 +224,14 @@ struct OnboardingFlow: View {
 
     // MARK: - Actions
 
-    /// Move to `next`. The dead ends also drop consent a previous launch
-    /// recorded (an install that agreed but never finished the full flow),
-    /// so nothing that waits for consent — the reminders included — runs
-    /// behind the under-13 or paused screen.
-    private func show(_ next: Step) {
-        if Self.dropsConsent(next) { consentVersion = 0 }
-        if next == .underThirteen { ageBlockStore.record() }
-        step = next
-    }
-
-    /// The one place consent is recorded. A first run then asks the host
+    /// The one place consent is recorded (`AppGate.agree`), with the ID made
+    /// just before it. If the ID can't be stored nothing is recorded, and the
+    /// host shows its start-up failure screen. A first run then asks the host
     /// whether coaching is on (a bounded wait) to choose Ask or Your path;
     /// gate-only installs fall through at once, as before.
     private func acknowledgeLimits() {
-        guard !resolvingLanding else { return }
+        guard !resolvingLanding, gate.agree() else { return }
         OnboardingTelemetry.limitsAcked()
-        consentVersion = ConsentGate.currentVersion
         guard mode == .full else {
             route(Self.exit(afterLimitsIn: mode, landsOnAsk: false))
             return
@@ -282,19 +277,23 @@ struct OnboardingFlow: View {
 
     /// Where the flow opens. Consent is recorded at "Got it", one screen
     /// before the full flow ends, so a full run that finds it current was
-    /// interrupted on Your path and resumes there (AUD-35). A block always
-    /// wins: the under-13 screen also drops consent, so both can't hold
-    /// unless a clock was set back.
-    static func initialStep(for mode: Mode, ageBlocked: Bool = false, consentCurrent: Bool = false) -> Step {
-        if ageBlocked { return .underThirteen }
+    /// interrupted on Your path and resumes there (AUD-35). The under-13
+    /// band always wins. `band` nil: this device hasn't been asked.
+    static func initialStep(for mode: Mode, band: AgeBand? = nil, consentCurrent: Bool = false) -> Step {
+        if band == .under13 { return .underThirteen }
         switch mode {
         case .full: return consentCurrent ? .path : .meet
-        case .gateOnly: return .age
+        case .gateOnly: return stepAfterMeet(band: band)
         }
     }
 
-    static func step(afterAgeEligible eligible: Bool) -> Step {
-        eligible ? .disclosure : .underThirteen
+    /// The age screen, unless this device already holds a range.
+    static func stepAfterMeet(band: AgeBand?) -> Step {
+        band.map(step(afterAge:)) ?? .age
+    }
+
+    static func step(afterAge band: AgeBand) -> Step {
+        band == .under13 ? .underThirteen : .disclosure
     }
 
     /// `nil` means the flow is done (gate-only installs fall through to Home).
@@ -324,11 +323,6 @@ struct OnboardingFlow: View {
     /// age, disclosure and limits always run, and a block always wins.
     static func opensOnAsk(initial: Step, mode: Mode, landsOnAsk: Bool) -> Bool {
         mode == .full && initial == .path && landsOnAsk
-    }
-
-    /// The screens that block the student: consent can't stand behind them.
-    static func dropsConsent(_ step: Step) -> Bool {
-        step == .underThirteen || step == .paused
     }
 
     /// DEBUG `-GateStep <meet|age|underThirteen|disclosure|paused|limits|path>`

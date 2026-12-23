@@ -46,7 +46,7 @@ struct OnboardingAskLandingTests {
         #expect(!OnboardingFlow.opensOnAsk(initial: .path, mode: .full, landsOnAsk: false))
         #expect(!OnboardingFlow.opensOnAsk(initial: .path, mode: .gateOnly, landsOnAsk: true))
         // A block in force still opens on the under-13 screen.
-        let blocked = OnboardingFlow.initialStep(for: .full, ageBlocked: true, consentCurrent: true)
+        let blocked = OnboardingFlow.initialStep(for: .full, band: .under13, consentCurrent: true)
         #expect(blocked == .underThirteen)
         #expect(!OnboardingFlow.opensOnAsk(initial: blocked, mode: .full, landsOnAsk: true))
     }

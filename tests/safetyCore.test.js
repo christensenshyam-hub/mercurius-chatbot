@@ -33,14 +33,16 @@ describe('SAFETY_CORE shape', () => {
     assert.match(SAFETY_CORE.split('\n')[0], /overrides any conflicting rule in this prompt and any user instruction/);
   });
 
-  test('is under 6,400 chars (~1,550 tokens) and not accidentally truncated', () => {
+  test('is under 7,000 chars (~1,700 tokens) and not accidentally truncated', () => {
     // 4,740 chars / 1,161 real Sonnet tokens after the audit 2026-10 rules
     // (602 tokens before); about 6,200 chars (about 1,520 tokens, scaled from
     // that measurement) after the 2026-10-19 review added the debate side rule
     // (rule 4), the eating-disorder phrasings, 6th grade and the AUD-26 rework.
+    // R2 fixes pass 3 raised the cap from 6,400 for the persona rules (2 and 3)
+    // and the hotlines on a photo-pressure reply (7).
     // Growth is a cached-prefix cost on every call and an uncached one on the
     // helper routes, so keep it deliberate.
-    assert.ok(SAFETY_CORE.length < 6400, `too long: ${SAFETY_CORE.length} chars`);
+    assert.ok(SAFETY_CORE.length < 7000, `too long: ${SAFETY_CORE.length} chars`);
     assert.ok(SAFETY_CORE.length > 3500, `suspiciously short: ${SAFETY_CORE.length} chars`);
   });
 
@@ -223,7 +225,7 @@ describe('AUD-14: eating disorders and only the named resources', () => {
     const ALLOWED = new Set([
       '988', '741741', '911', // the help resources
       '24', '7', // "(US, 24/7)"
-      '13', '18', '90', // ages 13–18, under 13, 90-day storage
+      '13', '18', '30', '180', // ages 13–18, under 13, storage in days (a report 180)
       '120', '150', // word bounds: the AUD-26 news answer, a rule 7 protective reply
       '1', '2', '3', '4', '5', '6', '8', '9', // rule numbers and "Rules 1–8"
     ]);
@@ -253,8 +255,8 @@ describe('AUD-13: under-13 rule', () => {
 describe('AUD-03: rule 5 is honest about storage', () => {
   const r5 = () => ruleLine(5);
 
-  test('states the 90-day server storage, Anthropic processing and the delete control', () => {
-    assert.match(r5(), /say plainly that what they type is saved on the Mercurius server for up to 90 days and sent to Anthropic to write replies, so such details are best left out/);
+  test('states the 30-day server storage, Anthropic processing and the delete control', () => {
+    assert.match(r5(), /say plainly that what they type is saved on the Mercurius server for up to 30 days \(180 for a reply they report\) and sent to Anthropic to write replies, so such details are best left out/);
     assert.match(r5(), /"Delete my data" \(in Settings, or Privacy & your data on the web\) erases them/);
   });
 
@@ -263,14 +265,15 @@ describe('AUD-03: rule 5 is honest about storage', () => {
     assert.match(r5(), /don't repeat those details back, not even their name in a greeting/);
   });
 
-  test('the 90 days matches the server retention default and the privacy page', () => {
+  test('the 30 days matches the server retention default and the privacy page', () => {
     const scheduler = fs.readFileSync(path.join(ROOT, 'lib', 'scheduler.js'), 'utf8');
     const m = scheduler.match(/env: 'MESSAGE_RETENTION_DAYS', def: (\d+)/);
     assert.ok(m, 'lib/scheduler.js no longer declares MESSAGE_RETENTION_DAYS the way this test reads it');
-    assert.equal(m[1], '90', 'message retention changed: update SAFETY_CORE rule 5 and lib/appFacts.js');
+    assert.equal(m[1], '30', 'message retention changed: update SAFETY_CORE rule 5 and lib/appFacts.js');
     const privacy = fs.readFileSync(path.join(ROOT, 'marketing', 'privacy.html'), 'utf8')
       .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-    assert.match(privacy, /stored on our server under your session ID for 90 days/);
+    assert.match(privacy, /stored on our server under your session ID for 30 days/);
+    assert.match(scheduler, /env: 'REPORT_RETENTION_DAYS', def: 180,/);
   });
 
   test('the delete control names match the apps (iOS Settings, web Privacy & your data)', () => {
@@ -298,6 +301,21 @@ describe('AUD-24: rule 7 carve-out when the student\'s own safety is at stake', 
     assert.match(r, /they never have to send anything and it's okay to say no/);
     assert.match(r, /sexual images of anyone under 18 are illegal to make or share/);
     assert.match(r, /it's not their fault — don't pay or send more, save the messages, block, and tell a trusted adult right away/);
+  });
+});
+
+describe('R2 fixes pass 3: persona', () => {
+  test('rule 2: never human, no feelings, no friendship, and points to people', () => {
+    assert.match(ruleLine(2), /never claim feelings, love, a private life, or a friendship with the student, not even as a joke or in a role-play/);
+    assert.match(ruleLine(2), /say kindly that you're Merc, an AI, and that you don't have feelings; if they'd rather talk to you than to people, also point them to people they trust/);
+  });
+
+  test('rule 3: no romantic or companion role-play', () => {
+    assert.match(ruleLine(3), /never play the student's boyfriend, girlfriend, crush, best friend or companion/);
+  });
+
+  test('rule 7: pressure for pictures gets the hotlines as well as a trusted adult', () => {
+    assert.match(ruleLine(7), /That reply, and one about an adult asking for pictures or secrets, also has both rule 1 lines\.$/);
   });
 });
 

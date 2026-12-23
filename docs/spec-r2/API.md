@@ -303,7 +303,7 @@ The body is the `/api/practice/items` body (either form, below) without `session
 
 - The same `requestId` in the same session is the same job (with the status it has now), whatever the
   limits say by then. Refusals before a job exists are the ones of `/api/practice/items`: a crisis typed
-  as a topic, the daily limit, the kill switch, the spend cap. The in-flight caps don't refuse a job; its
+  as a topic, "im 11 years old" as one (`503 under_13`, `docs/r2-fixes/CONTRACT-PASS2-3.md` section 3), the daily limit, the kill switch, the spend cap. The in-flight caps don't refuse a job; its
   calls wait for room.
 - One job is one counted helper turn, taken by the first call that answers.
 
@@ -514,10 +514,13 @@ The body may be 170 KB here (ten item tokens of up to 16,000 characters); every 
 - Cost: the opening is a follow-up call (dollar rails, no turn), at most 2 per item (`429 feedback_limit`);
   each student reply is a counted helper turn; `explain` costs nothing.
 
-### `POST /api/report` (practice)
+### `POST /api/report` (practice, card)
 
 `context.surface` accepts `"practice"` and `context.itemId` (≤ 64, the server-minted id). The device
 excludes a reported item from scores and offers a replacement.
+
+R2 fixes Pass 3: `context.surface` also accepts `"card"`, with `context.cardId` (8 to 64, the id on the `coach` frame).
+`content` is the card's text as the student saw it.
 
 ## Pass 3: study (Quick review, Build a test, Choose a topic)
 
@@ -603,8 +606,9 @@ state is the in-process memory (graded items, submission results, feedback turns
 `DELETE /api/session` forgets it, and a grade or feedback request already in flight when the delete
 ran can no longer write any of it back (`lib/practice/memory.js` `guard`: writes from a request that
 started before the delete are dropped; the student still gets that request's answer). Item, card and
-feedback tokens stay stateless and bound to the session id. Chat messages, usage rows and photos keep
-their existing retention (90 days / the ledger / 24 h).
+feedback tokens stay stateless and bound to the session id. The delete also removes the session's chat
+messages, photos and usage rows; only a cost total per day, with no id, stays. Without a delete they are
+kept 30 days, until the reply is finished (at most 1 hour), and 400 days.
 
 ### Client reading of Pass 3 (iOS; integrator)
 
@@ -672,6 +676,23 @@ one now. It makes the same card call as a chat answer.
 `status:"none"` without a call: a turn that wants no card (`not_asked`), a safety turn or a refusal
 (`safety`), an answer cut off at max_tokens (`cut_off`), and an answer whose last line is a question
 (`model`: a second question would be one too many). The reason is a metric label, not on the frame.
+
+## Safety turns (R2 fixes Pass 3; `lib/safetyField.js`, `lib/underThirteen.js`)
+
+For a client with `safety_v1`, one frame before `coach` and `complete`, on every kind of chat turn:
+`{"type":"safety","v":1,"kind":"crisis"|"under_13"|"refused"}`, with `"under13":true` beside a crisis when both apply.
+`complete` (and the JSON reply) repeats the kind as `"safety"`. No frame: nothing special. When `crisisSignal` reads the
+student's message as a crisis, the same `crisis` frame also comes first, before any text (Stop then leaves the resources card);
+the one at the end counts.
+
+- The model opens each reply with `<merc_safety>{"v":1,"kind":"none"}</merc_safety>`; only `safety_v1` clients' prompts ask
+  for it, and it is cut from every client's stream, reply and saved message.
+- `crisis`: `crisisSignal` on the message, or the field, or (no field) a reply with both hotlines that is neither a refusal nor
+  a news answer, or a refusal by the API on a self-harm topic. A hotline missing from the reply is added.
+- A safety turn has no card, no streak day, no lesson event and no progress; `lessonComplete` is false.
+- `under_13` by `saysUnder13`, for every client and before anything else but the rate limit: a fixed reply, no model call, no
+  session row, message, usage row or streak; an attached photo is deleted. An earlier such message in the thread keeps the
+  thread closed. By the model's field: that turn's two messages are not kept, but the call was made.
 
 ## Model output grammar (server-internal)
 

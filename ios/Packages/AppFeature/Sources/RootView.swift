@@ -12,11 +12,11 @@ import LessonInteractives
 
 /// Root view of the app. Focused on **bootstrap** only:
 ///
-/// - `.loading`  — session identity is being resolved (+ SwiftData
-///                 container spinning up via `AppEnvironment`), and — when
-///                 consent is already current — the streak seed and the
-///                 progress pull run under the launch screen, so Home opens
-///                 on fresh numbers.
+/// - `.loading`  — `AppGate.start()` reads the age range and, only when
+///                 consent is already current, resolves the session identity
+///                 (+ SwiftData container spinning up via `AppEnvironment`);
+///                 then the streak seed and the progress pull run under the
+///                 launch screen, so Home opens on fresh numbers.
 /// - `.ready`    — hand off to `AppEntryView`, which owns the user-
 ///                 facing entry flow (Onboarding → Home → AppShell).
 /// - `.failed`   — show a recoverable error with a Try-again CTA.
@@ -35,30 +35,13 @@ public struct RootView: View {
 
     private enum BootstrapState: Equatable {
         case loading
-        case ready(sessionId: String)
+        case ready
         case failed(reason: String)
     }
 
-    public init() {
-        #if DEBUG
-        _ = Self.debugResetConsent
-        #endif
-    }
+    public init() {}
 
-    #if DEBUG
-    /// `-ResetConsent`: forget the persisted consent, first-run and age-block
-    /// flags once per process, before `AppEntryView` reads them, so the gate
-    /// can be exercised on a simulator that already agreed. Unlike the
-    /// argument domain (`-consentVersion 0`), this leaves later writes
-    /// observable.
-    private static let debugResetConsent: Void = {
-        guard ProcessInfo.processInfo.arguments.contains("-ResetConsent") else { return }
-        let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: ConsentGate.storageKey)
-        defaults.removeObject(forKey: OnboardingFlow.storageKey)
-        defaults.removeObject(forKey: AgeBlock.storageKey)
-    }()
-    #endif
+    @Environment(\.scenePhase) private var scenePhase
 
     public var body: some View {
         #if DEBUG
@@ -246,10 +229,42 @@ public struct RootView: View {
             case .failed(let reason):
                 failureView(reason: reason)
             }
+
+            #if DEBUG
+            if DebugRequestCounter.isEnabled(arguments: ProcessInfo.processInfo.arguments) {
+                DebugGateProbe(identity: env.sessionIdentity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            #endif
         }
         .animation(.easeOut(duration: 0.2), value: bootstrapState)
         .preferredColorScheme(BrandAppearance.colorScheme)
         .task { await bootstrap() }
+        // "Got it" couldn't store an ID (`AppGate.agree`).
+        .onChange(of: env.gate.failure) { _, reason in
+            if let reason, bootstrapState == .ready { bootstrapState = .failed(reason: reason) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            env.gate.ageLock.saveIfNeeded()
+            env.gate.readIDKeptBehindStop()
+            // The Keychain couldn't be read before the first unlock after a
+            // restart; the student is looking at the app now, so it can.
+            if bootstrapState == .failed(reason: AppGate.ageUnreadable) {
+                bootstrapState = .loading
+                Task { await bootstrap() }
+            }
+        }
+        #if DEBUG
+        // `-StateUnder13After <seconds>`: what the chat will do when a student
+        // says they are under 13, to see the stop come up over a running app.
+        .task {
+            let seconds = UserDefaults.standard.double(forKey: "StateUnder13After")
+            guard seconds > 0 else { return }
+            try? await Task.sleep(for: .seconds(seconds))
+            env.gate.ageLock.statedUnder13InChat()
+        }
+        #endif
         .task {
             #if DEBUG
             // `-NotifPreview`: fire one of each reminder banner flavor (defense
@@ -332,16 +347,8 @@ public struct RootView: View {
 
     private func bootstrap() async {
         let start = ContinuousClock.now
-        let identity = env.sessionIdentity
-        let result: BootstrapState
-        do {
-            let id = try await Task.detached(priority: .userInitiated) {
-                try identity.current()
-            }.value
-            result = .ready(sessionId: id)
-        } catch {
-            result = .failed(reason: "Could not create a session on this device. Please restart the app.")
-        }
+        await env.gate.start()
+        let result: BootstrapState = env.gate.failure.map { .failed(reason: $0) } ?? .ready
         // Failures skip the hold — an error should surface immediately, and
         // the beat only pads the happy-path cold open. So does a resume: the
         // student was here moments ago (iOS evicted the app), and the welcome
@@ -355,14 +362,14 @@ public struct RootView: View {
         #if DEBUG
         // `-NightStartFailure YES` (shots only): the start-up failure screen.
         if ProcessInfo.processInfo.arguments.contains("-NightStartFailure") {
-            bootstrapState = .failed(reason: "Could not create a session on this device. Please restart the app.")
+            bootstrapState = .failed(reason: AppGate.idUnavailable)
             return
         }
         #endif
         bootstrapState = result
         #else
         if case .ready = result {
-            let gateShows = AppEntryView.gateShowsAtLaunch()
+            let gateShows = gateShowsAtLaunch
             let resume = LaunchResume.tab(
                 store: env.lastActivityStore,
                 gateShows: gateShows
@@ -377,12 +384,16 @@ public struct RootView: View {
         #endif
     }
 
+    private var gateShowsAtLaunch: Bool {
+        AppEntryView.gateShowsAtLaunch(isStopped: env.gate.ageLock.isStopped)
+    }
+
     /// The minimum beat, overlapped with the streak seed and the progress
     /// pull (each bounded) so Home opens on current numbers. The fetches run
     /// only when consent is already current — before the data-use agreement
     /// nothing may reach the server; the entry view seeds after the gate.
     private func holdLaunchScreen(since start: ContinuousClock.Instant) async {
-        let fetches = !AppEntryView.gateShowsAtLaunch()
+        let fetches = !gateShowsAtLaunch
         let hold = Self.minimumLaunchHold
         await withTaskGroup(of: Void.self) { group in
             group.addTask {

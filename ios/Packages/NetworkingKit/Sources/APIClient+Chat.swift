@@ -45,6 +45,7 @@ extension APIClient {
         AsyncThrowingStream { continuation in
             let request: URLRequest
             do {
+                try requirePermission()
                 request = try Self.buildChatRequest(
                     baseURL: environmentBaseURL,
                     timeout: streamingTimeout,
@@ -59,8 +60,11 @@ extension APIClient {
                 return
             }
 
-            let delegate = SSEDataDelegate(continuation: continuation, pathSatisfied: pathSatisfied,
-                                           parse: parseChatEvent)
+            let delegate = SSEDataDelegate(continuation: continuation, pathSatisfied: pathSatisfied) { payload in
+                let event = try parseChatEvent(from: payload)
+                self.noteUnder13(in: event)
+                return event
+            }
             let task = streamSession.dataTask(with: request)
             streamRouter.register(delegate, for: task)
             task.resume()

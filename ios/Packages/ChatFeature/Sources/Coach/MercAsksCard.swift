@@ -27,7 +27,8 @@ struct CoachCardActions {
     var isSavedForReview: (UUID) -> Bool = { _ in false }
     /// The last tap on "Save for review" didn't save (the device refused).
     var saveFailed: (UUID) -> Bool = { _ in false }
-    /// "Report a problem" with what the card says. Nil: not offered.
+    /// "Report this question" while it is open, "Report a problem" beside the label
+    /// once it is over. Nil: not offered.
     var report: ((UUID, ReportReason) -> Void)?
     /// Coaching is off (`COACH_ENABLED=0`, a rollback): saved cards stay
     /// readable, inert (final review data-safety F1).
@@ -203,6 +204,30 @@ struct MercAsksCard: View {
         }
     }
 
+    static let reportLabel = "Report this question"
+
+    /// A quiet flag with the reasons behind it.
+    @ViewBuilder
+    private var reportMenu: some View {
+        if let report = actions.report {
+            Menu {
+                ForEach(ReportReason.allCases, id: \.self) { reason in
+                    Button(reason.title) { report(messageId, reason) }
+                        .accessibilityIdentifier("card.report.\(reason.rawValue)")
+                }
+            } label: {
+                Image(systemName: "flag")
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Self.reportLabel)
+            .accessibilityHint("Tell us this question is wrong or not OK")
+            .accessibilityIdentifier("card.report")
+        }
+    }
+
     // MARK: - Pieces
 
     private var mercIcon: some View {
@@ -286,7 +311,10 @@ struct MercAsksCard: View {
     private var closedCard: some View {
         let face = face
         return VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-            closedSummary(face)
+            HStack(alignment: .top, spacing: 0) {
+                closedSummary(face)
+                if !face.hasExplanation { reportMenu }
+            }
             if let notice = face.notice { words(notice) }
             closedAnswer(face)
             explanation(face)
@@ -445,6 +473,11 @@ struct MercAsksCard: View {
                 mercIcon
                 eyebrow
                 Spacer(minLength: 0)
+                // Its 44 pt target reaches into the card's padding.
+                // Beside the label instead, once Merc has explained something.
+                if !face.hasExplanation {
+                    reportMenu.padding(.vertical, -BrandSpacing.sm).padding(.trailing, -BrandSpacing.sm)
+                }
             }
             if let feedback = face.feedback { words(feedback) }
             Text(InlineMarkdown.attributed(face.prompt))

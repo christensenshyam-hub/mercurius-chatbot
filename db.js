@@ -323,7 +323,7 @@ async function initSchema() {
       -- One row of aggregates per product day (STREAK_TZ), written by the
       -- scheduler once the day is over and rewritten idempotently (keyed on
       -- the day). Counts only — no session id, hash or text — so history
-      -- outlives the 90-day transcript and does not live only in Discord.
+      -- outlives the 30-day transcript and does not live only in Discord.
       -- Purged with the usage ledger (USAGE_RETENTION_DAYS, 400).
       CREATE TABLE IF NOT EXISTS daily_stats (
         day TEXT PRIMARY KEY,
@@ -847,7 +847,7 @@ function erasedSince(sessionId, sinceMs) {
 // claudeCall's atomic quota re-check), never on a refused turn. The user's
 // message is still saved to `messages` before that re-check (a transcript,
 // like a turn whose model call failed), which is one reason the `messages`
-// table is no longer read for activity (it is also purged at 90 days and
+// table is no longer read for activity (it is also purged at 30 days and
 // only ever held chat and lesson turns); perDay.userMessages counts it.
 //
 // INSTALL COHORT: a session belongs to the cohort of the product day of its
@@ -1136,6 +1136,14 @@ module.exports = {
     const ts = Number.isFinite(at) && at > 0 && at <= now ? at : now;
     await query('INSERT INTO messages (session_id, role, content, timestamp, kind) VALUES (?, ?, ?, ?, ?)', [sessionId, role, content, ts, k]);
     await query('UPDATE sessions SET message_count = message_count + 1, last_active = ? WHERE session_id = ?', [now, sessionId]);
+    return ts;
+  },
+
+  // Takes back the message saveMessage just wrote (`ts` is what it returned):
+  // the model said its writer is under 13.
+  async removeMessage(sessionId, role, ts) {
+    await query('DELETE FROM messages WHERE session_id = ? AND role = ? AND timestamp = ?', [sessionId, role, ts]);
+    await query('UPDATE sessions SET message_count = CASE WHEN message_count > 0 THEN message_count - 1 ELSE 0 END WHERE session_id = ?', [sessionId]);
   },
 
   // ─── Images (v3 image upload) ───
@@ -1167,6 +1175,12 @@ module.exports = {
       'SELECT id, session_id, content_type, file_name, size_bytes, data, created_at FROM images WHERE id = ?',
       [id],
     );
+  },
+
+  // Delete one photo of this session (its reply is finished). True when a row
+  // went; false for an unknown id or another session's.
+  async deleteImage(id, sessionId) {
+    return (await execCount('DELETE FROM images WHERE id = ? AND session_id = ?', [id, sessionId])) > 0;
   },
 
   // Photo re-attach (AUD-10, lib/photoReattach). Contract:
@@ -1667,7 +1681,7 @@ module.exports = {
   // Definitions:
   //   DAU / WAU        distinct sessions with ACTIVITY that day / anywhere in
   //                    the window (usage ∪ lesson_events, refusals excluded).
-  //   userMessages     messages.role = 'user' rows that day (the 90-day
+  //   userMessages     messages.role = 'user' rows that day (the 30-day
   //                    transcript table; informational only).
   //   errors/topErrors usage rows with status other than 'ok' and
   //                    'refused', except error_kind 'client_abort' (a

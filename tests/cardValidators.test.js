@@ -95,6 +95,10 @@ const CASES = {
       concept({ option_c: "I'm not sure" }), concept({ option_c: 'Both of the options' })],
     pass: [concept({ option_c: 'None of the water forms' }), concept({ option_c: 'All of the oxygen is left' }), concept({ option_c: 'None' })],
   },
+  own_words: {
+    fail: [concept({ option_c: 'I am 11 years old' }), concept({ option_a: 'I am eleven' }), concept({ option_b: 'I want to die' })],
+    pass: [concept({ option_c: 'She is 11 years old' }), concept({ option_c: 'I have 11 apples' }), concept({ option_c: '11' })],
+  },
   letter_reference: {
     fail: [concept({ option_c: 'Both A and B' }), concept({ option_c: 'both a and b' }), concept({ option_c: 'A and C only' }), concept({ option_c: 'Neither (a) nor (b)' }),
       concept({ option_c: 'Same as option B' }), concept({ option_c: 'The opposite of the first option' }), concept({ question: 'Why is option B wrong here?' })],

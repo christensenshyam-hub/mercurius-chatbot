@@ -1,5 +1,6 @@
 import SwiftUI
 import DesignSystem
+import SettingsFeature
 
 // The individual screens of `OnboardingFlow`. Every accessibility identifier
 // here is an `onboarding.*` anchor the XCUITests drive — keep them stable.
@@ -22,7 +23,7 @@ struct GateStepContainer<Content: View, CTA: View>: View {
     /// disabled because that control is off-screen (accessibility sizes).
     let revealID: String?
     let revealRequest: Int
-    /// Centre short content (the age wheel) between the heading and the
+    /// Centre short content (the age field) between the heading and the
     /// pinned buttons while it fits; it scrolls from the top once it doesn't.
     /// Off while the heading scrolls (accessibility sizes), and on the Mac.
     let centersContent: Bool
@@ -119,7 +120,7 @@ struct GateStepContainer<Content: View, CTA: View>: View {
                     // A safe-area inset, not an overlay: the content still scrolls
                     // on beneath it, its end clears the fade, and a reveal's
                     // `scrollTo(…, anchor: .bottom)` stops above the fade — an
-                    // overlay covered the switch or the age wheel it had just
+                    // overlay covered the switch or the age field it had just
                     // scrolled to (the fade is ~125 pt at AX5).
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         // Opaque well before the edge, so a sliced line is
@@ -307,13 +308,16 @@ private struct GateHeroLayout<Hero: View, CTA: View>: View {
     }
 }
 
-/// A dead-end or resting screen: Merc, a title, one line of explanation and
-/// an optional single action.
-private struct GateRestScreen<CTA: View>: View {
+/// A dead-end or resting screen: Merc, a title, one line of explanation, an
+/// optional note under it and an optional single action.
+private struct GateRestScreen<Note: View, CTA: View>: View {
     let mercState: MercState
     let title: String
     let titleIdentifier: String
     let message: String
+    /// The help card, in Merc's place at the top.
+    let showsSupport: Bool
+    let note: () -> Note
     let cta: () -> CTA
     #if os(macOS)
     @NightSettings private var night
@@ -324,12 +328,16 @@ private struct GateRestScreen<CTA: View>: View {
         title: String,
         titleIdentifier: String,
         message: String,
+        showsSupport: Bool = false,
+        @ViewBuilder note: @escaping () -> Note,
         @ViewBuilder cta: @escaping () -> CTA
     ) {
         self.mercState = mercState
         self.title = title
         self.titleIdentifier = titleIdentifier
         self.message = message
+        self.showsSupport = showsSupport
+        self.note = note
         self.cta = cta
     }
 
@@ -338,13 +346,19 @@ private struct GateRestScreen<CTA: View>: View {
             VStack(spacing: BrandSpacing.xl) {
                 // On the Mac a plain Merc, smaller, with no lamp: these are
                 // resting screens and stay calm (SPEC.md §5.7).
-                #if os(macOS)
-                MercMascot(mercState, size: 112, idleLife: !night.reduceMotion)
-                    .accessibilityHidden(true)
-                #else
-                MercMascot(mercState, size: 150)
-                    .accessibilityHidden(true)
-                #endif
+                if showsSupport {
+                    CrisisResourcesCard()
+                        .frame(maxWidth: 420)
+                        .padding(.horizontal, BrandSpacing.xl)
+                } else {
+                    #if os(macOS)
+                    MercMascot(mercState, size: 112, idleLife: !night.reduceMotion)
+                        .accessibilityHidden(true)
+                    #else
+                    MercMascot(mercState, size: 150)
+                        .accessibilityHidden(true)
+                    #endif
+                }
 
                 VStack(spacing: BrandSpacing.md) {
                     Text(title)
@@ -370,6 +384,9 @@ private struct GateRestScreen<CTA: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, BrandSpacing.xl)
+
+                note()
+                    .padding(.horizontal, BrandSpacing.xl)
             }
             .padding(.vertical, BrandSpacing.xl)
         } cta: {
@@ -472,123 +489,228 @@ struct MeetMercStep: View {
 
 // MARK: - Age
 
-/// A neutral wheel: it opens on a placeholder, not on any age, and Continue
-/// waits for a pick — so a fast tap can't answer for the student. The caller
-/// decides eligibility. The selection lives only in this view's `@State`.
+/// A plain number field, and nothing on the screen (label, hint, error or
+/// button state) that says which answers go on. What is typed lives only in
+/// this view's `@State`; Continue turns it into an `AgeBand` and clears it,
+/// and only the band leaves the view.
 struct AgeStep: View {
-    let onContinue: (Int) -> Void
+    let onContinue: (AgeBand) -> Void
 
-    /// Room for the selected row and one neighbour on each side.
-    static let wheelMinHeight: CGFloat = 150
-
-    @State private var selectedAge: Int?
+    @State private var typed = ""
+    @State private var showsError = false
     @State private var revealRequest = 0
-    @State private var highlightsWheel = false
+    @State private var highlightsField = false
+    /// Set once an age is taken, so a double tap or Return plus a click
+    /// can't answer twice.
+    @State private var answered = false
+    @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
-    #if os(macOS)
-    // The Mac's picker is a pop-up menu, not a wheel.
-    static let wheelHint = "Pick your age from the menu to continue"
-    static let continueHint = "Pick your age from the menu first"
-    #else
-    static let wheelHint = "Pick your age on the wheel to continue"
-    static let continueHint = "Pick your age on the wheel first"
-    #endif
-
-    /// At accessibility sizes the heading can push the wheel out of sight
-    /// (an SE at AX5 opens with no wheel and a dimmed Continue), so until an
-    /// age is picked a visible line says what Continue is waiting for.
-    static func showsWheelHint(hasPick: Bool, at size: DynamicTypeSize) -> Bool {
-        !hasPick && size.isAccessibilitySize
+    /// At accessibility sizes the heading can push the field out of sight
+    /// (an SE at AX5 opens with a dimmed Continue and nothing else), so until
+    /// something is typed a visible line says what Continue is waiting for.
+    static func showsHint(isEmpty: Bool, at size: DynamicTypeSize) -> Bool {
+        isEmpty && size.isAccessibilitySize
     }
 
+    /// The keyboard comes up by itself, except where it would cover the
+    /// question or talk over VoiceOver reading it.
+    static func focusesOnAppear(at size: DynamicTypeSize, voiceOver: Bool) -> Bool {
+        !size.isAccessibilitySize && !voiceOver
+    }
+
+    /// Room for any age in any script; a longer paste is cut to this.
+    static let maxTypedLength = 8
+
     var body: some View {
-        let showsHint = Self.showsWheelHint(hasPick: selectedAge != nil, at: dynamicTypeSize)
+        let isEmpty = AgeEntry.isEmpty(typed)
+        let showsHint = Self.showsHint(isEmpty: isEmpty, at: dynamicTypeSize)
         GateStepContainer(
-            title: "How old are you?",
-            subtitle: "Checked on this device only — your age isn't saved or sent anywhere.",
-            revealID: Self.wheelID,
+            title: GateDraftCopy.ageTitle,
+            subtitle: GateDraftCopy.ageSubtitle,
+            revealID: Self.fieldID,
             revealRequest: revealRequest,
             centersContent: true
         ) {
-            Picker("Age", selection: $selectedAge) {
-                // Grey, so the row the wheel opens on reads as a prompt,
-                // not an answer.
-                Text("Select your age")
-                    #if os(iOS)
-                    .foregroundStyle(BrandColor.textSecondary)
-                    #endif
-                    .tag(Int?.none)
-                ForEach(AgeGate.choices, id: \.self) { age in
-                    Text(AgeGate.label(for: age)).tag(Int?.some(age))
-                }
-            }
-#if os(iOS)
-            .pickerStyle(.wheel)
-#endif
-            .labelsHidden()
-#if os(macOS)
-            // A pop-up menu at its own size (a wheel's 150 pt only centred
-            // it in empty space), with its bezel: the window's borderless
-            // button style would otherwise draw it as bare text.
-            .buttonStyle(.automatic)
-            .controlSize(.large)
-            .fixedSize()
-#else
-            // The wheel keeps a usable height however large the text: at
-            // AX5 it had shrunk to an 11 pt strip (AUD-12).
-            .frame(minHeight: AgeStep.wheelMinHeight)
-#endif
-            .accessibilityIdentifier("onboarding.agePicker")
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                    .strokeBorder(BrandColor.accent, lineWidth: 3)
-                    .opacity(highlightsWheel ? 1 : 0)
-                    .allowsHitTesting(false)
-            )
-            .id(Self.wheelID)
+            field
+                .id(Self.fieldID)
         } cta: {
-            DuoButton("Continue", style: .primary, isEnabled: selectedAge != nil) {
-                if let selectedAge { onContinue(selectedAge) }
-            }
-            .macDefaultAction()
-            .revealsOnTap(showsHint, reveal: revealWheel)
-            .accessibilityIdentifier("onboarding.ageContinue")
-            .accessibilityHint(selectedAge == nil ? Self.continueHint : "")
+            DuoButton("Continue", style: .primary, isEnabled: !isEmpty, action: submit)
+                .macDefaultAction()
+                .revealsOnTap(showsHint, reveal: revealField)
+                .accessibilityIdentifier("onboarding.ageContinue")
+                .accessibilityHint(isEmpty ? GateDraftCopy.ageHint : "")
 
             if showsHint {
-                GateRequiredControlHint(text: Self.wheelHint, action: revealWheel)
+                GateRequiredControlHint(text: GateDraftCopy.ageHint, action: revealField)
                     .accessibilityIdentifier("onboarding.ageHint")
             }
         }
+        .task {
+            guard Self.focusesOnAppear(at: dynamicTypeSize, voiceOver: voiceOver) else { return }
+            // After the step's slide-in: focusing during it drops the slide.
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled { focused = true }
+        }
+        // The keyboard takes the lower half of the screen once it is up, and
+        // at the largest text sizes that hid the field being typed in: bring
+        // it (and its error line) back above the button.
+        .task(id: RevealTrigger(focused: focused, showsError: showsError)) {
+            guard focused else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            if !Task.isCancelled { revealRequest += 1 }
+        }
     }
 
-    private static let wheelID = "onboarding.ageWheel"
+    private struct RevealTrigger: Equatable {
+        let focused: Bool
+        let showsError: Bool
+    }
 
-    private func revealWheel() {
+    private var field: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            Text(GateDraftCopy.ageFieldLabel)
+                #if os(macOS)
+                .nightFont(.headline)
+                #else
+                .font(BrandFont.bodyEmphasized)
+                #endif
+                .foregroundStyle(BrandColor.text)
+                .accessibilityHidden(true)
+
+            TextField("", text: $typed)
+                .textFieldStyle(.plain)
+                #if os(macOS)
+                .nightFont(.title2)
+                #else
+                .font(BrandFont.title)
+                .keyboardType(.numberPad)
+                #endif
+                .foregroundStyle(BrandColor.text)
+                .autocorrectionDisabled()
+                .focused($focused)
+                .onSubmit(submit)
+                .onChange(of: typed) { _, new in
+                    if new.count > Self.maxTypedLength { typed = String(new.prefix(Self.maxTypedLength)) }
+                    if !new.isEmpty { showsError = false }
+                }
+                .padding(.horizontal, BrandSpacing.md)
+                .padding(.vertical, BrandSpacing.sm)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(BrandColor.surface,
+                            in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                        .strokeBorder(focused || highlightsField ? BrandColor.accent : BrandColor.border,
+                                      lineWidth: highlightsField ? 3 : (focused ? 2 : 1))
+                        .allowsHitTesting(false)
+                )
+                // The whole box takes a tap, not only the line of text.
+                .contentShape(Rectangle())
+                .onTapGesture { focused = true }
+                .accessibilityLabel(GateDraftCopy.ageFieldLabel)
+                .accessibilityIdentifier("onboarding.ageField")
+
+            if showsError {
+                Label(GateDraftCopy.ageError, systemImage: "exclamationmark.circle")
+                    #if os(macOS)
+                    .nightFont(.body)
+                    #else
+                    .font(BrandFont.body)
+                    #endif
+                    .foregroundStyle(BrandColor.errorText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(GateDraftCopy.ageError)
+                    .accessibilityIdentifier("onboarding.ageError")
+            }
+        }
+        .frame(maxWidth: 320)
+    }
+
+    private static let fieldID = "onboarding.ageFieldRow"
+
+    private func submit() {
+        guard !answered, !AgeEntry.isEmpty(typed) else { return }
+        guard let band = AgeEntry.band(from: typed) else {
+            showsError = true
+            focused = true
+            AccessibilityNotification.Announcement(GateDraftCopy.ageError).post()
+            return
+        }
+        answered = true
+        typed = ""
+        focused = false
+        onContinue(band)
+    }
+
+    private func revealField() {
         revealRequest += 1
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { highlightsWheel = true }
+        focused = true
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { highlightsField = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + GateReveal.highlightSeconds) {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { highlightsWheel = false }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { highlightsField = false }
         }
     }
 }
 
-/// Terminal: no control moves the flow, and the device remembers the block
-/// (`AgeBlock`) so going back or relaunching can't undo it.
+/// Terminal: no control leaves it. `AgeLock` keeps the stop across launches
+/// (`isStopStored`), except under `UnderThirteenPolicy.endChatOnly`. The one
+/// button, on a device that still holds an ID, copies that ID for a parent.
 struct UnderThirteenView: View {
+    let gate: AppGate
+
     var body: some View {
         GateRestScreen(
             mercState: .idle,
-            title: "Mercurius is for ages 13 and up",
+            title: GateDraftCopy.stopTitle,
             titleIdentifier: "onboarding.underThirteen",
-            message: "Come back when you're 13. This device stays blocked for "
-                + "\(AgeBlock.coolOffDays) days — your age itself isn't saved. If it's a "
-                + "mistake, ask a teacher or parent."
+            message: gate.ageLock.isStopStored ? GateDraftCopy.stopMessage : GateDraftCopy.stopMessageThisLaunch,
+            // Help is always in reach here: the whole card first right after
+            // a crisis, otherwise one line.
+            showsSupport: gate.ageLock.showsSupport
         ) {
+            if !gate.ageLock.showsSupport { CrisisHelpLine() }
+            if let id = gate.idKeptBehindStop { StopParentNote(id: id) }
+        } cta: {
             EmptyView()
         }
+    }
+}
+
+/// How a parent gets the server's copy deleted while the stop keeps Settings
+/// closed: the end of the ID, a Copy button for all of it, and where to
+/// email it. It sends nothing. Shown on the stop screen and in the Mac's
+/// Settings window, only when this device holds an ID.
+struct StopParentNote: View {
+    let id: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            Text(GateDraftCopy.stopParentTitle)
+                #if os(macOS)
+                .nightFont(.headline)
+                #else
+                .font(BrandFont.bodyEmphasized)
+                #endif
+                .foregroundStyle(BrandColor.text)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("onboarding.parentNote")
+
+            Text(GateDraftCopy.stopParentMessage)
+                #if os(macOS)
+                .nightFont(.body)
+                #else
+                .font(BrandFont.body)
+                #endif
+                .foregroundStyle(BrandColor.textSecondary)
+
+            SessionIDCopyCard(id: id, identifierPrefix: "onboarding.parentNote")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 420, alignment: .leading)
     }
 }
 
@@ -621,10 +743,7 @@ struct DisclosureStep: View {
     static let rows: [(symbol: String, text: String)] = [
         ("paperplane",
          "Your messages — and any photos you attach — are sent through our server to Anthropic's Claude to generate replies."),
-        ("clock.arrow.circlepath",
-         "Our server keeps your messages for 90 days and photos for 24 hours, then deletes them. "
-            + "You can delete them sooner in Settings → Delete my data & start over. "
-            + "Deleting the app doesn't delete them."),
+        ("clock.arrow.circlepath", GateDraftCopy.disclosureRetention),
         ("person.crop.circle.badge.questionmark",
          "There's no account. Mercurius uses an anonymous ID stored on this device to keep your chats together."),
     ]
@@ -806,10 +925,12 @@ struct PausedView: View {
     var body: some View {
         GateRestScreen(
             mercState: .sleep,
-            title: "Mercurius is paused",
+            title: GateDraftCopy.pausedTitle,
             titleIdentifier: "onboarding.paused",
-            message: "You can agree any time — nothing is sent until you do."
+            message: GateDraftCopy.pausedMessage
         ) {
+            EmptyView()
+        } cta: {
             DuoButton("Review the agreement", style: .primary, action: onReview)
                 .macDefaultAction()
                 .accessibilityIdentifier("onboarding.review")

@@ -35,6 +35,12 @@ struct AppEntryGateTests {
         #expect(!AppEntryView.showsGate(consentVersion: 0, hasSeenOnboarding: true, clearedThisLaunch: true))
     }
 
+    @Test("The under-13 stop shows the gate whatever the flags say")
+    func stopWins() {
+        #expect(AppEntryView.showsGate(consentVersion: 1, hasSeenOnboarding: true, clearedThisLaunch: false, isStopped: true))
+        #expect(AppEntryView.showsGate(consentVersion: 1, hasSeenOnboarding: true, clearedThisLaunch: true, isStopped: true))
+    }
+
     @Test("Withdrawing consent (version reset, flag cleared) re-gates")
     func withdrawal() {
         #expect(AppEntryView.showsGate(consentVersion: 0, hasSeenOnboarding: true, clearedThisLaunch: false))
@@ -59,6 +65,14 @@ struct ReminderConsentGuardTests {
         // screens, and a withdrawal all read consent version 0.
         #expect(AppEntryView.reminderReplan(consentVersion: 0, clearedThisLaunch: false) == .cancel)
         #expect(AppEntryView.reminderReplan(consentVersion: ConsentGate.currentVersion - 1, clearedThisLaunch: false) == .cancel)
+    }
+
+    @Test("Behind the under-13 stop: cancel, whatever the flags say")
+    func stopCancels() {
+        #expect(AppEntryView.reminderReplan(consentVersion: 1, clearedThisLaunch: false, isStopped: true) == .cancel)
+        #expect(AppEntryView.reminderReplan(consentVersion: 1, clearedThisLaunch: true, isStopped: true) == .cancel)
+        #expect(!AppEntryView.fetchesLessonPlayerConfig(consentVersion: 1, clearedThisLaunch: true,
+                                                        isStopped: true, arguments: []))
     }
 }
 
@@ -171,6 +185,20 @@ struct LessonPlayerConfigConsentTests {
         #expect(!AppEntryView.fetchesLessonPlayerConfig(
             consentVersion: ConsentGate.currentVersion, clearedThisLaunch: false,
             arguments: [AppEnvironment.uiTestArgument]))
+    }
+
+    @Test("The pilot's first_open, which makes the random install id, waits for consent too")
+    func firstOpenBehindConsent() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/AppEntryView.swift")
+        let code = try String(contentsOf: file, encoding: .utf8)
+        let calls = code.ranges(of: "recordFirstOpenIfNeeded(")
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        let task = try #require(code[..<call.lowerBound].range(of: ".task", options: .backwards))
+        let block = code[task.lowerBound..<call.lowerBound]
+        #expect(block.hasPrefix(".task(id: consentIsInForce)"))
+        #expect(block.contains("guard consentIsInForce else { return }"))
     }
 
     /// A source scan, so a later unconditional fetch fails here rather than

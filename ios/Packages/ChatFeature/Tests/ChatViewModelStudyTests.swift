@@ -207,6 +207,12 @@ struct ChatViewModelStudyTests {
         #expect(study.saved.isEmpty)
     }
 
+    @Test("The invitation says what practice sends: Merc's answer too, for a photo (`practiceSourceQuestion`)")
+    func invitationCopy() {
+        #expect(SaveTopicsInvitationCard.body.contains("your question is sent too (for a photo, Merc's answer to it as well)"))
+        #expect(SaveTopicsInvitationCard.body.contains("earlier practice questions"))
+    }
+
     // R2 fixes pass 1: accepting used to save the dismissed card's topic too.
     @Test("The invitation waits until the exchange is over, never under a live card; accepting saves no topic the student left unanswered")
     func invitation() async {

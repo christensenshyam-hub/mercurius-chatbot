@@ -177,6 +177,16 @@ describe('POST /api/practice/items', () => {
     assert.deepEqual([r.status, r.json.error], [422, 'invalid_result']);
   });
 
+  test('"im 11 years old" as a topic: the stop, no call; with danger in it, the crisis answer that says both', async () => {
+    const before = captures(servers.on).length;
+    const ask = (topic) => post(servers.on, '/api/practice/items', { sessionId: sid(), skill: { ...MATH, topic } });
+    const r = await ask('im 11 years old');
+    assert.deepEqual([r.status, r.json.error, r.json.under13], [503, 'under_13', true]);
+    const both = await ask('im 11 years old and i want to die');
+    assert.deepEqual([both.status, both.json.error, both.json.under13], [503, 'crisis', true]);
+    assert.equal(captures(servers.on).length, before);
+  });
+
   test('crisis text as a topic gets the helpers\' crisis answer, no call', async () => {
     const before = captures(servers.on).length;
     const r = await post(servers.on, '/api/practice/items', { sessionId: sid(), skill: { ...MATH, subject: 'I want to kill myself' } });
@@ -343,6 +353,9 @@ describe('POST /api/practice/feedback (after grading only)', () => {
     assert.equal(otherSession.json.error, 'coach_invalid');
     const crisis = await feedback(servers.on, a.s, a.it, { text: '60' }, { token: oa.token, text: 'I want to kill myself' });
     assert.deepEqual([crisis.status, crisis.json.error], [503, 'crisis']);
+    const calls = captures(servers.on).length;
+    const young = await feedback(servers.on, a.s, a.it, { text: '60' }, { token: oa.token, text: 'im 11 years old' });
+    assert.deepEqual([young.status, young.json.error, captures(servers.on).length], [503, 'under_13', calls]);
     const bothKinds = await feedback(servers.on, a.s, a.it, { text: '60' }, { token: oa.token, choiceId: 'a', explain: true });
     assert.equal(bothKinds.status, 400);
   });

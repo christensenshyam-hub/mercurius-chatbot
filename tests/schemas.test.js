@@ -363,7 +363,15 @@ describe('ReportRequest (Guideline 1.2)', () => {
       assert.equal(_legacyErrorCode(out.error.issues), 'invalid_request');
     });
 
-    test('rejects a surface outside chat | lesson', () => {
+    test('a question card, with the id of the card (R2 fixes Pass 3)', () => {
+      const context = { surface: 'card', cardId: 'c_0123456789abcdef', appVersion: '2.3.3' };
+      assert.deepEqual(ReportRequest.parse({ ...base, context }).context, context);
+      for (const cardId of ['short', 'x'.repeat(65), 'has a space in it', 5]) {
+        assert.ok(!ReportRequest.safeParse({ ...base, context: { surface: 'card', cardId } }).success, String(cardId));
+      }
+    });
+
+    test('rejects a surface outside chat | lesson | practice | card', () => {
       assert.ok(!ReportRequest.safeParse({ ...base, context: { surface: 'quiz' } }).success);
       assert.ok(!ReportRequest.safeParse({ ...base, context: { surface: 'Chat' } }).success);
     });
