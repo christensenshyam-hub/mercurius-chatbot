@@ -92,8 +92,8 @@ struct NightMessageRow: View {
                 NightTypingIndicator(wait: replyWait)
             } else if !bareFailure {
                 let pieces = pieces
-                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
-                    pieceView(piece)
+                ForEach(Array(pieces.enumerated()), id: \.offset) { index, piece in
+                    pieceView(piece, isOpen: isStreaming && index == pieces.count - 1)
                 }
             }
             if case .failed(let reason) = message.status {
@@ -142,11 +142,11 @@ struct NightMessageRow: View {
         if case .failed(let reason) = message.status {
             return Text("Merc's reply didn't arrive. \(reason)")
         }
-        return Text("Merc replied: \(BlockParser.plainText(message.content))")
+        return Text("Merc replied: \(InlineMarkdown.spokenBlocks(BlockParser.plainText(message.content)))")
     }
 
     @ViewBuilder
-    private func pieceView(_ piece: NightReplyPiece) -> some View {
+    private func pieceView(_ piece: NightReplyPiece, isOpen: Bool) -> some View {
         let reports = !message.content.isEmpty
         switch piece {
         case .partMark(let number, let name):
@@ -160,9 +160,10 @@ struct NightMessageRow: View {
         case .markdown(let text), .plain(let text):
             // Merc's prose with curly quotes (Lexend draws straight ones as
             // inch marks); code and link addresses untouched.
-            Markdown(NightTypography.curlQuotes(text))
+            Markdown(NightTypography.curlQuotes(NotationText.reply(text, streaming: isOpen)))
                 .nightReplyMarkdown()
                 .accessibilityElement(children: .combine)
+                .speaksNotation(inBlock: text, isFinished: !isStreaming)
                 .modifier(NightReportActions(enabled: reports, onReport: onReport))
         case .source(let source):
             NightSourceChip(source: source)
@@ -274,7 +275,7 @@ struct NightStudentCard: View {
                         .accessibilityLabel("Attached photo")
                 }
                 if !message.content.isEmpty {
-                    Text(message.content)
+                    Text(NotationText.display(message.content))
                         .nightFont(.body)
                         .foregroundStyle(Night.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -298,7 +299,7 @@ struct NightStudentCard: View {
         .padding(.horizontal, NightRowMetrics.gutter)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(NightReplyCopy.studentAccessibility(
-            message.content.isEmpty ? "Attached photo" : message.content))
+            message.content.isEmpty ? "Attached photo" : NotationText.spoken(message.content)))
     }
 }
 
@@ -344,14 +345,12 @@ struct NightPartMark: View {
 
 /// Inline Markdown (emphasis, code, links) in a `Text`, for the cards.
 func nightInlineMarkdown(_ text: String) -> AttributedString {
-    (try? AttributedString(markdown: text,
-                           options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-        ?? AttributedString(text)
+    InlineMarkdown.attributed(text)
 }
 
 /// The words of `text` without Markdown, for VoiceOver.
 func nightSpoken(_ text: String) -> String {
-    String(nightInlineMarkdown(text).characters)
+    InlineMarkdown.spoken(text)
 }
 
 /// [EX]: a lit card. The eyebrow; a token line only when the example says

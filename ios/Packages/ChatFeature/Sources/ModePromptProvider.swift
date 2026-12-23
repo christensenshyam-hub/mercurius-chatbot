@@ -5,7 +5,7 @@ import NetworkingKit
 /// gets its own short list of student-facing prompts that match the
 /// mode's pedagogical posture:
 ///
-/// - **Socratic** — exploratory, mechanism-curious. Shown in a "Guide me
+/// - **Guide me first** (`socratic`) — exploratory, mechanism-curious. Shown in a "Guide me
 ///   first" chat, and in every ordinary chat while Spec R2 coaching is off.
 /// - **Ask** (Spec R2, answer first) — one homework example a new student
 ///   can try without a photo (`answerFirstPrompts`).

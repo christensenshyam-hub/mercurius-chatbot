@@ -69,6 +69,13 @@ final class ExplanationLabelUITests: XCTestCase {
         shot("answer-report-reasons")
     }
 
+    /// An item of the card's "More help" menu.
+    @MainActor
+    private func help(_ app: XCUIApplication, _ item: String) {
+        tap(app.buttons["card.more"], "More help")
+        tap(app.buttons[item], item)
+    }
+
     /// Ask the stub's one question; its card is open.
     @MainActor
     private func ask(_ app: XCUIApplication) {
@@ -88,10 +95,11 @@ final class ExplanationLabelUITests: XCTestCase {
         ask(app)
         // From the open card: nothing behind the sheet has a label yet.
         XCTAssertFalse(app.staticTexts["AI-written, not checked"].exists)
-        tap(button(app, "Practice this"), "a fresh problem")
+        help(app, "Practice this")
 
         // Nobody checked this one's explanation.
-        tap(button(app, "O₂"), "the first problem", timeout: 20)
+        // An option's label is its spoken form.
+        tap(button(app, ", O 2"), "the first problem", timeout: 20)
         XCTAssertFalse(text(app, "Merc is checking his work").exists, "no check runs for this one")
         tap(app.buttons["Check my answer"], "Check my answer")
         XCTAssertTrue(app.staticTexts["AI-written, not checked"].waitForExistence(timeout: 10))
@@ -116,11 +124,9 @@ final class ExplanationLabelUITests: XCTestCase {
     func testCardStepsHelpAndLabels() {
         let app = launch()
         ask(app)
-        let latest = button(app, "Jump to latest")
-        if latest.exists { latest.tap() }
         shot("card-open")
         // Help comes into the card; no student bubble asks for it.
-        tap(button(app, "Explain simply"), "Explain simply")
+        help(app, "Explain simply")
         XCTAssertTrue(text(app, "Think of a recipe").waitForExistence(timeout: 10))
         XCTAssertFalse(text(app, "Explain it more simply").exists)
         XCTAssertTrue(app.staticTexts["AI-written, not checked"].exists)
@@ -131,7 +137,7 @@ final class ExplanationLabelUITests: XCTestCase {
         XCTAssertTrue(text(app, "if there were oxygen left over").exists)
         shot("card-step-two")
         // The steps give it away: Merc explained this one.
-        tap(button(app, "Show steps"), "Show steps")
+        help(app, "Show steps")
         XCTAssertTrue(text(app, "Merc explained this one").waitForExistence(timeout: 10))
         XCTAssertTrue(button(app, "Correct").exists || text(app, "Correct").exists)
         XCTAssertFalse(text(app, "Save topics for practice").exists, "nothing pushes the steps away")

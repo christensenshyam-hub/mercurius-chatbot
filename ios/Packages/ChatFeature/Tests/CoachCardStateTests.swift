@@ -294,11 +294,12 @@ struct MercAsksPresentationTests {
         #expect(style(finished) == .closed)
     }
 
-    @Test("Copy: heading, I'm not sure, Move on, folded label, first-run lines")
+    @Test("Copy: heading, I'm not sure, More help, options, folded label, first-run lines")
     func copy() {
         #expect(MercAsksCard.heading == "Merc asks")
         #expect(MercAsksCard.unsureLabel == "I'm not sure")
-        #expect(MercAsksCard.moveOnLabel == "Move on")
+        #expect(MercAsksCard.moreHelpLabel == "More help")
+        #expect(MercAsksCard.optionLabel(index: 0, label: "It would **increase**") == "A, It would increase")
         #expect(MercAsksCard.foldedLabel(prompt: "Why?") == "Merc asked: Why?")
         #expect(CoachCardFace.Ending.byMerc.note == "Merc explained this one")
         #expect(EmptyChatView.answerFirstTitle == "What are you working on?")
@@ -309,8 +310,8 @@ struct MercAsksPresentationTests {
     }
 }
 
-@Suite("Ask composer and mode pills (Spec R2)")
-struct AskComposerAndPillsTests {
+@Suite("Ask composer and mode menu (Spec R2)")
+struct AskComposerAndModeMenuTests {
     @Test("Camera: hidden without one, explains when denied, ready otherwise")
     func cameraAvailability() {
         #expect(CameraAvailability.resolve(hasCamera: false, permission: .authorized) == .unavailable)
@@ -320,17 +321,17 @@ struct AskComposerAndPillsTests {
         #expect(CameraAvailability.resolve(hasCamera: true, permission: .authorized) == .available)
     }
 
-    @Test("Pills: coaching on → Ask, Guide me first, Debate, Discussion; off → today's three")
-    func pills() {
-        #expect(ModeSelectorView.pills(coach: true).map(\.title) == ["Ask", "Guide me first", "Debate", "Discussion"])
-        #expect(ModeSelectorView.pills(coach: false).map(\.title) == ["Socratic", "Debate", "Discussion"])
-        #expect(ModeSelectorView.selected(mode: .socratic, answersFirst: true, coach: true) == .ask)
+    @Test("Modes: coaching on → Answer first, Guide me first, Debate, Discussion; off → no Answer first")
+    func choices() {
+        #expect(ModeSelectorView.choices(coach: true).map(\.title) == ["Answer first", "Guide me first", "Debate", "Discussion"])
+        #expect(ModeSelectorView.choices(coach: false).map(\.title) == ["Guide me first", "Debate", "Discussion"])
+        #expect(ModeSelectorView.selected(mode: .socratic, answersFirst: true, coach: true) == .answerFirst)
         #expect(ModeSelectorView.selected(mode: .socratic, answersFirst: false, coach: true) == .guideFirst)
-        #expect(ModeSelectorView.selected(mode: .socratic, answersFirst: true, coach: false) == .socratic)
+        #expect(ModeSelectorView.selected(mode: .socratic, answersFirst: true, coach: false) == .guideFirst)
         #expect(ModeSelectorView.selected(mode: .debate, answersFirst: true, coach: true) == .debate)
-        #expect(ModeSelectorView.Pill.ask.mode == .socratic)
-        #expect(ModeSelectorView.Pill.guideFirst.mode == .socratic)
-        #expect(ModeSelectorView.menuTitle(forPill: .guideFirst) == "Mode: Guide me first")
+        #expect(ModeSelectorView.Choice.answerFirst.mode == .socratic)
+        #expect(ModeSelectorView.Choice.guideFirst.mode == .socratic)
+        #expect(ModeSelectorView.menuTitle(for: .guideFirst) == "Mode: Guide me first")
     }
 
     @Test("Answer-first empty chat offers one no-photo example; other modes keep theirs")
@@ -403,6 +404,7 @@ struct CoachCardPassTwoTests {
         var face = CoachCardFace(state)
         #expect(state.status == .open && state.currentStep == 2)
         #expect(face.feedback == "That needs oxygen left over." && face.prompt == "How much water does 1 mol of O₂ make?")
+        #expect(face.firstPick == "Increase", "the line is about an option that is gone")
         #expect(Self.marked(face).isEmpty, "nothing is given away while it is open")
         #expect(face.offersSteps && !face.isChecked)
 
@@ -415,7 +417,7 @@ struct CoachCardPassTwoTests {
                     reply: Self.whyTwo + "\n\n" + Self.whyOne)
         face = CoachCardFace(state)
         #expect(face.why == Self.whyTwo && face.feedback == nil && face.ending == .explained)
-        #expect(face.first == .init(prompt: CoachCardStateTests.card.prompt, answer: "Stay the same", why: Self.whyOne))
+        #expect(face.first == .init(prompt: CoachCardStateTests.card.prompt, answer: "Stay the same", why: Self.whyOne, pick: "Increase"))
         #expect(face.says(Self.whyTwo + "\n\n" + Self.whyOne), "the bubble would only repeat it")
         #expect(state.picks?.map(\.step) == [1, 2])
     }
@@ -426,6 +428,7 @@ struct CoachCardPassTwoTests {
         #expect(CoachCardFace(state).isUnsure)
         state.apply(Self.stepTwo(CoachChoice.unsureId, .unsure), reply: "That's okay.")
         #expect(state.picks?.map(\.result) == [.unsure])
+        #expect(CoachCardFace(state).firstPick == MercAsksCard.unsureLabel)
         // An older server: no pick in the frame.
         var older = Self.tapped(CoachChoice.unsureId)
         older.apply(CoachStateEvent(requestId: nil, messageId: nil, cardId: "c17", turn: 1, status: .finished))
@@ -490,7 +493,7 @@ struct CoachCardPassTwoTests {
         let back = try JSONDecoder().decode(CoachCardState.self, from: JSONEncoder().encode(state))
         let face = CoachCardFace(back)
         #expect(face.ending == .done && face.why == Self.whyTwo && Self.marked(face) == ["b"])
-        #expect(face.first == .init(prompt: CoachCardStateTests.card.prompt, answer: "Stay the same", why: Self.whyOne))
+        #expect(face.first == .init(prompt: CoachCardStateTests.card.prompt, answer: "Stay the same", why: Self.whyOne, pick: "Increase"))
         for part in [CoachCardStateTests.card.prompt, "Correct: Stay the same", Self.whyOne, Self.whyTwo] {
             #expect(face.reportText.contains(part))
         }
@@ -560,13 +563,14 @@ struct CoachCardPassTwoTests {
         #expect(!waits(second) && !waits(Self.tapped("a", on: second)), "no question follows the second")
     }
 
+    /// Notation is read in its spoken form: "O 2", not a subscript.
     @Test("VoiceOver hears each step and ending of a card once")
     func spoken() {
         let sent = Self.tapped("a")
         var two = sent
         two.apply(Self.stepTwo("a", .incorrect), reply: "That needs oxygen left over.")
         #expect(ChatAnnouncement.cardChange(from: sent, to: two)
-            == "Not quite. That needs oxygen left over. New question: How much water does 1 mol of O₂ make?")
+            == "Not quite. That needs oxygen left over. New question: How much water does 1 mol of O 2 make?")
         var line = sent
         line.apply(Self.stepTwo("a", .incorrect), reply: "Not quite: that needs oxygen left over.")
         #expect(ChatAnnouncement.cardChange(from: sent, to: line)?.hasPrefix("Not quite: that needs") == true)
@@ -575,7 +579,7 @@ struct CoachCardPassTwoTests {
         var right = sentTwo
         right.apply(Self.end(.finished, "b", .correct, turn: 2, first: Self.whyOne), reply: Self.whyTwo)
         #expect(ChatAnnouncement.cardChange(from: sentTwo, to: right)
-            == "Correct. \(Self.whyTwo) The first question: the answer was Stay the same. \(Self.whyOne)")
+            == "Correct. Each mole of O 2 makes 2 mol of water. The first question: the answer was Stay the same. \(Self.whyOne)")
         var explained = sent
         explained.apply(Self.end(.explained, "a", .incorrect, turn: 1), reply: "That needs more.\n\n" + Self.whyOne)
         #expect(ChatAnnouncement.cardChange(from: sent, to: explained)

@@ -88,7 +88,7 @@ struct ActivityStepView: View {
             if let scenario = activity.scenario { MaterialCard(material: scenario) }
             if let evidence = activity.evidence { MaterialCard(material: evidence, emphasis: true) }
             Text(activity.prompt)
-                .font(BrandFont.reading.weight(.semibold))
+                .font(BrandFont.body.weight(.semibold))
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -411,7 +411,7 @@ struct OptionRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text)
-                        .font(BrandFont.reading)
+                        .font(BrandFont.body)
                         .foregroundStyle(BrandColor.text)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -559,7 +559,7 @@ struct HintList: View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             ForEach(Array(hints.enumerated()), id: \.offset) { index, hint in
                 Label(hint, systemImage: "lightbulb")
-                    .font(BrandFont.reading)
+                    .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("\(PlayerCopy.hint): \(hint)")
@@ -585,7 +585,7 @@ struct FeedbackPanel: View {
                 .foregroundStyle(look.tint)
             ForEach(lines, id: \.self) { line in
                 Text(line)
-                    .font(BrandFont.reading)
+                    .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -772,7 +772,7 @@ struct DepthCard: View {
                 .font(BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.accentText)
             Text(item.body)
-                .font(BrandFont.reading)
+                .font(BrandFont.body)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             if let origin = item.origin { OriginLabel(origin: origin) }

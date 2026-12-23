@@ -29,13 +29,15 @@ enum ChatAnnouncement {
     /// the student must act on) or one that didn't. A photo turn that came
     /// back to the composer unsent (`photoLimitNotice`) says why instead.
     /// `mayAskAgain`: a tapped answer was replied to, and the card's next
-    /// question may still be on its way.
+    /// question may still be on its way. `cardSaysIt`: the card is about to
+    /// say what became of a tapped answer, so the reply isn't announced too.
     static func afterPhaseChange(
         from old: ChatViewModel.Phase,
         to new: ChatViewModel.Phase,
         latest: ChatMessage?,
         photoLimitNotice: String? = nil,
-        mayAskAgain: Bool = false
+        mayAskAgain: Bool = false,
+        cardSaysIt: Bool = false
     ) -> String? {
         let wasReplying = old == .sending || old == .streaming
         guard wasReplying else { return nil }
@@ -46,8 +48,9 @@ enum ChatAnnouncement {
             guard let latest, latest.role == .assistant, !latest.needsSupport,
                   !latest.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             if let question = question(in: latest.content) {
-                return "Merc replied. Question: \(question)"
+                return "Merc replied. Question: \(InlineMarkdown.spoken(question))"
             }
+            if cardSaysIt { return nil }
             if mayAskAgain { return "Merc replied. \(MercAsksCard.pendingCopy)" }
             return "Merc replied."
         case .failed(let reason, _):
@@ -101,6 +104,12 @@ enum ChatAnnouncement {
             old[id].flatMap { $0 == card ? nil : cardChange(from: $0, to: card, saysHeld: saysHeld) }
         }
         return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
+    /// A tapped answer's card closed with nothing to say (an older server):
+    /// then the reply is what happened.
+    static func quietEnd(from old: [UUID: CoachCardState], to new: [UUID: CoachCardState]) -> String? {
+        old.contains { $0.value.pendingChoiceId != nil && new[$0.key]?.isClosed == true } ? "Merc replied." : nil
     }
 
     /// Help inside a card is on its way, or isn't coming. (Support speaks for

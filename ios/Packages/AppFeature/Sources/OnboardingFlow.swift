@@ -160,6 +160,14 @@ struct OnboardingFlow: View {
         // Night's prominent indigo for the checkbox and the pop-up.
         .tint(Night.prominent)
         #else
+        // A step's text scrolls away under this, never behind the clock and
+        // the camera (the scroll views draw past the safe area on their own).
+        .overlay(alignment: .top) {
+            Color.clear
+                .frame(height: 0)
+                .background(BrandColor.background, ignoresSafeAreaEdges: .top)
+                .accessibilityHidden(true)
+        }
         .animation(.easeInOut(duration: 0.3), value: shownStep)
         // Night's readable indigo for text buttons and links; the consent
         // switch tints itself with the fill indigo.

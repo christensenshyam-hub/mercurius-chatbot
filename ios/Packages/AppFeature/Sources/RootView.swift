@@ -7,6 +7,7 @@ import EngagementFeature
 import MercuriusActivity
 import NetworkingKit
 import PersistenceKit
+import StudyFeature
 import LessonInteractives
 #endif
 
@@ -51,14 +52,15 @@ public struct RootView: View {
                 .preferredColorScheme(env.themeStore.theme.colorScheme)
         } else if Self.opensLessonPreview && !Self.shellHostsPreviews {
             lessonPreview
+        } else if ProcessInfo.processInfo.arguments.contains("-NotationGallery") {
+            NotationGallery { StudyNotationGallery(questions: $0) }
+                .preferredColorScheme(BrandAppearance.colorScheme)
         } else if ProcessInfo.processInfo.arguments.contains("-MercPreview") {
             MercPreviewView()
         } else if ProcessInfo.processInfo.arguments.contains("-ChatPreview") && !Self.shellHostsPreviews {
             chatPreview
         } else if ProcessInfo.processInfo.arguments.contains("-LiveActivityGallery") {
             liveActivityGallery
-        } else if ProcessInfo.processInfo.arguments.contains("-ReplyFontGallery") {
-            ReplyFontGalleryView()
         } else if ProcessInfo.processInfo.arguments.contains("-UnitTestCrisisPreview") && !Self.shellHostsPreviews {
             unitTestCrisisPreview
         } else if ProcessInfo.processInfo.arguments.contains("-UnitTestPreview") && !Self.shellHostsPreviews {
@@ -422,17 +424,12 @@ private struct ChatPreviewHost: View {
     private let sessionIdentity: SessionIdentity
     private let autoSend: Bool
 
-    /// A demo streak so the preview shows the real slimmed header (streak chip
-    /// leading, Settings + Home trailing) the way `AppShellView` wires it.
-    private let demoStreak = StreakStore(defaults: UserDefaults(suiteName: "chat-preview") ?? .standard)
-
     init(apiClient: APIClient, sessionIdentity: SessionIdentity, chatStore: ChatStore?, autoSend: Bool) {
         self.apiClient = apiClient
         self.sessionIdentity = sessionIdentity
         self.autoSend = autoSend
         _model = State(initialValue: ChatViewModel(
             apiClient: apiClient, sessionIdentity: sessionIdentity, store: chatStore))
-        demoStreak.update(streak: 3)
     }
 
     var body: some View {
@@ -441,7 +438,8 @@ private struct ChatPreviewHost: View {
             apiClient: apiClient,
             sessionIdentity: sessionIdentity,
             settingsPresenter: { AnyView(Text("Settings").padding()) },
-            headerAccessory: { AnyView(StreakChip(streakStore: demoStreak, action: {})) },
+            onShowHistory: {},
+            onNewChat: {},
             onGoHome: {}
         )
         .task {

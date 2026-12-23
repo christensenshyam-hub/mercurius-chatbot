@@ -317,7 +317,7 @@ enum MacMessageCopy {
     static func text(for message: ChatMessage) -> String {
         switch message.role {
         case .user: return message.content
-        case .assistant: return BlockParser.plainText(message.content)
+        case .assistant: return NotationText.display(BlockParser.plainText(message.content))
         }
     }
 }

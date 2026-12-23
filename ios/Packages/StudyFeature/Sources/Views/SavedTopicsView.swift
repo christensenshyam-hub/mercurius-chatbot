@@ -17,16 +17,17 @@ public struct SavedTopicsView: View {
     }
 
     public var body: some View {
-        Form {
+        StudyForm {
             Section {
                 Toggle(StudyCopy.savingToggle, isOn: Binding(
                     get: { bank.savesTopics }, set: { bank.setSaving($0) }))
+                    .tint(BrandColor.accent)
             } footer: {
                 VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                    Text(StudyCopy.savingExplainer)
-                    Text(StudyCopy.savingOffNote)
+                    StudyFormCaption(StudyCopy.savingExplainer)
+                    StudyFormCaption(StudyCopy.savingOffNote)
                     if !bank.isPersistent {
-                        Text("Saving isn't available on this device right now, so topics last until you close the app.")
+                        StudyFormCaption("Saving isn't available on this device right now, so topics last until you close the app.")
                     }
                 }
             }
@@ -41,6 +42,7 @@ public struct SavedTopicsView: View {
                         }
                         .swipeActions {
                             Button(StudyCopy.removeLabel, role: .destructive) { remove(skill) }
+                                .tint(BrandColor.error)
                             Button(StudyCopy.editLabel) { editing = skill }
                         }
                         .contextMenu {
@@ -51,14 +53,19 @@ public struct SavedTopicsView: View {
                         .accessibilityAction(named: StudyCopy.removeLabel) { remove(skill) }
                     }
                 } header: {
-                    Text(subject)
+                    StudyFormCaption(subject)
                 } footer: {
-                    if subject == StudyBankData.unassignedSubject { Text(StudyCopy.unassignedNote) }
+                    if subject == StudyBankData.unassignedSubject { StudyFormCaption(StudyCopy.unassignedNote) }
                 }
             }
             if bank.hasSavedData {
                 Section {
                     Button(StudyCopy.clearLabel, role: .destructive) { confirmClear = true }
+                        .foregroundStyle(BrandColor.errorText)
+                }
+            } else if bank.canUndoClear {
+                Section {
+                    UndoRow(StudyCopy.clearedNotice) { changeFailed = !bank.undoClear() }
                 }
             }
         }
@@ -106,14 +113,22 @@ struct EditSkillView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            StudyForm {
                 Picker(StudyCopy.subjectLabel, selection: $subject) {
                     ForEach(StudySubject.allCases) { Text($0.rawValue).tag($0) }
                 }
-                TextField("Topic", text: $topic)
-                TextField("Skill", text: $name)
+                Section {
+                    TextField("", text: $topic).accessibilityLabel(StudyCopy.topicFieldLabel)
+                } header: {
+                    StudyFormCaption(StudyCopy.topicFieldLabel)
+                }
+                Section {
+                    TextField("", text: $name).accessibilityLabel(StudyCopy.skillFieldLabel)
+                } header: {
+                    StudyFormCaption(StudyCopy.skillFieldLabel)
+                }
             }
-            .navigationTitle(StudyCopy.editLabel)
+                .navigationTitle(StudyCopy.editLabel)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) }
                 ToolbarItem(placement: .confirmationAction) {
@@ -122,5 +137,39 @@ struct EditSkillView: View {
             }
         }
         .tint(BrandColor.accentText)
+    }
+}
+
+/// A Form in the app's colors: Night's surfaces and hairlines in place of the
+/// system's neutral greys, as Settings has. The Mac keeps the system's Form.
+struct StudyForm<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if os(iOS)
+        Form {
+            Group { content }
+                .listRowBackground(BrandColor.surface)
+                .listRowSeparatorTint(BrandColor.border)
+        }
+        .foregroundStyle(BrandColor.text)
+        .scrollContentBackground(.hidden)
+        .background(BrandColor.background)
+        #else
+        Form { content }
+        #endif
+    }
+}
+
+/// A StudyForm section's header or footer, in Night's secondary ink.
+struct StudyFormCaption: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .foregroundStyle(BrandColor.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

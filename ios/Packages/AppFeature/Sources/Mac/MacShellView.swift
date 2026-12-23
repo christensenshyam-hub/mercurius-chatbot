@@ -192,7 +192,6 @@ struct MacShellView: View {
         } message: { _ in
             Text("It's removed from this Mac. This can't be undone.")
         }
-        .achievementToasts(env.achievementStore)
         .progressNudge(gamificationStore)
         .sheet(item: $debugCertificateSheet) { sheet in
             debugCertificateSheetView(sheet)
@@ -463,6 +462,7 @@ struct MacShellView: View {
             // The pass that completed the course: "Get your certificate" on
             // the result, and its name sheet.
             .certificateMasterySlot(env.certificates)
+            .earnedInset(env.achievementStore)
             // The check sets the window's title, subtitle and way back.
         } else {
             MacUnitTestUnavailable(unit: unit) { shell.closeActivity() }

@@ -41,6 +41,8 @@ struct CoachCardFace: Equatable {
         let prompt: String?
         let answer: String
         let why: String
+        /// The student's option, in its own words.
+        var pick: String?
     }
 
     let prompt: String
@@ -54,6 +56,8 @@ struct CoachCardFace: Equatable {
     let takesText: Bool
     /// What Merc said about the last choice.
     let feedback: String?
+    /// While the smaller question is open: the option `feedback` is about.
+    let firstPick: String?
     let help: CoachCardState.Help?
     /// Why the right option is right, once the card is over.
     let why: String?
@@ -87,9 +91,11 @@ struct CoachCardFace: Equatable {
         isHeld = state.heldChoiceId != nil
         takesText = card.map { $0.kind != .singleChoice } ?? false
         feedback = state.feedback
+        firstPick = state.isClosed ? nil : state.firstPick
         let reason = resolution.flatMap { $0.answer.why.isEmpty ? nil : $0.answer.why }
         why = reason
-        first = resolution?.first.map { First(prompt: state.firstPrompt, answer: $0.correctLabel, why: $0.why) }
+        first = resolution?.first.map { First(prompt: state.firstPrompt, answer: $0.correctLabel, why: $0.why,
+                                                 pick: state.firstPick) }
         help = state.help.flatMap { $0.text == reason ? nil : $0 }
         ending = Self.ending(of: state, resolution: resolution)
         notice = state.notice

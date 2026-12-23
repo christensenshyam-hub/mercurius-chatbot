@@ -95,7 +95,7 @@ public final class ChatViewModel {
     /// took to get there).
     @ObservationIgnored var timerNow: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
 
-    /// Active teaching mode. Defaults to Socratic on first launch;
+    /// Active teaching mode. Defaults to `socratic` on first launch;
     /// updated from the server on each `complete` event and on
     /// successful `switchMode(to:)` calls. Spec R2: `socratic` is the
     /// ordinary chat's server mode; whether a thread answers first or
@@ -103,7 +103,7 @@ public final class ChatViewModel {
     public private(set) var currentMode: ChatMode = .socratic
 
     /// State of an in-flight mode switch, used by the UI to disable
-    /// pills and show a progress indicator.
+    /// title menu and show a progress indicator.
     public private(set) var modeSwitchInFlight: ChatMode?
 
     // MARK: - Spec R2 coaching ("Merc asks")
@@ -908,20 +908,18 @@ public final class ChatViewModel {
     /// with no recorded style by it.
     public var newChatTutoring: TutoringStyle { tutoringDefaultProvider() }
 
-    /// The pill the mode selector shows as selected with coaching on: Ask or
-    /// Guide me first for an ordinary thread.
+    /// This thread is an ordinary one that answers first (else it guides
+    /// first, or is a Debate or Discussion).
     public var answersFirst: Bool { currentMode == .socratic && currentTutoring == .answerFirst }
 
-    /// Flip this thread's style in place ("Guide me first" / "Ask"). From
-    /// Debate or Discussion it first switches to the ordinary chat (as the
-    /// Socratic pill did), then sets that thread's style. No reply is
-    /// rerun and nothing else in the thread changes.
+    /// "Answer first" or "Guide me first". In an ordinary thread the style
+    /// flips in place: no reply is rerun and nothing else changes. From
+    /// Debate or Discussion it opens the latest thread of that style, or a
+    /// new one: a thread is never given another style just by being opened.
     @discardableResult
     public func setTutoring(_ style: TutoringStyle) async -> Bool {
         guard coachEnabled, modeSwitchInFlight == nil, !isReplying else { return false }
-        if currentMode != .socratic {
-            guard await switchMode(to: .socratic) else { return false }
-        }
+        guard currentMode == .socratic else { return await switchMode(to: .socratic, style: style) }
         recordTutoring(style)
         return true
     }
@@ -2224,9 +2222,10 @@ public final class ChatViewModel {
     }
 
     /// Start over under a freshly minted session id (Settings' delete /
-    /// reset / withdraw paths). The server opens a new session in Socratic,
-    /// so the pill and the new thread's tag return there too — keeping the
-    /// old mode would get Socratic replies in a thread filed under it.
+    /// reset / withdraw paths). The server opens a new session in
+    /// `socratic`, so the mode and the new thread's tag return there too:
+    /// keeping the old mode would get ordinary replies in a thread filed
+    /// under it.
     public func startOverForNewSession() {
         currentMode = .socratic
         // Cards still on their way belong to the erased learner.
@@ -2246,9 +2245,10 @@ public final class ChatViewModel {
         cardHelp = [:]
     }
 
-    /// Reopen an archived conversation by id. Loads its messages,
-    /// adopts its mode (firing the server-side switchMode if the mode
-    /// differs from the current one), and makes it the active thread.
+    /// Reopen an archived conversation by id. Loads its messages, adopts its
+    /// mode and makes it the active thread, all from the device: the server
+    /// is moved to that mode in the background, and a turn sent before then
+    /// waits for it (`alignServerMode`).
     ///
     /// No-op if the store is missing or the id is unknown.
     /// Cancels any in-flight stream before swapping — letting the
@@ -2275,6 +2275,13 @@ public final class ChatViewModel {
         guard ChatMode(rawValue: convo.mode) != nil || convo.mode == ChatStoreTag.curriculum else {
             return false
         }
+        // A mode chosen in the title menu and still on its way swaps the
+        // thread when it lands, so it would take this one's place. Opening a
+        // thread never sets this, so a second pick replaces the first.
+        guard modeSwitchInFlight == nil else {
+            modeSwitchError = "Another mode switch is in progress. Try again."
+            return false
+        }
 
         streamingTask?.cancel()
         streamingTask = nil
@@ -2284,31 +2291,25 @@ public final class ChatViewModel {
         clearAttachment()   // the whole composer, photo too (and photoLimitNotice)
         lastRequest = nil   // a failed request must not replay into this thread
 
-        // Adopt mode FIRST (server side) so the conversation we're
-        // about to render matches the model's behavior. Use the
-        // private `_serverSyncMode` rather than the public
-        // `switchMode` so the latter's "swap to latest in mode"
-        // step doesn't fight us — we want to load THIS specific
-        // conversation, not the most recent one in its mode.
-        //
-        // If the server-side switch fails we still load the
-        // conversation (the user explicitly asked to reopen it)
-        // and surface the error via `modeSwitchError`. Subsequent
-        // sends would hit the wrong server mode in that edge case,
-        // but the UI makes the failure visible.
+        // The thread is on screen in its own mode at once, whatever the
+        // connection does. The server follows quietly: if it can't be
+        // reached, the next turn moves it first.
         if let mode = ChatMode(rawValue: convo.mode), mode != currentMode {
-            await _serverSyncMode(to: mode)
+            modeSwitchError = nil
+            currentMode = mode
+            awardModeAchievementsIfNeeded()
+            if let sessionId = try? sessionIdProvider() { startServerModeSync(sessionId: sessionId) }
         }
-
         applyLoadedConversation(convo)
         return true
     }
 
     /// Lightweight read of the saved conversation list, used by the
     /// Chat History screen. Returns an empty list if no store is
-    /// attached.
+    /// attached. A chat nobody wrote in isn't listed (as on the Mac): New
+    /// chat and then another mode would leave one there.
     public func archivedConversations() -> [ConversationSummary] {
-        store?.listConversations() ?? []
+        (store?.listConversations() ?? []).filter { $0.messageCount > 0 }
     }
 
     /// Delete an archived conversation. If the deleted one is the
@@ -2338,6 +2339,11 @@ public final class ChatViewModel {
 
     @discardableResult
     public func switchMode(to mode: ChatMode) async -> Bool {
+        await switchMode(to: mode, style: nil)
+    }
+
+    /// `style` picks between ordinary threads (`setTutoring`).
+    private func switchMode(to mode: ChatMode, style: TutoringStyle?) async -> Bool {
         let succeeded = await _serverSyncMode(to: mode)
         if succeeded {
             // Abandon any in-flight reply before swapping (mirrors
@@ -2349,12 +2355,11 @@ public final class ChatViewModel {
             streamingTask = nil
             discardPendingDelta()
             phase = .idle
-            // Mode-switch (via the pill) feels like switching
+            // Mode-switch (via the title menu) feels like switching
             // workspaces — the chat thread changes too, not just a
-            // setting somewhere off-screen. `openConversation` calls
-            // `_serverSyncMode` directly and bypasses this swap so
-            // it can load a specific archived conversation.
-            swapActiveConversation(forMode: currentMode)
+            // setting somewhere off-screen. `openConversation` loads a
+            // specific archived conversation and doesn't come through here.
+            swapActiveConversation(forMode: currentMode, style: style)
         }
         return succeeded
     }
@@ -2369,9 +2374,7 @@ public final class ChatViewModel {
         guard mode != currentMode else { return true }
         guard !isClosedForAge else { return false }
         guard modeSwitchInFlight == nil else {
-            // Surface the skip: `openConversation` ignores the returned Bool,
-            // and a silent skip would leave the thread rendering in one mode
-            // while the server session sits in another.
+            // Say so: a silent skip would look like a menu that doesn't work.
             modeSwitchError = "Another mode switch is in progress. Try again."
             return false
         }
@@ -2413,13 +2416,15 @@ public final class ChatViewModel {
         }
     }
 
-    /// Swap the visible thread to the latest conversation in `mode`,
-    /// creating a fresh one if no prior conversation exists for that
-    /// mode. Used by the public `switchMode` and by tests.
-    private func swapActiveConversation(forMode mode: ChatMode) {
-        guard let store else { return }
+    /// Swap the visible thread to the latest conversation in `mode` (and of
+    /// `style`, when given), creating a fresh one if there is none.
+    private func swapActiveConversation(forMode mode: ChatMode, style: TutoringStyle?) {
+        guard let store else {
+            if let style { threadTutoring = style }
+            return
+        }
         lastRequest = nil   // a failed request must not replay into this thread
-        if let id = store.latestConversationId(in: mode),
+        if let id = latestConversationId(in: mode, style: style),
            let convo = store.loadConversation(conversationId: id) {
             applyLoadedConversation(convo)
         } else {
@@ -2427,6 +2432,16 @@ public final class ChatViewModel {
             conversationId = newId
             messages = []
             adoptCoachState(of: nil)
+        }
+        // A new or still-empty thread keeps the style it was opened for.
+        if let style, threadTutoring == nil { recordTutoring(style) }
+    }
+
+    private func latestConversationId(in mode: ChatMode, style: TutoringStyle?) -> UUID? {
+        guard let style else { return store?.latestConversationId(in: mode) }
+        let newChat = newChatTutoring
+        return store?.latestConversationId(in: mode) { tutoring, messageCount in
+            TutoringStyle.ofThread(tutoring: tutoring, messageCount: messageCount, newChat: newChat) == style
         }
     }
 
@@ -2940,6 +2955,8 @@ public final class ChatViewModel {
     /// before, and the reply's mode still triggers the realign.
     private func alignServerMode(sessionId: String) async {
         guard !isLessonConversation else { return }
+        // A thread just opened may still be moving the server.
+        if let pending = pendingServerModeSync { await pending.value }
         let known = serverModes.mode(for: sessionId)
         guard known.map({ $0 != currentMode }) ?? (modeAdoptedFromStore || serverModeUncertain) else { return }
         await syncServerMode(sessionId: sessionId)
@@ -2952,23 +2969,37 @@ public final class ChatViewModel {
         serverModeUncertain = true
     }
 
+    /// `startServerModeSync`, waited for.
+    private func syncServerMode(sessionId: String) async {
+        await startServerModeSync(sessionId: sessionId).value
+    }
+
     /// Ask the server to hold this thread's mode, and record what it says.
     /// Runs as its own task, so a cancelled reply doesn't call it back
-    /// half-sent; `_serverSyncMode` waits for it.
-    private func syncServerMode(sessionId: String) async {
+    /// half-sent; `_serverSyncMode` waits for it. One at a time, in the order
+    /// asked, so the server ends in the last one: threads opened in quick
+    /// succession skip the modes in between, and nothing goes out under a
+    /// session id that was erased meanwhile.
+    @discardableResult
+    private func startServerModeSync(sessionId: String) -> Task<Void, Never> {
         let mode = currentMode
-        let sync = Task { [modeClient, serverModes] in
+        let previous = pendingServerModeSync
+        let sync = Task { [weak self, modeClient, serverModes] in
+            if let previous {
+                await previous.value
+                guard let self, self.currentMode == mode, (try? self.sessionIdProvider()) == sessionId,
+                      serverModes.mode(for: sessionId) != mode else { return }
+            }
             do {
                 let result = try await modeClient.changeMode(to: mode, sessionId: sessionId)
                 if let held = ChatMode(rawValue: result.mode) { serverModes.record(held, for: sessionId) }
             } catch {
                 serverModes.forget(sessionId)
             }
+            if serverModes.mode(for: sessionId) == nil { self?.serverModeUncertain = true }
         }
         pendingServerModeSync = sync
-        await sync.value
-        if pendingServerModeSync == sync { pendingServerModeSync = nil }
-        if serverModes.mode(for: sessionId) == nil { serverModeUncertain = true }
+        return sync
     }
 
     // MARK: - State mutations

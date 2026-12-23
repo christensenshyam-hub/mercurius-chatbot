@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import SwiftData
 import NetworkingKit
@@ -79,6 +80,16 @@ public final class SwiftDataChatStore: ChatStore {
         } catch {
             return nil
         }
+    }
+
+    public func latestConversationId(in mode: ChatMode, where matches: (String?, Int) -> Bool) -> UUID? {
+        let raw = mode.rawValue
+        let descriptor = FetchDescriptor<ConversationRecord>(
+            predicate: #Predicate { $0.mode == raw },
+            sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
+        )
+        let records = (try? context.fetch(descriptor)) ?? []
+        return records.first { matches($0.tutoring, $0.messages.count) }?.id
     }
 
     // MARK: - ChatStore: mutation
@@ -254,23 +265,38 @@ enum SummaryText {
         guard let content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return "New chat"
         }
-        return truncate(content, to: titleMaxLength)
+        return truncate(head(of: content, filling: titleMaxLength, clean: NotationText.display).text, to: titleMaxLength)
     }
 
-    /// How much of a message `preview` cleans: plenty for a 100-character
-    /// line, and it keeps History and the Mac sidebar from Markdown-parsing
-    /// every long reply in full on each `listConversations()`.
+    /// How much of a message a title or preview cleans. `quickSourceLimit`
+    /// fills the line for nearly every reply; one whose start is mostly marks
+    /// or LaTeX is read up to `previewSourceLimit`. Cleaning is the cost of
+    /// opening History and of the Mac sidebar: every chat's row is built on
+    /// each `listConversations()`.
+    static let quickSourceLimit = 300
     static let previewSourceLimit = 1_000
+
+    /// The start of `content`, cleaned: enough of it to fill `length`
+    /// characters, and some more, because the cut can split a mark or a
+    /// formula at the end.
+    private static func head(of content: String, filling length: Int,
+                             clean: (String) -> String) -> (text: String, isCut: Bool) {
+        for limit in [quickSourceLimit, previewSourceLimit] {
+            let cut = content.index(content.startIndex, offsetBy: limit, limitedBy: content.endIndex) ?? content.endIndex
+            let text = clean(String(content[..<cut]))
+            let isCut = cut < content.endIndex
+            if !isCut || limit == previewSourceLimit || text.count >= length + 80 { return (text, isCut) }
+        }
+        return ("", false)
+    }
 
     /// The latest message as one line of plain text: a reply's Markdown and
     /// card markers are written for the chat bubble, not for a one-line
     /// snippet ("**Short answer first.**" must read "Short answer first.").
     static func preview(from content: String?) -> String {
         guard let content else { return "" }
-        let cutIndex = content.index(content.startIndex, offsetBy: previewSourceLimit,
-                                     limitedBy: content.endIndex) ?? content.endIndex
-        let isCut = cutIndex < content.endIndex
-        let plain = plainText(String(content[..<cutIndex]))
+        // Notation first: Markdown would take the stars of "2*3*4" for emphasis.
+        let (plain, isCut) = head(of: content, filling: previewMaxLength) { plainText(NotationText.display($0)) }
         guard !plain.isEmpty else { return "" }
         let line = truncate(plain, to: previewMaxLength)
         // The cut dropped text even if what survived fits the line.
@@ -283,7 +309,7 @@ enum SummaryText {
     /// list and quote markers, then inline emphasis (an unclosed `**` too),
     /// code ticks and links. Whitespace runs (line breaks included) become
     /// single spaces. Emphasis reads as the chat bubble's Markdown renderer
-    /// reads it, so `2*3*4` loses its asterisks there and here alike.
+    /// reads it.
     static func plainText(_ text: String) -> String {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).compactMap { raw -> String? in
             let line = raw.trimmingCharacters(in: .whitespaces)

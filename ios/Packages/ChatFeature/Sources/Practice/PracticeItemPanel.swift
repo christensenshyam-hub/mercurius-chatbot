@@ -205,7 +205,7 @@ public struct PracticeItemPanel: View {
         HStack(spacing: BrandSpacing.sm) {
             TextField(text: Binding(get: { state.typedAnswer },
                                     set: { driver.setTypedAnswer($0) }),
-                      prompt: Text("Your answer").foregroundStyle(BrandColor.textSecondary)) {
+                      prompt: Text("Your answer").foregroundStyle(BrandColor.placeholder)) {
                 Text("Your answer")
             }
             .textFieldStyle(.plain)
@@ -227,9 +227,9 @@ public struct PracticeItemPanel: View {
                 RoundedRectangle(cornerRadius: BrandRadius.sm)
                     .stroke(answerFocused ? BrandColor.accent : BrandColor.border, lineWidth: 1)
             )
-            .accessibilityLabel(state.item.unit.map { "Your answer, in \($0)" } ?? "Your answer")
+            .accessibilityLabel(state.item.unit.map { "Your answer, in \(NotationText.spoken($0))" } ?? "Your answer")
             if let unit = state.item.unit {
-                Text(unit)
+                Text(NotationText.display(unit))
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.textSecondary)
                     .accessibilityHidden(true)
@@ -253,6 +253,7 @@ public struct PracticeItemPanel: View {
                         .font(BrandFont.body)
                         .foregroundStyle(BrandColor.text)
                         .fixedSize(horizontal: false, vertical: true)
+                        .speaksNotation(in: explanation)
                     explanationFooter(state, checked: result.checked)
                 }
             } else {
@@ -284,12 +285,14 @@ public struct PracticeItemPanel: View {
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .speaksNotation(in: verdict)
             }
             ForEach(Array(feedback.exchange.enumerated()), id: \.offset) { _, line in
                 Text(InlineMarkdown.attributed(line.fromStudent ? "You: \(line.text)" : line.text))
                     .font(BrandFont.caption)
                     .foregroundStyle(line.fromStudent ? BrandColor.textSecondary : BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .speaksNotation(in: line.fromStudent ? "You: \(line.text)" : line.text)
             }
             if let question = feedback.question, feedback.isOpen {
                 feedbackQuestion(state, feedback: feedback, question: question)
@@ -370,7 +373,7 @@ public struct PracticeItemPanel: View {
             }
             HStack(alignment: .bottom, spacing: BrandSpacing.sm) {
                 TextField(text: $feedbackTyped,
-                          prompt: Text(MercAsksCard.fieldPrompt).foregroundStyle(BrandColor.textSecondary),
+                          prompt: Text(MercAsksCard.fieldPrompt).foregroundStyle(BrandColor.placeholder),
                           axis: .vertical) {
                     Text(MercAsksCard.fieldPrompt)
                 }
@@ -405,9 +408,9 @@ public struct PracticeItemPanel: View {
                         .frame(width: 30, height: 30)
                         .foregroundStyle(interactive && !feedbackTyped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                          ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                        .tapTarget()
                 }
                 .buttonStyle(.plain)
-                .frame(minWidth: 44, minHeight: 44)
                 .disabled(!interactive || feedbackTyped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel("Send answer to Merc")
             }
@@ -436,15 +439,17 @@ public struct PracticeItemPanel: View {
                     .font(BrandFont.caption.weight(.semibold))
                     .foregroundStyle(BrandColor.accentText)
                 if let solution = state.result?.solution {
-                    Text("Answer: \(solution)")
+                    Text("Answer: \(NotationText.display(solution))")
                         .font(BrandFont.bodyEmphasized)
                         .foregroundStyle(BrandColor.text)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("Answer: \(NotationText.spoken(solution))")
                 }
                 Text(InlineMarkdown.attributed(explanation))
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .speaksNotation(in: explanation)
                 explanationFooter(state, checked: state.isExplanationChecked)
             }
             .padding(BrandSpacing.md)
@@ -465,10 +470,9 @@ public struct PracticeItemPanel: View {
                 .padding(.horizontal, BrandSpacing.sm)
                 .foregroundStyle(BrandColor.accentText)
                 .overlay(Capsule().strokeBorder(BrandColor.accent.opacity(0.4), lineWidth: 1))
-                .contentShape(Capsule())
+                .tapTarget()
         }
         .buttonStyle(.plain)
-        .frame(minHeight: 44)
         .accessibilityLabel(title)
     }
 }

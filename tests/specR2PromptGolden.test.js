@@ -29,6 +29,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 
 const { spawnServer } = require('./support/spawnServer');
+const { MODES_BUTTONS, MODES_MENU } = require('../lib/coach/prompt');
 
 const GOLDEN = path.join(__dirname, 'fixtures', 'spec-r2', 'prompt-golden.json');
 // The widget's club feeds come from snapshots, never the network (their
@@ -72,11 +73,13 @@ const SCENARIOS = [
   { name: 'discussion', mode: 'discussion', body: { capabilities: IOS, messages: [{ role: 'user', content: 'Is it fair to use AI for homework?' }] } },
   { name: 'lesson-deep', body: { capabilities: IOS, messages: [{ role: 'user', content: '[CURRICULUM: Unit 1, Lesson 1] Start the lesson.' }] } },
   { name: 'lesson-basics', body: { capabilities: IOS, messages: [{ role: 'user', content: '[BASICS: Unit 1, Lesson 1] Teach me what an AI chatbot is.' }] } },
-  // spec-r2 clients that must stay on today's path.
-  { name: 'coach-guide-first', body: { capabilities: COACH, tutoring: 'guide_first', responseMode: 'concise', messages: [{ role: 'user', content: 'what is 4x - 3 = 25' }] } },
-  { name: 'coach-no-tutoring', body: { capabilities: COACH, responseMode: 'concise', messages: [{ role: 'user', content: 'Differentiate sin(x^2)' }] } },
+  // spec-r2 clients that must stay on today's path. In a chat (`coachFacts`)
+  // one line differs on purpose: the app facts name its mode menu, not the
+  // buttons it no longer has (R2 fixes section 6 item 4).
+  { name: 'coach-guide-first', coachFacts: true, body: { capabilities: COACH, tutoring: 'guide_first', responseMode: 'concise', messages: [{ role: 'user', content: 'what is 4x - 3 = 25' }] } },
+  { name: 'coach-no-tutoring', coachFacts: true, body: { capabilities: COACH, responseMode: 'concise', messages: [{ role: 'user', content: 'Differentiate sin(x^2)' }] } },
   { name: 'coach-lesson', body: { capabilities: COACH, tutoring: 'answer_first', messages: [{ role: 'user', content: '[CURRICULUM: Unit 1, Lesson 1] Start the lesson.' }] } },
-  { name: 'coach-debate', mode: 'debate', body: { capabilities: COACH, tutoring: 'answer_first', messages: [{ role: 'user', content: 'Schools should ban phones. I am for it.' }] } },
+  { name: 'coach-debate', coachFacts: true, mode: 'debate', body: { capabilities: COACH, tutoring: 'answer_first', messages: [{ role: 'user', content: 'Schools should ban phones. I am for it.' }] } },
 ];
 // Only on a COACH_ENABLED=0 server: a full answer-first request is legacy.
 const OFF_SCENARIOS = [
@@ -160,8 +163,16 @@ async function run(server, scenario) {
     client = (await res.text()).split('\n').filter((l) => l.startsWith('data: ')).map((l) => (l === 'data: [DONE]' ? '[DONE]' : JSON.parse(l.slice(6))));
   }
   const norm = JSON.parse(JSON.stringify(client).split(sessionId).join('<sid>').split(body.imageId || '\u0000').join('<img>'));
+  // The menu's line, put back to the buttons' line, must give today's bytes.
+  const staticOf = (c) => {
+    const text = c.system && c.system[0] ? c.system[0].text : c.system;
+    if (!scenario.coachFacts) return text;
+    assert.equal(text.split(MODES_MENU).length, 2, `${marker}: the mode menu is named once`);
+    assert.ok(!text.includes(MODES_BUTTONS), `${marker}: the old buttons are not named`);
+    return text.replace(MODES_MENU, () => MODES_BUTTONS);
+  };
   const calls = captureLines(server).slice(before).map((c) => ({
-    static: sha(c.system && c.system[0] ? c.system[0].text : c.system),
+    static: sha(staticOf(c)),
     dynamic: sha(c.system && c.system[1] ? c.system[1].text.replace(TODAY_RE, '<date>') : ''),
     messages: sha(c.messages),
     params: sha({ model: c.model, max_tokens: c.max_tokens, temperature: c.temperature, thinking: c.thinking, output_config: c.output_config, keys: c.paramKeys }),

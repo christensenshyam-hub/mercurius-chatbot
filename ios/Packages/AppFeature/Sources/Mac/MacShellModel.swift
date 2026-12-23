@@ -77,7 +77,7 @@ public final class MacShellModel {
     /// server under the old ID).
     public var commandsBlocked: Bool { isGated || isErasing }
 
-    /// A chat mode the menu bar asked for (Chat ▸ Socratic / Debate /
+    /// A chat mode the menu bar asked for (Chat ▸ Guide me first / Debate /
     /// Discussion). The chat view takes it — the explainer the first time,
     /// then the switch — and clears it.
     var modeRequest: ChatMode?
@@ -196,7 +196,7 @@ public final class MacShellModel {
         tracks.choose(opened)
     }
 
-    /// Chat ▸ Socratic / Debate / Discussion (⌥⌘1–⌥⌘3): the chat, in that
+    /// Chat ▸ Guide me first / Debate / Discussion (⌥⌘1–⌥⌘3): the chat, in that
     /// mode. The switch itself is the chat view's (`ChatView.macChrome`), so
     /// a menu command and the toolbar picker behave alike.
     public func requestMode(_ mode: ChatMode) {
@@ -243,10 +243,8 @@ public final class MacShellModel {
         if case .unit(let unitId) = destination { follow(unitId) }
         guard case .chat(let id?) = destination, id != chatModel.conversationId || isOpeningThread else { return }
         // Opens run one at a time, and only the newest selection's runs. A
-        // thread in another mode switches the server's mode first
-        // (`openConversation`), and two of those racing could land out of
-        // order, leaving the chat — and the highlight — on an older pick.
-        // So each open waits for the one before it, then a moment more (a
+        // thread in another mode moves the server's mode too
+        // (`openConversation`). So each open waits for the one before it, then a moment more (a
         // key held on ↓ skims past threads without opening each, or
         // switching the server's mode for each), and goes ahead only if
         // its thread is still the one selected.
@@ -262,7 +260,7 @@ public final class MacShellModel {
                 self.refreshConversations()
                 return
             }
-            // Only past the gate: the mode switch reaches the server.
+            // Only past the gate: its mode reaches the server.
             let opened = await self.chatModel.openConversation(id: id)
             // A thread that can't open (deleted meanwhile, or saved in a
             // mode this build no longer has, like the betas' "direct")

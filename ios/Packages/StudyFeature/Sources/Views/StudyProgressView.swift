@@ -10,10 +10,13 @@ import PersistenceKit
 public struct StudyProgressView: View {
     @Bindable var launcher: StudyLauncher
     let onOpenAILiteracy: (() -> Void)?
+    /// The streak chip, from the host (this package doesn't know streaks).
+    let barItem: AnyView?
 
-    public init(launcher: StudyLauncher, onOpenAILiteracy: (() -> Void)?) {
+    public init(launcher: StudyLauncher, onOpenAILiteracy: (() -> Void)?, barItem: AnyView? = nil) {
         self.launcher = launcher
         self.onOpenAILiteracy = onOpenAILiteracy
+        self.barItem = barItem
     }
 
     private var bank: StudyBankModel { launcher.bank }
@@ -65,6 +68,11 @@ public struct StudyProgressView: View {
             }
             .background(BrandColor.background)
             .navigationTitle(StudyCopy.progressTitle)
+            .toolbar {
+                if let barItem {
+                    ToolbarItem(placement: .primaryAction) { barItem }
+                }
+            }
         }
     }
 

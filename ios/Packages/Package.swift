@@ -63,7 +63,9 @@ let package = Package(
         // MARK: PersistenceKit
         .target(
             name: "PersistenceKit",
-            dependencies: ["NetworkingKit"],
+            // DesignSystem for NotationText: History's titles and previews
+            // are cut here, and a formula has to be put right before the cut.
+            dependencies: ["DesignSystem", "NetworkingKit"],
             path: "PersistenceKit/Sources"
         ),
         .testTarget(

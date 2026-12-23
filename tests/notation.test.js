@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 
 const { NOTATION_RULE, NOTATION_RULES, normalizeNotation, validateNotation, plainNotation, parseFormula } = require('../lib/notation');
 const { strings } = require('./fixtures/notation/strings.json');
+const parity = require('./fixtures/notation/parity.json').strings;
 const numeric = require('../lib/practice/numeric');
 
 const same = (text) => assert.equal(normalizeNotation(text), text);
@@ -27,6 +28,13 @@ describe('the shared strings', () => {
       assert.deepEqual(validateNotation(s.text), { ok: true, rule: null });
     });
   }
+});
+
+// The app's port (ios/Packages/DesignSystem/Sources/Notation) is held to the
+// same file. A rule changed here has to change there, with this file remade.
+test('parity.json says what normalizeNotation does today', () => {
+  assert.ok(parity.length > 150);
+  for (const { raw, text } of parity) assert.equal(normalizeNotation(raw), text);
 });
 
 describe('normalizeNotation', () => {

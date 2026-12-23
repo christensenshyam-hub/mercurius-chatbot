@@ -164,7 +164,7 @@ struct ModeDescriptionSheet: View {
 
 // MARK: - Previews
 
-#Preview("Socratic") {
+#Preview("Guide me first") {
     Color.clear.sheet(isPresented: .constant(true)) {
         ModeDescriptionSheet(
             description: ModeDescription.description(for: .socratic),

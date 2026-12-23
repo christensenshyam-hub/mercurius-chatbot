@@ -449,17 +449,19 @@ struct SummaryPreviewTests {
         #expect(preview("In Python x**2 squares x") == "In Python x**2 squares x")
     }
 
-    @Test("Intraword asterisks read as emphasis, as the chat bubble renders them")
-    func intrawordEmphasis() {
-        #expect(preview("2*3*4 = 24") == "234 = 24")
-        #expect(preview("2 * 3 * 4 = 24") == "2 * 3 * 4 = 24")
+    // Was "234 = 24": the notation contract turns the stars into × before
+    // Markdown can take them for emphasis, here and in the chat bubble.
+    @Test("Multiplication stars become ×, as the chat bubble draws them")
+    func multiplicationStars() {
+        #expect(preview("2*3*4 = 24") == "2 × 3 × 4 = 24")
+        #expect(preview("2 * 3 * 4 = 24") == "2 × 3 × 4 = 24")
     }
 
     @Test("Ordinary text is unchanged; a photo turn keeps its words")
     func plain() {
         #expect(preview("Why is the sky blue?") == "Why is the sky blue?")
         #expect(preview("[Shared an image]") == "[Shared an image]")
-        #expect(preview("2 * 3 = 6 and -5 degrees") == "2 * 3 = 6 and -5 degrees")
+        #expect(preview("About -5 degrees, pages 3-5") == "About -5 degrees, pages 3-5")
     }
 
     @Test("Empty, whitespace and marker-only content preview as nothing")
@@ -487,5 +489,19 @@ struct SummaryPreviewTests {
         // A cut that drops text still says so, even when what's left is short.
         let gap = "Intro" + String(repeating: "\n", count: SummaryText.previewSourceLimit) + "Tail"
         #expect(preview(gap) == "Intro…")
+    }
+
+    @Test("A row reads little of a long reply, and more only when its start is mostly marks")
+    func readsLittle() {
+        // Fills the line from the first 300 characters: what comes later can't matter.
+        let words = String(repeating: "word ", count: 80)
+        #expect(preview(words + "$$") == preview(words + "\\("))
+        // 400 characters of rules and blank lines, then the words.
+        let late = String(repeating: "---\n\n", count: 80) + words
+        #expect(preview(late).hasPrefix("word word"))
+        #expect(preview(late).count == SummaryText.previewMaxLength + 1)
+        let title = SummaryText.title(from: "What is x^2 " + words)
+        #expect(title.hasPrefix("What is x² word"))
+        #expect(title.count <= SummaryText.titleMaxLength + 1)
     }
 }

@@ -308,25 +308,7 @@ struct StudySessionView: View {
         return Button {
             Task { await model.openReview(offset) }
         } label: {
-            HStack(alignment: .top, spacing: BrandSpacing.sm) {
-                Text("\(offset + 1).")
-                    .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(BrandColor.accentText)
-                Text(InlineMarkdown.attributed(state.item.question))
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.text)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Label(label.0, systemImage: label.1)
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
-            }
-            .padding(BrandSpacing.sm)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
-            .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
-            .contentShape(Rectangle())
+            StudyReviewRow(number: offset + 1, question: state.item.question, verdict: label.0, icon: label.1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Question \(offset + 1), \(label.0): \(InlineMarkdown.spoken(state.item.question))")
@@ -344,5 +326,44 @@ struct StudySessionView: View {
 
     private func report(_ reason: ReportReason, explanation: Bool) {
         Task { await model.report(reason: reason, explanation: explanation) }
+    }
+}
+
+/// One question in the "Review" list: its number, the question, how it went.
+struct StudyReviewRow: View {
+    let number: Int
+    let question: String
+    let verdict: String
+    let icon: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        // The verdict beside the question; under it at accessibility sizes,
+        // where a narrow column broke "Correct" in two.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: BrandSpacing.sm))
+        layout {
+            HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                Text("\(number).")
+                    .font(BrandFont.bodyEmphasized)
+                    .foregroundStyle(BrandColor.accentText)
+                // Whole: a question cut short can lose the rest of a formula.
+                Text(InlineMarkdown.attributed(question))
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Label(verdict, systemImage: icon)
+                .font(BrandFont.caption)
+                .foregroundStyle(BrandColor.textSecondary)
+        }
+        .padding(BrandSpacing.sm)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+        .contentShape(Rectangle())
     }
 }

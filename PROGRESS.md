@@ -2906,3 +2906,52 @@ Run on 2026-12-22 on this branch, mock model only:
 | UI tests on the iPhone 16 simulator, merged code | 14 of 14: the ten gate tests (`testUnderThirteenIsBlocked`, `testNotNowPausesAndReviewReturns`, `testUnder13SaidInChatStopsTheRunningApp`, …) and `ExplanationLabelUITests`. Screens looked at: age entry, stop, paused, masked ID, report flag. A first run failed 10 of 14: the test app was built with code signing off, so it had no Keychain and stopped at the age screen as it should; built the normal way, all pass |
 | iOS and Mac builds | Both succeed |
 | `ios/scripts/ci-compat-lint.py` | 0 findings |
+
+## R2F: the card and the chat on iPhone (branch r2f-card, 2026-12-22, stub and mock relay only)
+
+- Section 6 items 1 to 3; from item 6: onboarding under the status bar, 44 pt targets, VoiceOver text.
+- Card height at the default size on 393 x 852 (`CardFitsUITests`): 337 pt with a two-line question and three two-line
+  options; 314 pt with a three-line question and one-line options. Limit 340.
+- iPhone Ask chat only: `AskScrollPolicy`. Lessons and the Mac keep `MessageScrollPolicy` and their bubbles.
+- UI tests: `CardFitsUITests` 5, `ExplanationLabelUITests` 3, `MercuriusUITests` 30, all passing.
+- `swift test` without `LoopbackNetworkTests`: 2471 tests, 11 failing, all in the four `*Wire*` replay files that wait for the
+  re-recorded transcripts.
+- Not checked: VoiceOver by ear, a held choice on screen, snapshot tests (they need new pictures).
+- Review fixes (stub only): the help card stays in view while the reply above it is written, until the student scrolls;
+  typing an answer keeps Merc's question over the keyboard; the second question says "You picked: ..."; Retry after a long
+  message shows the new reply; help asked for after a scroll comes into view.
+- Taken back at the pass 4 review: a pill instead of a scroll for a question wholly below the fold. The spec's rule holds (D38).
+- Height of the second question's card: 440 pt with a two-line pick, a two-line line from Merc and the "AI-written" row. The
+  340 pt limit holds for the first question only. Its question and first option are in view when it arrives.
+
+## Pass 4: "Done when" (2026-12-22)
+
+| Check | Result | Evidence |
+|---|---|---|
+| UI test on 393 x 852 sends the chemistry prompt; without a scroll the card's header and first option are visible on arrival, card at most 340 pt | Pass | `CardFitsUITests` 10 of 10 on the merged tree, iPhone 16 (393 x 852), stub relay. Heights printed by the test: recorded answer 314 pt, fullest card 337 pt. The second question's card is 440 pt (its question and first option are in view); the spec's limit is for the arriving card |
+| Screenshots looked at: chat at default and largest accessibility sizes, nothing clipped | Pass | Looked at from `CardFitsUITests`: arrival, options, second question, result, end, keyboard, top, at the default and the largest size. Nothing clipped. The report flag lay over the last words of a reply; it moved to Merc's line and was looked at again |
+| Test: one chat per mode, the right tag in History, plain-text previews, each reopens in its own mode | Pass | `ToolbarAndHistoryUITests.testEachChatKeepsItsMode` (82.9 s) and `testClearSavedTopicsCanBeUndone`, mock relay. This suite skips itself when no relay runs on port 3000, so a run without one proves nothing |
+| A dozen fixed strings render the same on every surface, one screenshot per surface | Pass | 13 strings in the DEBUG notation gallery, chat, card, practice, study and history looked at; `NotationTests` hold the same strings. History joins the lines of a multi-line string into one |
+
+Suites on the merged tree: `npm test` 4092 of 4092; `swift test` without `LoopbackNetworkTests` 2521 of 2521 in 393 suites; `ci-compat-lint` 0; iOS and Mac builds pass. `MercuriusUITests`: 30 of 32 on the first run. The two misses tapped Settings where it was before this pass (it is in the More menu now); with the tap corrected both pass.
+
+Review: a second agent read the diff against section 6. No blocker. Fixed: the flag over the reply's last words, spoken forms drawn on closed cards ("H 2 O"), the notation rule missing from two prompts, an achievement row that came back after New chat, the pill where the spec says scroll. My first fix of the flag put it inside the reply's one VoiceOver element, where its tap did nothing; `testAnAnswerHasAVisibleReportFlag` caught it. It lies over that element now, and `ExplanationLabelUITests` pass 4 of 4 (the last run, after the flag grew from 44 to 46 pt, was that one test).
+
+Known and left: with coaching switched off, Merc's prompt still names the old Socratic buttons; the unused Atkinson font is still in the bundle; three text fields have no visible label outside the field.
+
+Decisions for review, passes 3 and 4:
+
+- D27. "I am 11" said in a chat stops the app on that device for good, as the typed age does (`UnderThirteenPolicy`). Ending only that chat is the other choice: `COPY_REVIEW.md` section 8.
+- D28. The agreement's version stays 1, so students who already agreed are not asked again.
+- D29. The one help-shown count per turn (no words) is kept with the usage row for 400 days.
+- D30. A refused turn earns nothing: no topic, streak, achievement or practice offer.
+- D31. The new scrolling and the replies without a bubble are for the iPhone and iPad Ask chat. Lessons and the Mac keep theirs.
+- D32. The keyboard goes away on send, so the answer and the card have room.
+- D33. While a card shows the choice and its result, the chat draws no second bubble for them. Typed, failed and crisis replies are drawn as before.
+- D34. A mode chosen in the title menu: Answer first and Guide me first change this chat; Debate and Discussion open another chat.
+- D35. With coaching off, an ordinary chat is called "Guide me first" and "Answer first" is not offered.
+- D36. The student's own bubble uses the same notation as Merc's reply (typed `x^2` shows as x²). What is saved, sent and copied stays as typed.
+- D37. "Clear saved topics" keeps its confirmation and has an undo until the next change to the saved topics or until the app is left.
+- D38. Kept to the spec's letter: a card whose first option is below the fold is scrolled to, also under a long answer the student may still be reading. The pill is only for a student who has scrolled away.
+
+Not checked in pass 4: the Mac screens (the Mac was locked, so its window could not be captured; it builds and its unit tests pass), iPad, VoiceOver by ear, and the snapshot pictures, which the founder records again.

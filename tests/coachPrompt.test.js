@@ -7,6 +7,8 @@
 
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const prompt = require('../lib/coach/prompt');
 const { UNIFIED_PROMPT } = require('../lib/unifiedPrompt');
@@ -33,6 +35,7 @@ describe('v2 answer-first variant', () => {
 
   test('carries the answer-first rules, how an answer ends, and the ASK mode', () => {
     assert.ok(v.includes(prompt.ANSWER_FIRST_RULES));
+    assert.ok(v.includes(require('../lib/notation').NOTATION_RULE), 'the shared notation rule');
     assert.match(v, /Finish the answer, then stop\. Never end it with a quiz question/);
     assert.match(v, /Ask only when something you need is missing/);
     assert.ok(v.includes('\nASK:\n'));
@@ -85,10 +88,16 @@ describe('legacy (flag off) answer-first pieces', () => {
     assert.ok(RESPONSE_QUALITY_PREAMBLE.includes('("Want to see where this breaks?")'), 'the shared preamble is untouched');
   });
 
-  test('app facts name the spec-r2 mode buttons', () => {
-    const f = prompt.answerFirstAppFacts(APP_FACTS);
-    assert.ok(f.includes('Ask, Guide me first, Discussion and Debate'));
-    assert.ok(!f.includes('Socratic, Discussion and Debate'));
+  test('app facts name the app\'s mode menu, with the names it shows', () => {
+    const f = prompt.coachAppFacts(APP_FACTS);
+    assert.ok(f.includes('tap the mode name at the top of the chat, then choose Answer first, Guide me first, Debate or Discussion.'));
+    assert.doesNotMatch(f, /Socratic|\bAsk\b|button to tap|Debate buttons/);
+    // The menu's own titles (ModeSelectorView.Choice, in its order).
+    const swift = (...p) => fs.readFileSync(path.join(__dirname, '..', 'ios', 'Packages', ...p), 'utf8');
+    assert.match(swift('ChatFeature', 'Sources', 'ModeSelectorView.swift'), /coach \? \[\.answerFirst, \.guideFirst, \.debate, \.discussion\]/);
+    const networking = fs.readdirSync(path.join(__dirname, '..', 'ios', 'Packages', 'NetworkingKit', 'Sources'))
+      .filter((n) => n.endsWith('.swift')).map((n) => swift('NetworkingKit', 'Sources', n)).join('\n');
+    for (const name of ['Answer first', 'Guide me first', 'Debate', 'Discussion']) assert.ok(networking.includes(`"${name}"`), name);
   });
 
   test('model notes: the Socratic-only lines go, the rest stay; plain and tagged', () => {

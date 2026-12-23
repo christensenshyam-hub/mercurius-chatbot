@@ -274,7 +274,7 @@ public struct UnitTestView: View {
                     if model.defenseAnswer.isEmpty {
                         Text("Type your answer here…")
                             .font(BrandFont.body)
-                            .foregroundStyle(BrandColor.textSecondary)
+                            .foregroundStyle(BrandColor.placeholder)
                             .padding(.top, 8)
                             .padding(.leading, 5)
                             .allowsHitTesting(false)

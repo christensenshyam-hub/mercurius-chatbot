@@ -77,8 +77,7 @@ final class AppStoreScreenshots: XCTestCase {
         suppressLaunchIssues = false
         XCTAssertTrue(launched, "App never reached foreground after 3 launch attempts")
 
-        // Home → Chat. The "Debate" mode pill is unique to the chat screen
-        // (unaffected by the slimmed-down header that dropped the brand caption).
+        // Home → Chat. Only the chat screen has the mode menu in its title.
         let chatCTA = app.buttons["home.chat"]
         XCTAssertTrue(chatCTA.waitForExistence(timeout: Self.timeout), "Never reached Home")
 
@@ -89,18 +88,20 @@ final class AppStoreScreenshots: XCTestCase {
 
         chatCTA.tap()
         // Entering the seeded 50-message chat is the heaviest transition of the
-        // run, so gate on the pill through the settle-first poll helper rather
+        // run, so gate on the menu through the settle-first poll helper rather
         // than a single blocking query.
         XCTAssertTrue(
-            settleAndWait(app.buttons["Debate"]),
+            settleAndWait(app.descendants(matching: .any)["chat.modeMenu"].firstMatch),
             "Never reached the chat tab"
         )
 
-        // 1 — Chat (hero): seeded conversation + the mode pills up top.
+        // 1 — Chat (hero): seeded conversation + the mode in the title.
         snapshot("01-chat")
 
         // 2 — Settings sheet.
-        let settings = app.buttons["Settings"]
+        let more = app.descendants(matching: .any)["chat.more"].firstMatch
+        if settleAndWait(more) { more.tap() }
+        let settings = app.buttons["Settings"].firstMatch
         if settleAndWait(settings) {
             settings.tap()
             // Wait for the sheet to actually present before capturing, instead
@@ -111,11 +112,11 @@ final class AppStoreScreenshots: XCTestCase {
             settle()
         }
 
-        // 3 — Curriculum tab.
-        let curriculum = app.buttons.matching(NSPredicate(format: "label == 'Curriculum'")).firstMatch
+        // 3 — Learn AI tab.
+        let curriculum = app.buttons.matching(NSPredicate(format: "label == 'Learn AI'")).firstMatch
         if settleAndWait(curriculum) {
             curriculum.tap()
-            _ = settleAndWait(app.navigationBars["Curriculum"].firstMatch)
+            _ = settleAndWait(app.navigationBars["Learn AI"].firstMatch)
             snapshot("03-curriculum")
             // Back to chat for the next step.
             let chat = app.buttons.matching(NSPredicate(format: "label == 'Chat'")).firstMatch

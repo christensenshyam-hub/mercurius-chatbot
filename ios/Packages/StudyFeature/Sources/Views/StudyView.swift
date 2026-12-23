@@ -213,10 +213,14 @@ public struct StudyView: View {
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: BrandSpacing.sm) {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Text(StudyCopy.topicLabel)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.text)
+                    .accessibilityHidden(true)
                 TextField(text: $topicText,
-                          prompt: Text(StudyCopy.chooseTopicPrompt).foregroundStyle(BrandColor.textSecondary)) {
-                    Text(StudyCopy.chooseTopicTitle)
+                          prompt: Text(StudyCopy.chooseTopicPrompt).foregroundStyle(BrandColor.placeholder)) {
+                    Text(StudyCopy.topicLabel)
                 }
                 .textFieldStyle(.plain)
                 .font(BrandFont.body)
@@ -227,10 +231,16 @@ public struct StudyView: View {
                 .padding(.horizontal, BrandSpacing.sm)
                 .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
                 .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
-                .accessibilityLabel("Topic to practice")
+                .accessibilityLabel(StudyCopy.topicLabel)
             }
-            BrandButton("Start \(StudyLauncher.reviewSize) questions", style: .primary,
-                        isEnabled: available && TopicParser.parse(topicText) != nil, action: startTopic)
+            BrandButton(StudyCopy.startLabel(count: StudyLauncher.reviewSize), style: .primary,
+                        isEnabled: canStartTopic, action: startTopic)
+            if !canStartTopic {
+                Text(available ? StudyCopy.startNeedsTopic : StudyCopy.unavailable)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(StudyCopy.topicPrivacyNote)
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
@@ -246,6 +256,8 @@ public struct StudyView: View {
             action()
         }
     }
+
+    private var canStartTopic: Bool { available && TopicParser.parse(topicText) != nil }
 
     private func startTopic() {
         guard available, let skill = TopicParser.parse(topicText) else { return }

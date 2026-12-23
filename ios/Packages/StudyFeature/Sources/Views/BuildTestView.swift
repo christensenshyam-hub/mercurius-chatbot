@@ -48,35 +48,40 @@ struct BuildTestView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            StudyForm {
                 if !subjects.isEmpty {
-                    Section("Saved subject") {
-                        Picker("Subject", selection: $subject) {
+                    Section {
+                        Picker(StudyCopy.subjectLabel, selection: $subject) {
                             ForEach(subjects, id: \.self) { Text($0).tag(Optional($0)) }
                         }
                         .onChange(of: subject) { _, _ in topic = nil }
                         if !topics.isEmpty {
-                            Picker("Topic", selection: $topic) {
+                            Picker(StudyCopy.topicFieldLabel, selection: $topic) {
                                 Text("All topics").tag(String?.none)
                                 ForEach(topics, id: \.self) { Text($0).tag(Optional($0)) }
                             }
                         }
+                    } header: {
+                        StudyFormCaption(StudyCopy.savedSubjectTitle)
                     }
                 }
                 Section {
-                    TextField(StudyCopy.chooseTopicPrompt, text: $typedTopic)
-                        .accessibilityLabel("Or type a topic")
+                    TextField("", text: $typedTopic,
+                              prompt: Text(StudyCopy.chooseTopicPrompt).foregroundStyle(BrandColor.placeholder))
+                        .accessibilityLabel(topicLabel)
                 } header: {
-                    Text(subjects.isEmpty ? StudyCopy.chooseTopicTitle : "Or type a topic")
+                    StudyFormCaption(topicLabel)
                 } footer: {
-                    Text(typedSkill == nil ? StudyCopy.chooseTopicHint
-                                           : "\(StudyCopy.topicPracticeLabel). \(StudyCopy.topicPrivacyNote)")
+                    StudyFormCaption(typedSkill == nil ? StudyCopy.chooseTopicHint
+                                                       : "\(StudyCopy.topicPracticeLabel). \(StudyCopy.topicPrivacyNote)")
                 }
-                Section("Questions") {
-                    Picker("Questions", selection: $count) {
+                Section {
+                    Picker(StudyCopy.questionsLabel, selection: $count) {
                         ForEach(Self.counts, id: \.self) { Text("\($0)").tag($0) }
                     }
                     .pickerStyle(.segmented)
+                } header: {
+                    StudyFormCaption(StudyCopy.questionsLabel)
                 }
                 Section {
                     Picker("Mode", selection: $feedback) {
@@ -88,7 +93,7 @@ struct BuildTestView: View {
                     #endif
                     .labelsHidden()
                 } footer: {
-                    Text(feedback ? StudyCopy.practiceModeDetail : StudyCopy.testModeDetail)
+                    StudyFormCaption(feedback ? StudyCopy.practiceModeDetail : StudyCopy.testModeDetail)
                 }
             }
             .navigationTitle(StudyCopy.buildTestLabel)
@@ -99,14 +104,34 @@ struct BuildTestView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", action: onCancel)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Start", action: start)
-                        .fontWeight(.semibold)
-                        .disabled(!canStart)
-                }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { startBar }
         }
         .tint(BrandColor.accentText)
+    }
+
+    private var topicLabel: String { subjects.isEmpty ? StudyCopy.topicLabel : StudyCopy.typedTopicLabel }
+
+    /// Start, and while it is off, what it is waiting for.
+    private var startBar: some View {
+        VStack(spacing: BrandSpacing.xs) {
+            BrandButton(StudyCopy.startLabel(count: count), style: .primary, isEnabled: canStart, action: start)
+            if let note = startNote {
+                Text(note)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, BrandSpacing.lg)
+        .padding(.vertical, BrandSpacing.sm)
+        .background(BrandColor.background)
+    }
+
+    private var startNote: String? {
+        if !available { return StudyCopy.unavailable }
+        return canStart ? nil : (subjects.isEmpty ? StudyCopy.startNeedsTopic : StudyCopy.startNeedsSubject)
     }
 
     private var canStart: Bool {

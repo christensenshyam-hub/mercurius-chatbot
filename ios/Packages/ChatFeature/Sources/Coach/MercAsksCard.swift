@@ -9,6 +9,8 @@ struct CoachCardActions {
     var answerText: (UUID, String) -> Void
     /// "Show steps" / "Explain simply": help inside the card.
     var help: (UUID, CoachHelpKind) -> Void
+    /// Folds the card away. No control says so any more (the composer is
+    /// always free); closing the help card a card's own reply brought does it.
     var moveOn: (UUID) -> Void
     var reactivate: (UUID) -> Void
     /// "Try again": the choice Merc didn't finish answering goes out again.
@@ -27,8 +29,8 @@ struct CoachCardActions {
     var isSavedForReview: (UUID) -> Bool = { _ in false }
     /// The last tap on "Save for review" didn't save (the device refused).
     var saveFailed: (UUID) -> Bool = { _ in false }
-    /// "Report this question" while it is open, "Report a problem" beside the label
-    /// once it is over. Nil: not offered.
+    /// "Report this question" in the menu, "Report a problem" beside the label
+    /// once Merc has explained something. Nil: not offered.
     var report: ((UUID, ReportReason) -> Void)?
     /// Coaching is off (`COACH_ENABLED=0`, a rollback): saved cards stay
     /// readable, inert (final review data-safety F1).
@@ -44,7 +46,7 @@ struct CoachCardActions {
 /// state (pure, unit-tested in `MercAsksCardTests`).
 struct MercAsksPresentation: Equatable {
     enum Style: Equatable {
-        /// A small "Merc is writing a question…" line.
+        /// A card-sized stand-in, "Merc is writing a question…".
         case pending
         /// The full card. `interactive`: this is the active sequence and
         /// nothing is in flight.
@@ -99,13 +101,13 @@ struct MercAsksPresentation: Equatable {
     }
 }
 
-/// Spec R2 §5.3: one lightweight "Merc asks" card under an answer. Merc's
-/// icon, a short heading, one question, two to four tappable choices with a
-/// separate "I'm not sure", an inline typed reply, compact "Show steps" /
-/// "Explain simply" (and "Practice this" once it exists), and a quiet
-/// "Move on". Never a modal: it takes no focus, starts no scroll, and the
-/// composer below stays usable whatever its state. Correctness is never
-/// shown by colour alone: the right option gets an icon and a word.
+/// Spec R2 §5.3, R2 fixes section 6: the "Merc asks" card under an answer.
+/// Header, one question, its choices, then one quiet row: "I'm not sure" and
+/// "More help". With a two-line question and three two-line choices it is at
+/// most 340 pt tall at the default text size on a 393 pt wide screen (the UI
+/// test measures it). Never a modal: it takes no focus, and the composer
+/// below stays usable whatever its state. Correctness is never shown by
+/// colour alone: the right option gets an icon and a word.
 ///
 /// What it says comes from `CoachCardFace`; this only draws it.
 struct MercAsksCard: View {
@@ -117,10 +119,22 @@ struct MercAsksCard: View {
     var isRetrying = false
     /// Help on its way, or why there is none.
     var helpProgress: CoachHelpProgress? = nil
+    /// Where a part of the card is in the message list, for its scrolling.
+    var onPartMoved: (Part, CGRect) -> Void = { _, _ in }
+
+    /// The parts the list brings into view.
+    enum Part: String, Sendable {
+        /// The header, the question and its first option.
+        case lead
+        /// What became of the answer: the reason, Merc's help, the button.
+        case outcome
+
+        func scrollID(_ messageId: UUID) -> String { "merc-asks-\(rawValue)-\(messageId)" }
+    }
 
     @State private var typed = ""
     @FocusState private var fieldFocused: Bool
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 22
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 18
 
     private var face: CoachCardFace { CoachCardFace(card) }
 
@@ -141,7 +155,7 @@ struct MercAsksCard: View {
         case .hidden:
             EmptyView()
         case .pending:
-            pendingRow
+            skeleton
         case .retry:
             retryRow
         case .folded:
@@ -158,104 +172,217 @@ struct MercAsksCard: View {
     // MARK: - Copy (pinned by tests)
 
     static let heading = "Merc asks"
+    static let closedHeading = "Merc asked"
     static let pendingCopy = "Merc is writing a question…"
+    static let sendingCopy = "Merc is replying…"
     static let unsureLabel = "I'm not sure"
-    static let moveOnLabel = "Move on"
+    static let moreHelpLabel = "More help"
     static let fieldPrompt = "Type your thinking…"
     static let retryCopy = "Merc's question didn't load."
     static let heldCopy = "Merc didn't finish replying to your answer."
     static let resendLabel = "Try again"
 
-    static func foldedLabel(prompt: String) -> String { "Merc asked: \(prompt)" }
+    static func foldedLabel(prompt: String) -> String { "Merc asked: \(InlineMarkdown.plain(prompt))" }
 
     static let pickedMark = "Your answer"
     static let correctMark = "Correct"
+    static func pickedCopy(_ pick: String) -> String { "You picked: \(pick)" }
     static func loadingHelpCopy(_ kind: CoachHelpKind) -> String {
         kind == .showSteps ? "Merc is writing the steps…" : "Merc is writing…"
     }
 
+    static let showStepsLabel = "Show steps"
+    static let explainSimplyLabel = "Explain simply"
     static let practiceThisLabel = "Practice this"
     static let tryOnYourOwnLabel = "Try one on your own"
     static let saveForReviewLabel = "Save for review"
     static let savedForReviewLabel = "Saved for review"
     static let saveFailedLabel = "Didn't save. Try again"
-
-    /// The card's skill can be saved: an eligible new question's skill,
-    /// never one Merc took back.
-    private var canSave: Bool {
-        card.bankEligible && card.skill != nil && !card.isInvalidated && actions.saveForReview != nil
-    }
-
-    /// "Save for review" (or "Saved for review" once it is in the bank).
-    @ViewBuilder
-    private var saveChip: some View {
-        if canSave, let save = actions.saveForReview {
-            if actions.isSavedForReview(messageId) {
-                Label(Self.savedForReviewLabel, systemImage: "bookmark.fill")
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel("Saved for review in Study")
-            } else {
-                chip(actions.saveFailed(messageId) ? Self.saveFailedLabel : Self.saveForReviewLabel,
-                     systemImage: "bookmark") { save(messageId) }
-                    .accessibilityHint("Saves this topic on this device so Study can quiz you on it later")
-            }
-        }
-    }
-
     static let reportLabel = "Report this question"
 
-    /// A quiet flag with the reasons behind it.
-    @ViewBuilder
-    private var reportMenu: some View {
-        if let report = actions.report {
-            Menu {
-                ForEach(ReportReason.allCases, id: \.self) { reason in
-                    Button(reason.title) { report(messageId, reason) }
-                        .accessibilityIdentifier("card.report.\(reason.rawValue)")
-                }
-            } label: {
-                Image(systemName: "flag")
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(Self.reportLabel)
-            .accessibilityHint("Tell us this question is wrong or not OK")
-            .accessibilityIdentifier("card.report")
-        }
+    /// How VoiceOver reads an option: "A, It would increase".
+    static func optionLabel(index: Int, label: String) -> String {
+        "\(ChatAnnouncement.letter(index)), \(InlineMarkdown.spoken(label))"
     }
 
-    // MARK: - Pieces
+    // MARK: - The card
+
+    /// The shared frame of an open, a closed and a coming card.
+    private func framed<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6, content: content)
+            .padding(.top, BrandSpacing.sm)
+            .padding(.bottom, BrandSpacing.xxs)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(BrandColor.accent.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                    .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1)
+            )
+    }
+
+    /// One of the parts the list scrolls to. The mark reaches a little below
+    /// it, clear of the fade at the foot of the list.
+    private func part<Content: View>(_ part: Part, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6, content: content)
+            .background(alignment: .top) {
+                Color.clear
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(messageListSpace)) } action: {
+                        onPartMoved(part, $0)
+                    }
+                    .id(part.scrollID(messageId))
+                    .padding(.bottom, -18)
+            }
+    }
 
     private var mercIcon: some View {
-        MercMascot(.idle, size: iconSize, presentation: .bust, emphasis: .badge, idleLife: false)
-            .frame(width: iconSize * 1.2, height: iconSize * 1.2)
+        // A label, not a picture: it stops growing with its words.
+        let size = min(iconSize, 28)
+        return MercMascot(.idle, size: size, presentation: .bust, emphasis: .badge, idleLife: false)
+            .frame(width: size * 1.2, height: size * 1.2)
             .accessibilityHidden(true)
     }
 
-    private var eyebrow: some View {
-        Text(Self.heading.uppercased())
+    private func eyebrow(_ text: String, color: Color = BrandColor.accentText) -> some View {
+        Text(text.uppercased())
             .font(BrandFont.caption.weight(.heavy))
             .tracking(1.1)
-            .foregroundStyle(BrandColor.accentText)
+            .foregroundStyle(color)
+            // The question under it needs the room at the largest sizes.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityHidden(true)
     }
 
-    private var pendingRow: some View {
-        HStack(spacing: BrandSpacing.sm) {
-            mercIcon
-            Text(Self.pendingCopy)
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
+    private func fullCard(interactive: Bool) -> some View {
+        let face = face
+        return framed {
+            part(.lead) {
+                HStack(spacing: BrandSpacing.sm) {
+                    mercIcon
+                    eyebrow(Self.heading)
+                }
+                if let pick = face.firstPick { pickedLine(pick) }
+                if let feedback = face.feedback { words(feedback) }
+                Text(InlineMarkdown.attributed(face.prompt))
+                    .font(BrandFont.bodyEmphasized)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Merc asks: \(InlineMarkdown.spoken(face.prompt))")
+                    .accessibilityAddTraits(.isHeader)
+                if let first = face.choices.first {
+                    choiceRow(index: 0, choice: first, isSending: face.isSending, interactive: interactive)
+                }
+                if face.takesText { textReply(interactive: interactive) }
+            }
+            ForEach(Array(face.choices.enumerated().dropFirst()), id: \.element.id) { index, choice in
+                choiceRow(index: index, choice: choice, isSending: face.isSending, interactive: interactive)
+            }
+            if face.help != nil || face.isHeld || helpProgress != nil {
+                part(.outcome) {
+                    heldStatus(face)
+                    explanation(face)
+                    helpStatus()
+                }
+            } else if face.hasExplanation {
+                explanation(face)
+            }
+            quietRow(face, interactive: interactive)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("card.asks")
+    }
+
+    /// The question as it ended: the student's option and the right one
+    /// marked, why, and one button.
+    private var closedCard: some View {
+        let face = face
+        return framed {
+            closedSummary(face)
+            if let notice = face.notice { words(notice) }
+            if face.choices.contains(where: \.isCorrect) {
+                ForEach(Array(face.choices.enumerated()), id: \.element.id) { index, choice in
+                    choiceRow(index: index, choice: choice, isSending: false, interactive: false)
+                }
+                if face.isUnsure { unsureButton(face, interactive: false) }
+            } else if let answer = face.correctAnswer {
+                correctLine(answer)
+            }
+            part(.outcome) {
+                explanation(face)
+                // Spec §5.4: a finished exchange ends with a fresh practice
+                // action (when the server offered one), never a new card.
+                if card.practiceSkill != nil, let practice = actions.practiceThis {
+                    BrandButton(Self.tryOnYourOwnLabel) { practice(messageId) }
+                        .accessibilityHint("Starts a new problem on this skill to try on your own")
+                }
+            }
+            HStack(spacing: BrandSpacing.md) {
+                saveButton
+                Spacer(minLength: 0)
+                if !face.hasExplanation, let report = actions.report {
+                    Menu { reportReasons(report) } label: { quietLabel(ExplanationLabel.report, systemImage: "flag") }
+                        .accessibilityLabel(Self.reportLabel)
+                        .accessibilityIdentifier("card.report")
+                }
+            }
+            // Room under the last line when nothing quiet follows it.
+            Color.clear.frame(height: BrandSpacing.xxs).accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("card.asked")
+    }
+
+    private func closedSummary(_ face: CoachCardFace) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            HStack(spacing: BrandSpacing.sm) {
+                mercIcon
+                eyebrow(Self.closedHeading, color: BrandColor.textSecondary)
+                Spacer(minLength: 0)
+                Label(note(face), systemImage: (face.ending ?? .done).symbol)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+            }
+            Text(InlineMarkdown.attributed(card.card?.prompt ?? ""))
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Self.pendingCopy)
+        .accessibilityLabel("Merc asked: \(InlineMarkdown.spoken(card.card?.prompt ?? "")). \(note(face)).")
     }
+
+    private func note(_ face: CoachCardFace) -> String { (face.ending ?? .done).note }
+
+    /// A card is coming: about the height it will have, so nothing jumps.
+    private var skeleton: some View {
+        framed {
+            HStack(spacing: BrandSpacing.sm) {
+                mercIcon
+                Text(Self.pendingCopy)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("What would happen to the amount if you added more of the first one?")
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.textSecondary)
+                .redacted(reason: .placeholder)
+                .padding(.vertical, BrandSpacing.xxs)
+            ForEach(0..<3, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: BrandRadius.sm)
+                    .fill(BrandColor.surface)
+                    .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+                    .frame(height: 44)
+            }
+            Color.clear.frame(height: 44)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.pendingCopy)
+        .accessibilityIdentifier("card.skeleton")
+    }
+
+    // MARK: - The small rows
 
     private var retryRow: some View {
         HStack(spacing: BrandSpacing.sm) {
@@ -285,13 +412,14 @@ struct MercAsksCard: View {
                     .foregroundStyle(BrandColor.textSecondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(Self.foldedLabel(prompt: InlineMarkdown.spoken(card.card?.prompt ?? "")))
                 Spacer(minLength: 0)
                 chip("Answer", systemImage: "arrow.uturn.down") { actions.reactivate(messageId) }
                     .accessibilityHint("Brings back Merc's question about this answer")
             }
             .accessibilityElement(children: .contain)
             // Pass 3: the topic can still be saved after the card was set aside.
-            saveChip
+            saveButton
         }
     }
 
@@ -308,62 +436,38 @@ struct MercAsksCard: View {
         .accessibilityLabel(Self.foldedLabel(prompt: InlineMarkdown.spoken(card.card?.prompt ?? "")))
     }
 
-    private var closedCard: some View {
-        let face = face
-        return VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-            HStack(alignment: .top, spacing: 0) {
-                closedSummary(face)
-                if !face.hasExplanation { reportMenu }
-            }
-            if let notice = face.notice { words(notice) }
-            closedAnswer(face)
-            explanation(face)
-            // Spec §5.4: a finished exchange ends with a fresh practice
-            // action (when the server offered one), never a new card.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: BrandSpacing.sm) { closedChips }
-                VStack(alignment: .leading, spacing: BrandSpacing.xs) { closedChips }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var closedChips: some View {
-        if card.practiceSkill != nil, let practice = actions.practiceThis {
-            chip(Self.tryOnYourOwnLabel, systemImage: "pencil.and.list.clipboard") { practice(messageId) }
-                .accessibilityHint("Starts a new problem on this skill to try on your own")
-        }
-        saveChip
-    }
-
-    /// The options as they ended: the student's own, and the right one.
-    @ViewBuilder
-    private func closedAnswer(_ face: CoachCardFace) -> some View {
-        if face.choices.contains(where: \.isCorrect) {
-            ForEach(Array(face.choices.enumerated()), id: \.element.id) { index, choice in
-                choiceRow(index: index, choice: choice, isSending: false, interactive: false)
-            }
-            if face.isUnsure { unsureRow(face, interactive: false) }
-        } else if let answer = face.correctAnswer {
-            correctLine(answer)
-        }
-    }
+    // MARK: - Merc's words
 
     private func correctLine(_ answer: String) -> some View {
-        Label("\(Self.correctMark): \(InlineMarkdown.spoken(answer))", systemImage: "checkmark.circle.fill")
+        Label("\(Self.correctMark): \(InlineMarkdown.plain(answer))", systemImage: "checkmark.circle.fill")
             .font(BrandFont.body)
             .foregroundStyle(BrandColor.text)
             .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel("\(Self.correctMark): \(InlineMarkdown.spoken(answer))")
+    }
+
+    /// What the student chose on the question that is gone.
+    private func pickedLine(_ pick: String) -> some View {
+        Text(InlineMarkdown.attributed(Self.pickedCopy(pick)))
+            .font(BrandFont.caption)
+            .foregroundStyle(BrandColor.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(InlineMarkdown.spoken(Self.pickedCopy(pick)))
+    }
+
+    private static func firstQuestionLine(_ prompt: String?) -> String {
+        [CoachCardFace.firstQuestionLabel, prompt].compactMap { $0 }.joined(separator: ": ")
     }
 
     /// The question the second one took the place of, with its own answer.
     private func firstQuestion(_ first: CoachCardFace.First) -> some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-            Text([CoachCardFace.firstQuestionLabel, first.prompt.map(InlineMarkdown.spoken)].compactMap { $0 }
-                .joined(separator: ": "))
+            Text(Self.firstQuestionLine(first.prompt.map(InlineMarkdown.plain)))
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(Self.firstQuestionLine(first.prompt.map(InlineMarkdown.spoken)))
+            if let pick = first.pick { pickedLine(pick) }
             correctLine(first.answer)
             if !first.why.isEmpty { words(first.why) }
         }
@@ -392,28 +496,16 @@ struct MercAsksCard: View {
             .accessibilityLabel(InlineMarkdown.spoken(text))
     }
 
-    /// The tap was answered and the next question may be coming, or Merc
-    /// didn't get that far.
+    /// The tap went out and Merc didn't finish answering it.
     @ViewBuilder
-    private func replyStatus(_ face: CoachCardFace) -> some View {
-        if presentation.isWritingNext {
-            HStack(spacing: BrandSpacing.sm) {
-                ProgressView().controlSize(.small)
-                Text(Self.pendingCopy)
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
-            }
-            .accessibilityElement(children: .combine)
-        } else if face.isHeld, actions.canResend(messageId) {
-            HStack(spacing: BrandSpacing.sm) {
-                Text(Self.heldCopy)
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                chip(Self.resendLabel, systemImage: "arrow.clockwise") { actions.resend(messageId) }
-                    .accessibilityHint("Sends the same answer to Merc again")
-            }
+    private func heldStatus(_ face: CoachCardFace) -> some View {
+        if face.isHeld, actions.canResend(messageId) {
+            Text(Self.heldCopy)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            BrandButton(Self.resendLabel) { actions.resend(messageId) }
+                .accessibilityHint("Sends the same answer to Merc again")
         }
     }
 
@@ -421,13 +513,7 @@ struct MercAsksCard: View {
     private func helpStatus() -> some View {
         switch helpProgress {
         case .loading(let kind)?:
-            HStack(spacing: BrandSpacing.sm) {
-                ProgressView().controlSize(.small)
-                Text(Self.loadingHelpCopy(kind))
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
-            }
-            .accessibilityElement(children: .combine)
+            progress(Self.loadingHelpCopy(kind))
         case .failed(let kind, let message)?:
             HStack(spacing: BrandSpacing.sm) {
                 Text(message)
@@ -442,163 +528,111 @@ struct MercAsksCard: View {
         }
     }
 
-    private func closedSummary(_ face: CoachCardFace) -> some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-            HStack(spacing: BrandSpacing.sm) {
-                mercIcon
-                Text("MERC ASKED")
-                    .font(BrandFont.caption.weight(.heavy))
-                    .tracking(1.1)
-                    .foregroundStyle(BrandColor.textSecondary)
-                Spacer(minLength: 0)
-                Label(note(face), systemImage: (face.ending ?? .done).symbol)
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
-            }
-            Text(InlineMarkdown.attributed(card.card?.prompt ?? ""))
+    private func progress(_ copy: String) -> some View {
+        HStack(spacing: BrandSpacing.sm) {
+            ProgressView().controlSize(.small)
+            Text(copy)
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Merc asked: \(InlineMarkdown.spoken(card.card?.prompt ?? "")). \(note(face)).")
     }
 
-    private func note(_ face: CoachCardFace) -> String { (face.ending ?? .done).note }
+    // MARK: - Answering
 
-    private func fullCard(interactive: Bool) -> some View {
-        let face = face
-        return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-            HStack(spacing: BrandSpacing.sm) {
-                mercIcon
-                eyebrow
-                Spacer(minLength: 0)
-                // Its 44 pt target reaches into the card's padding.
-                // Beside the label instead, once Merc has explained something.
-                if !face.hasExplanation {
-                    reportMenu.padding(.vertical, -BrandSpacing.sm).padding(.trailing, -BrandSpacing.sm)
-                }
-            }
-            if let feedback = face.feedback { words(feedback) }
-            Text(InlineMarkdown.attributed(face.prompt))
-                .font(BrandFont.bodyEmphasized)
-                .foregroundStyle(BrandColor.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("Merc asks: \(InlineMarkdown.spoken(face.prompt))")
-                .accessibilityAddTraits(.isHeader)
-
-            ForEach(Array(face.choices.enumerated()), id: \.element.id) { index, choice in
-                choiceRow(index: index, choice: choice, isSending: face.isSending, interactive: interactive)
-            }
-            if face.takesText {
-                textReply(interactive: interactive)
-            }
-            unsureRow(face, interactive: interactive)
-
-            replyStatus(face)
-            explanation(face)
-            helpStatus()
-
-            secondaryActions(interactive: interactive, canMoveOn: interactive || face.isHeld)
-        }
-        .padding(.vertical, 13)
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.accent.opacity(0.08),
-                    in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1)
-        )
-        .accessibilityElement(children: .contain)
-    }
-
-    /// The `CheckQuizCard` row: letter, label, 44 pt, edge-to-edge target.
-    /// A pick, and the right option once the card is over, are marked with a
+    /// Letter and label, at least 44 pt, tappable edge to edge. The student's
+    /// pick, and the right option once the card is over, are marked with a
     /// word and a glyph.
     private func choiceRow(index: Int, choice: CoachCardFace.Choice, isSending: Bool, interactive: Bool) -> some View {
         let isPicked = choice.isPicked
         let marks = [isPicked ? (isSending ? "Your answer, sent" : Self.pickedMark) : nil,
                      choice.isCorrect ? Self.correctMark : nil].compactMap { $0 }
-        let spoken = CheckQuizCard.optionAccessibility(index: index, option: choice.label, pick: nil, answerIndex: nil)
         return Button {
             actions.answerChoice(messageId, choice.id)
         } label: {
-            HStack(alignment: .top, spacing: BrandSpacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
                 Text(ChatAnnouncement.letter(index))
                     .font(BrandFont.bodyEmphasized)
                     .foregroundStyle(BrandColor.accentText)
-                    .accessibilityHidden(true)
-                Text(InlineMarkdown.attributed(choice.label))
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 2) {
-                    if choice.isCorrect {
-                        Label(Self.correctMark, systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(BrandColor.successText)
-                    }
-                    if isPicked {
-                        Label(isSending ? "Sent" : Self.pickedMark,
-                              systemImage: isSending ? "paperplane.fill" : "person.fill")
-                            .foregroundStyle(BrandColor.textSecondary)
-                    }
+                VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                    Text(InlineMarkdown.attributed(choice.label))
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.text)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if choice.isCorrect || isPicked { choiceMarks(choice, isSending: isSending) }
                 }
-                .font(BrandFont.caption)
+                Spacer(minLength: 0)
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, BrandSpacing.sm)
+            .padding(.vertical, 5)
+            .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background(BrandColor.surface)
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .stroke(isPicked ? BrandColor.accent : BrandColor.border, lineWidth: isPicked ? 2 : 1)
+                    .stroke(choice.isCorrect ? BrandColor.success : (isPicked ? BrandColor.accent : BrandColor.border),
+                            lineWidth: choice.isCorrect || isPicked ? 2 : 1)
             )
             .contentShape(Rectangle())
             .macHoverHighlight(cornerRadius: BrandRadius.sm, isEnabled: interactive)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChoiceRowStyle())
         .disabled(!interactive)
-        .accessibilityLabel(spoken.label)
+        .accessibilityLabel(Self.optionLabel(index: index, label: choice.label))
         .accessibilityValue(marks.joined(separator: ", "))
         .accessibilityAddTraits(isPicked ? .isSelected : [])
-        .accessibilityHint(interactive ? "Double-tap to answer Merc's question with this" : "")
+        .accessibilityIdentifier("card.option.\(ChatAnnouncement.letter(index))")
+    }
+
+    /// Side by side, or one under the other where the text is large.
+    private func choiceMarks(_ choice: CoachCardFace.Choice, isSending: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: BrandSpacing.md) { choiceMarkLabels(choice, isSending: isSending) }
+            VStack(alignment: .leading, spacing: 0) { choiceMarkLabels(choice, isSending: isSending) }
+        }
+        .font(BrandFont.caption.weight(.semibold))
+    }
+
+    @ViewBuilder
+    private func choiceMarkLabels(_ choice: CoachCardFace.Choice, isSending: Bool) -> some View {
+        if choice.isCorrect {
+            Label(Self.correctMark, systemImage: "checkmark.circle.fill")
+                .foregroundStyle(BrandColor.successText)
+        }
+        if choice.isPicked {
+            Label(isSending ? "Sent" : Self.pickedMark, systemImage: isSending ? "paperplane.fill" : "person.fill")
+                .foregroundStyle(BrandColor.textSecondary)
+        }
     }
 
     /// "I'm not sure", kept apart from the choices so it never reads as one
     /// of the graded-looking answers.
-    private func unsureRow(_ face: CoachCardFace, interactive: Bool) -> some View {
+    private func unsureButton(_ face: CoachCardFace, interactive: Bool) -> some View {
         let isPicked = face.isUnsure
         let mark = face.isSending ? "Sent" : Self.pickedMark
         return Button {
             actions.answerChoice(messageId, CoachChoice.unsureId)
         } label: {
-            HStack(spacing: BrandSpacing.xs) {
-                Image(systemName: isPicked && face.isSending ? "paperplane.fill" : "questionmark.circle")
-                    .accessibilityHidden(true)
-                Text(Self.unsureLabel)
-                if isPicked {
-                    Text("· \(mark)")
-                }
-            }
-            .font(BrandFont.caption.weight(.semibold))
-            .foregroundStyle(BrandColor.accentText)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            Text(isPicked ? "\(Self.unsureLabel) · \(mark)" : Self.unsureLabel)
+                .font(BrandFont.caption.weight(.semibold))
+                .foregroundStyle(BrandColor.accentText)
+                .multilineTextAlignment(.leading)
+                .tapTarget()
         }
         .buttonStyle(.plain)
         .disabled(!interactive)
         .accessibilityLabel(Self.unsureLabel)
         .accessibilityValue(isPicked ? mark : "")
         .accessibilityHint(interactive ? "Tells Merc you'd like a clue" : "")
+        .accessibilityIdentifier("card.unsure")
     }
 
     private func textReply(interactive: Bool) -> some View {
         HStack(alignment: .bottom, spacing: BrandSpacing.sm) {
-            TextField(text: $typed, prompt: Text(Self.fieldPrompt).foregroundStyle(BrandColor.textSecondary),
+            TextField(text: $typed, prompt: Text(Self.fieldPrompt).foregroundStyle(BrandColor.placeholder),
                       axis: .vertical) {
                 Text(Self.fieldPrompt)
             }
@@ -608,6 +642,7 @@ struct MercAsksCard: View {
             .foregroundStyle(BrandColor.text)
             .padding(.vertical, 8)
             .padding(.horizontal, BrandSpacing.sm)
+            .frame(minHeight: 44)
             .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.sm)
@@ -627,9 +662,9 @@ struct MercAsksCard: View {
                     .resizable()
                     .frame(width: 30, height: 30)
                     .foregroundStyle(canSendTyped(interactive) ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                    .tapTarget()
             }
             .buttonStyle(.plain)
-            .frame(minWidth: 44, minHeight: 44)
             .disabled(!canSendTyped(interactive))
             .accessibilityLabel("Send answer to Merc")
         }
@@ -647,41 +682,79 @@ struct MercAsksCard: View {
         fieldFocused = false
     }
 
-    /// Compact secondary actions, then a quiet "Move on". None of them is
-    /// needed before the student asks anything else.
-    private func secondaryActions(interactive: Bool, canMoveOn: Bool) -> some View {
+    // MARK: - The quiet row
+
+    /// "I'm not sure" on the left; on the right "More help", or what Merc is
+    /// doing about the answer just sent.
+    private func quietRow(_ face: CoachCardFace, interactive: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: BrandSpacing.sm) {
-                secondaryChips(interactive: interactive)
+                unsureButton(face, interactive: interactive).fixedSize()
                 Spacer(minLength: 0)
-                moveOn(interactive: canMoveOn)
+                quietEnd(face, interactive: interactive).fixedSize()
             }
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                HStack(spacing: BrandSpacing.sm) { secondaryChips(interactive: interactive) }
-                moveOn(interactive: canMoveOn)
-            }
-            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                secondaryChips(interactive: interactive)
-                moveOn(interactive: canMoveOn)
+            VStack(alignment: .leading, spacing: 0) {
+                unsureButton(face, interactive: interactive)
+                quietEnd(face, interactive: interactive)
             }
         }
     }
 
     @ViewBuilder
-    private func secondaryChips(interactive: Bool) -> some View {
-        let canHelp = interactive && !isLoadingHelp
-        if face.offersSteps {
-            chip("Show steps", systemImage: "list.number") { actions.help(messageId, .showSteps) }
-                .disabled(!canHelp)
-                .accessibilityHint("Merc shows the worked steps here. That answers this question.")
+    private func quietEnd(_ face: CoachCardFace, interactive: Bool) -> some View {
+        if presentation.isWritingNext {
+            progress(Self.pendingCopy)
+        } else if face.isSending {
+            progress(Self.sendingCopy)
+        } else {
+            moreHelp(face, interactive: interactive)
         }
-        chip("Explain simply", systemImage: "text.bubble") { actions.help(messageId, .explainSimply) }
-            .disabled(!canHelp)
-            .accessibilityHint("Merc explains it more simply, here in the card.")
-        if card.practiceSkill != nil, let practice = actions.practiceThis {
-            chip(Self.practiceThisLabel, systemImage: "pencil.and.list.clipboard") { practice(messageId) }
-                .disabled(!interactive)
-                .accessibilityHint("Starts a new problem on this skill to try on your own")
+    }
+
+    private func moreHelp(_ face: CoachCardFace, interactive: Bool) -> some View {
+        let canHelp = interactive && !isLoadingHelp
+        return Menu {
+            if face.offersSteps {
+                Button(Self.showStepsLabel, systemImage: "list.number") { actions.help(messageId, .showSteps) }
+                    .disabled(!canHelp)
+            }
+            Button(Self.explainSimplyLabel, systemImage: "text.bubble") { actions.help(messageId, .explainSimply) }
+                .disabled(!canHelp)
+            if card.practiceSkill != nil, let practice = actions.practiceThis {
+                Button(Self.practiceThisLabel, systemImage: "pencil.and.list.clipboard") { practice(messageId) }
+                    .disabled(!interactive)
+            }
+            if canSave, let save = actions.saveForReview {
+                let saved = actions.isSavedForReview(messageId)
+                Button(saveTitle(saved: saved), systemImage: saved ? "bookmark.fill" : "bookmark") { save(messageId) }
+                    .disabled(saved)
+            }
+            // Beside the label instead, once Merc has explained something.
+            if !face.hasExplanation, let report = actions.report {
+                Menu(Self.reportLabel, systemImage: "flag") { reportReasons(report) }
+            }
+        } label: {
+            quietLabel(Self.moreHelpLabel, systemImage: "chevron.down")
+        }
+        .accessibilityLabel(Self.moreHelpLabel)
+        .accessibilityHint("Steps, a simpler explanation, practice, or report this question")
+        .accessibilityIdentifier("card.more")
+    }
+
+    private func quietLabel(_ title: String, systemImage: String) -> some View {
+        HStack(spacing: BrandSpacing.xs) {
+            Text(title)
+            Image(systemName: systemImage).imageScale(.small)
+        }
+        .font(BrandFont.caption.weight(.semibold))
+        .foregroundStyle(BrandColor.accentText)
+        .tapTarget()
+    }
+
+    private func reportReasons(_ report: @escaping (UUID, ReportReason) -> Void) -> some View {
+        ForEach(ReportReason.allCases, id: \.self) { reason in
+            Button(reason.title) { report(messageId, reason) }
+                .accessibilityIdentifier("card.report.\(reason.rawValue)")
         }
     }
 
@@ -690,14 +763,37 @@ struct MercAsksCard: View {
         return false
     }
 
-    private func moveOn(interactive: Bool) -> some View {
-        Button(Self.moveOnLabel) { actions.moveOn(messageId) }
-            .buttonStyle(.plain)
-            .font(BrandFont.caption)
-            .foregroundStyle(BrandColor.textSecondary)
-            .frame(minHeight: 44)
-            .disabled(!interactive)
-            .accessibilityHint("Folds Merc's question away. You can always ask something else without it.")
+    // MARK: - Save for review
+
+    /// The card's skill can be saved: an eligible new question's skill,
+    /// never one Merc took back.
+    private var canSave: Bool {
+        card.bankEligible && card.skill != nil && !card.isInvalidated && actions.saveForReview != nil
+    }
+
+    private func saveTitle(saved: Bool) -> String {
+        if saved { return Self.savedForReviewLabel }
+        return actions.saveFailed(messageId) ? Self.saveFailedLabel : Self.saveForReviewLabel
+    }
+
+    /// "Save for review" (or "Saved for review" once it is in the bank).
+    @ViewBuilder
+    private var saveButton: some View {
+        if canSave, let save = actions.saveForReview {
+            if actions.isSavedForReview(messageId) {
+                Label(Self.savedForReviewLabel, systemImage: "bookmark.fill")
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Saved for review in Study")
+            } else {
+                Button { save(messageId) } label: {
+                    quietLabel(saveTitle(saved: false), systemImage: "bookmark")
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Saves this topic on this device so Study can quiz you on it later")
+            }
+        }
     }
 
     private func chip(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
@@ -705,17 +801,24 @@ struct MercAsksCard: View {
             Label(title, systemImage: systemImage)
                 .font(BrandFont.caption)
                 // One line at ordinary sizes; at accessibility sizes the
-                // label wraps instead of truncating ("Explain sim…").
+                // label wraps instead of truncating.
                 .lineLimit(1...3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 6)
                 .padding(.horizontal, BrandSpacing.sm)
                 .foregroundStyle(BrandColor.accentText)
                 .overlay(Capsule().strokeBorder(BrandColor.accent.opacity(0.4), lineWidth: 1))
-                .contentShape(Capsule())
+                .tapTarget()
         }
         .buttonStyle(.plain)
-        .frame(minHeight: 44)
         .accessibilityLabel(title)
+    }
+}
+
+/// `.plain` fades a disabled button, and an answered card's options are the
+/// ones worth reading again: they keep their contrast.
+private struct ChoiceRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
     }
 }

@@ -671,8 +671,8 @@ enum NightYourTurn {
     /// The longest closing paragraph that becomes the card.
     static let maxLength = 400
 
-    /// The modes whose closing question is the student's turn: Socratic,
-    /// where the question back is the method. Debate's and Discussion's
+    /// The modes whose closing question is the student's turn:
+    /// Guide me first, where the question back is the method. Debate's and Discussion's
     /// closing lines stay prose.
     static let modes: Set<ChatMode> = [.socratic]
 

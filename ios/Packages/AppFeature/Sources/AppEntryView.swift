@@ -313,6 +313,8 @@ struct AppEntryView: View {
             // stop may have moved.
             .onChange(of: scenePhase) { _, phase in
                 refreshReminders()
+                // "Clear saved topics" is final once the app is left.
+                if phase == .background { env.studyBank.endUndo() }
                 // Leaving the app from inside the shell counts as activity,
                 // so reopening it shortly after resumes there.
                 if phase == .background, hasEnteredApp, !showsGate {

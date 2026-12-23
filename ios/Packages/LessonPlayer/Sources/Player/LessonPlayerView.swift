@@ -266,7 +266,7 @@ struct TeachStepView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(headingFocused)
             Text(teach.body)
-                .font(BrandFont.reading)
+                .font(BrandFont.body)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             if let key = teach.keyIdea {
@@ -285,7 +285,7 @@ struct KeyIdeaBox: View {
                 .foregroundStyle(BrandColor.accentText)
                 .accessibilityHidden(true)
             Text(text)
-                .font(BrandFont.reading.weight(.semibold))
+                .font(BrandFont.body.weight(.semibold))
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -311,7 +311,7 @@ struct MaterialCard: View {
                     .foregroundStyle(BrandColor.textSecondary)
             }
             Text(material.text)
-                .font(BrandFont.reading)
+                .font(BrandFont.body)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             OriginLabel(origin: material.origin)
@@ -379,7 +379,7 @@ struct FinishStepView: View {
                     .font(BrandFont.caption.weight(.heavy))
                     .foregroundStyle(BrandColor.accentText)
                 Text(finish.practiced)
-                    .font(BrandFont.reading)
+                    .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -387,7 +387,7 @@ struct FinishStepView: View {
             .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(2))
             if let success = completion?.success, let line = PlayerCopy.success(success) {
                 Text(line)
-                    .font(BrandFont.reading)
+                    .font(BrandFont.body)
                     .foregroundStyle(BrandColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(3))
@@ -397,7 +397,7 @@ struct FinishStepView: View {
                     .font(BrandFont.caption.weight(.heavy))
                     .foregroundStyle(BrandColor.accentText)
                 Text(finish.next)
-                    .font(BrandFont.reading)
+                    .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }

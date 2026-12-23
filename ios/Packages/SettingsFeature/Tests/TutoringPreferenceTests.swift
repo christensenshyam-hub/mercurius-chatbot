@@ -39,7 +39,7 @@ struct TutoringPreferenceTests {
     func copy() {
         #expect(TutoringPreferenceStore.title(for: .answerFirst) == "Answer first")
         #expect(TutoringPreferenceStore.title(for: .guideFirst) == "Guide me first")
-        #expect(HowMercuriusTeachesView.firstPrinciple(answersFirst: false).body.contains("Socratic method by default"))
+        #expect(HowMercuriusTeachesView.firstPrinciple(answersFirst: false).body.contains("asks questions back before it answers"))
         let answerFirst = HowMercuriusTeachesView.firstPrinciple(answersFirst: true)
         #expect(answerFirst.body.contains("gives you the answer"))
         #expect(answerFirst.body.contains("Guide me first"))
@@ -47,12 +47,11 @@ struct TutoringPreferenceTests {
         #expect(SettingsView.tutoringFooter.contains("Guide me first"))
     }
 
-    @Test("The footer names the chat's own control (the Ask / Guide me first choice), not the removed pills")
+    @Test("The footer points at the chat's title menu, not the removed pills")
     func footerNamesTheCurrentControl() {
         let footer = SettingsView.tutoringFooter
-        // On a phone the choice is the "Mode: Ask" menu, whose items are
-        // Ask and Guide me first: the footer uses those names.
-        #expect(footer.contains("choose Ask or Guide me first at the top of that chat"))
+        #expect(footer.contains("tap its mode at the top of that chat"))
+        for style in TutoringStyle.allCases { #expect(footer.contains(style.displayName)) }
         #expect(!footer.localizedCaseInsensitiveContains("pill"))
     }
 }

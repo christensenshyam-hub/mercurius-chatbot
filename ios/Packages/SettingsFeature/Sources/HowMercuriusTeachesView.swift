@@ -23,10 +23,10 @@ public struct HowMercuriusTeachesView: View {
     static func firstPrinciple(answersFirst: Bool) -> (title: String, body: String) {
         if answersFirst {
             return ("Get the answer, then understand why",
-                    "Ask a question or snap a photo and Mercurius gives you the answer with a short reason, then asks one quick question about how it works. Answer it, skip it or ask something else. Want to work it out yourself first? Tap Guide me first before you ask.")
+                    "Ask a question or snap a photo and Mercurius gives you the answer with a short reason, then asks one quick question about how it works. Answer it, skip it or ask something else. Want to work it out yourself first? Choose Guide me first at the top of the chat.")
         }
         return ("Critical thinking over answers",
-                "Mercurius uses the Socratic method by default — it asks questions back before answering. The goal is for you to learn about AI, not just from it.")
+                "Mercurius asks questions back before it answers. The goal is for you to learn about AI, not just from it.")
     }
 
     public var body: some View {

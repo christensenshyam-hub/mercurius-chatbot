@@ -41,7 +41,7 @@ struct AppShellView: View {
     let reminderStore: ReminderStore
     let progress: CurriculumProgressStore
     let progressSync: CurriculumProgressSync
-    /// The learner's course (Basics or the Deep dive) and Basics text size.
+    /// The learner's course (Basics or the Deep dive).
     let trackStore: CurriculumTrackStore
     let lastActivityStore: LastActivityStore
     let reviewPromptStore: ReviewPromptStore
@@ -326,9 +326,9 @@ struct AppShellView: View {
         // the Unit N check" can hand over without switching tabs.
         .fullScreenCover(item: $activeUnitTest, onDismiss: unitTestDismissed) { unit in
             unitTestCover(for: unit)
-                // Same as the lesson cover: Unit Master is awarded while this
-                // cover is up, so its toast needs a presenter in this layer.
-                .achievementToasts(achievementStore)
+                // Unit Master is awarded here, where there is no thread to
+                // put its row in.
+                .earnedInset(achievementStore)
                 // The pass that completed the course: "Get your certificate"
                 // on the result, and its name sheet over the check.
                 .certificateMasterySlot(env.certificates)
@@ -384,8 +384,6 @@ struct AppShellView: View {
             // switches tint themselves.
             .tint(BrandAppearance.tint)
         }
-        // Achievement-unlocked toasts surface over the whole shell.
-        .achievementToasts(achievementStore)
         // Brief, factual progress nudges (standby; inert unless the feature is on).
         .progressNudge(gamificationStore)
         // The launch hold already pulled progress; this catches up a shell
@@ -397,8 +395,9 @@ struct AppShellView: View {
         }
     }
 
-    /// The tab bar. With Spec R2 on: Ask, Study, Progress, Learn AI (History
-    /// and New chat move into Ask's header). Otherwise today's four items.
+    /// The tab bar. With Spec R2 on: Ask, Study, Progress, Learn AI.
+    /// Otherwise the earlier four items. History and New chat are in the
+    /// chat's header with either.
     private var tabView: some View {
         TabView(selection: $selectedTab) {
             if showsStudyTabs {
@@ -408,11 +407,17 @@ struct AppShellView: View {
                 StudyView(launcher: env.studyLauncher)
                     .tabItem { Label(StudyCopy.studyTitle, systemImage: "books.vertical") }
                     .tag(Tab.study)
-                StudyProgressView(launcher: env.studyLauncher, onOpenAILiteracy: { showProgress = true })
+                StudyProgressView(
+                    launcher: env.studyLauncher,
+                    onOpenAILiteracy: { showProgress = true },
+                    // The streak lives here, not in the chat's header.
+                    barItem: AnyView(StreakChip(streakStore: streakStore, inNavigationBar: true,
+                                                action: { showProgress = true }))
+                )
                     .tabItem { Label(StudyCopy.progressTitle, systemImage: "chart.bar.xaxis") }
                     .tag(Tab.progress)
                 curriculumTab
-                    .tabItem { Label("Learn AI", systemImage: "book") }
+                    .tabItem { Label(CurriculumView<EmptyView>.tabTitle, systemImage: "book") }
                     .tag(Tab.curriculum)
             } else {
                 chatTab
@@ -434,56 +439,10 @@ struct AppShellView: View {
                     .tabItem { Label("New Chat", systemImage: "square.and.pencil") }
                     .tag(Tab.newChat)
 
-                // "Lessons" for a Basics learner (plain words, review
-                // 2026-10-22); the Deep dive keeps "Curriculum".
                 curriculumTab
-                    .tabItem { Label(trackStore.track == .basics ? BasicsPathCopy.title : "Curriculum", systemImage: "book") }
+                    .tabItem { Label(CurriculumView<EmptyView>.tabTitle, systemImage: "book") }
                     .tag(Tab.curriculum)
             }
-        }
-    }
-
-    /// Ask's header (Spec R2 tab bar only): History and New chat, which no
-    /// longer have tab items.
-    ///
-    /// Daily Debate slot (DESIGN §8, PROGRESS.md decision 5). PR #155 (open,
-    /// ships off) adds `DailyDebateEntryButton`; when it merges, its button
-    /// goes FIRST in this HStack, behind its own flag, so the order reads
-    /// Daily Debate · History · New chat · Home. Rules for that merge:
-    /// - only here, and only with the R2 tab bar (with coaching off #155
-    ///   keeps its own placement in the legacy chat header);
-    /// - a 44 × 44 pt icon button with an `accessibilityLabel`, like these;
-    ///   this header holds Settings + streak on the left and at most four
-    ///   trailing buttons on a 320 pt phone;
-    /// - Debate itself stays a mode pill (`ModeSelectorView`), Daily Debate
-    ///   keeps its own score and streak (separate from Study / Progress);
-    /// - its Learn AI (Curriculum) button and Home card stay as #155 wrote
-    ///   them.
-    private var askHeaderAccessory: (@MainActor () -> AnyView)? {
-        guard showsStudyTabs else { return nil }
-        return { [chatModel] in
-            AnyView(HStack(spacing: 0) {
-                // #155: `DailyDebateEntryButton(...)` goes here (see above).
-                Button {
-                    showChatHistory = true
-                } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(BrandColor.textSecondary)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("History")
-                .accessibilityHint("Your earlier chats")
-                Button {
-                    chatModel.startNewConversation()
-                } label: {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(BrandColor.textSecondary)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("New chat")
-            })
         }
     }
 
@@ -642,13 +601,18 @@ struct AppShellView: View {
                     )
                 )
             },
-            headerAccessory: {
-                AnyView(StreakChip(streakStore: streakStore, action: { showProgress = true }))
-            },
+            onShowHistory: { showChatHistory = true },
+            onNewChat: { [chatModel] in chatModel.startNewConversation() },
+            // The R2 tab bar has a Progress tab.
+            onShowProgress: openProgressFromChat,
             onGoHome: { onGoHome(selectedTab.homeReturn) },
-            dismissSheetsToken: chatSheetsDismissToken,
-            askHeaderAccessory: askHeaderAccessory
+            dismissSheetsToken: chatSheetsDismissToken
         )
+    }
+
+    private var openProgressFromChat: (@MainActor () -> Void)? {
+        guard !showsStudyTabs else { return nil }
+        return { showProgress = true }
     }
 
     private var curriculumTab: some View {
@@ -660,13 +624,7 @@ struct AppShellView: View {
             onStartUnitTest: handleStartUnitTest,
             // The path's controls sit in the navigation bar, as the chat
             // header's do, not in an extra row of chrome above the switch
-            // (that row cost ~60 pt, and with XP and level off it showed a
-            // streak and a lone chevron). The streak opens Progress, like
-            // the chat's chip, on the Deep dive only: Basics shows no
-            // streak (BEGINNER_GUIDE §2.5). Home is on both.
-            leadingBarItem: trackStore.track == .deepDive
-                ? AnyView(StreakChip(streakStore: streakStore, inNavigationBar: true, action: { showProgress = true }))
-                : nil,
+            // (that row cost ~60 pt). The streak is on Progress.
             // Basics keeps the word as well as the house: plain, labelled
             // buttons for beginners (docs/basics/CLIENTS.md). A toolbar
             // shows a Label's icon alone (on iOS 26 even with
@@ -1198,12 +1156,10 @@ struct AppShellView: View {
     /// (the chat, in its current mode, unchanged) in a sheet above it.
     @ViewBuilder
     private func playerCover(_ launch: PlayerLaunch, lesson: Lesson) -> some View {
-        let isBasics = BasicsCurriculum.isBasicsId(lesson.id)
         LessonPlayerView(model: launch.model)
             .id(launch.model.machine.attempt.attemptId)
-            .readingSizeFloor(isBasics ? trackStore.basicsReadingSize : .standard)
             .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics)
-            .achievementToasts(achievementStore)
+            .earnedInset(achievementStore)
             .sheet(isPresented: $showAskMerc) {
                 AskMercSheet(onClose: { showAskMerc = false }) {
                     ChatView(
@@ -1267,7 +1223,7 @@ struct AppShellView: View {
             completedInUnit: parentUnit.map { progress.completedCount(in: $0) } ?? 0,
             totalInUnit: parentUnit?.lessons.count ?? 0,
             nextStop: next.map(Self.celebrationStop),
-            basics: isBasics ? Self.basicsOptions(for: lesson.id, tracks: trackStore) : nil
+            basics: isBasics ? Self.basicsOptions(for: lesson.id) : nil
         )
         // The completion that finished AI Basics: "You finished AI Basics"
         // on the complete screen, and the certificate's name sheet over the
@@ -1277,13 +1233,6 @@ struct AppShellView: View {
         // (new ChatViewModel + re-run of `beginOrResume`), not reuse this
         // one's @State. Keying on the lesson id forces that re-identity.
         .id(lesson.id)
-        // Basics: the learner's text size (a floor; a bigger system size wins).
-        .readingSizeFloor(isBasics ? trackStore.basicsReadingSize : .standard)
-        // Toasts need a presenter in THIS layer too: the cover renders
-        // above the shell's presenter, so awards fired while the lesson
-        // window is up (Explorer, streak milestones) would otherwise
-        // auto-clear unseen behind it.
-        .achievementToasts(achievementStore)
     }
 
     /// The Basics certificate card's "Take the Deep dive": the Deep dive
@@ -1297,17 +1246,10 @@ struct AppShellView: View {
         }
     }
 
-    /// What a Basics lesson shows beyond the reused lesson screen: the text
-    /// size and its one-time offer, and "Try this today" for the completion.
-    @MainActor
-    static func basicsOptions(for lessonId: String, tracks: CurriculumTrackStore) -> BasicsLessonOptions {
-        BasicsLessonOptions(
-            readingSize: tracks.basicsReadingSize,
-            offersReadingSize: !tracks.readingSizeOfferHandled,
-            onChooseReadingSize: { tracks.setBasicsReadingSize($0) },
-            onDismissReadingSizeOffer: { tracks.markReadingSizeOfferHandled() },
-            wrapUp: basicsWrapUp(for: lessonId)
-        )
+    /// What a Basics lesson shows beyond the reused lesson screen: "Try this
+    /// today" for the completion.
+    static func basicsOptions(for lessonId: String) -> BasicsLessonOptions {
+        BasicsLessonOptions(wrapUp: basicsWrapUp(for: lessonId))
     }
 
     /// "Try this today" for a Basics lesson, with its message when it quotes one.

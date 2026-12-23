@@ -11,27 +11,10 @@ import UIKit
 /// plain values; `CurriculumLessonView(basics: nil)` is the Deep dive,
 /// unchanged.
 public struct BasicsLessonOptions {
-    /// The learner's Basics reading size (a floor the host applies).
-    public var readingSize: ReadingSize
-    /// Show the one-time "Want the words bigger?" offer (iPhone only; the
-    /// Mac has no Dynamic Type).
-    public var offersReadingSize: Bool
-    public var onChooseReadingSize: (ReadingSize) -> Void
-    public var onDismissReadingSizeOffer: () -> Void
     /// What the completion shows under "Try this today".
     public var wrapUp: BasicsWrapUp?
 
-    public init(
-        readingSize: ReadingSize = .standard,
-        offersReadingSize: Bool = false,
-        onChooseReadingSize: @escaping (ReadingSize) -> Void = { _ in },
-        onDismissReadingSizeOffer: @escaping () -> Void = {},
-        wrapUp: BasicsWrapUp? = nil
-    ) {
-        self.readingSize = readingSize
-        self.offersReadingSize = offersReadingSize
-        self.onChooseReadingSize = onChooseReadingSize
-        self.onDismissReadingSizeOffer = onDismissReadingSizeOffer
+    public init(wrapUp: BasicsWrapUp? = nil) {
         self.wrapUp = wrapUp
     }
 }
@@ -51,8 +34,9 @@ public struct BasicsWrapUp: Equatable, Sendable {
 /// The words Basics screens use (held plain: no "just", "simply", "easy",
 /// no urgency; BEGINNER_GUIDE §1.2–1.4).
 enum BasicsCopy {
-    static let back = "Lessons"
-    static let backAccessibility = "Back to lessons. Your place is saved."
+    /// The screen it goes back to, by its title (`CurriculumView.tabTitle`).
+    static let back = "Learn AI"
+    static let backAccessibility = "Back to Learn AI. Your place is saved."
     static let introLine = "One small step at a time. You can stop whenever you like, and I'll save your place."
     static let start = "Start"
     static let startAccessibility = "Start the lesson."

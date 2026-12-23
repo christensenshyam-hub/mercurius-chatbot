@@ -141,6 +141,10 @@ public protocol ChatStore: AnyObject {
     /// fresh one every time.
     func latestConversationId(in mode: ChatMode) -> UUID?
 
+    /// The same, among the threads `matches` accepts by their recorded
+    /// tutoring style and number of messages. Builds no titles or previews.
+    func latestConversationId(in mode: ChatMode, where matches: (_ tutoring: String?, _ messageCount: Int) -> Bool) -> UUID?
+
     /// Create a new conversation in `mode` and return its id. Mode is
     /// fixed at creation time and never changes for the life of the
     /// conversation — a Debate chat is Debate forever.

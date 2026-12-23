@@ -142,29 +142,36 @@ final class MercuriusUITests: XCTestCase {
         )
         guard enterApp else { return }
 
-        // Tap through to the TabView. The "Debate" mode pill is the reliable
-        // "we're in the chat tab" signal — it's unique to the chat screen and
-        // unaffected by header chrome changes. (The brand caption that used to
-        // anchor this was removed when the header was slimmed down.)
+        // Tap through to the TabView. The title's mode menu is the "we're in
+        // the chat tab" signal: only the chat screen has it, at every text
+        // size.
         chatCTA.tap()
-        // At accessibility text sizes the pills are one "Mode" menu
-        // (AUD-48), and "Debate" is an item inside it — so the menu is the
-        // signal there.
-        let chatSignal = app.buttons["Debate"]
-        let modeMenu = element(app, Self.modeMenuIdentifier)
-        let deadline = Date().addingTimeInterval(timeout)
-        while !chatSignal.exists && !modeMenu.exists && Date() < deadline {
-            _ = chatSignal.waitForExistence(timeout: 0.5)
-        }
         XCTAssertTrue(
-            chatSignal.exists || modeMenu.exists,
-            "Did not reach the chat tab — neither the 'Debate' mode pill nor the mode menu appeared \(timeout)s after Chat with Merc"
+            element(app, Self.modeMenuIdentifier).waitForExistence(timeout: timeout),
+            "Did not reach the chat tab: no mode menu \(timeout)s after Chat with Merc"
         )
     }
 
-    /// `ModeSelectorView.menuIdentifier`: the mode menu that replaces the
-    /// pills at accessibility text sizes.
+    /// `ModeSelectorView.menuIdentifier`: this chat's mode, in the title.
     static let modeMenuIdentifier = "chat.modeMenu"
+
+    /// Open the title's menu and pick a mode.
+    @MainActor
+    private func pickMode(_ title: String, in app: XCUIApplication) {
+        element(app, Self.modeMenuIdentifier).tap()
+        let item = app.buttons[title].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: Self.lookupTimeout), "'\(title)' is missing from the mode menu")
+        item.tap()
+    }
+
+    /// Settings sits in the chat's More menu.
+    @MainActor
+    private func openSettings(_ app: XCUIApplication) {
+        element(app, "chat.more").tap()
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: Self.lookupTimeout), "Settings is missing from the More menu")
+        settings.tap()
+    }
 
     /// Any element by accessibility identifier, whatever type SwiftUI exposes
     /// it as (a `Link` and a `NavigationLink` both surface as buttons today,
@@ -200,7 +207,7 @@ final class MercuriusUITests: XCTestCase {
     }
 
     @MainActor
-    func testTabBarHasChatAndCurriculum() {
+    func testTabBarHasChatAndLearnAI() {
         let app = launchApp()
         waitForBootComplete(app)
 
@@ -208,24 +215,24 @@ final class MercuriusUITests: XCTestCase {
         // We look up by predicate so a future `.accessibilityLabel(...)`
         // override doesn't silently break the test.
         let chatTab = app.buttons.matching(NSPredicate(format: "label == 'Chat'")).firstMatch
-        let curriculumTab = app.buttons.matching(NSPredicate(format: "label == 'Curriculum'")).firstMatch
+        let learnTab = app.buttons.matching(NSPredicate(format: "label == 'Learn AI'")).firstMatch
 
         XCTAssertTrue(chatTab.exists, "Chat tab button missing")
-        XCTAssertTrue(curriculumTab.exists, "Curriculum tab button missing")
+        XCTAssertTrue(learnTab.exists, "Learn AI tab button missing")
     }
 
     @MainActor
-    func testChatHeaderExposesHomeButton() {
+    func testMoreMenuLeadsHome() {
         let app = launchApp()
         waitForBootComplete(app)
 
-        // The Home button is the escape hatch out of the TabView back
-        // to HomeView. It carries an explicit accessibility label so
-        // VoiceOver users can find it.
-        let home = app.buttons["Home"]
+        // Home is the way out of the TabView back to HomeView; it sits in
+        // the chat's More menu, beside Settings.
+        element(app, "chat.more").tap()
+        let home = app.buttons["Home"].firstMatch
         XCTAssertTrue(
             home.waitForExistence(timeout: Self.lookupTimeout),
-            "Home button missing from chat header — user would feel trapped in the TabView"
+            "Home missing from the chat's More menu"
         )
 
         // Tapping it should take us back to HomeView, which we
@@ -242,17 +249,17 @@ final class MercuriusUITests: XCTestCase {
         let app = launchApp()
         waitForBootComplete(app)
 
-        app.buttons["Curriculum"].tap()
+        app.buttons["Learn AI"].firstMatch.tap()
 
         // The navigation bar title is the sturdiest anchor: on iOS 17 it
         // surfaces as a staticText; on iOS 18+ the List section header
         // "Overall progress" is accessibility role `.header`, not
         // `.staticText`, so matching against staticTexts misses it. The
         // navigation bar name is consistent across versions.
-        let navBar = app.navigationBars["Curriculum"].firstMatch
+        let navBar = app.navigationBars["Learn AI"].firstMatch
         XCTAssertTrue(
             navBar.waitForExistence(timeout: Self.lookupTimeout),
-            "Curriculum tab did not present its NavigationStack (navigationTitle 'Curriculum' missing)"
+            "Curriculum tab did not present its NavigationStack (navigationTitle 'Learn AI' missing)"
         )
     }
 
@@ -261,10 +268,10 @@ final class MercuriusUITests: XCTestCase {
         let app = launchApp()
         waitForBootComplete(app)
 
-        app.buttons["Curriculum"].tap()
+        app.buttons["Learn AI"].firstMatch.tap()
         // Same iOS 18 accessibility quirk as in the test above — gate on
         // the navigation bar, not the section header.
-        _ = app.navigationBars["Curriculum"].firstMatch.waitForExistence(timeout: Self.lookupTimeout)
+        _ = app.navigationBars["Learn AI"].firstMatch.waitForExistence(timeout: Self.lookupTimeout)
 
         // These strings come straight from `MercuriusCurriculum.units` —
         // if a unit title is renamed, update here too. Intentional: keeps
@@ -327,17 +334,13 @@ final class MercuriusUITests: XCTestCase {
         let app = launchApp()
         waitForBootComplete(app)
 
-        // `ModeSelectorView` builds each pill's accessibility label as
-        // "<displayName>, selected" / plain. Match by BEGINSWITH so
-        // we're robust to either state.
-        let expected = ["Socratic", "Debate", "Discussion"]
-        for mode in expected {
-            let pill = app.buttons.matching(
-                NSPredicate(format: "label BEGINSWITH %@", mode)
-            ).firstMatch
+        // With coaching off an ordinary chat is "Guide me first"; "Answer
+        // first" joins the menu with coaching on.
+        element(app, Self.modeMenuIdentifier).tap()
+        for mode in ["Guide me first", "Debate", "Discussion"] {
             XCTAssertTrue(
-                pill.exists,
-                "Mode pill for '\(mode)' missing"
+                app.buttons[mode].firstMatch.waitForExistence(timeout: Self.lookupTimeout),
+                "'\(mode)' is missing from the mode menu"
             )
         }
     }
@@ -358,15 +361,11 @@ final class MercuriusUITests: XCTestCase {
         )
         waitForBootComplete(app)
 
-        // Tap Debate — guaranteed present. Socratic is the default
+        // Tap Debate — guaranteed present. Guide me first is the default
         // active mode so tapping it is a no-op path (the user has
         // already 'selected' it); Debate is the cleanest first-tap
         // case for this assertion.
-        let debatePill = app.buttons.matching(
-            NSPredicate(format: "label BEGINSWITH 'Debate'")
-        ).firstMatch
-        XCTAssertTrue(debatePill.waitForExistence(timeout: Self.lookupTimeout))
-        debatePill.tap()
+        pickMode("Debate", in: app)
 
         // Sheet identity: the "Got it" primary button is visible.
         let gotIt = app.buttons["Got it"]
@@ -443,11 +442,7 @@ final class MercuriusUITests: XCTestCase {
         )
         waitForBootComplete(app)
 
-        let debatePill = app.buttons.matching(
-            NSPredicate(format: "label BEGINSWITH 'Debate'")
-        ).firstMatch
-        XCTAssertTrue(debatePill.waitForExistence(timeout: Self.lookupTimeout))
-        debatePill.tap()
+        pickMode("Debate", in: app)
 
         XCTAssertFalse(
             app.buttons["Got it"].waitForExistence(timeout: 1),
@@ -460,7 +455,7 @@ final class MercuriusUITests: XCTestCase {
         let app = launchApp()
         waitForBootComplete(app)
 
-        app.buttons["Settings"].tap()
+        openSettings(app)
 
         // The sheet's navigation bar "Settings" and its toolbar "Done"
         // button are stable anchors across iOS versions. Form section
@@ -480,7 +475,7 @@ final class MercuriusUITests: XCTestCase {
         // Close via the Done toolbar button and confirm we return to chat.
         app.buttons["Done"].tap()
         XCTAssertTrue(
-            app.buttons["Debate"].waitForExistence(timeout: Self.lookupTimeout),
+            element(app, Self.modeMenuIdentifier).waitForExistence(timeout: Self.lookupTimeout),
             "Dismissing settings did not return focus to the chat screen"
         )
     }
@@ -513,7 +508,7 @@ final class MercuriusUITests: XCTestCase {
         let app = launchApp(extraArgs: ["-UseLocalServer"])
         waitForBootComplete(app)
 
-        app.buttons["Settings"].tap()
+        openSettings(app)
         XCTAssertTrue(
             app.navigationBars["Settings"].firstMatch.waitForExistence(timeout: Self.lookupTimeout),
             "Settings sheet did not present"
@@ -568,7 +563,7 @@ final class MercuriusUITests: XCTestCase {
     func testSessionIdStaysMaskedAtLargestTextSize() {
         let app = launchApp(contentSize: Self.largestTextSize)
         waitForBootComplete(app)
-        app.buttons["Settings"].tap()
+        openSettings(app)
         let idLabel = app.staticTexts["settings.sessionId"]
         XCTAssertTrue(idLabel.waitForExistence(timeout: Self.lookupTimeout), "Settings shows no session ID")
         XCTAssertTrue(idLabel.label.hasPrefix("Session identifier ending in "), idLabel.label)
@@ -582,7 +577,7 @@ final class MercuriusUITests: XCTestCase {
         let app = launchApp()
         waitForBootComplete(app)
 
-        app.buttons["Settings"].tap()
+        openSettings(app)
         XCTAssertTrue(
             app.navigationBars["Settings"].firstMatch.waitForExistence(timeout: Self.lookupTimeout),
             "Settings sheet did not present — Settings navigation bar missing"
@@ -751,7 +746,7 @@ final class MercuriusUITests: XCTestCase {
     }
 
     /// Basics: "I'm new to AI: start with the Basics" opens the first Basics
-    /// lesson on its intro, which offers the bigger text and says "Start".
+    /// lesson on its intro, which says "Start".
     @MainActor
     func testFirstRunCanStartTheBasics() {
         let app = launchApp(extraArgs: Self.freshInstallArgs)
@@ -768,8 +763,6 @@ final class MercuriusUITests: XCTestCase {
         )
         XCTAssertTrue(app.buttons["Back to lessons. Leave without starting the lesson."].exists,
                       "The Basics intro has no labelled way back")
-        XCTAssertTrue(onboardingElement(app, "basics.readingSize.larger").exists,
-                      "The first Basics lesson doesn't offer bigger text")
     }
 
     /// AUD-35: consent is recorded at "Got it", one screen before the flow
@@ -893,7 +886,7 @@ final class MercuriusUITests: XCTestCase {
     func testUnder13SaidInChatStopsTheRunningApp() {
         let app = launchApp(extraArgs: Self.countingArgs + ["-StateUnder13After", "15"])
         waitForBootComplete(app)
-        app.buttons["Settings"].tap()
+        openSettings(app)
         XCTAssertTrue(app.navigationBars["Settings"].firstMatch.waitForExistence(timeout: Self.lookupTimeout),
                       "Settings sheet did not present")
         XCTAssertTrue(
@@ -1195,20 +1188,18 @@ final class MercuriusUITests: XCTestCase {
         // At XXL accessibility text size the header used to overflow the
         // safe area (Phase 3f regression). This test is the canary: if a
         // header control ever stops being reachable at an accessibility
-        // size, the layout caps have been lost. (Anchors on the Settings
-        // button now that the brand caption is gone.)
+        // size, the layout caps have been lost.
         let app = launchApp(contentSize: "UICTContentSizeCategoryAccessibilityXXL")
         waitForBootComplete(app, timeout: 15)
 
-        let settings = app.buttons["Settings"]
-        XCTAssertTrue(settings.exists, "Header control must stay reachable at XXL accessibility size")
-        XCTAssertTrue(settings.isHittable, "Header control scrolled off-screen at XXL accessibility size")
+        for control in [app.buttons["History"].firstMatch, app.buttons["New chat"].firstMatch, element(app, "chat.more")] {
+            XCTAssertTrue(control.exists, "Header control must stay reachable at XXL accessibility size")
+            XCTAssertTrue(control.isHittable, "Header control scrolled off-screen at XXL accessibility size")
+        }
 
-        // The modes are one menu at this size, and "Debate" is in it.
         let modeMenu = element(app, Self.modeMenuIdentifier)
-        XCTAssertTrue(modeMenu.exists, "At XXL the mode pills should be one menu (\(Self.modeMenuIdentifier))")
         XCTAssertTrue(modeMenu.isHittable, "The mode menu is off-screen at XXL accessibility size")
-        XCTAssertTrue(modeMenu.label.hasPrefix("Mode: Socratic"),
+        XCTAssertTrue(modeMenu.label.hasPrefix("Mode: Guide me first"),
                       "The mode menu should name the current mode, got '\(modeMenu.label)'")
         modeMenu.tap()
         XCTAssertTrue(
@@ -1218,7 +1209,7 @@ final class MercuriusUITests: XCTestCase {
     }
 
     /// AUD-48: at an accessibility size, picking a mode from the menu runs
-    /// the same first-time flow as tapping its pill.
+    /// the same first-time flow as at any other.
     @MainActor
     func testModeMenuShowsDescriptionSheetAtAccessibilityTextSize() {
         let app = launchApp(

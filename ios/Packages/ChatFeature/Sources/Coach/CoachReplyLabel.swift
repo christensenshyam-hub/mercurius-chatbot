@@ -16,27 +16,44 @@ struct CoachReplyLabel: View {
     static let replyInsteadCopy = "Answer Merc instead"
 
     var body: some View {
-        HStack(spacing: BrandSpacing.sm) {
-            Image(systemName: isReply ? "arrowshape.turn.up.left" : "plus.bubble")
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
-                .accessibilityHidden(true)
-            Text(isReply ? Self.replyingCopy : Self.newQuestionCopy)
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Button(isReply ? Self.sendAsNewCopy : Self.replyInsteadCopy, action: onToggle)
-                .buttonStyle(.plain)
-                .font(BrandFont.caption.weight(.semibold))
-                .foregroundStyle(BrandColor.accentText)
-                .frame(minHeight: 44)
-                .accessibilityHint(isReply
-                    ? "Your message will be asked as a new question"
-                    : "Your message will answer Merc's question")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: BrandSpacing.sm) {
+                state
+                Spacer(minLength: 0)
+                flip
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                state
+                flip
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // Over the composer, which must stay in reach with the keyboard up.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, BrandSpacing.lg)
         .background(BrandColor.background)
         .accessibilityElement(children: .contain)
+    }
+
+    private var state: some View {
+        Label(isReply ? Self.replyingCopy : Self.newQuestionCopy,
+              systemImage: isReply ? "arrowshape.turn.up.left" : "plus.bubble")
+            .font(BrandFont.caption)
+            .foregroundStyle(BrandColor.textSecondary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(isReply ? Self.replyingCopy : Self.newQuestionCopy)
+    }
+
+    private var flip: some View {
+        Button(action: onToggle) {
+            Text(isReply ? Self.sendAsNewCopy : Self.replyInsteadCopy)
+                .font(BrandFont.caption.weight(.semibold))
+                .foregroundStyle(BrandColor.accentText)
+                .tapTarget()
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(isReply
+            ? "Your message will be asked as a new question"
+            : "Your message will answer Merc's question")
     }
 }

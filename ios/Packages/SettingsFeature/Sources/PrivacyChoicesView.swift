@@ -124,6 +124,7 @@ struct PrivacyChoicesView: View {
             } label: {
                 HStack {
                     Text("Withdraw consent")
+                        .foregroundStyle(BrandColor.errorText)
                     Spacer()
                     if model.isDeleteInProgress || model.isResetInProgress {
                         ProgressView().controlSize(.small)

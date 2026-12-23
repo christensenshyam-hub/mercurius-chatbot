@@ -56,6 +56,13 @@ public final class AchievementStore {
         pendingToasts.removeFirst()
     }
 
+    /// The thread's rows were seen and the chat has moved on: they go
+    /// together.
+    public func clearEarned(ids: Set<String>) {
+        guard pendingToasts.contains(where: { ids.contains($0.id) }) else { return }
+        pendingToasts.removeAll { ids.contains($0.id) }
+    }
+
     public func has(_ id: String) -> Bool { earned.contains(id) }
 
     public var earnedCount: Int { earned.count }

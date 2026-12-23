@@ -115,7 +115,9 @@ struct SettingsSheet: View {
                 isOn: { studyBank.savesTopics },
                 setOn: { studyBank.setSaving($0) },
                 hasSaved: { studyBank.hasSavedData },
-                clear: { studyBank.clearSavedTopics() })
+                clear: { studyBank.clearSavedTopics() },
+                canUndoClear: { studyBank.canUndoClear },
+                undoClear: { studyBank.undoClear() })
         }
         // Close the sheet before its host (the shell) leaves the tree.
         model.onConsentWithdrawn = { [onConsentWithdrawn] in

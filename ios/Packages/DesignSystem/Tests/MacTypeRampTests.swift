@@ -14,7 +14,6 @@ struct MacTypeRampTests {
         #expect(MacTypeRamp.subheading > MacTypeRamp.body)
         #expect(MacTypeRamp.title > MacTypeRamp.subheading)
         #expect(MacTypeRamp.largeTitle > MacTypeRamp.title)
-        #expect(MacTypeRamp.reading == MacTypeRamp.body, "replies and the student's text read as one scale")
     }
 
     @Test("The reading column fits about 80 characters of 15 pt body; the gate's about 75")

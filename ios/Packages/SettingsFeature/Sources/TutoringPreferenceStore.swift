@@ -41,9 +41,6 @@ public final class TutoringPreferenceStore {
 
     /// The Settings picker's labels.
     public static func title(for style: TutoringStyle) -> String {
-        switch style {
-        case .answerFirst: return "Answer first"
-        case .guideFirst: return "Guide me first"
-        }
+        style.displayName
     }
 }

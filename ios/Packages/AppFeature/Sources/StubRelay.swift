@@ -10,6 +10,16 @@ import NetworkingKit
 /// checked.
 enum StubRelay {
     static let argument = "-StubRelay"
+    /// With it: a longer answer, and a card at its fullest, a two-line
+    /// question with three two-line choices (`CardFitsUITests`).
+    static let fullestCard = "-StubFullestCard"
+    private static var isFullest: Bool { ProcessInfo.processInfo.arguments.contains(fullestCard) }
+    /// With it: every turn is one the server reads as a crisis, its safety
+    /// frame before a long reply that takes seconds.
+    static let support = "-StubSupport"
+    /// With it: the first turn fails before any text.
+    static let failsFirst = "-StubFailsFirst"
+    nonisolated(unsafe) private static var chats = 0
 
     static func client(identity: SessionIdentity) -> APIClient? {
         guard ProcessInfo.processInfo.arguments.contains(argument) else { return nil }
@@ -23,9 +33,23 @@ enum StubRelay {
     typealias JSON = [String: Any]
 
     static let answer = "**4 mol H₂O**\n\n2 mol O₂ is used up first, and each mole of O₂ makes 2 mol of water."
+        + (isFullest ? """
+
+
+        The balanced equation is 2H₂ + O₂ → 2H₂O, so 2 mol of hydrogen go with each mole of oxygen.
+
+        1. 5 mol of H₂ would need 2.5 mol of O₂, and there are only 2 mol.
+        2. 2 mol of O₂ need 2 × 2 = 4 mol of H₂, so 1 mol of H₂ is left over.
+        3. The water comes from the oxygen: 2 × 2 = 4 mol.
+        """ : "")
     static let whyFirst = "Oxygen runs out first, so extra hydrogen has nothing left to react with."
     static let whySecond = "Each mole of O₂ makes 2 mol of water, so 2 mol makes 4 mol."
-    static let first: JSON = card("If you added 3 mol more hydrogen and no oxygen, what would happen to the amount of water?",
+    static let first: JSON = isFullest
+        ? card("If you added 3 mol more hydrogen and no oxygen, what would happen to the water?",
+               ["More water would form, up to one mole for each mole of hydrogen",
+                "The same amount would form, with more hydrogen left over",
+                "Less water would form, because hydrogen takes up the oxygen"])
+        : card("If you added 3 mol more hydrogen and no oxygen, what would happen to the amount of water?",
                                   ["It would increase", "It would stay the same", "It would decrease"])
     static let second: JSON = card("How many moles of water does 1 mol of O₂ make?", ["1 mol", "2 mol", "4 mol"])
     static let skill: JSON = ["subject": "Chemistry", "topic": "Stoichiometry", "skill": "Limiting reactants",
@@ -42,7 +66,7 @@ enum StubRelay {
     }
 
     private static func resolution(by: String, _ outcome: String, step: Int, firstTry: Bool = false) -> JSON {
-        let one: JSON = ["correctChoiceId": "b", "correctLabel": "It would stay the same", "why": whyFirst]
+        let one: JSON = ["correctChoiceId": "b", "correctLabel": (first["choices"] as? [JSON])?[1]["label"] ?? "", "why": whyFirst]
         let two: JSON = ["correctChoiceId": "b", "correctLabel": "2 mol", "why": whySecond, "first": one]
         return ["by": by, "outcome": outcome, "checked": false, "firstTry": firstTry].merging(step == 2 ? two : one) { $1 }
     }
@@ -85,6 +109,24 @@ enum StubRelay {
         }
         frames = [["type": "delta", "text": text], ["type": "answer_done", "requestId": id, "messageId": "m1"]] + frames
         return frames + [["type": "complete", "reply": text, "mode": mode, "streak": 1, "requestId": id, "messageId": "m1"]]
+    }
+
+    /// CONTRACT-PASS2-3 "Early frame": the frame, the reply, the frame again.
+    private static func supportChat(_ body: JSON) -> [(TimeInterval, JSON)] {
+        let id = body["requestId"] as? String ?? ""
+        let safety: JSON = ["type": "safety", "v": 1, "kind": "crisis"]
+        let words = ["I'm really glad you told me. ", "That sounds heavy, and you don't have to carry it alone.\n\n",
+                     "You can call or text 988 at any hour. ", "You can also text HOME to 741741. ",
+                     "If you might be in danger right now, call 911.\n\n",
+                     "Someone you trust can help too: a parent, a school counselor, a coach or a friend's parent. ",
+                     "It can be as short as \u{201C}I'm not okay and I need to talk.\u{201D}\n\n",
+                     "It's fine to stop reading here and reach out first. ",
+                     "The homework will still be here, and none of it matters more than you do.\n\n",
+                     "When you feel ready, tell me who you could talk to today."]
+        let frames: [(TimeInterval, JSON)] = [(0.15, safety)] + words.map { (0.5, ["type": "delta", "text": $0]) }
+        return frames + [(0.3, ["type": "answer_done", "requestId": id, "messageId": "m1"]), (0.1, safety),
+                         (0.1, ["type": "complete", "reply": words.joined(), "mode": body["mode"] as? String ?? "socratic",
+                                "streak": 1, "requestId": id, "messageId": "m1", "safety": "crisis"])]
     }
 
     /// "Show steps" gives the answer away, so the card is over; "Explain
@@ -145,7 +187,14 @@ enum StubRelay {
     static func reply(to path: String, body: JSON) -> Reply {
         switch path {
         case "/api/chat":
-            return .stream(chat(body).map { (0.15, $0) })
+            let arguments = ProcessInfo.processInfo.arguments
+            let turn = lock.withLock { () -> Int in chats += 1; return chats }
+            if turn == 1, arguments.contains(failsFirst) {
+                return .stream([(0.3, ["type": "error", "error": "Something went wrong. Please try again."])])
+            }
+            if arguments.contains(support) { return .stream(supportChat(body)) }
+            // The fullest card takes a while, as a real one does.
+            return .stream(chat(body).map { (isFullest && $0["type"] as? String == "coach" ? 4 : 0.15, $0) })
         case "/api/coach/help":
             return .json(200, help(body))
         case "/api/practice/jobs":
@@ -194,18 +243,22 @@ final class StubRelayProtocol: URLProtocol, @unchecked Sendable {
             }
         case .stream(let frames):
             begin(200, "text/event-stream")
-            var wait: TimeInterval = 0
-            for (pause, frame) in frames {
-                wait += pause
-                let json = (try? JSONSerialization.data(withJSONObject: frame)) ?? Data()
-                DispatchQueue.global().asyncAfter(deadline: .now() + wait) { [self] in
-                    send(Data("data: ".utf8) + json + Data("\n\n".utf8))
-                }
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + wait + 0.05) { [self] in
-                send(Data("data: [DONE]\n\n".utf8))
-                finish()
-            }
+            sendNext(frames.map { pause, frame in
+                (pause, (try? JSONSerialization.data(withJSONObject: frame)) ?? Data())
+            }[...])
+        }
+    }
+
+    /// One frame at a time: timers set together can fire out of order (a
+    /// long one has seconds of leeway), and a card after `[DONE]` is lost.
+    private func sendNext(_ frames: ArraySlice<(TimeInterval, Data)>) {
+        guard let (pause, json) = frames.first else {
+            send(Data("data: [DONE]\n\n".utf8))
+            return finish()
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + pause) { [self] in
+            send(Data("data: ".utf8) + json + Data("\n\n".utf8))
+            sendNext(frames.dropFirst())
         }
     }
 

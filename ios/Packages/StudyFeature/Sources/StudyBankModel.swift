@@ -51,6 +51,17 @@ public final class StudyBankModel: StudyTopicSaving {
     /// again with the next change, or with `retrySaving`.
     private var pendingOwed = false
 
+    /// What "Clear saved topics" removed, in memory only, while it can still
+    /// be undone. The device's copy is already gone, so nothing is left if
+    /// the app closes.
+    private var cleared: Cleared?
+
+    private struct Cleared {
+        var data: StudyBankData
+        let transient: StudyBankData
+        let pendingSets: [Shelf: [PendingPracticeSet]]
+    }
+
     private struct Owed {
         /// For what an answer would save: its topic, and the chat answer it
         /// came from. Nil: it saves no topic.
@@ -194,6 +205,7 @@ public final class StudyBankModel: StudyTopicSaving {
     /// made from its answers are invalidated (unattempted) or unlinked, and
     /// a chat skill nothing else supports goes.
     public func forgetSources(conversationId: UUID, messageIds: Set<UUID>) {
+        cleared = nil   // an undo would bring the deleted chat's links back
         for shelf in [Shelf.saved, .transient] {
             mutateOrOwe(shelf) { $0.removeSources(conversationId: conversationId, messageIds: messageIds) }
             // Waiting practice on a topic that went with the chat goes too.
@@ -211,6 +223,7 @@ public final class StudyBankModel: StudyTopicSaving {
     /// "Merc was wrong" (spec §5.4, §11): practice made from that answer
     /// counts for nothing, even what the student already answered.
     public func invalidateDerived(messageId: UUID) {
+        cleared = nil
         for shelf in [Shelf.saved, .transient] {
             mutateOrOwe(shelf) { $0.invalidateDerived(messageIds: [messageId]) }
         }
@@ -280,7 +293,13 @@ public final class StudyBankModel: StudyTopicSaving {
 
     /// "Clear saved topics": every saved record goes, practice not answered
     /// yet included; the saving choice is kept (clearing is not turning off).
+    /// `undoClear` brings it all back until the app is left or the bank
+    /// changes again (`StudyCopy.clearMessage` says when that is).
     public func clearSavedTopics() {
+        var before = Cleared(data: data, transient: transient, pendingSets: pendingSets)
+        for late in owed where late.answer.map({ $0.epoch == epoch }) ?? true { late.apply(&before.data) }
+        cleared = nil
+        defer { cleared = before }
         epoch += 1
         preferences.eraseOwed = true
         settleErase()
@@ -289,6 +308,40 @@ public final class StudyBankModel: StudyTopicSaving {
         pendingSets = [:]
         owed = []
         pendingOwed = false
+    }
+
+    public var canUndoClear: Bool { cleared != nil }
+
+    /// Put back everything the last "Clear saved topics" removed. False: the
+    /// device couldn't save it; it is still cleared, and may be tried again.
+    /// Answers that were being checked when it was cleared stay dropped.
+    @discardableResult
+    public func undoClear() -> Bool {
+        guard let before = cleared else { return false }
+        // An erase the store refused is called off with the clear.
+        let owedErase = preferences.eraseOwed
+        preferences.eraseOwed = false
+        do {
+            try store.save(before.data)
+        } catch {
+            preferences.eraseOwed = owedErase
+            return false
+        }
+        data = before.data
+        transient = before.transient
+        // Saving may have been turned off since: practice on a topic that
+        // isn't saved comes back for this run only (as in `setChoice`).
+        let waiting = before.pendingSets[.saved] ?? []
+        let staying = waiting.filter(mayStay)
+        pendingSets = [.saved: staying, .transient: (before.pendingSets[.transient] ?? []) + waiting.filter { !mayStay($0) }]
+        pendingOwed = !writePending(staying)
+        cleared = nil
+        return true
+    }
+
+    /// The app was left, or the bank changed: the clear is final.
+    public func endUndo() {
+        cleared = nil
     }
 
     /// Finish an erase the store still owes. False: it refused again; what is
@@ -308,12 +361,14 @@ public final class StudyBankModel: StudyTopicSaving {
     /// Before "Delete my data" reaches the server: anything still in flight
     /// records nothing from now on.
     public func beginErase() {
+        cleared = nil
         epoch += 1
     }
 
     /// "Delete my data" / reset: every record and both preferences.
     public func eraseAll() {
         clearSavedTopics()
+        cleared = nil
         preferences.reset()
         saveChoice = .unset
         invitationHandled = false
@@ -509,6 +564,8 @@ public final class StudyBankModel: StudyTopicSaving {
             if next != data {
                 guard settleErase() else { throw StudyBankError.saveFailed("erase owed") }
                 try store.save(next)
+                // Only now: a refused write leaves the undo as it was.
+                cleared = nil
                 noteGone(from: data, to: next)
                 data = next
             }
@@ -518,6 +575,7 @@ public final class StudyBankModel: StudyTopicSaving {
             var next = transient
             change(&next)
             if next != transient {
+                cleared = nil
                 noteGone(from: transient, to: next)
                 transient = next
             }
@@ -555,6 +613,7 @@ public final class StudyBankModel: StudyTopicSaving {
         change(&next)
         let behind = shelf == .saved && pendingOwed
         guard next != before || behind else { return true }
+        if next != before { cleared = nil }
         pendingSets[shelf] = next
         guard shelf == .saved else { return true }
         pendingOwed = !writePending(next)

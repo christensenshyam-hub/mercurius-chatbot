@@ -1154,9 +1154,11 @@ const staticPrefixCache = new Map();
 // Spec R2: `answerFirst` (policies answer_first / direct / coach_followup,
 // coach_v1 app clients only, never the widget) selects the answer-first
 // variant: its own byte-stable prefix and cache entry (lib/coach/prompt).
+// `coachApp` (any coach_v1 app chat while coaching is on: Guide me first,
+// Debate, Discussion too) changes one line, the app facts' mode control.
 // Every other call gets exactly today's prefix (tests/specR2PromptGolden).
-function answerFirstStatic(key, build) {
-  if (!staticPrefixCache.has(key)) staticPrefixCache.set(key, coachPrompt.answerFirstAppFacts(build()));
+function coachStatic(key, build) {
+  if (!staticPrefixCache.has(key)) staticPrefixCache.set(key, coachPrompt.coachAppFacts(build()));
   return staticPrefixCache.get(key);
 }
 // Built once at load. A Socratic-prompt edit that breaks one of the swaps
@@ -1173,16 +1175,17 @@ try {
 } catch (e) {
   logger.error({ err: e.message }, 'spec-r2: answer-first prompt variants failed to build; answer-first is off');
 }
-function v2Static(isWidget, model, answerFirst = false) {
+function v2Static(isWidget, model, answerFirst = false, coachApp = answerFirst) {
   const notes = modelNotesFor(model, { tagged: true });
   if (answerFirst && !isWidget) {
-    return answerFirstStatic(`v2:app:answer_first${notes ? ':notes' : ''}`, () => systemBlocks.composeStaticWithAppFacts([
+    return coachStatic(`v2:app:answer_first${notes ? ':notes' : ''}`, () => systemBlocks.composeStaticWithAppFacts([
       ANSWER_FIRST_UNIFIED,
       SOURCE_BLOCK,
       coachPrompt.answerFirstNotes(notes),
       SAFETY_CORE_TAGGED,
     ]));
   }
+  if (coachApp && !isWidget) return coachStatic(`v2:app:coach${notes ? ':notes' : ''}`, () => v2Static(false, model));
   if (!notes) return isWidget ? V2_STATIC_WIDGET : V2_STATIC_APP;
   const key = `v2:${isWidget ? 'widget' : 'app'}:notes`;
   if (!staticPrefixCache.has(key)) {
@@ -1196,11 +1199,11 @@ function v2Static(isWidget, model, answerFirst = false) {
   }
   return staticPrefixCache.get(key);
 }
-function legacyStatic(mode, isWidget, model, answerFirst = false) {
+function legacyStatic(mode, isWidget, model, answerFirst = false, coachApp = answerFirst) {
   const m = LEGACY_MODE_PROMPTS[mode] ? mode : 'socratic';
   const notes = modelNotesFor(model);
   if (answerFirst && !isWidget && m === 'socratic') {
-    return answerFirstStatic(`legacy:socratic:app:answer_first${notes ? ':notes' : ''}`, () => systemBlocks.composeStaticWithAppFacts([
+    return coachStatic(`legacy:socratic:app:answer_first${notes ? ':notes' : ''}`, () => systemBlocks.composeStaticWithAppFacts([
       coachPrompt.answerFirstQualityPrefix(),
       ANSWER_FIRST_SOCRATIC,
       SOURCE_BLOCK,
@@ -1208,6 +1211,7 @@ function legacyStatic(mode, isWidget, model, answerFirst = false) {
       SAFETY_CORE,
     ]));
   }
+  if (coachApp && !isWidget) return coachStatic(`legacy:${m}:app:coach${notes ? ':notes' : ''}`, () => legacyStatic(m, false, model));
   const key = `legacy:${m}:${isWidget ? 'widget' : 'app'}${notes ? ':notes' : ''}`;
   if (!staticPrefixCache.has(key)) {
     staticPrefixCache.set(key, systemBlocks.composeStaticWithAppFacts([
@@ -2855,7 +2859,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
     // v2: the quality preamble / mode rules / response-mode contract are
     // baked into the unified prompt, so qualityPrefix + EXPAND_MODE_NOTE are
     // intentionally not used — response_mode + the deep nudge live inside it.
-    staticText = v2Static(isWidget, turnModel, answerFirst);
+    staticText = v2Static(isWidget, turnModel, answerFirst, coachEligible);
     dynamicText = [buildRuntimeContext({
       mode: effectiveMode,
       responseMode,
@@ -2866,7 +2870,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
   } else {
     // Legacy per-mode prompts (flag off): the quality preamble first so the
     // model reads concision + format guidance before the pedagogy.
-    staticText = legacyStatic(mode, isWidget, turnModel, answerFirst);
+    staticText = legacyStatic(mode, isWidget, turnModel, answerFirst, coachEligible);
     dynamicText = [
       clubContext.dynamicClubBlock({ capabilities, meetingContext, blogContext }),
       responseMode === 'deep' ? EXPAND_MODE_NOTE : '',

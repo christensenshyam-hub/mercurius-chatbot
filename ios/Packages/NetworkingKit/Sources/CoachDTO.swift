@@ -15,6 +15,14 @@ import Foundation
 public enum TutoringStyle: String, Sendable, Codable, CaseIterable, Equatable {
     case answerFirst = "answer_first"
     case guideFirst = "guide_first"
+
+    /// What the app calls it, on every surface.
+    public var displayName: String {
+        switch self {
+        case .answerFirst: return "Answer first"
+        case .guideFirst: return "Guide me first"
+        }
+    }
 }
 
 /// An explicit request for direct help from the card's secondary actions.

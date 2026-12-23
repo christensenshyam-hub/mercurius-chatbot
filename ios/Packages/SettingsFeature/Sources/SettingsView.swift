@@ -17,6 +17,7 @@ public struct SettingsView: View {
     @State private var showDeleteConfirm = false
     @State private var showCopied = false
     @State private var showClearStudy = false
+    @State private var undoFailed = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     // Alerts are driven by view-local copies of the model's error text so a
     // pushed `PrivacyChoicesView` can show its own alert without this
@@ -171,7 +172,7 @@ public struct SettingsView: View {
                     Text(TutoringPreferenceStore.title(for: style)).tag(style)
                 }
             }
-            .tint(BrandColor.accent)
+            .tint(BrandColor.accentText)
             .accessibilityIdentifier("settings.tutoringDefault")
         } header: {
             Text("Chats")
@@ -190,7 +191,10 @@ public struct SettingsView: View {
                 .accessibilityIdentifier("settings.saveTopics")
             if study.hasSaved() {
                 Button("Clear saved topics", role: .destructive) { showClearStudy = true }
+                    .foregroundStyle(BrandColor.errorText)
                     .accessibilityIdentifier("settings.clearTopics")
+            } else if study.canUndoClear() {
+                UndoRow("Saved topics cleared.") { undoFailed = !study.undoClear() }
             }
         } header: {
             Text("Study")
@@ -205,16 +209,19 @@ public struct SettingsView: View {
         } message: {
             Text(Self.clearStudyMessage)
         }
+        .alert("That didn't save on this device, so your topics are still cleared. Try again.",
+               isPresented: $undoFailed) { Button("OK", role: .cancel) {} }
     }
 
     static let clearStudyMessage =
         "This deletes every saved topic, practice result and unfinished practice on this device. "
-        + "Your chats aren't touched. This can't be undone."
+        + "Your chats aren't touched. You can undo this right after, but not once you practice, save a topic, "
+        + "answer or correct Merc, delete a chat or leave the app."
 
     static let tutoringFooter =
         "Answer first: Merc gives the answer, then asks one quick question about how it works. "
         + "Guide me first: Merc helps you work it out before showing the answer. "
-        + "To switch one chat, choose Ask or Guide me first at the top of that chat."
+        + "To switch one chat, tap its mode at the top of that chat."
 
     @ViewBuilder
     private var sessionSection: some View {
@@ -240,6 +247,7 @@ public struct SettingsView: View {
                                 Text(showCopied ? "Copied" : "Copy")
                             }
                             .font(BrandFont.caption)
+                            .tapTarget()
                         }
                     }
                     .buttonStyle(.borderless)

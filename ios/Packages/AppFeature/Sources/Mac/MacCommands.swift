@@ -7,7 +7,7 @@ import NetworkingKit
 ///
 /// - File: New Chat (⌘N) in place of New Window — the app is one window —
 ///   and Attach Image… (⇧⌘A).
-/// - Chat: Socratic / Debate / Discussion (⌥⌘1 / ⌥⌘2 / ⌥⌘3), Retry (⌘R),
+/// - Chat: Guide me first / Debate / Discussion (⌥⌘1 / ⌥⌘2 / ⌥⌘3), Retry (⌘R),
 ///   Explain More (⇧⌘E), Write a Reply (⌘L: the composer takes the keyboard). The modes are on only while the free chat shows:
 ///   a lesson has no mode, and switching from one would close it.
 /// - View: Today / Learning Path / Chat (⌘1 / ⌘2 / ⌘3, the sidebar's
@@ -103,7 +103,7 @@ public struct MacCommands: Commands {
     /// ⌘L: Chat ▸ Write a Reply.
     static let writeReplyKey = KeyboardShortcut("l", modifiers: .command)
 
-    /// ⌥⌘1 Socratic, ⌥⌘2 Debate, ⌥⌘3 Discussion — the toolbar's order.
+    /// ⌥⌘1 Guide me first, ⌥⌘2 Debate, ⌥⌘3 Discussion — the toolbar's order.
     static func modeKey(_ mode: ChatMode) -> KeyEquivalent {
         let index = ChatMode.allCases.firstIndex(of: mode) ?? 0
         return KeyEquivalent(Character(String(index + 1)))

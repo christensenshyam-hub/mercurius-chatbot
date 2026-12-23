@@ -47,6 +47,8 @@ const { NOTATION_RULE, normalizeNotation, validateNotation, plainNotation } = re
 - **Validation.** `validateNotation(text)` gives `{ ok, rule }`. After normalizing, only LaTeX it can't turn into text (a matrix, an unknown command) or a text over 20,000 characters still fails: treat that as a failed check and regenerate.
 - **Order.** Normalize before comparing options for duplicates, so `H2O` and `H₂O` count as the same.
 - **Code that reads numbers.** Use `plainNotation(text)` first: `SO₄²⁻` becomes `SO4^2-`, `×` becomes `*`. `lib/practice/numeric.js` already reads Unicode scripts, so a unit like `mol H₂O` grades as before.
+- **What the student typed.** The app draws it in the same notation too: the student's bubble, and the chat's title in History, which quotes it. Only the drawing changes. The saved text, the text sent to the server and Copy stay as typed.
+- **In the app** (`NotationText`). A finished text goes through `display` on every surface, chat bubbles included. While a reply streams, each line is put in the contract when it ends, judged by the lines before it. The line being written turns only closed LaTeX and multiplication stars (Markdown would take them for emphasis). When the reply ends the whole is judged once, so an uncommon formula written before the first chemistry word may settle then. A stray `\(` is given up at the end of its line; `$$`, `\[` and `\begin` after a blank line or 12 lines.
 - **Streamed answers.** The prompt rule covers the stream. To correct slips, normalize the finished text before it is saved. Text already on screen would then differ from the saved text, so decide this with the app side.
 - **Guide-me-first and shipped clients.** Their prompts are pinned byte for byte (decision D3), so leave them out.
 

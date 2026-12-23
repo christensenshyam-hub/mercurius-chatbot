@@ -299,7 +299,8 @@ struct CardsWireReplayTests {
             #expect(shown.choices.filter(\.isCorrect).map(\.label) == ["It drops by one"])
             let first = CoachCardFace.First(
                 prompt: "If the inside changed to x³, what factor would go in front of the cosine?", answer: "3x²",
-                why: "The derivative of x³ is 3x², and the chain rule puts it in front of the cosine.")
+                why: "The derivative of x³ is 3x², and the chain rule puts it in front of the cosine.",
+                pick: "x³")
             #expect(shown.first == first)
         }
 

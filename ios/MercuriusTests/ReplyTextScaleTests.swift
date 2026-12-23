@@ -48,8 +48,7 @@ final class ReplyTextScaleTests: XCTestCase {
         for size in [DynamicTypeSize.xxxLarge, .accessibility1, .accessibility3] {
             let reply = growth(merc, to: size)
             let own = growth(student, to: size)
-            // Same text, same padding; the faces differ (Lexend vs SF), so
-            // allow some slack. Scaled twice, the reply grew ~1.9x as much
+            // Same text, same padding, some slack for line spacing. Scaled twice, the reply grew ~1.9x as much
             // as the student's bubble at AX3.
             XCTAssertLessThan(reply, own * 1.2,
                               "At \(size) Merc's reply grew \(reply)x but the student's bubble \(own)x")

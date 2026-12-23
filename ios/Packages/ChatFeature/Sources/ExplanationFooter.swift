@@ -78,7 +78,7 @@ public struct ReportProblemMenu: View {
             Label(ExplanationLabel.report, systemImage: "flag")
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
-                .frame(minHeight: 44)
+                .tapTarget()
         }
         .accessibilityHint(hint)
     }

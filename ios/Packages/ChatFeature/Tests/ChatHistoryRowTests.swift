@@ -18,7 +18,7 @@ struct ChatHistoryModeLabelTests {
 
     @Test("With coaching on, an ordinary thread is named by its recorded style")
     func recordedStyle() {
-        #expect(ChatHistoryView.label(for: summary(.socratic, tutoring: .answerFirst), coach: true) == "Ask")
+        #expect(ChatHistoryView.label(for: summary(.socratic, tutoring: .answerFirst), coach: true) == "Answer first")
         #expect(ChatHistoryView.label(for: summary(.socratic, tutoring: .guideFirst), coach: true) == "Guide me first")
     }
 
@@ -31,7 +31,7 @@ struct ChatHistoryModeLabelTests {
 
     @Test("An empty thread with no style takes the new-chat default")
     func emptyThread() {
-        #expect(ChatHistoryView.label(for: summary(.socratic, messages: 0), coach: true) == "Ask")
+        #expect(ChatHistoryView.label(for: summary(.socratic, messages: 0), coach: true) == "Answer first")
         #expect(ChatHistoryView.label(for: summary(.socratic, messages: 0), coach: true,
                                       newChatTutoring: .guideFirst) == "Guide me first")
     }
@@ -43,10 +43,10 @@ struct ChatHistoryModeLabelTests {
         #expect(ChatHistoryView.label(for: summary(.debate), coach: false) == "Debate")
     }
 
-    @Test("With coaching off every ordinary thread is Socratic, as before")
+    @Test("With coaching off every ordinary thread guides first, as it teaches")
     func coachOff() {
-        #expect(ChatHistoryView.label(for: summary(.socratic, tutoring: .answerFirst), coach: false) == "Socratic")
-        #expect(ChatHistoryView.label(for: summary(.socratic), coach: false) == "Socratic")
+        #expect(ChatHistoryView.label(for: summary(.socratic, tutoring: .answerFirst), coach: false) == "Guide me first")
+        #expect(ChatHistoryView.label(for: summary(.socratic), coach: false) == "Guide me first")
     }
 
     @Test("A mode this build doesn't know shows its raw name")
@@ -56,9 +56,9 @@ struct ChatHistoryModeLabelTests {
         #expect(ChatHistoryView.label(for: future, coach: true) == "Brainstorm")
     }
 
-    @Test("Labels match the mode selector's pills")
-    func matchesPills() {
-        let names = Set(ModeSelectorView.pills(coach: true).map(\.title))
+    @Test("Labels match the title menu's")
+    func matchesMenu() {
+        let names = Set(ModeSelectorView.choices(coach: true).map(\.title))
         for style in TutoringStyle.allCases {
             #expect(names.contains(ChatHistoryView.label(for: summary(.socratic, tutoring: style), coach: true)))
         }

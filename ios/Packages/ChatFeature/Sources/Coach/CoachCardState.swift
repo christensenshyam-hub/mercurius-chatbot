@@ -94,6 +94,9 @@ public struct CoachCardState: Equatable, Sendable, Codable {
     public private(set) var help: Help?
     /// The first question, once the smaller one took its place.
     public private(set) var firstPrompt: String?
+    /// The option the student chose on it, in its own words: the smaller
+    /// question brings other options, and Merc's line is about this one.
+    public private(set) var firstPick: String?
     /// The sent choice may have reached the server, but where it left the
     /// card never came back. The server takes only that choice again, so
     /// nothing else on the card can be picked.
@@ -281,6 +284,10 @@ public struct CoachCardState: Equatable, Sendable, Codable {
             feedback = event.pick == nil ? nil : Self.said(reply, besides: nil)
             help = nil
             if event.prompt != nil { firstPrompt = card.prompt }
+            firstPick = picks?.first { $0.step == currentStep }.flatMap { pick in
+                pick.choiceId == CoachChoice.unsureId ? MercAsksCard.unsureLabel
+                    : card.choices.first { $0.id == pick.choiceId }?.label
+            }
             step = event.step
             // A new prompt brings its own choices (or none: typed). No new
             // prompt: the same question stays, answered in words now — the
@@ -545,6 +552,39 @@ enum CoachCardPlacement {
         var drawn: [UUID: UUID] = [:]
         for (cardOwner, hostId) in host { drawn[hostId] = cardOwner }
         return drawn
+    }
+}
+
+/// The choice turns a "Merc asks" card already shows: the option is marked on
+/// the card and Merc's words are in it, so neither the student's bubble nor
+/// the follow-up is drawn. They come back when the card folds, when the reply
+/// fails, and whenever the reply says something the card doesn't.
+enum CoachCardCover {
+    /// `shows`: the card under this answer is drawn with Merc's words.
+    static func hidden(in messages: [ChatMessage], shows: (ChatMessage) -> Bool) -> Set<UUID> {
+        var owners: [String: CoachCardState] = [:]
+        var hidden: Set<UUID> = []
+        for (index, message) in messages.enumerated() {
+            if let card = message.coach, let cardId = card.card?.cardId, shows(message) { owners[cardId] = card }
+            guard message.role == .user, let ref = message.coachReply, ref.choiceId != nil,
+                  let card = owners[ref.cardId], index + 1 < messages.count else { continue }
+            let reply = messages[index + 1]
+            guard reply.role == .assistant, !reply.needsSupport, covers(card, ref: ref, reply: reply) else { continue }
+            hidden.formUnion([message.id, reply.id])
+        }
+        return hidden
+    }
+
+    private static func covers(_ card: CoachCardState, ref: CoachReplyRef, reply: ChatMessage) -> Bool {
+        switch reply.status {
+        case .streaming: return card.pendingChoiceId != nil && card.card?.turn == ref.turn
+        case .failed, .interrupted: return false
+        case .idle:
+            // The first question's line, once the second one is over: the
+            // card says what the first answer was, and why.
+            if card.isClosed, card.resolution?.first != nil, ref.turn + 1 < CoachCardState.lastStep { return true }
+            return card.pendingChoiceId != nil && card.card?.turn == ref.turn || CoachCardFace(card).says(reply.content)
+        }
     }
 }
 

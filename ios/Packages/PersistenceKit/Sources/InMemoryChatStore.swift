@@ -37,6 +37,13 @@ public final class InMemoryChatStore: ChatStore {
             .first?.id
     }
 
+    public func latestConversationId(in mode: ChatMode, where matches: (String?, Int) -> Bool) -> UUID? {
+        conversations.values
+            .filter { $0.mode == mode.rawValue }
+            .sorted { $0.updatedAt > $1.updatedAt }
+            .first { matches($0.tutoring, $0.messages.count) }?.id
+    }
+
     // MARK: - Mutation
 
     public func createConversation(mode: ChatMode) -> UUID {

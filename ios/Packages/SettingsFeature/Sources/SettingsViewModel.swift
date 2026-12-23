@@ -180,13 +180,21 @@ public final class SettingsViewModel {
         public var setOn: @MainActor (Bool) -> Void
         public var hasSaved: @MainActor () -> Bool
         public var clear: @MainActor () -> Void
+        /// The last clear can still be taken back, and doing so (false: the
+        /// device couldn't save it).
+        public var canUndoClear: @MainActor () -> Bool
+        public var undoClear: @MainActor () -> Bool
 
         public init(isOn: @escaping @MainActor () -> Bool, setOn: @escaping @MainActor (Bool) -> Void,
-                    hasSaved: @escaping @MainActor () -> Bool, clear: @escaping @MainActor () -> Void) {
+                    hasSaved: @escaping @MainActor () -> Bool, clear: @escaping @MainActor () -> Void,
+                    canUndoClear: @escaping @MainActor () -> Bool = { false },
+                    undoClear: @escaping @MainActor () -> Bool = { false }) {
             self.isOn = isOn
             self.setOn = setOn
             self.hasSaved = hasSaved
             self.clear = clear
+            self.canUndoClear = canUndoClear
+            self.undoClear = undoClear
         }
     }
 

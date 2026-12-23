@@ -6,13 +6,12 @@ import MarkdownUI
 /// bubble and the free-chat bubble so the two paths can't drift (they did
 /// once: fenced code silently lost its mono face in one of them).
 ///
-/// Covers every block the tutor actually emits: paragraphs (airy Lexend
+/// Covers every block the tutor actually emits: paragraphs (airy
 /// rhythm), inline + fenced code (explicit mono — the variant-based fallback
-/// is unreliable on custom families), bulleted/numbered lists (spaced rows
+/// is unreliable), bulleted/numbered lists (spaced rows
 /// with accent markers — the "Duolingo rows" of the presentation redesign),
 /// small headings (rounded ramp), and blockquotes (accent bar + tinted card).
 struct ReplyMarkdownStyling: ViewModifier {
-    let face: BrandReadingFace
     /// The UNSCALED body size (17). MarkdownUI scales its theme's font size
     /// for Dynamic Type itself (`Markdown` wraps it in its own
     /// `@ScaledMetric(relativeTo: .body)`), so handing it an already-scaled
@@ -41,7 +40,7 @@ struct ReplyMarkdownStyling: ViewModifier {
                 ReplyLinkPolicy.allows(url) ? .systemAction : .discarded
             })
             .markdownTextStyle {
-                FontFamily(face.markdownFamily)
+                FontFamily(.system(.default))
                 ForegroundColor(BrandColor.assistantBubbleText)
                 FontSize(baseSize)
             }
@@ -49,7 +48,7 @@ struct ReplyMarkdownStyling: ViewModifier {
                 FontFamily(.system(.monospaced))
                 FontSize(.em(0.94))
             }
-            // Airy reading rhythm (chosen with the Lexend face): looser line
+            // Airy reading rhythm: looser line
             // spacing and a fuller gap between paragraphs.
             .markdownBlockStyle(\.paragraph) { config in
                 config.label
@@ -155,21 +154,19 @@ extension View {
     ///   - baseSize: the unscaled body size; MarkdownUI applies Dynamic Type.
     ///   - scaledSize: the same size already scaled, for the list markers.
     func replyMarkdownStyling(
-        face: BrandReadingFace,
         baseSize: CGFloat,
         scaledSize: CGFloat,
         codeBlockBackground: Color
     ) -> some View {
-        modifier(ReplyMarkdownStyling(face: face, baseSize: baseSize, scaledSize: scaledSize,
+        modifier(ReplyMarkdownStyling(baseSize: baseSize, scaledSize: scaledSize,
                                       codeBlockBackground: codeBlockBackground))
     }
 }
 
 #if os(macOS)
 /// Night Studio's reading text on the Mac (SPEC.md §5.3.3): Merc's reply as
-/// type on the page, not in a bubble. Lexend 15 on a line spacing of 5, in
-/// `ink`; links in `accentText`; Lexend SemiBold for headings and bold (the
-/// bundle has no bold or black Lexend); lists with lumen markers; quotes on a
+/// type on the page, not in a bubble. The system face at 15 on a line spacing
+/// of 5, in `ink`; links in `accentText`; Lexend SemiBold for headings; lists with lumen markers; quotes on a
 /// lumen bar; code in SF Mono on `surfaceRaised`; a thematic break as a
 /// hairline. The same no-network image providers and link policy as every
 /// reply.
@@ -178,15 +175,14 @@ struct NightReplyMarkdownStyling: ViewModifier {
     var color: Color = Night.ink
 
     func body(content: Content) -> some View {
-        let face = BrandFont.readingFace.markdownFamily
-        return content
+        content
             .markdownImageProvider(NoNetworkImageProvider())
             .markdownInlineImageProvider(NoNetworkInlineImageProvider())
             .environment(\.openURL, OpenURLAction { url in
                 ReplyLinkPolicy.allows(url) ? .systemAction : .discarded
             })
             .markdownTextStyle {
-                FontFamily(face)
+                FontFamily(.system(.default))
                 ForegroundColor(color)
                 FontSize(NightType.Role.body.size)
             }
@@ -236,12 +232,12 @@ struct NightReplyMarkdownStyling: ViewModifier {
             }
             .markdownBlockStyle(\.heading2) { config in
                 config.label
-                    .markdownTextStyle { FontWeight(.semibold); FontSize(.em(1.2)) }
+                    .markdownTextStyle { FontFamily(.custom("Lexend")); FontWeight(.semibold); FontSize(.em(1.2)) }
                     .markdownMargin(top: .em(1.1), bottom: .em(0.5))
             }
             .markdownBlockStyle(\.heading3) { config in
                 config.label
-                    .markdownTextStyle { FontWeight(.semibold); FontSize(.em(1.07)) }
+                    .markdownTextStyle { FontFamily(.custom("Lexend")); FontWeight(.semibold); FontSize(.em(1.07)) }
                     .markdownMargin(top: .em(1.0), bottom: .em(0.4))
             }
             .markdownBlockStyle(\.blockquote) { config in

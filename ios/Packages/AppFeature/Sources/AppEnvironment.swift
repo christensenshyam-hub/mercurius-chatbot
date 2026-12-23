@@ -223,6 +223,15 @@ public final class AppEnvironment: ObservableObject {
             store: studyStore ?? InMemoryStudyBankStore(),
             preferences: StudyPreferences(defaults: Self.makeDefaults(suite: Self.uiTestStudySuite, arguments: arguments)))
         self.studyBank = studyBank
+        #if DEBUG
+        // `-SeedStudyTopic YES` (with -UITests, whose bank is in memory): one
+        // saved topic, so a test can clear it.
+        if isUITesting, arguments.contains("-SeedStudyTopic") {
+            studyBank.saveForReview(skill: CoachSkill(subject: "Chemistry", topic: "Stoichiometry",
+                                                          skill: "Limiting reagent", objective: "Find it"),
+                                    conversationId: nil, messageId: UUID())
+        }
+        #endif
         let telemetry = CoachTelemetry(
             defaults: Self.makeDefaults(suite: Self.uiTestCoachPilotSuite, arguments: arguments))
         studyBank.telemetry = telemetry
@@ -399,19 +408,12 @@ public final class AppEnvironment: ObservableObject {
     #endif
 
     /// DEBUG, for screenshots: `-CurriculumTrack basics|deepDive` picks the
-    /// course at launch, `-BasicsReadingSize standard|larger|largest` sets
-    /// the Basics size (and answers the one-time offer), and
-    /// `-BasicsSizeOffered YES` only answers the offer.
+    /// course at launch.
     static func applyDebugTrack(_ tracks: CurriculumTrackStore, arguments: [String]) {
         #if DEBUG
         let defaults = UserDefaults.standard
         if let raw = defaults.string(forKey: "CurriculumTrack"), let track = CurriculumTrack(rawValue: raw) {
             tracks.choose(track)
-        }
-        if let raw = defaults.string(forKey: "BasicsReadingSize"), let size = ReadingSize(rawValue: raw) {
-            tracks.setBasicsReadingSize(size)
-        } else if defaults.bool(forKey: "BasicsSizeOffered") {
-            tracks.markReadingSizeOfferHandled()
         }
         #endif
     }

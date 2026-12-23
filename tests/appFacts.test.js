@@ -175,9 +175,13 @@ describe('the facts still match the server, the privacy page and the apps', () =
     assert.ok(widget.includes('>Delete my data &amp; start over</button>'));
   });
 
-  test('modes: the iOS display names and the widget buttons are Socratic, Debate, Discussion', () => {
+  // The app on this branch has a menu instead of the old buttons; its own
+  // facts line (coachAppFacts) is checked in coachPrompt.test.js. Apps already
+  // released, and the widget, still have the buttons this line names.
+  test('modes: the widget buttons are Socratic, Debate, Discussion; the iOS app calls the first by its style', () => {
     const chatMode = read('ios', 'Packages', 'NetworkingKit', 'Sources', 'ChatMode.swift');
-    for (const name of ['Socratic', 'Debate', 'Discussion']) {
+    assert.ok(chatMode.includes('case .socratic: return TutoringStyle.guideFirst.displayName'));
+    for (const name of ['Debate', 'Discussion']) {
       assert.ok(chatMode.includes(`return "${name}"`), `iOS ChatMode.displayName lost ${name}`);
     }
     const widget = read('public', 'widget.js');

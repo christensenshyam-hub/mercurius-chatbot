@@ -55,27 +55,19 @@ public struct ChatView: View {
     /// `SettingsFeature` — composition lives in `AppFeature`.
     private let settingsPresenter: (@MainActor () -> AnyView)?
 
-    /// Optional header accessory (e.g. the streak chip). Injected as a closure
-    /// so `ChatFeature` doesn't depend on `EngagementFeature` — composition
-    /// lives in `AppFeature`, mirroring `settingsPresenter`.
-    private let headerAccessory: (@MainActor () -> AnyView)?
-
-    /// Optional escape hatch: if provided, renders a leading "Home"
-    /// button in the header that invokes this closure. `AppFeature`
-    /// wires it up to return the user to the branded HomeView so the
-    /// chat tab never feels like a dead-end. Left optional so
-    /// previews / tests / any future non-TabView host can omit it.
+    /// The header's controls, each shown only when its host provides it (the
+    /// lesson player's Ask Merc sheet and previews give none).
+    private let onShowHistory: (@MainActor () -> Void)?
+    private let onNewChat: (@MainActor () -> Void)?
+    /// More > Progress, for a tab bar without a Progress tab.
+    private let onShowProgress: (@MainActor () -> Void)?
+    /// More > Home, until Home goes.
     private let onGoHome: (@MainActor () -> Void)?
 
     /// Each change closes whichever sheet this view is presenting, so a host
     /// about to present something of its own (a tapped reminder's lesson)
     /// isn't blocked by a sheet it can't otherwise reach.
     private let dismissSheetsToken: Int
-
-    /// Spec R2 Pass 3: trailing header controls for Ask (History and New
-    /// chat moved out of the tab bar). DESIGN §8 also reserves this slot for
-    /// the Daily Debate entry button (#155).
-    private let askHeaderAccessory: (@MainActor () -> AnyView)?
 
     /// Where practice results go (Spec R2 Pass 3's study bank). Nil: each
     /// practice screen keeps its results to itself (transient).
@@ -84,11 +76,11 @@ public struct ChatView: View {
     #if os(macOS)
     /// The Mac shell's New Chat (toolbar, ⌘N), set by `macChrome`.
     private var macOnNewChat: (() -> Void)?
-    /// A mode the menu bar asked for (Chat ▸ Socratic/Debate/Discussion,
+    /// A mode the menu bar asked for (Chat ▸ Guide me first/Debate/Discussion,
     /// ⌥⌘1–⌥⌘3), handled like a click on the toolbar picker and then cleared.
     private var macModeRequest: Binding<ChatMode?>?
     /// The mode explainer the toolbar picker shows the first time a mode is
-    /// chosen (the iPhone's pills show it from `ModeSelectorView`).
+    /// chosen (the iPhone's title menu shows it from `ModeSelectorView`).
     @State private var pendingModeDescription: ModeDescription?
     /// Opens the composer's image panel (⇧⌘A).
     @State private var attachTrigger = 0
@@ -105,7 +97,9 @@ public struct ChatView: View {
         chatStore: ChatStore? = nil,
         achievementStore: AchievementStore? = nil,
         settingsPresenter: (@MainActor () -> AnyView)? = nil,
-        headerAccessory: (@MainActor () -> AnyView)? = nil,
+        onShowHistory: (@MainActor () -> Void)? = nil,
+        onNewChat: (@MainActor () -> Void)? = nil,
+        onShowProgress: (@MainActor () -> Void)? = nil,
         onGoHome: (@MainActor () -> Void)? = nil
     ) {
         _model = State(
@@ -120,11 +114,12 @@ public struct ChatView: View {
         self.sessionIdentity = sessionIdentity
         self.achievementStore = achievementStore
         self.settingsPresenter = settingsPresenter
-        self.headerAccessory = headerAccessory
+        self.onShowHistory = onShowHistory
+        self.onNewChat = onNewChat
+        self.onShowProgress = onShowProgress
         self.onGoHome = onGoHome
         self.dismissSheetsToken = 0
         self.practiceResults = nil
-        self.askHeaderAccessory = nil
     }
 
     /// Alternate initializer used by `AppShellView`: share an existing
@@ -136,22 +131,24 @@ public struct ChatView: View {
         sessionIdentity: SessionIdentity,
         achievementStore: AchievementStore? = nil,
         settingsPresenter: (@MainActor () -> AnyView)? = nil,
-        headerAccessory: (@MainActor () -> AnyView)? = nil,
+        onShowHistory: (@MainActor () -> Void)? = nil,
+        onNewChat: (@MainActor () -> Void)? = nil,
+        onShowProgress: (@MainActor () -> Void)? = nil,
         onGoHome: (@MainActor () -> Void)? = nil,
         dismissSheetsToken: Int = 0,
-        practiceResults: (@MainActor () -> any PracticeResultRecording)? = nil,
-        askHeaderAccessory: (@MainActor () -> AnyView)? = nil
+        practiceResults: (@MainActor () -> any PracticeResultRecording)? = nil
     ) {
         _model = State(initialValue: model)
         self.apiClient = apiClient
         self.sessionIdentity = sessionIdentity
         self.achievementStore = achievementStore
         self.settingsPresenter = settingsPresenter
-        self.headerAccessory = headerAccessory
+        self.onShowHistory = onShowHistory
+        self.onNewChat = onNewChat
+        self.onShowProgress = onShowProgress
         self.onGoHome = onGoHome
         self.dismissSheetsToken = dismissSheetsToken
         self.practiceResults = practiceResults
-        self.askHeaderAccessory = askHeaderAccessory
     }
 
     public var body: some View {
@@ -169,8 +166,6 @@ public struct ChatView: View {
                 // and Explain More; Settings is ⌘, and Today is a sidebar row.
                 #else
                 header
-                ModeSelectorView(model: model)
-                    .background(BrandColor.background)
                 Divider().overlay(BrandColor.border)
                 #endif
 
@@ -293,7 +288,8 @@ public struct ChatView: View {
             cardsRetrying: model.cardRetryInFlight,
             cardHelp: model.cardHelp,
             introLine: emptyAnswersFirst ? nil : MessageListView.introLine,
-            studyInvitation: studyInvitation
+            studyInvitation: studyInvitation,
+            achievements: achievementStore
         )
     }
 
@@ -409,20 +405,15 @@ public struct ChatView: View {
     /// Below this detail width the mode switch folds into a pop-up menu and
     /// the window title steps aside (at the window's 700 pt minimum the
     /// segmented switch pushed New Chat into the toolbar's overflow).
-    static let macCompactToolbarWidth: CGFloat = 860
+    static let macCompactToolbarWidth: CGFloat = 900
 
     private var macCompactToolbar: Bool { macDetailWidth > 0 && macDetailWidth < Self.macCompactToolbarWidth }
 
-    /// The window toolbar: the streak chip, the mode picker in the middle,
+    /// The window toolbar: the mode picker in the middle,
     /// then Explain More and New Chat.
     @ToolbarContentBuilder private var macToolbar: some ToolbarContent {
-        if let headerAccessory {
-            ToolbarItem(placement: .navigation) {
-                headerAccessory()
-            }
-        }
         ToolbarItem(placement: .principal) {
-            // Night Studio's mode switch. Same rule as the iPhone's pills:
+            // Night Studio's mode switch. Same rule as the iPhone's title menu:
             // no switching mid-reply or mid-switch. In a narrow detail column
             // it is a pop-up menu, so New Chat and Explain More stay in the
             // toolbar instead of its overflow.
@@ -442,7 +433,7 @@ public struct ChatView: View {
                     .fixedSize()
                 }
             }
-            .help("Socratic asks you questions, Debate argues the other side, Discussion talks it through (⌥⌘1, ⌥⌘2, ⌥⌘3)")
+            .help("Guide me first asks you questions, Debate argues the other side, Discussion talks it through (⌥⌘1, ⌥⌘2, ⌥⌘3)")
         }
         ToolbarItem(placement: .primaryAction) {
             Button {
@@ -487,7 +478,7 @@ public struct ChatView: View {
     }
 
     /// A mode from the toolbar picker or the menu bar: the explainer the
-    /// first time, as the iPhone's pills do, then the switch.
+    /// first time, as the iPhone's title menu does, then the switch.
     private func requestMode(_ mode: ChatMode) {
         guard mode != model.currentMode, model.modeSwitchInFlight == nil, !isSending else { return }
         if !ModeDescriptionStore.hasSeen(mode) {
@@ -559,61 +550,37 @@ public struct ChatView: View {
         }
     }
 
+    /// History, this chat's mode, New chat, More. The title's side columns
+    /// match (one button and its empty twin, two buttons), so it stays
+    /// centred.
+    ///
+    /// Daily Debate (#155, ships off): its entry goes in the More menu, not
+    /// in a fourth button.
     private var header: some View {
-        // The brand block (logo monogram + "Mercurius AI / AI LITERACY TUTOR")
-        // was redundant — the app is obviously Mercurius — so the bar is now
-        // just the controls: the in-screen pair (streak chip + Settings)
-        // leads together, Home trails alone. (New Chat / History live in the
-        // bottom tab bar; the Quiz / Report Card buttons were removed.)
-        HStack(spacing: BrandSpacing.sm) {
-            if let headerAccessory {
-                headerAccessory()
-            }
-            if settingsPresenter != nil {
-                Button {
-                    activeSheet = .settings
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(BrandColor.textSecondary)
-                        .frame(width: 44, height: 44)
+        HStack(spacing: 0) {
+            Group {
+                if let onShowHistory {
+                    HeaderButton("History", systemImage: "clock.arrow.circlepath", action: onShowHistory)
+                        .accessibilityHint("Your earlier chats")
                 }
-                .accessibilityLabel("Settings")
             }
-            Spacer()
-            if let askHeaderAccessory {
-                askHeaderAccessory()
-            }
-            // Home is the lone trailing item so it reads as
-            // "exit this context" rather than an in-screen control
-            // — mirroring how Cancel/Done sit at the trailing edge
-            // of iOS toolbars.
-            if let onGoHome {
-                Button {
-                    // Leaving the shell destroys this view model, so stop
-                    // the reply rather than let it stream into the void. The
-                    // thread then ends on the student's turn, and the model
-                    // built on return offers Retry for it.
-                    if isSending { model.cancel() }
-                    onGoHome()
-                } label: {
-                    Image(systemName: "house")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(BrandColor.textSecondary)
-                        .frame(width: 44, height: 44)
+            .frame(width: 88, alignment: .leading)
+            ModeSelectorView(model: model)
+            HStack(spacing: 0) {
+                if let onNewChat {
+                    HeaderButton("New chat", systemImage: "square.and.pencil", action: onNewChat)
                 }
-                .accessibilityLabel("Home")
-                .accessibilityHint("Return to the Mercurius home screen")
+                if hasMoreItems { moreMenu }
             }
+            .frame(width: 88, alignment: .trailing)
         }
-        .padding(.leading, BrandSpacing.lg)
-        .padding(.trailing, 4)
-        .padding(.vertical, BrandSpacing.sm)
+        .padding(.horizontal, BrandSpacing.xs)
+        .padding(.vertical, BrandSpacing.xs)
         .background(BrandColor.background)
         .sheet(item: $activeSheet) { sheet in sheetContent(sheet) }
         #if DEBUG
-        // `-OpenSettings YES` (shots only): the Settings sheet, as the gear
-        // opens it (simctl can't tap).
+        // `-OpenSettings YES` (shots only): the Settings sheet, as the More
+        // menu opens it (simctl can't tap).
         .task {
             guard ProcessInfo.processInfo.arguments.contains("-OpenSettings"), settingsPresenter != nil else { return }
             try? await Task.sleep(for: .milliseconds(600))
@@ -621,9 +588,38 @@ public struct ChatView: View {
         }
         #endif
         .reportFeedbackAlert(reportFeedback)
-        // Chat History presentation is owned by `AppShellView`
-        // (the TabView host) so the History tab item there can
-        // drive it without coupling ChatView to the action.
+        // Chat History's sheet belongs to the host (`AppShellView`): the
+        // legacy tab bar's History item opens it too.
+    }
+
+    private var hasMoreItems: Bool { settingsPresenter != nil || onShowProgress != nil || onGoHome != nil }
+
+    private var moreMenu: some View {
+        Menu {
+            if settingsPresenter != nil {
+                Button("Settings", systemImage: "gearshape") { activeSheet = .settings }
+            }
+            if let onShowProgress {
+                Button("Progress", systemImage: "chart.bar.xaxis", action: onShowProgress)
+            }
+            if let onGoHome {
+                Button("Home", systemImage: "house") {
+                    // Leaving the shell destroys this view model, so stop
+                    // the reply rather than let it stream into the void. The
+                    // thread then ends on the student's turn, and the model
+                    // built on return offers Retry for it.
+                    if isSending { model.cancel() }
+                    onGoHome()
+                }
+            }
+        } label: {
+            HeaderButton.icon("ellipsis.circle")
+        }
+        .accessibilityLabel("More")
+        .accessibilityShowsLargeContentViewer {
+            Label("More", systemImage: "ellipsis.circle")
+        }
+        .accessibilityIdentifier("chat.more")
     }
 
     @ViewBuilder
@@ -679,10 +675,39 @@ public struct ChatView: View {
     }
 }
 
+/// An icon button in the chat's header: 44 pt, always with a spoken name.
+private struct HeaderButton: View {
+    let title: String
+    let systemImage: String
+    let action: @MainActor () -> Void
+
+    init(_ title: String, systemImage: String, action: @escaping @MainActor () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) { Self.icon(systemImage) }
+            .accessibilityLabel(title)
+            .accessibilityShowsLargeContentViewer {
+                Label(title, systemImage: systemImage)
+            }
+    }
+
+    static func icon(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(BrandColor.textSecondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+}
+
 /// The message list's coordinate space: 0 is the top of the visible reading
 /// area. A plain constant, so the geometry closures (which run off the main
 /// actor) can read it.
-private let messageListSpace = "messageList"
+let messageListSpace = "messageList"
 
 private extension View {
     /// Takes no room and says nothing, but keeps its place in the list (what
@@ -752,6 +777,8 @@ private struct PillFadeIn: ViewModifier {
 /// Reports when the student starts and stops dragging or flinging the list
 /// (iOS 18+), so the scroll policy needn't guess it from offset changes.
 private struct StudentScrollTracking: ViewModifier {
+    /// Before iOS 18, a drag says so too (the Ask chat's policy has no guess).
+    var watchesDrags = false
     let onChange: (Bool) -> Void
 
     func body(content: Content) -> some View {
@@ -761,6 +788,11 @@ private struct StudentScrollTracking: ViewModifier {
                 let isNow = new == .interacting || new == .decelerating
                 if was != isNow { onChange(isNow) }
             }
+        } else if watchesDrags {
+            content.simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in
+                onChange(true)
+                onChange(false)
+            })
         } else {
             content
         }
@@ -778,6 +810,16 @@ final class MessageListScrollState {
         }
         return MessageScrollPolicy()
     }()
+    /// The iPhone's Ask chat (`MessageListView.anchorsSends`).
+    var ask = AskScrollPolicy()
+    /// Each row's height: a message that is sent again (Retry) doesn't move,
+    /// so nothing would report it a second time.
+    var rowHeights: [UUID: CGFloat] = [:]
+    /// The thread without the room under it.
+    var threadHeight: CGFloat = 0
+    var cardParts: [UUID: [MercAsksCard.Part: CGRect]] = [:]
+    /// The card the pill's "Merc asked a question" is about.
+    var newsCard: UUID?
     var coach = CoachCardPresence()
     /// Jump to latest's follow-up scrolls (`MessageScrollPolicy.settleAtBottom`).
     var settleTask: Task<Void, Never>?
@@ -791,7 +833,8 @@ final class MessageListScrollState {
 /// decided by `MessageScrollPolicy` (AUD-09): a new turn goes to the bottom,
 /// a streaming reply is followed only while the student is at the bottom and
 /// is held at its first line once it fills the reading area, and a "Jump to
-/// latest" pill shows whenever the end is out of view.
+/// latest" pill shows whenever the end is out of view. The iPhone's Ask chat
+/// goes by `AskScrollPolicy` instead.
 struct MessageListView: View {
     let messages: [ChatMessage]
     let phase: ChatViewModel.Phase
@@ -853,6 +896,10 @@ struct MessageListView: View {
     /// Spec R2 Pass 3: "Save topics for practice?" at the end of the thread,
     /// below every answer and card (never over one). Nil: not shown.
     var studyInvitation: AnyView? = nil
+    /// Achievements just earned: rows at the end of the thread once the reply
+    /// is done, until the next message is sent.
+    var achievements: AchievementStore? = nil
+    @State private var earnedShown: Set<String> = []
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -865,6 +912,12 @@ struct MessageListView: View {
     /// each return — jumping then would lose their place, or a held reply.
     @State private var openedAtLatest = false
     @State private var coachHiddenForTyping = false
+    /// Ask: the message a send put at the top, how far into a long one, and
+    /// the reading area's height.
+    @State private var sentTurnId: UUID?
+    @State private var sentTurnHeight: CGFloat = 0
+    @State private var readingHeight: CGFloat = 0
+    @State private var askNews: AskScrollPolicy.News?
 
     /// Lessons: the lesson's id, for its interactive (the registry's,
     /// placed by `LessonInteractiveAnchor`). Nil: no interactive.
@@ -916,6 +969,17 @@ struct MessageListView: View {
         return shouldShowExplainMore ? .explainMore : .none
     }
 
+    private var earnedRows: [Achievement] {
+        phase == .sending || phase == .streaming ? [] : achievements?.pendingToasts ?? []
+    }
+
+    /// The rows the student has seen are done with.
+    private func settleEarned() {
+        guard !earnedShown.isEmpty else { return }
+        achievements?.clearEarned(ids: earnedShown)
+        earnedShown = []
+    }
+
     /// What sits at the end of the thread: the footer, and whether the latest
     /// message is a failure line alone. When it changes, the end moves.
     private struct ThreadEnd: Equatable {
@@ -952,125 +1016,143 @@ struct MessageListView: View {
         return last.id
     }
 
-    /// Whether assistant bubbles currently render the leading Merc avatar —
-    /// mirrors `MessageBubbleView.shouldShowAvatar` (free chat only, dropped at
-    /// accessibility type sizes), so the follow-up chip only leads-aligns with
-    /// a bubble edge that actually exists.
-    private var alignsWithAvatar: Bool {
-        !lessonStyle && !dynamicTypeSize.isAccessibilitySize
-    }
-
     /// The FIRST exchange of a Discussion chat (the user's opening message +
     /// Merc's first reply) gets a larger coach moment above the thread. Once a
     /// second user turn arrives it collapses and the compact per-message
     /// avatars carry Merc from there. (A one-exchange thread resumed from
     /// history shows it too — there it reads as an invitation to continue.)
     private var showsCoachIntro: Bool {
+        #if os(macOS)
         !lessonStyle && messages.count <= 2 && !messages.contains(where: \.needsSupport)
+        #else
+        // A send puts the student's message at the top; Merc's line sits
+        // over each reply (`MessageBubbleView`).
+        false
+        #endif
     }
 
+    /// The iPhone's Ask chat: a send goes to the top and nothing follows the
+    /// stream (`AskScrollPolicy`).
+    private var anchorsSends: Bool {
+        #if os(macOS)
+        false
+        #else
+        !lessonStyle
+        #endif
+    }
+
+    // In three parts: one expression is more than the compiler type-checks in
+    // reasonable time.
     var body: some View {
         ScrollViewReader { proxy in
-            VStack(spacing: 0) {
-                #if os(macOS)
-                if lessonStyle, !nightPlan.parts.isEmpty {
-                    NightPartStrip(parts: nightPlan.parts,
-                                   current: min(nightCurrentPart, nightPlan.parts.count),
-                                   moreMayFollow: !nightLessonComplete) { number in
-                        nightJump(toPart: number, proxy: proxy)
-                    }
-                    .padding(.horizontal, NightRowMetrics.gutter)
-                    .padding(.top, 8)
-                    .padding(.bottom, 6)
-                    .macReadableColumn()
+            announcing(in: following(in: list(proxy), proxy: proxy), proxy: proxy)
+        }
+    }
+
+    private func list(_ proxy: ScrollViewProxy) -> some View {
+        VStack(spacing: 0) {
+            #if os(macOS)
+            if lessonStyle, !nightPlan.parts.isEmpty {
+                NightPartStrip(parts: nightPlan.parts,
+                               current: min(nightCurrentPart, nightPlan.parts.count),
+                               moreMayFollow: !nightLessonComplete) { number in
+                    nightJump(toPart: number, proxy: proxy)
                 }
-                #endif
-                ScrollView {
-                    ThreadStack(lazy: Self.threadIsLazy(lessonStyle: lessonStyle,
-                                                        drawsCoachCards: coachActions != nil)) {
-                        if let threadTitle {
-                            Text(threadTitle)
-                                .font(BrandFont.roundedTitle3)
-                                .foregroundStyle(BrandColor.text)
-                                .fixedSize(horizontal: false, vertical: true)
-                                // Capped like the header it stands in for:
-                                // at AX5 it would fill an SE's reading area.
-                                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, BrandSpacing.lg)
-                                .padding(.bottom, BrandSpacing.sm)
-                                // The header's VoiceOver label already says it.
-                                .accessibilityHidden(true)
-                        }
+                .padding(.horizontal, NightRowMetrics.gutter)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+                .macReadableColumn()
+            }
+            #endif
+            ScrollView {
+                ThreadStack(lazy: Self.threadIsLazy(lessonStyle: lessonStyle,
+                                                    drawsCoachCards: coachActions != nil)) {
+                    if let threadTitle {
+                        Text(threadTitle)
+                            .font(BrandFont.roundedTitle3)
+                            .foregroundStyle(BrandColor.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            // Capped like the header it stands in for:
+                            // at AX5 it would fill an SE's reading area.
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, BrandSpacing.lg)
+                            .padding(.bottom, BrandSpacing.sm)
+                            // The header's VoiceOver label already says it.
+                            .accessibilityHidden(true)
+                    }
 
-                        if let coach, hasCoachRow {
-                            MercCoachCard(line: coach.line, reaction: coach.reaction,
-                                          liveActivity: coach.activity)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .onGeometryChange(for: CGFloat.self) { geo in
-                                    geo.size.height
-                                } action: { height in
-                                    scroll.coachHeight = height
-                                }
-                                .frame(height: coachHiddenForTyping ? 0 : nil, alignment: .top)
-                                .clipped()
-                                .opacity(coachHiddenForTyping ? 0 : 1)
-                                .accessibilityHidden(coachHiddenForTyping)
-                                .id(Self.coachID)
-                        }
-
-                        if showsCoachIntro {
-                            coachIntro
-                                .transition(reduceMotion
-                                    ? .opacity
-                                    : .opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
-                        }
-
-                        let interactive = interactivePlacement
-                        let cardHosts = coachActions == nil ? [:] : CoachCardPlacement.hosts(in: messages)
-                        ForEach(messages) { message in
-                            #if os(macOS)
-                            NightMessageRow(
-                                message: message,
-                                style: lessonStyle ? .lesson : .chat,
-                                sections: lessonStyle ? nightParts.sections(for: message) : [],
-                                firstPart: nightPlan.starts[message.id] ?? 1,
-                                showsYourTurn: nightYourTurn && message.id == messages.last?.id
-                                    && message.role == .assistant && message.status == .idle,
-                                crisisThread: nightCrisisReplies.contains(message.id),
-                                showsMercLabel: !lessonStyle && message.id == nightFirstReplyId,
-                                mercMood: message.id == focalAssistantId && !showsCoachIntro ? mercMood : .neutral,
-                                mercActivity: message.id == focalAssistantId && !showsCoachIntro ? mercActivity : .idle,
-                                quizInteraction: quizInteraction(for: message),
-                                onReport: { reason in onReport(message, reason) },
-                                onCheckTap: onCheckTap,
-                                coordinateSpace: messageListSpace,
-                                onPartMarkMoved: { number, minY in nightPartMarkMoved(number, minY: minY) },
-                                interactiveAfter: interactive?.messageID == message.id
-                                    ? interactive?.position : nil,
-                                interactiveCard: interactive?.cardRef ?? .tokenizer,
-                                replyWait: ReplyWait.stage(for: message, pending: replyWait)
-                            )
-                            .equatable()
-                            .id(message.id)
+                    if let coach, hasCoachRow {
+                        MercCoachCard(line: coach.line, reaction: coach.reaction,
+                                      liveActivity: coach.activity)
+                            .fixedSize(horizontal: false, vertical: true)
                             .onGeometryChange(for: CGFloat.self) { geo in
-                                geo.frame(in: .named(messageListSpace)).minY
-                            } action: { minY in
-                                if message.id == messages.last?.id {
-                                    perform(scroll.policy.latestMessageMoved(minY: minY), proxy: proxy)
-                                }
+                                geo.size.height
+                            } action: { height in
+                                scroll.coachHeight = height
                             }
-                            if message.needsSupport { supportCard(for: message) }
-                            #else
-                            let isFocal = message.id == focalAssistantId
-                            // One live Merc at a time: while the coach intro is up
-                            // it carries the thinking/speaking motion and the
-                            // message avatars stay neutral; after it collapses the
-                            // latest assistant avatar becomes the live one.
-                            let isLive = isFocal && !showsCoachIntro && !message.needsSupport
-                            let cardMessage = cardHosts[message.id].flatMap { owner in
-                                owner == message.id ? message : messages.first(where: { $0.id == owner })
+                            .frame(height: coachHiddenForTyping ? 0 : nil, alignment: .top)
+                            .clipped()
+                            .opacity(coachHiddenForTyping ? 0 : 1)
+                            .accessibilityHidden(coachHiddenForTyping)
+                            .id(Self.coachID)
+                    }
+
+                    #if os(macOS)
+                    if showsCoachIntro {
+                        coachIntro
+                            .transition(reduceMotion
+                                ? .opacity
+                                : .opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
+                    }
+                    #endif
+
+                    let interactive = interactivePlacement
+                    let covered = coveredTurns
+                    let cardHosts = coachActions == nil ? [:]
+                        : CoachCardPlacement.hosts(in: messages.filter { !covered.contains($0.id) })
+                    ForEach(messages) { message in
+                        #if os(macOS)
+                        NightMessageRow(
+                            message: message,
+                            style: lessonStyle ? .lesson : .chat,
+                            sections: lessonStyle ? nightParts.sections(for: message) : [],
+                            firstPart: nightPlan.starts[message.id] ?? 1,
+                            showsYourTurn: nightYourTurn && message.id == messages.last?.id
+                                && message.role == .assistant && message.status == .idle,
+                            crisisThread: nightCrisisReplies.contains(message.id),
+                            showsMercLabel: !lessonStyle && message.id == nightFirstReplyId,
+                            mercMood: message.id == focalAssistantId && !showsCoachIntro ? mercMood : .neutral,
+                            mercActivity: message.id == focalAssistantId && !showsCoachIntro ? mercActivity : .idle,
+                            quizInteraction: quizInteraction(for: message),
+                            onReport: { reason in onReport(message, reason) },
+                            onCheckTap: onCheckTap,
+                            coordinateSpace: messageListSpace,
+                            onPartMarkMoved: { number, minY in nightPartMarkMoved(number, minY: minY) },
+                            interactiveAfter: interactive?.messageID == message.id
+                                ? interactive?.position : nil,
+                            interactiveCard: interactive?.cardRef ?? .tokenizer,
+                            replyWait: ReplyWait.stage(for: message, pending: replyWait)
+                        )
+                        .equatable()
+                        .id(message.id)
+                        .onGeometryChange(for: CGFloat.self) { geo in
+                            geo.frame(in: .named(messageListSpace)).minY
+                        } action: { minY in
+                            if message.id == messages.last?.id {
+                                perform(scroll.policy.latestMessageMoved(minY: minY), proxy: proxy)
                             }
+                        }
+                        if message.needsSupport { supportCard(for: message, proxy: proxy) }
+                        #else
+                        let isFocal = message.id == focalAssistantId
+                        // One live Merc at a time: the latest reply's.
+                        let isLive = isFocal && !message.needsSupport
+                        let cardMessage = cardHosts[message.id].flatMap { owner in
+                            owner == message.id ? message : messages.first(where: { $0.id == owner })
+                        }
+                        if message.id == sentTurnId { SentTurnMark(inset: sentTurnInset) }
+                        if !covered.contains(message.id) {
                             MessageBubbleView(
                                 message: message,
                                 onReport: { reason in onReport(message, reason) },
@@ -1092,163 +1174,187 @@ struct MessageListView: View {
                             .equatable()
                             .collapsed(cardRepeats(message, owner: cardMessage))
                             .id(message.id)
-                            .onGeometryChange(for: CGFloat.self) { geo in
-                                geo.frame(in: .named(messageListSpace)).minY
-                            } action: { minY in
+                            .onGeometryChange(for: CGRect.self) { geo in
+                                geo.frame(in: .named(messageListSpace))
+                            } action: { frame in
+                                scroll.rowHeights[message.id] = frame.height
+                                if message.id == sentTurnId { sentTurnHeight = frame.height }
                                 if message.id == messages.last?.id {
-                                    perform(scroll.policy.latestMessageMoved(minY: minY), proxy: proxy)
+                                    if anchorsSends {
+                                        updateLayout(proxy) { $0.latestMessageMinY = frame.minY }
+                                    } else {
+                                        perform(scroll.policy.latestMessageMoved(minY: frame.minY), proxy: proxy)
+                                    }
                                 }
                             }
-                            // Spec R2: the answer's "Merc asks" card, right
-                            // under it (or, once the student replied, under
-                            // Merc's newest follow-up). Its arrival scrolls
-                            // nothing: the answer stays where the student is
-                            // reading.
-                            if message.needsSupport {
-                                supportCard(for: message)
-                            } else if let cardMessage {
-                                coachCard(for: cardMessage)
-                            }
-                            #endif
                         }
-
-                        if case .failed(_, let isRetryable) = phase, isRetryable {
-                            retryFooter
-                                .id("retry-footer")
-                        } else if shouldShowExplainMore {
-                            // Soft footer surfaced after the assistant has
-                            // finished a turn and the user is idle. Mirrors
-                            // the spec's "first answer concise; user taps
-                            // for depth" loop. Disabled while sending so
-                            // taps don't queue alongside an in-flight send.
-                            explainMoreFooter
-                                .id("explain-more-footer")
+                        // Spec R2: the answer's "Merc asks" card, right
+                        // under it (or, once the student wrote a reply,
+                        // under Merc's newest follow-up).
+                        if message.needsSupport {
+                            supportCard(for: message, proxy: proxy)
+                        } else if let cardMessage {
+                            coachCard(for: cardMessage)
                         }
-
-                        if let studyInvitation {
-                            studyInvitation
-                                .padding(.horizontal, BrandSpacing.lg)
-                                .id("study-invitation")
-                                .transition(.opacity)
-                        }
-
-                        // The end of the thread, below every footer: what
-                        // "scroll to the bottom" aims at.
-                        Color.clear
-                            .frame(height: Self.bottomAnchorHeight)
-                            .id(Self.bottomID)
-                            .accessibilityHidden(true)
+                        #endif
                     }
-                    // The Mac's reading column, centred in a wide window.
-                    .macReadableColumn()
-                    .padding(.vertical, BrandSpacing.md)
-                    #if os(macOS)
-                    // Clear of the bottom fade below (and, under a lesson's
-                    // part strip, the top one).
-                    .padding(.bottom, 12)
-                    .padding(.top, nightFadesTop ? 12 : 0)
-                    #endif
-                    // Gated like every other explicit animation in the app: under
-                    // Reduce Motion the intro just disappears (its transition is
-                    // already opacity-only) instead of sliding the thread up.
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.25),
-                               value: showsCoachIntro)
-                    .onGeometryChange(for: CGRect.self) { geo in
-                        geo.frame(in: .named(messageListSpace))
-                    } action: { frame in
-                        var geometry = scroll.policy.geometry
-                        geometry.contentMinY = frame.minY
-                        geometry.contentHeight = frame.height
-                        layoutChanged(geometry, proxy: proxy)
+
+                    if case .failed(_, let isRetryable) = phase, isRetryable {
+                        retryFooter
+                            .id("retry-footer")
+                    } else if shouldShowExplainMore {
+                        // Soft footer surfaced after the assistant has
+                        // finished a turn and the user is idle. Mirrors
+                        // the spec's "first answer concise; user taps
+                        // for depth" loop. Disabled while sending so
+                        // taps don't queue alongside an in-flight send.
+                        explainMoreFooter
+                            .id("explain-more-footer")
                     }
+
+                    if let studyInvitation {
+                        studyInvitation
+                            .padding(.horizontal, BrandSpacing.lg)
+                            .id("study-invitation")
+                            .transition(.opacity)
+                    }
+
+                    ForEach(earnedRows) { earned in
+                        EarnedRow(title: earned.title, symbol: earned.symbol)
+                            .padding(.horizontal, BrandSpacing.lg)
+                            .id("earned-\(earned.id)")
+                            .transition(.opacity)
+                            .onAppear { earnedShown.insert(earned.id) }
+                    }
+
+                    // The end of the thread, below every footer: what
+                    // "scroll to the bottom" aims at.
+                    Color.clear
+                        .frame(height: Self.bottomAnchorHeight)
+                        .id(Self.bottomID)
+                        .accessibilityHidden(true)
                 }
-                .coordinateSpace(.named(messageListSpace))
-                #if os(iOS)
-                .mask {
-                    VStack(spacing: 0) {
-                        Rectangle()
-                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                            .frame(height: Self.bottomFade)
-                    }
-                }
-                #endif
+                // The Mac's reading column, centred in a wide window.
+                .macReadableColumn()
+                .padding(.vertical, BrandSpacing.md)
                 #if os(macOS)
-                // Night Studio: the thread fades into the canvas over its last
-                // 18 pt instead of stopping at a hard edge (§2.8), and, under a
-                // lesson's part strip, over its first 22 pt: text passes under
-                // the strip and fades rather than being sliced by it.
-                .mask { NightScrollFade(top: nightFadesTop ? 22 : 0) }
-                // macOS 26: the toolbar's edge over the reader stays soft (it
-                // turned an opaque grey in a narrow window).
-                .nightSoftScrollEdge()
+                // Clear of the bottom fade below (and, under a lesson's
+                // part strip, the top one).
+                .padding(.bottom, 12)
+                .padding(.top, nightFadesTop ? 12 : 0)
                 #endif
-                // Lesson 1.1's interactive keeps its opening for the thread,
-                // and every other card its state.
-                .environment(tokenizer)
-                .environment(interactives)
-                #if os(iOS)
-                // Its "Try it" jumps to its openings: a move of the
-                // student's own, as the Mac strip's jump to a part is.
-                .environment(\.lessonInteractiveJump, interactiveJump)
-                .onAppear {
-                    interactiveJump.perform = { animated in
-                        scroll.policy.partJumped()
-                        withAnimation(animated ? .smooth(duration: 0.45) : nil) {
-                            proxy.scrollTo(LessonTokenizerCard.mapScrollID, anchor: .top)
-                        }
+                // Gated like every other explicit animation in the app: under
+                // Reduce Motion the intro just disappears (its transition is
+                // already opacity-only) instead of sliding the thread up.
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.25),
+                           value: showsCoachIntro)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    scroll.threadHeight = height
+                }
+                // Ask: room under the thread for the sent message to sit
+                // at the top.
+                .modifier(AnchorsSentTurn(isOn: anchorsSends, viewport: sentTurnId == nil ? 0 : readingHeight))
+                .onGeometryChange(for: CGRect.self) { geo in
+                    geo.frame(in: .named(messageListSpace))
+                } action: { frame in
+                    updateLayout(proxy) {
+                        $0.contentMinY = frame.minY
+                        $0.contentHeight = frame.height
                     }
-                }
-                #endif
-                // A card brings a part of itself into view (Patch the
-                // Reward's track while a run plays, out of sight above the
-                // chip the student tapped): the least scroll that shows it,
-                // counted as the student's own move. On the next turn of the
-                // main queue: a card asks from `onChange`, in the update that
-                // resizes the part (Patch the Reward's panel opens its
-                // question), and the proxy scrolls to the part's laid-out
-                // frame: asked inside that update, it could aim at the frame
-                // from before it. (ScrollViewReader and its scrollTo are
-                // older than the iOS 17 target; nothing here is newer.)
-                .environment(\.interactiveScrollIntoView,
-                             InteractiveScrollAction(key: "lesson-list") { [scroll] id, animated in
-                                 scroll.policy.partJumped()
-                                 DispatchQueue.main.async {
-                                     if animated {
-                                         withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(id, anchor: nil) }
-                                     } else {
-                                         proxy.scrollTo(id, anchor: nil)
-                                     }
-                                 }
-                             })
-                .modifier(StudentScrollTracking { scrolling in
-                    scroll.policy.studentScrolling(scrolling)
-                })
-                .onGeometryChange(for: CGFloat.self) { geo in
-                    geo.size.height
-                } action: { height in
-                    var geometry = scroll.policy.geometry
-                    geometry.viewportHeight = height
-                    layoutChanged(geometry, proxy: proxy)
-                }
-
-                // The pill's own strip under the list, never over the text: as
-                // an overlay it covered a line of the reply it pointed past, and
-                // with the keyboard up a large share of what was visible.
-                if showsJumpPill {
-                    jumpToLatestPill(proxy: proxy)
-                        .frame(maxWidth: .infinity)
-                        .modifier(PillFadeIn(animated: !reduceMotion))
                 }
             }
-            // The list and the strip together: whether the pill fits is
-            // judged on this, which the strip doesn't change.
+            .coordinateSpace(.named(messageListSpace))
+            #if os(iOS)
+            .mask {
+                VStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.bottomFade)
+                }
+            }
+            #endif
+            #if os(macOS)
+            // Night Studio: the thread fades into the canvas over its last
+            // 18 pt instead of stopping at a hard edge (§2.8), and, under a
+            // lesson's part strip, over its first 22 pt: text passes under
+            // the strip and fades rather than being sliced by it.
+            .mask { NightScrollFade(top: nightFadesTop ? 22 : 0) }
+            // macOS 26: the toolbar's edge over the reader stays soft (it
+            // turned an opaque grey in a narrow window).
+            .nightSoftScrollEdge()
+            #endif
+            // Lesson 1.1's interactive keeps its opening for the thread,
+            // and every other card its state.
+            .environment(tokenizer)
+            .environment(interactives)
+            #if os(iOS)
+            // Its "Try it" jumps to its openings: a move of the
+            // student's own, as the Mac strip's jump to a part is.
+            .environment(\.lessonInteractiveJump, interactiveJump)
+            .onAppear {
+                interactiveJump.perform = { animated in
+                    scroll.policy.partJumped()
+                    withAnimation(animated ? .smooth(duration: 0.45) : nil) {
+                        proxy.scrollTo(LessonTokenizerCard.mapScrollID, anchor: .top)
+                    }
+                }
+            }
+            #endif
+            // A card brings a part of itself into view (Patch the
+            // Reward's track while a run plays, out of sight above the
+            // chip the student tapped): the least scroll that shows it,
+            // counted as the student's own move. On the next turn of the
+            // main queue: a card asks from `onChange`, in the update that
+            // resizes the part (Patch the Reward's panel opens its
+            // question), and the proxy scrolls to the part's laid-out
+            // frame: asked inside that update, it could aim at the frame
+            // from before it. (ScrollViewReader and its scrollTo are
+            // older than the iOS 17 target; nothing here is newer.)
+            .environment(\.interactiveScrollIntoView,
+                         InteractiveScrollAction(key: "lesson-list") { [scroll] id, animated in
+                             scroll.policy.partJumped()
+                             DispatchQueue.main.async {
+                                 if animated {
+                                     withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(id, anchor: nil) }
+                                 } else {
+                                     proxy.scrollTo(id, anchor: nil)
+                                 }
+                             }
+                         })
+            .modifier(StudentScrollTracking(watchesDrags: anchorsSends) { scrolling in
+                guard anchorsSends else { return scroll.policy.studentScrolling(scrolling) }
+                scroll.ask.studentScrolling(scrolling)
+                // Help that came while the list was moving.
+                if !scrolling { performAsk(scroll.ask.supportPlace, proxy: proxy) }
+            })
             .onGeometryChange(for: CGFloat.self) { geo in
                 geo.size.height
             } action: { height in
-                var geometry = scroll.policy.geometry
-                geometry.readingAreaHeight = height
-                layoutChanged(geometry, proxy: proxy)
+                if anchorsSends { readingHeight = height }
+                updateLayout(proxy) { $0.viewportHeight = height }
             }
+
+            // The pill's own strip under the list, never over the text: as
+            // an overlay it covered a line of the reply it pointed past, and
+            // with the keyboard up a large share of what was visible.
+            if anchorsSends ? askNews != nil : showsJumpPill {
+                jumpToLatestPill(proxy: proxy)
+                    .frame(maxWidth: .infinity)
+                    .modifier(PillFadeIn(animated: !reduceMotion))
+            }
+        }
+        // The list and the strip together: whether the pill fits is
+        // judged on this, which the strip doesn't change.
+        .onGeometryChange(for: CGFloat.self) { geo in
+            geo.size.height
+        } action: { height in
+            updateLayout(proxy) { $0.readingAreaHeight = height }
+        }
+    }
+
+    /// Where the list goes as the thread changes.
+    private func following(in content: some View, proxy: ScrollViewProxy) -> some View {
+        content
             // The chat is built with its thread already loaded (the Mac's
             // window each time its sidebar row is chosen; the iPhone on a
             // cold launch, on every Home → Chat, on a history thread): open
@@ -1262,6 +1368,11 @@ struct MessageListView: View {
             .task {
                 guard !openedAtLatest, !messages.isEmpty else { return }
                 openedAtLatest = true
+                if anchorsSends {
+                    // A first send draws the list with its turn already in it.
+                    guard sentTurnId == nil, let last = messages.last else { return }
+                    return turnChanged(isNewReply: Self.isNewReply(last), last: last, proxy: proxy)
+                }
                 _ = scroll.policy.latestMessageChanged(isNewReply: false)
                 for _ in 0..<8 {
                     try? await Task.sleep(for: .milliseconds(100))
@@ -1276,16 +1387,17 @@ struct MessageListView: View {
                 // Merc's empty placeholder means a reply is on its way (a
                 // send, Retry, Explain more, a lesson opener): glide down to
                 // it. Anything else is a thread that just loaded: jump.
-                let isNewReply = last.role == .assistant && last.content.isEmpty
-                    && last.status == .streaming
+                let isNewReply = Self.isNewReply(last)
+                if anchorsSends { return turnChanged(isNewReply: isNewReply, last: last, proxy: proxy) }
                 perform(scroll.policy.latestMessageChanged(isNewReply: isNewReply), proxy: proxy)
             }
             .onChange(of: messages.last?.content) { _, content in
                 // An empty placeholder is a new reply, handled just above.
-                guard let content, !content.isEmpty else { return }
+                guard !anchorsSends, let content, !content.isEmpty else { return }
                 perform(scroll.policy.latestMessageGrew(), proxy: proxy)
             }
             .onChange(of: threadEnd) { _, end in
+                guard !anchorsSends else { return }
                 perform(scroll.policy.footerChanged(latestIsBareFailure: end.latestIsBareFailure),
                         proxy: proxy)
             }
@@ -1295,23 +1407,48 @@ struct MessageListView: View {
             // back there.
             .onChange(of: coachActions == nil ? nil : LatestCardHost(messages: messages)) { old, new in
                 guard let old, let new, new.cardMovedIn(from: old) else { return }
+                if anchorsSends {
+                    // The written reply it left behind moved up by as much.
+                    if scroll.ask.restsAtTurn { afterLayout { performAsk(.showTurn(animated: false), proxy: proxy) } }
+                    return
+                }
                 perform(scroll.policy.cardFollowedExchange(), proxy: proxy)
             }
+    }
+
+    /// What VoiceOver hears, and what else a finished reply sets off.
+    private func announcing(in content: some View, proxy: ScrollViewProxy) -> some View {
+        content
             // VoiceOver hears a reply land or fail wherever its focus is
             // (AUD-23).
+            // A new message, or another thread: the achievement rows go.
+            .onChange(of: phase) { _, new in if new == .sending { settleEarned() } }
+            .onChange(of: messages.first?.id) { _, _ in settleEarned() }
+            // New chat, or a lesson closed: this view goes with its rows.
+            .onDisappear { settleEarned() }
             .onChange(of: phase) { old, new in
+                let cards = cardStates
+                if anchorsSends, new == .idle, old == .streaming || old == .sending,
+                   let last = messages.last, last.role == .assistant, !coveredTurns.contains(last.id) {
+                    scroll.ask.replyFinished(top: scroll.ask.geometry.latestMessageMinY)
+                    syncAskNews()
+                    afterLayout { performAsk(scroll.ask.supportPlace, proxy: proxy) }
+                }
                 if let line = ChatAnnouncement.afterPhaseChange(from: old, to: new, latest: messages.last,
                                                                 photoLimitNotice: photoLimitNotice,
-                                                                mayAskAgain: cardStates.values.contains(where: \.mayAskAgain)) {
+                                                                mayAskAgain: cards.values.contains(where: \.mayAskAgain),
+                                                                cardSaysIt: cards.values.contains { $0.pendingChoiceId != nil }) {
                     AccessibilityNotification.Announcement(line).post()
                 }
             }
-            // The cards too. Here, not in the card: it moves under Merc's
+            // The cards too. Here, not in the card: it can move under Merc's
             // follow-up as a new view, so it can't tell what changed.
             .onChange(of: cardStates) { old, new in
-                if let line = ChatAnnouncement.cardChanges(from: old, to: new, saysHeld: phase == .idle) {
+                if let line = ChatAnnouncement.cardChanges(from: old, to: new, saysHeld: phase == .idle)
+                    ?? ChatAnnouncement.quietEnd(from: old, to: new) {
                     AccessibilityNotification.Announcement(line).post()
                 }
+                if anchorsSends, let arrival = CardArrival(from: old, to: new) { cardArrived(arrival, proxy: proxy) }
             }
             .onChange(of: cardHelp) { old, new in
                 if let line = ChatAnnouncement.helpChange(from: old, to: new) {
@@ -1386,10 +1523,138 @@ struct MessageListView: View {
                 syncCoachPresence()
                 if toBottom { perform(.scrollToBottom(animated: false), proxy: proxy) }
             }
+    }
+
+    // MARK: The iPhone's Ask chat (`AskScrollPolicy`)
+
+    /// The choice turns their card shows (`CoachCardCover`).
+    private var coveredTurns: Set<UUID> {
+        guard let coachActions else { return [] }
+        return CoachCardCover.hidden(in: messages) { message in
+            message.coach.map { cardPresentation(message, card: $0, actions: coachActions).showsWords } ?? false
+        }
+    }
+
+    /// Of a long message only the last part stays above the reply.
+    private var sentTurnInset: CGFloat { max(0, sentTurnHeight - readingHeight * 0.4) }
+
+    /// Once the rows of this update have their places.
+    private func afterLayout(_ work: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(50))
+            work()
+        }
+    }
+
+    /// Merc's empty placeholder: a reply is on its way.
+    private static func isNewReply(_ last: ChatMessage) -> Bool {
+        last.role == .assistant && last.content.isEmpty && last.status == .streaming
+    }
+
+    /// The latest message is another one: a turn of the student's, or a
+    /// thread that was opened.
+    private func turnChanged(isNewReply: Bool, last: ChatMessage, proxy: ScrollViewProxy) {
+        guard isNewReply else {
+            sentTurnId = nil
+            let action = scroll.ask.loaded()
+            syncAskNews()
+            return afterLayout { performAsk(action, proxy: proxy) }
+        }
+        // Their words are sent: the keyboard gives the reading area back.
+        hideKeyboard()
+        // A tapped option is marked on the card, where the student is.
+        if coveredTurns.contains(last.id) {
+            scroll.ask.usedCard()
+            return syncAskNews()
+        }
+        let asked = messages.dropLast().last
+        let turnId = asked?.role == .user ? asked?.id ?? last.id : last.id
+        sentTurnHeight = scroll.rowHeights[turnId] ?? 0
+        sentTurnId = turnId
+        let action = scroll.ask.sent()
+        syncAskNews()
+        afterLayout { performAsk(action, proxy: proxy) }
+    }
+
+    private func cardArrived(_ arrival: CardArrival, proxy: ScrollViewProxy) {
+        afterLayout {
+            scroll.newsCard = arrival.messageId
+            performAsk(scroll.ask.cardChanged(arrival.part, frame: scroll.cardParts[arrival.messageId]?[arrival.part]),
+                       proxy: proxy)
+            syncAskNews()
+        }
+    }
+
+    private func syncAskNews() {
+        let news = scroll.ask.showsPill ? scroll.ask.news : nil
+        if news != askNews { askNews = news }
+    }
+
+    /// The card the student can answer now.
+    private var openCardId: UUID? {
+        guard let id = activeCoachMessageId,
+              messages.last(where: { $0.id == id })?.coach?.status == .open else { return nil }
+        return id
+    }
+
+    /// What the card can do, with the list told that the student is there.
+    private func noticingUse(_ actions: CoachCardActions) -> CoachCardActions {
+        guard anchorsSends else { return actions }
+        let used: () -> Void = {
+            scroll.ask.usedCard()
+            syncAskNews()
+        }
+        var noticing = actions
+        noticing.answerChoice = { used(); actions.answerChoice($0, $1) }
+        noticing.answerText = { used(); actions.answerText($0, $1) }
+        noticing.help = { used(); actions.help($0, $1) }
+        noticing.resend = { used(); actions.resend($0) }
+        return noticing
+    }
+
+    /// `card`: the one a `.reveal` is about, when it isn't the pill's.
+    private func performAsk(_ action: AskScrollPolicy.Action, card: UUID? = nil, proxy: ScrollViewProxy) {
+        let glide: Animation? = reduceMotion ? nil : .easeOut(duration: 0.3)
+        switch action {
+        case .none: break
+        case .showTurn(let animated):
+            withAnimation(animated ? glide : nil) { proxy.scrollTo(SentTurnMark.id, anchor: .top) }
+        case .reveal(let part, let fromTop):
+            guard let card = card ?? scroll.newsCard else { return }
+            withAnimation(glide) { proxy.scrollTo(part.scrollID(card), anchor: fromTop ? .top : nil) }
+        case .scrollToEnd:
+            proxy.scrollTo(Self.bottomID, anchor: .bottom)
+        case .keepEndInView:
+            proxy.scrollTo(Self.bottomID, anchor: nil)
+        case .showSupport(let fromTop):
+            guard let id = messages.last(where: \.needsSupport)?.id else { return }
+            proxy.scrollTo(Self.supportMarkId(id), anchor: fromTop ? .top : nil)
         }
     }
 
     /// A new layout of the list (content or reading area) arrived.
+    private func updateLayout(_ proxy: ScrollViewProxy, _ change: (inout MessageListGeometry) -> Void) {
+        guard anchorsSends else {
+            var geometry = scroll.policy.geometry
+            change(&geometry)
+            return layoutChanged(geometry, proxy: proxy)
+        }
+        var geometry = scroll.ask.geometry
+        change(&geometry)
+        // Only a list that gets shorter can hide the question.
+        let open = geometry.viewportHeight < scroll.ask.geometry.viewportHeight ? openCardId : nil
+        if scroll.ask.geometryChanged(geometry, roomBelow: max(0, geometry.contentHeight - scroll.threadHeight),
+                                      lead: open.flatMap { scroll.cardParts[$0]?[.lead] }) {
+            afterLayout {
+                let open = openCardId
+                performAsk(scroll.ask.settle(lead: open.flatMap { scroll.cardParts[$0]?[.lead] }), card: open, proxy: proxy)
+            }
+        }
+        scroll.ask.noteSeen(lead: scroll.newsCard.flatMap { scroll.cardParts[$0]?[.lead] },
+                            replyTop: geometry.latestMessageMinY)
+        syncAskNews()
+    }
+
     private func layoutChanged(_ geometry: MessageListGeometry, proxy: ScrollViewProxy) {
         perform(scroll.policy.geometryChanged(geometry), proxy: proxy)
         if coach != nil,
@@ -1495,9 +1760,11 @@ struct MessageListView: View {
     #else
     private func jumpToLatestPill(proxy: ScrollViewProxy) -> some View {
         Button {
-            jumpToLatest(proxy: proxy)
+            guard askNews != nil else { return jumpToLatest(proxy: proxy) }
+            performAsk(scroll.ask.pillTapped(lead: scroll.newsCard.flatMap { scroll.cardParts[$0]?[.lead] }), proxy: proxy)
+            syncAskNews()
         } label: {
-            Label("Jump to latest", systemImage: "arrow.down")
+            Label(askNews?.label ?? "Jump to latest", systemImage: "arrow.down")
                 .font(BrandFont.caption.weight(.semibold))
                 .foregroundStyle(BrandColor.accentText)
                 .padding(.vertical, BrandSpacing.sm)
@@ -1506,16 +1773,16 @@ struct MessageListView: View {
                 .overlay(Capsule().strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1))
                 // No shadow: the iPhone is dark only, and Night casts none
                 // in dark (SPEC.md §2.6). The stroke carries the edge.
+                .tapTarget()
         }
         .buttonStyle(.plain)
-        .frame(minHeight: 44)
         .padding(.vertical, BrandSpacing.xxs)
         // Chrome that takes reading space: it stops growing at xxxLarge so
         // at accessibility sizes its strip stays small (long-press shows it
         // large).
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer()
-        .accessibilityHint("Scrolls to the newest message")
+        .accessibilityHint(askNews?.hint ?? "Scrolls to the newest message")
     }
 
     #endif
@@ -1542,27 +1809,6 @@ struct MessageListView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, BrandSpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(introAccessibilityLabel)
-    }
-
-    #else
-    private var coachIntro: some View {
-        VStack(spacing: BrandSpacing.sm) {
-            MercMascot(.idle, size: 84, emphasis: .softGlow,
-                       mood: mercMood, activity: mercActivity,
-                       idleAntics: true, pokeable: true)
-                .accessibilityHidden(true)
-            if let introLine {
-                Text(introLine)
-                    .font(.system(.footnote, design: .rounded).weight(.semibold))
-                    .foregroundStyle(BrandColor.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, BrandSpacing.xs)
-        .padding(.bottom, BrandSpacing.sm)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(introAccessibilityLabel)
     }
@@ -1601,9 +1847,9 @@ struct MessageListView: View {
                     .foregroundStyle(retrySecondsLeft == nil ? BrandColor.accentText : BrandColor.textSecondary)
                     .clipShape(Capsule())
                     .macHoverHighlight(cornerRadius: 999)
+                    .tapTarget()
             }
             .disabled(retrySecondsLeft != nil)
-            .frame(minHeight: 44)
             #if os(macOS)
             .help("Try again (⌘R)")
             #endif
@@ -1622,9 +1868,8 @@ struct MessageListView: View {
     /// without re-typing. Wires to `ChatViewModel.explainMore()` which
     /// re-issues the chat request with `responseMode = .deep`.
     ///
-    /// In the free chat the chip leads-aligns with the assistant bubble's
-    /// text edge (past the Merc avatar) so it reads as part of Merc's turn;
-    /// lessons have no avatar column, so it stays centered there.
+    /// In the free chat the chip leads-aligns with Merc's text, so it reads as
+    /// part of his turn; in lessons it stays centered.
     #if os(macOS)
     private var explainMoreFooter: some View {
         // Night Studio: the real reply chips, as floating chrome under the
@@ -1647,20 +1892,15 @@ struct MessageListView: View {
     #else
     private var explainMoreFooter: some View {
         HStack {
-            if !alignsWithAvatar { Spacer() }
-            followUpChip("Explain more", systemImage: "text.alignleft", action: onExplainMore)
-                .accessibilityHint("Asks Mercurius to expand on the previous answer in more depth")
-            // "Quiz me" appears once the conversation has enough substance to
-            // quiz on (two student turns) — the reading turns into doing.
-            if let onQuizMe, Self.studentTurnCount(messages) >= 2 {
-                followUpChip("Quiz me", systemImage: "checklist", action: onQuizMe)
-                    .accessibilityHint("Generates a short quiz from this conversation")
+            if lessonStyle { Spacer() }
+            // Side by side, or stacked at the largest text sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack { followUpChips }
+                VStack(alignment: .leading) { followUpChips }
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
-        .padding(.leading, alignsWithAvatar
-            ? BrandSpacing.lg + ChatAvatarMetrics.footprint + BrandSpacing.sm
-            : 0)
+        .padding(.leading, lessonStyle ? 0 : BrandSpacing.lg)
         .padding(.top, BrandSpacing.xs)
         .padding(.bottom, BrandSpacing.sm)
     }
@@ -1691,30 +1931,46 @@ struct MessageListView: View {
     /// Merc's follow-up to a tap says only what the card right under it says
     /// too: the card has the words, and the bubble isn't drawn.
     private func cardRepeats(_ message: ChatMessage, owner: ChatMessage?) -> Bool {
+        // (A tapped option's follow-up isn't drawn at all: `coveredTurns`.)
         guard let owner, owner.id != message.id, let card = owner.coach, let coachActions,
               message.status == .idle else { return false }
         return cardPresentation(owner, card: card, actions: coachActions).showsWords && CoachCardFace(card).says(message.content)
     }
 
     /// The help card just came in: put it in view (its top, when it is taller
-    /// than the list), with the keyboard out of its way. No motion.
+    /// than the list), with the keyboard out of its way. No motion. Ask then
+    /// keeps it there while the reply above it is written.
     private func showSupportCard(under id: UUID, proxy: ScrollViewProxy) {
-        #if os(iOS)
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        #endif
+        hideKeyboard()
+        if anchorsSends {
+            scroll.ask.supportArrived()
+            syncAskNews()
+        }
         Task {
             // Once laid out, and again once the keyboard is gone.
             for wait in [50, 400] {
                 try? await Task.sleep(for: .milliseconds(wait))
+                if anchorsSends {
+                    performAsk(scroll.ask.supportPlace, proxy: proxy)
+                    continue
+                }
                 proxy.scrollTo(Self.supportCardId(id), anchor: .top)
             }
         }
     }
 
+    private func hideKeyboard() {
+        #if os(iOS)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+    }
+
     private static func supportCardId(_ id: UUID) -> String { "crisis-card-\(id)" }
+    /// The card and a little below it, clear of the fade at the list's foot.
+    private static func supportMarkId(_ id: UUID) -> String { "crisis-mark-\(id)" }
 
     /// The help card under a reply the server read as a crisis.
-    private func supportCard(for message: ChatMessage) -> some View {
+    private func supportCard(for message: ChatMessage, proxy: ScrollViewProxy) -> some View {
         CrisisResourcesCard()
             .frame(maxWidth: 560, alignment: .leading)
             #if os(macOS)
@@ -1724,6 +1980,17 @@ struct MessageListView: View {
             #endif
             .padding(.vertical, BrandSpacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .top) {
+                Color.clear
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(messageListSpace)) } action: { frame in
+                        guard anchorsSends, message.id == messages.last?.id else { return }
+                        if scroll.ask.supportMoved(to: frame) {
+                            afterLayout { performAsk(scroll.ask.supportPlace, proxy: proxy) }
+                        }
+                    }
+                    .id(Self.supportMarkId(message.id))
+                    .padding(.bottom, -12)
+            }
             .id(Self.supportCardId(message.id))
     }
 
@@ -1734,13 +2001,11 @@ struct MessageListView: View {
             let presentation = cardPresentation(message, card: card, actions: coachActions)
             if presentation.style != .hidden {
                 MercAsksCard(messageId: message.id, card: card, presentation: presentation,
-                             actions: coachActions, isRetrying: cardsRetrying.contains(message.id),
-                             helpProgress: cardHelp[message.id])
+                             actions: noticingUse(coachActions), isRetrying: cardsRetrying.contains(message.id),
+                             helpProgress: cardHelp[message.id],
+                             onPartMoved: { part, frame in scroll.cardParts[message.id, default: [:]][part] = frame })
                     .frame(maxWidth: 560, alignment: .leading)
-                    .padding(.leading, alignsWithAvatar
-                        ? BrandSpacing.lg + ChatAvatarMetrics.footprint + BrandSpacing.sm
-                        : BrandSpacing.lg)
-                    .padding(.trailing, BrandSpacing.lg)
+                    .padding(.horizontal, BrandSpacing.lg)
                     .padding(.top, BrandSpacing.xs)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id("merc-asks-\(message.id)")
@@ -1785,7 +2050,20 @@ struct MessageListView: View {
         return Int(scalar.value) - 65
     }
 
-    /// The follow-up capsule chip ("Explain more" / "Quiz me") — one shared
+    #if os(iOS)
+    @ViewBuilder private var followUpChips: some View {
+        followUpChip("Explain more", systemImage: "text.alignleft", action: onExplainMore)
+            .accessibilityHint("Asks Mercurius to expand on the previous answer in more depth")
+        // "Quiz me" appears once the conversation has enough substance to
+        // quiz on (two student turns) — the reading turns into doing.
+        if let onQuizMe, Self.studentTurnCount(messages) >= 2 {
+            followUpChip("Quiz me", systemImage: "checklist", action: onQuizMe)
+                .accessibilityHint("Generates a short quiz from this conversation")
+        }
+    }
+    #endif
+
+    /// The follow-up chip ("Explain more" / "Quiz me") — one shared
     /// style so siblings can't drift.
     private func followUpChip(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -1793,16 +2071,17 @@ struct MessageListView: View {
                 .font(BrandFont.caption)
                 .padding(.vertical, BrandSpacing.sm)
                 .padding(.horizontal, BrandSpacing.md)
-                .background(BrandColor.surface)
                 .foregroundStyle(BrandColor.accentText)
+                // Drawn behind the words, never clipping them: at the largest
+                // text sizes they take several lines.
+                .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg))
                 .overlay(
-                    Capsule()
+                    RoundedRectangle(cornerRadius: BrandRadius.lg)
                         .strokeBorder(BrandColor.accent.opacity(0.4), lineWidth: 1)
                 )
-                .clipShape(Capsule())
-                .macHoverHighlight(cornerRadius: 999)
+                .macHoverHighlight(cornerRadius: BrandRadius.lg)
+                .tapTarget()
         }
-        .frame(minHeight: 44)
         .accessibilityLabel(title)
     }
 

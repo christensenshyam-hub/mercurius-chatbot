@@ -329,6 +329,12 @@
       "dependencies" : [
         {
           "byName" : [
+            "DesignSystem",
+            null
+          ]
+        },
+        {
+          "byName" : [
             "NetworkingKit",
             null
           ]

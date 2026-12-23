@@ -144,13 +144,12 @@ struct ChatInputBar: View {
                 }
                 photoButton
 
-                // The placeholder in the secondary text token, not the
-                // system's faint one (1.7:1 in light mode): in a lesson it
-                // is the instruction (AUD-44). 4.7:1 light, 6.3:1 dark on
-                // the field.
+                // The placeholder in its own token, not the system's faint
+                // one (1.7:1 in light mode): in a lesson it is the
+                // instruction (AUD-44).
                 let prompt = Self.placeholder(placeholder, compact: compactPlaceholder, at: dynamicTypeSize)
                 TextField(text: $text,
-                          prompt: Text(prompt).foregroundStyle(BrandColor.textSecondary),
+                          prompt: Text(prompt).foregroundStyle(BrandColor.placeholder),
                           axis: .vertical) {
                     Text(prompt)
                 }
@@ -485,8 +484,8 @@ struct ChatInputBar: View {
                 .font(.system(size: 22, weight: .regular))
                 .foregroundStyle(attachDisabled ? BrandColor.textSecondary.opacity(0.5) : BrandColor.accent)
                 .frame(width: 36, height: 36)
+                .tapTarget()
         }
-        .frame(minWidth: 44, minHeight: 44)
         .disabled(attachDisabled)
         .accessibilityLabel(showsCamera ? "Photo library" : "Attach photo")
     }
@@ -505,9 +504,9 @@ struct ChatInputBar: View {
                 .font(.system(size: 21, weight: .regular))
                 .foregroundStyle(attachDisabled ? BrandColor.textSecondary.opacity(0.5) : BrandColor.accent)
                 .frame(width: 36, height: 36)
+                .tapTarget()
         }
         .buttonStyle(.plain)
-        .frame(minWidth: 44, minHeight: 44)
         .disabled(attachDisabled)
         .accessibilityLabel("Take a photo")
         .accessibilityHint("Opens the camera to snap a problem")
@@ -595,6 +594,7 @@ struct ChatInputBar: View {
                         .resizable()
                         .frame(width: 36, height: 36)
                         .foregroundStyle(BrandColor.textSecondary)
+                        .tapTarget()
                 }
                 .accessibilityLabel("Stop replying")
                 #if os(macOS)
@@ -616,6 +616,7 @@ struct ChatInputBar: View {
                         .shadow(color: BrandColor.accent.opacity(0.5), radius: 9, y: 6)
                         #endif
                         .opacity(canSend ? 1 : 0.45)
+                        .tapTarget()
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -628,6 +629,7 @@ struct ChatInputBar: View {
                         .resizable()
                         .frame(width: 36, height: 36)
                         .foregroundStyle(canSend ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                        .tapTarget()
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -636,7 +638,6 @@ struct ChatInputBar: View {
                 #endif
             }
         }
-        .frame(minWidth: 44, minHeight: 44)
     }
 
     private var canSend: Bool {
