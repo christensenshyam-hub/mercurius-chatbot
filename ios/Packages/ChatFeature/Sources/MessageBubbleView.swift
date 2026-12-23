@@ -584,14 +584,14 @@ struct MessageBubbleView: View {
             if merc == nil {
                 TypingDots(animated: !reduceMotion)
             }
-            Text(replyWait.text)
+            Text(ReplyWait.line(replyWait.text, about: message.speaker))
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(replyWait.accessibilityLabel)
-        .announcesReplyWait(replyWait)
+        .accessibilityLabel(ReplyWait.line(replyWait.accessibilityLabel, about: message.speaker))
+        .announcesReplyWait(replyWait, by: message.speaker)
     }
 
     private func failureLabel(_ reason: String) -> some View {

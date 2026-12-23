@@ -117,7 +117,7 @@ Seconds are full / short. Ambient moves mirror a real state, so they have no sho
 | 1 | Hover (listening) | Both arms down, eyes on the student; breathes over planted feet, blinks 4 to 7 s apart, looks about at uneven intervals. With an open card he holds the asking pose: upright, both hands open, one held out toward the question | The pose | – |
 | 1 | The Dash | Up from the composer to his place, with the trail; where the reply is in the way he rises at his place, looking toward the new bubble | Fades in | 0.45 / 0.32 |
 | 1 | Thinking | Head tipped 10 degrees and up toward the question, his chin on one hand and that elbow in the other, wings back; held. After 3 s he looks the other way now and then. No sparks | The pose | 0.26 to get there |
-| 1 | Writing | One perk of the wings, then leaning over the reply, one hand on his hip and the other showing the words; only that hand follows the text | The pose | 0.22 to get there |
+| 1 | Writing | One perk of the wings, then leaning over the reply, one hand on his hip and the other showing the words; then still | The pose | 0.22 to get there |
 | 1 | Special delivery | 0–80 ms sights the card and dips; 80–270 off along a shallow arc, wings back, feet trailing; 270–350 wings open to brake; 350–460 feet fixed, knees give. His new size is reached in the air. Options 60 ms apart, tappable at once | Out in one place, in at the other | 0.55 / 0.55 |
 | 1 | …below the fold | He fades where he was; `MercPeek` comes up once over the bottom edge beside the pill | Fades out, fades in | 0.3 / 0.2 |
 | 1 | Wing flare | Up to 62 points, hands on his hips, a nod and one wing up, 8 or 6 feathers; back to his size. After a finished lesson: both arms up | The proud pose for 0.6 s | 0.62 / 0.5 |

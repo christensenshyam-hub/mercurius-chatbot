@@ -26,6 +26,9 @@ struct ReplyWaitTests {
         #expect(ReplyWait.writing.text == "Merc is writing…")
 
         #expect(ReplyWait.thinking.accessibilityLabel == "Merc is thinking")
+        #expect(ReplyWait.line(ReplyWait.thinking.text, about: .mars) == "Mars is thinking…")
+        #expect(ReplyWait.line(ReplyWait.thinking.text, about: .merc) == "Merc is thinking…")
+        #expect(ReplyWait.line(ReplyWait.stillThinking.text, about: .mars) == "Still thinking…")
         #expect(ReplyWait.stillThinking.accessibilityLabel == "Merc is still thinking")
         #expect(ReplyWait.takingLonger.accessibilityLabel == "Merc is taking a little longer than usual")
         #expect(ReplyWait.writing.accessibilityLabel == "Merc is writing")

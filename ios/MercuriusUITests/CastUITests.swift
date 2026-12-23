@@ -20,6 +20,11 @@ final class CastUITests: XCTestCase {
             "-MercMotionProbe", "YES",
         ] + (stub ? ["-StubRelay", "-EphemeralSession", "YES", "-Coach", "YES", "-Flag_commitFirst", "NO"] : []) + extra
         app.launch()
+        // Straight after an install the simulator can start the app twice and
+        // keep the start without the arguments, which is then a new student's.
+        if app.descendants(matching: .any).matching(identifier: "onboarding.ageField").firstMatch.waitForExistence(timeout: 3) {
+            XCTContext.runActivity(named: "The launch arguments were lost: launched again") { _ in app.launch() }
+        }
         return app
     }
 
@@ -160,6 +165,7 @@ final class CastUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
         }
         let before = greetings()
+        XCTAssertEqual(before, 1, "once for the cold open")
         leaveAndReturn()
         XCTAssertEqual(greetings(), before + 1)
         shot("return")

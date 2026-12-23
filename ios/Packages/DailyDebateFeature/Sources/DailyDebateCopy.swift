@@ -52,7 +52,11 @@ enum DailyDebateCopy {
     static let composerHint = "One or two sentences. Answer Merc's last point."
     static let send = "Send"
     static let sendHint = "Sends your argument. Merc scores it and argues back."
+    #if os(iOS)
+    static let thinking = "Mars is thinking…"
+    #else
     static let thinking = "Merc is thinking…"
+    #endif
     static let slow = "Still thinking. On a slow connection this can take a little while. Your argument is safe."
     static let seeScore = "See your score"
     static let retry = "Retry"
