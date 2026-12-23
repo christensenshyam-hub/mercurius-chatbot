@@ -140,9 +140,10 @@ enum RequestedClue {
     /// they are on their way.
     static func shows(in messages: [ChatMessage]) -> Bool {
         guard let card = messages.last(where: { $0.coach != nil })?.coach, card.status == .open, !card.isInvalidated,
-              card.pendingChoiceId == nil, let turn = card.card?.turn else { return false }
-        guard let last = card.picks?.max(by: { $0.step < $1.step }) else { return false }
-        return last.result == .unsure && turn > 1
+              card.pendingChoiceId == nil, let turn = card.card?.turn,
+              let last = card.picks?.max(by: { $0.step < $1.step }) else { return false }
+        // A typed answer since then moved the turn on.
+        return last.result == .unsure && turn == last.step
     }
 
     /// Under a practice miss.

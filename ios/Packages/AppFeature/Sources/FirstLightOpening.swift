@@ -80,8 +80,18 @@ struct FirstLightLaunch: Equatable {
             default: return .never
             }
         }
-        let own = ["-UITests", "-GateStep", "-consentVersion", "-hasSeenOnboarding", "-StubRelay", "-ResetConsent"]
-        return own.contains(where: arguments.contains) ? .never : .automatic
+        return setsItselfUp(arguments) ? .never : .automatic
+    }
+
+    private static func setsItselfUp(_ arguments: [String]) -> Bool {
+        ["-UITests", "-GateStep", "-consentVersion", "-hasSeenOnboarding", "-StubRelay", "-ResetConsent"].contains(where: arguments.contains)
+    }
+
+    /// Such a launch has no hello again either (`MercReturn`), unless it asks:
+    /// `-MercReturn YES`.
+    static func returnIsOff(_ arguments: [String]) -> Bool {
+        if let i = arguments.firstIndex(of: "-MercReturn"), arguments.indices.contains(i + 1) { return arguments[i + 1] != "YES" }
+        return setsItselfUp(arguments)
     }
     #endif
 }

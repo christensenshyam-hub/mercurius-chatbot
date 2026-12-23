@@ -21,6 +21,7 @@ public struct ChatView: View {
     /// This thread's Merc. What the chat is really doing moves him
     /// (`MercChatSnapshot`); no view does it itself.
     @State private var merc = MercMotion()
+    @State private var isTyping = false
     #endif
     /// The host has something over this view (History, Progress).
     private let isCovered: Bool
@@ -290,6 +291,9 @@ public struct ChatView: View {
         .overlay(alignment: .bottom) { Color.clear.frame(height: 1).mercSpot(.composer).allowsHitTesting(false) }
         .mercStage(merc)
         .mercSkipsOnTouch(merc)
+        .mercGreetsReturn(merc) {
+            !isCovered && activeSheet == nil && !isTyping && model.phase == .idle && !mercSnapshot.isQuiet
+        }
         #endif
     }
 
@@ -591,6 +595,7 @@ public struct ChatView: View {
     }
 
     private func composerFocusChanged(_ focused: Bool) {
+        isTyping = focused
         if !mercSnapshot.isQuiet { merc.send(.composerFocused(focused)) }
     }
     #else

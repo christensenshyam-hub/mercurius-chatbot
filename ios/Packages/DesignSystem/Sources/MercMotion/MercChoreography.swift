@@ -472,8 +472,12 @@ enum MercChoreography {
         let route = scene.take?.route ?? MercRoute.plan(play, scene)
         switch route.way {
         case .stay:
-            // No clear sky: the leaves draw themselves while he watches.
-            return play.move == .laurelFlight ? act(play, rest: rest, scene) : hop(play, t: t, rest: rest, scene)
+            guard play.move == .laurelFlight else { return hop(play, t: t, rest: rest, scene) }
+            // No clear sky: the leaves draw themselves while he watches, from
+            // the size and pose he has.
+            let f = act(play, rest: rest, scene)
+            guard let take = scene.take, let leaving = take.leaving(on: scene.map) else { return f }
+            return .mix(leaving, f, scene.now - take.at, over: MercSpec.blend(into: play.move))
         // The place he leaves may be scrolling: he goes with it.
         case .local: return handOver(play, t: t, from: scene.take?.leaving(on: scene.map), rest: rest)
         case .fly: return play.move == .laurelFlight ? laurel(play, t: t, route: route, rest: rest, scene)
@@ -597,13 +601,7 @@ enum MercChoreography {
 
     /// Up over the skill's name, round it in one smooth bank, and home.
     private static func laurel(_ play: MercPlay, t: Double, route: MercRoute, rest: MercFigure, _ scene: Scene) -> MercFigure {
-        guard let path = route.laurel else {
-            // No name on the page to fly round: where he stands, and from the
-            // size and pose he has.
-            let f = act(play, rest: rest, scene)
-            guard let take = scene.take, let leaving = take.leaving(on: scene.map) else { return f }
-            return .mix(leaving, f, scene.now - take.at, over: MercSpec.blend(into: play.move))
-        }
+        guard let path = route.laurel else { return act(play, rest: rest, scene) }
         let end = MercRoute.window(play.move).end
         let u = ease(t / end)
         var f = rest

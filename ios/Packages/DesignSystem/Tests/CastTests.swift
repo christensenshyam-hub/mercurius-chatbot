@@ -236,3 +236,66 @@ struct MercReturnTests {
     @Test("It has no haptic")
     func silent() { #expect(MercHaptic.haptic(for: .returned) == nil) }
 }
+
+@Suite("Hello again, once per opening")
+@MainActor
+struct MercReturnOwnerTests {
+    private func settle() async { try? await Task.sleep(for: .milliseconds(120)) }
+    private func owner(isOff: Bool = false) -> MercReturn { MercReturn(isOff: isOff, settles: .milliseconds(10)) }
+
+    @Test("A cold opening and each real return, once, however often the app says it is active")
+    func once() async {
+        let merc = owner()
+        merc.cameForward()
+        merc.opened(isActive: true)
+        merc.cameForward()
+        await settle()
+        #expect(merc.count == 1)
+        // A permission dialog, Control Center: never in the background.
+        merc.cameForward()
+        merc.cameForward()
+        await settle()
+        #expect(merc.count == 1)
+        merc.wentAway()
+        merc.wentAway()
+        merc.cameForward()
+        merc.cameForward()
+        await settle()
+        #expect(merc.count == 2)
+    }
+
+    @Test("A link before or just after the return, or First Light, takes that opening's greeting, not the next")
+    func skipped() async {
+        let merc = owner()
+        merc.skip()
+        merc.opened(isActive: true)
+        await settle()
+        #expect(merc.count == 0)
+        merc.wentAway()
+        merc.cameForward()
+        merc.skip()
+        await settle()
+        #expect(merc.count == 0)
+        merc.wentAway()
+        merc.cameForward()
+        await settle()
+        #expect(merc.count == 1)
+    }
+
+    @Test("Left again before the page is still: nothing plays behind the student's back")
+    func leftAgain() async {
+        let merc = owner()
+        merc.opened(isActive: true)
+        merc.wentAway()
+        await settle()
+        #expect(merc.count == 0)
+    }
+
+    @Test("Off, it says nothing")
+    func off() async {
+        let merc = owner(isOff: true)
+        merc.opened(isActive: true)
+        await settle()
+        #expect(merc.count == 0)
+    }
+}

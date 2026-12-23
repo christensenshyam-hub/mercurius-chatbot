@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import Testing
 @testable import LessonPlayer
@@ -179,5 +180,20 @@ struct ActionPlanTests {
         let plan = ActionPlan(machine: m)
         #expect(plan.primary.busy && !plan.primary.enabled)
         #expect(plan.secondary?.action == .cancelEvaluation)
+    }
+}
+
+
+@Suite("Whose step it is")
+struct PlayerCastTests {
+    @Test("Mina has the evidence steps of the evidence lesson, and only those")
+    func owners() throws {
+        let lesson = try #require(LessonCatalog.library.latest(lessonId: "u1_l3"))
+        let hers = lesson.steps.filter { PlayerCast.owner(lessonId: lesson.lessonId, step: $0) == .mina }.map(\.id)
+        #expect(hers == ["claim-state", "testable-claim", "best-check", "excerpt", "transfer"])
+        // Every named step exists.
+        #expect(PlayerCast.evidenceSteps["u1_l3"]?.isSubset(of: Set(lesson.steps.map(\.id))) == true)
+        let basics = try #require(LessonCatalog.library.latest(lessonId: "b1_l1"))
+        #expect(basics.steps.allSatisfy { PlayerCast.owner(lessonId: basics.lessonId, step: $0) == .merc })
     }
 }

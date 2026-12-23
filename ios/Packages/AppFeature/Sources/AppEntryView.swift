@@ -367,7 +367,8 @@ struct AppEntryView: View {
                 #endif
                 #if os(iOS)
                 // A tapped review reminder opens Study, where the review is.
-                NotificationRouter.shared.onOpenStudy = {
+                NotificationRouter.shared.onOpenStudy = { [onLink] in
+                    onLink()
                     entryTab = .study
                     requestedTab = .study
                     hasEnteredApp = true

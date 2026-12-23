@@ -36,6 +36,16 @@ public struct RootView: View {
 
     /// First Light, while it covers the first screen (`FirstLightLaunch`).
     @State private var opening: FirstLightRun?
+    #if os(iOS)
+    /// Merc's short hello on every later open. Never on one with First Light.
+    @State private var mercReturn: MercReturn = {
+        #if DEBUG
+        MercReturn(isOff: FirstLightLaunch.returnIsOff(ProcessInfo.processInfo.arguments))
+        #else
+        MercReturn()
+        #endif
+    }()
+    #endif
     /// The app was left since it opened: too late for an opening.
     @State private var wasLeft = false
     /// Nil until the gate has read the age range. Until then a launch that
@@ -232,8 +242,13 @@ public struct RootView: View {
     }
     #endif
 
-    /// A link goes where it asks: First Light is over.
-    private func endOpening() { opening?.finish(.interrupted) }
+    /// A link goes where it asks: First Light is over, and nobody waves.
+    private func endOpening() {
+        opening?.finish(.interrupted)
+        #if os(iOS)
+        mercReturn.skip()
+        #endif
+    }
 
     @ViewBuilder private var mainBody: some View {
         ZStack {
@@ -275,9 +290,13 @@ public struct RootView: View {
         }
         // An access check comes first, and an app that was left opens on the
         // real screen. A link ends it too (`AppEntryView.onLink`).
-        .onChange(of: env.gate.ageLock.isStopped) { _, stopped in if stopped { opening?.finish(.interrupted) } }
-        .onChange(of: env.pendingLessonId) { _, id in if id != nil { opening?.finish(.interrupted) } }
+        .onChange(of: env.gate.ageLock.isStopped) { _, stopped in if stopped { endOpening() } }
+        .onChange(of: env.pendingLessonId) { _, id in if id != nil { endOpening() } }
+        .onChange(of: env.pendingDailyDebate) { _, isPending in if isPending { endOpening() } }
+        .environment(\.mercReturn, mercReturn)
         .onChange(of: scenePhase) { old, phase in
+            if phase == .background { mercReturn.wentAway() }
+            if phase == .active { mercReturn.cameForward() }
             guard phase == .background || (old == .active && phase != .active) else { return }
             wasLeft = true
             opening?.finish(.interrupted)
@@ -418,6 +437,8 @@ public struct RootView: View {
         if case .ready = result {
             let gateShows = gateShowsAtLaunch
             if startsFirstLight(gateShows: gateShows) {
+                mercReturn.skip()
+                mercReturn.opened(isActive: false)
                 bootstrapState = .ready
                 return
             }
@@ -433,6 +454,10 @@ public struct RootView: View {
                                                    landsOnAsk: AppEntryView.landsOnAsk(env: env))
         }
         bootstrapState = result
+        if case .ready = result {
+            if LaunchRoute.isRouted { mercReturn.skip() }
+            mercReturn.opened(isActive: scenePhase == .active)
+        }
         #endif
     }
 

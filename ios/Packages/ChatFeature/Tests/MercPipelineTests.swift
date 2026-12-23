@@ -215,6 +215,46 @@ struct MercCardPipelineTests {
         #expect(events(open, answered("a", .incorrect, status: .explained, resolution: resolution(by: .merc, firstTry: false))) == [.cardClosed])
     }
 
+    /// Sol's turn (`RequestedClue`): a structured pick, never the words.
+    @Test("The clue belongs to \"I'm not sure\", from when it is on the page until the next answer")
+    func requestedClue() {
+        func shows(_ card: CoachCardState, after: [ChatMessage] = []) -> Bool {
+            RequestedClue.shows(in: [ChatMessage(role: .user, content: "Q"), ChatMessage(role: .assistant, content: "A", coach: card)] + after)
+        }
+        let clue = answered("unsure", .unsure, status: .open)
+        #expect(shows(clue))
+        #expect(!shows(CoachCardStateTests.openState()))
+        #expect(!shows(answered("a", .incorrect, status: .open)), "a miss is not a request")
+        #expect(!shows(answered("unsure", .unsure, status: .explained)), "nothing left to look for")
+        var asked = CoachCardStateTests.openState()
+        _ = asked.beginReply(serverMessageId: "m17", choiceId: "unsure", text: nil, submissionId: "s1")
+        #expect(!shows(asked), "not before it has come")
+        var next = clue, away = clue
+        _ = next.beginReply(serverMessageId: "m17", choiceId: "b", text: nil, submissionId: "s2")
+        away.dismiss()
+        #expect(!shows(next) && !shows(away))
+        // A newer card has the page.
+        #expect(!shows(clue, after: [ChatMessage(role: .assistant, content: "B", coach: CoachCardStateTests.openState())]))
+        #expect(!RequestedClue.shows(in: [ChatMessage(role: .user, content: "I'm not sure, give me a hint")]))
+    }
+
+    @Test("Who said a reply is stored with it, unless it was Merc, and never beside the help card")
+    func speaker() {
+        var reply = ChatMessage(role: .assistant, content: "The other side.")
+        #expect(reply.speaker == .merc && reply.storedMeta == nil)
+        reply.helper = .mars
+        #expect(reply.speaker == .mars && MessageMeta.decode(reply.storedMeta)?.helper == "mars")
+        reply.needsSupport = true
+        #expect(reply.speaker == .merc && MessageMeta.decode(reply.storedMeta)?.helper == nil)
+        #expect(MessageMeta.decode(Data(#"{"v":1,"support":true}"#.utf8))?.helper == nil, "stored before there was a cast")
+    }
+
+    @Test("Mina has the lessons that are one evidence task, and no other")
+    func lessons() {
+        #expect(["u6_l5", "u7_l2", "b5_l1"].allSatisfy { LessonCast.performer(lessonId: $0) == .mina })
+        #expect(["u1_l1", "u1_l3", "u6_l1", "b1_l1", ""].allSatisfy { LessonCast.performer(lessonId: $0) == .merc })
+    }
+
     /// "Move on", the help card's Close, or a new question: he stops asking.
     @Test("A question put away is over")
     func putAway() {

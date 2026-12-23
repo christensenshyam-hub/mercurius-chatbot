@@ -111,6 +111,13 @@ enum StubRelay {
                                        "resolution": resolution(by: "student", "explained", step: 2)]))
     }
 
+    private static let rebuttal = """
+        Here is the other side: homework is where practice happens without anyone watching.
+
+        If schools drop it, students who already get help at home keep practicing, and the others stop. \
+        How would you make up for that?
+        """
+
     private static func chat(_ body: JSON) -> [JSON] {
         let id = body["requestId"] as? String ?? ""
         let coach = body["coach"] as? JSON
@@ -122,8 +129,9 @@ enum StubRelay {
             text = tapped.text
             frames = [tapped.state.merging(["requestId": id]) { $1 }]
         } else {
-            text = answer
-            frames = [["type": "coach", "v": 1, "requestId": id, "messageId": "m1", "status": "open", "token": "t0",
+            text = mode == "debate" ? rebuttal : answer
+            // The server has no card for a debate or a discussion.
+            frames = mode != "socratic" ? [] : [["type": "coach", "v": 1, "requestId": id, "messageId": "m1", "status": "open", "token": "t0",
                        "bankEligible": true, "skill": skill,
                        "card": ["cardId": "c1", "turn": 0].merging(first) { $1 }]]
         }
@@ -216,6 +224,8 @@ enum StubRelay {
             if isSlow { return .stream(paced(chat(body))) }
             // The fullest card takes a while, as a real one does.
             return .stream(chat(body).map { (isFullest && $0["type"] as? String == "coach" ? 4 : 0.15, $0) })
+        case "/api/mode":
+            return .json(200, ["mode": body["mode"] as? String ?? "socratic", "unlocked": true])
         case "/api/coach/help":
             return .json(200, help(body))
         case "/api/practice/jobs":

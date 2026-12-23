@@ -88,7 +88,7 @@ struct ActivityStepView: View {
     var body: some View {
         let reveal = self.reveal
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
-            if PlayerCast.owner(lessonId: model.lesson.id, step: step) == .mina {
+            if PlayerCast.owner(lessonId: model.content.lessonId, step: step) == .mina {
                 HelperRow(member: .mina, cue: minaCue, isResting: solHasIt)
             }
             if let scenario = activity.scenario { MaterialCard(material: scenario) }
