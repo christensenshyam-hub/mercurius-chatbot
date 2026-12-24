@@ -565,11 +565,6 @@ private struct OpponentLine: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    #if os(iOS)
-    private static let speaker = CastMember.mars.label
-    #else
-    private static let speaker = DailyDebateCopy.mercSpeaker
-    #endif
     private static let badge: CGFloat = 34
 
     var body: some View {
@@ -591,7 +586,7 @@ private struct OpponentLine: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(Self.speaker): \(text)")
+        .accessibilityLabel("\(DailyDebateCopy.opponent): \(text)")
     }
 
     #if os(iOS)

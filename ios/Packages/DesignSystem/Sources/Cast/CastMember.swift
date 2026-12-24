@@ -5,23 +5,13 @@ import SwiftUI
 public enum CastMember: String, CaseIterable, Sendable {
     case merc, mina, mars, sol
 
+    /// Shown beside each of them, and read by VoiceOver: the name alone.
     public var name: String {
         switch self {
         case .merc: return "Merc"
         case .mina: return "Mina"
         case .mars: return "Mars"
         case .sol: return "Sol"
-        }
-    }
-
-    /// Beside a helper's name, so nobody has to learn the drawings.
-    /// "Mina · Sources".
-    public var label: String {
-        switch self {
-        case .merc: return name
-        case .mina: return "\(name) · Sources"
-        case .mars: return "\(name) · Debate"
-        case .sol: return "\(name) · Hint"
         }
     }
 

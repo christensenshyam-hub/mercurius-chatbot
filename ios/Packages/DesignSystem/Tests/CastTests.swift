@@ -15,9 +15,9 @@ struct CastMappingTests {
         }
     }
 
-    @Test("Role labels")
-    func labels() {
-        #expect(CastMember.allCases.map(\.label) == ["Merc", "Mina · Sources", "Mars · Debate", "Sol · Hint"])
+    @Test("A name and nothing after it")
+    func names() {
+        #expect(CastMember.allCases.map(\.name) == ["Merc", "Mina", "Mars", "Sol"])
     }
 
     @Test("The outlines parse to closed shapes of the design's size")

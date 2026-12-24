@@ -127,7 +127,7 @@ final class CastUITests: XCTestCase {
                           "-OpenLesson", "u1_l3"], stub: false)
         let mina = app.descendants(matching: .any).matching(identifier: "player.helper.mina").firstMatch
         XCTAssertTrue(mina.waitForExistence(timeout: 30), "Mina on the first step")
-        XCTAssertEqual(mina.label, "Mina · Sources")
+        XCTAssertEqual(mina.label, "Mina")
         // On the smallest phone too, she doesn't push the answers off the page.
         for option in ["player.option.supported", "player.option.unverified"] {
             XCTAssertLessThanOrEqual(app.buttons[option].frame.maxY, app.buttons["player.primary"].frame.minY, "\(option) is under the button")
@@ -140,7 +140,7 @@ final class CastUITests: XCTestCase {
         hint.tap()
         let sol = app.descendants(matching: .any).matching(identifier: "player.helper.sol").firstMatch
         XCTAssertTrue(sol.waitForExistence(timeout: 5), "Sol with the hint")
-        XCTAssertEqual(sol.label, "Sol · Hint")
+        XCTAssertEqual(sol.label, "Sol")
         Thread.sleep(forTimeInterval: 0.6)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'has anyone shown you'")).firstMatch.isHittable,
                       "the hint itself is on the page")

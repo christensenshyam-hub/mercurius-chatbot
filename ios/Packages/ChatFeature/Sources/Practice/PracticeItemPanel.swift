@@ -386,7 +386,7 @@ public struct PracticeItemPanel: View {
                 CastBadge(isClue ? .sol : .merc, size: 20)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
-                Text((isClue ? CastMember.sol.label : MercAsksCard.heading).uppercased())
+                Text((isClue ? CastMember.sol.name : MercAsksCard.heading).uppercased())
                     .font(BrandFont.caption.weight(.heavy))
                     .tracking(1.1)
                     .foregroundStyle(BrandColor.accentText)
@@ -396,7 +396,7 @@ public struct PracticeItemPanel: View {
                 .font(BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("\(isClue ? CastMember.sol.label : "Merc asks"): \(InlineMarkdown.spoken(question))")
+                .accessibilityLabel("\(isClue ? CastMember.sol.name : "Merc asks"): \(InlineMarkdown.spoken(question))")
                 .accessibilityAddTraits(.isHeader)
             ForEach(Array(feedback.choices.enumerated()), id: \.element.id) { index, choice in
                 Button {

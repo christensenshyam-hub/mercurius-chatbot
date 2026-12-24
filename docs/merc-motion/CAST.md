@@ -35,7 +35,7 @@ A reply in Debate stores who said it (`MessageMeta.helper`). A reply without it,
 
 On Merc's stage (`CastStage`) his places, sizes and events decide where they stand. They don't fly: one goes in 0.12 s, the other comes in 0.16 s. `CastView`, for a page with no stage, fades in and leaves with its row.
 
-With Reduce Motion each cue is one picture, and they change places at once. Nothing is drawn offscreen, in the background, or once a resting picture has settled. They take no touch and VoiceOver doesn't stop on them; the label beside them ("Mars · Debate") says who it is.
+With Reduce Motion each cue is one picture, and they change places at once. Nothing is drawn offscreen, in the background, or once a resting picture has settled. They take no touch and VoiceOver doesn't stop on them; the name beside them ("Mars") says who it is.
 
 ## Hello again
 

@@ -293,7 +293,7 @@ struct MercAsksCard: View {
             part(.lead) {
                 HStack(spacing: BrandSpacing.sm) {
                     mercIcon
-                    eyebrow(isClue ? CastMember.sol.label : Self.heading, color: isClue ? CastMember.sol.tint : BrandColor.accentText)
+                    eyebrow(isClue ? CastMember.sol.name : Self.heading, color: isClue ? CastMember.sol.tint : BrandColor.accentText)
                 }
                 if let pick = face.firstPick { pickedLine(pick) }
                 if let feedback = face.feedback { words(feedback, from: isClue ? .sol : .merc) }
@@ -548,7 +548,7 @@ struct MercAsksCard: View {
             .font(BrandFont.body)
             .foregroundStyle(BrandColor.text)
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(member == .merc ? InlineMarkdown.spoken(text) : "\(member.label): \(InlineMarkdown.spoken(text))")
+            .accessibilityLabel(member == .merc ? InlineMarkdown.spoken(text) : "\(member.name): \(InlineMarkdown.spoken(text))")
     }
 
     /// The tap went out and Merc didn't finish answering it.

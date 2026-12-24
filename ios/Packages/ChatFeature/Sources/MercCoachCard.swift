@@ -128,7 +128,7 @@ struct MercCoachCard: View {
         // Copy snaps (no muddy text overlap); the liveliness comes from Merc's
         // own pop motion, which already honors Reduce Motion.
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(performer == .merc ? "Your coach, Mercurius. \(displayLine)" : "\(performer.label). \(displayLine)")
+        .accessibilityLabel(performer == .merc ? "Your coach, Mercurius. \(displayLine)" : "\(performer.name). \(displayLine)")
         .onAppear {
             // Welcome wave only when no reaction is driving the card.
             guard reaction == nil, !reduceMotion else { return }
@@ -157,7 +157,7 @@ struct MercCoachCard: View {
 
     private var eyebrow: String {
         guard reaction == nil else { return "PROGRESS" }
-        return performer == .merc ? "YOUR COACH" : performer.label.uppercased()
+        return performer == .merc ? "YOUR COACH" : performer.name.uppercased()
     }
 
     /// Her own gesture as the lesson opens; after that, what the chat does.

@@ -625,7 +625,7 @@ struct MessageBubbleView: View {
 
     private var accessibilityLabel: Text {
         let roleLabel = message.role == .user ? "You said"
-            : message.speaker == .merc ? "Mercurius replied" : message.speaker.label
+            : message.speaker == .merc ? "Mercurius replied" : message.speaker.name
         // A label growing with every delta is noise to VoiceOver, and parsing
         // the whole reply for it on every render is the costliest part of a
         // stream. Before the first word, the waiting line's stage.
@@ -785,7 +785,7 @@ struct MercLine: View {
                 // As wide as his place, so the name stays put when he goes.
                 face.frame(width: MercStageSize.home.width)
             }
-            Text(speaker.label)
+            Text(speaker.name)
                 .font(BrandFont.caption.weight(.semibold))
                 .foregroundStyle(BrandColor.textSecondary)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)

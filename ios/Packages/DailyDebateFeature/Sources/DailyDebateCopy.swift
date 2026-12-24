@@ -35,28 +35,33 @@ enum DailyDebateCopy {
     static let comeBackTomorrow = "Come back tomorrow for the next debate."
     static let restingFallback = "Merc's resting, back soon."
 
+    /// Who argues the other side: Mars, where he is on the screen. The Mac
+    /// still draws Merc.
+    #if os(iOS)
+    static let opponent = CastMember.mars.name
+    #else
+    static let opponent = CastMember.merc.name
+    #endif
+
     // Picking a side
     static let pickSidePrompt = "Which side are you on?"
-    static let pickSideDetail = "Merc argues the other side. Five rounds, one try, about four minutes."
+    static let pickSideDetail = "\(opponent) argues the other side. Five rounds, one try, about four minutes."
     static func sideButton(_ side: DailyDebateSide) -> String { side == .for ? "For" : "Against" }
     static func sideHint(_ side: DailyDebateSide) -> String {
-        side == .for ? "Argue for the motion. Merc argues against it." : "Argue against the motion. Merc argues for it."
+        side == .for ? "Argue for the motion. \(opponent) argues against it."
+            : "Argue against the motion. \(opponent) argues for it."
     }
     static func sidesLine(student: DailyDebateSide) -> String {
-        "You: \(sideButton(student)) · Merc: \(sideButton(student.other))"
+        "You: \(sideButton(student)) · \(opponent): \(sideButton(student.other))"
     }
 
     // Rounds
     static func roundLabel(_ round: Int) -> String { "Round \(round) of \(DailyDebateRules.rounds)" }
     static let composerPlaceholder = "Make your point…"
-    static let composerHint = "One or two sentences. Answer Merc's last point."
+    static let composerHint = "One or two sentences. Answer \(opponent)'s last point."
     static let send = "Send"
-    static let sendHint = "Sends your argument. Merc scores it and argues back."
-    #if os(iOS)
-    static let thinking = "Mars is thinking…"
-    #else
-    static let thinking = "Merc is thinking…"
-    #endif
+    static let sendHint = "Sends your argument. \(opponent) scores it and argues back."
+    static let thinking = "\(opponent) is thinking…"
     static let slow = "Still thinking. On a slow connection this can take a little while. Your argument is safe."
     static let seeScore = "See your score"
     static let retry = "Retry"
@@ -70,7 +75,6 @@ enum DailyDebateCopy {
         return line
     }
     static let debateFinished = "Debate finished. See your score."
-    static let mercSpeaker = "Merc"
     static let youSpeaker = "You"
 
     // Result

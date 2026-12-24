@@ -424,19 +424,19 @@ are a card under the first answer and a page in Settings.
 
 ### The names of the cast
 
-Shown beside each character, and read by VoiceOver (`CastMember.label`):
-"Mina · Sources", "Mars · Debate", "Sol · Hint".
+Shown beside each character, and read by VoiceOver (`CastMember.name`):
+"Mina", "Mars", "Sol". Your decision, December 24: the name and nothing after it.
 
 Where Mars is on the page the waiting line says "Mars is thinking…"; VoiceOver
 says the same, and "Mars replied." after it. An empty Debate chat shows the mode's own title and line
 ("Debate", "Mercurius argues back. You take a side, it pushes the other.")
-instead of Merc's hello. Daily Debate still says "Merc argues the other side"
-and "You: For · Merc: Against" beside Mars: those lines are shared with the
-website, so changing them is your decision.
+instead of Merc's hello.
 
-- In a debate the replies now carry "Mars · Debate" instead of "Merc". The
-  sentences around them in Daily Debate still say Merc ("Merc argues the other
-  side"), in the app and on the website. **For you to decide:** leave
-  them, or let Mars say his own.
-- On a "Merc asks" card, "Sol · Hint" replaces "Merc asks" while the clue is
+- In a debate the replies carry "Mars" instead of "Merc", and in Daily Debate
+  on iPhone and iPad so do the app's own lines ("Mars argues the other side.",
+  "You: For · Mars: Against"). Your decision, December 24. The Mac and the
+  website, where he isn't drawn, still say Merc. So do the reminder ("Merc is
+  ready to argue the other side.", with Merc's picture) and one coaching line
+  the server sends ("answer Merc's last point head-on").
+- On a "Merc asks" card, "Sol" replaces "Merc asks" while the clue is
   the newest thing on it.

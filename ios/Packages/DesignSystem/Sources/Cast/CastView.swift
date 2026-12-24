@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Mina, Mars or Sol on a page without a `mercStage`. Decoration: it takes no
 /// touch and VoiceOver doesn't stop on it, so the words beside it have to say
-/// who is speaking (`CastMember.label`).
+/// who is speaking (`CastMember.name`).
 ///
 ///     CastView(.mina, .act, visible: 60)
 public struct CastView: View {
@@ -134,14 +134,14 @@ public struct CastBadge: View {
     }
 }
 
-/// Who is speaking, in words: "Mars · Debate".
+/// Who is speaking, in words: "Mars".
 public struct CastLabel: View {
     private let member: CastMember
 
     public init(_ member: CastMember) { self.member = member }
 
     public var body: some View {
-        Text(member.label)
+        Text(member.name)
             .font(BrandFont.caption.weight(.heavy))
             .foregroundStyle(member.tint)
     }
