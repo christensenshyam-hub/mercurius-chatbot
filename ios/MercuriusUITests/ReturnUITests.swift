@@ -128,6 +128,11 @@ final class ReturnUITests: XCTestCase {
         XCTAssertFalse(find(app, "ask.nextStep").exists, "The message box is a new student's next step")
         XCTAssertFalse(app.buttons["home.chat"].exists)
         shot("30-ask-new")
+        // Newer Xcodes tap the middle of a button that can't be reached.
+        for name in ["History", "New chat", "More"] {
+            XCTAssertTrue(app.buttons[name].firstMatch.isHittable, "\(name) can't be reached")
+        }
+        XCTAssertTrue(find(app, "chat.modeMenu").isHittable)
         find(app, "chat.more").tap()
         see(app.buttons["Settings"].firstMatch, "the More menu")
         XCTAssertFalse(app.buttons["Home"].exists, "Home is still in the More menu")
@@ -367,6 +372,12 @@ final class ReturnUITests: XCTestCase {
             let words = containing(app, "A test date you set")
             scroll(app, to: words)
             see(words, "what is kept about test dates")
+            // On past the switch's place, to the row under it: iOS 18 makes
+            // no row it doesn't show, so a switch below the screen would
+            // count as missing, and so would one that shouldn't be there.
+            let policy = containing(app, "Read the full privacy policy")
+            scroll(app, to: policy)
+            see(policy, "the end of the list")
             shot(name)
         }
         openPrivacyChoices("23-privacy-no-date")

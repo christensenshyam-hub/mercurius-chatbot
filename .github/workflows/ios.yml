@@ -1,7 +1,7 @@
 name: iOS
 
 # Runs the native-app test suite on every push to main and every PR
-# targeting main. Three jobs in parallel:
+# targeting main. Three kinds of job in parallel:
 #
 #   * spm       — `swift test` on the macOS host. Covers every SPM
 #                 package test target (the test/suite count is whatever
@@ -13,7 +13,8 @@ name: iOS
 #   * xcode     — `xcodebuild test` on an iOS Simulator. Runs
 #                 MercuriusTests (smoke test + view snapshots) and
 #                 MercuriusUITests (end-to-end accessibility-API
-#                 driven flows). Snapshot tests are SKIPPED in CI —
+#                 driven flows), in three parts at once (`matrix.part`).
+#                 Snapshot tests are SKIPPED in CI —
 #                 reference images were captured on a specific local
 #                 simulator/OS combo, and pixel diffs against a
 #                 runner-simulator would flake without adding value
@@ -50,7 +51,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Runner image and Xcode, the same for all three jobs.
+# Runner image and Xcode, the same for every job.
 #
 # GitHub retired the macos-14 images on 2026-11-02
 # (actions/runner-images#15226); every job on them is cancelled at start
@@ -86,7 +87,7 @@ jobs:
         # `#expect`) is a required dep of our test suite and didn't
         # ship in Xcode 15. Update this pin when bumping
         # swift-tools-version in Package.swift. The version is CI_XCODE
-        # above, shared by all three jobs.
+        # above, shared by every job.
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: ${{ env.CI_XCODE }}
@@ -96,11 +97,31 @@ jobs:
 
       - name: Swift package tests (incl. ArchitectureTests)
         working-directory: ios/Packages
-        run: swift test --parallel
+        # One at a time. Started all at once, some 3,000 tests share a
+        # runner's three cores and one main actor for half a minute, and those
+        # that wait for something with a limit of ten seconds gave up in line.
+        run: swift test --no-parallel
 
   xcode:
-    name: Xcode scheme tests
+    name: Xcode scheme tests (${{ matrix.part }})
     runs-on: macos-15
+    # One pass of the UI tests grew to about 46 minutes on a runner, and a
+    # failed test runs the pass again: one job could not finish a retry. Each
+    # part is about a third of that. `rest` is everything the other two don't
+    # name, so a new test file runs without being listed here.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [cards, merc, rest]
+    env:
+      PART: ${{ matrix.part }}
+      CARDS: >-
+        CardFitsUITests CitationThatWasntUITests DeleteTheGenderBoxUITests
+        DoubtDialUITests ExplanationLabelUITests PageWithASecretUITests
+        PatchTheRewardUITests
+      MERC: >-
+        FirstLightUITests MercChatMotionUITests MercFilmUITests
+        MercGalleryUITests ReturnUITests
     # Above the test step's own 80-minute cap, so a slow or hung test step
     # FAILS (and its xcresult is uploaded) instead of the whole job being
     # cancelled with no diagnostics.
@@ -158,9 +179,8 @@ jobs:
 
       - name: Run Xcode tests
         working-directory: ios
-        # 80 minutes: the lesson interactives' UI tests add several minutes
-        # to a pass, and a failed test's retries (below) run it again; 50
-        # ran out mid-retry.
+        # 80 minutes: a build, and three passes of one part (a failed test's
+        # retries, below, run its whole part again).
         timeout-minutes: 80
         # Destination:
         #   * The simulator the boot step above booted, by udid: an
@@ -196,10 +216,23 @@ jobs:
           dest='platform=iOS Simulator,OS=latest,name=iPhone 16'
           if [ -n "$SIM_UDID" ]; then dest="platform=iOS Simulator,id=$SIM_UDID"; fi
           echo "destination: $dest"
+          tests=()
+          for name in $CARDS $MERC; do
+            # A renamed file would otherwise leave its tests out of every part.
+            [ -f "MercuriusUITests/$name.swift" ] || { echo "::error::no MercuriusUITests/$name.swift"; exit 1; }
+          done
+          case "$PART" in
+            cards) for name in $CARDS; do tests+=("-only-testing:MercuriusUITests/$name"); done ;;
+            merc) for name in $MERC; do tests+=("-only-testing:MercuriusUITests/$name"); done ;;
+            rest) for name in $CARDS $MERC; do tests+=("-skip-testing:MercuriusUITests/$name"); done ;;
+            *) echo "::error::unknown part $PART"; exit 1 ;;
+          esac
+          printf '%s\n' "${tests[@]}"
           xcodebuild test \
             -project Mercurius.xcodeproj \
             -scheme Mercurius \
             -destination "$dest" \
+            "${tests[@]}" \
             -skip-testing:MercuriusTests/ViewSnapshotTests \
             -skip-testing:MercuriusUITests/PerformanceTests \
             -skip-testing:MercuriusUITests/AppStoreScreenshots \
@@ -215,7 +248,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: TestResults
+          name: TestResults-${{ matrix.part }}
           path: ios/build/TestResults.xcresult
           retention-days: 7
 

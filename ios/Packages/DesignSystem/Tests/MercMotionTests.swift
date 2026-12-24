@@ -197,6 +197,26 @@ struct MercTransitionTests {
         #expect(rig.state.phase == .streaming)
     }
 
+    /// The chat and its list each say what the commit tap did, and SwiftUI
+    /// doesn't promise which goes first: iOS 18 and iOS 26 differ.
+    @Test("The commit tap plays the same, whichever view reports it first", arguments: [true, false])
+    func commitTapInEitherOrder(_ onScreen: Bool) {
+        let chat: [MercEvent] = [.committed, .streamEnded]
+        let list: [MercEvent] = [.committed, .cardReady(onScreen: onScreen)]
+        func moves(_ events: [MercEvent]) -> [MercMove] {
+            var rig = Rig()
+            rig.send(.commitPromptShown)
+            rig.wait(1)
+            return events.flatMap { event -> [MercMove] in
+                let outcome = rig.send(event)
+                #expect(!outcome.refused, "\(event)")
+                return outcome.started.map(\.move)
+            }
+        }
+        #expect(moves(chat + list) == moves(list + chat))
+        #expect(moves(list + chat).first == .stepAside)
+    }
+
     @Test("The knot stays through a retry and goes when text arrives")
     func knot() {
         var rig = Rig()

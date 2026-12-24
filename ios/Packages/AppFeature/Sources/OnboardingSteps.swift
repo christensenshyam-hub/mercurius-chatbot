@@ -256,17 +256,13 @@ enum GateReveal {
 
 extension View {
     /// While `active`, a tap anywhere on this (disabled) button runs `reveal`
-    /// instead of doing nothing. Hidden from VoiceOver, which reads the
-    /// button's own hint.
+    /// instead of doing nothing. The gesture sits on the button itself: a
+    /// clear view over it, even one hidden from VoiceOver, left nothing to
+    /// find at the button's place on the screen. VoiceOver reads the button's
+    /// own hint.
     func revealsOnTap(_ active: Bool, reveal: @escaping () -> Void) -> some View {
-        overlay {
-            if active {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: reveal)
-                    .accessibilityHidden(true)
-            }
-        }
+        contentShape(Rectangle())
+            .gesture(TapGesture().onEnded(reveal), including: active ? .all : .subviews)
     }
 }
 

@@ -146,7 +146,7 @@ struct MercChatPipelineTests {
         // What came with the answer behind the line is news at the tap.
         let id = UUID()
         #expect(Snapshot.cardEvents(from: [:], to: [id: CoachCardStateTests.openState()], revealed: id) { _ in true }
-                == [.cardReady(onScreen: true)])
+                == [.committed, .cardReady(onScreen: true)])
         #expect(Snapshot.cardEvents(from: [:], to: [id: CoachCardStateTests.openState()]) { _ in true }.isEmpty)
     }
 }

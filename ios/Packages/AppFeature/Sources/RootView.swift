@@ -260,7 +260,7 @@ public struct RootView: View {
             case .ready:
                 // In a stack: the page's own `.transition(.opacity)`, further
                 // in, would be used here instead of this one.
-                ZStack { AppEntryView(resumeTab: resumeTab, onLink: endOpening) }
+                ZStack { AppEntryView(resumeTab: resumeTab, onReviewReminder: endOpening) }
                     .modifier(OutOfLaunch())
                     .transition(.identity)
                     .environment(\.isUnderFirstLight, opening != nil)
@@ -289,7 +289,7 @@ public struct RootView: View {
             }
         }
         // An access check comes first, and an app that was left opens on the
-        // real screen. A link ends it too (`AppEntryView.onLink`).
+        // real screen. A link ends it too (`onOpenURL`, below).
         .onChange(of: env.gate.ageLock.isStopped) { _, stopped in if stopped { endOpening() } }
         .onChange(of: env.pendingLessonId) { _, id in if id != nil { endOpening() } }
         .onChange(of: env.pendingDailyDebate) { _, isPending in if isPending { endOpening() } }
@@ -305,6 +305,14 @@ public struct RootView: View {
         .onChange(of: voiceOver) { _, on in if on { opening?.finish(.interrupted) } }
         #endif
         .preferredColorScheme(BrandAppearance.colorScheme)
+        // The app's one listener for links, here from the first frame. The
+        // link that starts the app is delivered once, to a view that is there:
+        // iOS 18 sends it while `bootstrap` still runs, and `AppEntryView`,
+        // not made yet, never heard of it.
+        .onOpenURL { url in
+            endOpening()
+            env.pendingLink = url
+        }
         .task { await bootstrap() }
         // "Got it" couldn't store an ID (`AppGate.agree`).
         .onChange(of: env.gate.failure) { _, reason in

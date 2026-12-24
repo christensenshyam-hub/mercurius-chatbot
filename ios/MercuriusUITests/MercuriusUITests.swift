@@ -1178,6 +1178,7 @@ final class MercuriusUITests: XCTestCase {
         }
         XCTAssertFalse(switchInView(), "The switch is already in view: this screen no longer tests the reveal")
 
+        XCTAssertTrue(agree.isHittable, "Something covers the dimmed Agree")
         agree.tap()
         let revealed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in switchInView() }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [revealed], timeout: 3), .completed,

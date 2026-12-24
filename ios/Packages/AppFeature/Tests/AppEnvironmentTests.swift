@@ -24,6 +24,7 @@ struct AppEnvironmentTests {
         _ = env.reviewPromptStore
         _ = env.reminderCardStore
         #expect(env.pendingLessonId == nil)
+        #expect(env.pendingLink == nil)
     }
 
     @Test("-UITests gives last activity, the review counter and the reminder card private suites wiped per launch")

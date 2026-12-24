@@ -97,7 +97,7 @@ struct FirstLightLaunch: Equatable {
 }
 
 /// How the app was opened. The app's delegate fills it in before the first
-/// view exists; `onOpenURL` would come too late.
+/// view exists; `onOpenURL` comes too late to decide on an opening.
 @MainActor
 public enum LaunchRoute {
     public static var isRouted = false
