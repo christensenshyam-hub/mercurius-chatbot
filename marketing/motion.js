@@ -254,7 +254,7 @@
   // the story's clock: when that chapter's head comes in (reach(i, true)
   // from the head's own text beat), so numeral and title change together.
   const indicator = () => {
-    const secs = ['#demo', '#modes', '#app', '#inside', '.proof-band'].map((q) => $(q));
+    const secs = ['#demo', '#modes', '#app', '#inside', '#cast', '.proof-band'].map((q) => $(q));
     const reels = $('#reels');
     if (!reels || !secs.every((sec) => sec && $('.ch-num', sec) && $('.eyebrow', sec))) return null;
     const words = (q) => secs.map((sec) => $(q, sec).textContent.trim());
@@ -1309,7 +1309,8 @@
     lines($('#demo .tok-intro'), { chapter: 0 });
     lines($('#inside .section-head'), { from: 'top 98%', chapter: 3 });
     $$('#inside .get-card').forEach((li, i) => flow(li, { delay: (i % 3) * 0.08 }));
-    lines($('.proof-made'), { chapter: 4 });
+    lines($('#cast .section-head'), { chapter: 4 });
+    lines($('.proof-made'), { chapter: 5 });
     flow($('.proof-side'));
     lines($('#reels .reels-head .section-head'));
     flow($('.more-strip > .container'));

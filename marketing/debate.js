@@ -1,6 +1,6 @@
 /* Daily Debate on the web (trymercurius.com/debate).
  *
- * One topic a day, five rounds against Merc, a tile after each round, a share
+ * One topic a day, five rounds against Mars, a tile after each round, a share
  * line at the end. The rules live on the server (docs/daily-debate/API.md);
  * this page only shows what the server says: it never computes the puzzle
  * number, the score or the streak.
@@ -11,7 +11,7 @@
  * as the founder approved them for /debate (2026-12-20); CONSENT_VERSION
  * stays 1 (localStorage is per site, and no one agreed on this site before).
  *
- * Safety: every string from the server (topics, Merc's replies, reasons,
+ * Safety: every string from the server (topics, Mars's replies, reasons,
  * notices) is set with textContent. This file never writes HTML from a string.
  * No cookies (fetch omits credentials), no third-party scripts, no analytics:
  * the only counts are the API's anonymous tallies.
@@ -91,10 +91,10 @@
     return `PT${Math.floor(s / 3600)}H${Math.floor((s % 3600) / 60)}M${s % 60}S`;
   }
 
-  /** "You picked For. Merc argues Against." (the side buttons' words). */
+  /** "You picked For. Mars argues Against." (the side buttons' words). */
   function sideLine(side, mercSide) {
     const name = (x) => SIDE_NAME[x] || '';
-    return `You picked ${name(side)}. Merc argues ${name(mercSide)}.`;
+    return `You picked ${name(side)}. Mars argues ${name(mercSide)}.`;
   }
 
   function streakLine(n) {
@@ -192,11 +192,13 @@
     // Delete my data stays reachable whenever this browser holds an id (an age block included).
     $('dd-erase-row').hidden = !existingSession() || id === 'dd-loading';
   }
-  function thinking(on) { $('dd-merc').classList.toggle('is-thinking', Boolean(on)); }
+  // Mars, beside the title (cast.js). He never reacts to a score.
+  const mars = window.Cast ? window.Cast.figure($('dd-mars'), 'mars') : { cue() {} };
+  function thinking(on) { mars.cue(on ? 'working' : 'ready'); }
   function setMeta(text) { $('dd-meta').textContent = text; }
   function metaFor(p) {
-    if (!p) return 'One topic a day. Five rounds against Merc.';
-    return p.rematch && p.rematchOf ? `#${p.number} · Rematch of #${p.rematchOf}` : `#${p.number} · Five rounds against Merc`;
+    if (!p) return 'One topic a day. Five rounds against Mars.';
+    return p.rematch && p.rematchOf ? `#${p.number} · Rematch of #${p.rematchOf}` : `#${p.number} · Five rounds against Mars`;
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Focus a control and keep it on screen: scroll its block (the form, or the
@@ -262,7 +264,7 @@
     show('dd-note');
   }
   function noteOff() {
-    setMeta('One topic a day. Five rounds against Merc.');
+    setMeta('One topic a day. Five rounds against Mars.');
     note('Daily Debate is coming soon', 'Until it opens here, try Mercurius in the app.');
   }
   function noteLoadFailed() {
@@ -291,7 +293,7 @@
     S.today = t;
 
     if (t.reason === 'not_started') {
-      setMeta('One topic a day. Five rounds against Merc.');
+      setMeta('One topic a day. Five rounds against Mars.');
       note('Daily Debate starts soon', 'The first debate isn\'t open yet. Until then, try Mercurius in the app.', { next: 'Opens in' });
       startCountdown(t.nextInSec, $('dd-note-countdown'));
       return;
@@ -381,7 +383,7 @@
     thinking(false);
     showGate(ageBlocked() ? 'underThirteen' : (existingSession() ? 'age' : 'meet'), { focus });
   }
-  function showUnderThirteen({ focus = true } = {}) { stopCountdown(); setMeta('One topic a day. Five rounds against Merc.'); showGate('underThirteen', { focus }); }
+  function showUnderThirteen({ focus = true } = {}) { stopCountdown(); setMeta('One topic a day. Five rounds against Mars.'); showGate('underThirteen', { focus }); }
   // Under 13, from the age step or a mid-debate `under13` answer: forget
   // consent, block this browser for 7 days, and keep nothing of a debate here:
   // the unsent draft, the box, the threads and the last announcement on the
@@ -450,6 +452,7 @@
   document.querySelector('.dd-side-row').addEventListener('click', (e) => {
     const b = e.target.closest('.dd-side'); if (!b) return;
     S.side = b.dataset.side;
+    mars.cue('act');
     for (const x of document.querySelectorAll('.dd-side')) x.setAttribute('aria-pressed', String(x === b));
     $('dd-start').disabled = false;
   });
@@ -487,7 +490,7 @@
       return;
     }
     const d = r.data || {};
-    if (r.network) { status.textContent = offline() ? "You're offline. Connect, then press Start again." : "Couldn't reach Merc. Check your connection and try again."; return; }
+    if (r.network) { status.textContent = offline() ? "You're offline. Connect, then press Start again." : "Couldn't reach Mars. Check your connection and try again."; return; }
     if (d.error === 'disabled') { noteOff(); return; }
     if (d.error === 'consent_required') { ls.del(K.consent); openGate(() => start(number, side)); return; }
     if (d.error === 'not_live') { load({ focus: true }); return; }
@@ -503,7 +506,7 @@
   function mercSideOf(a) { return a.mercSide || (a.side === 'for' ? 'against' : 'for'); }
   function bubble(who, text, extra) {
     return h('li', { class: `bubble bubble--${who === 'merc' ? 'merc' : 'student'} dd-bubble${extra ? ' ' + extra : ''}` },
-      h('span', { class: 'sr-only', text: who === 'merc' ? 'Merc: ' : 'You: ' }), h('span', { class: 'dd-bubble-text', text }));
+      h('span', { class: 'sr-only', text: who === 'merc' ? 'Mars: ' : 'You: ' }), h('span', { class: 'dd-bubble-text', text }));
   }
   function verdict(r) {
     const tile = cleanTiles([r.tile])[0] || 'yellow';
@@ -524,10 +527,10 @@
     }
     if (pending) {
       nodes.push(bubble('student', pending.text));
-      // A plain list item: #dd-live announces "Merc is thinking." once (sendRound).
+      // A plain list item: #dd-live announces "Mars is thinking." once (sendRound).
       nodes.push(h('li', { class: 'bubble bubble--merc dd-bubble dd-typing' },
         h('span', { class: 'dd-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
-        h('span', { class: 'sr-only', text: 'Merc is thinking.' }),
+        h('span', { class: 'sr-only', text: 'Mars is thinking.' }),
         h('span', { class: 'dd-slow', hidden: true, text: 'Still thinking. Your connection might be slow.' })));
     }
     return nodes;
@@ -573,6 +576,7 @@
     if (mark !== null && mark !== lastAnnounced) { lastAnnounced = mark; $('dd-live').textContent = mark === 0 ? 'Character limit reached.' : `${left} characters left.`; }
     if (mark === null) lastAnnounced = null;
   }
+  $('dd-input').addEventListener('focus', () => mars.cue('listening'));
   $('dd-input').addEventListener('input', () => { updateCount(); saveDraft(S.attempt, $('dd-input').value); });
   $('dd-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('dd-form').requestSubmit ? $('dd-form').requestSubmit() : sendRound(); }
@@ -599,7 +603,7 @@
     $('dd-form').hidden = true;
     $('dd-thread').replaceChildren(...threadNodes(a, S.puzzle, { pending: S.pending }));
     thinking(true);
-    $('dd-live').textContent = 'Merc is thinking.';
+    $('dd-live').textContent = 'Mars is thinking.';
     const typing = $('dd-thread').querySelector('.dd-typing');
     if (typing && typing.scrollIntoView) typing.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
     const slow = setTimeout(() => {
@@ -642,8 +646,9 @@
       if (a.status === 'complete') { a.score = s.score; a.wellDone = s.wellDone; a.tryTomorrow = s.tryTomorrow; a.currentStreak = s.currentStreak; a.bestStreak = s.bestStreak; }
       input.value = ''; saveDraft(a, ''); input.dataset.k = '';
       showPlay({ popLast: true });
+      mars.cue('speaking');
       const tile = TILE_NAME[rr.tile] || 'Yellow';
-      $('dd-live').textContent = `Round ${rr.round}: ${tile}. ${rr.reason || ''} Merc says: ${rr.rebuttal || ''}${rr.noticeMessage ? ' ' + rr.noticeMessage : ''}`;
+      $('dd-live').textContent = `Round ${rr.round}: ${tile}. ${rr.reason || ''} Mars says: ${rr.rebuttal || ''}${rr.noticeMessage ? ' ' + rr.noticeMessage : ''}`;
       // The new verdict sits just above the form (or the result button), so both end up in view.
       if (a.status === 'complete') focusInView($('dd-see-result'), $('dd-finish'));
       else focusInView(input, $('dd-form'));
@@ -666,8 +671,8 @@
     }
     if (r.network) {
       restore(offline() ? "You're offline. Your argument is still here: send it again when you're back online."
-        : r.timeout ? "Merc didn't answer in time. Your argument is still here: send it again."
-          : "Couldn't reach Merc. Your argument is still here: check your connection and send it again.");
+        : r.timeout ? "Mars didn't answer in time. Your argument is still here: send it again."
+          : "Couldn't reach Mars. Your argument is still here: check your connection and send it again.");
       return;
     }
     if (d.error === 'disabled') { noteOff(); return; }
@@ -677,7 +682,7 @@
       input.value = ''; input.disabled = true; $('dd-send').disabled = true; return;
     }
     if (d.error === 'invalid_request') { restore(`Arguments need 1 to ${MAX_CHARS} characters.`); return; }
-    restore(d.message || "Merc couldn't answer that one. Your argument is still here: try sending it again.");
+    restore(d.message || "Mars couldn't answer that one. Your argument is still here: try sending it again.");
   }
 
   // ── Done ─────────────────────────────────────────────────────────────────
@@ -782,7 +787,7 @@
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + hgt, r); ctx.arcTo(x + w, y + hgt, x, y + hgt, r);
     ctx.arcTo(x, y + hgt, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
-  /** The share image: 1080×1350, the brand's night, Merc, the tiles, the score. No topic, side or typed text. */
+  /** The share image: 1080×1350, the brand's night, Mars, the tiles, the score. No topic, side or typed text. */
   async function drawImage(res) {
     const W = 1080, H = 1350;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -794,8 +799,8 @@
     glow.addColorStop(0, 'rgba(138, 92, 255, 0.45)'); glow.addColorStop(0.6, 'rgba(91, 61, 240, 0.12)'); glow.addColorStop(1, 'rgba(91, 61, 240, 0)');
     ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#1C2A66'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(W + 60, -60, 380, 0, Math.PI * 2); ctx.stroke();
-    const merc = await loadImage('/assets/brand/merc.svg');
-    if (merc) ctx.drawImage(merc, W / 2 - 120, 110, 240, 300);
+    const him = await loadImage('/assets/brand/cast/mars.svg');
+    if (him) ctx.drawImage(him, W / 2 - 115, 100, 230, 320);
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#F5F7FF'; ctx.font = `700 64px ${display}`;
     ctx.fillText('Mercurius Daily Debate', W / 2, 500);

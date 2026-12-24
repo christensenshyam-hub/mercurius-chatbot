@@ -166,8 +166,8 @@ test('countdown and tiles', () => {
 });
 
 test('the side line uses the side buttons\' words', () => {
-  assert.equal(helpers.sideLine('for', 'against'), 'You picked For. Merc argues Against.');
-  assert.equal(helpers.sideLine('against', 'for'), 'You picked Against. Merc argues For.');
+  assert.equal(helpers.sideLine('for', 'against'), 'You picked For. Mars argues Against.');
+  assert.equal(helpers.sideLine('against', 'for'), 'You picked Against. Mars argues For.');
 });
 
 test('consent first: no viewed tally, no session id and no side picker before the gate passes', () => {
@@ -190,9 +190,9 @@ test('the countdown stops whenever the gate or the picker takes over, and on eve
   }
 });
 
-test('Merc thinking is one announcement through #dd-live, not a status role on a list item', () => {
+test('Mars thinking is one announcement through #dd-live, not a status role on a list item', () => {
   assert.doesNotMatch(js, /dd-typing', role:/);
-  assert.match(js, /\$\('dd-live'\)\.textContent = 'Merc is thinking\.';/);
+  assert.match(js, /\$\('dd-live'\)\.textContent = 'Mars is thinking\.';/);
 });
 
 test('the off state: coming soon, with the /get link, and no POST while off', () => {
@@ -212,8 +212,8 @@ test('the gate takes focus only after an action, not on the first page load', ()
 });
 
 test('a dropped connection mid-round keeps the argument and says what happened', () => {
-  assert.match(js, /r\.timeout \? "Merc didn't answer in time\. Your argument is still here: send it again\."/);
-  assert.match(js, /"Couldn't reach Merc\. Your argument is still here: check your connection and send it again\."/);
+  assert.match(js, /r\.timeout \? "Mars didn't answer in time\. Your argument is still here: send it again\."/);
+  assert.match(js, /"Couldn't reach Mars\. Your argument is still here: check your connection and send it again\."/);
 });
 
 test('under 13 found mid-debate (D9): the 7-day block, and nothing of that debate kept in this browser', () => {

@@ -113,7 +113,7 @@ Durations below are the height of each sticky track on desktop. Mobile uses shor
 ### 2. Chapter 01: `#demo` (no sticky track around the card)
 
 - **Header area:**
-  - a large "01" numeral in Fraunces at `--periwinkle` 52% (`aria-hidden`; 3.3:1 on both navies, so it passes as large text too). Chapters run 01 `#demo`, 02 `#modes`, 03 `#app`, 04 `#inside`, 05 proof;
+  - a large "01" numeral in Fraunces at `--periwinkle` 52% (`aria-hidden`; 3.3:1 on both navies, so it passes as large text too). Chapters run 01 `#demo`, 02 `#modes`, 03 `#app`, 04 `#inside`, 05 `#cast`, 06 proof;
   - the eyebrow, h2 "Try a piece of a *real lesson.*" and intro copy, exactly as today.
 - **The staged visualization keeps the generated card in normal flow** (unscaled, unpinned, 560 px wide at ≥1280).
 - **Desktop (≥1024):** a sticky left rail tells the story beside the card:
@@ -191,7 +191,17 @@ The heading was first "One question. Three ways to *talk it out.*", but that end
 - A staggered rise on enter, once.
 - Hairline separators at most.
 
-### 6. Proof: "Built by high schoolers, *for high schoolers.*" (chapter "05")
+### 5b. `#cast` "Merc brought *backup.*" (chapter "05", added 2026-12-24)
+
+- One made-up sentence, "A 2019 study proved that phones ruin your sleep.", over Merc, Mina, Mars and Sol. Pick one and see what they do to it: Merc turns its full stop into a question mark, Mina underlines the missing source, Mars turns the claim round, Sol's glint lands on "proved".
+- **Drawing.** `marketing/cast.js` holds the app's own character art and acting (`ios/Packages/DesignSystem/Sources/Cast`, on the cast branch), drawn on canvas. `scripts/build-cast.mjs` writes the stills in `assets/brand/cast/` from the same code; run it after a change (`tests/marketingCast.test.js` checks).
+- **Without JS, and under reduced motion:** the stills. Without JS every description shows and there are no buttons.
+- **Motion** stops within 5 s of the last pick or pointer move. Nothing draws at rest or off the screen.
+- **Truth.** The sentence and notes are the site's copy, not model replies, and the page says so. It also says Mina, Mars and Sol are "on their way": when the app version with them is out, change that line, and the test that pins it.
+- This is the one section with more than one figure; its Merc is one of the four, so "One Merc per screen" still holds.
+- The same code draws Mars on `/debate` (he argues the other side) and Sol on the 404 page.
+
+### 6. Proof: "Built by high schoolers, *for high schoolers.*" (chapter "06")
 
 - A quiet statement on the proof gradient, about 70 vh tall from 900 px, all copy verbatim:
   - the body;
@@ -302,7 +312,7 @@ The v2 page read as three short films joined by plain scrolling. The diagnosis i
 - **One text grammar.** Every numeral, eyebrow, h2, statement line, mode line and caption enters by rising 28 px and fading in, and exits by rising and fading out. Two texts never share the frame mid-transition.
 - **Chapter indicator.**
   - Only at ≥1280 px; `aria-hidden`.
-  - Fixed in the left gutter: numerals 01–05 on a 1 px line whose fill follows each chapter's progress.
+  - Fixed in the left gutter: numerals 01–06 on a 1 px line whose fill follows each chapter's progress.
   - At ≥1440 px, the active chapter's existing eyebrow sits beside it.
   - Shows from #demo on, and fades at #reels.
 - **Tracks and holds (at 1440×900).** Each move fills the middle of its window, with about 30% hold around it.
@@ -350,7 +360,7 @@ The v2 page read as three short films joined by plain scrolling. The diagnosis i
   - **Chapter indicator** (`div.story-chapters` in the stage, so it is `aria-hidden` and ignores the pointer):
     - It is built from the chapters' own `.ch-num` and `.eyebrow` text, so there is no new copy.
     - `home.css` shows it from 1280px, at `left: max(20px, (100% − container) / 2 − 56px)`, vertically centred.
-    - The five numerals (Fraunces 600, 13px; 0.35, the active one 1) sit beside a 1px line. Its fill is `scaleY((active + progress) / 5)`, and each chapter's progress runs `top 50% → bottom 50%`.
+    - The six numerals (Fraunces 600, 13px; 0.35, the active one 1) sit beside a 1px line. Its fill is `scaleY((active + progress) / 6)`, and each chapter's progress runs `top 50% → bottom 50%`.
     - From 1440px the active eyebrow runs up beside the line (`writing-mode: sideways-lr`, falling back to `vertical-rl`), because a horizontal eyebrow doesn't fit the 152px gutter. The eyebrow uses the text grammar: the next one waits 0.3s for the last to leave.
     - It fades in over `#demo top 88% → 58%` and out over `#reels top 80% → 50%`. Over the proof's bloom it turns white (a class switch, not a tween).
     - It never overlaps content: at 1280 the numerals end at 50px and the copy starts at 72px.
