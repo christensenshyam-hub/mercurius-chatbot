@@ -1,0 +1,90 @@
+#if os(iOS)
+import SwiftUI
+import UIKit
+import DesignSystem
+
+/// The Arcade, full screen, over whatever opened it: at its menu, or at one
+/// game.
+public struct ArcadeScreen: View {
+    /// The page's own edge colour, so nothing shows between the two.
+    static let margin = UIColor(red: 0x08 / 255, green: 0x0D / 255, blue: 0x24 / 255, alpha: 1)
+    private static let barHeight: CGFloat = 44
+
+    private let doneLabel: String
+    private let onFinish: (ArcadeResult) -> Void
+    private let onDone: () -> Void
+    @State private var session: ArcadeSession
+    /// The student's sound choices, kept for the next visit.
+    @AppStorage(ArcadeScreen.mutedKey) private var isMuted = false
+    @AppStorage(ArcadeScreen.musicOffKey) private var isMusicOff = false
+    /// Changes to load the page again after it failed.
+    @State private var attempt = 0
+
+    static let mutedKey = "arcade.muted"
+    static let musicOffKey = "arcade.musicOff"
+
+    /// `doneLabel` is what VoiceOver says for Done: where it leads.
+    public init(startingAt game: ArcadeGame? = nil, doneLabel: String,
+                onFinish: @escaping (ArcadeResult) -> Void = { _ in }, onDone: @escaping () -> Void) {
+        self.doneLabel = doneLabel
+        self.onFinish = onFinish
+        self.onDone = onDone
+        let defaults = UserDefaults.standard
+        _session = State(initialValue: ArcadeSession(start: game, isMuted: defaults.bool(forKey: Self.mutedKey),
+                                                     playsMusic: !defaults.bool(forKey: Self.musicOffKey)))
+    }
+
+    public var body: some View {
+        ZStack(alignment: .top) {
+            Color(uiColor: Self.margin).ignoresSafeArea()
+            if session.load == .failed {
+                failure.frame(maxHeight: .infinity)
+            } else {
+                ArcadeWebView(session: session, barHeight: Self.barHeight, onFinish: onFinish)
+                    .id(attempt)
+                    .ignoresSafeArea()
+            }
+            bar
+        }
+        .onChange(of: session.isMuted) { _, muted in isMuted = muted }
+        .onChange(of: session.playsMusic) { _, music in isMusicOff = !music }
+        .accessibilityAction(.escape, onDone)
+        .preferredColorScheme(.dark)
+    }
+
+    /// Above the page's stage, so it covers no control of the page's.
+    private var bar: some View {
+        HStack {
+            Spacer()
+            Button(action: onDone) {
+                Text("Done")
+                    .font(BrandFont.roundedHeadline)
+                    .foregroundStyle(BrandColor.accentText)
+                    .padding(.horizontal, BrandSpacing.lg)
+                    .frame(minWidth: 44, minHeight: Self.barHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .accessibilityShowsLargeContentViewer()
+            .accessibilityLabel(doneLabel)
+            .accessibilityIdentifier("arcade.done")
+        }
+        .frame(height: Self.barHeight)
+    }
+
+    private var failure: some View {
+        VStack(spacing: BrandSpacing.md) {
+            Text("The Arcade didn’t load.")
+                .font(BrandFont.roundedHeadline)
+                .foregroundStyle(BrandColor.text)
+            DuoButton("Try again", style: .primary) {
+                session.restart()
+                attempt += 1
+            }
+            .fixedSize()
+        }
+        .padding(BrandSpacing.lg)
+    }
+}
+#endif

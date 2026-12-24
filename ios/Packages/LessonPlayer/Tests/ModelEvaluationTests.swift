@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import Testing
 @testable import LessonPlayer
@@ -31,6 +32,7 @@ struct ModelEvaluationTests {
                 return outcome
             },
             lessonCompleted: { _, c in rec.completions.append(c) },
+            practiceGame: PracticeGameOffer(title: "Play", detail: "") {},
             exit: { _ in },
             record: { rec.events.append($0.name + ($0.fields["error"].map { ":" + $0 } ?? "")) }
         )
@@ -54,6 +56,7 @@ struct ModelEvaluationTests {
         #expect(m.record.lastSubmission?.status == .graded(.correct))
         m.send(.advance(from: "transfer"))
         #expect(rec.completions.count == 1)
+        #expect(m.practiceGame != nil)
         #expect(rec.requests.first == EvaluationRequest(lessonId: "u1_l3", contentVersion: 1, stepId: "transfer",
                                                       rubricId: "u1_l3.transfer.v1", text: "I'd hold off and look for the study."))
     }
@@ -118,6 +121,7 @@ struct ModelEvaluationTests {
         await settle(m)
         #expect(m.record.lastSubmission?.status == .ungraded(.support))
         #expect(m.showsCrisisSupport)
+        #expect(m.practiceGame == nil, "no game for the rest of this attempt")
         #expect(rec.completions.isEmpty)
         #expect(!rec.events.contains { $0.hasPrefix("lesson_error") })
     }

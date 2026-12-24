@@ -129,9 +129,9 @@ struct PendingLessonDelayTests {
 
     @Test("From the Chat tab a ChatView sheet may be closing, so the longer wait applies")
     func delays() {
-        #expect(AppShellView.pendingLessonDelay(closingUnitTest: false, fromTab: .curriculum) == .milliseconds(250))
-        #expect(AppShellView.pendingLessonDelay(closingUnitTest: false, fromTab: .chat) == .milliseconds(600))
-        #expect(AppShellView.pendingLessonDelay(closingUnitTest: true, fromTab: .curriculum) == .milliseconds(600))
+        #expect(AppShellView.pendingLessonDelay(closingCover: false, fromTab: .curriculum) == .milliseconds(250))
+        #expect(AppShellView.pendingLessonDelay(closingCover: false, fromTab: .chat) == .milliseconds(600))
+        #expect(AppShellView.pendingLessonDelay(closingCover: true, fromTab: .curriculum) == .milliseconds(600))
     }
 }
 
