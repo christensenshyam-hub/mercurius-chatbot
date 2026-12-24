@@ -33,8 +33,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=20" />
-  <link rel="stylesheet" href="/home.css?v=5" />
+  <link rel="stylesheet" href="/styles.css?v=21" />
+  <link rel="stylesheet" href="/home.css?v=6" />
 
   <!-- Without JS each reel is a native <video controls>; hide the JS poster + play button. -->
   <noscript><style>.reel-poster, .reel-play, .reel-duration { display: none !important; }</style></noscript>
@@ -634,6 +634,55 @@
     </section>
 
     <!-- ─────────────────────────────────────────────────────────────
+         THE CAST — one confident sentence, and what each of the four does to
+         it. Without JS (and in search) it reads as a sentence and four short
+         descriptions; cast.js turns the figures into buttons. The sentence
+         and the notes on it are the site's own copy, not model replies, and
+         the page says so. Merc is in the app today; Mina, Mars and Sol come
+         with an update, so the page doesn't say they are there yet.
+         ───────────────────────────────────────────────────────────── -->
+    <section id="cast" class="section cast-section" aria-labelledby="cast-heading">
+      <div class="container">
+        <header class="section-head">
+          <p class="ch-num" aria-hidden="true">05</p>
+          <p class="eyebrow">Meet the cast</p>
+          <h2 id="cast-heading" class="section-title">Merc brought <em>backup.</em></h2>
+          <p class="section-sub">Here&rsquo;s the kind of sentence an AI says without blinking. Pick someone and see what they do to it.</p>
+        </header>
+        <div class="cast-stage">
+          <div class="cast-sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <p class="cast-claim" data-cast-claim><span class="cast-part" data-part="study">A 2019 study</span> <span class="cast-part" data-part="proved">proved</span> that <span class="cast-part" data-part="flip">phones ruin your sleep</span><span class="cast-stop"><span class="cast-dot">.</span><span class="cast-q" aria-hidden="true">?</span></span></p>
+          <div class="cast-notes" aria-hidden="true">
+            <p data-note="merc">How would you check?</p>
+            <p data-note="mina">Which study? Who ran it? Where can I read it?</p>
+            <p data-note="mars">Or does bad sleep send you to your phone?</p>
+            <p data-note="sol">That word is doing a lot of work.</p>
+          </div>
+          <ul class="cast-row" role="list">
+              <li data-who="merc">
+                <h3 class="cast-pick"><span class="cast-btn"><span class="cast-fig"><img src="/assets/brand/cast/merc.svg" alt="" width="230" height="320" decoding="async" /></span><span class="cast-name">Merc</span> <span class="cast-role">asks</span></span></h3>
+                <p class="cast-say">He turns the sentence into a question and hands it back. Working out how you&rsquo;d check is your part.</p>
+              </li>
+              <li data-who="mina">
+                <h3 class="cast-pick"><span class="cast-btn"><span class="cast-fig"><img src="/assets/brand/cast/mina.svg" alt="" width="230" height="320" decoding="async" /></span><span class="cast-name">Mina</span> <span class="cast-role">checks sources</span></span></h3>
+                <p class="cast-say">No title, no author, nothing to look up. Until you can find the study, it isn&rsquo;t a source.</p>
+              </li>
+              <li data-who="mars">
+                <h3 class="cast-pick"><span class="cast-btn"><span class="cast-fig"><img src="/assets/brand/cast/mars.svg" alt="" width="230" height="320" decoding="async" /></span><span class="cast-name">Mars</span> <span class="cast-role">argues the other side</span></span></h3>
+                <p class="cast-say">What if it runs the other way? If your claim can&rsquo;t survive an argument with him, it needs work.</p>
+              </li>
+              <li data-who="sol">
+                <h3 class="cast-pick"><span class="cast-btn"><span class="cast-fig"><img src="/assets/brand/cast/sol.svg" alt="" width="230" height="320" decoding="async" /></span><span class="cast-name">Sol</span> <span class="cast-role">gives a hint</span></span></h3>
+                <p class="cast-say">A small light, never the answer. This time it lands on &ldquo;proved&rdquo;: one study can suggest a lot and prove very little.</p>
+              </li>
+          </ul>
+          <p class="sr-only" role="status" data-cast-said></p>
+        </div>
+        <p class="fineprint cast-fine">We made up the sentence and the notes for this page. Merc is in the app now. Mina, Mars and Sol are on their way.</p>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────────────────────────────────────────
          PROOF — the brand-blue band. The rating is the App Store's
          (5.0, Dec 2026); the quote is from a real App Store review
          (Nov 2, 2026). Update both from the listing; never invent one.
@@ -641,7 +690,7 @@
     <section class="section proof-band" aria-labelledby="proof-heading">
       <div class="container proof-grid">
         <div class="proof-made">
-          <p class="ch-num" aria-hidden="true">05</p>
+          <p class="ch-num" aria-hidden="true">06</p>
           <p class="eyebrow">Made by students</p>
           <h2 id="proof-heading" class="section-title">Built by high schoolers, <em>for high schoolers.</em></h2>
           <p>Mercurius is made by the Mayo AI Literacy Club, students at Mayo High School in Rochester, Minnesota (we&rsquo;re not affiliated with Mayo Clinic). We built the tutor we wanted: one that makes you think instead of thinking for you.</p>
@@ -920,9 +969,10 @@
   <script src="/script.js?v=12" defer></script>
   <script src="/tokenizer.js?v=1" defer></script>
   <script src="/ads.js?v=3" defer></script>
+  <script src="/cast.js?v=1" defer></script>
   <script src="/gsap.js?v=3.15.1" defer></script>
   <script src="/scrolltrigger.js?v=3.15.1" defer></script>
   <script src="/lenis.js?v=1.3.31" defer></script>
-  <script src="/motion.js?v=4" defer></script>
+  <script src="/motion.js?v=5" defer></script>
 </body>
 </html>

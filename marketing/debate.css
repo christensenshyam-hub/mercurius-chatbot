@@ -23,7 +23,7 @@ main.dd .dd-stage {
 }
 main.dd .dd-wrap { position: relative; max-width: 44rem; }
 
-/* ---- Head: the title and the page's one Merc ---- */
+/* ---- Head: the title and Mars, who argues the other side ---- */
 main.dd .dd-head {
   display: flex;
   align-items: flex-end;
@@ -38,12 +38,9 @@ main.dd .dd-title {
   letter-spacing: var(--tracking-heading);
 }
 main.dd .dd-meta { margin: 0; color: var(--ink-2); font-size: var(--fs-body); }
-main.dd .dd-merc { flex: none; width: 96px; height: auto; }
-@media (prefers-reduced-motion: no-preference) {
-  /* While Merc answers: the idle bob (styles.css's merc-bob), looping only
-     while he works, like a loading indicator. */
-  main.dd .dd-merc.is-thinking { animation: merc-bob 1.8s ease-in-out infinite; }
-}
+/* Mars: a still, with cast.js's moving figure over it. */
+main.dd .dd-mars { position: relative; flex: none; width: 104px; margin-block: -8px; }
+main.dd .dd-mars img { display: block; width: 100%; height: auto; }
 
 /* ---- Cards ---- */
 main.dd .dd-card {
@@ -69,7 +66,7 @@ main.dd .dd-h2:focus-visible, main.dd .dd-topic:focus-visible, main.dd .dd-score
 main.dd .dd-status { min-height: 1.5em; margin: var(--space-3) 0 0; font-size: var(--fs-small); color: var(--ink-2); }
 main.dd .dd-status:empty { min-height: 0; margin: 0; }
 
-/* Loading: the app's three dots ("Merc is typing"). */
+/* Loading: the app's three dots ("Mars is typing"). */
 main.dd .dd-wait { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-6) 0; color: var(--ink-2); }
 main.dd .dd-dots { display: inline-flex; gap: 5px; }
 main.dd .dd-dots i { width: 8px; height: 8px; border-radius: 50%; background: #A5B4FC; }
@@ -272,7 +269,7 @@ main.dd .dd-erase-status { text-align: center; }
 @media (min-width: 600px) {
   main.dd .dd-stage { padding-top: var(--space-7); }
   main.dd .dd-card { padding: var(--space-6) 28px; }
-  main.dd .dd-merc { width: 120px; }
+  main.dd .dd-mars { width: 132px; }
   main.dd .dd-coach { grid-template-columns: 1fr 1fr; }
   main.dd .dd-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   main.dd { --dd-tile: 48px; }

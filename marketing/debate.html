@@ -10,12 +10,12 @@
   <meta name="apple-itunes-app" content="app-id=6773192313" />
 
   <title>Daily Debate — Mercurius AI</title>
-  <meta name="description" content="One topic a day, five rounds against Merc. Make your case, see how each argument lands, and come back tomorrow for the next one." />
+  <meta name="description" content="One topic a day, five rounds against Mars. Make your case, see how each argument lands, and come back tomorrow for the next one." />
   <meta name="robots" content="noindex" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Daily Debate — Mercurius AI" />
-  <meta property="og:description" content="One topic a day. Five rounds against Merc." />
+  <meta property="og:description" content="One topic a day. Five rounds against Mars." />
   <meta property="og:image" content="https://trymercurius.com/assets/brand/og-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -24,7 +24,7 @@
   <meta property="og:site_name" content="Mercurius AI" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Daily Debate — Mercurius AI" />
-  <meta name="twitter:description" content="One topic a day. Five rounds against Merc." />
+  <meta name="twitter:description" content="One topic a day. Five rounds against Mars." />
   <meta name="twitter:image" content="https://trymercurius.com/assets/brand/og-card.png" />
 
   <link rel="icon" type="image/png" sizes="48x48" href="/assets/brand/favicon-48.png" />
@@ -34,8 +34,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=20" />
-  <link rel="stylesheet" href="/debate.css?v=1" />
+  <link rel="stylesheet" href="/styles.css?v=21" />
+  <link rel="stylesheet" href="/debate.css?v=2" />
 </head>
 
 <body class="page-debate">
@@ -85,9 +85,9 @@
         <div class="dd-head">
           <div class="dd-head-copy">
             <h1 id="dd-title" class="dd-title">Daily <em>Debate</em></h1>
-            <p class="dd-meta" id="dd-meta">One topic a day. Five rounds against Merc.</p>
+            <p class="dd-meta" id="dd-meta">One topic a day. Five rounds against Mars.</p>
           </div>
-          <img class="dd-merc" id="dd-merc" src="/assets/brand/merc.svg" alt="" width="96" height="120" aria-hidden="true" />
+          <span class="dd-mars" aria-hidden="true"><img id="dd-mars" src="/assets/brand/cast/mars.svg" alt="" width="104" height="145" /></span>
         </div>
 
         <div id="dd-app" class="dd-app">
@@ -141,7 +141,7 @@
               <h2 class="dd-topic" id="dd-topic" tabindex="-1"></h2>
               <p class="dd-teaser" id="dd-teaser"></p>
               <fieldset class="dd-sides">
-                <legend class="dd-legend">Pick your side. Merc argues the other one.</legend>
+                <legend class="dd-legend">Pick your side. Mars argues the other one.</legend>
                 <div class="dd-side-row">
                   <button type="button" class="dd-side" data-side="for" aria-pressed="false"><span class="dd-side-name">For</span><span class="dd-side-sub">I agree</span></button>
                   <button type="button" class="dd-side" data-side="against" aria-pressed="false"><span class="dd-side-name">Against</span><span class="dd-side-sub">I disagree</span></button>
@@ -210,7 +210,7 @@
                 <summary>Read your debate</summary>
                 <ol class="dd-thread" id="dd-done-thread"></ol>
               </details>
-              <p class="fineprint">Want more of Merc? <a href="/get">Get Mercurius on the App Store</a>.</p>
+              <p class="fineprint">Want to keep going? <a href="/get">Get Mercurius on the App Store</a>.</p>
             </div>
           </div>
         </div>
@@ -247,6 +247,7 @@
   </footer>
 
   <script src="/script.js?v=12" defer></script>
-  <script src="/debate.js?v=2" defer></script>
+  <script src="/cast.js?v=1" defer></script>
+  <script src="/debate.js?v=3" defer></script>
 </body>
 </html>
