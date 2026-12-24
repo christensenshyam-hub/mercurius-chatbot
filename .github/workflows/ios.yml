@@ -97,7 +97,10 @@ jobs:
 
       - name: Swift package tests (incl. ArchitectureTests)
         working-directory: ios/Packages
-        run: swift test --parallel
+        # One at a time. Started all at once, some 3,000 tests share a
+        # runner's three cores and one main actor for half a minute, and those
+        # that wait for something with a limit of ten seconds gave up in line.
+        run: swift test --no-parallel
 
   xcode:
     name: Xcode scheme tests (${{ matrix.part }})
