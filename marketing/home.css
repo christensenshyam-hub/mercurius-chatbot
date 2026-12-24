@@ -1397,24 +1397,14 @@ main.home .cast-on .cast-name::after {
 }
 main.home .cast-on .is-on .cast-name::after { transform: none; }
 /* What each does to the sentence. */
-main.home .cast-on .cast-part::after {
-  content: "";
-  position: absolute;
-  left: -0.06em;
-  right: -0.06em;
-  bottom: -0.02em;
-  height: 0.09em;
-  border-radius: 1em;
-  opacity: 0;
-  transform: scaleX(0);
-  transform-origin: left;
-}
-main.home .cast-on [data-part="study"]::after { background: #45DCB9; }
-main.home .cast-on [data-part="proved"]::after { background: #FFD25A; }
-main.home .cast-on [data-part="flip"]::after { background: #FF7A5C; }
-main.home .cast-on [data-on="mina"] [data-part="study"]::after,
-main.home .cast-on [data-on="sol"] [data-part="proved"]::after,
-main.home .cast-on [data-on="mars"] [data-part="flip"]::after { opacity: 1; transform: none; }
+/* A background, not a box under the words: it follows them onto a second line. */
+main.home .cast-on .cast-part { background: linear-gradient(var(--line-ink), var(--line-ink)) 0 100% / 0 0.09em no-repeat; }
+main.home .cast-on [data-part="study"] { --line-ink: #45DCB9; }
+main.home .cast-on [data-part="proved"] { --line-ink: #FFD25A; }
+main.home .cast-on [data-part="flip"] { --line-ink: #FF7A5C; }
+main.home .cast-on [data-on="mina"] [data-part="study"],
+main.home .cast-on [data-on="sol"] [data-part="proved"],
+main.home .cast-on [data-on="mars"] [data-part="flip"] { background-size: 100% 0.09em; }
 main.home .cast-on [data-on="merc"] .cast-dot { opacity: 0; }
 main.home .cast-on [data-on="merc"] .cast-q { opacity: 1; }
 main.home .cast-on [data-on="merc"] [data-note="merc"],
@@ -1443,6 +1433,9 @@ main.home .cast-sky i:nth-child(9) { left: 38%; top: 33%; width: 2px; height: 2p
   /* Four in a row on a phone: the names and jobs get the room. */
   main.home .cast-on .cast-name { font-size: 1.0625rem; }
   main.home .cast-on .cast-role { font-size: 0.75rem; }
+  /* The words fill the sky here: only the stars above them stay. */
+  main.home .cast-sky i:nth-child(1) { top: 3%; }
+  main.home .cast-sky i:is(:nth-child(2), :nth-child(5), :nth-child(7), :nth-child(8), :nth-child(9)) { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   main.home .cast-on .cast-notes p,
@@ -1453,8 +1446,11 @@ main.home .cast-sky i:nth-child(9) { left: 38%; top: 33%; width: 2px; height: 2p
   main.home .cast-on .cast-btn:hover .cast-fig { transform: translateY(-6px); }
   main.home .cast-on .is-on .cast-btn:hover .cast-fig { transform: scale(1.09); }
   main.home .cast-on .cast-name::after { transition: transform 0.35s ease-out; }
-  main.home .cast-on .cast-part::after { transition: transform 0.55s cubic-bezier(0.3, 0, 0.2, 1) 0.5s, opacity 0.1s linear 0.5s; }
-  main.home .cast-on [data-part="proved"]::after { transition-delay: 1.15s; }
+  /* A line comes once its figure has moved, and leaves at once. */
+  main.home .cast-on .cast-part { transition: background-size 0.25s ease-out; }
+  main.home .cast-on [data-on="mina"] [data-part="study"],
+  main.home .cast-on [data-on="mars"] [data-part="flip"] { transition: background-size 0.55s cubic-bezier(0.3, 0, 0.2, 1) 0.5s; }
+  main.home .cast-on [data-on="sol"] [data-part="proved"] { transition: background-size 0.55s cubic-bezier(0.3, 0, 0.2, 1) 1.15s; }
   main.home .cast-on .cast-dot { transition: opacity 0.2s ease-out 0.4s; }
   main.home .cast-on .cast-q { transform: translateY(0.35em) rotate(-24deg) scale(0.4); transform-origin: 30% 100%; transition: transform 0.5s cubic-bezier(0.34, 1.7, 0.64, 1) 0.45s, opacity 0.15s linear 0.45s; }
   main.home .cast-on [data-on="merc"] .cast-q { transform: none; }
@@ -1466,7 +1462,16 @@ main.home .cast-sky i:nth-child(9) { left: 38%; top: 33%; width: 2px; height: 2p
   main.home .cast-on .cast-row > li:nth-child(4) .cast-pick { transition-delay: 0.36s; }
 }
 @media (forced-colors: active) {
-  main.home .cast-on .cast-part::after, main.home .cast-on .cast-name::after { background: Highlight; forced-color-adjust: none; }
+  main.home .cast-on .cast-part { --line-ink: Highlight; }
+  main.home .cast-on .cast-name::after { background: Highlight; forced-color-adjust: none; }
+  main.home .cast-on [data-note] { color: CanvasText; }
+}
+
+@media print {
+  /* Everyone, and what each does, wherever the reader had got to. */
+  main.home .cast-on .cast-pick { opacity: 1 !important; transition: none !important; transform: none !important; }
+  main.home .cast-on .cast-row > li { display: block; }
+  main.home .cast-on .cast-say { visibility: visible !important; opacity: 1 !important; transition: none !important; }
 }
 
 /* ---------- 7. Proof, reels, more ---------- */

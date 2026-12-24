@@ -327,6 +327,7 @@
     pen.scale(SOL_SIZE, SOL_SIZE);
     const halo = (y, r, hex, a) => pen.fill(`M${-r} ${y}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0Z`,
       rad(0, y, r, [0, hex, 0.925 * a], [0.5, hex, 0.416 * a], [1, hex, 0]));
+    // 143 in the app; 128 ends inside this box.
     halo(4, 128, '#FF9E31', 0.36);
     halo(2, 102, '#FFBD41', 0.48);
     pen.fill('M-8 -81Q0 -99 8 -81L22 -53Q29 -32 57 -23L82 -12Q99 -4 85 6L57 19Q29 31 21 52L8 81Q1 97 -8 81L-23 50Q-31 30 -55 20L-83 7Q-100 -3 -82 -12L-54 -23Q-32 -31 -23 -50Z', lin(0, -85, -12, 91, '#FFFCB9', '#FFDC45', '#FF991A', '#F17426'));
@@ -416,21 +417,21 @@
   const live = new Set();
   let frame = 0, last = 0;
   const loop = (ms) => {
-    const now = ms / 1000, dt = Math.min(0.05, last ? now - last : 0);
+    const now = ms / 1000, dt = Math.min(0.25, last ? now - last : 0);
     last = now;
     let busy = false;
-    live.forEach((a) => { if (a.step(now, dt)) busy = true; });
+    live.forEach((a) => { if (a.step(dt)) busy = true; });
     frame = busy ? root.requestAnimationFrame(loop) : 0;
     if (!busy) last = 0;
   };
   const go = () => { if (!frame) frame = root.requestAnimationFrame(loop); };
-  const now = () => root.performance.now() / 1000;
 
   /** One moving figure over its still <img>. Nothing happens under reduced motion. */
   class Figure {
     constructor(img, member) {
       this.img = img; this.member = member; this.clock = Math.random() * 6;
-      this.cue_ = 'ready'; this.since = -99; this.woke = -99; this.from = null; this.pose = null;
+      // Seconds he has been seen since his cue, and since anything happened.
+      this.cue_ = 'ready'; this.at = 99; this.idle = 99; this.from = null; this.pose = null;
       this.look = { x: 0, y: 0 }; this.eyes = { x: 0, y: 0 }; this.seen = false; this.drawn = false;
       const c = document.createElement('canvas');
       c.className = 'cast-canvas'; c.setAttribute('aria-hidden', 'true');
@@ -442,23 +443,24 @@
     }
     /** ready, act, or Mars's working, speaking and listening. */
     cue(name) {
-      if (still.matches) return;
-      this.from = this.pose; this.cue_ = name; this.since = this.woke = now(); go();
+      this.from = this.pose; this.cue_ = name; this.at = this.idle = 0;
+      if (!still.matches) go();
     }
     /** Where to look, −1 to 1 each way. */
     lookAt(x, y) {
       if (still.matches) return;
-      this.look = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }; this.woke = now(); go();
+      this.look = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }; this.idle = 0; go();
     }
-    step(t, dt) {
+    step(dt) {
       if (still.matches) { this.rest(); return false; }
       // Off the screen he waits: what he was doing goes on when he's back.
       if (!this.seen) return false;
-      const idle = t - this.woke, works = this.cue_ === 'working';
-      if (idle > STOP && !works && this.drawn) return false;
-      const keep = works ? 1 : 1 - ease((idle - SETTLE) / (STOP - SETTLE));
+      const works = this.cue_ === 'working';
+      if (this.idle > STOP && !works && this.drawn) return false;
+      this.at += dt; this.idle += dt;
+      const keep = works ? 1 : 1 - ease((this.idle - SETTLE) / (STOP - SETTLE));
       this.clock += dt * keep;
-      const k = 1 - Math.exp(-dt * 9), at = t - this.since;
+      const k = 1 - Math.exp(-dt * 9), at = this.at;
       this.eyes.x += (this.look.x - this.eyes.x) * k; this.eyes.y += (this.look.y - this.eyes.y) * k;
       const p = { ...POSE, ...act[this.member](this.cue_, at, this.clock) };
       // The pointer has their eyes, except while a gesture needs them.
@@ -477,7 +479,8 @@
     paint(p) {
       const c = this.canvas, w = this.img.clientWidth || c.clientWidth;
       if (!w) return;
-      const s = Math.min(2, root.devicePixelRatio || 1) * w / W, cw = Math.round(W * s), ch = Math.round(H * s);
+      // 1.09: the picked one is shown that much larger (home.css).
+      const s = Math.min(3, root.devicePixelRatio || 1) * 1.09 * w / W, cw = Math.round(W * s), ch = Math.round(H * s);
       if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
       this.ctx.setTransform(s, 0, 0, s, 0, 0);
       this.ctx.clearRect(0, 0, W, H);
@@ -486,6 +489,8 @@
     }
     rest() { if (this.drawn) { this.drawn = false; this.img.style.visibility = ''; this.ctx.clearRect(0, 0, W, H); } }
   }
+  // A figure at rest is drawn again at its new size: a rotation, a zoom.
+  root.addEventListener('resize', () => live.forEach((a) => { if (a.drawn && a.pose && !still.matches) a.paint(a.pose); }));
   if (still.addEventListener) still.addEventListener('change', () => { last = 0; go(); });
 
   /** Sol's glint, from him to a place on the page. */
@@ -516,15 +521,25 @@
       return { li, b, id: li.dataset.who, say: li.querySelector('.cast-say'), fig: new Figure(b.querySelector('img'), li.dataset.who) };
     });
     section.classList.add('cast-on');
-    let on = null, touched = false;
-    const pick = (w, tell = true) => {
+    let on = null, touched = false, telling = 0;
+    // Said once, then cleared, so nobody reading on meets it again (as in tokenizer.js).
+    const tell = (text) => {
+      root.clearTimeout(telling);
+      said.textContent = '';
+      telling = root.setTimeout(() => {
+        said.textContent = text;
+        telling = root.setTimeout(() => { said.textContent = ''; }, 5000);
+      }, 60);
+    };
+    const pick = (w, byHand = true) => {
+      section.classList.add('is-in');
       on = w.id;
       stage.dataset.on = w.id;
       who.forEach((o) => { o.li.classList.toggle('is-on', o === w); o.b.setAttribute('aria-pressed', String(o === w)); });
       w.fig.cue('act');
       if (w.id === 'sol') spark(w.b.querySelector('img').getBoundingClientRect(), claim.querySelector('[data-part="proved"]').getBoundingClientRect(), stage);
-      if (tell) {
-        said.textContent = w.say.textContent;
+      if (byHand) {
+        tell(w.say.textContent);
         // The others look at whoever has the sentence.
         const i = who.indexOf(w);
         who.forEach((o, k) => { if (o !== w) o.fig.lookAt(Math.sign(i - k) * 0.9, -0.2); });
@@ -543,8 +558,8 @@
       if (!es.some((e) => e.isIntersecting)) return;
       io.disconnect(); section.classList.add('is-in');
       root.setTimeout(() => { if (!touched && !on) pick(who[0], false); }, still.matches ? 0 : 1100);
-    }, { threshold: 0.35 });
-    io.observe(stage);
+    }, { rootMargin: '0px 0px -25% 0px' });   // of the window, so it holds at any zoom
+    io.observe(list);
   }
 
   root.Cast = { figure: (img, member) => new Figure(img, member) };

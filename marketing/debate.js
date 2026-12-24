@@ -194,7 +194,8 @@
   }
   // Mars, beside the title (cast.js). He never reacts to a score.
   const mars = window.Cast ? window.Cast.figure($('dd-mars'), 'mars') : { cue() {} };
-  function thinking(on) { mars.cue(on ? 'working' : 'ready'); }
+  let heard = false;   // he has turned to what's being typed
+  function thinking(on) { heard = false; mars.cue(on ? 'working' : 'ready'); }
   function setMeta(text) { $('dd-meta').textContent = text; }
   function metaFor(p) {
     if (!p) return 'One topic a day. Five rounds against Mars.';
@@ -315,7 +316,7 @@
         return;
       }
       // The server's own copy: it only says the streak is safe when it is.
-      note(t.streakSafe ? "Merc's resting" : 'Full for today', t.message || 'Daily Debate is resting. Come back soon.', { finish: t.openAttempt });
+      note(t.streakSafe ? 'Daily Debate is resting' : 'Full for today', t.message || 'Daily Debate is resting. Come back soon.', { finish: t.openAttempt });
       return;
     }
     if (!t.puzzle) { noteOff(); return; }
@@ -495,7 +496,7 @@
     if (d.error === 'consent_required') { ls.del(K.consent); openGate(() => start(number, side)); return; }
     if (d.error === 'not_live') { load({ focus: true }); return; }
     if (d.error === 'resting' || d.error === 'daily_limit') {
-      note(d.error === 'resting' && d.streakSafe ? "Merc's resting" : 'Full for today', d.message || 'Daily Debate is full for today. Play it in the Mercurius app, or come back tomorrow.');
+      note(d.error === 'resting' && d.streakSafe ? 'Daily Debate is resting' : 'Full for today', d.message || 'Daily Debate is full for today. Play it in the Mercurius app, or come back tomorrow.');
       $('dd-note-title').focus();
       return;
     }
@@ -576,8 +577,9 @@
     if (mark !== null && mark !== lastAnnounced) { lastAnnounced = mark; $('dd-live').textContent = mark === 0 ? 'Character limit reached.' : `${left} characters left.`; }
     if (mark === null) lastAnnounced = null;
   }
-  $('dd-input').addEventListener('focus', () => mars.cue('listening'));
-  $('dd-input').addEventListener('input', () => { updateCount(); saveDraft(S.attempt, $('dd-input').value); });
+  // He listens from the first letter, not from focus: the page focuses the box
+  // itself as he answers.
+  $('dd-input').addEventListener('input', () => { if (!heard) { heard = true; mars.cue('listening'); } updateCount(); saveDraft(S.attempt, $('dd-input').value); });
   $('dd-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('dd-form').requestSubmit ? $('dd-form').requestSubmit() : sendRound(); }
   });

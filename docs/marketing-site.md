@@ -428,11 +428,15 @@ source file names and internal notes.
 
 ## Daily Debate (`/debate`, Dec 2026, ships dark)
 
-Daily Debate on the web: one topic a day, five rounds against Merc, a tile
+Daily Debate on the web: one topic a day, five rounds against Mars, a tile
 and a one-sentence reason after each round, a score, a debate streak and a
 spoiler-free share line. The game is the server's (`docs/daily-debate/API.md`
 is the contract, built in PR A); this page only shows what the API says and
 never computes the puzzle number, the score or the streak.
+
+Mars is the opponent the page draws and names. The consent text (approved by the
+founder, mirrored on the privacy page) and the messages the server sends still
+say Merc: change those together, not one at a time.
 
 - **Files:** `debate.html` (the page; its head, header and footer come from
   `build-site-chrome.mjs` like every page), `debate.js` (everything inside
@@ -480,7 +484,7 @@ never computes the puzzle number, the score or the streak.
   approved words; the same test checks them.
 - **Flow:** topic and teaser, For or Against (locked once started), then five
   rounds: a 400-character box with a live count and "One or two sentences works
-  best.", Merc's typing dots and a gently bobbing Merc while he answers
+  best.", Mars's typing dots, and Mars himself at work (cast.js) while he answers
   ("Still thinking. Your connection might be slow." after 8 s), then the tile
   (with a shape, not only a colour) and the reason; privacy notices and crisis
   copy are shown verbatim. The result: five tiles, the score, "You did well",
@@ -495,7 +499,7 @@ never computes the puzzle number, the score or the streak.
   `https://trymercurius.com/get`; never the topic, the side or anything typed).
   "Share result" uses the system share sheet where there is one, else copies;
   "Copy result" always copies; "Share image" draws a 1080×1350 PNG on a canvas
-  (the night ground, the violet glow, Merc, the tiles, the score, the streak,
+  (the night ground, the violet glow, Mars, the tiles, the score, the streak,
   `trymercurius.com/get`) and shares it as a file or saves it. Each tap is one
   anonymous `shared` tally; a page load is at most one `viewed` tally, sent
   when the debate itself (picker, play or result) is shown, so only after the
