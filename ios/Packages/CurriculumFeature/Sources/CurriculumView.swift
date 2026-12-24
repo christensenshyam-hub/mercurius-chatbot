@@ -98,6 +98,9 @@ public struct CurriculumView<TopBar: View>: View {
                 topBar
                 TrackSwitch(tracks: tracks)
             }
+            // Solid up to the top edge: iOS 26's bar is clear, and the path
+            // showed above the pinned row as it scrolled under.
+            .background(BrandColor.background, ignoresSafeAreaEdges: .top)
         }
 #else
         .navigationTitle("Learning Path")

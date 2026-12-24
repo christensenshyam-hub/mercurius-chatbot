@@ -1,3 +1,4 @@
+import Arcade
 import SwiftUI
 import StoreKit
 import DesignSystem
@@ -105,6 +106,12 @@ struct AppShellView: View {
 
     /// Daily Debate, opened from the Curriculum header's entry.
     @State private var debateTarget: DailyDebateTarget?
+
+    /// The open lesson's game, over the lesson, which keeps its place.
+    @State private var activeGame: ArcadeGame?
+
+    /// The whole Arcade, from the learning path.
+    @State private var showArcade = false
 
     /// "Ask Merc" from the player: the live tutor in a sheet over the lesson.
     @State private var showAskMerc = false
@@ -292,6 +299,15 @@ struct AppShellView: View {
         .onChange(of: isShellCovered) { _, _ in presentPendingDailyDebate() }
         .fullScreenCover(item: $activeLesson, onDismiss: lessonWindowDismissed) { lesson in
             lessonCover(lesson)
+                .fullScreenCover(item: $activeGame) { game in
+                    ArcadeScreen(startingAt: game, doneLabel: "Done. Back to the lesson.", onDone: { activeGame = nil })
+                }
+        }
+        // Its XP stays in the Arcade: account XP is off, and only the server
+        // grants it, for moves it lists (a game isn't one). Playing completes
+        // no lesson. A reward later takes `onFinish` (docs/arcade.md).
+        .fullScreenCover(isPresented: $showArcade, onDismiss: presentReviewPromptIfDue) {
+            ArcadeScreen(doneLabel: "Done. Back to your lessons.", onDone: { showArcade = false })
         }
         // On the same host as the lesson window, so the celebration's "Take
         // the Unit N check" can hand over without switching tabs.
@@ -393,7 +409,7 @@ struct AppShellView: View {
     private func presentPendingLesson() {
         guard let lessonId = pendingLessonId else { return }
         pendingLessonId = nil
-        let delay = Self.pendingLessonDelay(closingUnitTest: activeUnitTest != nil, fromTab: selectedTab)
+        let delay = Self.pendingLessonDelay(closingCover: activeUnitTest != nil || activeGame != nil || showArcade, fromTab: selectedTab)
         selectedTab = .curriculum
         // Either course: a Basics reminder or link names a `b` id.
         guard let unit = CurriculumTrack.unit(containingLesson: lessonId),
@@ -407,6 +423,8 @@ struct AppShellView: View {
         showProgress = false
         chatSheetsDismissToken += 1
         activeUnitTest = nil
+        activeGame = nil
+        showArcade = false
         Task { @MainActor in
             try? await Task.sleep(for: delay)
             handleStartLesson(lesson)
@@ -416,9 +434,9 @@ struct AppShellView: View {
     /// How long `presentPendingLesson` waits before presenting. A sheet
     /// ChatView presented (Settings, the quiz) hangs off the Chat tab's
     /// content, not this TabView, so its close has to finish first, like a
-    /// unit check's. From the Curriculum tab no such sheet can be up.
-    static func pendingLessonDelay(closingUnitTest: Bool, fromTab: Tab) -> Duration {
-        closingUnitTest || fromTab != .curriculum ? .milliseconds(600) : .milliseconds(250)
+    /// unit check's or a game's. From the Curriculum tab no such sheet can be up.
+    static func pendingLessonDelay(closingCover: Bool, fromTab: Tab) -> Duration {
+        closingCover || fromTab != .curriculum ? .milliseconds(600) : .milliseconds(250)
     }
 
     /// Remember the destination tab for the cold-launch resume.
@@ -558,7 +576,13 @@ struct AppShellView: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .accessibilityShowsLargeContentViewer()
             }),
-            topBar: { EmptyView() }
+            topBar: {
+                #if os(iOS)
+                PracticeGameButton(PracticeGameOffer(title: "Arcade", detail: "Eight optional games about how AI works.") {
+                    showArcade = true
+                }, style: .row, identifier: "path.arcade")
+                #endif
+            }
         )
     }
 
@@ -647,6 +671,8 @@ struct AppShellView: View {
         progress.markOpened(lesson.id)
         lastActivityStore.touch()
         activePlayer = makePlayerLaunch(for: lesson)
+        // A tapped reminder can swap the lesson under its game.
+        activeGame = nil
         activeLesson = lesson
     }
 
@@ -709,6 +735,7 @@ struct AppShellView: View {
                 }
             },
             askMerc: { _ in showAskMerc = true },
+            practiceGame: practiceGame(for: lesson),
             practice: { [apiClient, sessionIdentity, chatStore, streakStore, achievementStore] request in
                 await LessonPlayerPractice.send(request) {
                     ChatViewModel(apiClient: apiClient, sessionIdentity: sessionIdentity, store: chatStore,
@@ -724,6 +751,13 @@ struct AppShellView: View {
                                             streakStore: streakStore, achievementStore: achievementStore)
             }
         )
+    }
+
+    /// The lesson's optional game, when it has one.
+    private func practiceGame(for lesson: Lesson) -> PracticeGameOffer? {
+        ArcadeGame.forLesson(lesson.id).map { game in
+            PracticeGameOffer(title: "Play \(game.title)", detail: game.practiceLine) { activeGame = game }
+        }
     }
 
     /// The celebration's primary button: the next lesson swaps into this
@@ -792,14 +826,15 @@ struct AppShellView: View {
         Self.isShellCovered(
             lessonOpen: activeLesson != nil,
             unitTestOpen: activeUnitTest != nil,
-            unitTestQueued: queuedUnitTest != nil)
+            unitTestQueued: queuedUnitTest != nil,
+            arcadeOpen: showArcade)
     }
 
-    /// A lesson or unit check covers the shell, or a check is queued to
+    /// A lesson, unit check or the Arcade covers the shell, or a check is queued to
     /// open as the lesson window closes. Gates the review prompt and, via
     /// `NotificationRouter.isInLesson`, reminder banners.
-    static func isShellCovered(lessonOpen: Bool, unitTestOpen: Bool, unitTestQueued: Bool) -> Bool {
-        lessonOpen || unitTestOpen || unitTestQueued
+    static func isShellCovered(lessonOpen: Bool, unitTestOpen: Bool, unitTestQueued: Bool, arcadeOpen: Bool = false) -> Bool {
+        lessonOpen || unitTestOpen || unitTestQueued || arcadeOpen
     }
 
     /// Reminder banners wait in the list while the shell is covered or the
@@ -1166,7 +1201,8 @@ struct AppShellView: View {
             completedInUnit: parentUnit.map { progress.completedCount(in: $0) } ?? 0,
             totalInUnit: parentUnit?.lessons.count ?? 0,
             nextStop: next.map(Self.celebrationStop),
-            basics: isBasics ? Self.basicsOptions(for: lesson.id, tracks: trackStore) : nil
+            basics: isBasics ? Self.basicsOptions(for: lesson.id, tracks: trackStore) : nil,
+            practiceGame: practiceGame(for: lesson)
         )
         // The completion that finished AI Basics: "You finished AI Basics"
         // on the complete screen, and the certificate's name sheet over the

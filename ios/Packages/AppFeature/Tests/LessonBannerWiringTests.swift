@@ -28,6 +28,7 @@ struct LessonBannerWiringTests {
         #expect(AppShellView.isShellCovered(lessonOpen: true, unitTestOpen: false, unitTestQueued: false))
         #expect(AppShellView.isShellCovered(lessonOpen: false, unitTestOpen: true, unitTestQueued: false))
         #expect(AppShellView.isShellCovered(lessonOpen: false, unitTestOpen: false, unitTestQueued: true))
+        #expect(AppShellView.isShellCovered(lessonOpen: false, unitTestOpen: false, unitTestQueued: false, arcadeOpen: true))
     }
 
     /// Presenting a `fullScreenCover` takes the TabView under it out of the
