@@ -4,40 +4,36 @@ import MarkdownUI
 import NetworkingKit
 import LessonInteractives
 
-/// Shared metrics for the free-chat assistant avatar, so the follow-up
-/// footers in `MessageListView` can align with the assistant bubble's
-/// leading edge (avatar footprint + row spacing).
-enum ChatAvatarMetrics {
-    /// Art size passed to `MercMascot` for the per-message avatar.
-    static let size: CGFloat = 32
-    /// Rendered width of the `.badge` avatar: the art frame plus the badge's
-    /// 10% padding on each side (see `MercMascot.Emphasis.badge`).
-    static var footprint: CGFloat { size * 1.2 }
-}
-
-/// A single message bubble. User messages are plain text in a gold
-/// bubble; assistant messages render markdown.
+/// A single message. The student's words are plain text in a bubble; Merc's
+/// replies render markdown: in a lesson in a bubble, in the free chat on the
+/// page itself, full width, under a small line with his face and name.
 struct MessageBubbleView: View {
+    /// `MercLine`'s height, for the flag beside it.
+    @ScaledMetric(relativeTo: .footnote) private var lineSize: CGFloat = MercStageSize.badge.target
     let message: ChatMessage
     /// Invoked when the user long-presses an assistant message and picks a
     /// reason under "Report response" (App Store Guideline 1.2).
     var onReport: (ReportReason) -> Void = { _ in }
+    /// A flag beside a finished reply, with the same reasons (the menu under
+    /// a long press can't be seen).
+    var showsReport = false
     /// Lesson screen styling: a white/elevated bubble with a soft shadow, a
     /// "Merc" presence line, and the tinted check-question callout. Defaults off
     /// so the free Chat tab keeps its standard bubble.
     var lessonStyle: Bool = false
-    /// In the free chat, assistant messages show a small Merc avatar to their
-    /// left so the conversation reads as "Merc, your tutor." Off in lessonStyle
-    /// (the lesson has its own coach card).
+    /// In the free chat, a small line above each reply says it is Merc's, with
+    /// his face. Off in lessonStyle (the lesson has its own coach card).
     var showAvatar: Bool = false
-    /// Mood/activity for THIS message's avatar — the live focal state on the
-    /// latest assistant message, neutral/idle on older ones.
-    var avatarMood: MercMood = .neutral
-    var avatarActivity: MercActivity = .idle
-    /// Merc's ambient motion (breathing, wing flaps, blinks). Only the live
-    /// avatar gets it; a screen of older replies would otherwise animate
-    /// without end.
-    var avatarIdleLife: Bool = true
+    /// The chat's Merc, on the one reply he stands over (`MercSlot`). Nil:
+    /// a small still face.
+    var merc: MercMotion? = nil
+    /// The chat has a card he can stand in instead.
+    var mercHasCard = false
+    /// Nothing of the student's is right above this reply: room over its line
+    /// for Merc to stand in, whether he is there or not.
+    var keepsMercRoom = false
+    /// One of the newest turns: Merc flies round it, never over it.
+    var isNearMerc = false
     /// Invoked when the user taps the lesson check-question callout — the host
     /// focuses the input bar so "tap the question, keyboard opens". Nil (the
     /// default) renders the callout as a plain card, exactly as before.
@@ -74,23 +70,16 @@ struct MessageBubbleView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.readingFaceOverride) private var readingFaceOverride
     /// Basics lessons offer Copy on Merc's replies on the iPhone too.
     @Environment(\.lessonOffersCopy) private var lessonOffersCopy
-
-    /// The reply typeface: the app-wide pick (Lexend) unless the DEBUG font
-    /// gallery overrides it for a comparison subtree.
-    private var activeReadingFace: BrandReadingFace {
-        readingFaceOverride ?? BrandFont.readingFace
-    }
 
     /// The reply's body size before Dynamic Type. MarkdownUI gets this one:
     /// it scales its theme size for Dynamic Type itself, so the scaled
     /// `bodyFontSize` would scale the reply twice.
-    /// On the Mac it is the ramp's reading size (`MacTypeRamp.reading`), the
-    /// same as the student's own text (`BrandFont.body`).
+    /// On the Mac it is the ramp's body size, the same as the student's own
+    /// text (`BrandFont.body`).
     #if os(macOS)
-    static let replyBaseSize: CGFloat = MacTypeRamp.reading
+    static let replyBaseSize: CGFloat = MacTypeRamp.body
     #else
     static let replyBaseSize: CGFloat = 17
     #endif
@@ -101,9 +90,9 @@ struct MessageBubbleView: View {
     /// the list markers.
     @ScaledMetric(relativeTo: .body) private var bodyFontSize: CGFloat = MessageBubbleView.replyBaseSize
 
-    /// Cap on the assistant text measure. Uncapped lines run ~60+ characters
+    /// Cap on a lesson bubble's text measure. Uncapped lines run ~60+ characters
     /// on wider phones, which reads slower than the ~45-55 character measure
-    /// typography guidance targets for the 17pt reading face.
+    /// typography guidance targets at 17pt.
     private static var assistantMeasureCap: CGFloat {
         #if os(macOS)
         // The Mac's reading column is wider than a phone; the line stays
@@ -173,10 +162,8 @@ struct MessageBubbleView: View {
     }
 
     private func row(_ segment: Segment) -> some View {
-        HStack(alignment: .top, spacing: shouldShowAvatar ? BrandSpacing.sm : 0) {
+        HStack(alignment: .top, spacing: 0) {
             if message.role == .user { Spacer(minLength: 48) }
-
-            if shouldShowAvatar { avatarView }
 
             VStack(alignment: message.role == .user ? .trailing : .leading, spacing: BrandSpacing.xs) {
                 if message.role == .user, let preview = message.image?.preview {
@@ -190,7 +177,9 @@ struct MessageBubbleView: View {
                                 .stroke(BrandColor.border, lineWidth: 1)
                         )
                         .accessibilityLabel("Attached photo")
+                        .mercKeepsClear(when: isNearMerc)
                 }
+                if shouldShowAvatar { mercLine }
                 if message.role == .assistant && lessonStyle && !isEmptyTyping && !isEmptyFailure
                     && !segment.isTail {
                     presenceLine
@@ -200,6 +189,7 @@ struct MessageBubbleView: View {
                 // error line alone says what happened (AUD-29).
                 if Self.drawsBubble(message), Self.drawsBlocks(segment) {
                     bubble(segment)
+                        .mercKeepsClear(when: isNearMerc)
                 }
                 if !segment.isHead {
                     if case .failed(let reason) = message.status, message.role == .assistant {
@@ -211,7 +201,7 @@ struct MessageBubbleView: View {
                 }
             }
 
-            if message.role == .assistant { Spacer(minLength: 48) }
+            if message.role == .assistant { Spacer(minLength: lessonStyle ? 48 : 0) }
         }
         .padding(.horizontal, BrandSpacing.lg)
         // A settled lesson reply is a container: each paragraph run, card and
@@ -222,6 +212,25 @@ struct MessageBubbleView: View {
         .accessibilityLabel(Self.readsAsBlocks(message, lessonStyle: lessonStyle)
                             ? Text(segment.isTail ? "Merc's reply, continued" : "Merc's reply")
                             : accessibilityLabel)
+        // Outside the reply's one spoken element, which would swallow its tap.
+        // A lesson bubble has an empty margin right of it. Free chat's words
+        // run to the right margin, so there it sits on Merc's own line.
+        .overlay(alignment: lessonStyle ? .bottomTrailing : .topTrailing) {
+            if offersFlag, !segment.isHead {
+                ReportFlag(onReport: onReport)
+                    .offset(y: lessonStyle ? 0 : mercRoom - (ReportFlag.height - MercLine.faceSize(lineSize)) / 2)
+            }
+        }
+    }
+
+    private var offersFlag: Bool { showsReport && Self.offersReport(message) }
+
+    /// Whether there is a whole or cut-off reply to report.
+    static func offersReport(_ message: ChatMessage) -> Bool {
+        guard message.role == .assistant,
+              !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if case .streaming = message.status { return false }
+        return true
     }
 
     /// A half around Lesson 1.1's interactive with no blocks (the card
@@ -241,35 +250,18 @@ struct MessageBubbleView: View {
 
     // MARK: - Avatar
 
-    /// Assistant-only, free-chat-only small Merc badge to the message's left.
-    /// Dropped at accessibility Dynamic Type sizes — the decorative avatar
-    /// column would squeeze an already-narrow scaled text column (same
-    /// convention as the `.peek` Merc in `MercChatZone`); the subtle leading
-    /// accent line takes over as the assistant attribution there.
+    /// Merc's line over a free-chat reply; a reply that never arrived has
+    /// only its error line.
     private var shouldShowAvatar: Bool {
-        showAvatar && message.role == .assistant && !lessonStyle
-            && !dynamicTypeSize.isAccessibilitySize && !isEmptyFailure
+        showAvatar && message.role == .assistant && !lessonStyle && !isEmptyFailure
     }
 
-    private var avatarView: some View {
-        // `.bust` zooms the art onto Merc's face/visor so he's recognizable
-        // at avatar size — the full body reads as an unreadable speck at 32pt.
-        MercMascot(avatarExpression, size: ChatAvatarMetrics.size,
-                   presentation: .bust, emphasis: .badge,
-                   mood: avatarMood, activity: avatarActivity,
-                   idleLife: avatarIdleLife)
-            .padding(.top, 2)
-            .accessibilityHidden(true)
+    /// Above the reply, never beside it: the words keep the whole width.
+    private var mercLine: some View {
+        MercLine(merc: merc, hasCard: mercHasCard).padding(.top, mercRoom)
     }
 
-    /// The avatar shows a neutral face for ambient states (the motion conveys
-    /// thinking/speaking/listening); only a positive reaction warms the face.
-    private var avatarExpression: MercState {
-        switch avatarMood {
-        case .happy, .encouraging, .celebrating: return .happy
-        default:                                 return .idle
-        }
-    }
+    private var mercRoom: CGFloat { keepsMercRoom ? MercStageSize.overReply - BrandSpacing.sm : 0 }
 
     // MARK: - Pieces
 
@@ -281,6 +273,11 @@ struct MessageBubbleView: View {
         case .assistant:
             if lessonStyle { lessonAssistantBubble(segment) } else { assistantBubble }
         }
+    }
+
+    private var isStreaming: Bool {
+        if case .streaming = message.status { return true }
+        return false
     }
 
     /// Whether this is the empty assistant placeholder shown mid-stream.
@@ -333,13 +330,15 @@ struct MessageBubbleView: View {
                 // Lesson 1.1's interactive, one half's blocks.
                 let blocks: [MessageBlock] = {
                     switch segment {
-                    case .whole: return BlockParser.parse(message.content)
+                    // Beside the help card, words only: no quiz, no callout.
+                    case .whole: return message.needsSupport
+                        ? [.prose(BlockParser.plainText(message.content))] : BlockParser.parse(message.content)
                     case .head(let half), .tail(let half): return half
                     }
                 }()
                 VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                    ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                        blockView(block)
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                        blockView(block, isOpen: isStreaming && index == blocks.count - 1)
                     }
                 }
             }
@@ -362,7 +361,7 @@ struct MessageBubbleView: View {
             // Basics: Copy first, Report after it (App Store 1.2 keeps it).
             if lessonOffersCopy, !message.content.isEmpty {
                 Button("Copy", systemImage: "doc.on.doc") {
-                    LessonPasteboard.copy(BlockParser.plainText(message.content))
+                    LessonPasteboard.copy(NotationText.display(BlockParser.plainText(message.content)))
                 }
             }
             #endif
@@ -395,7 +394,6 @@ struct MessageBubbleView: View {
     private func lessonMarkdown(_ text: String) -> some View {
         Markdown(text)
             .replyMarkdownStyling(
-                face: activeReadingFace,
                 baseSize: Self.replyBaseSize,
                 scaledSize: bodyFontSize,
                 codeBlockBackground: BrandColor.surfaceElevated
@@ -405,24 +403,26 @@ struct MessageBubbleView: View {
     /// Render one parsed block of a lesson reply. Each is one VoiceOver stop
     /// carrying the report actions, since the long-press menu belongs to the
     /// bubble, which VoiceOver now walks into rather than lands on.
+    /// `isOpen`: the reply's last block, still being written.
     @ViewBuilder
-    private func blockView(_ block: MessageBlock) -> some View {
+    private func blockView(_ block: MessageBlock, isOpen: Bool) -> some View {
         switch block {
         case .prose(let text):
             // Defensive re-strip: stray tokens the parser normalized away.
-            lessonMarkdown(Self.stripCheckTokens(text))
+            lessonMarkdown(NotationText.reply(Self.stripCheckTokens(text), streaming: isOpen))
                 .accessibilityElement(children: .combine)
+                .speaksNotation(inBlock: Self.stripCheckTokens(text), isFinished: !isStreaming)
                 .modifier(ReportActions(enabled: !message.content.isEmpty, onReport: onReport))
         case .check(let question):
             calloutCard(question)
                 .modifier(ReportActions(enabled: !message.content.isEmpty, onReport: onReport))
         case .key(let text):
             KeyIdeaCard(text: text, bodySize: bodyFontSize,
-                        font: readingFont(size: bodyFontSize, weight: .regular))
+                        font: replyFont(size: bodyFontSize, weight: .regular))
                 .modifier(ReportActions(enabled: !message.content.isEmpty, onReport: onReport))
         case .example(let text):
             ExampleCard(text: text, bodySize: bodyFontSize,
-                        font: readingFont(size: bodyFontSize, weight: .regular))
+                        font: replyFont(size: bodyFontSize, weight: .regular))
                 .modifier(ReportActions(enabled: !message.content.isEmpty, onReport: onReport))
         case .quiz(let quiz):
             if quiz.isComplete && !quiz.isWellFormed {
@@ -433,7 +433,7 @@ struct MessageBubbleView: View {
                 CheckQuizCard(
                     quiz: quiz,
                     bodySize: bodyFontSize,
-                    stemFont: readingFont(size: bodyFontSize, weight: .semibold),
+                    stemFont: replyFont(size: bodyFontSize, weight: .semibold),
                     isEnabled: quiz.isWellFormed && quizInteraction?.isEnabled == true,
                     answeredIndex: quizInteraction?.answeredIndex,
                     onSelect: { index in quizInteraction?.onPick(quiz, index) }
@@ -443,7 +443,7 @@ struct MessageBubbleView: View {
     }
 
     /// The check-question callout — the one thing the student must ACT on, so
-    /// it renders at full body size in the reading face (it was 12.5pt, the
+    /// it renders at full body size (it was 12.5pt, the
     /// quietest element in the bubble) with a leading glyph, and taps through
     /// to focus the input bar when the host wires `onCheckTap`.
     @ViewBuilder
@@ -451,12 +451,12 @@ struct MessageBubbleView: View {
         if let onCheckTap {
             Button(action: onCheckTap) { calloutContent(text) }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Question: \(text)")
+                .accessibilityLabel("Question: \(InlineMarkdown.spoken(text))")
                 .accessibilityHint("Double-tap to answer")
         } else {
             calloutContent(text)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Question: \(text)")
+                .accessibilityLabel("Question: \(InlineMarkdown.spoken(text))")
         }
     }
 
@@ -467,7 +467,7 @@ struct MessageBubbleView: View {
                 .foregroundStyle(BrandColor.accentText)
                 .accessibilityHidden(true)
             Text(InlineMarkdown.attributed(text))
-                .font(readingFont(size: bodyFontSize, weight: .semibold))
+                .font(replyFont(size: bodyFontSize, weight: .semibold))
                 .lineSpacing(bodyFontSize * ReplyMarkdownStyling.lineSpacingEm)
                 .foregroundStyle(BrandColor.accentText)
                 .multilineTextAlignment(.leading)
@@ -480,17 +480,10 @@ struct MessageBubbleView: View {
                     in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
     }
 
-    /// A `Font` in the active reading face (Lexend in production; the DEBUG
-    /// gallery can override to a system design) at an explicit size + weight.
-    private func readingFont(size: CGFloat, weight: Font.Weight) -> Font {
-        switch activeReadingFace {
-        case .system(let design):
-            return .system(size: size, weight: weight, design: design)
-        case .custom(let name):
-            // `size` is already Dynamic-Type-scaled (@ScaledMetric) — use the
-            // fixed-size initializer so it doesn't scale a second time.
-            return Font.custom(name, fixedSize: size).weight(weight)
-        }
+    /// The reply's own face (the system's) at an explicit size and weight,
+    /// already scaled for Dynamic Type (`bodyFontSize`).
+    private func replyFont(size: CGFloat, weight: Font.Weight) -> Font {
+        .system(size: size, weight: weight)
     }
 
     /// Splits a lesson reply into the text before a `[CHECK]…[/CHECK]` block, the
@@ -524,7 +517,9 @@ struct MessageBubbleView: View {
     }
 
     private var userBubble: some View {
-        Text(message.content)
+        // The student's words in the same notation as Merc's and History's
+        // (docs/r2-fixes/NOTATION.md); what is saved and sent stays as typed.
+        Text(NotationText.display(message.content))
             .font(BrandFont.body)
             .foregroundStyle(BrandColor.userBubbleText)
             .padding(.vertical, BrandSpacing.md)
@@ -549,30 +544,18 @@ struct MessageBubbleView: View {
             } else {
                 // Defensive: a lesson-only [CHECK] marker should never reach the
                 // free Chat tab, but strip it so it can't surface literally.
-                Markdown(Self.stripCheckTokens(message.content))
+                Markdown(NotationText.reply(Self.stripCheckTokens(message.content), streaming: isStreaming))
                     .replyMarkdownStyling(
-                        face: activeReadingFace,
                         baseSize: Self.replyBaseSize,
                         scaledSize: bodyFontSize,
                         codeBlockBackground: BrandColor.surface
                     )
             }
         }
-        .padding(.vertical, BrandSpacing.md)
-        .padding(.horizontal, BrandSpacing.lg)
-        .frame(maxWidth: Self.assistantMeasureCap, alignment: .leading)
-        .background(BrandColor.assistantBubble)
-        // The Merc avatar is the message's attribution now — a full-height
-        // accent bar next to it competes with the mascot, so it only renders
-        // (much subtler) when a host shows assistant bubbles avatar-less.
-        .overlay(alignment: .leading) {
-            if !shouldShowAvatar {
-                Rectangle()
-                    .fill(BrandColor.accent.opacity(0.35))
-                    .frame(width: 2)
-            }
-        }
-        .clipShape(assistantShape)
+        // On the page, at the row's own 16 pt margins. Wide screens (iPad)
+        // keep a readable line.
+        .frame(maxWidth: 560, alignment: .leading)
+        .contentShape(Rectangle())
         .contextMenu {
             #if os(macOS)
             if !message.content.isEmpty {
@@ -585,8 +568,8 @@ struct MessageBubbleView: View {
         }
     }
 
-    /// The branded "Merc is thinking…" loading state. When the avatar itself is
-    /// carrying the live `.aiThinking` pulse, the bubble shows just the labeled
+    /// The branded "Merc is thinking…" loading state. When the face above it is
+    /// carrying the live `.aiThinking` pulse, there is just the labeled
     /// text — no redundant second loader. Whenever it isn't (lessons have no
     /// avatar; during the first-exchange coach intro the avatar is deliberately
     /// neutral because the intro Merc is the live one — and that intro can be
@@ -595,10 +578,10 @@ struct MessageBubbleView: View {
     /// relies on animation alone (and reads under Reduce Motion). A slow first
     /// word moves the line on ("Still thinking…", then "Taking a little longer
     /// than usual…") — `replyWait`, lessons and free chat alike — and a reply
-    /// the server holds back to check says "Merc is checking his work…".
+    /// the server holds back says "Merc is writing…".
     private var typingIndicator: some View {
         HStack(spacing: BrandSpacing.sm) {
-            if !(shouldShowAvatar && avatarActivity == .aiThinking) {
+            if merc == nil {
                 TypingDots(animated: !reduceMotion)
             }
             Text(replyWait.text)
@@ -638,15 +621,6 @@ struct MessageBubbleView: View {
         )
     }
 
-    private var assistantShape: some Shape {
-        .rect(
-            topLeadingRadius: BrandRadius.sm,
-            bottomLeadingRadius: BrandRadius.xl,
-            bottomTrailingRadius: BrandRadius.xl,
-            topTrailingRadius: BrandRadius.xl
-        )
-    }
-
     // MARK: - Accessibility
 
     private var accessibilityLabel: Text {
@@ -662,7 +636,9 @@ struct MessageBubbleView: View {
         }
         // Speak the reply with questions flagged and never a raw marker — and
         // never the [Q] answer key (plainText drops ANS lines).
-        let spoken = BlockParser.plainText(message.content)
+        let spoken = message.role == .user
+            ? NotationText.spoken(message.content)
+            : InlineMarkdown.spokenBlocks(BlockParser.plainText(message.content))
         if message.status == .interrupted {
             return Text("\(roleLabel), cut off: \(spoken)")
         }
@@ -679,10 +655,12 @@ extension MessageBubbleView: Equatable {
     nonisolated static func == (lhs: MessageBubbleView, rhs: MessageBubbleView) -> Bool {
         lhs.message == rhs.message
             && lhs.lessonStyle == rhs.lessonStyle
+            && lhs.showsReport == rhs.showsReport
             && lhs.showAvatar == rhs.showAvatar
-            && lhs.avatarMood == rhs.avatarMood
-            && lhs.avatarActivity == rhs.avatarActivity
-            && lhs.avatarIdleLife == rhs.avatarIdleLife
+            && lhs.merc === rhs.merc
+            && lhs.mercHasCard == rhs.mercHasCard
+            && lhs.keepsMercRoom == rhs.keepsMercRoom
+            && lhs.isNearMerc == rhs.isNearMerc
             && (lhs.quizInteraction == nil) == (rhs.quizInteraction == nil)
             && lhs.quizInteraction?.isEnabled == rhs.quizInteraction?.isEnabled
             && lhs.quizInteraction?.answeredIndex == rhs.quizInteraction?.answeredIndex
@@ -692,7 +670,40 @@ extension MessageBubbleView: Equatable {
     }
 }
 
-// MARK: - Report actions
+// MARK: - Report
+
+/// The quiet flag beside a reply (App Store Guideline 1.2), as on Merc's
+/// question card.
+struct ReportFlag: View {
+    static let label = "Report this answer"
+    /// A little over 44, which a row at a fractional height would round under.
+    static let height: CGFloat = 46
+    var width: CGFloat = 44
+    let onReport: (ReportReason) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(ReportReason.allCases, id: \.self) { reason in
+                Button(reason.title) { onReport(reason) }
+                    .accessibilityIdentifier("answer.report.\(reason.rawValue)")
+            }
+        } label: {
+            Image(systemName: "flag")
+                // Fixed: the margin it sits in doesn't grow with the text.
+                .font(.system(size: 13))
+                .foregroundStyle(BrandColor.textSecondary)
+                .frame(width: width, height: Self.height)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(Self.label)
+        .accessibilityHint("Tell us this answer is wrong or not OK")
+        .accessibilityIdentifier("answer.report")
+    }
+}
 
 /// "Report response" as VoiceOver actions, one per reason, on each block of
 /// a lesson reply (the bubble's long-press menu, for a student who can't
@@ -748,5 +759,43 @@ private struct TypingDots: View {
                     : .default,
                 value: isOn
             )
+    }
+}
+
+/// Merc's face and name over what he says in the free chat.
+struct MercLine: View {
+    /// The chat's Merc, when this is where he stands. Nil: a small still face.
+    var merc: MercMotion? = nil
+    var hasCard = false
+    /// The answer waits behind this line: his place in front of it.
+    var guards = false
+
+    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = MercStageSize.badge.target
+
+    var body: some View {
+        HStack(spacing: BrandSpacing.sm) {
+            if let merc {
+                MercSlot(merc: merc, spot: .home, hasCard: hasCard, guards: guards) { face }
+            } else {
+                // As wide as his place, so the name stays put when he goes.
+                face.frame(width: MercStageSize.home.width)
+            }
+            Text("Merc")
+                .font(BrandFont.caption.weight(.semibold))
+                .foregroundStyle(BrandColor.textSecondary)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// `.bust` zooms the art onto Merc's face/visor so he's recognizable
+    /// this small.
+    private var face: some View {
+        MercMascot(.idle, size: Self.faceSize(size), presentation: .bust, emphasis: .badge, idleLife: false)
+    }
+
+    static func faceSize(_ scaled: CGFloat) -> CGFloat {
+        let range = MercStageSize.badge.range
+        return min(max(scaled, range.lowerBound), range.upperBound)
     }
 }

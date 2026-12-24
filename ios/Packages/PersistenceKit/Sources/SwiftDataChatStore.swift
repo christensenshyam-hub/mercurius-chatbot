@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import SwiftData
 import NetworkingKit
@@ -19,6 +20,14 @@ public final class SwiftDataChatStore: ChatStore {
             schema: schema,
             isStoredInMemoryOnly: false
         )
+        self.container = try ModelContainer(for: schema, configurations: [config])
+    }
+
+    /// Construct a store backed by the file at `url` (tests: the on-disk
+    /// upgrade check in `SwiftDataUpgradeTests`).
+    public init(url: URL) throws {
+        let schema = Schema([ConversationRecord.self, MessageRecord.self])
+        let config = ModelConfiguration(schema: schema, url: url)
         self.container = try ModelContainer(for: schema, configurations: [config])
     }
 
@@ -73,6 +82,16 @@ public final class SwiftDataChatStore: ChatStore {
         }
     }
 
+    public func latestConversationId(in mode: ChatMode, where matches: (String?, Int) -> Bool) -> UUID? {
+        let raw = mode.rawValue
+        let descriptor = FetchDescriptor<ConversationRecord>(
+            predicate: #Predicate { $0.mode == raw },
+            sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
+        )
+        let records = (try? context.fetch(descriptor)) ?? []
+        return records.first { matches($0.tutoring, $0.messages.count) }?.id
+    }
+
     // MARK: - ChatStore: mutation
 
     public func createConversation(mode: ChatMode) -> UUID {
@@ -98,7 +117,8 @@ public final class SwiftDataChatStore: ChatStore {
                     id: record.id,
                     role: record.role,
                     content: record.content,
-                    createdAt: record.createdAt
+                    createdAt: record.createdAt,
+                    meta: record.meta
                 )
             }
     }
@@ -112,7 +132,8 @@ public final class SwiftDataChatStore: ChatStore {
                     id: record.id,
                     role: record.role,
                     content: record.content,
-                    createdAt: record.createdAt
+                    createdAt: record.createdAt,
+                    meta: record.meta
                 )
             }
         return StoredConversation(
@@ -120,7 +141,8 @@ public final class SwiftDataChatStore: ChatStore {
             mode: convo.mode,
             messages: messages,
             createdAt: convo.createdAt,
-            updatedAt: convo.updatedAt
+            updatedAt: convo.updatedAt,
+            tutoring: convo.tutoring
         )
     }
 
@@ -130,7 +152,8 @@ public final class SwiftDataChatStore: ChatStore {
             id: message.id,
             role: message.role,
             content: message.content,
-            createdAt: message.createdAt
+            createdAt: message.createdAt,
+            meta: message.meta
         )
         record.conversation = convo
         convo.messages.append(record)
@@ -145,6 +168,20 @@ public final class SwiftDataChatStore: ChatStore {
         // back a deleted record.
         convo.messages.removeAll { $0.id == messageId }
         context.delete(record)
+        try? context.save()
+    }
+
+    public func update(_ message: StoredMessage, in conversationId: UUID) {
+        guard let convo = fetchConversation(id: conversationId),
+              let record = convo.messages.first(where: { $0.id == message.id }) else { return }
+        record.content = message.content
+        record.meta = message.meta
+        try? context.save()
+    }
+
+    public func setTutoring(_ tutoring: String?, for conversationId: UUID) {
+        guard let convo = fetchConversation(id: conversationId) else { return }
+        convo.tutoring = tutoring
         try? context.save()
     }
 
@@ -207,7 +244,8 @@ public final class SwiftDataChatStore: ChatStore {
             preview: SummaryText.preview(from: last?.content),
             messageCount: sortedMessages.count,
             createdAt: record.createdAt,
-            updatedAt: record.updatedAt
+            updatedAt: record.updatedAt,
+            tutoring: record.tutoring
         )
     }
 }
@@ -227,14 +265,109 @@ enum SummaryText {
         guard let content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return "New chat"
         }
-        return truncate(content, to: titleMaxLength)
+        return truncate(head(of: content, filling: titleMaxLength, clean: NotationText.display).text, to: titleMaxLength)
     }
 
-    static func preview(from content: String?) -> String {
-        guard let content, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return ""
+    /// How much of a message a title or preview cleans. `quickSourceLimit`
+    /// fills the line for nearly every reply; one whose start is mostly marks
+    /// or LaTeX is read up to `previewSourceLimit`. Cleaning is the cost of
+    /// opening History and of the Mac sidebar: every chat's row is built on
+    /// each `listConversations()`.
+    static let quickSourceLimit = 300
+    static let previewSourceLimit = 1_000
+
+    /// The start of `content`, cleaned: enough of it to fill `length`
+    /// characters, and some more, because the cut can split a mark or a
+    /// formula at the end.
+    private static func head(of content: String, filling length: Int,
+                             clean: (String) -> String) -> (text: String, isCut: Bool) {
+        for limit in [quickSourceLimit, previewSourceLimit] {
+            let cut = content.index(content.startIndex, offsetBy: limit, limitedBy: content.endIndex) ?? content.endIndex
+            let text = clean(String(content[..<cut]))
+            let isCut = cut < content.endIndex
+            if !isCut || limit == previewSourceLimit || text.count >= length + 80 { return (text, isCut) }
         }
-        return truncate(content, to: previewMaxLength)
+        return ("", false)
+    }
+
+    /// The latest message as one line of plain text: a reply's Markdown and
+    /// card markers are written for the chat bubble, not for a one-line
+    /// snippet ("**Short answer first.**" must read "Short answer first.").
+    static func preview(from content: String?) -> String {
+        guard let content else { return "" }
+        // Notation first: Markdown would take the stars of "2*3*4" for emphasis.
+        let (plain, isCut) = head(of: content, filling: previewMaxLength) { plainText(NotationText.display($0)) }
+        guard !plain.isEmpty else { return "" }
+        let line = truncate(plain, to: previewMaxLength)
+        // The cut dropped text even if what survived fits the line.
+        return isCut && !line.hasSuffix("…") ? line + "…" : line
+    }
+
+    /// `text` without Markdown or the reply's control markers: blocks_v1
+    /// tags (`[KEY]`, `[/Q]` …) and their `ANS:` key line, lesson tags
+    /// (`[LESSON_COMPLETE]`, `[CURRICULUM: …]`), code fences, headings,
+    /// list and quote markers, then inline emphasis (an unclosed `**` too),
+    /// code ticks and links. Whitespace runs (line breaks included) become
+    /// single spaces. Emphasis reads as the chat bubble's Markdown renderer
+    /// reads it.
+    static func plainText(_ text: String) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).compactMap { raw -> String? in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("ANS:") || line.hasPrefix("```") || line.hasPrefix("~~~") { return nil }
+            // A thematic break ("---", "***", "___").
+            if line.count >= 3, Set(line.filter { $0 != " " }).count == 1, "-*_".contains(line.first!) { return nil }
+            return line
+                .replacingOccurrences(of: #"^(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+"#, with: "",
+                                      options: .regularExpression)
+        }
+        let unmarked = droppingUnclosedStrong(
+            lines.joined(separator: "\n")
+                .replacingOccurrences(of: markerPattern, with: "", options: .regularExpression)
+        )
+        let inline = (try? AttributedString(markdown: unmarked,
+                                            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            .map { String($0.characters) } ?? unmarked
+        return inline
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Only the markers a reply really carries, so an all-caps word in
+    /// brackets ("[NASA](https://nasa.gov)", "pick [A] or [B]") stays text:
+    /// blocks_v1 card tags, the lesson outcome tokens, and the tagged
+    /// `[CURRICULUM: …]` / `[BASICS: …]` / `[SOURCE: …]` forms (a source the
+    /// model wrote as a link takes its URL with it).
+    static let markerPattern: String = {
+        let cards = #"\[/?(?:CHECK|KEY|EX|Q)\]"#
+        let lesson = LessonMarker.allTokens.map(NSRegularExpression.escapedPattern(for:))
+        let tagged = #"\[(?:CURRICULUM|BASICS|SOURCE):[^\]\n]*\](?:\([^)\s]*\))?"#
+        return ([cards] + lesson + [tagged]).joined(separator: "|")
+    }()
+
+    private static let strongDelimiterOrCode = try! NSRegularExpression(pattern: #"`[^`\n]*`|\*\*|__"#)
+
+    /// Drops the last `**` (or `__`) when it has no partner: a reply cut off
+    /// mid-stream ("Then **the reas"), or a preview source cut mid-bold. The
+    /// parser leaves such a delimiter as literal text. Only an opener goes
+    /// (at the start or after a non-alphanumeric), so `x**2` keeps its power
+    /// sign, and delimiters inside code spans neither count nor change
+    /// ("`__init__`").
+    static func droppingUnclosedStrong(_ text: String) -> String {
+        let ns = text as NSString
+        let hits = strongDelimiterOrCode.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        var drop: [NSRange] = []
+        for delimiter in ["**", "__"] {
+            let ranges = hits.map(\.range).filter { ns.substring(with: $0) == delimiter }
+            guard ranges.count % 2 == 1, let last = ranges.last else { continue }
+            if last.location > 0 {
+                let before = ns.substring(with: NSRange(location: last.location - 1, length: 1))
+                if before.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains) { continue }
+            }
+            drop.append(last)
+        }
+        let out = NSMutableString(string: ns)
+        for range in drop.sorted(by: { $0.location > $1.location }) { out.deleteCharacters(in: range) }
+        return out as String
     }
 
     private static func truncate(_ text: String, to limit: Int) -> String {

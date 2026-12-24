@@ -34,4 +34,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
         return true
     }
+
+    /// Before the first view exists: whether a link, a reminder or a shortcut
+    /// opened the app. The opening of a first launch stays out of its way.
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if !options.urlContexts.isEmpty || !options.userActivities.isEmpty || options.notificationResponse != nil
+            || options.shortcutItem != nil {
+            LaunchRoute.isRouted = true
+        }
+        return UISceneConfiguration(name: nil, sessionRole: session.role)
+    }
 }

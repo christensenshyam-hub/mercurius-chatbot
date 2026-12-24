@@ -81,22 +81,19 @@ public struct CurriculumView<TopBar: View>: View {
             progress: progress,
             unitId: unitId,
             track: track,
-            tracks: tracks,
             onStartLesson: onStartLesson,
             onStartUnitTest: onStartUnitTest
         )
         // A new track is a new path: it opens scrolled to its own frontier.
         .id(track)
-        // Basics: the learner's text size (a floor; a bigger system size wins).
-        .readingSizeFloor(track == .basics ? tracks.basicsReadingSize : .standard)
         .background(BrandColor.background.ignoresSafeArea())
 #if os(iOS)
-        .navigationTitle(Self.title(unitId: unitId, track: track))
+        .navigationTitle(Self.title(unitId: unitId))
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 topBar
-                TrackSwitch(tracks: tracks)
+                if tracks.courses.count > 1 { TrackSwitch(tracks: tracks) }
             }
         }
 #else
@@ -131,16 +128,12 @@ public struct CurriculumView<TopBar: View>: View {
 }
 
 extension CurriculumView {
-    /// The whole path's title for a course: "Lessons" on Basics (plain
-    /// words, review 2026-10-22), "Curriculum" on the Deep dive as before.
-    static func title(unitId: String?, track: CurriculumTrack) -> String {
-        if track == .basics, unitId == nil { return BasicsPathCopy.title }
-        return title(unitId: unitId)
-    }
+    /// The tab's name and the path's title, on either course.
+    public static var tabTitle: String { "Learn AI" }
 
-    /// "Curriculum" for the whole path; "Unit 1 · <title>" for one unit.
+    /// The tab's name for the whole path; "Unit 1 · <title>" for one unit.
     static func title(unitId: String?) -> String {
-        guard let unitId, let unit = MercuriusCurriculum.unit(withId: unitId) else { return "Curriculum" }
+        guard let unitId, let unit = MercuriusCurriculum.unit(withId: unitId) else { return tabTitle }
         return "Unit \(Int(unit.number) ?? 0) · \(unit.title)"
     }
 

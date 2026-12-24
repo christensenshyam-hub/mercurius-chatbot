@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import LessonPlayer
 import DesignSystem
 import NetworkingKit
@@ -29,13 +30,18 @@ import SettingsFeature
 ///    talks to the server waits for the gate to clear.
 ///
 /// 2. **Home** — gate cleared, `!hasEnteredApp`. The branded entry screen
-///    with the next-stop and Chat with Merc CTAs.
+///    with the next-stop and Chat with Merc CTAs, for the older app with
+///    answer first off. With it on (`homeIsGone`) there is no Home: every
+///    way in lands on Ask, whose empty chat says the greeting and the next
+///    step. (`R2Flag.identityCopy` off brings back the Home buttons.)
 ///
 /// 3. **App shell** — `hasEnteredApp`. The main `TabView`. Shown once the
 ///    user taps a CTA (or finishes the full first-run flow, which routes
 ///    straight in), or on a cold launch within `LaunchResume.window` of the
-///    student's last activity. The chat header carries a Home button that
-///    flips `hasEnteredApp` back to false so the user always has a way back.
+///    student's last activity. The chat header and the learning path's bar
+///    carry a Home button that flips `hasEnteredApp` back to false; Home
+///    opened that way shows a Done button that returns to the tab the user
+///    left (`homeReturnTab`), so Home is never a dead end.
 ///
 /// The animations are declared once at this view's root so the
 /// child views can each use a bare `.transition(.opacity)` and
@@ -51,6 +57,8 @@ struct AppEntryView: View {
     /// the UserDefaults argument domain (`-consentVersion 0` in the UI
     /// tests) shadows the flow's own writes for the whole process.
     @State private var gateClearedThisLaunch = false
+    /// Whether this launch opened for someone new to the app.
+    @State private var opensForNewLearner: Bool?
     /// Home's "Pick up your last chat": read when Home appears
     /// (`HomeState.LastChat.latest`).
     @State private var lastChat: HomeState.LastChat?
@@ -66,14 +74,27 @@ struct AppEntryView: View {
         Self.showsGate(
             consentVersion: consentVersion,
             hasSeenOnboarding: hasSeenOnboarding,
-            clearedThisLaunch: gateClearedThisLaunch
+            clearedThisLaunch: gateClearedThisLaunch,
+            isStopped: isStopped
         )
+    }
+
+    /// The under-13 stop is up (`AgeLock`): from the age screen, from an
+    /// earlier launch, or from something said in chat while the app runs.
+    private var isStopped: Bool { env.gate.ageLock.isStopped }
+
+    /// The reminders, the pilot's local log and the config fetches all wait
+    /// for this.
+    private var consentIsInForce: Bool {
+        Self.reminderReplan(consentVersion: consentVersion, clearedThisLaunch: gateClearedThisLaunch,
+                            isStopped: isStopped) == .plan
     }
 
     private var fetchesLessonPlayerConfig: Bool {
         Self.fetchesLessonPlayerConfig(
             consentVersion: consentVersion,
             clearedThisLaunch: gateClearedThisLaunch,
+            isStopped: isStopped,
             arguments: ProcessInfo.processInfo.arguments
         )
     }
@@ -83,13 +104,17 @@ struct AppEntryView: View {
     private var dailyDebateMayLoad: Bool {
         AppEnvironment.dailyDebateMayLoad(
             consentCurrent: Self.reminderReplan(consentVersion: consentVersion,
-                                                clearedThisLaunch: gateClearedThisLaunch) == .plan,
+                                                clearedThisLaunch: gateClearedThisLaunch,
+                                                isStopped: isStopped) == .plan,
             arguments: ProcessInfo.processInfo.arguments)
     }
 
-    /// Pure gate decision (covered by AppEntryGateTests).
-    static func showsGate(consentVersion: Int, hasSeenOnboarding: Bool, clearedThisLaunch: Bool) -> Bool {
-        !clearedThisLaunch
+    /// Pure gate decision (covered by AppEntryGateTests). The under-13 stop
+    /// shows inside the gate, so it wins over everything.
+    static func showsGate(consentVersion: Int, hasSeenOnboarding: Bool, clearedThisLaunch: Bool,
+                          isStopped: Bool = false) -> Bool {
+        if isStopped { return true }
+        return !clearedThisLaunch
             && (ConsentGate.needsGate(storedVersion: consentVersion) || !hasSeenOnboarding)
     }
 
@@ -107,9 +132,11 @@ struct AppEntryView: View {
     /// "Your path" still shows the gate after consent is recorded and the
     /// reminders chosen there must stand. The preferences themselves are
     /// never cleared here, so a choice made before the gate appeared comes
-    /// back once the student agrees.
-    static func reminderReplan(consentVersion: Int, clearedThisLaunch: Bool) -> ReminderReplan {
-        clearedThisLaunch || !ConsentGate.needsGate(storedVersion: consentVersion) ? .plan : .cancel
+    /// back once the student agrees. The under-13 stop always cancels.
+    static func reminderReplan(consentVersion: Int, clearedThisLaunch: Bool,
+                               isStopped: Bool = false) -> ReminderReplan {
+        if isStopped { return .cancel }
+        return clearedThisLaunch || !ConsentGate.needsGate(storedVersion: consentVersion) ? .plan : .cancel
     }
 
     /// Pure consent guard for the lesson player pilot's config fetch
@@ -119,18 +146,47 @@ struct AppEntryView: View {
     /// reminders, rather than `showsGate`: consent is recorded on the limits
     /// screen, so the switch can land during "Your path" before Lesson 1
     /// opens. UI tests stay network-free.
-    static func fetchesLessonPlayerConfig(consentVersion: Int, clearedThisLaunch: Bool, arguments: [String]) -> Bool {
-        reminderReplan(consentVersion: consentVersion, clearedThisLaunch: clearedThisLaunch) == .plan
-            && !AppEnvironment.testHookArguments(arguments).contains(AppEnvironment.uiTestArgument)
+    static func fetchesLessonPlayerConfig(consentVersion: Int, clearedThisLaunch: Bool, isStopped: Bool = false,
+                                          arguments: [String]) -> Bool {
+        reminderReplan(consentVersion: consentVersion, clearedThisLaunch: clearedThisLaunch,
+                       isStopped: isStopped) == .plan
+            && !AppEnvironment.isNetworkFree(arguments: arguments)
     }
+
+    /// Spec R2 Pass 4 (spec §4, DESIGN §8): whether the app opens on Ask
+    /// rather than the Home doorman (a cold launch with no recent tab, the
+    /// end of the first run, a re-consent). Only while coaching is on, on a
+    /// platform that renders the card (the Mac keeps its own shell). Saved
+    /// Study data keeps the R2 tab bar after a rollback
+    /// (`AppShellView.showsStudyTabs`) but not the Ask landing: with
+    /// `COACH_ENABLED=0` every student opens on Home again, as before R2
+    /// (PROGRESS.md I-P4-1). Covered by OnboardingAskLandingTests.
+    static func landsOnAsk(platformRenders: Bool, coachOn: Bool) -> Bool {
+        platformRenders && coachOn
+    }
+
+    /// `landsOnAsk` for this device now (the cached switch).
+    @MainActor
+    static func landsOnAsk(env: AppEnvironment) -> Bool {
+        landsOnAsk(platformRenders: CoachFlag.platformRenders, coachOn: env.coachFlag.isOn)
+    }
+
+    /// No Home, and no way to it (R2 fixes, section 9 item 4). Not with answer
+    /// first off: that app is as it was, Home included.
+    static func homeIsGone(landsOnAsk: Bool, flags: R2Flags) -> Bool {
+        landsOnAsk && flags.isOn(.identityCopy)
+    }
+
+    private var homeIsGone: Bool { Self.homeIsGone(landsOnAsk: Self.landsOnAsk(env: env), flags: env.r2Flags) }
 
     /// The gate decision for a launch, read from the same defaults
     /// `@AppStorage` reads (argument domain included).
-    static func gateShowsAtLaunch(defaults: UserDefaults = .standard) -> Bool {
+    static func gateShowsAtLaunch(defaults: UserDefaults = .standard, isStopped: Bool = false) -> Bool {
         showsGate(
             consentVersion: defaults.integer(forKey: ConsentGate.storageKey),
             hasSeenOnboarding: defaults.bool(forKey: OnboardingFlow.storageKey),
-            clearedThisLaunch: false
+            clearedThisLaunch: false,
+            isStopped: isStopped
         )
     }
 
@@ -150,10 +206,19 @@ struct AppEntryView: View {
     /// "Start Lesson 1" or Home's next-stop CTA. Cleared when the user goes
     /// Home so a later "Chat with Merc" doesn't re-open it.
     @State private var entryLesson: Lesson?
+    /// A tab a link asked for while the shell is already up (Spec R2: a
+    /// launch enters the shell on Ask, so `entryTab` may be read already).
+    @State private var requestedTab: AppShellView.Tab?
+    /// The tab the user left when they tapped a Home button inside the
+    /// shell: Home's Done button goes back there. Nil when Home is the way
+    /// in (a launch, the first run), where Home shows no Done button.
+    /// Cleared whenever the shell is entered.
+    @State private var homeReturnTab: AppShellView.Tab?
     @State private var entryUnitTest: CurriculumFeature.Unit?
 
     /// Re-plans the reminders; shared with the shell's Progress hub.
-    @State private var scheduler = NotificationScheduler()
+    @State private var scheduler = NotificationScheduler(
+        isRetired: AppEnvironment.retiresOlderReminders(flags: .launch, hasStudy: CoachFlag.platformRenders))
     @Environment(\.scenePhase) private var scenePhase
 
     /// The Daily Debate a Home card tap opened (full screen over Home).
@@ -194,28 +259,17 @@ struct AppEntryView: View {
             .animation(.easeInOut(duration: 0.25), value: consentVersion)
             .animation(.easeInOut(duration: 0.25), value: gateClearedThisLaunch)
             .animation(.easeInOut(duration: 0.25), value: hasEnteredApp)
+            .animation(.easeInOut(duration: 0.25), value: isStopped)
             // `mercurius://lesson/<id>` (a reminder's link) opens that lesson;
             // `mercurius://session` (the Live Activity's tap target) skips the
             // Home doorman and lands on the learning path, where the
             // in-progress lesson is the highlighted node. Neither shortcuts
             // the gate: the `content` order below checks it first.
-            .onOpenURL { url in
-                if let lessonId = LessonDeepLink.lessonId(from: url) {
-                    env.pendingLessonId = lessonId
-                    return
-                }
-                // `mercurius://daily-debate` (the Daily Debate reminder's
-                // target) opens today's debate once the gate is clear. The
-                // Mac's debate screens come with PR E.
-                #if os(iOS)
-                if DailyDebateDeepLink.matches(url) {
-                    env.pendingDailyDebate = true
-                    return
-                }
-                #endif
-                guard url.scheme == "mercurius", url.host == "session" else { return }
-                entryTab = .curriculum
-                hasEnteredApp = true
+            // `RootView` listens, and holds the link until this page is here.
+            .onChange(of: env.pendingLink, initial: true) { _, url in
+                guard let url else { return }
+                env.pendingLink = nil
+                follow(url)
             }
             .onChange(of: env.pendingLessonId) { _, _ in routePendingLesson() }
             #if os(iOS)
@@ -229,12 +283,22 @@ struct AppEntryView: View {
             .onChange(of: env.dailyDebate.reminderDay) { _, _ in refreshReminders() }
             .onAppear { wireDailyDebateReminders() }
             // The lesson player pilot: log the activation denominator once per
-            // new install, right away (docs/lesson-player-pilot/METRICS.md;
-            // local only).
-            .task {
+            // new install (docs/lesson-player-pilot/METRICS.md; local only),
+            // as soon as the student agrees. Not before: it makes the random
+            // install id, and nothing is made until then. Whether they are
+            // new is read as the app opens, before the first run can end.
+            .onAppear {
+                if opensForNewLearner == nil {
+                    opensForNewLearner = !hasSeenOnboarding && env.progressStore.totalCompleted() == 0
+                }
+            }
+            .task(id: consentIsInForce) {
+                guard consentIsInForce else { return }
                 LessonPlayerTelemetry.shared.recordFirstOpenIfNeeded(
-                    isNewLearner: !hasSeenOnboarding && env.progressStore.totalCompleted() == 0,
+                    isNewLearner: opensForNewLearner ?? false,
                     playerEligible: env.lessonPlayerFlag.knownEnabled(for: LessonCatalog.library.lessonIds))
+                // Agreeing again after a withdrawal isn't a new learner.
+                opensForNewLearner = false
             }
             // Then refresh the server's switch, cached for the lessons opened
             // later — only once consent is recorded (at launch, or on the
@@ -244,6 +308,15 @@ struct AppEntryView: View {
                 await env.lessonPlayerFlag.refresh(using: { try await env.apiClient.lessonPlayerConfig() },
                                                    isNotServed: LessonPlayerFlag.isNotServed)
             }
+            // Spec R2 coaching's switch, under the same consent rule: never
+            // before consent, never in UI tests (they stay network-free and
+            // so keep today's Socratic chat). Ask stays usable while it
+            // loads: until it answers, the cached value (or off) holds.
+            .task(id: fetchesLessonPlayerConfig) {
+                guard fetchesLessonPlayerConfig, CoachFlag.platformRenders else { return }
+                await env.coachFlag.refresh(using: { try await env.apiClient.coachConfig() },
+                                            isNotServed: CoachFlag.isNotServed)
+            }
             // Daily Debate's `/today`: only once consent is recorded, never
             // from the gate. Withdrawing consent switches it off again.
             .task(id: dailyDebateMayLoad) {
@@ -252,7 +325,8 @@ struct AppEntryView: View {
                 if dailyDebateMayLoad, !showsGate,
                    ProcessInfo.processInfo.arguments.contains(AppEnvironment.dailyDebateDemoArgument),
                    env.dailyDebate.isVisible {
-                    debateTarget = .today
+                    // Over Home or in the tabs, whichever is up.
+                    env.pendingDailyDebate = true
                 }
                 #endif
             }
@@ -272,8 +346,17 @@ struct AppEntryView: View {
                     env.pendingLessonId = lessonId
                 }
                 #endif
+                #if os(iOS)
+                // A tapped review reminder opens Study, where the review is.
+                NotificationRouter.shared.onOpenStudy = {
+                    entryTab = .study
+                    requestedTab = .study
+                    hasEnteredApp = true
+                }
+                #endif
                 routePendingLesson()
                 refreshReminders()
+                if !showsGate { env.coachTelemetry.sessionBegan() }
             }
             // Keep the reminders current (rotating Merc copy, streak defense,
             // the lesson a tap opens): re-plan on every foreground change,
@@ -281,26 +364,47 @@ struct AppEntryView: View {
             // stop may have moved.
             .onChange(of: scenePhase) { _, phase in
                 refreshReminders()
+                // "Clear saved topics" is final once the app is left.
+                if phase == .background { env.studyBank.endUndo() }
                 // Leaving the app from inside the shell counts as activity,
                 // so reopening it shortly after resumes there.
                 if phase == .background, hasEnteredApp, !showsGate {
                     env.lastActivityStore.touch()
                 }
+                if phase == .background { Task { await env.usage.flush() } }
                 // Permission may have changed in the iOS Settings app. And
                 // the server's streak may have moved without the cache (a
                 // chat turn that failed mid-stream): seed it again if the
                 // last seed is old, before Home says a streak ended.
                 if phase == .active {
+                    // Spec R2 §10: a later day's first session is a return
+                    // (local log only). Never behind the gate.
+                    if !showsGate { env.coachTelemetry.sessionBegan() }
                     Task { await refreshNotificationPermission() }
                     if !showsGate { Task { await env.reseedStreakIfStale() } }
                     Task { await env.dailyDebate.foreground() }
                 }
             }
+            .modifier(ClockChanges(onChange: { refreshReminders() }))
             .onChange(of: env.streakStore.lastUpdatedAt) { _, _ in refreshReminders() }
             .onChange(of: env.progressStore.revision) { _, _ in refreshReminders() }
             // Withdrawing consent cancels at once; agreeing re-plans.
             .onChange(of: consentVersion) { _, _ in refreshReminders() }
             .onChange(of: gateClearedThisLaunch) { _, _ in refreshReminders() }
+            .onChange(of: env.coachFlag.isOn) { _, _ in refreshReminders() }
+            // The under-13 stop: cancel them, and forget where a link or a
+            // reminder was about to go. `AppEnvironment` ends the rest.
+            .onChange(of: isStopped) { _, stopped in
+                guard stopped else { return }
+                refreshReminders()
+                env.pendingLessonId = nil
+                entryLesson = nil
+                entryUnitTest = nil
+                // Also when a debate is what found it: nothing may cover the
+                // stop screen.
+                env.pendingDailyDebate = false
+                debateTarget = nil
+            }
             // Consent given in this launch: the launch hold skipped the
             // streak seed (it never fetches before consent), so run it now.
             // Entering the shell retries one that failed.
@@ -309,7 +413,21 @@ struct AppEntryView: View {
                 await refreshNotificationPermission()
                 await env.seedStreakIfNeeded()
             }
+            // The server turned answer first on while Home was up, or the gate
+            // cleared with nothing else chosen: Ask. A debate open over Home is
+            // finished first (Home, and its cover, would go).
+            .onChange(of: homeIsGone && !showsGate && debateTarget == nil, initial: true) { _, opensAsk in
+                guard opensAsk, !hasEnteredApp, debateTarget == nil else { return }
+                entryTab = .chat
+                hasEnteredApp = true
+            }
             .onChange(of: hasEnteredApp) { _, entered in
+                // Home's Done only offers the way back from this one visit.
+                if entered {
+                    homeReturnTab = nil
+                    // Home's cover went with it: don't reopen it next visit.
+                    debateTarget = nil
+                }
                 guard !showsGate else { return }
                 Task {
                     if entered {
@@ -322,11 +440,31 @@ struct AppEntryView: View {
             }
     }
 
+    private func follow(_ url: URL) {
+        if let lessonId = LessonDeepLink.lessonId(from: url) {
+            env.pendingLessonId = lessonId
+            return
+        }
+        // `mercurius://daily-debate` (the Daily Debate reminder's target)
+        // opens today's debate once the gate is clear. The Mac's debate
+        // screens come with PR E.
+        #if os(iOS)
+        if DailyDebateDeepLink.matches(url) {
+            env.pendingDailyDebate = true
+            return
+        }
+        #endif
+        guard url.scheme == "mercurius", url.host == "session" else { return }
+        entryTab = .curriculum
+        requestedTab = .curriculum
+        hasEnteredApp = true
+    }
+
     /// The consent gate / first-run flow — the same one on iPhone and Mac.
     private var onboardingFlow: some View {
         OnboardingFlow(
             mode: hasSeenOnboarding ? .gateOnly : .full,
-            ageBlockStore: env.ageBlockStore,
+            gate: env.gate,
             reminderStore: env.reminderStore,
             scheduler: scheduler,
             streakStore: env.streakStore,
@@ -352,8 +490,43 @@ struct AppEntryView: View {
                 env.macShell.openChat()
                 #endif
             },
-            onGateCleared: { gateClearedThisLaunch = true }
+            onGateCleared: {
+                gateClearedThisLaunch = true
+                // Spec R2: a re-consent lands on Ask, as a launch does.
+                if Self.landsOnAsk(env: env) {
+                    entryTab = .chat
+                    hasEnteredApp = true
+                }
+            },
+            landsOnAskNow: Self.landsOnAsk(env: env),
+            resolveAskLanding: { await resolveAskLanding() },
+            short: env.r2Flags.isOn(.shortOnboarding),
+            mentionsUsage: env.usage.isOffered,
+            welcomeLead: env.r2Flags.isOn(.identityCopy)
+                ? IdentityCopy.welcome(canAnswerFirst: CoachFlag.platformRenders, coaching: env.coachFlag.known) : nil,
+            courses: YourPathCopy.order.filter { env.trackStore.offers($0) },
+            onAgreed: { env.usage.agreed(isFirstRun: !hasSeenOnboarding) },
+            onFinished: { env.usage.finishedOnboarding() }
         )
+    }
+
+    /// Spec R2 (DESIGN §1, §8): right after a first run's consent, ask the
+    /// server for the coaching switch, waiting at most
+    /// `OnboardingFlow.askLandingWait`; past that the cached value (off on a
+    /// fresh install) decides and the fetch lands whenever it finishes. UI
+    /// tests never fetch (they stay network-free, coaching off, Your path).
+    private func resolveAskLanding() async -> Bool {
+        guard CoachFlag.platformRenders else { return false }
+        let fetches = Self.fetchesLessonPlayerConfig(consentVersion: ConsentGate.currentVersion,
+                                                     clearedThisLaunch: true,
+                                                     arguments: ProcessInfo.processInfo.arguments)
+        if fetches {
+            await LaunchWork.waitAtMost(OnboardingFlow.askLandingWait) { [env] in
+                await env.coachFlag.refresh(using: { try await env.apiClient.coachConfig() },
+                                            isNotServed: CoachFlag.isNotServed)
+            }
+        }
+        return Self.landsOnAsk(env: env)
     }
 
     @ViewBuilder
@@ -372,7 +545,7 @@ struct AppEntryView: View {
                 // No Daily Debate call before consent is given again (the
                 // reset just queued a reload under the new identity).
                 env.dailyDebate.deactivate()
-                consentVersion = 0
+                env.gate.withdrawConsent()
                 gateClearedThisLaunch = false
                 env.lastActivityStore.lastTab = nil
             },
@@ -407,17 +580,11 @@ struct AppEntryView: View {
                 reviewPromptStore: env.reviewPromptStore,
                 scheduler: scheduler,
                 pendingLessonId: $env.pendingLessonId,
+                requestedTab: $requestedTab,
                 initialTab: entryTab,
                 initialLesson: entryLesson,
                 initialUnitTest: entryUnitTest,
-                onGoHome: {
-                    hasEnteredApp = false
-                    entryLesson = nil
-                    entryUnitTest = nil
-                    // Going Home on purpose isn't activity, and the next cold
-                    // launch should honour it rather than resume the shell.
-                    env.lastActivityStore.lastTab = nil
-                },
+                onGoHome: goHome,
                 // Withdrawing consent in Settings drops the user back onto the
                 // gate (gate-only mode, since the first run already happened).
                 // The entry stop/tab are cleared too — otherwise a first-run
@@ -429,7 +596,7 @@ struct AppEntryView: View {
                     // No Daily Debate call before consent is given again (the
                     // reset just queued a reload under the new identity).
                     env.dailyDebate.deactivate()
-                    consentVersion = 0
+                    env.gate.withdrawConsent()
                     gateClearedThisLaunch = false
                     hasEnteredApp = false
                     entryLesson = nil
@@ -462,6 +629,13 @@ struct AppEntryView: View {
                 notice: homeNotice(streak: state.streak),
                 onAcceptNotice: { acceptNotice(homeNotice(streak: state.streak)) },
                 onDismissNotice: { dismissNotice(homeNotice(streak: state.streak)) },
+                // Opened from the shell: back to the tab the student left.
+                onDone: homeReturnTab.map { tab in
+                    {
+                        entryTab = tab
+                        hasEnteredApp = true
+                    }
+                },
                 dailyDebateCard: env.dailyDebate.isVisible
                     ? AnyView(DailyDebateHomeCard(center: env.dailyDebate) { debateTarget = $0 })
                     : nil
@@ -499,6 +673,20 @@ struct AppEntryView: View {
 
     // MARK: - Home
 
+    /// The shell's way back to Home, where there is one.
+    private var goHome: (@MainActor (AppShellView.Tab) -> Void)? {
+        guard !homeIsGone else { return nil }
+        return { returnTab in
+            homeReturnTab = returnTab
+            hasEnteredApp = false
+            entryLesson = nil
+            entryUnitTest = nil
+            // Going Home on purpose isn't activity, and the next cold
+            // launch should honour it rather than resume the shell.
+            env.lastActivityStore.lastTab = nil
+        }
+    }
+
     private var homeState: HomeState {
         HomeState.build(
             // Only a streak the server confirmed recently and hasn't yet
@@ -509,8 +697,17 @@ struct AppEntryView: View {
             // The thread "Chat with Merc" reopens, read from this device only.
             lastChat: lastChat,
             // An unpassed check doesn't hold Home once the next unit is open.
-            movesPastPendingCheck: true
+            movesPastPendingCheck: true,
+            studyDaysLine: studyDaysLine
         )
+    }
+
+    private var studyDaysLine: String? {
+        guard env.r2Flags.isOn(.studyDays),
+              AppShellView.showsStudyTabs(coachOn: env.coachFlag.isOn, hasSavedStudy: env.studyBank.hasSavedData)
+        else { return nil }
+        let week = env.studyLoop.week
+        return week.count > 0 ? week.line : nil
     }
 
     private func startNext(_ stop: MercuriusCurriculum.PathStop?) {
@@ -535,7 +732,7 @@ struct AppEntryView: View {
         ReminderCardStore.shows(
             weeklyEnabled: env.reminderStore.weeklyEnabled,
             dailyEnabled: env.reminderStore.enabled,
-            handled: env.reminderCardStore.isHandled,
+            handled: env.reminderCardStore.isHandled || scheduler.isRetired,
             onboardingComplete: hasSeenOnboarding,
             hasFinishedLesson: env.progressStore.totalCompleted(in: .deepDive)
                 + env.progressStore.totalCompleted(in: .basics) > 0,
@@ -553,7 +750,7 @@ struct AppEntryView: View {
             showsStreakOffer: ReminderCardStore.showsStreakOffer(
                 streak: streak,
                 dailyEnabled: env.reminderStore.enabled,
-                handled: env.reminderCardStore.streakOfferHandled,
+                handled: env.reminderCardStore.streakOfferHandled || scheduler.isRetired,
                 permission: notificationPermission
             ),
             showsWeeklyCard: showsWeeklyCard
@@ -689,7 +886,13 @@ struct AppEntryView: View {
     }
 
     private func refreshReminders() {
-        switch Self.reminderReplan(consentVersion: consentVersion, clearedThisLaunch: gateClearedThisLaunch) {
+        // With answer first off nothing can be reviewed: the student's switch
+        // and time are kept, and the older reminders are the ones in use.
+        env.reviewPlan?.refresh(isPermitted: consentIsInForce && env.coachFlag.isOn)
+        scheduler.isRetired = AppEnvironment.retiresOlderReminders(
+            flags: .launch, hasStudy: CoachFlag.platformRenders && env.coachFlag.isOn)
+        switch Self.reminderReplan(consentVersion: consentVersion, clearedThisLaunch: gateClearedThisLaunch,
+                                   isStopped: isStopped) {
         case .plan:
             ReminderEnabler.refresh(
                 store: env.reminderStore,
@@ -711,5 +914,25 @@ struct AppEntryView: View {
         entryUnitTest = nil
         entryTab = .curriculum
         hasEnteredApp = true
+    }
+}
+
+/// The clock, the day or the time zone moved: pending reminders were planned
+/// in the old one.
+private struct ClockChanges: ViewModifier {
+    let onChange: @MainActor () -> Void
+
+    private static let names: [Notification.Name] = {
+        var names: [Notification.Name] = [.NSSystemTimeZoneDidChange, .NSSystemClockDidChange, .NSCalendarDayChanged]
+        #if os(iOS)
+        names.append(UIApplication.significantTimeChangeNotification)
+        #endif
+        return names
+    }()
+
+    func body(content: Content) -> some View {
+        content.onReceive(
+            Publishers.MergeMany(Self.names.map { NotificationCenter.default.publisher(for: $0) })
+                .receive(on: DispatchQueue.main)) { _ in onChange() }
     }
 }

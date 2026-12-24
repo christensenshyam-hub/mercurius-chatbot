@@ -1,9 +1,8 @@
 import Foundation
 import Observation
-import DesignSystem
 import SettingsFeature
 
-/// Which course the learner is following, and the Basics reading size.
+/// Which course the learner is following.
 /// Device-local, like the theme: nothing here reaches the server, and a
 /// reset ("Start Over") leaves it alone.
 ///
@@ -15,25 +14,34 @@ import SettingsFeature
 /// - `storageKey` — the track's raw value. Absent until the learner picks
 ///   one, which reads as the Deep dive, so installs from before Basics open
 ///   exactly where they did.
-/// - `"<storageKey>.readingSize"` — the Basics reading size.
-/// - `"<storageKey>.readingSizeOffered"` — "1" once the one-time "Want the
-///   words bigger?" offer was answered or closed.
+///
+/// The Basics text size (A, A+, A++) is gone: text follows the system's own
+/// size. `init` deletes what older builds stored for it.
 @MainActor
 @Observable
 public final class CurriculumTrackStore {
-    /// The course Home and the path open on.
-    public private(set) var track: CurriculumTrack
+    /// The course Home and the path open on. Never a course that isn't
+    /// offered: a stored Basics choice waits, unused, and comes back if
+    /// Basics does.
+    public var track: CurriculumTrack { offersBasics ? chosen : .deepDive }
+    private var chosen: CurriculumTrack
     /// The learner picked a track (onboarding's cards or the switch).
     public private(set) var hasChosen: Bool
-    /// The reading size on Basics screens (a floor; see `ReadingSize`).
-    public private(set) var basicsReadingSize: ReadingSize
-    /// The one-time text-size offer was answered or closed.
-    public private(set) var readingSizeOfferHandled: Bool
+
+    /// Whether Basics is offered (`BasicsAccess`, set by AppFeature). The one
+    /// answer every way into Basics asks for.
+    @ObservationIgnored public var basicsRule: @MainActor () -> Bool = { true }
+    public var offersBasics: Bool { basicsRule() }
+    /// The courses to show, in order.
+    public var courses: [CurriculumTrack] { CurriculumTrack.allCases.filter(offers) }
+
+    public func offers(_ track: CurriculumTrack) -> Bool { track != .basics || offersBasics }
+
+    /// Whether this learner picked Basics at some point.
+    public var hasChosenBasics: Bool { hasChosen && chosen == .basics }
 
     private let preferences: PreferenceStore
     private let storageKey: String
-    private var readingSizeKey: String { storageKey + ".readingSize" }
-    private var offeredKey: String { storageKey + ".readingSizeOffered" }
 
     public init(
         preferences: PreferenceStore = UserDefaultsPreferenceStore(),
@@ -42,37 +50,18 @@ public final class CurriculumTrackStore {
         self.preferences = preferences
         self.storageKey = storageKey
         let stored = preferences.string(for: storageKey).flatMap(CurriculumTrack.init(rawValue:))
-        self.track = stored ?? .deepDive
+        self.chosen = stored ?? .deepDive
         self.hasChosen = stored != nil
-        self.basicsReadingSize = preferences.string(for: storageKey + ".readingSize")
-            .flatMap(ReadingSize.init(rawValue:)) ?? .standard
-        self.readingSizeOfferHandled = preferences.string(for: storageKey + ".readingSizeOffered") == "1"
+        for key in [".readingSize", ".readingSizeOffered"] where preferences.string(for: storageKey + key) != nil {
+            preferences.set(nil, for: storageKey + key)
+        }
     }
 
     /// Follow `track` from now on.
     public func choose(_ track: CurriculumTrack) {
-        self.track = track
+        guard offers(track) else { return }
+        chosen = track
         hasChosen = true
         preferences.set(track.rawValue, for: storageKey)
-    }
-
-    /// Whether the one-time "Want the words bigger?" offer shows: on Basics
-    /// screens until the learner answers or closes it.
-    public var offersReadingSize: Bool {
-        track == .basics && !readingSizeOfferHandled
-    }
-
-    /// Set the Basics reading size. Answers the one-time offer too.
-    public func setBasicsReadingSize(_ size: ReadingSize) {
-        basicsReadingSize = size
-        preferences.set(size.rawValue, for: readingSizeKey)
-        markReadingSizeOfferHandled()
-    }
-
-    /// Close the one-time offer without changing the size.
-    public func markReadingSizeOfferHandled() {
-        guard !readingSizeOfferHandled else { return }
-        readingSizeOfferHandled = true
-        preferences.set("1", for: offeredKey)
     }
 }

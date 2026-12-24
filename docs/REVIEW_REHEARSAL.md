@@ -1,5 +1,10 @@
 # 2.3.0 review rehearsal (on-device, before you submit)
 
+> **Spec R2 note:** for the R2 build, the Modes step (17) changes: with coaching on there are four
+> pills (Ask, Guide me first, Debate, Discussion), onboarding lands on Ask with no "Your path" step,
+> and the tabs are Ask · Study · Progress · Learn AI. Re-walk against `docs/spec-r2/launch/store-copy.md`
+> §7 (review notes) and set `COACH_ENABLED=1` before rehearsing.
+
 Run this on a real iPhone with the **exact TestFlight build you intend to
 submit**: 2.3.0 (16), main plus fix/ios-hardening (same build number). It
 walks the app the way App Review will, and checks the server side of each

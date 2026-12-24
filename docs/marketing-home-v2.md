@@ -1,5 +1,9 @@
 # Homepage v2: the scroll-driven "launch film"
 
+> **Spec R2 note:** the copy here ("Merc asks instead of telling", Socratic default) describes the
+> 2.3.x app. Replacement copy for the R2 release, to apply only after it ships:
+> `docs/spec-r2/launch/website-copy.md`.
+
 This is the spec for the trymercurius.com homepage redesign (branch `site/cinematic-home`). The goal is for the homepage to feel like an interactive product launch film, not a conventional educational-software landing page.
 
 The redesign borrows its *techniques* from the brief's reference (trylatent.co):

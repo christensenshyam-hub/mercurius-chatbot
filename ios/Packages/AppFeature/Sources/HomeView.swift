@@ -55,6 +55,10 @@ struct HomeView: View {
     private let notice: HomeNotice?
     private let onAcceptNotice: () -> Void
     private let onDismissNotice: () -> Void
+    /// Home opened from the Home button in Ask's (Chat's) or Learn AI's
+    /// header: the Done button that returns there. Nil when Home is the way
+    /// in (a launch), where there is nothing to go back to.
+    private let onDone: (() -> Void)?
     /// Daily Debate's compact card (`DailyDebateHomeCard`), under the brand
     /// row and apart from `notice`; nil while the server says off.
     private let dailyDebateCard: AnyView?
@@ -68,6 +72,7 @@ struct HomeView: View {
         notice: HomeNotice? = nil,
         onAcceptNotice: @escaping () -> Void = {},
         onDismissNotice: @escaping () -> Void = {},
+        onDone: (() -> Void)? = nil,
         dailyDebateCard: AnyView? = nil
     ) {
         self.state = state
@@ -78,8 +83,14 @@ struct HomeView: View {
         self.notice = notice
         self.onAcceptNotice = onAcceptNotice
         self.onDismissNotice = onDismissNotice
+        self.onDone = onDone
         self.dailyDebateCard = dailyDebateCard
     }
+
+    /// The way back when Home was opened from inside the app: "Done", in
+    /// the bar's trailing spot, as Settings and the Progress hub close.
+    static let doneTitle = "Done"
+    static let doneHint = "Goes back to where you were"
 
     // MARK: - State
 
@@ -113,8 +124,19 @@ struct HomeView: View {
                 content
             }
 #if os(iOS)
-            .toolbar(.hidden, for: .navigationBar)
+            // The bar shows only to hold Done; Home as the way in stays
+            // bar-free.
+            .toolbar(onDone == nil ? .hidden : .visible, for: .navigationBar)
 #endif
+            .toolbar {
+                if let onDone {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(Self.doneTitle, action: onDone)
+                            .accessibilityHint(Self.doneHint)
+                            .accessibilityIdentifier("home.done")
+                    }
+                }
+            }
         }
         .tint(BrandAppearance.tint)
     }
@@ -285,6 +307,14 @@ struct HomeView: View {
         VStack(spacing: BrandSpacing.md) {
             if state.showsWeek {
                 weekRow
+                if let line = state.studyDaysLine {
+                    Text(line)
+                        .font(BrandFont.roundedCaption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                }
             } else if let line = state.basicsProgressLine {
                 // Basics: lessons finished, in words — no ring, no goal.
                 Text(line)
@@ -574,6 +604,10 @@ private func previewState(streak: Int = 0) -> HomeState {
 
 #Preview("Streak ended") {
     HomeView(state: previewState(), onStartNext: {}, onStartChat: {}, notice: .streakEnded(days: 5))
+}
+
+#Preview("Opened from Learn AI") {
+    HomeView(state: previewState(), onStartNext: {}, onStartChat: {}, onDone: {})
 }
 
 #Preview("Accessibility XXL") {

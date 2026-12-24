@@ -74,6 +74,19 @@ struct DailyDebateCenterTests {
         #expect(center.secondsUntilNext(at: now.advanced(by: .seconds(500))) == 0)
     }
 
+    @Test("Share usage counts is off: no count goes out")
+    func countsSwitchedOff() async {
+        let api = FakeDebating()
+        await api.script(today: [.success(Fixture.today())])
+        let center = Fixture.center(api, mayCount: { false })
+        await center.activate(true)
+        center.noteCardShown()
+        center.noteShared()
+        center.noteReminderOptIn()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await api.tallies.isEmpty)
+    }
+
     @Test("Viewed counts once per foreground")
     func viewedTally() async {
         let api = FakeDebating()
@@ -138,6 +151,22 @@ struct DailyDebateCenterTests {
         center.cardVisibilityChanged(true)
         await center.foreground()
         center.cardVisibilityChanged(false)
+        await center.foreground()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await api.tallies == [.viewed, .viewed])
+    }
+
+    @Test("The bar button counts each foreground it is on screen for, whatever the Home card does")
+    func viewedFromEntry() async {
+        let api = FakeDebating()
+        await api.script(today: [.success(Fixture.today()), .success(Fixture.today())])
+        let center = Fixture.center(api)
+        await center.activate(true)
+        center.cardVisibilityChanged(true)
+        center.entryVisibilityChanged(true)
+        center.cardVisibilityChanged(false)
+        await center.foreground()
+        center.entryVisibilityChanged(false)
         await center.foreground()
         try? await Task.sleep(for: .milliseconds(100))
         #expect(await api.tallies == [.viewed, .viewed])
@@ -275,7 +304,7 @@ struct DailyDebateGameTests {
         #expect(model.draft.isEmpty)
     }
 
-    @Test("Under 13 mid-debate (D9): the server's copy, the 7-day block, and the debate's messages forgotten")
+    @Test("Under 13 mid-debate (D9): the server's copy, the app's stop, and the debate's messages forgotten")
     func under13() async {
         let api = FakeDebating()
         let store = Fixture.store()
@@ -298,7 +327,7 @@ struct DailyDebateGameTests {
         // The server's under-13 copy in place of the debate (no new wording).
         #expect(model.stage == .blocked(message: "Made for 13 and up"))
         #expect(model.notice == nil)
-        // The app's 7-day age block is set: no card, no entry, no request.
+        // The app's under-13 stop is up: no card, no entry, no request.
         #expect(block.records == 1)
         #expect(center.isAgeBlocked)
         #expect(!center.isVisible)
@@ -324,7 +353,7 @@ struct DailyDebateGameTests {
         #expect(await api.sentStarts.isEmpty)
     }
 
-    @Test("The 7-day age block keeps Daily Debate shut; once it ends, it loads again")
+    @Test("The under-13 stop keeps Daily Debate shut; without it (one that isn't stored, after a relaunch), it loads again")
     func ageBlocked() async {
         let api = FakeDebating()
         let block = FakeAgeBlock(active: true)

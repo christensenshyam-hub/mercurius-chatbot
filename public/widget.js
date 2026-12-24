@@ -33,13 +33,32 @@
     // browser that agreed to an older version (iOS ConsentGate.currentVersion).
     var CONSENT_VERSION = 1;
     var MIN_AGE = 13;
-    var AGE_CHOICES = [12, 13, 14, 15, 16, 17, 18];
 
-    function ageLabel(age) {
-      if (age <= 12) return '12 or younger';
-      if (age >= 18) return '18 or older';
-      return String(age);
+    // What was typed on the age screen as a whole number from 1 to 120, or
+    // null when it isn't one (iOS AgeEntry). Arabic, Persian, Hindi, Bengali
+    // and full-width digits count; invisible direction marks are ignored.
+    // web/app.html has the same function (tests/webApp.test.js runs both).
+    function parseAge(typed) {
+      var zeros = [0x30, 0x660, 0x6F0, 0x966, 0x9E6, 0xFF10];
+      var text = String(typed === null || typed === undefined ? '' : typed)
+        .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').trim();
+      if (!text) return null;
+      var age = 0;
+      for (var i = 0; i < text.length; i++) {
+        var digit = -1;
+        for (var z = 0; z < zeros.length; z++) {
+          var d = text.charCodeAt(i) - zeros[z];
+          if (d >= 0 && d <= 9) digit = d;
+        }
+        if (digit < 0) return null;
+        age = age * 10 + digit;
+        if (age > 120) return null;
+      }
+      return age >= 1 ? age : null;
     }
+
+    // The same line for anything that isn't an age, and no hint of a cutoff.
+    var AGE_ERROR = 'Enter your age as a number.';
 
     function escapeHtml(str) {
       return String(str)
@@ -57,11 +76,12 @@
     // ── First-run gate ──────────────────────────────────────────────────────
     // meet → age → disclosure → limits → done, with two dead ends:
     // underThirteen (terminal, no retry control) and paused ("Not now";
-    // nothing is sent until agreed). The same policy as iOS 2.3.0
-    // (ConsentGate.swift AgeBlock): an under-13 answer keeps this browser on
-    // the stop screen for AGE_BLOCK_DAYS, and all it stores is when that
-    // happened — never the age, and it is never logged (the FTC's age-screen
-    // guidance: don't let a child back up and re-pick).
+    // nothing is sent until agreed). An under-13 answer keeps this browser on
+    // the stop screen for AGE_BLOCK_DAYS (the policy of iOS 2.3.0 to 2.3.2;
+    // later app versions stop with no time limit, AgeLock.swift), and all it
+    // stores is when that happened — never the age, and it is never logged
+    // (the FTC's age-screen guidance: don't let a child back up and answer
+    // again).
     // `stored`: { consentVersion, ageBlocked, returning }.
     function gateStart(stored) {
       if (stored.ageBlocked) return 'underThirteen';
@@ -79,8 +99,8 @@
           return action.type === 'continue' ? { step: 'age', effects: [] } : stay;
         case 'age':
           if (action.type !== 'submitAge') return stay;
-          var age = parseInt(action.age, 10);
-          if (AGE_CHOICES.indexOf(age) === -1) return stay;
+          var age = parseAge(action.age);
+          if (age === null) return stay;
           return age >= MIN_AGE
             ? { step: 'disclosure', effects: [] }
             : { step: 'underThirteen', effects: ['dropConsent', 'blockAge'] };
@@ -112,8 +132,8 @@
     }
 
     // Is a stored block (the raw storage string, or null) in force at `now`?
-    // A clock set back to before the block keeps it in force (iOS
-    // AgeBlock.isActive); anything unreadable is no block.
+    // A clock set back to before the block keeps it in force;
+    // anything unreadable is no block.
     function ageBlockActive(raw, now) {
       if (raw === null || raw === undefined || !/^\d+$/.test(String(raw))) return false;
       var at = parseInt(raw, 10);
@@ -133,6 +153,13 @@
 
     function isValidSessionId(id) {
       return typeof id === 'string' && id.length >= 16 && id.length <= 64 && /^[A-Za-z0-9_-]+$/.test(id);
+    }
+
+    // How the id appears on screen, and to a screen reader: its last four
+    // characters. The whole id opens the student's server data, so it is only
+    // ever copied (the app's SessionIDMask does the same).
+    function maskSessionId(id) {
+      return '\u2026' + (typeof id === 'string' && id.length >= 12 ? id.slice(-4) : '');
     }
 
     // ── Erasure (DELETE /api/session, id in X-Session-Id) ───────────────────
@@ -514,8 +541,8 @@
     return {
       CONSENT_VERSION: CONSENT_VERSION,
       MIN_AGE: MIN_AGE,
-      AGE_CHOICES: AGE_CHOICES,
-      ageLabel: ageLabel,
+      parseAge: parseAge,
+      AGE_ERROR: AGE_ERROR,
       gateStart: gateStart,
       gateNext: gateNext,
       consentGranted: consentGranted,
@@ -525,6 +552,7 @@
       ageBlockActive: ageBlockActive,
       newSessionId: newSessionId,
       isValidSessionId: isValidSessionId,
+      maskSessionId: maskSessionId,
       erasureOutcome: erasureOutcome,
       mergeErasureIds: mergeErasureIds,
       erasureRetryDelayMs: erasureRetryDelayMs,
@@ -1101,11 +1129,10 @@
     } else if (step === 'age') {
       h += '<h2 tabindex="-1">How old are you?</h2>' +
         '<p>Checked in this browser only \u2014 your age isn\'t saved or sent anywhere.</p>' +
-        '<label class="merc-sr-only" for="merc-age-select">Your age</label>' +
-        '<select class="merc-gate-select" id="merc-age-select">' +
-        '<option value="" selected disabled>Select your age</option>' +
-        Core.AGE_CHOICES.map(function(a) { return '<option value="' + a + '">' + escapeHtml(Core.ageLabel(a)) + '</option>'; }).join('') +
-        '</select>' +
+        // autocomplete off: the browser must not keep what is typed either.
+        '<label class="merc-gate-label" for="merc-age-input">Your age</label>' +
+        '<input class="merc-gate-input" id="merc-age-input" type="text" inputmode="numeric" maxlength="8" autocomplete="off" aria-describedby="merc-age-error">' +
+        '<p class="merc-gate-error" id="merc-age-error" role="alert"></p>' +
         '<div class="merc-gate-actions"><button type="button" class="merc-gate-primary" data-gate="age" disabled>Continue</button></div>';
     } else if (step === 'underThirteen') {
       h += '<h2 tabindex="-1">Mercurius is for ages 13 and up</h2>' +
@@ -1115,7 +1142,7 @@
       h += '<h2 tabindex="-1">Before you start</h2>' +
         '<p>Here\'s exactly what happens with what you type.</p>' +
         '<ul class="merc-gate-list">' +
-        '<li>Your messages \u2014 and anything you paste into the tools \u2014 are sent through our server to Anthropic\'s Claude to generate replies. Our server keeps your chat messages for 90 days.</li>' +
+        '<li>Your messages \u2014 and anything you paste into the tools \u2014 are sent through our server to Anthropic\'s Claude to generate replies. Our server keeps your chat messages for 30 days. A reply you report, with your message before it, is kept for 180 days. Anthropic keeps what we send it for up to 30 days, or longer if it is flagged for breaking Anthropic\'s rules or the law requires it.</li>' +
         '<li>There\'s no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together.</li>' +
         '<li>Your chats are saved in this browser. On a shared computer, open Privacy &amp; your data and delete your data when you\'re done.</li>' +
         '</ul>' +
@@ -1225,13 +1252,35 @@
     else if (changed) announce(shown);
   }
 
+  // The number typed goes no further than Core.gateNext, and the field goes
+  // with the step.
+  function submitAge() {
+    var input = document.getElementById('merc-age-input');
+    if (!input) return;
+    gateDispatch({ type: 'submitAge', age: input.value });
+    if (gateStep !== 'age') return;
+    showAgeError(true);
+    input.focus();
+  }
+
+  function showAgeError(shown) {
+    var line = document.getElementById('merc-age-error');
+    var input = document.getElementById('merc-age-input');
+    if (line) line.textContent = shown ? Core.AGE_ERROR : '';
+    if (!input) return;
+    if (shown) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+
   function attachGateEvents() {
     var card = document.getElementById('merc-gate-card');
     if (!card) return;
     var onInput = function(e) {
-      if (e.target.id === 'merc-age-select') {
+      if (e.target.id === 'merc-age-input') {
+        // Continue waits for something typed, whatever it is.
         var btn = card.querySelector('[data-gate="age"]');
-        if (btn) btn.disabled = !e.target.value;
+        if (btn) btn.disabled = !e.target.value.trim();
+        if (e.type === 'input') showAgeError(false);
       } else if (e.target.id === 'merc-consent-check') {
         var agree = card.querySelector('[data-gate="agree"]');
         if (agree) agree.disabled = !e.target.checked;
@@ -1239,6 +1288,11 @@
     };
     card.addEventListener('change', onInput);
     card.addEventListener('input', onInput);
+    card.addEventListener('keydown', function(e) {
+      if (e.key !== 'Enter' || e.isComposing || e.target.id !== 'merc-age-input') return;
+      e.preventDefault();
+      if (e.target.value.trim()) submitAge();
+    });
     card.addEventListener('click', function(e) {
       var btn = e.target.closest ? e.target.closest('[data-gate]') : null;
       if (!btn || btn.disabled) return;
@@ -1246,8 +1300,7 @@
       if (kind === 'close') {
         closePanel();
       } else if (kind === 'age') {
-        var select = document.getElementById('merc-age-select');
-        gateDispatch({ type: 'submitAge', age: select ? select.value : '' });
+        submitAge();
       } else if (kind === 'agree') {
         var check = document.getElementById('merc-consent-check');
         gateDispatch({ type: 'agree', checked: !!(check && check.checked) });
@@ -1339,7 +1392,7 @@
       '        <button type="button" class="merc-menu-btn" id="merc-menu-btn" aria-label="Open menu" aria-controls="merc-sidebar" aria-expanded="false">',
       '          <span></span><span></span><span></span>',
       '        </button>',
-      '        <div class="merc-main-header-title">Here to help you think, not think for you</div>',
+      '        <div class="merc-main-header-title">An AI to help you think, not think for you</div>',
       '        <div class="merc-main-header-mode" id="merc-mode-label">Socratic</div>',
       '      </div>',
       '      <button class="merc-close-btn" id="merc-close-btn" aria-label="Close">&#10005;</button>',
@@ -2062,13 +2115,13 @@
   function loadPrivacyPanel(body) {
     var id = hasConsent() ? ensureSessionId() : '';
     var html = '<div class="merc-tool-panel merc-data-panel">' +
-      '<p class="merc-tool-instructions">Mercurius is for ages 13 to 18. Your messages go through our server to Anthropic\'s Claude to generate replies. Our server keeps chat messages for 90 days, then deletes them.</p>' +
+      '<p class="merc-tool-instructions">Mercurius is for ages 13 to 18. Your messages go through our server to Anthropic\'s Claude to generate replies. Our server keeps chat messages for 30 days, then deletes them. A reply you report is kept for 180 days.</p>' +
       '<p class="merc-tool-instructions">Your chats, lessons and bookmarks are also saved in this browser. On a shared computer, delete your data when you\'re done.</p>' +
       '<div class="merc-data-label">Your anonymous ID</div>' +
-      '<div class="merc-data-id-row"><code class="merc-data-id" id="merc-data-id">' + escapeHtml(id || 'Not created yet') + '</code>' +
-      (id ? '<button type="button" class="merc-bookmark-copy" id="merc-data-copy">Copy</button>' : '') + '</div>' +
+      '<div class="merc-data-id-row"><code class="merc-data-id" id="merc-data-id">' + escapeHtml(id ? Core.maskSessionId(id) : 'Not created yet') + '</code>' +
+      (id ? '<button type="button" class="merc-bookmark-copy" id="merc-data-copy" aria-label="Copy your whole anonymous ID">Copy</button>' : '') + '</div>' +
       '<p class="merc-data-hint">It\'s the only thing that links this browser to your data. To ask us to delete it, email ' +
-      '<a href="mailto:' + PRIVACY_EMAIL + '">' + PRIVACY_EMAIL + '</a> with this ID.</p>' +
+      '<a href="mailto:' + PRIVACY_EMAIL + '">' + PRIVACY_EMAIL + '</a> with the whole ID: use Copy, because only its last 4 characters are shown.</p>' +
       '<div id="merc-data-pending"></div>' +
       '<button type="button" class="merc-data-delete" id="merc-data-delete" aria-expanded="false" aria-controls="merc-data-confirm">Delete my data &amp; start over</button>' +
       '<div class="merc-data-confirm merc-hidden" id="merc-data-confirm">' +
@@ -2086,13 +2139,9 @@
 
     var copyBtn = document.getElementById('merc-data-copy');
     if (copyBtn) {
+      // The id at the time of the click: a delete can replace it meanwhile.
       copyBtn.addEventListener('click', function() {
-        var shown = document.getElementById('merc-data-id');
-        if (!navigator.clipboard || !shown) return;
-        navigator.clipboard.writeText(shown.textContent).then(function() {
-          copyBtn.textContent = 'Copied!';
-          setTimeout(function() { copyBtn.textContent = 'Copy'; }, 1500);
-        }).catch(function(e) { console.warn('[Mercurius]', e); });
+        if (hasConsent()) copySessionId(ensureSessionId(), copyBtn);
       });
     }
     var deleteBtn = document.getElementById('merc-data-delete');
@@ -2130,6 +2179,33 @@
     }
   }
 
+  // Only the end of an id is on screen, so Copy is the one way to read all of
+  // it. Browsers without the clipboard API, or that refuse it (a page in a
+  // frame), get the older copy command.
+  function copySessionId(id, btn) {
+    var report = function(ok) {
+      btn.textContent = ok ? 'Copied!' : 'Copy';
+      setDataStatus(ok ? 'Your ID is copied.' : 'Your browser blocked the copy. Try again, or open Mercurius in another tab.');
+      if (ok) setTimeout(function() { btn.textContent = 'Copy'; }, 1500);
+    };
+    var older = function() {
+      var box = document.createElement('textarea');
+      box.value = id;
+      box.setAttribute('readonly', '');
+      box.setAttribute('aria-hidden', 'true');
+      box.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      btn.parentNode.appendChild(box);
+      box.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      box.parentNode.removeChild(box);
+      btn.focus();
+      report(ok);
+    };
+    if (!navigator.clipboard || !navigator.clipboard.writeText) { older(); return; }
+    navigator.clipboard.writeText(id).then(function() { report(true); }, older);
+  }
+
   // Ids this browser asked to erase that the server hasn't confirmed yet.
   function renderPendingErasures() {
     var el = document.getElementById('merc-data-pending');
@@ -2138,10 +2214,14 @@
     if (!ids.length) { el.innerHTML = ''; return; }
     var one = ids.length === 1;
     el.innerHTML = '<div class="merc-data-label">Still to delete from our server</div>' +
-      ids.map(function(id) { return '<div class="merc-data-id-row"><code class="merc-data-id">' + escapeHtml(id) + '</code></div>'; }).join('') +
+      ids.map(function(id) { return '<div class="merc-data-id-row"><code class="merc-data-id">' + escapeHtml(Core.maskSessionId(id)) + '</code>' +
+        '<button type="button" class="merc-bookmark-copy" aria-label="Copy the whole old ID">Copy</button></div>'; }).join('') +
       '<p class="merc-data-hint">The chats under ' + (one ? 'this old ID are' : 'these old IDs are') +
       ' already gone from this browser, which keeps asking our server to delete its copy too. To follow up, email ' +
-      '<a href="mailto:' + PRIVACY_EMAIL + '">' + PRIVACY_EMAIL + '</a> with ' + (one ? 'this ID' : 'these IDs') + '.</p>';
+      '<a href="mailto:' + PRIVACY_EMAIL + '">' + PRIVACY_EMAIL + '</a> with ' + (one ? 'the whole ID' : 'the whole IDs') + ': use Copy, because only the last 4 characters are shown.</p>';
+    Array.prototype.forEach.call(el.querySelectorAll('button'), function(btn, i) {
+      btn.addEventListener('click', function() { copySessionId(ids[i], btn); });
+    });
   }
 
   function setDataStatus(text) {
@@ -2237,7 +2317,7 @@
       var fresh = ensureSessionId();
       resetThreadState();
       var shown = document.getElementById('merc-data-id');
-      if (shown) shown.textContent = fresh;
+      if (shown) shown.textContent = Core.maskSessionId(fresh);
       var why = r.outcome === 'network' ? 'We couldn’t reach our server, so its copy isn’t deleted yet. This browser will try again when it’s back online.'
         : r.outcome === 'rate_limited' ? 'Our server is busy, so its copy isn’t deleted yet. This browser will try again in a minute or two.'
         : 'Our server couldn’t delete its copy yet. This browser will try again.';
@@ -2995,7 +3075,7 @@
           return;
         }
         picker.querySelector('.merc-report-reasons').innerHTML = '';
-        status.textContent = 'Reported. Thanks — we’ll review this response.';
+        status.textContent = 'Thanks. Your report was sent.';
         reportBtn.textContent = 'Reported';
         reportBtn.disabled = true;
         reportBtn.setAttribute('aria-expanded', 'false');

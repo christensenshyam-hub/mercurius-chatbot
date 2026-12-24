@@ -126,7 +126,7 @@ public struct MercMascot: View {
 
     public var body: some View {
         emphasized
-            .modifier(MercMotion(mood: mood, activity: activity))
+            .modifier(MascotMotion(mood: mood, activity: activity))
             .modifier(TapAffordance(onTap: tapHandler))
             .task(id: anticsActive) { await runAntics() }
             .sensoryFeedback(.impact(weight: .light), trigger: pokeCount)
@@ -255,29 +255,13 @@ public struct MercMascot: View {
         case .none:
             placed
         case .softGlow:
-            placed.background(alignment: .center) { softGlow }
+            placed.background(alignment: .center) { MercGlow(height: mercHeight) }
         case .badge:
             placed
                 .frame(width: mercHeight, height: mercHeight)
                 .padding(mercHeight * 0.10)
                 .background(badge)
         }
-    }
-
-    private var softGlow: some View {
-        let diameter = mercHeight * 1.4
-        return RadialGradient(
-            colors: [
-                BrandColor.accentLight.opacity(0.34),
-                BrandColor.accent.opacity(0.14),
-                .clear,
-            ],
-            center: .center,
-            startRadius: 0,
-            endRadius: diameter / 2
-        )
-        .frame(width: diameter, height: diameter)
-        .allowsHitTesting(false)
     }
 
     private var badge: some View {
@@ -306,7 +290,7 @@ public struct MercMascot: View {
 /// over the whole mascot. Activity (the live thing the mascot is doing) wins;
 /// mood supplies a resting disposition when the activity is idle. Fully disabled
 /// under Reduce Motion.
-private struct MercMotion: ViewModifier {
+private struct MascotMotion: ViewModifier {
     let mood: MercMood
     let activity: MercActivity
 
@@ -457,3 +441,26 @@ private struct TapAffordance: ViewModifier {
     .preferredColorScheme(.dark)
 }
 #endif
+
+/// The light behind Merc where he greets the student.
+public struct MercGlow: View {
+    private let diameter: CGFloat
+
+    /// `height`: Merc's.
+    public init(height: CGFloat) { diameter = height * 1.4 }
+
+    public var body: some View {
+        RadialGradient(
+            colors: [
+                BrandColor.accentLight.opacity(0.34),
+                BrandColor.accent.opacity(0.14),
+                .clear,
+            ],
+            center: .center,
+            startRadius: 0,
+            endRadius: diameter / 2
+        )
+        .frame(width: diameter, height: diameter)
+        .allowsHitTesting(false)
+    }
+}

@@ -84,7 +84,7 @@ public struct MacHelpView: View {
         Shortcut(keys: "⌘N", action: "New chat"),
         Shortcut(keys: "⌘1  ⌘2  ⌘3", action: "Today, Learning Path, Chat"),
         Shortcut(keys: "⌘5", action: "View ▸ Daily Debate (while its card is on Today)"),
-        Shortcut(keys: "⌥⌘1  ⌥⌘2  ⌥⌘3", action: "Socratic, Debate or Discussion mode (in a chat)"),
+        Shortcut(keys: "⌥⌘1  ⌥⌘2  ⌥⌘3", action: "Guide me first, Debate or Discussion (in a chat)"),
         Shortcut(keys: "⌘R", action: "Retry a reply that didn't arrive"),
         Shortcut(keys: "⇧⌘E", action: "Ask Merc to explain more"),
         Shortcut(keys: "⇧⌘A", action: "Attach an image"),
@@ -115,7 +115,7 @@ public struct MacHelpView: View {
                     paragraph("Click the image button beside the message box, drag a picture onto the chat, or copy one and paste it into the message box. Merc sees it with your next message.")
                 }
                 section("Your progress on this Mac") {
-                    paragraph("Mercurius has no accounts. This Mac has its own anonymous session, so its lessons, streak and chats are separate from Mercurius on your phone.")
+                    paragraph("Mercurius has no accounts. This Mac has its own anonymous session, so its lessons\(env.r2Flags.isOn(.studyDays) ? "" : ", streak") and chats are separate from Mercurius on your phone.")
                 }
             }
             .padding(BrandSpacing.xl)

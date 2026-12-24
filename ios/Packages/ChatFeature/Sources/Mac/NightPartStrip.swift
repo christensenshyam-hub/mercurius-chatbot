@@ -159,7 +159,7 @@ struct NightModeSwitcher: View {
     }
 }
 
-/// The mode switch in a narrow window: a native pop-up menu ("Socratic ▾")
+/// The mode switch in a narrow window: a native pop-up menu ("Debate ▾")
 /// with the same modes and the same rule, so New Chat and Explain More keep
 /// their room in the toolbar.
 struct NightModeMenu: View {

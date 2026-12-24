@@ -463,8 +463,11 @@ never computes the puzzle number, the score or the streak.
   replaces the web app's three disclosure lines that don't fit it (tools,
   chats saved in this browser, a sidebar) and its paused line:
   "Your arguments are sent through our server to Anthropic's Claude to score
-  them and write Merc's replies. Our server keeps your debate messages for 90
-  days, and your side, tiles and score for 400 days." / "There's no account.
+  them and write Merc's replies. Our server keeps your debate messages for 30
+  days, and your side, tiles and score for 400 days. Anthropic keeps what we
+  send it for up to 30 days, or longer if it is flagged for breaking
+  Anthropic's rules or the law requires it." (changed since the approval: it
+  said 90 days, and had no Anthropic sentence) / "There's no account.
   Mercurius uses an anonymous ID stored in this browser to keep your debates
   together. Your device's time zone is sent so a new debate starts at your
   midnight; it isn't stored." / "On a shared computer, choose Delete my data

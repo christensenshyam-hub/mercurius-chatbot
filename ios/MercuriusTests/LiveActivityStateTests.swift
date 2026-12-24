@@ -22,6 +22,7 @@ struct LiveActivityStateTests {
         #expect(state.weekDone == nil)
         #expect(state.weekGoal == nil)
         #expect(state.streakAtRisk == nil)
+        #expect(state.studyDays == nil, "the streak shows, as that build started it")
     }
 
     @Test("The weekly frame round-trips")
@@ -31,12 +32,13 @@ struct LiveActivityStateTests {
             streakCount: 3, level: 2, lessonsToLevel: 3,
             deadline: Date(timeIntervalSince1970: 1_800_000_000),
             lastUpdated: Date(timeIntervalSince1970: 1_799_990_000),
-            weekDone: 1, weekGoal: 2, streakAtRisk: true
+            weekDone: 1, weekGoal: 2, streakAtRisk: true, studyDays: 2
         )
         let decoded = try JSONDecoder().decode(State.self, from: JSONEncoder().encode(state))
         #expect(decoded == state)
         #expect(decoded.weekDone == 1)
         #expect(decoded.weekGoal == 2)
         #expect(decoded.streakAtRisk == true)
+        #expect(decoded.studyDays == 2)
     }
 }

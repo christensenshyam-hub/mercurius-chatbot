@@ -1,7 +1,7 @@
 'use strict';
 
-// Tests for the global daily spend cap (audit finding P0-A), now denominated
-// in US dollars.
+// Tests for the global daily and monthly spend caps (audit finding P0-A),
+// denominated in US dollars.
 //
 //   1. Unit — the in-memory USD accumulator (lib/spendCap): pricing by model,
 //      the cache weighting (read 0.1×, write 1.25×), the estimate fallback for
@@ -297,6 +297,67 @@ describe('spendCap USD accumulator', () => {
   });
 });
 
+describe('the monthly budget (MONTHLY_BUDGET_USD)', () => {
+  const VARS = ['DAILY_BUDGET_USD', 'MONTHLY_BUDGET_USD', 'STREAK_TZ'];
+  const saved = VARS.map((v) => process.env[v]);
+  const restore = () => VARS.forEach((v, i) => { if (saved[i] === undefined) delete process.env[v]; else process.env[v] = saved[i]; });
+  const at = (iso, fn) => {
+    process.env.STREAK_TZ = 'America/Chicago';
+    mock.timers.enable({ apis: ['Date'], now: new Date(iso) });
+    try { spendCap.__resetForTest(); fn(); } finally { mock.timers.reset(); }
+  };
+  const spend = (usd) => spendCap.recordUsage({ model: 'claude-sonnet-4-6', usage: { input_tokens: (usd / SONNET.in) * M } });
+  beforeEach(() => { restore(); delete process.env.MONTHLY_BUDGET_USD; process.env.DAILY_BUDGET_USD = '1000'; spendCap.__resetForTest(); });
+  after(() => { restore(); spendCap.__resetForTest(); });
+
+  test('unset or invalid: $150; 0 refuses at once', () => {
+    for (const v of [undefined, '', 'abc', '-3', 'Infinity']) {
+      if (v === undefined) delete process.env.MONTHLY_BUDGET_USD; else process.env.MONTHLY_BUDGET_USD = v;
+      assert.equal(spendCap.monthlyBudgetUsd(), 150, JSON.stringify(v));
+    }
+    assert.equal(spendCap.isCeilingExceeded(), false);
+    process.env.MONTHLY_BUDGET_USD = '0';
+    assert.deepEqual([spendCap.isCeilingExceeded(), spendCap.monthSpent(), spendCap.state().month.fraction], [true, true, 1]);
+  });
+
+  test('adds up over the days, closes the gate, and opens on the first of the month in the product zone', () => at('2026-11-29T18:00:00Z', () => {
+    process.env.MONTHLY_BUDGET_USD = '10';
+    spend(6);
+    mock.timers.setTime(Date.parse('2026-11-30T18:00:00Z'));
+    assert.equal(spendCap.currentUsd(), 0, 'a new day');
+    assert.equal(spendCap.isCeilingExceeded(), false);
+    spend(5);
+    const { month } = spendCap.state();
+    assert.equal(month.key, '2026-11');
+    close(month.usd, 11);
+    assert.deepEqual([spendCap.isCeilingExceeded(), spendCap.monthSpent()], [true, true]);
+    assert.equal(spendCap.secondsUntilReset(), 12 * 3600, 'midnight in Chicago, December 1');
+    mock.timers.setTime(Date.parse('2026-12-01T05:59:59Z'));
+    assert.equal(spendCap.isCeilingExceeded(), true, 'December in UTC, still November here');
+    mock.timers.setTime(Date.parse('2026-12-01T06:00:00Z'));
+    assert.equal(spendCap.isCeilingExceeded(), false);
+    assert.deepEqual(spendCap.state().month, { key: '2026-12', usd: 0, budgetUsd: 10, fraction: 0 });
+  }));
+
+  test('a spent day in an open month still opens tomorrow', () => at('2026-11-10T18:00:00Z', () => {
+    process.env.DAILY_BUDGET_USD = '1';
+    spend(2);
+    assert.deepEqual([spendCap.isCeilingExceeded(), spendCap.monthSpent(), spendCap.secondsUntilReset()], [true, false, 12 * 3600]);
+  }));
+
+  test('hydrateMonth() only raises, and the day never exceeds the month', () => {
+    spendCap.hydrate(4);
+    close(spendCap.state().month.usd, 4);
+    spendCap.hydrateMonth(3);
+    close(spendCap.state().month.usd, 4);
+    spendCap.hydrateMonth(40);
+    spendCap.hydrateMonth('junk');
+    spend(1);
+    close(spendCap.state().month.usd, 41);
+    close(spendCap.currentUsd(), 5);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Integration — the chat handler 503s and makes zero Anthropic calls
 // ---------------------------------------------------------------------------
@@ -371,5 +432,76 @@ describe('spend cap closes the chat handler', () => {
     assert.equal(frame.scope, 'global');
     assert.equal(frame.retryable, false);
     assert.ok(Number.isInteger(frame.retryAfterSec) && frame.retryAfterSec > 0 && frame.retryAfterSec <= 25 * 3600);
+  });
+});
+
+describe('the month so far is read back from the usage table at boot', () => {
+  const dbPath = path.join(os.tmpdir(), `merc-spendmonth-${crypto.randomBytes(4).toString('hex')}.db`);
+  const env = { SQLITE_PATH: dbPath, DAILY_BUDGET_USD: '1000', MONTHLY_BUDGET_USD: '5' };
+  let proc;
+  after(() => {
+    if (proc) proc.kill('SIGKILL');
+    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(dbPath + suffix, { force: true });
+  });
+
+  test('spent before the restart: refused with the month\'s own words and wait', async () => {
+    const chat = async (base) => {
+      const res = await fetch(`${base}/api/chat`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: `test_${crypto.randomBytes(6).toString('hex')}`, messages: [{ role: 'user', content: 'hello' }] }),
+      });
+      return { status: res.status, json: await res.json() };
+    };
+    let server = spawnServer({ ...env, ANTHROPIC_MOCK: '1' });
+    proc = server.proc;
+    assert.equal((await chat((await server.ready).base)).status, 200, 'open while the month has room');
+    proc.kill('SIGKILL');
+    // $4 at the first instant of the month, $1.50 now; last month's $50 is another month's.
+    const Database = require('better-sqlite3');
+    const sqlite = new Database(dbPath);
+    const add = sqlite.prepare("INSERT INTO usage (ts, route, kind, model, status, cost_usd) VALUES (?, '/api/chat', 'chat', 'claude-sonnet-5-5', 'ok', ?)");
+    const first = productDay.startOfMonthMs();
+    for (const [ts, usd] of [[first - 1, 50], [first, 4], [Date.now(), 1.5]]) add.run(ts, usd);
+    sqlite.close();
+
+    server = spawnServer({ ...env, ANTHROPIC_MOCK: '1' });
+    proc = server.proc;
+    const { status, json } = await chat((await server.ready).base);
+    assert.deepEqual([status, json.error, json.scope, json.retryable], [503, 'spend_cap', 'global', false]);
+    assert.equal(json.message, "Mercurius has reached this month's usage limit and is resting. Please try again next month.");
+    assert.ok(Math.abs(json.retryAfterSec - productDay.secondsUntilNextMonth()) <= 5);
+    proc.kill('SIGKILL');
+
+    server = spawnServer({ ...env, MONTHLY_BUDGET_USD: '20', ANTHROPIC_MOCK: '1' });
+    proc = server.proc;
+    assert.equal((await chat((await server.ready).base)).status, 200, 'raising the budget opens it; last month is not counted');
+  });
+});
+
+describe('a practice job that meets the monthly budget', () => {
+  const dbPath = path.join(os.tmpdir(), `merc-spendjob-${crypto.randomBytes(4).toString('hex')}.db`);
+  let server;
+  after(() => {
+    try { server.proc.kill('SIGKILL'); } catch { /* gone */ }
+    for (const f of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) fs.rmSync(f, { force: true });
+  });
+
+  test('says "next month", like every other refusal', async () => {
+    // Admitted with nothing spent; its first call, cut off, spends the month.
+    server = spawnServer({ SQLITE_PATH: dbPath, DAILY_BUDGET_USD: '1000', MONTHLY_BUDGET_USD: '0.000001', COACH_ENABLED: '1', USE_UNIFIED_PROMPT: '1', ANTHROPIC_MOCK: '1' });
+    const { base } = await server.ready;
+    const headers = { 'Content-Type': 'application/json', 'X-Session-Id': `spendjob_${crypto.randomBytes(8).toString('hex')}` };
+    const made = await (await fetch(`${base}/api/practice/jobs`, {
+      method: 'POST', headers,
+      body: JSON.stringify({
+        requestId: crypto.randomUUID(), mode: 'practice', count: 1, source: { q: 'Invented problem. MOCK_ITEM:max_tokens' },
+        skill: { version: 1, subject: 'Math', topic: 'Algebra', skill: 'Linear equations', objective: 'Solve for x' },
+      }),
+    })).json();
+    const frames = await (await fetch(`${base}/api/practice/jobs/${made.jobId}/events`, { headers })).text();
+    const last = JSON.parse(frames.split('\n\n').filter((l) => l.startsWith('data: {')).at(-1).slice(6));
+    assert.deepEqual([last.type, last.status, last.items, last.error], ['done', 'failed', [], {
+      code: 'spend_cap', message: "Mercurius has reached this month's usage limit and is resting. Please try again next month.",
+    }]);
   });
 });

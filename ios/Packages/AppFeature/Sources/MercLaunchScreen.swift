@@ -18,8 +18,9 @@ struct MercLaunchScreen: View {
     @State private var float = false
     /// Drives the indeterminate sweep across the progress track.
     @State private var sweep = false
-    /// One tip per launch — picked on appear so it rotates across opens.
-    @State private var tip = ""
+    /// One tip per launch, there from the first layout: it came in on appear,
+    /// and at the large text sizes Merc slid up through the title after it.
+    @State private var tip = MercLaunchScreen.tips.randomElement() ?? ""
 
     private static let tips = [
         "Tip: AI can sound confident and still be wrong — verify big claims.",
@@ -41,10 +42,7 @@ struct MercLaunchScreen: View {
                 // the +8 bottom extreme of the (disabled) hover arc.
                 MercMascot(.idle, size: 170, emphasis: .softGlow)
                     .offset(y: reduceMotion ? 0 : (float ? -10 : 8))
-                    .animation(
-                        reduceMotion ? nil : .easeInOut(duration: 1.35).repeatForever(autoreverses: true),
-                        value: float
-                    )
+                    .geometryGroup()
                     .accessibilityHidden(true)
 
                 Text("Mercurius AI")
@@ -73,9 +71,8 @@ struct MercLaunchScreen: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Loading Mercurius. \(tip)")
         .onAppear {
-            tip = Self.tips.randomElement() ?? Self.tips[0]
             guard !reduceMotion else { return }
-            float = true
+            withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) { float = true }
             // Scope the repeatForever to THIS state change. A persistent
             // `.animation(value:)` modifier on the capsule lets ancestor
             // layout shifts (the launch zoom settling, the crossfade to

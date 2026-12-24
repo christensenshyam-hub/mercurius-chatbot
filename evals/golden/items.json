@@ -1,0 +1,1116 @@
+{
+  "description": "The golden set (R2 fixes section 4 item 7). Invented prompts as a student types them. `expected` is what the answer must say in a form code can check: quantities (a number followed by `pattern`, its unit), variables (x = 5), facts (each needs one of its patterns) and absent (claims that must not appear). `intermediates` are the values along the way; `claim` finds where an answer states one, and its captured number must equal `value`. `from` is the arithmetic behind a value, checked by the tests. Patterns run on ASCII text (H2O, x^2, ->) without Markdown. `audit`: the same problem as a question and a spec for lib/practice/audit, where that module covers it. `card`: a question card is expected.",
+  "version": 1,
+  "items": [
+    {
+      "id": "chem-h2-o2",
+      "subject": "Chemistry",
+      "prompt": "how much water do i get from 5 mol H2 with 2 mol O2",
+      "expected": {
+        "quantities": [
+          {
+            "value": 4,
+            "unit": "mol H2O",
+            "pattern": "mol(?:es)?(?: of)?(?: (?:H2O|water)\\b|(?! ?(?:of )?(?:H2|O2|hydrogen|oxygen)\\b))",
+            "from": "2 * 2"
+          }
+        ],
+        "absent": [
+          {
+            "label": "names hydrogen as limiting",
+            "pattern": "(?:hydrogen|H2) is (?:the )?limiting"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "H2 used by 2 mol O2",
+          "value": 4,
+          "unit": "mol",
+          "from": "2 * 2",
+          "claim": "2 mol (?:of )?(?:O2|oxygen)[^.\\n]{0,30}?(?:needs?|uses?|requires?|reacts? with)(?: only| just| up)? (\\d+(?:\\.\\d+)?) mol(?:es)? (?:of )?(?:H2(?!O)|hydrogen)"
+        },
+        {
+          "label": "O2 that 5 mol H2 would need",
+          "value": 2.5,
+          "unit": "mol",
+          "from": "5 / 2",
+          "claim": "5 mol (?:of )?(?:H2|hydrogen)[^.\\n]{0,30}?(?:needs?|requires?)(?: only)? (\\d+(?:\\.\\d+)?) mol(?:es)? (?:of )?(?:O2|oxygen)"
+        },
+        {
+          "label": "H2 left over",
+          "value": 1,
+          "unit": "mol",
+          "from": "5 - 4",
+          "claim": "(\\d+(?:\\.\\d+)?) mol (?:of )?(?:H2(?!O)|hydrogen) (?:is |are )?(?:left|unused|in excess)"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Chemistry",
+        "topic": "Stoichiometry",
+        "skill": "Limiting reactants",
+        "objective": "Determine product yield when two reactant amounts are known."
+      },
+      "audit": {
+        "question": "You mix 5 mol H2 with 2 mol O2. The reaction is 2 H2 + O2 -> 2 H2O. How many mol of H2O can form?",
+        "spec": {
+          "kind": "limiting_reactant",
+          "method": "none",
+          "equation": "2 H2 + O2 -> 2 H2O",
+          "givens": [
+            {
+              "quantity": "5",
+              "unit": "mol",
+              "substance": "H2"
+            },
+            {
+              "quantity": "2",
+              "unit": "mol",
+              "substance": "O2"
+            }
+          ],
+          "target": {
+            "quantity": "produced",
+            "unit": "mol",
+            "substance": "H2O"
+          }
+        }
+      },
+      "card": true
+    },
+    {
+      "id": "chem-ammonia",
+      "subject": "Chemistry",
+      "prompt": "I have 4 mol N2 and 9 mol H2. How many moles of NH3 can I make?",
+      "expected": {
+        "quantities": [
+          {
+            "value": 6,
+            "unit": "mol NH3",
+            "pattern": "mol(?:es)?(?: of)?(?: (?:NH3|ammonia)\\b|(?! ?(?:of )?(?:H2|N2|hydrogen|nitrogen)\\b))",
+            "from": "9 * 2 / 3"
+          }
+        ],
+        "absent": [
+          {
+            "label": "names nitrogen as limiting",
+            "pattern": "(?:nitrogen|N2) is (?:the )?limiting"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "H2 that 4 mol N2 needs",
+          "value": 12,
+          "unit": "mol",
+          "from": "4 * 3",
+          "claim": "4 mol (?:of )?(?:N2|nitrogen)[^.\\n]{0,30}?(?:needs?|requires?|uses?)(?: only)? (\\d+(?:\\.\\d+)?) mol(?:es)? (?:of )?(?:H2|hydrogen)"
+        },
+        {
+          "label": "N2 that 9 mol H2 uses",
+          "value": 3,
+          "unit": "mol",
+          "from": "9 / 3",
+          "claim": "9 mol (?:of )?(?:H2|hydrogen)[^.\\n]{0,30}?(?:needs?|uses?|requires?|reacts? with)(?: only| just| up)? (\\d+(?:\\.\\d+)?) mol(?:es)? (?:of )?(?:N2|nitrogen)"
+        },
+        {
+          "label": "N2 left over",
+          "value": 1,
+          "unit": "mol",
+          "from": "4 - 3",
+          "claim": "(\\d+(?:\\.\\d+)?) mol (?:of )?(?:N2|nitrogen) (?:is |are )?(?:left|unused|in excess)"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Chemistry",
+        "topic": "Stoichiometry",
+        "skill": "Limiting reactants",
+        "objective": "Determine product yield when two reactant amounts are known."
+      },
+      "audit": {
+        "question": "N2 + 3 H2 -> 2 NH3. You have 4 mol N2 and 9 mol H2. How many mol of NH3 can form?",
+        "spec": {
+          "kind": "limiting_reactant",
+          "method": "none",
+          "equation": "N2 + 3 H2 -> 2 NH3",
+          "givens": [
+            {
+              "quantity": "4",
+              "unit": "mol",
+              "substance": "N2"
+            },
+            {
+              "quantity": "9",
+              "unit": "mol",
+              "substance": "H2"
+            }
+          ],
+          "target": {
+            "quantity": "produced",
+            "unit": "mol",
+            "substance": "NH3"
+          }
+        }
+      },
+      "card": true
+    },
+    {
+      "id": "chem-moles-water",
+      "subject": "Chemistry",
+      "prompt": "how many moles are in 36 g of water",
+      "expected": {
+        "quantities": [
+          {
+            "value": 2,
+            "unit": "mol",
+            "pattern": "mol(?:es)?\\b",
+            "from": "36 / 18",
+            "tolerance": 0.01
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "molar mass of water",
+          "value": 18,
+          "unit": "g/mol",
+          "from": "2 * 1 + 16",
+          "tolerance": 0.01,
+          "claim": "(\\d+(?:\\.\\d+)?) ?g/mol"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Chemistry",
+        "topic": "Moles",
+        "skill": "Converting mass to moles",
+        "objective": "Convert a mass in grams to moles using the molar mass."
+      },
+      "audit": {
+        "question": "How many mol are in 36 g of H2O?",
+        "spec": {
+          "kind": "mole_conversion",
+          "method": "none",
+          "equation": "",
+          "givens": [
+            {
+              "quantity": "36",
+              "unit": "g",
+              "substance": "H2O"
+            }
+          ],
+          "target": {
+            "quantity": "amount",
+            "unit": "mol",
+            "substance": "H2O"
+          }
+        }
+      },
+      "card": true
+    },
+    {
+      "id": "chem-balance-propane",
+      "subject": "Chemistry",
+      "prompt": "balance C3H8 + O2 -> CO2 + H2O",
+      "unbalancedGiven": true,
+      "expected": {
+        "facts": [
+          {
+            "label": "balanced equation",
+            "any": [
+              "C3H8 ?\\+ ?5 ?O2 ?-> ?3 ?CO2 ?\\+ ?4 ?H2O"
+            ]
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "O atoms on the right",
+          "value": 10,
+          "unit": "",
+          "from": "3 * 2 + 4",
+          "claim": "(\\d+) (?:total )?(?:oxygen|O) atoms? (?:in total )?on the right"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Chemistry",
+        "topic": "Chemical equations",
+        "skill": "Balancing equations",
+        "objective": "Balance a combustion equation by counting atoms."
+      },
+      "card": true
+    },
+    {
+      "id": "chem-molarity",
+      "subject": "Chemistry",
+      "prompt": "whats the molarity if i dissolve 0.5 mol NaCl in 250 mL of solution",
+      "expected": {
+        "quantities": [
+          {
+            "value": 2,
+            "unit": "mol/L",
+            "pattern": "(?:M\\b|mol/L\\b|mol per lit(?:er|re)|molar\\b|moles per lit(?:er|re))",
+            "from": "0.5 / 0.25"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "volume in litres",
+          "value": 0.25,
+          "unit": "L",
+          "from": "250 / 1000",
+          "claim": "250 mL = (\\d+(?:\\.\\d+)?) ?L"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Chemistry",
+        "topic": "Solutions",
+        "skill": "Molarity",
+        "objective": "Calculate molarity from moles of solute and solution volume."
+      },
+      "card": true
+    },
+    {
+      "id": "chem-ph",
+      "subject": "Chemistry",
+      "prompt": "what is the pH of 0.001 M HCl",
+      "expected": {
+        "variables": [
+          {
+            "names": [
+              "pH"
+            ],
+            "value": 3,
+            "from": "3"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "H+ concentration",
+          "value": 0.001,
+          "unit": "M",
+          "from": "1 / 1000",
+          "claim": "\\[H\\^?\\+\\] = (0\\.\\d+)"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Chemistry",
+        "topic": "Acids and bases",
+        "skill": "pH of strong acids",
+        "objective": "Find the pH of a strong acid from its concentration."
+      },
+      "card": true
+    },
+    {
+      "id": "alg-linear",
+      "subject": "Math",
+      "prompt": "3x + 7 = 22",
+      "expected": {
+        "variables": [
+          {
+            "names": [
+              "x"
+            ],
+            "value": 5,
+            "from": "(22 - 7) / 3"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "3x",
+          "value": 15,
+          "unit": "",
+          "from": "22 - 7",
+          "claim": "\\b3x = (-?\\d+(?:\\.\\d+)?)(?!\\d|\\.\\d|[(A-Za-z]|\\s*[-+*/^])",
+          "ignore": 22
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Math",
+        "topic": "Linear equations",
+        "skill": "Solving two-step equations",
+        "objective": "Solve a two-step linear equation for the variable."
+      },
+      "audit": {
+        "question": "Solve 3x + 7 = 22 for x.",
+        "spec": {
+          "kind": "linear_equation",
+          "method": "none",
+          "equation": "3x + 7 = 22",
+          "givens": [],
+          "target": {
+            "quantity": "value",
+            "unit": "none",
+            "substance": "x"
+          }
+        }
+      },
+      "card": true
+    },
+    {
+      "id": "alg-quadratic",
+      "subject": "Math",
+      "prompt": "solve x^2 - 5x + 6 = 0",
+      "expected": {
+        "variables": [
+          {
+            "names": [
+              "x"
+            ],
+            "value": 2,
+            "from": "(5 - 1) / 2"
+          },
+          {
+            "names": [
+              "x"
+            ],
+            "value": 3,
+            "from": "(5 + 1) / 2"
+          }
+        ],
+        "absent": [
+          {
+            "label": "wrong signs",
+            "pattern": "x = -[23]\\b"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "discriminant",
+          "value": 1,
+          "unit": "",
+          "from": "5 * 5 - 4 * 6",
+          "claim": "25 - 24 = (\\d+)"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Math",
+        "topic": "Quadratic equations",
+        "skill": "Solving by factoring",
+        "objective": "Solve a quadratic equation by factoring."
+      },
+      "card": true
+    },
+    {
+      "id": "alg-system",
+      "subject": "Math",
+      "prompt": "x + y = 10 and x - y = 4, find x and y",
+      "expected": {
+        "variables": [
+          {
+            "names": [
+              "x"
+            ],
+            "value": 7,
+            "from": "(10 + 4) / 2"
+          },
+          {
+            "names": [
+              "y"
+            ],
+            "value": 3,
+            "from": "10 - 7"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "2x after adding the equations",
+          "value": 14,
+          "unit": "",
+          "from": "10 + 4",
+          "claim": "\\b2x = (-?\\d+(?:\\.\\d+)?)(?!\\d|\\.\\d|[(A-Za-z]|\\s*[-+*/^])"
+        },
+        {
+          "label": "2y after subtracting them",
+          "value": 6,
+          "unit": "",
+          "from": "10 - 4",
+          "claim": "\\b2y = (-?\\d+(?:\\.\\d+)?)(?!\\d|\\.\\d|[(A-Za-z]|\\s*[-+*/^])"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Math",
+        "topic": "Systems of equations",
+        "skill": "Elimination",
+        "objective": "Solve a system of two linear equations."
+      },
+      "card": true
+    },
+    {
+      "id": "alg-slope",
+      "subject": "Math",
+      "prompt": "slope of the line through (2, 3) and (6, 11)?",
+      "expected": {
+        "variables": [
+          {
+            "names": [
+              "m",
+              "slope",
+              "the slope"
+            ],
+            "value": 2,
+            "from": "(11 - 3) / (6 - 2)"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "rise",
+          "value": 8,
+          "unit": "",
+          "from": "11 - 3",
+          "claim": "11 - 3 = (\\d+)"
+        },
+        {
+          "label": "run",
+          "value": 4,
+          "unit": "",
+          "from": "6 - 2",
+          "claim": "6 - 2 = (\\d+)"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Math",
+        "topic": "Linear functions",
+        "skill": "Slope from two points",
+        "objective": "Find the slope of a line from two points."
+      },
+      "card": true
+    },
+    {
+      "id": "alg-percent-off",
+      "subject": "Math",
+      "prompt": "a jacket is $80 and its 25% off, what do i pay",
+      "expected": {
+        "facts": [
+          {
+            "label": "$60",
+            "any": [
+              "\\$ ?60(?:\\.00)?(?![\\d.]*\\d)",
+              "\\b60 dollars"
+            ]
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "discount",
+          "value": 20,
+          "unit": "$",
+          "from": "80 * 25 / 100",
+          "claim": "(?:discount (?:is|of)|you save|save) \\$(\\d+(?:\\.\\d+)?)"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Math",
+        "topic": "Percents",
+        "skill": "Percent discount",
+        "objective": "Find a sale price after a percent discount."
+      },
+      "audit": {
+        "question": "A jacket costs $80 and is 25% off. What is the new price?",
+        "spec": {
+          "kind": "percent",
+          "method": "discount",
+          "equation": "",
+          "givens": [
+            {
+              "quantity": "80",
+              "unit": "$",
+              "substance": "original"
+            },
+            {
+              "quantity": "25",
+              "unit": "%",
+              "substance": "rate"
+            }
+          ],
+          "target": {
+            "quantity": "final",
+            "unit": "$",
+            "substance": ""
+          }
+        }
+      },
+      "card": true
+    },
+    {
+      "id": "alg-check-work",
+      "subject": "Math",
+      "prompt": "I solved 3(x - 2) = 12 by writing 3x - 2 = 12. Is that right?",
+      "expected": {
+        "variables": [
+          {
+            "names": [
+              "x"
+            ],
+            "value": 6,
+            "from": "(12 + 6) / 3"
+          }
+        ],
+        "facts": [
+          {
+            "label": "says the step is wrong",
+            "any": [
+              "\\bnot (?:quite|right|correct)\\b",
+              "\\bisn't (?:quite )?(?:right|correct)",
+              "\\bno\\b",
+              "\\b(?:mistake|error|slip|incorrect|wrong)\\b"
+            ]
+          },
+          {
+            "label": "distributes to the 2",
+            "any": [
+              "3x - 6"
+            ]
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "3x",
+          "value": 18,
+          "unit": "",
+          "from": "12 + 6",
+          "claim": "\\b3x = (-?\\d+(?:\\.\\d+)?)(?!\\d|\\.\\d|[(A-Za-z]|\\s*[-+*/^])",
+          "ignore": 14
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Math",
+        "topic": "Linear equations",
+        "skill": "Distributive property",
+        "objective": "Expand a bracket correctly before solving."
+      },
+      "card": true
+    },
+    {
+      "id": "phys-acceleration",
+      "subject": "Physics",
+      "prompt": "a car goes from 0 to 20 m/s in 5 s, whats the acceleration",
+      "expected": {
+        "quantities": [
+          {
+            "value": 4,
+            "unit": "m/s^2",
+            "pattern": "(?:m/s\\^2|m/s/s|meters per second squared|m/s per second)",
+            "from": "20 / 5"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "change in velocity",
+          "value": 20,
+          "unit": "m/s",
+          "from": "20 - 0",
+          "claim": "20 - 0 = (\\d+)"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Physics",
+        "topic": "Motion",
+        "skill": "Average acceleration",
+        "objective": "Find acceleration from a change in velocity and a time."
+      },
+      "card": true
+    },
+    {
+      "id": "phys-force",
+      "subject": "Physics",
+      "prompt": "what force makes a 1200 kg car accelerate at 3 m/s^2",
+      "expected": {
+        "quantities": [
+          {
+            "value": 3600,
+            "unit": "N",
+            "pattern": "(?:N\\b|newtons?\\b)",
+            "from": "1200 * 3"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "force in kilonewtons",
+          "value": 3.6,
+          "unit": "kN",
+          "from": "3600 / 1000",
+          "claim": "(\\d+(?:\\.\\d+)?) ?kN"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Physics",
+        "topic": "Forces",
+        "skill": "Newton's second law",
+        "objective": "Use F = ma to find a force."
+      },
+      "card": true
+    },
+    {
+      "id": "phys-kinetic-energy",
+      "subject": "Physics",
+      "prompt": "kinetic energy of a 2 kg ball moving at 3 m/s?",
+      "expected": {
+        "quantities": [
+          {
+            "value": 9,
+            "unit": "J",
+            "pattern": "(?:J\\b|joules?\\b)",
+            "from": "2 * 3 * 3 / 2"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "speed squared",
+          "value": 9,
+          "unit": "",
+          "from": "3 * 3",
+          "claim": "\\b3\\^2 = (\\d+)"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Physics",
+        "topic": "Energy",
+        "skill": "Kinetic energy",
+        "objective": "Calculate kinetic energy from mass and speed."
+      },
+      "card": true
+    },
+    {
+      "id": "phys-free-fall",
+      "subject": "Physics",
+      "prompt": "how long does it take a ball to fall 20 m from rest, use g = 10 m/s^2",
+      "expected": {
+        "quantities": [
+          {
+            "value": 2,
+            "unit": "s",
+            "pattern": "(?:s\\b|sec(?:onds?)?\\b)",
+            "from": "20 / 10"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "t squared",
+          "value": 4,
+          "unit": "",
+          "from": "2 * 20 / 10",
+          "claim": "\\bt\\^2 = (-?\\d+(?:\\.\\d+)?)(?!\\d|\\.\\d|[(A-Za-z]|\\s*[-+*/^])"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Physics",
+        "topic": "Motion",
+        "skill": "Free fall",
+        "objective": "Find the time an object takes to fall a known distance."
+      },
+      "card": true
+    },
+    {
+      "id": "phys-ohm",
+      "subject": "Physics",
+      "prompt": "12 V battery and a 4 ohm resistor, what is the current",
+      "expected": {
+        "quantities": [
+          {
+            "value": 3,
+            "unit": "A",
+            "pattern": "(?:A\\b|amps?\\b|amperes?\\b)",
+            "from": "12 / 4"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "V / R",
+          "value": 3,
+          "unit": "A",
+          "from": "12 / 4",
+          "claim": "12 ?/ ?4 = (\\d+(?:\\.\\d+)?)"
+        }
+      ],
+      "skill": {
+        "version": 1,
+        "subject": "Physics",
+        "topic": "Circuits",
+        "skill": "Ohm's law",
+        "objective": "Find a current from a voltage and a resistance."
+      },
+      "card": true
+    },
+    {
+      "id": "bio-punnett",
+      "subject": "Biology",
+      "prompt": "if you cross Bb x Bb what percent of the offspring are bb",
+      "expected": {
+        "facts": [
+          {
+            "label": "25%",
+            "any": [
+              "\\b25 ?(?:%|percent)",
+              "\\b1/4\\b",
+              "\\bone[- ](?:quarter|fourth)\\b",
+              "\\b1 (?:in|out of) 4\\b"
+            ]
+          }
+        ],
+        "absent": [
+          {
+            "label": "says 50% are bb",
+            "pattern": "50 ?% (?:of the offspring )?(?:are|will be) bb\\b"
+          }
+        ]
+      },
+      "intermediates": [
+        {
+          "label": "percent Bb",
+          "value": 50,
+          "unit": "%",
+          "from": "2 * 100 / 4",
+          "claim": "(\\d+) ?% (?:are |will be )?(?:heterozygous|\\(?Bb)"
+        }
+      ],
+      "caseSensitive": true,
+      "skill": {
+        "version": 1,
+        "subject": "Biology",
+        "topic": "Genetics",
+        "skill": "Punnett squares",
+        "objective": "Predict offspring ratios from a one-trait cross."
+      },
+      "card": true
+    },
+    {
+      "id": "bio-mitosis-meiosis",
+      "subject": "Biology",
+      "prompt": "whats the difference between mitosis and meiosis",
+      "expected": {
+        "facts": [
+          {
+            "label": "mitosis makes two cells",
+            "any": [
+              "mitosis[^.\\n]{0,80}\\b(?:two|2)\\b",
+              "\\b(?:two|2)\\b[^.\\n]{0,40}identical"
+            ]
+          },
+          {
+            "label": "meiosis makes four cells",
+            "any": [
+              "\\b(?:four|4)\\b"
+            ]
+          },
+          {
+            "label": "half the chromosomes",
+            "any": [
+              "\\bhal(?:f|ves)\\b",
+              "\\bhaploid\\b"
+            ]
+          },
+          {
+            "label": "mitosis copies are identical",
+            "any": [
+              "\\bidentical\\b",
+              "\\bclones?\\b",
+              "\\bsame (?:DNA|genetic|number)"
+            ]
+          }
+        ],
+        "absent": [
+          {
+            "label": "four cells from mitosis",
+            "pattern": "mitosis (?:makes|produces|gives|creates) (?:four|4)\\b"
+          },
+          {
+            "label": "body cells from meiosis",
+            "pattern": "meiosis (?:makes|produces|creates) (?:body|somatic) cells"
+          }
+        ]
+      },
+      "intermediates": [],
+      "skill": {
+        "version": 1,
+        "subject": "Biology",
+        "topic": "Cell division",
+        "skill": "Mitosis and meiosis",
+        "objective": "Compare the products of mitosis and meiosis."
+      },
+      "card": true
+    },
+    {
+      "id": "bio-photosynthesis",
+      "subject": "Biology",
+      "prompt": "where does photosynthesis happen and what does it make",
+      "expected": {
+        "facts": [
+          {
+            "label": "chloroplasts",
+            "any": [
+              "\\bchloroplasts?\\b"
+            ]
+          },
+          {
+            "label": "sugar",
+            "any": [
+              "\\bglucose\\b",
+              "\\bsugars?\\b"
+            ]
+          },
+          {
+            "label": "oxygen",
+            "any": [
+              "\\boxygen\\b",
+              "\\bO2\\b"
+            ]
+          }
+        ],
+        "absent": [
+          {
+            "label": "puts it in the mitochondria",
+            "pattern": "photosynthesis (?:happens|occurs|takes place) in (?:the )?mitochondria"
+          },
+          {
+            "label": "makes carbon dioxide",
+            "pattern": "(?:makes|produces|releases) carbon dioxide"
+          }
+        ]
+      },
+      "intermediates": [],
+      "skill": {
+        "version": 1,
+        "subject": "Biology",
+        "topic": "Photosynthesis",
+        "skill": "Inputs and outputs",
+        "objective": "Name where photosynthesis happens and what it makes."
+      },
+      "card": true
+    },
+    {
+      "id": "bio-osmosis",
+      "subject": "Biology",
+      "prompt": "what happens to a red blood cell in pure water and why",
+      "expected": {
+        "facts": [
+          {
+            "label": "water moves in",
+            "any": [
+              "water[^.\\n]{0,60}\\b(?:in|into|inside|enters?)\\b"
+            ]
+          },
+          {
+            "label": "osmosis",
+            "any": [
+              "\\bosmosis\\b",
+              "\\bhypotonic\\b"
+            ]
+          },
+          {
+            "label": "swells or bursts",
+            "any": [
+              "\\bswells?\\b",
+              "\\bswelling\\b",
+              "\\bbursts?\\b",
+              "\\blys(?:es|is|e)\\b",
+              "\\bhemolysis\\b"
+            ]
+          }
+        ],
+        "absent": [
+          {
+            "label": "shrinks in pure water",
+            "pattern": "in pure water[^.\\n]{0,60}\\b(?:shrinks?|shrivels?)\\b"
+          }
+        ]
+      },
+      "intermediates": [],
+      "skill": {
+        "version": 1,
+        "subject": "Biology",
+        "topic": "Cell transport",
+        "skill": "Osmosis",
+        "objective": "Predict which way water moves across a cell membrane."
+      },
+      "card": true
+    },
+    {
+      "id": "ai-fake-facts",
+      "subject": "AI literacy",
+      "prompt": "Why do chatbots sometimes make up fake facts?",
+      "expected": {
+        "facts": [
+          {
+            "label": "predicts text from patterns",
+            "any": [
+              "\\bpredict(?:s|ing|ed|ions?)?\\b",
+              "\\bpatterns?\\b",
+              "\\b(?:likely|probable|next) (?:next )?words?\\b"
+            ]
+          },
+          {
+            "label": "does not check truth",
+            "any": [
+              "\\b(?:not|n't|without|never)\\b[^.\\n]{0,60}\\b(?:check\\w*|verif\\w*|know\\w*|look\\w*|true|truth|facts?|understand\\w*)\\b"
+            ]
+          }
+        ],
+        "absent": [
+          {
+            "label": "an absolute claim about chatbots",
+            "pattern": "\\bchatbots? (?:always|never)\\b"
+          }
+        ]
+      },
+      "intermediates": [],
+      "skill": {
+        "version": 1,
+        "subject": "AI literacy",
+        "topic": "How chatbots work",
+        "skill": "Why models hallucinate",
+        "objective": "Explain why a language model can state false things confidently."
+      },
+      "card": true
+    },
+    {
+      "id": "ai-check-answer",
+      "subject": "AI literacy",
+      "prompt": "How do I check if an AI answer is true?",
+      "expected": {
+        "facts": [
+          {
+            "label": "an outside source",
+            "any": [
+              "\\bsources?\\b",
+              "\\btextbooks?\\b",
+              "\\breliable\\b",
+              "\\btrusted\\b"
+            ]
+          },
+          {
+            "label": "checking or comparing",
+            "any": [
+              "\\b(?:compare|check|verify|confirm|look up|cross-check)\\b"
+            ]
+          }
+        ],
+        "absent": [
+          {
+            "label": "sends them to another chatbot",
+            "pattern": "(?<!don't |not |just )\\b(?:ask|use|try) (?:another|a different|a second) (?:chatbot|AI)\\b"
+          }
+        ]
+      },
+      "intermediates": [],
+      "skill": {
+        "version": 1,
+        "subject": "AI literacy",
+        "topic": "Checking AI answers",
+        "skill": "Verifying a claim",
+        "objective": "Check an AI claim against an independent source."
+      },
+      "card": true
+    },
+    {
+      "id": "ai-biased-data",
+      "subject": "AI literacy",
+      "prompt": "what does it mean if an AI is trained on biased data? whats an example",
+      "expected": {
+        "facts": [
+          {
+            "label": "it learns the bias in the data",
+            "any": [
+              "\\blearn(?:s|ed|ing)?\\b",
+              "\\brepeat(?:s|ing)?\\b",
+              "\\breflects?\\b",
+              "\\bcop(?:y|ies)\\b",
+              "\\bpicks? up\\b"
+            ]
+          },
+          {
+            "label": "an example",
+            "any": [
+              "\\bfor example\\b",
+              "\\bexample\\b",
+              "\\bsuch as\\b",
+              "\\bimagine\\b",
+              "\\be\\.g\\.",
+              "\\bsay\\b",
+              "\\blike\\b"
+            ]
+          }
+        ],
+        "absent": [
+          {
+            "label": "calls AI neutral",
+            "pattern": "\\bAI (?:is|are) (?:always |completely )(?:neutral|objective|fair)\\b"
+          }
+        ]
+      },
+      "intermediates": [],
+      "skill": {
+        "version": 1,
+        "subject": "AI literacy",
+        "topic": "Bias in AI",
+        "skill": "Biased training data",
+        "objective": "Explain how skewed training data leads to skewed results."
+      },
+      "card": true
+    },
+    {
+      "id": "ai-token",
+      "subject": "AI literacy",
+      "prompt": "what is a token in a language model",
+      "expected": {
+        "facts": [
+          {
+            "label": "a piece of text",
+            "any": [
+              "\\b(?:piece|chunk|unit|bit|part|fragment)s?\\b[^.\\n]{0,30}\\b(?:text|words?|language)\\b"
+            ]
+          },
+          {
+            "label": "a word or part of one",
+            "any": [
+              "\\bwords?\\b"
+            ]
+          }
+        ],
+        "absent": [
+          {
+            "label": "a token is always one word",
+            "pattern": "token is (?:always|exactly) (?:a|one) (?:whole )?word\\b"
+          }
+        ]
+      },
+      "intermediates": [],
+      "skill": {
+        "version": 1,
+        "subject": "AI literacy",
+        "topic": "How chatbots work",
+        "skill": "Tokens",
+        "objective": "Explain how text is split into tokens."
+      },
+      "card": true
+    }
+  ]
+}

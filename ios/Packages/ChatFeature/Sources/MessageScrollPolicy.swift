@@ -24,6 +24,16 @@ struct MessageListGeometry: Equatable, Sendable {
         max(0, contentHeight + contentMinY - viewportHeight)
     }
 
+    /// How far the content sits above where it can rest at the end (it
+    /// can't rest above its top, nor with its end above the bottom of the
+    /// reading area). Above 0 the bottom of the reading area is blank: the
+    /// content got shorter, or the reading area taller, under an offset that
+    /// stayed put. `distanceFromBottom` reads 0 there.
+    var overscrollPastEnd: CGFloat {
+        let restingMinY = min(0, viewportHeight - contentHeight)
+        return max(0, restingMinY - contentMinY)
+    }
+
     var isAtBottom: Bool { distanceFromBottom <= MessageScrollPolicy.bottomTolerance }
     var isAtTop: Bool { contentMinY >= -MessageScrollPolicy.bottomTolerance }
 }
@@ -43,6 +53,15 @@ struct MessageListGeometry: Equatable, Sendable {
 ///   resumes it. Elsewhere, a "Jump to latest" pill offers the way down.
 /// - When the reading area changes height (the keyboard), a student who was
 ///   at the bottom stays at the bottom.
+/// - The list is never left scrolled past its end: when the content gets
+///   shorter under the offset (a "Merc asks" card at the end folding or
+///   losing its choices), it goes back to the end. Past the end reads as "at
+///   the bottom", so the pill could never offer the way back.
+/// - A card that follows the exchange (drawn under Merc's follow-up once it
+///   finishes, `CoachCardPlacement`) leaves from above the reply: a reply
+///   held at its first line stays there, and a followed one it pushes off
+///   the top is held at its first line.
+/// - Nothing here scrolls while the student's finger is on the list.
 struct MessageScrollPolicy: Equatable, Sendable {
     enum Action: Equatable, Sendable {
         case none
@@ -77,6 +96,19 @@ struct MessageScrollPolicy: Equatable, Sendable {
     }
     /// The current reply has already been held at its top.
     private(set) var didHoldCurrentReply = false
+    /// The current reply is held at its first line and the student hasn't
+    /// moved the list since.
+    private(set) var isHoldingReply = false
+    /// The student is dragging or flinging the list (reported, iOS 18+).
+    private(set) var isStudentScrolling = false
+    /// A card just followed the exchange under the followed reply, whose
+    /// first line was still in view: the reply's next position says whether
+    /// the move pushed it off the top.
+    private var checksHoldAfterCardMove = false
+    /// iOS 17 (no scroll phases): the policy just put the latest reply's
+    /// first line at the top, so the next offset change is its own, not the
+    /// student scrolling down through a held reply.
+    private var expectsOwnHoldScroll = false
     private(set) var geometry = MessageListGeometry()
 
     /// A new message became the latest. `isNewReply`: it is Merc's empty
@@ -85,8 +117,10 @@ struct MessageScrollPolicy: Equatable, Sendable {
     mutating func latestMessageChanged(isNewReply: Bool) -> Action {
         isFollowing = true
         didHoldCurrentReply = false
+        isHoldingReply = false
+        checksHoldAfterCardMove = false
         geometry.latestMessageMinY = .infinity
-        return .scrollToBottom(animated: isNewReply)
+        return own(.scrollToBottom(animated: isNewReply))
     }
 
     /// The latest message's text changed (a streamed delta, or a reply that
@@ -95,10 +129,11 @@ struct MessageScrollPolicy: Equatable, Sendable {
         guard isFollowing else { return .none }
         if !didHoldCurrentReply, geometry.latestMessageMinY <= Self.holdThreshold {
             didHoldCurrentReply = true
+            isHoldingReply = true
             isFollowing = false
-            return .showLatestMessageTop
+            return own(.showLatestMessageTop)
         }
-        return .scrollToBottom(animated: false)
+        return own(.scrollToBottom(animated: false))
     }
 
     /// Something below the latest message appeared or went (the Retry or
@@ -117,7 +152,40 @@ struct MessageScrollPolicy: Equatable, Sendable {
     /// The student tapped "Jump to latest".
     mutating func jumpToLatest() -> Action {
         isFollowing = true
-        return .scrollToBottom(animated: true)
+        isHoldingReply = false
+        checksHoldAfterCardMove = false
+        return own(.scrollToBottom(animated: true))
+    }
+
+    /// After a scroll to the bottom (Jump to latest, opening a thread): a
+    /// lazy stack only estimates the rows it hasn't drawn, so one scroll can
+    /// land short — mid-answer. Asked again on later layouts, this repeats
+    /// the scroll (without animation) until the end is in view, unless the
+    /// student took over.
+    func settleAtBottom() -> Action {
+        guard isFollowing, !isStudentScrolling else { return .none }
+        if geometry.contentHeight > 0, geometry.isAtBottom, geometry.overscrollPastEnd <= 0.5 { return .none }
+        return .scrollToBottom(animated: false)
+    }
+
+    /// A "Merc asks" card followed the exchange: it left from under the
+    /// answer, above the student's reply and Merc's follow-up, and is now
+    /// drawn under that follow-up (the latest message). The content's height
+    /// didn't change, so its offset didn't either, and the follow-up moved up
+    /// by the card's height. A reply held at its first line goes back there.
+    /// A followed one is held at its first line only when this move is what
+    /// pushes that line off the top: its top was still in view before the
+    /// move (this runs before the move's layout, so `geometry` is the
+    /// layout from before it), and the reply's next position
+    /// (`latestMessageMoved`) is past the top. A long reply whose top was
+    /// already above the reading area (the student followed it to its end)
+    /// is left alone: they stay at the end, with the card under it.
+    mutating func cardFollowedExchange() -> Action {
+        if isHoldingReply { return own(.showLatestMessageTop) }
+        guard isFollowing, !didHoldCurrentReply,
+              geometry.latestMessageMinY > Self.holdThreshold else { return .none }
+        checksHoldAfterCardMove = true
+        return .none
     }
 
     /// A new layout of the list arrived.
@@ -128,18 +196,55 @@ struct MessageScrollPolicy: Equatable, Sendable {
             // The reading area changed height — the keyboard rose or fell.
             // The content keeps its offset, so without help the end of the
             // thread (the question being answered) slides under the composer.
-            return old.isAtBottom ? .scrollToBottom(animated: false) : .none
+            // Not under the student's finger (a scroll then cancels the tap
+            // or drag it lands in), and not when the end stayed where it was.
+            guard old.isAtBottom, !isStudentScrolling else { return .none }
+            let endStayed = new.distanceFromBottom <= old.distanceFromBottom + 0.5
+                && new.overscrollPastEnd <= 0.5
+            return endStayed ? .none : own(.scrollToBottom(animated: false))
         }
-        guard !knowsStudentScrolling else { return .none }
+        if !isStudentScrolling, old.contentHeight > 0,
+           new.contentHeight < old.contentHeight - 0.5, new.overscrollPastEnd > 0.5 {
+            // The content got shorter under the offset and left a blank strip
+            // (or a blank screen) below its end: back to the end. Following,
+            // holding and the pill are untouched; the end is where the
+            // student was.
+            return own(.scrollToBottom(animated: false))
+        }
+        guard !knowsStudentScrolling, abs(new.contentMinY - old.contentMinY) > 0.5 else { return .none }
+        if expectsOwnHoldScroll {
+            // The hold's own scroll to the reply's first line (either way).
+            expectsOwnHoldScroll = false
+            return .none
+        }
         // iOS 17 has no scroll phases, so infer a drag from the offset: the
         // content moved down without getting shorter means the student
         // scrolled up, and following now would yank them back. The offset
         // can't say who moved the list down to the end (holding a reply does
         // too), so there following resumes only on a new turn or the pill.
-        if new.contentMinY > old.contentMinY + 0.5, new.contentHeight >= old.contentHeight - 0.5 {
+        // Coming back from past the end (the shrink correction above, or a
+        // rubber-band settling) is not a scroll up: the student is at the
+        // end, as before.
+        if new.contentMinY > old.contentMinY, new.contentHeight >= old.contentHeight - 0.5,
+           old.overscrollPastEnd <= 0.5 {
             isFollowing = false
+            isHoldingReply = false
+            checksHoldAfterCardMove = false
+        } else if new.contentMinY < old.contentMinY {
+            // Moved up: the student scrolling down through a held reply ends
+            // the hold (a card that then follows the exchange mustn't pull
+            // them back to its first line).
+            isHoldingReply = false
         }
         return .none
+    }
+
+    /// An action the view will perform. Putting the latest reply's first
+    /// line at the top is remembered so that, on iOS 17, its offset change
+    /// isn't read as the student scrolling down through the hold.
+    private mutating func own(_ action: Action) -> Action {
+        if action == .showLatestMessageTop { expectsOwnHoldScroll = true }
+        return action
     }
 
     /// The student started (`true`) or stopped (`false`) dragging or
@@ -148,6 +253,11 @@ struct MessageScrollPolicy: Equatable, Sendable {
     /// thread resumes it.
     mutating func studentScrolling(_ scrolling: Bool) {
         knowsStudentScrolling = true
+        isStudentScrolling = scrolling
+        if scrolling {
+            isHoldingReply = false
+            checksHoldAfterCardMove = false
+        }
         isFollowing = scrolling ? false : isAtEndOfLongThread(geometry)
     }
 
@@ -159,8 +269,18 @@ struct MessageScrollPolicy: Equatable, Sendable {
     }
 
     /// The latest message's row was laid out at `minY`.
-    mutating func latestMessageMoved(minY: CGFloat) {
+    /// Returns what to do when a card that just followed the exchange
+    /// pushed a followed reply's first line off the top (`cardFollowedExchange`).
+    @discardableResult
+    mutating func latestMessageMoved(minY: CGFloat) -> Action {
         geometry.latestMessageMinY = minY
+        guard checksHoldAfterCardMove else { return .none }
+        checksHoldAfterCardMove = false
+        guard isFollowing, !didHoldCurrentReply, minY <= Self.holdThreshold else { return .none }
+        isFollowing = false
+        didHoldCurrentReply = true
+        isHoldingReply = true
+        return own(.showLatestMessageTop)
     }
 
     /// Whether the "Jump to latest" pill shows. It takes its own strip below
@@ -233,5 +353,6 @@ extension MessageScrollPolicy {
     mutating func partJumped() {
         isFollowing = false
         didHoldCurrentReply = true
+        isHoldingReply = false
     }
 }

@@ -17,8 +17,7 @@ public enum BrandFont {
     #if os(macOS)
     // The Mac's ramp: explicit sizes from `MacTypeRamp`. macOS gives SwiftUI
     // apps no Dynamic Type, and its text styles are sized for dense Mac UI
-    // (body 13 pt, footnote 10 pt) — beside Merc's replies in the reading
-    // face, the student's own words and every caption read a size smaller.
+    // (body 13 pt, footnote 10 pt) — too small beside Merc's replies.
     // One ramp, in one place, keeps the whole window on one scale.
     public static let largeTitle = Font.system(size: MacTypeRamp.largeTitle, weight: .bold)
     public static let title = Font.system(size: MacTypeRamp.title, weight: .bold)
@@ -53,12 +52,12 @@ public enum BrandFont {
 }
 
 /// The Mac's type sizes, in points: the one place the Mac's text is sized.
-/// `BrandFont` (and its rounded and reading companions) read them on macOS;
+/// `BrandFont` (and its rounded companions) read them on macOS;
 /// iOS keeps its Dynamic Type text styles.
 ///
 /// Body is 15 pt — between the Mac's 13 pt UI text and the iPhone's 17 pt
-/// reading text — and Merc's replies use the same size in the reading face
-/// (`reading`), so a thread reads as one scale. Captions stay at 12 pt or
+/// reading text — and Merc's replies use the same size, so a thread reads as
+/// one scale. Captions stay at 12 pt or
 /// above: nothing a student has to read is set in the Mac's 10 pt footnote.
 public enum MacTypeRamp {
     public static let largeTitle: CGFloat = 28
@@ -68,8 +67,6 @@ public enum MacTypeRamp {
     public static let subheading: CGFloat = 16
     public static let body: CGFloat = 15
     public static let caption: CGFloat = 12
-    /// Merc's replies, in the reading face (`BrandFont.readingFace`).
-    public static let reading: CGFloat = 15
 }
 
 /// Standard spacing scale. Use these instead of raw numbers.

@@ -1,22 +1,23 @@
 import SwiftUI
-import DesignSystem
-#if DEBUG
 import ChatFeature
 import CurriculumFeature
+import DesignSystem
+#if DEBUG
 import EngagementFeature
 import MercuriusActivity
 import NetworkingKit
 import PersistenceKit
+import StudyFeature
 import LessonInteractives
 #endif
 
 /// Root view of the app. Focused on **bootstrap** only:
 ///
-/// - `.loading`  — session identity is being resolved (+ SwiftData
-///                 container spinning up via `AppEnvironment`), and — when
-///                 consent is already current — the streak seed and the
-///                 progress pull run under the launch screen, so Home opens
-///                 on fresh numbers.
+/// - `.loading`  — `AppGate.start()` reads the age range and, only when
+///                 consent is already current, resolves the session identity
+///                 (+ SwiftData container spinning up via `AppEnvironment`);
+///                 then the streak seed and the progress pull run under the
+///                 launch screen, so Home opens on fresh numbers.
 /// - `.ready`    — hand off to `AppEntryView`, which owns the user-
 ///                 facing entry flow (Onboarding → Home → AppShell).
 /// - `.failed`   — show a recoverable error with a Try-again CTA.
@@ -33,32 +34,26 @@ public struct RootView: View {
     /// (`LaunchResume`), or nil for Home.
     @State private var resumeTab: AppShellView.Tab?
 
+    /// First Light, while it covers the first screen (`FirstLightLaunch`).
+    @State private var opening: FirstLightRun?
+    /// The app was left since it opened: too late for an opening.
+    @State private var wasLeft = false
+    /// Nil until the gate has read the age range. Until then a launch that
+    /// may open with First Light shows the same plain navy as the system's
+    /// launch screen, and never the usual welcome in front of it.
+    @State private var opensPlain: Bool?
+
     private enum BootstrapState: Equatable {
         case loading
-        case ready(sessionId: String)
+        case ready
         case failed(reason: String)
     }
 
-    public init() {
-        #if DEBUG
-        _ = Self.debugResetConsent
-        #endif
-    }
+    public init() {}
 
-    #if DEBUG
-    /// `-ResetConsent`: forget the persisted consent, first-run and age-block
-    /// flags once per process, before `AppEntryView` reads them, so the gate
-    /// can be exercised on a simulator that already agreed. Unlike the
-    /// argument domain (`-consentVersion 0`), this leaves later writes
-    /// observable.
-    private static let debugResetConsent: Void = {
-        guard ProcessInfo.processInfo.arguments.contains("-ResetConsent") else { return }
-        let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: ConsentGate.storageKey)
-        defaults.removeObject(forKey: OnboardingFlow.storageKey)
-        defaults.removeObject(forKey: AgeBlock.storageKey)
-    }()
-    #endif
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     public var body: some View {
         #if DEBUG
@@ -68,14 +63,18 @@ public struct RootView: View {
                 .preferredColorScheme(env.themeStore.theme.colorScheme)
         } else if Self.opensLessonPreview && !Self.shellHostsPreviews {
             lessonPreview
+        } else if ProcessInfo.processInfo.arguments.contains("-NotationGallery") {
+            NotationGallery { StudyNotationGallery(questions: $0) }
+                .preferredColorScheme(BrandAppearance.colorScheme)
+        } else if MercDebug.gallery {
+            // `-MercGallery YES`: every Merc move with a replay button.
+            MercGalleryView()
         } else if ProcessInfo.processInfo.arguments.contains("-MercPreview") {
             MercPreviewView()
         } else if ProcessInfo.processInfo.arguments.contains("-ChatPreview") && !Self.shellHostsPreviews {
             chatPreview
         } else if ProcessInfo.processInfo.arguments.contains("-LiveActivityGallery") {
             liveActivityGallery
-        } else if ProcessInfo.processInfo.arguments.contains("-ReplyFontGallery") {
-            ReplyFontGalleryView()
         } else if ProcessInfo.processInfo.arguments.contains("-UnitTestCrisisPreview") && !Self.shellHostsPreviews {
             unitTestCrisisPreview
         } else if ProcessInfo.processInfo.arguments.contains("-UnitTestPreview") && !Self.shellHostsPreviews {
@@ -241,15 +240,83 @@ public struct RootView: View {
             case .loading:
                 loadingView
             case .ready:
-                AppEntryView(resumeTab: resumeTab)
-                    .transition(.opacity)
+                // In a stack: the page's own `.transition(.opacity)`, further
+                // in, would be used here instead of this one.
+                ZStack { AppEntryView(resumeTab: resumeTab) }
+                    .modifier(OutOfLaunch())
+                    .transition(.identity)
+                    .environment(\.isUnderFirstLight, opening != nil)
+                    .accessibilityHidden(opening != nil)
+                    .allowsHitTesting(opening == nil)
             case .failed(let reason):
                 failureView(reason: reason)
             }
+
+            #if DEBUG
+            if DebugRequestCounter.isEnabled(arguments: ProcessInfo.processInfo.arguments) {
+                DebugGateProbe(identity: env.sessionIdentity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            #endif
         }
         .animation(.easeOut(duration: 0.2), value: bootstrapState)
+        #if os(iOS)
+        .overlayPreferenceValue(FirstLightHeaderKey.self) { header in
+            GeometryReader { proxy in
+                if let opening {
+                    let origin = proxy.frame(in: .global).origin
+                    FirstLightView(opening, tagline: IdentityCopy.line,
+                                   header: header.map { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) })
+                }
+            }
+        }
+        // An access check comes first, and an app that was left opens on the
+        // real screen. A link ends it too (`onOpenURL`, below).
+        .onChange(of: env.gate.ageLock.isStopped) { _, stopped in if stopped { opening?.finish(.interrupted) } }
+        .onChange(of: env.pendingLessonId) { _, id in if id != nil { opening?.finish(.interrupted) } }
+        .onChange(of: scenePhase) { old, phase in
+            guard phase == .background || (old == .active && phase != .active) else { return }
+            wasLeft = true
+            opening?.finish(.interrupted)
+        }
+        .onChange(of: reduceMotion) { _, on in if on { opening?.finish(.interrupted) } }
+        .onChange(of: voiceOver) { _, on in if on { opening?.finish(.interrupted) } }
+        #endif
         .preferredColorScheme(BrandAppearance.colorScheme)
+        // The app's one listener for links, here from the first frame. The
+        // link that starts the app is delivered once, to a view that is there:
+        // iOS 18 sends it while `bootstrap` still runs, and `AppEntryView`,
+        // not made yet, never heard of it.
+        .onOpenURL { url in
+            opening?.finish(.interrupted)
+            env.pendingLink = url
+        }
         .task { await bootstrap() }
+        // "Got it" couldn't store an ID (`AppGate.agree`).
+        .onChange(of: env.gate.failure) { _, reason in
+            if let reason, bootstrapState == .ready { bootstrapState = .failed(reason: reason) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            env.gate.ageLock.saveIfNeeded()
+            env.gate.readIDKeptBehindStop()
+            // The Keychain couldn't be read before the first unlock after a
+            // restart; the student is looking at the app now, so it can.
+            if bootstrapState == .failed(reason: AppGate.ageUnreadable) {
+                bootstrapState = .loading
+                Task { await bootstrap() }
+            }
+        }
+        #if DEBUG
+        // `-StateUnder13After <seconds>`: what the chat will do when a student
+        // says they are under 13, to see the stop come up over a running app.
+        .task {
+            let seconds = UserDefaults.standard.double(forKey: "StateUnder13After")
+            guard seconds > 0 else { return }
+            try? await Task.sleep(for: .seconds(seconds))
+            env.gate.ageLock.statedUnder13InChat()
+        }
+        #endif
         .task {
             #if DEBUG
             // `-NotifPreview`: fire one of each reminder banner flavor (defense
@@ -286,7 +353,7 @@ public struct RootView: View {
         // launch screen would only flash for a frame.
         Color.clear
         #else
-        MercLaunchScreen()
+        if opensPlain ?? firstLightLaunch.plays { Color.clear } else { MercLaunchScreen() }
         #endif
     }
 
@@ -332,16 +399,8 @@ public struct RootView: View {
 
     private func bootstrap() async {
         let start = ContinuousClock.now
-        let identity = env.sessionIdentity
-        let result: BootstrapState
-        do {
-            let id = try await Task.detached(priority: .userInitiated) {
-                try identity.current()
-            }.value
-            result = .ready(sessionId: id)
-        } catch {
-            result = .failed(reason: "Could not create a session on this device. Please restart the app.")
-        }
+        await env.gate.start()
+        let result: BootstrapState = env.gate.failure.map { .failed(reason: $0) } ?? .ready
         // Failures skip the hold — an error should surface immediately, and
         // the beat only pads the happy-path cold open. So does a resume: the
         // student was here moments ago (iOS evicted the app), and the welcome
@@ -355,22 +414,81 @@ public struct RootView: View {
         #if DEBUG
         // `-NightStartFailure YES` (shots only): the start-up failure screen.
         if ProcessInfo.processInfo.arguments.contains("-NightStartFailure") {
-            bootstrapState = .failed(reason: "Could not create a session on this device. Please restart the app.")
+            bootstrapState = .failed(reason: AppGate.idUnavailable)
             return
         }
         #endif
         bootstrapState = result
         #else
         if case .ready = result {
+            let gateShows = gateShowsAtLaunch
+            if startsFirstLight(gateShows: gateShows) {
+                bootstrapState = .ready
+                return
+            }
+            opensPlain = false
             let resume = LaunchResume.tab(
                 store: env.lastActivityStore,
-                gateShows: AppEntryView.gateShowsAtLaunch()
+                gateShows: gateShows
             )
+            // The welcome beat (and its streak seed) still plays before Ask;
+            // only a recent resume skips it.
             if resume == nil { await holdLaunchScreen(since: start) }
-            resumeTab = resume
+            resumeTab = LaunchResume.coldLaunchTab(resume: resume, gateShows: gateShows,
+                                                   landsOnAsk: AppEntryView.landsOnAsk(env: env))
         }
         bootstrapState = result
         #endif
+    }
+
+    #if os(iOS)
+    /// What is known before the gate has read anything.
+    private var firstLightLaunch: FirstLightLaunch {
+        var launch = FirstLightLaunch(defaults: .standard, flags: env.r2Flags)
+        #if DEBUG
+        switch FirstLightLaunch.asked(ProcessInfo.processInfo.arguments) {
+        case .automatic: break
+        case .never: launch.isRouted = true
+        case .replay:
+            let system = launch
+            launch = FirstLightLaunch()
+            launch.reducesMotion = system.reducesMotion
+            launch.usesVoiceOver = system.usesVoiceOver
+        }
+        #endif
+        return launch
+    }
+
+    /// Puts First Light over the first screen if this is the first launch, and
+    /// remembers that the first run was shown.
+    private func startsFirstLight(gateShows: Bool) -> Bool {
+        var launch = firstLightLaunch
+        var remembers = true
+        #if DEBUG
+        remembers = FirstLightLaunch.asked(ProcessInfo.processInfo.arguments) != .replay
+        #endif
+        if remembers {
+            // Written for someone who is past the first run too: after they
+            // update and later delete everything, they are still not new.
+            defer { UserDefaults.standard.set(true, forKey: FirstLightLaunch.presentedKey) }
+            guard gateShows else { return false }
+            launch.isStopped = env.gate.ageLock.isStopped
+            launch.hasAgeRange = env.gate.ageLock.band != nil
+            launch.hasProgress = CurriculumTrack.allCases.contains { env.progressStore.totalCompleted(in: $0) > 0 }
+            // An ID that can't be read is not a sign of a new student.
+            do { launch.hasID = try env.sessionIdentity.existing() != nil } catch { launch.hasID = true }
+        }
+        #if DEBUG
+        FirstLightLaunch.logger.info("First Light plays: \(launch.plays) \(String(describing: launch), privacy: .public)")
+        #endif
+        guard launch.plays, !wasLeft else { return false }
+        opening = FirstLightRun { _ in opening = nil }
+        return true
+    }
+    #endif
+
+    private var gateShowsAtLaunch: Bool {
+        AppEntryView.gateShowsAtLaunch(isStopped: env.gate.ageLock.isStopped)
     }
 
     /// The minimum beat, overlapped with the streak seed and the progress
@@ -378,7 +496,7 @@ public struct RootView: View {
     /// only when consent is already current — before the data-use agreement
     /// nothing may reach the server; the entry view seeds after the gate.
     private func holdLaunchScreen(since start: ContinuousClock.Instant) async {
-        let fetches = !AppEntryView.gateShowsAtLaunch()
+        let fetches = !gateShowsAtLaunch
         let hold = Self.minimumLaunchHold
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
@@ -407,17 +525,12 @@ private struct ChatPreviewHost: View {
     private let sessionIdentity: SessionIdentity
     private let autoSend: Bool
 
-    /// A demo streak so the preview shows the real slimmed header (streak chip
-    /// leading, Settings + Home trailing) the way `AppShellView` wires it.
-    private let demoStreak = StreakStore(defaults: UserDefaults(suiteName: "chat-preview") ?? .standard)
-
     init(apiClient: APIClient, sessionIdentity: SessionIdentity, chatStore: ChatStore?, autoSend: Bool) {
         self.apiClient = apiClient
         self.sessionIdentity = sessionIdentity
         self.autoSend = autoSend
         _model = State(initialValue: ChatViewModel(
             apiClient: apiClient, sessionIdentity: sessionIdentity, store: chatStore))
-        demoStreak.update(streak: 3)
     }
 
     var body: some View {
@@ -426,7 +539,8 @@ private struct ChatPreviewHost: View {
             apiClient: apiClient,
             sessionIdentity: sessionIdentity,
             settingsPresenter: { AnyView(Text("Settings").padding()) },
-            headerAccessory: { AnyView(StreakChip(streakStore: demoStreak, action: {})) },
+            onShowHistory: {},
+            onNewChat: {},
             onGoHome: {}
         )
         .task {
@@ -544,3 +658,35 @@ private struct CrisisPreviewTools: ToolsProviding {
     }
 }
 #endif
+
+/// The page comes out of the launch screen's navy. It is there at once and a
+/// veil fades off it: faded in itself, it went through the black behind the
+/// tabs, and Merc's layers showed through each other.
+private struct OutOfLaunch: ViewModifier {
+    @State private var isIn = false
+    /// Then the veil is taken away: clear, it still counted as something in
+    /// front of the page's buttons, for VoiceOver too.
+    @State private var isOver = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if !isOver {
+                    BrandColor.background
+                        .opacity(isIn ? 0 : 1)
+                        .animation(.easeOut(duration: 0.2), value: isIn)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .task {
+                // Once the page is drawn: making it holds the app up for
+                // longer than the fade takes.
+                try? await Task.sleep(for: .milliseconds(20))
+                isIn = true
+                try? await Task.sleep(for: .milliseconds(250))
+                isOver = true
+            }
+    }
+}

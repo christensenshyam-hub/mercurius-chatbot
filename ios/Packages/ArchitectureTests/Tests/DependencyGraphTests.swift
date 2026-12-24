@@ -95,6 +95,7 @@ private let featureModules: Set<String> = [
     "ChatFeature",
     "CurriculumFeature",
     "SettingsFeature",
+    "StudyFeature",
     // Daily Debate: infra only, so the Mac app can reuse it as it is.
     "DailyDebateFeature",
 ]
@@ -133,6 +134,11 @@ private let allowedCrossFeatureDeps: [String: Set<String>] = [
     // CurriculumFeature uses SettingsFeature's `PreferenceStore` to
     // persist lesson progress — a narrow, deliberate coupling.
     "CurriculumFeature": ["SettingsFeature"],
+    // Spec R2 Pass 3: Study reuses the chat's practice engine (item state,
+    // panel, practice screen) instead of a second one. One way only:
+    // ChatFeature reaches the study bank through its `StudyTopicSaving`
+    // protocol and never imports StudyFeature.
+    "StudyFeature": ["ChatFeature"],
 ]
 
 // MARK: - Tests

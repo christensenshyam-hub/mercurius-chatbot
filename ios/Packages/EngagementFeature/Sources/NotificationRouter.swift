@@ -24,7 +24,20 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
         didSet { deliverHeldLesson() }
     }
 
+    /// Called when a tapped notification carried `opensStudyKey` (a review
+    /// reminder). Held like a lesson until it is set.
+    public var onOpenStudy: (() -> Void)? {
+        didSet {
+            guard holdsStudy, let onOpenStudy else { return }
+            holdsStudy = false
+            onOpenStudy()
+        }
+    }
+
+    public nonisolated static let opensStudyKey = "mercurius.opensStudy"
+
     private var heldLessonId: String?
+    private var holdsStudy = false
 
     /// Called on the main actor when a Daily Debate reminder is tapped
     /// (`DailyDebateDeepLink`). Held like a lesson until it is set.
@@ -77,8 +90,12 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
         let lessonId = response.actionIdentifier == UNNotificationDefaultActionIdentifier
             ? LessonDeepLink.lessonId(fromUserInfo: response.notification.request.content.userInfo)
             : nil
+        let opensStudy = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            && response.notification.request.content.userInfo[Self.opensStudyKey] as? Bool == true
         if let lessonId {
             Task { @MainActor in self.open(lessonId) }
+        } else if opensStudy {
+            Task { @MainActor in self.openStudy() }
         }
         let opensDailyDebate = response.actionIdentifier == UNNotificationDefaultActionIdentifier
             && DailyDebateDeepLink.matches(userInfo: response.notification.request.content.userInfo)
@@ -94,6 +111,10 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
         } else {
             heldLessonId = lessonId
         }
+    }
+
+    private func openStudy() {
+        if let onOpenStudy { onOpenStudy() } else { holdsStudy = true }
     }
 
     private func openDailyDebate() {

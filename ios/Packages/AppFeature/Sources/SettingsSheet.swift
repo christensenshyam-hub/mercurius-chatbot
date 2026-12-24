@@ -5,8 +5,8 @@ import ChatFeature
 import CurriculumFeature
 import DailyDebateFeature
 import EngagementFeature
-import MercuriusActivity
 import SettingsFeature
+import StudyFeature
 
 /// Thin wrapper around `SettingsView` that constructs the view model
 /// and wires up the sheet's own dismiss action. Lives in `AppFeature`
@@ -46,6 +46,16 @@ struct SettingsSheet: View {
     /// ended-streak note: a reset starts the journey again, so they can
     /// come back.
     var homeOffers: ReminderCardStore? = nil
+    /// Spec R2 Pass 3: the on-device study bank. Every reset erases it (and
+    /// the saving choice); nothing in flight may write to it afterwards.
+    var studyBank: StudyBankModel? = nil
+    /// Test dates and review reminders: erased with the rest, shown or not.
+    var reviews: ReviewPlanModel? = nil
+    /// The usage counts and their switch.
+    var usage: UsageEventReporter? = nil
+    /// Show Settings' Study section (the saving switch, "Clear saved
+    /// topics"): with the Spec R2 tab bar only.
+    var showsStudySettings = false
     /// Daily Debate's on-device copy (the last state, unsent drafts): a reset
     /// erases it. The server's debate rows go with `DELETE /api/session`.
     var dailyDebate: DailyDebateCenter? = nil
@@ -64,56 +74,22 @@ struct SettingsSheet: View {
             themeStore: themeStore,
             extraReset: { [chatStore, chatModel, streakStore, achievementStore, progress, progressSync,
                            reminderStore, scheduler, afterReset, certificates, lessonAttempts,
-                           homeOffers, dailyDebate] in
-                // Order matters: wipe the disk store first so the
-                // new conversation `startNewConversation()` opens
-                // is the only record in the freshly-empty store.
-                // Reversing the order would wipe the new record.
-                chatStore?.deleteAll()
-                // Clear in-memory messages too — otherwise the user
-                // dismisses the sheet and still sees the old chat
-                // on screen until app relaunch, which reads as a
-                // bug ("I just hit Start Over, why are they still
-                // here?"). Also resets `draft`, cancels any in-
-                // flight stream, flips phase back to `.idle`, and
-                // returns to Socratic — the new session's mode.
-                chatModel.startOverForNewSession()
-                // The on-device engagement + curriculum caches describe
-                // the OLD identity: a fresh session must not inherit its
-                // streak, badges, or lesson progress — and the curriculum
-                // resume pointers now reference conversations `deleteAll()`
-                // just removed, so they'd show dead "Resume" affordances.
-                // The reminders go first: the streak reset below re-plans, and
-                // must read them as off.
-                ReminderEnabler.disableAll(store: reminderStore, scheduler: scheduler)
-                // Off, but not for good: Home offers them again at the new
-                // learner's good moments (first lesson, a 2-day streak).
-                homeOffers?.reset()
-                streakStore.reset()
-                achievementStore.reset()
-                // A push queued before the reset would carry the old
-                // identity's lessons to the new session id.
-                progressSync.cancelPending()
-                progress.reset()
-                progressSync.cancelPending()
-                // The lesson player's attempts (and any answer text in them)
-                // and its one-time reward ledger go with the progress.
-                lessonAttempts?.reset()
-                // A new learner: a new pseudonymous install id for the
-                // pilot's local event log.
-                LessonPlayerTelemetry.shared.reset()
-                // The name typed for a certificate (and the certificates'
-                // dates) describe the old learner too.
-                certificates?.reset()
-                // Daily Debate's cached card, stats and drafts describe the
-                // old identity too.
-                dailyDebate?.reset()
-                // The Lock Screen card would otherwise keep showing the
-                // erased streak/progress (a lesson open under Settings is
-                // still running one).
-#if os(iOS)
-                LearningActivityController.shared.endSession(immediately: true)
-#endif
+                           homeOffers, studyBank, reviews, dailyDebate] in
+                LocalDataEraser(
+                    chatStore: chatStore, streakStore: streakStore, achievementStore: achievementStore,
+                    progress: progress, progressSync: progressSync, certificates: certificates,
+                    lessonAttempts: lessonAttempts, homeOffers: homeOffers, studyBank: studyBank,
+                    telemetry: chatModel.telemetry, reviews: reviews, dailyDebate: dailyDebate
+                ).erase(chatsDeleted: {
+                    // After the disk store is wiped, so the new conversation
+                    // this opens is the only record in it. Clears the chat on
+                    // screen, `draft` and any in-flight stream, and returns
+                    // to Socratic, the new session's mode.
+                    chatModel.startOverForNewSession()
+                    // Before the streak reset, which re-plans: it must read
+                    // the reminders as off.
+                    ReminderEnabler.disableAll(store: reminderStore, scheduler: scheduler)
+                })
                 afterReset?()
             },
             sessionDeleter: sessionDeleter
@@ -123,15 +99,52 @@ struct SettingsSheet: View {
         // idle would stamp "Cancelled." on a finished bubble, so only stop a
         // request that is actually running. Not `startNewConversation()`: that
         // clears the thread before the server has confirmed anything.
-        model.cancelInFlight = { [chatModel, progressSync, beforeErase] in
+        model.cancelInFlight = { [chatModel, progressSync, beforeErase, studyBank, dailyDebate] in
             beforeErase?()
+            // Spec R2 Pass 3: practice still in flight records nothing from
+            // here on (its epoch is now stale), so it can't restore data.
+            studyBank?.beginErase()
+            // A debate round still being resent, too.
+            dailyDebate?.stopGames()
             switch chatModel.phase {
             case .sending, .streaming: chatModel.cancel()
             case .idle, .failed: break
             }
+            // Spec R2: a card still streaming after its answer runs under
+            // the old id too.
+            chatModel.cancelCardStreams()
             // Same for a progress PUT: landing after the erasure would
             // recreate the old session's progress on the server.
             progressSync.cancelPending()
+        }
+        // Spec R2: the "Start new chats with" choice and the answer-first
+        // copy show only while coaching is on.
+        model.coachAvailable = chatModel.coachEnabled
+        model.showsStreak = streakStore.showsStreak
+        if showsStudySettings, let studyBank {
+            model.keepsStudyDays = studyBank.loop?.isOn == true
+            model.studyControls = SettingsViewModel.StudyControls(
+                isOn: { studyBank.savesTopics },
+                setOn: { studyBank.setSaving($0) },
+                hasSaved: { studyBank.hasSomethingToClear },
+                clear: { studyBank.clearSavedTopics() },
+                canUndoClear: { studyBank.canUndoClear },
+                undoClear: { studyBank.undoClear() })
+        }
+        if let usage, usage.isOffered {
+            model.usageControls = SettingsViewModel.SwitchControls(
+                isOn: { usage.isSwitchedOn }, setOn: { usage.setOn($0) })
+        }
+        if let reviews, reviews.offersTests {
+            model.keepsTestDates = true
+            if reviews.offersReminders {
+                model.reminderControls = SettingsViewModel.SwitchControls(
+                    isShown: { reviews.showsReminderSwitch },
+                    isOn: { reviews.isAsking || (reviews.remindersOn && reviews.permission != .denied) },
+                    setOn: { on in
+                        if on { Task { await reviews.turnOnReminders() } } else { reviews.turnOffReminders() }
+                    })
+            }
         }
         // Close the sheet before its host (the shell) leaves the tree.
         model.onConsentWithdrawn = { [onConsentWithdrawn, dailyDebate] in

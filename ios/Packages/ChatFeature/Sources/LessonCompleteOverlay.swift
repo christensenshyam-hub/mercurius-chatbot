@@ -42,7 +42,7 @@ public struct LessonCompleteOverlay: View {
     #else
     @State private var sheetOffset: CGFloat = 800
     #endif
-    @State private var mercScale: CGFloat = 0.6
+    @State private var merc = MercMotion(isOffstage: true)
     @State private var share: ShareState = .rendering
     @State private var dismissalReported = false
     @ScaledMetric(relativeTo: .title) private var headlineSize: CGFloat = 27
@@ -149,9 +149,8 @@ public struct LessonCompleteOverlay: View {
         contentCard
             .overlay(alignment: .top) {
                 if showsMerc {
-                    MercMascot(.celebrate, size: 148)
-                        .scaleEffect(mercScale)
-                        .offset(y: -80)
+                    MercHero(merc, .milestone, after: reduceMotion ? 0 : 0.2)
+                        .offset(y: -69)
                         .accessibilityHidden(true)
                 }
             }
@@ -492,13 +491,12 @@ public struct LessonCompleteOverlay: View {
 
     private func animateIn() {
         #if os(macOS)
-        guard !reduceMotion else { sheetOffset = 0; mercScale = 1; cardShown = true; return }
+        guard !reduceMotion else { sheetOffset = 0; cardShown = true; return }
         withAnimation(.easeOut(duration: 0.25)) { cardShown = true }
         #else
-        guard !reduceMotion else { sheetOffset = 0; mercScale = 1; return }
+        guard !reduceMotion else { sheetOffset = 0; return }
         #endif
         withAnimation(.timingCurve(0.2, 0.9, 0.3, 1.1, duration: 0.45)) { sheetOffset = 0 }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.55).delay(0.12)) { mercScale = 1 }
     }
 
     private func renderShareCard() async {

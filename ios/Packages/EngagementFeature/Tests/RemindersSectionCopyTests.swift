@@ -20,4 +20,11 @@ struct RemindersSectionCopyTests {
         #expect(Copy.weeklyTitle == "Weekly nudges (Wed & Sun)")
         #expect(Copy.dailyTitle == "Daily streak reminder")
     }
+
+    @Test("The daily streak switch is offered only where there is a streak")
+    func dailySwitch() {
+        #expect(RemindersSection.offersDaily(plain: false, showsStreak: true))
+        #expect(!RemindersSection.offersDaily(plain: false, showsStreak: false))
+        #expect(!RemindersSection.offersDaily(plain: true, showsStreak: true))
+    }
 }

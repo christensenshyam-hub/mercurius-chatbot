@@ -30,6 +30,18 @@ struct ActivityMetaCopyTests {
                                     lessonsLeft: lessonsLeft, unitNumber: unit, compact: compact)
     }
 
+    // MARK: - Study days
+
+    @Test("With study days: no streak, run or countdown, and never a zero")
+    func studyDays() {
+        #expect(ActivityMetaCopy.activeHeadline(weekDone: 2, lessonsDone: 2, hasStudyDays: true) == "In a lesson")
+        #expect(ActivityMetaCopy.completedHeadline(hasStudyDays: true) == "Unit done")
+        #expect(ActivityMetaCopy.completedHeadline(hasStudyDays: false) == "Streak banked")
+        #expect(ActivityMetaCopy.studyChip(days: 0) == (nil, "Lesson"))
+        #expect(ActivityMetaCopy.studyChip(days: 1) == ("1", "study day"))
+        #expect(ActivityMetaCopy.studyChip(days: 3) == ("3", "study days"))
+    }
+
     // MARK: - AUD-37
 
     @Test("A first lesson reads as a lesson in progress this week, with no countdown")

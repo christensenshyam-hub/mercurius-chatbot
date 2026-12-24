@@ -13,9 +13,8 @@ public struct ChatMessageDTO: Codable, Sendable, Equatable {
     }
 }
 
-/// Full (non-streaming) response body. Only used as a fallback; the
-/// streaming path emits the equivalent via `.complete`.
-public struct ChatResponse: Decodable, Sendable, Equatable {
+/// The finished reply, as the stream's `complete` frame carries it.
+public struct ChatResponse: Sendable, Equatable {
     public let reply: String
     public let mode: String
     public let streak: Int?
@@ -23,17 +22,22 @@ public struct ChatResponse: Decodable, Sendable, Equatable {
     /// proficiency this turn (the stripped `[LESSON_COMPLETE]` marker). nil from
     /// older servers / non-curriculum turns → treated as "not complete".
     public let lessonComplete: Bool?
+    /// `complete.safety` (`SafetyNotice`): the same kind as the turn's
+    /// `safety` frame. Nil for nothing special and from an older server.
+    public let safety: SafetyNotice.Kind?
 
     public init(
         reply: String,
         mode: String,
         streak: Int? = nil,
-        lessonComplete: Bool? = nil
+        lessonComplete: Bool? = nil,
+        safety: SafetyNotice.Kind? = nil
     ) {
         self.reply = reply
         self.mode = mode
         self.streak = streak
         self.lessonComplete = lessonComplete
+        self.safety = safety
     }
 }
 
@@ -70,6 +74,24 @@ public enum ChatStreamEvent: Sendable, Equatable {
     /// The server reported an error. No more events will follow.
     case streamError(message: String)
 
+    /// Spec R2: the answer text is complete (`answer_done`). Everything after
+    /// it is the answer's card; the composer is usable again.
+    case answerDone(AnswerDoneEvent)
+
+    /// Spec R2: the answer's "Merc asks" card, or why there is none.
+    case coach(CoachEvent)
+
+    /// Spec R2: where a card reply moved the same card.
+    case coachState(CoachStateEvent)
+
+    /// Spec R2: the server refused a card reply without changing the
+    /// exchange (`CoachRejectionCode`). No more events will follow.
+    case coachRejected(code: String, message: String)
+
+    /// `safety_v1`: what the server found in this turn (`SafetyNotice`).
+    /// Comes before `coach` and `complete`.
+    case safety(SafetyNotice)
+
     /// The refusal behind a `.refusal` event: its copy and Retry rule.
     public var serverRefusal: ServerRefusal? {
         guard case .refusal(let code, let message, let retryAfter, let scope) = self else { return nil }
@@ -98,6 +120,8 @@ struct SSEPayload: Decodable {
     let state: String?
     let streak: Int?
     let lessonComplete: Bool?
+    /// `SafetyNotice.Kind`, read leniently: a bad one never loses the reply.
+    @LenientText var safety: String?
     // Only present on `error`. `code` and `retryAfterSec` arrive on refusal
     // frames; plain mid-stream errors carry just `error` (or a code outside
     // `ServerRefusalCode`).

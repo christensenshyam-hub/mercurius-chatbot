@@ -36,7 +36,7 @@ Code: `lib/dailyDebate.js` (pure rules: numbering, the score, the validator, fal
 
 **What the web gates bind.** A browser can't drop its `Origin` (an opaque context such as a sandboxed iframe or a `file://` page sends `Origin: null`, which also counts as web and never gets CORS headers on these routes), so any request with an `Origin` is web, and the web's switch, start cap, budget and `consentVersion` hold for anything the website (or any browser) sends. A non-browser script that omits `Origin` and says `client: "ios"` is treated as the app and skips them; what bounds it is the network's debate bucket (`IP_DAILY_DEBATE_USD`), the network's new sessions (`IP_DAILY_NEW_SESSIONS`), the 10-call cap per puzzle and the day's `DAILY_DEBATE_BUDGET_USD`. Size those knowing the web caps can be skipped by a script.
 
-**CORS.** `/api/daily-debate/*`, and `DELETE /api/session` (Delete my data on `/debate`, with its preflight), admit `DAILY_DEBATE_WEB_ORIGINS` (default `https://trymercurius.com,https://www.trymercurius.com`) even when `ALLOWED_ORIGIN` is set; every other route (`GET /api/session` included) keeps `ALLOWED_ORIGIN`'s rule. Allowed request headers include `x-session-id`, `x-time-zone`, `x-client`. No cookies are used: call `fetch` without `credentials`. The debate page's CSP (a meta tag written by `scripts/build-site-chrome.mjs`; the site has no `_headers`) allows `connect-src` to the production API, and to `localhost` / `127.0.0.1` for local testing only.
+**CORS.** `/api/daily-debate/*`, and `DELETE /api/session` (Delete my data on `/debate`, with its preflight), admit `DAILY_DEBATE_WEB_ORIGINS` (default `https://trymercurius.com,https://www.trymercurius.com`) even when `ALLOWED_ORIGIN` is set; every other route (`GET /api/session` included) keeps `ALLOWED_ORIGIN`'s rule. Allowed request headers include `x-session-id`, `x-time-zone`, `x-client`. No cookies are used: call `fetch` without `credentials`. The debate page's CSP (a meta tag written by `scripts/build-site-chrome.mjs`; the site has no `_headers`) allows `connect-src` to the production API only; for local testing, `scripts/serve-debate-local.mjs` adds `localhost` and `127.0.0.1` to the copy it serves.
 
 ---
 
@@ -133,7 +133,7 @@ The outage day is recorded for the puzzle number that is live in the product zon
 }
 ```
 
-`status`: `in_progress` (`nextRound` 1-5), `complete` (`nextRound: null`, `score` 0-100, `wellDone` and `tryTomorrow` set), `closed` (left unfinished, then a later puzzle was started; `nextRound: null`, no score). `rounds` holds the transcript the server still has (it is deleted after 90 days; `tiles` are kept 400 days).
+`status`: `in_progress` (`nextRound` 1-5), `complete` (`nextRound: null`, `score` 0-100, `wellDone` and `tryTomorrow` set), `closed` (left unfinished, then a later puzzle was started; `nextRound: null`, no score). `rounds` holds the transcript the server still has (it is deleted after 30 days; `tiles` are kept 400 days).
 
 ### 3.5 Errors
 
@@ -226,7 +226,7 @@ Show `message` verbatim (the same `CRISIS_COPY` as the rest of the app). Nothing
 ```json
 { "outcome": "under13", "notice": "under13", "message": "Mercurius is made for ages 13 and up, …", "round": 3, "transcriptDeleted": true }
 ```
-Show `message`. The round is not used. **The server deletes this debate's messages** (founder decision D9, 2026-12-20): every `daily_debate_rounds` row of the attempt (the student's arguments, Merc's rebuttals and reasons, round-5 coaching, this round's claim), for every client. The attempt row stays (side, tiles, status, counts; no text), so one attempt per puzzle still holds, and `/today`'s `attempt.rounds` comes back `[]` while `tiles` keep their colours. The attempt is **marked** first (`under13_at`, a time, no text). From then on **every** round of that attempt (a resend of this round, a resend of an earlier deleted round, the next round, from any client, with or without the client-side block) gets this same body, with its own `round`, before anything is claimed, stored or sent to the model; each such reply also re-runs the delete. So a resend after a timeout is safe and never re-runs a round without the context that found the age. A crisis in the student's own words is still answered with the crisis body first. `transcriptDeleted` is `false` only if the delete failed (logged, no text); the round's claim is then released as usual, and the next request for that attempt tries the delete again. The attempt is not closed (`status` stays `in_progress`, so no "closed when a later one started" copy); it closes the usual way when a later puzzle starts. Clients also apply their own under-13 handling: the 7-day Daily Debate block on both (the apps' age block; the web's `merc_age_blocked_at` in `localStorage`), showing the existing under-13 `message`.
+Show `message`. The round is not used. **The server deletes this debate's messages** (founder decision D9, 2026-12-20): every `daily_debate_rounds` row of the attempt (the student's arguments, Merc's rebuttals and reasons, round-5 coaching, this round's claim), for every client. The attempt row stays (side, tiles, status, counts; no text), so one attempt per puzzle still holds, and `/today`'s `attempt.rounds` comes back `[]` while `tiles` keep their colours. The attempt is **marked** first (`under13_at`, a time, no text). From then on **every** round of that attempt (a resend of this round, a resend of an earlier deleted round, the next round, from any client, with or without the client-side block) gets this same body, with its own `round`, before anything is claimed, stored or sent to the model; each such reply also re-runs the delete. So a resend after a timeout is safe and never re-runs a round without the context that found the age. A crisis in the student's own words is still answered with the crisis body first. `transcriptDeleted` is `false` only if the delete failed (logged, no text); the round's claim is then released as usual, and the next request for that attempt tries the delete again. The attempt is not closed (`status` stays `in_progress`, so no "closed when a later one started" copy); it closes the usual way when a later puzzle starts. Clients also apply their own under-13 handling: the apps bring up their under-13 stop (`AgeLock`, the same as when it is said in chat), the web sets its 7-day block (the web's `merc_age_blocked_at` in `localStorage`), showing the existing under-13 `message`.
 
 ### 5.4 Errors
 
@@ -292,6 +292,7 @@ Every round call goes through `lib/claudeCall.js` (usage ledger, pricing, global
 | Env | Default | What |
 |---|---|---|
 | `DAILY_BUDGET_USD` | 15 | Global cap (all model calls, debate included). Raise it by the debate budget before launch (plan decision 10). |
+| `MONTHLY_BUDGET_USD` | 150 | The month's cap on all model calls, debate included. Raise it by about 30 times the debate budget before launch: past it lessons stop too, until the 1st. |
 | `DAILY_DEBATE_BUDGET_USD` | 10 | The day's spend on all debate calls. Past it: `/today` resting (outage day), `/start` 503 `resting`, open rounds fall back. Lessons untouched. |
 | `DAILY_DEBATE_WEB_BUDGET_USD` | 5 | Web debate calls, inside the above. Past it the web rests (no outage day); the apps play on. |
 | `IP_DAILY_DEBATE_USD` | 5 | One network's debate spend per day, its **own bucket**: not part of `IP_DAILY_USD` (10). Past it: `/start` 429, open rounds fall back. |
@@ -299,7 +300,7 @@ Every round call goes through `lib/claudeCall.js` (usage ledger, pricing, global
 | (code) | 10 | Model calls per session per puzzle (5 rounds × call + retry). Only a call that went out spends one (a gate refusal before the call gives it back). Honest play can't reach it; past it a round is refused (`429 round_limit`), never a free yellow. |
 | `DAILY_DEBATE_TIMEOUT_MS` | 12000 | Per-try timeout. |
 | `DAILY_DEBATE_WEB_ORIGINS` | the two trymercurius.com origins | Extra CORS origins for these routes only. |
-| `DAILY_DEBATE_RETENTION_DAYS` | 400 | Attempts, outage days, tallies. Rounds follow `MESSAGE_RETENTION_DAYS` (90). |
+| `DAILY_DEBATE_RETENTION_DAYS` | 400 | Attempts, outage days, tallies. Rounds follow `MESSAGE_RETENTION_DAYS` (30). |
 
 Debate calls use **no** chat or lesson turn and are **not** in `SESSION_DAILY_USD` or `IP_DAILY_USD`. They do count in the global cap, the in-flight caps, the ledger (and so DAU/D1/D7 activity) and are read back after a restart. The kill switch (`CLAUDE_DISABLED` / admin route) stops new debates and turns open rounds into fallbacks. The model is the tutor model (`TUTOR_MODEL`, Sonnet 5.5 in prod), `max_tokens` 400 Sonnet-4.6 tokens (540 on 5.5), no extended thinking, no prompt caching.
 
@@ -324,7 +325,7 @@ Debate calls use **no** chat or lesson turn and are **not** in `SESSION_DAILY_US
    https://trymercurius.com/get
    ```
    🟩 green, 🟨 yellow, ⬜ gray; two spaces before the score; omit the streak line when `currentStreak` is 0 (and use "1 day streak" for 1). The link has no query string. The share image shows no topic, side or text either.
-10. Tally `viewed` once per foreground/page load while the card is shown, `shared` on a Share or Copy tap, `notification_opted_in` on opt-in. Fire and forget.
+10. Tally `viewed` once per foreground/page load while the card (in the apps, or the Learn AI bar's Daily Debate button) is shown, unless the app's "Share usage counts" is off; `shared` on a Share or Copy tap, `notification_opted_in` on opt-in. Fire and forget.
 
 **Apps (iOS, Mac)**
 - Hide the card while `enabled` is false. The Delete-my-data path (`DELETE /api/session` with `X-Session-Id`) already erases every debate row; also reset the local `DailyDebateStore`.
@@ -344,7 +345,7 @@ Debate calls use **no** chat or lesson turn and are **not** in `SESSION_DAILY_US
 | Table | Key | Holds | Kept | Erased by Delete my data |
 |---|---|---|---|---|
 | `daily_debate_attempts` | (session_id, puzzle_number) | topic id, side, status, tiles, fallback bitmask, score, model-call count, surface, start/finish times, `under13_at` (when an under-13 notice ended it, D9; no text) | 400 days | yes |
-| `daily_debate_rounds` | (session_id, puzzle_number, round) | argument, rebuttal, reason, tile, notice, fallback, round-5 coaching | 90 days (`MESSAGE_RETENTION_DAYS`); all of an attempt's rows at once when Merc finds the student is under 13 (5.3) | yes |
+| `daily_debate_rounds` | (session_id, puzzle_number, round) | argument, rebuttal, reason, tile, notice, fallback, round-5 coaching | 30 days (`MESSAGE_RETENTION_DAYS`); all of an attempt's rows at once when Merc finds the student is under 13 (5.3) | yes |
 | `daily_debate_outages` | puzzle_number | first seen, reason. No session id. | 400 days | n/a |
 | `daily_debate_tallies` | (day, event, client) | a count. No session id, no address. | 400 days | n/a |
 | `usage` (existing) | | kind `debate` / `debate_web` rows per call; `debate_web_start` network rows (hashed address, the day, no session id; deleted after 2 days) | as today | yes (session rows) |
@@ -378,7 +379,7 @@ Topics: edit a **future** number only, then `node scripts/daily-debate-topics-lo
 - **Decision 16's "debate only" bucket is deferred.** The plan adds a "debate only" bucket to #112's D1-by-day-0 split; #112 is not merged into this branch, so that bucket is not built. Until #112 lands, `perDay.debateOnly` on the Daily Debate admin card is the stand-in; add the bucket in a follow-up once #112 merges.
 - **Wording to approve** (`lib/dailyDebate.js`, `lib/quotas.js`): the resting copy, the web-full copy, the round-limit copy and the web start cap copy quoted above, with the privacy and under-13 notices already listed.
 - **Web consent wording: APPROVED 2026-12-20 and live in `marketing/debate.js`** (trymercurius.com/debate; `CONSENT_VERSION` stays 1, as no one has agreed on that site before). The page shows `web/app.html`'s age and consent screens word for word, as briefed, but three lines don't fit this page: "anything you paste into the tools" (there are no tools), "Your chats are saved in this browser" (the debate's rounds are kept on the server and fetched back; only an unsent draft stays in the browser) and "choose Delete my data in the sidebar" (the button is at the bottom of the page). Nor does it say what Daily Debate keeps. Approved 2026-12-20, /debate only:
-  - "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days."
+  - "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 30 days, and your side, tiles and score for 400 days. Anthropic keeps what we send it for up to 30 days, or longer if it is flagged for breaking Anthropic's rules or the law requires it." (**Needs a new yes:** the line approved said 90 days and had no Anthropic sentence. Debates now follow the 30-day chat retention, and the web app's consent says the same about Anthropic.)
   - "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored."
   - "On a shared computer, choose Delete my data at the bottom of this page when you're done."
   `web/app.html`'s paused screen says "You can agree any time. Nothing is sent until you do." That doesn't fit /debate either: before consent the page does read `GET /today` (no session id, with `X-Time-Zone`) to know whether the debate is on and when it starts; nothing typed and no tally goes out. /debate's paused screen says, approved 2026-12-20: "You can agree any time. Nothing you type is sent until you do." `tests/marketingDebate.test.js` checks the approved /debate lines in place of those four web-app lines.

@@ -2,149 +2,143 @@ import SwiftUI
 import DesignSystem
 import NetworkingKit
 
-/// The three Mercurius modes. A row of pills at standard text sizes; at
-/// accessibility sizes a single "Mode: Socratic" menu, because three pills
-/// side by side hyphenate or shrink to "So… De… Di…" (AUD-48). At standard
-/// sizes the menu also stands in whenever the pills don't fit on one line
-/// each (an SE at xxxLarge hyphenated "Discus-sion"). Tapping a
-/// mode for the first time shows an explainer sheet; thereafter it switches
-/// directly.
+/// The chat header's title: this chat's mode, and the menu that changes it.
+/// Choosing a mode for the first time shows an explainer sheet; after that
+/// it switches directly.
 ///
-/// UI tests anchor on the "Debate" pill. At accessibility sizes it is an
-/// item of the menu (`chat.modeMenu`), so it is reachable once the menu opens.
+/// "Answer first" and "Guide me first" are both the server's `socratic`
+/// mode: choosing one flips an ordinary thread's style in place
+/// (`ChatViewModel.setTutoring`). Debate and Discussion open their own
+/// thread. With coaching off an ordinary chat always guides first, so
+/// "Answer first" isn't offered.
 struct ModeSelectorView: View {
     @Bindable var model: ChatViewModel
+    var newChatStartsModes = false
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    /// The description sheet presented the first time the user taps a
-    /// mode. `nil` when no sheet is active. Set by `handleTap(...)`
-    /// when the tapped mode hasn't been seen yet; cleared when the
-    /// user acknowledges (or closes). `ModeDescription` is
-    /// `Identifiable` so `.sheet(item:)` drives presentation directly
-    /// off this binding without a separate `isPresented` flag.
+    /// The explainer shown the first time a mode is chosen; nil when none
+    /// is up.
     @State private var pendingDescription: ModeDescription?
-
-    enum Layout: Equatable {
-        case pills
-        case menu
-    }
-
-    static func layout(for size: DynamicTypeSize) -> Layout {
-        size.isAccessibilitySize ? .menu : .pills
-    }
-
-    /// The menu's visible title and VoiceOver label.
-    static func menuTitle(for mode: ChatMode) -> String {
-        "Mode: \(mode.displayName)"
-    }
 
     static let menuIdentifier = "chat.modeMenu"
 
+    /// One mode the menu offers.
+    enum Choice: Hashable, Identifiable {
+        case answerFirst, guideFirst, debate, discussion
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .answerFirst: return TutoringStyle.answerFirst.displayName
+            case .guideFirst: return TutoringStyle.guideFirst.displayName
+            case .debate: return ChatMode.debate.displayName
+            case .discussion: return ChatMode.discussion.displayName
+            }
+        }
+
+        var mode: ChatMode {
+            switch self {
+            case .answerFirst, .guideFirst: return .socratic
+            case .debate: return .debate
+            case .discussion: return .discussion
+            }
+        }
+    }
+
+    static func choices(coach: Bool) -> [Choice] {
+        coach ? [.answerFirst, .guideFirst, .debate, .discussion] : [.guideFirst, .debate, .discussion]
+    }
+
+    /// What the title menu offers. With `newChatStartsModes` the two ways to
+    /// be tutored, and the open Debate or Discussion itself; New chat starts
+    /// those (`NewChatMenu`).
+    static func offered(coach: Bool, selection: Choice, newChatStartsModes: Bool) -> [Choice] {
+        choices(coach: coach).filter { !newChatStartsModes || $0.mode == .socratic || $0 == selection }
+    }
+
+    static func selected(mode: ChatMode, answersFirst: Bool, coach: Bool) -> Choice {
+        switch mode {
+        case .socratic: return coach && answersFirst ? .answerFirst : .guideFirst
+        case .debate: return .debate
+        case .discussion: return .discussion
+        }
+    }
+
+    /// The menu's VoiceOver label.
+    static func menuTitle(for choice: Choice) -> String { "Mode: \(choice.title)" }
+
+    private var coach: Bool { model.coachEnabled }
+    private var selection: Choice {
+        Self.selected(mode: model.currentMode, answersFirst: model.answersFirst, coach: coach)
+    }
+
     var body: some View {
-        Group {
-            switch Self.layout(for: dynamicTypeSize) {
-            case .pills:
-                // The pills only where every label fits on one line.
-                ViewThatFits(in: .horizontal) {
-                    pillRow
-                    modeMenu
+        modeMenu
+            .alert(
+                "Couldn't switch modes",
+                isPresented: Binding(
+                    get: { model.modeSwitchError != nil },
+                    set: { if !$0 { model.clearModeSwitchError() } }
+                )
+            ) {
+                Button("OK", role: .cancel) { model.clearModeSwitchError() }
+            } message: {
+                Text(model.modeSwitchError ?? "")
+            }
+            .sheet(item: $pendingDescription) { description in
+                ModeDescriptionSheet(description: description) {
+                    // Runs once the sheet is acknowledged and the mode is
+                    // marked seen.
+                    continueIntoMode(description)
                 }
-            case .menu: modeMenu
             }
-        }
-        .padding(.horizontal, BrandSpacing.lg)
-        .padding(.vertical, BrandSpacing.sm)
-        .alert(
-            "Couldn't switch modes",
-            isPresented: Binding(
-                get: { model.modeSwitchError != nil },
-                set: { if !$0 { model.clearModeSwitchError() } }
-            )
-        ) {
-            Button("OK", role: .cancel) { model.clearModeSwitchError() }
-        } message: {
-            Text(model.modeSwitchError ?? "")
-        }
-        .sheet(item: $pendingDescription) { description in
-            ModeDescriptionSheet(description: description) {
-                // Acknowledge handler: fires after the sheet dismisses
-                // and the mode is marked seen — proceed into the mode.
-                continueIntoMode(description.mode)
-            }
-        }
     }
 
-    /// Three fixed modes — no scroll. Each pill takes an equal share of
-    /// the row so the trio reads evenly spaced across the top. The row's
-    /// ideal width is three times the widest pill, so `ViewThatFits` falls
-    /// back to the menu exactly when an equal share would wrap a label.
-    private var pillRow: some View {
-        EqualWidthHStack(spacing: BrandSpacing.sm) {
-            ForEach(ChatMode.allCases) { mode in
-                pill(for: mode)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    /// One control in place of the pills. The modes are a picker inside the
-    /// menu, so VoiceOver and the menu's checkmark both say which is on.
+    /// The modes are a picker inside the menu, so VoiceOver and the menu's
+    /// checkmark both say which is on.
     private var modeMenu: some View {
         let isSwitching = model.modeSwitchInFlight != nil
         return Menu {
-            Picker("Mode", selection: Binding(
-                get: { model.currentMode },
-                set: { handleTap(mode: $0) }
-            )) {
-                ForEach(ChatMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
+            Picker("Mode", selection: Binding(get: { selection }, set: { choose($0) })) {
+                ForEach(Self.offered(coach: coach, selection: selection, newChatStartsModes: newChatStartsModes)) { choice in
+                    Text(choice.title).tag(choice)
                 }
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: BrandSpacing.sm) {
-                Text(Self.menuTitle(for: model.currentMode))
-                    .font(BrandFont.caption.weight(.semibold))
+            HStack(spacing: BrandSpacing.xs) {
+                Text(selection.title)
+                    .font(BrandFont.subheading)
                     .foregroundStyle(BrandColor.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 if isSwitching {
                     ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: "chevron.up.chevron.down")
+                    Image(systemName: "chevron.down")
                         .font(BrandFont.caption.weight(.semibold))
-                        .foregroundStyle(BrandColor.accentText)
+                        .foregroundStyle(BrandColor.textSecondary)
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.vertical, BrandSpacing.sm)
-            .padding(.horizontal, BrandSpacing.md)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(BrandColor.surface,
-                        in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                    .strokeBorder(BrandColor.border, lineWidth: 1)
-            )
             .contentShape(Rectangle())
         }
-        // Same rule as the pills: no switching mid-reply or mid-switch.
+        // No switching mid-reply or mid-switch: Debate and Discussion open
+        // another thread, which would abandon the answer.
         .disabled(isSwitching || isReplying)
-        // Chrome above the reading area: it stops growing at AX3, where
-        // "Mode: Socratic" still fits one line on an SE (at AX5 it took two
-        // lines and 180 pt). A long press shows it large.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-        .accessibilityShowsLargeContentViewer()
-        .accessibilityLabel(Self.menuTitle(for: model.currentMode))
-        .accessibilityHint("Shows the three chat modes")
+        // The title sits between the header's buttons, so it stops growing
+        // at AX1; a long press shows it large.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityShowsLargeContentViewer {
+            Text(selection.title)
+        }
+        .accessibilityLabel(Self.menuTitle(for: selection))
+        .accessibilityHint("Shows the ways Merc can chat")
         .accessibilityIdentifier(Self.menuIdentifier)
     }
 
-    // MARK: - Pieces
-
-    /// Whether a reply is currently being produced (sending or streaming).
+    /// Whether a reply is being produced (sending or streaming).
     private var isReplying: Bool {
         switch model.phase {
         case .sending, .streaming: return true
@@ -152,133 +146,76 @@ struct ModeSelectorView: View {
         }
     }
 
-    private func pill(for mode: ChatMode) -> some View {
-        let isActive = mode == model.currentMode
-        let isPending = model.modeSwitchInFlight == mode
-
-        return Button {
-            handleTap(mode: mode)
-        } label: {
-            HStack(spacing: BrandSpacing.xs) {
-                Text(mode.displayName)
-                    .font(BrandFont.caption)
-                    .fontWeight(isActive ? .semibold : .regular)
-                    .lineLimit(1)
-                if isPending {
-                    ProgressView().controlSize(.mini)
-                }
-            }
-            .foregroundStyle(labelColor(isActive: isActive))
-            .padding(.vertical, 8)
-            .padding(.horizontal, BrandSpacing.md)
-            // Fill the equal-width column so the capsule itself stretches.
-            .frame(maxWidth: .infinity)
-            .background(background(isActive: isActive))
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(
-                        isActive ? Color.clear : BrandColor.border,
-                        lineWidth: 1
-                    )
-            )
-            .opacity(1)
-        }
-        .buttonStyle(.plain)
-        .frame(minHeight: 44)
-        // Disabled while a switch is in flight AND while a reply is being
-        // produced — switching workspaces mid-stream would abandon the
-        // answer (switchMode also cancels defensively, but the pill
-        // shouldn't invite it).
-        .disabled((model.modeSwitchInFlight != nil && !isPending) || isReplying)
-        .accessibilityLabel(accessibilityLabel(mode: mode, isActive: isActive))
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-    }
-
-    @ViewBuilder
-    private func background(isActive: Bool) -> some View {
-        if isActive {
-            LinearGradient(
-                colors: [BrandColor.userBubbleTop, BrandColor.userBubbleBottom],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-        } else {
-            BrandColor.surface
-        }
-    }
-
-    private func labelColor(isActive: Bool) -> Color {
-        if isActive { return .white }
-        return BrandColor.text
-    }
-
-    private func accessibilityLabel(mode: ChatMode, isActive: Bool) -> String {
-        var label = mode.displayName
-        if isActive { label += ", selected" }
-        return label
-    }
-
     // MARK: - Actions
 
-    /// Tap flow per mode, first time vs. subsequent:
-    ///
-    /// - **First tap**: show the description sheet; `continueIntoMode(_:)`
-    ///   runs after dismiss and performs the mode switch.
-    /// - **Subsequent tap**: switch directly (no sheet).
-    private func handleTap(mode: ChatMode) {
-        if !ModeDescriptionStore.hasSeen(mode) {
-            pendingDescription = ModeDescription.description(for: mode)
-            return
+    private func choose(_ choice: Choice) {
+        guard choice != selection else { return }
+        switch choice {
+        case .answerFirst:
+            // The default: no explainer.
+            Task { await model.setTutoring(.answerFirst) }
+        case .guideFirst:
+            let description = coach ? ModeDescription.guideMeFirst : .description(for: .socratic)
+            explainThen(description)
+        case .debate, .discussion:
+            explainThen(.description(for: choice.mode))
         }
-        Task { await model.switchMode(to: mode) }
     }
 
-    /// Run after the description sheet is acknowledged. `markSeen`
-    /// already happened inside the sheet's Got-it action, so this
-    /// just performs the post-sheet side effect — select the mode.
-    private func continueIntoMode(_ mode: ChatMode) {
-        Task { await model.switchMode(to: mode) }
+    /// The explainer the first time, straight to the mode after that.
+    private func explainThen(_ description: ModeDescription) {
+        if ModeDescriptionStore.hasSeen(description.mode) {
+            continueIntoMode(description)
+        } else {
+            pendingDescription = description
+        }
+    }
+
+    private func continueIntoMode(_ description: ModeDescription) {
+        Task {
+            if description == .guideMeFirst {
+                await model.setTutoring(.guideFirst)
+            } else {
+                await model.switchMode(to: description.mode)
+            }
+        }
     }
 }
 
+/// New chat, with a choice of what to start (R2 fixes, section 9 item 4). The
+/// first Debate or Discussion shows its explainer, as in the title menu.
+struct NewChatMenu: View {
+    let model: ChatViewModel
 
-/// Children side by side in equal columns. Its ideal width is what the row
-/// needs for every child to have its own ideal width: the widest child
-/// times the count, plus the spacing. Offered more, the columns share it
-/// equally.
-struct EqualWidthHStack: Layout {
-    var spacing: CGFloat
+    @State private var pendingDescription: ModeDescription?
 
-    static func neededWidth(idealWidths: [CGFloat], spacing: CGFloat) -> CGFloat {
-        guard let widest = idealWidths.max() else { return 0 }
-        return widest * CGFloat(idealWidths.count) + spacing * CGFloat(idealWidths.count - 1)
-    }
+    static let title = "New chat"
+    static let question = "Ask a question"
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard !subviews.isEmpty else { return .zero }
-        let needed = Self.neededWidth(idealWidths: subviews.map { $0.sizeThatFits(.unspecified).width },
-                                      spacing: spacing)
-        let width = max(proposal.width ?? needed, needed)
-        let column = columnWidth(total: width, count: subviews.count)
-        let height = subviews
-            .map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }
-            .max() ?? 0
-        return CGSize(width: width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard !subviews.isEmpty else { return }
-        let column = columnWidth(total: bounds.width, count: subviews.count)
-        var x = bounds.minX
-        for subview in subviews {
-            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
-                          proposal: ProposedViewSize(width: column, height: bounds.height))
-            x += column + spacing
+    var body: some View {
+        Menu {
+            Button(Self.question, systemImage: "text.bubble") { start(.socratic) }
+            ForEach([ChatMode.debate, .discussion], id: \.self) { mode in
+                Button(mode.displayName, systemImage: mode == .debate ? "arrow.left.arrow.right" : "bubble.left.and.bubble.right") {
+                    if ModeDescriptionStore.hasSeen(mode) { start(mode) } else { pendingDescription = .description(for: mode) }
+                }
+            }
+        } label: {
+            Image(systemName: "square.and.pencil")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(BrandColor.textSecondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(model.modeSwitchInFlight != nil)
+        .accessibilityLabel(Self.title)
+        .accessibilityShowsLargeContentViewer { Label(Self.title, systemImage: "square.and.pencil") }
+        .sheet(item: $pendingDescription) { description in
+            ModeDescriptionSheet(description: description) { start(description.mode) }
         }
     }
 
-    private func columnWidth(total: CGFloat, count: Int) -> CGFloat {
-        max(0, (total - spacing * CGFloat(count - 1)) / CGFloat(count))
+    private func start(_ mode: ChatMode) {
+        Task { await model.startNewConversation(in: mode) }
     }
 }

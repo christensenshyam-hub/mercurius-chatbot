@@ -56,6 +56,7 @@ public struct QuizView: View {
             }
         }
         .task { if case .loading = model.phase { await model.load() } }
+        .reportFeedbackAlert(model.reportFeedback)
         #endif
     }
 
@@ -248,14 +249,17 @@ public struct QuizView: View {
     }
 
     private func explanationRow(question: QuizQuestion) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
-            Image(systemName: "lightbulb")
-                .foregroundStyle(BrandColor.accentText)
-                .accessibilityHidden(true)
-            Text(question.explanation)
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+                Image(systemName: "lightbulb")
+                    .foregroundStyle(BrandColor.accentText)
+                    .accessibilityHidden(true)
+                Text(question.explanation)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            QuizExplanationFooter(model: model, question: question)
         }
         .padding(BrandSpacing.md)
         .background(BrandColor.surfaceElevated)
@@ -316,5 +320,17 @@ public struct QuizView: View {
         case 0.5...:   return "Halfway there. Worth going over the explanations."
         default:       return "That's on the hard side. Take another pass through the chat and try again."
         }
+    }
+}
+
+/// Under a quiz explanation (iPhone and Mac): no code checks these.
+struct QuizExplanationFooter: View {
+    let model: QuizViewModel
+    let question: QuizQuestion
+
+    var body: some View {
+        ExplanationFooter(checked: false, onReport: model.canReport(question) ? { reason in
+            Task { await model.report(question, reason: reason) }
+        } : nil)
     }
 }

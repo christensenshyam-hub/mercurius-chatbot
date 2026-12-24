@@ -26,7 +26,7 @@ struct ShortResponseView: View {
                 if text.isEmpty {
                     Text(placeholder)
                         .font(BrandFont.body)
-                        .foregroundStyle(BrandColor.textSecondary)
+                        .foregroundStyle(BrandColor.placeholder)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 8)
                         .accessibilityHidden(true)

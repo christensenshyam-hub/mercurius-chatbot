@@ -1,0 +1,27 @@
+{
+  "description": "Synthetic follow-up fixture: the scripted card (with its sealed key and why), the step-two card a miss brings, and each reply's expected coach_state. Never a production response. Calculus: 3x² right away is correct, on the first try: the sealed reason, finish, offer practice.",
+  "question": "Differentiate sin(x²).",
+  "card": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If the inside changed to x³, what factor would go in front of the cosine?\",\"choices\":[{\"id\":\"a\",\"label\":\"3x²\"},{\"id\":\"b\",\"label\":\"3x\"},{\"id\":\"c\",\"label\":\"x³\"}],\"key\":\"a\",\"why\":\"The derivative of x³ is 3x², and the chain rule puts it in front of the cosine.\",\"skill\":{\"subject\":\"Calculus\",\"topic\":\"Derivatives\",\"skill\":\"Chain rule\",\"objective\":\"Differentiate a composite trigonometric function with the chain rule.\"}}</merc_asks>",
+  "steps": [
+    {
+      "reply": {
+        "choiceId": "a"
+      },
+      "visible": "I picked A) 3x²",
+      "expect": {
+        "status": "finished",
+        "turn": 1,
+        "pick": "correct",
+        "answer": "The derivative of x³ is 3x², and the chain rule puts it in front of the cosine.",
+        "resolution": {
+          "by": "student",
+          "outcome": "correct",
+          "correctLabel": "3x²",
+          "why": "The derivative of x³ is 3x², and the chain rule puts it in front of the cosine.",
+          "firstTry": true
+        },
+        "practiceOffer": true
+      }
+    }
+  ]
+}

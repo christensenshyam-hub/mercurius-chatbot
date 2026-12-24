@@ -39,7 +39,7 @@ public enum DailyDebateFailure: Error, Equatable, Sendable {
     case transport(APIError)
 
     /// Used when an under-13 answer arrives without its copy, and for the
-    /// game opened while the device's 7-day age block holds.
+    /// game opened while the app's under-13 stop is up.
     public static let under13Fallback =
         "Mercurius is made for ages 13 and up, so it isn't the right app for you yet."
 

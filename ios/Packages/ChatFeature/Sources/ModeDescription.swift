@@ -4,7 +4,7 @@ import NetworkingKit
 // MARK: - ModeDescription
 
 /// First-time explainer copy for a single `ChatMode`. Shown the first
-/// time a user taps that mode's pill; suppressed thereafter via
+/// time a user chooses that mode; suppressed thereafter via
 /// `ModeDescriptionStore` which persists a per-mode "seen" flag.
 ///
 /// Copy is kept deliberately short — three beats (purpose, when,
@@ -40,7 +40,7 @@ extension ModeDescription {
     public static let catalog: [ChatMode: ModeDescription] = [
         .socratic: ModeDescription(
             mode: .socratic,
-            title: "Socratic",
+            title: ChatMode.socratic.displayName,
             purpose: "Mercurius asks questions back instead of handing you the answer.",
             whenToUse: "Use this when you want to learn how to think through a problem, not just get a result.",
             example: "What's the difference between correlation and causation?",
@@ -64,6 +64,18 @@ extension ModeDescription {
         ),
     ]
 
+    /// Spec R2: the ordinary chat's question-first style, as the "Guide me
+    /// first" explains itself the first time (shares the `socratic` "seen"
+    /// flag: it is the same tutoring).
+    public static let guideMeFirst = ModeDescription(
+        mode: .socratic,
+        title: TutoringStyle.guideFirst.displayName,
+        purpose: "Merc helps you work it out one question at a time, and holds the answer back while you try.",
+        whenToUse: "Use this before you ask when you want to find the answer yourself. Choose Answer first to get the answer first again.",
+        example: "Help me solve 3(x − 2) = 12 without telling me the answer.",
+        footnote: nil
+    )
+
     /// Subscript-style accessor. Always returns a value because the
     /// catalog covers every `ChatMode.allCases` — nil would mean the
     /// catalog is stale and a crash at dev time is the right signal.
@@ -83,8 +95,8 @@ extension ModeDescription {
 /// argument domain — same pattern as `-hasSeenOnboarding`.
 ///
 /// Deliberately NOT an `ObservableObject`: the only consumer
-/// (`ModeSelectorView`) reads the flag at the moment the user taps
-/// a pill; it doesn't need to react to external changes. Keeping
+/// (`ModeSelectorView`) reads the flag at the moment the user chooses
+/// a mode; it doesn't need to react to external changes. Keeping
 /// this an `enum` with static methods avoids needless SwiftUI
 /// publisher churn.
 public enum ModeDescriptionStore {

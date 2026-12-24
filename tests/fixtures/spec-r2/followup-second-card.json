@@ -1,0 +1,20 @@
+{
+  "description": "Synthetic spec §5.4/§5.6 follow-up fixture: the scripted card (with its sealed key) and each reply's scripted model text and expected coach_state. Never a production response. A follow-up that writes a <merc_asks> block (a second card) instead of its outcome: the block is cut, never sent as a card; the same card stays open in words.",
+  "question": "Differentiate sin(x²).",
+  "card": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If the inside changed to x³, what factor would go in front of the cosine?\",\"choices\":[{\"id\":\"a\",\"label\":\"3x²\"},{\"id\":\"b\",\"label\":\"3x\"},{\"id\":\"c\",\"label\":\"x³\"}],\"key\":\"a\",\"skill\":{\"subject\":\"Calculus\",\"topic\":\"Derivatives\",\"skill\":\"Chain rule\",\"objective\":\"Differentiate a composite trigonometric function with the chain rule.\"}}</merc_asks>",
+  "steps": [
+    {
+      "reply": {
+        "text": "something with the chain rule"
+      },
+      "visible": "something with the chain rule",
+      "model": "The chain rule is the right idea.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"Which rule applies to sin(x³)?\",\"choices\":[{\"id\":\"a\",\"label\":\"Chain rule\"},{\"id\":\"b\",\"label\":\"Product rule\"}],\"key\":\"a\"}</merc_asks>",
+      "expect": {
+        "status": "open",
+        "turn": 1,
+        "noPrompt": true,
+        "practiceOffer": false
+      }
+    }
+  ]
+}

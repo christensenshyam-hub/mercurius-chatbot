@@ -103,6 +103,9 @@ public final class LessonPlayerModel {
 
     @ObservationIgnored private let host: LessonPlayerHost
     @ObservationIgnored private var evaluation: Task<Void, Never>?
+    /// `answer_submitted` for words sent to the server, until their result is
+    /// in: a crisis turn records no event at all.
+    @ObservationIgnored private var heldSubmission: LessonPlayerEvent?
     @ObservationIgnored private let clock: () -> Date
     @ObservationIgnored private var activeSince: Date?
     @ObservationIgnored private let evaluationTimeout: Duration
@@ -197,7 +200,15 @@ public final class LessonPlayerModel {
         case .stepViewed(let stepId):
             host.record(.stepViewed(context(), stepId: stepId))
         case .answerSubmitted(let stepId, let index):
-            host.record(.answerSubmitted(context(), stepId: stepId, attemptIndex: index, interaction: interaction(stepId)))
+            let event = LessonPlayerEvent.answerSubmitted(context(), stepId: stepId, attemptIndex: index,
+                                                          interaction: interaction(stepId))
+            // An answer still waiting here was cancelled: it stays unrecorded.
+            heldSubmission = nil
+            if content.step(id: stepId)?.activity?.isDeterministic == false {
+                heldSubmission = event
+            } else {
+                host.record(event)
+            }
         case .feedbackShown(let stepId, let status):
             lastRevealWasFeedback = true
             revealRevision += 1
@@ -206,6 +217,10 @@ public final class LessonPlayerModel {
                 return feedback
             }()
             announcement = [FeedbackLook.title(for: status), detail].compactMap { $0 }.joined(separator: ". ")
+            let submission = heldSubmission
+            heldSubmission = nil
+            guard status != .ungraded(.support) else { return }
+            if let submission { host.record(submission) }
             host.record(.feedbackShown(context(), stepId: stepId, status: status))
         case .depthOpened(let stepId, let depthId):
             lastRevealWasFeedback = false

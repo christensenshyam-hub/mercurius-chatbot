@@ -371,7 +371,8 @@ describe('TUTOR_MODEL=claude-sonnet-5-5: the helpers on the tutor model, the pre
     assert.equal(r.status, 200, JSON.stringify(r.json));
     const calls = allCalls(server()).slice(before).filter((c) => c.max_tokens === 1);
     assert.ok(calls.length >= 3, `prewarm calls: ${calls.length}`);
-    for (const c of calls) assertBetweenTools(c, 'low', 1, 'prewarm');
+    for (const c of calls) assertBetweenTools(c, isAnswerFirst(c) ? 'medium' : 'low', 1, 'prewarm');
+    assert.equal(calls.filter(isAnswerFirst).length, 1);
     assert.ok(r.json.warmed.every((w) => !w.error), JSON.stringify(r.json.warmed));
   });
 
@@ -380,7 +381,7 @@ describe('TUTOR_MODEL=claude-sonnet-5-5: the helpers on the tutor model, the pre
     assert.equal((await res.json()).model, S55);
   });
 
-  test('the usage ledger prices Sonnet 5.5 calls at $2 / $10 / $2.50 / $0.20', async () => {
+  test('the usage ledger prices Sonnet 5.5 calls at $2 / $10 / $2.50 / $0.10', async () => {
     const s = sid();
     const n = nonce();
     await chatSse(server(), { ...chatBody(`What is a context window? (${n})`), sessionId: s });
@@ -394,7 +395,7 @@ describe('TUTOR_MODEL=claude-sonnet-5-5: the helpers on the tutor model, the pre
       cache_read_input_tokens: row.cache_read_tokens,
       cache_creation_input_tokens: row.cache_write_tokens,
     };
-    const expected = (usage.input_tokens * 2 + usage.output_tokens * 10 + usage.cache_creation_input_tokens * 2.5 + usage.cache_read_input_tokens * 0.2) / 1e6;
+    const expected = (usage.input_tokens * 2 + usage.output_tokens * 10 + usage.cache_creation_input_tokens * 2.5 + usage.cache_read_input_tokens * 0.1) / 1e6;
     assert.ok(Math.abs(row.cost_usd - expected) < 1e-9, `${row.cost_usd} vs ${expected}`);
     assert.ok(row.cost_usd < pricing.costUsd(S46, usage), 'cheaper per token than the 4.6 card');
   });
@@ -525,7 +526,8 @@ describe('TUTOR_MODEL=claude-sonnet-5 (unverified): a boot warning, and explicit
     assert.equal(r.status, 200, JSON.stringify(r.json));
     const calls = allCalls(server()).slice(before).filter((c) => c.max_tokens === 1);
     assert.ok(calls.length >= 3, `prewarm calls: ${calls.length}`);
-    for (const c of calls) assertExplicitThinking(c, 'low', 1, 'prewarm');
+    for (const c of calls.filter((x) => !isAnswerFirst(x))) assertExplicitThinking(c, 'low', 1, 'prewarm');
+    assertBetweenTools(calls.find(isAnswerFirst), 'medium', 1, 'the answer-first prefix: its own model');
   });
 });
 
@@ -605,10 +607,11 @@ describe('TUTOR_MODEL unset: the prewarm and health', () => {
     assert.equal(r.status, 200);
     const calls = allCalls(server).slice(before).filter((c) => c.max_tokens === 1);
     assert.ok(calls.length >= 3);
-    for (const c of calls) {
+    for (const c of calls.filter((x) => !isAnswerFirst(x))) {
       assert.equal(c.model, S46);
       assert.deepEqual(c.paramKeys, KEYS_PLAIN);
     }
+    assertBetweenTools(calls.find(isAnswerFirst), 'medium', 1, 'the answer-first prefix: its own model');
   });
 
   test('/api/health names claude-sonnet-4-6', async () => {
@@ -682,6 +685,8 @@ const { SONNET_55_NOTES, SONNET_55_NOTES_TAGGED } = require('../lib/modelNotes')
 
 const NOTES_HEADING = '## MODEL NOTES';
 const staticOf = (call) => (Array.isArray(call.system) ? call.system[0].text : String(call.system));
+// The answer-first prefix (lib/coach/prompt): only the prewarm sends it here.
+const isAnswerFirst = (c) => JSON.stringify(c.system).includes('ANSWER FIRST\\n- A schoolwork or concept question');
 const dynamicOf = (call) => (Array.isArray(call.system) ? call.system.slice(1).map((b) => b.text).join('\n') : '');
 const widgetBody = (text) => ({ sessionId: sid(), responseMode: 'concise', capabilities: ['club_v1'], messages: [{ role: 'user', content: text }] });
 
@@ -768,8 +773,11 @@ describe('claude-sonnet-5-5: the prewarm warms the prefixes its turns read', () 
       assert.equal(r.status, 200, JSON.stringify(r.json));
       const calls = allCalls(server).slice(before).filter((c) => c.max_tokens === 1);
       const withNotes = calls.filter((c) => staticOf(c).includes(NOTES_HEADING));
-      assert.equal(calls.length, 4, 'two lesson prefixes, the v2 app and widget prefixes');
-      assert.equal(withNotes.length, notes ? 2 : 0, 'the notes on the v2 app + widget prefixes only');
+      // Spec R2: + the answer-first app prefix while COACH_ENABLED is on (it is
+      // in tests). It is written for its own model (lib/callConfig), Sonnet 5.5,
+      // whatever the tutor model is, so it always carries the notes.
+      assert.equal(calls.length, 5, 'two lesson prefixes, the v2 app and widget prefixes, the answer-first app prefix');
+      assert.deepEqual([withNotes.length, withNotes.filter(isAnswerFirst).length], [notes ? 3 : 1, 1], 'the notes on the v2 app, widget and answer-first prefixes only');
       if (notes) {
         const n = nonce();
         await chatSse(server, chatBody(`What is a token, really? (${n})`));
@@ -853,7 +861,8 @@ describe('Sonnet 4.6 servers: no request ever carried the notes', () => {
     for (const server of [servers.s46on, servers.s46off]) {
       const calls = allCalls(server);
       assert.ok(calls.length > 0, `${server.name}: no calls captured`);
-      for (const c of calls) assert.ok(!JSON.stringify(c.system).includes(NOTES_HEADING), `${server.name}: ${c.model}`);
+      // The prewarm's answer-first prefix is for Sonnet 5.5 on every server.
+      for (const c of calls.filter((x) => !isAnswerFirst(x))) assert.ok(!JSON.stringify(c.system).includes(NOTES_HEADING), `${server.name}: ${c.model}`);
     }
   });
 });

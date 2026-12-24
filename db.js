@@ -4,6 +4,42 @@ const logger = require('./lib/logger');
 const { PROGRESS_STATUS_RANK, INT4_MAX } = require('./lib/schemas');
 const productDay = require('./lib/productDay');
 
+// The call log's columns on the usage ledger (R2 fixes, docs/r2-fixes/
+// CALL_LOG.md; written by lib/claudeCall, null on every row that is not a
+// model call and on rows from before them). One list for both drivers' ALTERs
+// and for recordUsage, so a column can't be in one and missing in another.
+//   call_type        what the call was for (lib/callLog CALL_TYPES)
+//   prompt_version   8 hex of the system prompt's static part's sha256, after
+//                    the prompt's name when it has one (card-1.0123abcd)
+//   effort, thinking the settings sent ('default' thinking = none sent)
+//   max_tokens       the output cap sent
+//   request_id       Anthropic's id for the request
+//   ttft_ms          a stream's first text, from sending the request to the
+//                    API (first_token_ms is the student's, see initSchema)
+//   first_event_ms   a stream's first event of any kind, same start
+//   thinking_tokens  of output_tokens, how many were thinking
+//   stop_reason      as the API gave it
+//   validation       the server's check of the reply: a short code
+//   retry_count      which of our own tries this was (0 = the first)
+//   sdk_retries      how many times the SDK sent this call again by itself
+//   device_hash      HMAC of the session id; only beside a session id
+const CALL_LOG_COLUMNS = Object.freeze([
+  ['call_type', 'TEXT'],
+  ['prompt_version', 'TEXT'],
+  ['effort', 'TEXT'],
+  ['thinking', 'TEXT'],
+  ['max_tokens', 'INTEGER'],
+  ['request_id', 'TEXT'],
+  ['ttft_ms', 'INTEGER'],
+  ['first_event_ms', 'INTEGER'],
+  ['thinking_tokens', 'INTEGER'],
+  ['stop_reason', 'TEXT'],
+  ['validation', 'TEXT'],
+  ['retry_count', 'INTEGER'],
+  ['sdk_retries', 'INTEGER'],
+  ['device_hash', 'TEXT'],
+].map((c) => Object.freeze(c)));
+
 // ─── Database abstraction: PostgreSQL (production) or SQLite (local dev) ───
 const DATABASE_URL = process.env.DATABASE_URL;
 const USE_PG = !!DATABASE_URL;
@@ -281,11 +317,13 @@ async function initSchema() {
       -- Additive and nullable: a build without them never names them.
       ALTER TABLE usage ADD COLUMN IF NOT EXISTS first_token_ms INTEGER DEFAULT NULL;
       ALTER TABLE usage ADD COLUMN IF NOT EXISTS held_back INTEGER DEFAULT NULL;
+      -- The call log (CALL_LOG_COLUMNS above): additive and nullable too.
+      ${CALL_LOG_COLUMNS.map(([name, type]) => `ALTER TABLE usage ADD COLUMN IF NOT EXISTS ${name} ${type} DEFAULT NULL;`).join('\n      ')}
 
       -- One row of aggregates per product day (STREAK_TZ), written by the
       -- scheduler once the day is over and rewritten idempotently (keyed on
       -- the day). Counts only — no session id, hash or text — so history
-      -- outlives the 90-day transcript and does not live only in Discord.
+      -- outlives the 30-day transcript and does not live only in Discord.
       -- Purged with the usage ledger (USAGE_RETENTION_DAYS, 400).
       CREATE TABLE IF NOT EXISTS daily_stats (
         day TEXT PRIMARY KEY,
@@ -316,6 +354,18 @@ async function initSchema() {
       );
       CREATE INDEX IF NOT EXISTS idx_daily_stats_start ON daily_stats(day_start);
 
+      -- Content-free usage events (docs/r2-fixes/EVENTS.md): how many of each
+      -- arrived on a UTC day. No id, hash or text, so no row belongs to a
+      -- session and erasing one has nothing to remove here. Purged at
+      -- USAGE_EVENTS_RETENTION_DAYS (90).
+      CREATE TABLE IF NOT EXISTS usage_event_counts (
+        day TEXT NOT NULL,
+        event TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        n INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, event, detail)
+      );
+
       -- Read-path indexes for the admin/ops queries (recent sessions, per-session
       -- report lookups, time-windowed message counts).
       CREATE INDEX IF NOT EXISTS idx_sessions_last_active ON sessions(last_active);
@@ -343,6 +393,33 @@ async function initSchema() {
         PRIMARY KEY (session_id, item_id)
       );
       CREATE INDEX IF NOT EXISTS idx_curriculum_progress_session ON curriculum_progress(session_id);
+
+      -- Practice sets being written, or written in the last 24 h
+      -- (lib/practice/jobs.js). items: sealed tokens only. request: what was
+      -- asked for, which can hold the student's own problem, so it is cleared
+      -- when the job ends. The FK is there for the same reason as
+      -- curriculum_progress': nothing can be written for an erased session.
+      CREATE TABLE IF NOT EXISTS practice_jobs (
+        job_id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES sessions(session_id),
+        request_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('running', 'done', 'failed', 'cancelled')),
+        requested INTEGER NOT NULL,
+        request TEXT,
+        items TEXT NOT NULL DEFAULT '[]',
+        dropped TEXT NOT NULL DEFAULT '[]',
+        error TEXT,
+        crisis INTEGER NOT NULL DEFAULT 0,
+        turn_used INTEGER NOT NULL DEFAULT 0,
+        lease_owner TEXT,
+        lease_until BIGINT NOT NULL DEFAULT 0,
+        deadline_at BIGINT NOT NULL,
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL,
+        UNIQUE (session_id, request_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_practice_jobs_running ON practice_jobs(status, lease_until);
+      CREATE INDEX IF NOT EXISTS idx_practice_jobs_created ON practice_jobs(created_at);
 
       -- Daily Debate (docs/daily-debate/API.md). One attempt per session per
       -- puzzle number: the PRIMARY KEY is what makes a second attempt
@@ -378,7 +455,7 @@ async function initSchema() {
       CREATE INDEX IF NOT EXISTS idx_daily_debate_attempts_puzzle ON daily_debate_attempts(puzzle_number);
       CREATE INDEX IF NOT EXISTS idx_daily_debate_attempts_started ON daily_debate_attempts(started_at);
       -- The debate transcript: the same rules as chat messages (kept
-      -- MESSAGE_RETENTION_DAYS, 90; erased by deleteSession). A round row is
+      -- MESSAGE_RETENTION_DAYS, 30; erased by deleteSession). A round row is
       -- written 'pending' when the round is claimed (the in-flight lock that
       -- makes a resend safe) and becomes 'done' with the result, or is
       -- deleted when the claim is released.
@@ -508,7 +585,8 @@ async function initSchema() {
         answered INTEGER DEFAULT NULL,
         bytes INTEGER DEFAULT NULL,
         first_token_ms INTEGER DEFAULT NULL,
-        held_back INTEGER DEFAULT NULL
+        held_back INTEGER DEFAULT NULL,
+        ${CALL_LOG_COLUMNS.map(([name, type]) => `${name} ${type} DEFAULT NULL`).join(',\n        ')}
       );
       CREATE INDEX IF NOT EXISTS idx_usage_ts ON usage(ts);
       CREATE INDEX IF NOT EXISTS idx_usage_session ON usage(session_id, ts);
@@ -540,6 +618,13 @@ async function initSchema() {
         cost_usd REAL NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS idx_daily_stats_start ON daily_stats(day_start);
+      CREATE TABLE IF NOT EXISTS usage_event_counts (
+        day TEXT NOT NULL,
+        event TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        n INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, event, detail)
+      );
       CREATE INDEX IF NOT EXISTS idx_sessions_last_active ON sessions(last_active);
       CREATE INDEX IF NOT EXISTS idx_reports_session ON reports(session_id);
       CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);
@@ -554,6 +639,28 @@ async function initSchema() {
         FOREIGN KEY (session_id) REFERENCES sessions(session_id)
       );
       CREATE INDEX IF NOT EXISTS idx_curriculum_progress_session ON curriculum_progress(session_id);
+      CREATE TABLE IF NOT EXISTS practice_jobs (
+        job_id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('running', 'done', 'failed', 'cancelled')),
+        requested INTEGER NOT NULL,
+        request TEXT,
+        items TEXT NOT NULL DEFAULT '[]',
+        dropped TEXT NOT NULL DEFAULT '[]',
+        error TEXT,
+        crisis INTEGER NOT NULL DEFAULT 0,
+        turn_used INTEGER NOT NULL DEFAULT 0,
+        lease_owner TEXT,
+        lease_until INTEGER NOT NULL DEFAULT 0,
+        deadline_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (session_id, request_id),
+        FOREIGN KEY (session_id) REFERENCES sessions(session_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_practice_jobs_running ON practice_jobs(status, lease_until);
+      CREATE INDEX IF NOT EXISTS idx_practice_jobs_created ON practice_jobs(created_at);
       -- Daily Debate tables: see the pg block above.
 
       CREATE TABLE IF NOT EXISTS daily_debate_attempts (
@@ -649,6 +756,10 @@ async function initSchema() {
     // block above.
     if (!usageCols.includes('first_token_ms')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN first_token_ms INTEGER DEFAULT NULL');
     if (!usageCols.includes('held_back')) sqliteDb.exec('ALTER TABLE usage ADD COLUMN held_back INTEGER DEFAULT NULL');
+    // The call log's columns — see CALL_LOG_COLUMNS.
+    for (const [name, type] of CALL_LOG_COLUMNS) {
+      if (!usageCols.includes(name)) sqliteDb.exec(`ALTER TABLE usage ADD COLUMN ${name} ${type} DEFAULT NULL`);
+    }
     // daily_debate_attempts.under13_at (D9) — see the pg block above.
     const ddAttemptCols = sqliteDb.prepare('PRAGMA table_info(daily_debate_attempts)').all().map(c => c.name);
     if (!ddAttemptCols.includes('under13_at')) sqliteDb.exec('ALTER TABLE daily_debate_attempts ADD COLUMN under13_at INTEGER DEFAULT NULL');
@@ -715,6 +826,12 @@ function num(v) {
 // lesson_events.unit or reports.resolved_at).
 function numOrNull(v) {
   return v == null ? null : num(v);
+}
+
+// A practice_jobs row with its BIGINT columns as numbers (pg gives strings).
+function practiceJobRow(row) {
+  if (!row) return null;
+  return { ...row, lease_until: num(row.lease_until), deadline_at: num(row.deadline_at), created_at: num(row.created_at), updated_at: num(row.updated_at) };
 }
 
 // Run one mutation and return how many rows it touched (pg rowCount / SQLite
@@ -829,6 +946,19 @@ function streakDay(now = new Date()) {
   return productDay.dayKey(now.getTime());
 }
 
+// The cost of an erased session's usage rows → [[start of product day, usd], …].
+const ERASED_COLUMNS = '(ts, route, kind, cost_usd, status, answered)';
+function erasedCosts(rows) {
+  const days = new Map();
+  for (const r of rows || []) {
+    const usd = num(r.cost_usd);
+    if (!(usd > 0)) continue;
+    const day = productDay.startOfDayMs(num(r.ts));
+    days.set(day, (days.get(day) || 0) + usd);
+  }
+  return [...days];
+}
+
 // ─── Recently erased ids ───
 // A model call still in flight when its session is erased settles its usage
 // row and lesson event afterwards, and neither table has a foreign key to
@@ -903,7 +1033,7 @@ function erasedSince(sessionId, sinceMs) {
 // claudeCall's atomic quota re-check), never on a refused turn. The user's
 // message is still saved to `messages` before that re-check (a transcript,
 // like a turn whose model call failed), which is one reason the `messages`
-// table is no longer read for activity (it is also purged at 90 days and
+// table is no longer read for activity (it is also purged at 30 days and
 // only ever held chat and lesson turns); perDay.userMessages counts it.
 //
 // INSTALL COHORT: a session belongs to the cohort of the product day of its
@@ -917,10 +1047,11 @@ function erasedSince(sessionId, sinceMs) {
 // dN RETAINED: the session has activity on cohort day + N (exactly that
 // product day, as before; not "on or after").
 // Ledger kinds that are never activity: network rows ('session', 'report',
-// 'debate_web_start') and stored photo uploads ('image'). A Daily Debate
-// round ('debate' / 'debate_web') IS activity (plan decision 16). One list, used by every activity test
+// 'debate_web_start'), stored photo uploads ('image') and what erased sessions
+// cost ('erased'). A Daily Debate round ('debate' / 'debate_web') IS activity
+// (plan decision 16). One list, used by every activity test
 // (DAU, cohorts, refusals before first activity).
-const NON_ACTIVITY_KINDS = "('session', 'report', 'image', 'debate_web_start')";
+const NON_ACTIVITY_KINDS = "('session', 'report', 'image', 'erased', 'debate_web_start')";
 const ACTIVITY_USAGE_WHERE = `session_id IS NOT NULL AND status <> 'refused' AND kind NOT IN ${NON_ACTIVITY_KINDS}`;
 const RETENTION_DAYS_N = [1, 7, 30];
 const COHORT_LOOKBACK_DAYS = 30;
@@ -1122,8 +1253,10 @@ function snapshotFromRow(r) {
 
 // ─── Exported async API (same interface as before, but now async) ───
 module.exports = {
-  // 'pg' | 'sqlite' — reported by /api/health and the boot alert.
+  // 'pg' | 'sqlite' — reported by the boot alert.
   driver: USE_PG ? 'pg' : 'sqlite',
+  // What /api/health says about it: nothing in production.
+  healthStore: DEPLOYED ? null : USE_PG ? 'postgres' : 'sqlite',
   initSchema,
   scrubLegacyNames,
   runRaw,
@@ -1181,11 +1314,24 @@ module.exports = {
   //         array takes, so no extra columns are ever returned. With `kind`
   //         set, only rows of that kind are considered (the window is applied
   //         AFTER the filter, so 50 lesson turns never crowd out chat turns).
-  async saveMessage(sessionId, role, content, kind = 'chat') {
+  //   saveMessage(…, { at })  → `at` (ms) is the row's timestamp when given:
+  //         an answer-first reply is done (answer_done) before its card
+  //         finishes streaming, and a question sent meanwhile must read after
+  //         it (getMessages orders by timestamp).
+  async saveMessage(sessionId, role, content, kind = 'chat', { at } = {}) {
     const now = Date.now();
     const k = kind === 'lesson' ? 'lesson' : 'chat';
-    await query('INSERT INTO messages (session_id, role, content, timestamp, kind) VALUES (?, ?, ?, ?, ?)', [sessionId, role, content, now, k]);
+    const ts = Number.isFinite(at) && at > 0 && at <= now ? at : now;
+    await query('INSERT INTO messages (session_id, role, content, timestamp, kind) VALUES (?, ?, ?, ?, ?)', [sessionId, role, content, ts, k]);
     await query('UPDATE sessions SET message_count = message_count + 1, last_active = ? WHERE session_id = ?', [now, sessionId]);
+    return ts;
+  },
+
+  // Takes back the message saveMessage just wrote (`ts` is what it returned):
+  // the model said its writer is under 13.
+  async removeMessage(sessionId, role, ts) {
+    await query('DELETE FROM messages WHERE session_id = ? AND role = ? AND timestamp = ?', [sessionId, role, ts]);
+    await query('UPDATE sessions SET message_count = CASE WHEN message_count > 0 THEN message_count - 1 ELSE 0 END WHERE session_id = ?', [sessionId]);
   },
 
   // ─── Images (v3 image upload) ───
@@ -1217,6 +1363,12 @@ module.exports = {
       'SELECT id, session_id, content_type, file_name, size_bytes, data, created_at FROM images WHERE id = ?',
       [id],
     );
+  },
+
+  // Delete one photo of this session (its reply is finished). True when a row
+  // went; false for an unknown id or another session's.
+  async deleteImage(id, sessionId) {
+    return (await execCount('DELETE FROM images WHERE id = ? AND session_id = ?', [id, sessionId])) > 0;
   },
 
   // Photo re-attach (AUD-10, lib/photoReattach). Contract:
@@ -1575,6 +1727,9 @@ module.exports = {
   //   usageSummarySince does not count it as a call or an error.
   //   `firstTokenMs` / `heldBack` (streamed chat/lesson turns only): see the
   //   schema notes in initSchema.
+  //   The call log's fields (CALL_LOG_COLUMNS) are optional and come from
+  //   lib/claudeCall. `device_hash` is dropped with the session id: a row
+  //   that settles after an erasure, or that never had an id, carries none.
   //   usageSummarySince(tsMs)           → { calls, usd, byRoute: [{ route,
   //                                       calls, usd }], errors: [{ route,
   //                                       error_kind, count }] } for the admin
@@ -1591,12 +1746,19 @@ module.exports = {
       const tsRaw = Number(row.ts);
       const ts = Number.isFinite(tsRaw) && tsRaw > 0 ? Math.round(tsRaw) : Date.now();
       const cost = Number(pick('costUsd', 'cost_usd'));
+      const sessionId = wasErased(pick('sessionId', 'session_id')) ? null : str(pick('sessionId', 'session_id'));
+      const camel = (name) => name.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+      const callLog = CALL_LOG_COLUMNS.map(([name, type]) => {
+        if (name === 'device_hash' && sessionId === null) return null;
+        const value = pick(camel(name), name);
+        return type === 'INTEGER' ? optNonNegInt(value) : str(value);
+      });
+      const columns = ['ts', 'session_id', 'ip_hash', 'route', 'kind', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'status', 'error_kind', 'duration_ms', 'trace_id', 'answered', 'bytes', 'first_token_ms', 'held_back', ...CALL_LOG_COLUMNS.map(([name]) => name)];
       await query(
-        `INSERT INTO usage (ts, session_id, ip_hash, route, kind, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, status, error_kind, duration_ms, trace_id, answered, bytes, first_token_ms, held_back)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO usage (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
         [
           ts,
-          wasErased(pick('sessionId', 'session_id')) ? null : str(pick('sessionId', 'session_id')),
+          sessionId,
           str(pick('ipHash', 'ip_hash')),
           str(row.route, 'unknown'),
           str(row.kind, 'unknown'),
@@ -1614,6 +1776,7 @@ module.exports = {
           optInt(row.bytes),
           optNonNegInt(pick('firstTokenMs', 'first_token_ms')),
           flag(pick('heldBack', 'held_back')),
+          ...callLog,
         ],
       );
       return true;
@@ -1721,7 +1884,7 @@ module.exports = {
   // Definitions:
   //   DAU / WAU        distinct sessions with ACTIVITY that day / anywhere in
   //                    the window (usage ∪ lesson_events, refusals excluded).
-  //   userMessages     messages.role = 'user' rows that day (the 90-day
+  //   userMessages     messages.role = 'user' rows that day (the 30-day
   //                    transcript table; informational only).
   //   errors/topErrors usage rows with status other than 'ok' and
   //                    'refused', except error_kind 'client_abort' (a
@@ -1925,6 +2088,27 @@ module.exports = {
     return purgeBatched('purgeDailyStatsBefore', 'daily_stats', 'day', 'day_start < ?', [num(tsMs)]);
   },
 
+  // ─── Usage event counts (docs/r2-fixes/EVENTS.md) ───
+  //   addUsageEventCounts(day, [{ event, detail, n }]) → adds to that UTC
+  //     day's counts. One statement: all of a batch is stored, or none. Rows
+  //     go in one fixed order, whatever the batch's: in Postgres two batches
+  //     that lock the same rows in different orders can deadlock.
+  //   purgeUsageEventsBefore(tsMs) → rows of UTC days that ended by tsMs.
+  async addUsageEventCounts(day, counts) {
+    if (!counts.length) return;
+    const key = (c) => `${c.event}|${c.detail}`;
+    const ordered = [...counts].sort((a, b) => (key(a) < key(b) ? -1 : 1));
+    await query(
+      `INSERT INTO usage_event_counts (day, event, detail, n) VALUES ${ordered.map(() => '(?, ?, ?, ?)').join(', ')}
+       ON CONFLICT (day, event, detail) DO UPDATE SET n = usage_event_counts.n + excluded.n`,
+      ordered.flatMap((c) => [day, c.event, c.detail, c.n]),
+    );
+  },
+
+  async purgeUsageEventsBefore(tsMs) {
+    return purgeBatched('purgeUsageEventsBefore', 'usage_event_counts', 'day', 'day < ?', [new Date(num(tsMs)).toISOString().slice(0, 10)]);
+  },
+
   // ─── Data retention (minors' data is not kept forever) ───
   // Batched deletes for the retention scheduler. Each purge* helper deletes
   // rows OLDER than `tsMs` (strict <) in batches of 1000 and returns the
@@ -1950,6 +2134,7 @@ module.exports = {
   //                                  product day, because a restart still
   //                                  reads today's rows back
   //   purgeLessonEventsBefore(tsMs)  lesson_events.ts < tsMs
+  //   purgePracticeJobsBefore(tsMs)  practice_jobs.created_at < tsMs
   //   inactiveSessionIds(beforeTsMs, limit = 200)
   //                                  → session ids with last_active < before,
   //                                    least-recent first, so the scheduler
@@ -1981,6 +2166,10 @@ module.exports = {
 
   async purgeLessonEventsBefore(tsMs) {
     return purgeBatched('purgeLessonEventsBefore', 'lesson_events', 'id', 'ts < ?', [num(tsMs)]);
+  },
+
+  async purgePracticeJobsBefore(tsMs) {
+    return purgeBatched('purgePracticeJobsBefore', 'practice_jobs', 'job_id', 'created_at < ?', [num(tsMs)]);
   },
 
   // ─── Daily Debate (lib/dailyDebateRoutes.js) ───
@@ -2318,6 +2507,76 @@ module.exports = {
     }
   },
 
+  // ─── Practice jobs (lib/practice/jobs.js) ───
+  // Every write but the insert is one conditional UPDATE, and says whether it
+  // changed the row: only the process that holds the lease of a running job
+  // can write to it, and a claim works only on a lease that is over.
+  /** → true when the row is new; false when this request already made one. */
+  async createPracticeJob({ jobId, sessionId, requestId, requested, request, owner, leaseUntil, deadlineAt, now }) {
+    return (await execCount(
+      `INSERT INTO practice_jobs (job_id, session_id, request_id, status, requested, request, lease_owner, lease_until, deadline_at, created_at, updated_at)
+       VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id, request_id) DO NOTHING`,
+      [jobId, sessionId, requestId, requested, request, owner, leaseUntil, deadlineAt, now, now],
+    )) > 0;
+  },
+
+  async getPracticeJob(jobId) {
+    return practiceJobRow(await queryOne('SELECT * FROM practice_jobs WHERE job_id = ?', [jobId]));
+  },
+
+  async findPracticeJob(sessionId, requestId) {
+    return practiceJobRow(await queryOne('SELECT * FROM practice_jobs WHERE session_id = ? AND request_id = ?', [sessionId, requestId]));
+  },
+
+  async claimPracticeJob(jobId, owner, now, leaseUntil) {
+    return (await execCount(
+      "UPDATE practice_jobs SET lease_owner = ?, lease_until = ?, updated_at = ? WHERE job_id = ? AND status = 'running' AND lease_until < ?",
+      [owner, leaseUntil, now, jobId, now],
+    )) > 0;
+  },
+
+  async renewPracticeJob(jobId, owner, leaseUntil) {
+    return (await execCount(
+      "UPDATE practice_jobs SET lease_until = ? WHERE job_id = ? AND lease_owner = ? AND status = 'running'",
+      [leaseUntil, jobId, owner],
+    )) > 0;
+  },
+
+  async releasePracticeJob(jobId, owner, turnUsed) {
+    return (await execCount(
+      "UPDATE practice_jobs SET lease_owner = NULL, lease_until = 0, turn_used = ? WHERE job_id = ? AND lease_owner = ? AND status = 'running'",
+      [turnUsed ? 1 : 0, jobId, owner],
+    )) > 0;
+  },
+
+  async savePracticeJob(jobId, owner, { items, dropped, turnUsed, leaseUntil, now }) {
+    return (await execCount(
+      "UPDATE practice_jobs SET items = ?, dropped = ?, turn_used = ?, lease_until = ?, updated_at = ? WHERE job_id = ? AND lease_owner = ? AND status = 'running'",
+      [items, dropped, turnUsed ? 1 : 0, leaseUntil, now, jobId, owner],
+    )) > 0;
+  },
+
+  async finishPracticeJob(jobId, owner, { status, error, crisis, now }) {
+    return (await execCount(
+      "UPDATE practice_jobs SET status = ?, error = ?, crisis = ?, request = NULL, lease_owner = NULL, lease_until = 0, updated_at = ? WHERE job_id = ? AND lease_owner = ? AND status = 'running'",
+      [status, error, crisis ? 1 : 0, now, jobId, owner],
+    )) > 0;
+  },
+
+  /** Any process may cancel, for the session that owns the job. */
+  async cancelPracticeJob(jobId, sessionId, now) {
+    return (await execCount(
+      "UPDATE practice_jobs SET status = 'cancelled', request = NULL, lease_owner = NULL, lease_until = 0, updated_at = ? WHERE job_id = ? AND session_id = ? AND status = 'running'",
+      [now, jobId, sessionId],
+    )) > 0;
+  },
+
+  /** Running jobs nobody is working on, oldest first. */
+  async idlePracticeJobs(now, limit) {
+    const rows = await query("SELECT job_id FROM practice_jobs WHERE status = 'running' AND lease_until < ? ORDER BY created_at LIMIT ?", [now, limit]);
+    return rows.map((r) => r.job_id);
+  },
+
   // ─── Health ───
   // ping() → true when `SELECT 1` answers within 2 s, false otherwise (error
   // or timeout). Never throws — it exists for the health endpoint, which must
@@ -2353,10 +2612,13 @@ module.exports = {
   // (initSchema drops it) — probe for those first so a DELETE against
   // a missing table never aborts the transaction. The usage ledger and the
   // lesson_events funnel are session-keyed too, so they are part of the
-  // cascade. Returns the per-table row counts for an auditable receipt.
+  // cascade. What the erased calls cost stays, as one total per product day
+  // with nothing in it but the day and the dollars (erasedCosts): the day's
+  // and the month's caps are read back from the ledger after a restart
+  // (sumCostSince). Returns the per-table row counts for an auditable receipt.
   async deleteSession(sessionId) {
     // Child tables first (FK order), then the parent `sessions` row.
-    const base = ['daily_debate_rounds', 'daily_debate_attempts', 'messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress'];
+    const base = ['daily_debate_rounds', 'daily_debate_attempts', 'messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'practice_jobs'];
     const optional = ['xp_ledger', 'progression', 'student_memory'];
     noteErased(sessionId);
 
@@ -2388,8 +2650,13 @@ module.exports = {
         }
         const deleted = {};
         for (const t of [...present, ...base, 'sessions']) {
-          const r = await client.query(`DELETE FROM ${t} WHERE session_id = $1`, [sessionId]);
+          const r = await client.query(`DELETE FROM ${t} WHERE session_id = $1${t === 'usage' ? ' RETURNING ts, cost_usd' : ''}`, [sessionId]);
           deleted[t] = r.rowCount;
+          if (t !== 'usage') continue;
+          for (const [day, usd] of erasedCosts(r.rows)) {
+            const added = await client.query("UPDATE usage SET cost_usd = cost_usd + $1 WHERE kind = 'erased' AND ts = $2", [usd, day]);
+            if (!added.rowCount) await client.query(`INSERT INTO usage ${ERASED_COLUMNS} VALUES ($1, 'erased', 'erased', $2, 'ok', 0)`, [day, usd]);
+          }
         }
         await client.query('COMMIT');
         noteErasureEnded(sessionId, true);
@@ -2414,6 +2681,15 @@ module.exports = {
     const deleted = {};
     const txn = sqliteDb.transaction(() => {
       for (const t of order) {
+        if (t === 'usage') {
+          const rows = sqliteDb.prepare('DELETE FROM usage WHERE session_id = ? RETURNING ts, cost_usd').all(sessionId);
+          deleted.usage = rows.length;
+          for (const [day, usd] of erasedCosts(rows)) {
+            const added = sqliteDb.prepare("UPDATE usage SET cost_usd = cost_usd + ? WHERE kind = 'erased' AND ts = ?").run(usd, day);
+            if (!added.changes) sqliteDb.prepare(`INSERT INTO usage ${ERASED_COLUMNS} VALUES (?, 'erased', 'erased', ?, 'ok', 0)`).run(day, usd);
+          }
+          continue;
+        }
         const info = sqliteDb.prepare(`DELETE FROM ${t} WHERE session_id = ?`).run(sessionId);
         deleted[t] = info.changes;
       }

@@ -25,6 +25,12 @@ public final class StreakStore {
     /// before this field existed (treated as not fresh).
     public private(set) var lastUpdatedAt: Date?
 
+    /// Off with study days (`R2Flag.studyDays`): the server's number is
+    /// still cached for a build that shows it, but nothing here says there is
+    /// one, so no screen, reminder or Lock Screen card can draw it, warn
+    /// about it or say it ended.
+    @ObservationIgnored public var showsStreak = true
+
     @ObservationIgnored private let defaults: UserDefaults
     private enum Key {
         static let current = "engagement.streak.current"
@@ -56,7 +62,7 @@ public final class StreakStore {
     /// Live Activity's "Streak ends in" countdown and Home all see the streak
     /// alive on the day it is most at risk.
     public var isCurrentFresh: Bool {
-        Self.isFresh(current: current, stamp: lastUpdatedAt, now: Date(), calendar: .current)
+        showsStreak && Self.isFresh(current: current, stamp: lastUpdatedAt, now: Date(), calendar: .current)
     }
 
     /// `isCurrentFresh` with the clock and calendar explicit: alive while
@@ -129,7 +135,7 @@ public final class StreakStore {
     public var displayed: Int { displayed(now: Date()) }
 
     public func displayed(now: Date) -> Int {
-        isLapsed(now: now) ? 0 : current
+        !showsStreak || isLapsed(now: now) ? 0 : current
     }
 
     /// A streak Home may say is alive: confirmed recently enough
@@ -144,7 +150,7 @@ public final class StreakStore {
     /// so the line shows once per lapse). Nil while the streak is alive,
     /// in its grace day, or was a single day.
     public func endedStreak(now: Date = Date()) -> EndedStreak? {
-        guard isLapsed(now: now), current >= 2, let deadline = saveDeadline else { return nil }
+        guard showsStreak, isLapsed(now: now), current >= 2, let deadline = saveDeadline else { return nil }
         return EndedStreak(days: current, lapsedAt: deadline)
     }
 

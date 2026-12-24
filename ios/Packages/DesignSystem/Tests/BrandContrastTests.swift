@@ -154,6 +154,20 @@ struct BrandContrastTests {
         #expect(BrandNight.accentText == NightPalette.accentText)
         #expect(BrandNight.successText == NightPalette.successText)
         #expect(BrandNight.errorText == NightPalette.errorText)
+        #expect(BrandNight.placeholder == NightPalette.ink3)
+    }
+
+    @Test("A placeholder is dimmer than typed text and the labels, and at least 4.5:1 in its field")
+    func placeholder() {
+        for variant in Self.iPhoneVariants {
+            for (name, quad) in Self.surfaces {
+                let field = Self.shade(quad, variant)
+                let ratio = Self.contrast(Self.shade(BrandNight.placeholder, variant), field)
+                #expect(ratio >= Self.minimum, "\(name) \(variant): \(Self.ratio(ratio))")
+                #expect(ratio < Self.contrast(Self.shade(BrandNight.textSecondary, variant), field))
+                #expect(ratio < Self.contrast(Self.shade(BrandNight.text, variant), field))
+            }
+        }
     }
 
     @Test("The iPhone's values, as drawn: Night's dark column, and its Increase Contrast column")
@@ -168,6 +182,7 @@ struct BrandContrastTests {
             ("accentText", BrandNight.accentText, 0xA5B4FC, 0xC7D2FE),
             ("successText", BrandNight.successText, 0x6EE7A8, 0xA7F3D0),
             ("errorText", BrandNight.errorText, 0xFCA5A5, 0xFECACA),
+            ("placeholder", BrandNight.placeholder, 0x959DCB, 0xC3C8EA),
         ]
         for (name, quad, dark, darkHC) in expected {
             let drawn = quad.shade(BrandNight.iPhoneVariant(increasedContrast: false))

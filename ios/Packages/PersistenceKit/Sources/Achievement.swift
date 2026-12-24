@@ -19,6 +19,13 @@ public struct Achievement: Identifiable, Equatable, Sendable, Hashable {
         self.howToEarn = howToEarn ?? detail
         self.symbol = symbol
     }
+
+    /// The ids of the effort achievements (`EffortAchievement` in
+    /// StudyFeature) start with this. They are not in the catalog.
+    public static let effortPrefix = "effort."
+
+    /// What an effort achievement says happened. Nil for the older ones.
+    public var effortDetail: String? { id.hasPrefix(Self.effortPrefix) ? detail : nil }
 }
 
 /// The fixed catalog of achievements + the stable string ids used to award them.

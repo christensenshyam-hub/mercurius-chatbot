@@ -5,7 +5,9 @@ import NetworkingKit
 
 /// The engagement hub — streak and achievements in one sheet.
 /// Presented from the chat header's streak chip. (Named `ProgressHubView` to
-/// avoid clashing with SwiftUI's built-in `ProgressView`.)
+/// avoid clashing with SwiftUI's built-in `ProgressView`.) Where the student
+/// has a Progress tab with study days, that tab is the one screen and holds
+/// `ProgressHubSections`.
 public struct ProgressHubView: View {
     private let streakStore: StreakStore
     private let achievementStore: AchievementStore
@@ -56,32 +58,12 @@ public struct ProgressHubView: View {
             ScrollView {
                 VStack(spacing: BrandSpacing.xl) {
                     // Streak hero leads the profile.
-                    StreakHeroView(streakStore: streakStore)
-
-                    // Earned and not-yet-earned certificates, with what's
-                    // left (a push to the list).
-                    if let certificates, !certificates.kinds.isEmpty {
-                        CertificatesHubRow(center: certificates)
-                    }
-
-                    // XP / level surface — present only when explicitly enabled
-                    // (client + server flags). Off by default, so the profile
-                    // shows streak + achievements with no holes.
-                    if let gamificationStore, gamificationStore.enabled {
-                        section("Your XP") {
-                            ProgressCard(store: gamificationStore)
-                            RecentCreditsView(store: gamificationStore)
-                        }
-                    }
-
-                    // These two already render their own section header, so
-                    // they're shown bare (wrapping them in section() would double
-                    // the title).
-                    AchievementsGalleryView(store: achievementStore)
-                    RemindersSection(store: reminderStore, scheduler: scheduler,
-                                     streakStore: streakStore, nextLessonId: nextLessonId,
-                                     showsDailyDebate: showsDailyDebate,
-                                     onDailyDebateEnabled: onDailyDebateEnabled)
+                    if streakStore.showsStreak { StreakHeroView(streakStore: streakStore) }
+                    ProgressHubSections(
+                        streakStore: streakStore, achievementStore: achievementStore, reminderStore: reminderStore,
+                        scheduler: scheduler, gamificationStore: gamificationStore, nextLessonId: nextLessonId,
+                        certificates: certificates,
+                        showsDailyDebate: showsDailyDebate, onDailyDebateEnabled: onDailyDebateEnabled)
                 }
                 .padding(BrandSpacing.lg)
             }
@@ -93,6 +75,78 @@ public struct ProgressHubView: View {
                         .font(BrandFont.roundedBodyEmphasized)
                         .foregroundStyle(BrandColor.accentText)
                 }
+            }
+        }
+    }
+}
+
+/// Everything in the hub under the streak: certificates, XP when it is on,
+/// achievements and reminders. It needs a `NavigationStack` around it (the
+/// certificates push).
+public struct ProgressHubSections: View {
+    private let streakStore: StreakStore
+    private let achievementStore: AchievementStore
+    private let reminderStore: ReminderStore
+    private let scheduler: NotificationScheduler
+    private let gamificationStore: GamificationStore?
+    private let nextLessonId: String?
+    private let certificates: CertificateCenter?
+    /// The Daily Debate reminder (see `ProgressHubView`).
+    private let showsDailyDebate: Bool
+    private let onDailyDebateEnabled: (@MainActor () -> Void)?
+
+    public init(
+        streakStore: StreakStore,
+        achievementStore: AchievementStore,
+        reminderStore: ReminderStore,
+        scheduler: NotificationScheduler,
+        gamificationStore: GamificationStore? = nil,
+        nextLessonId: String? = nil,
+        certificates: CertificateCenter? = nil,
+        showsDailyDebate: Bool = false,
+        onDailyDebateEnabled: (@MainActor () -> Void)? = nil
+    ) {
+        self.streakStore = streakStore
+        self.achievementStore = achievementStore
+        self.reminderStore = reminderStore
+        self.scheduler = scheduler
+        self.gamificationStore = gamificationStore
+        self.nextLessonId = nextLessonId
+        self.certificates = certificates
+        self.showsDailyDebate = showsDailyDebate
+        self.onDailyDebateEnabled = onDailyDebateEnabled
+    }
+
+    public var body: some View {
+        VStack(spacing: BrandSpacing.xl) {
+            // Earned and not-yet-earned certificates, with what's
+            // left (a push to the list).
+            if let certificates, !certificates.kinds.isEmpty {
+                CertificatesHubRow(center: certificates)
+            }
+
+            // XP / level surface — present only when explicitly enabled
+            // (client + server flags). Off by default, so the profile
+            // shows streak + achievements with no holes.
+            if let gamificationStore, gamificationStore.enabled {
+                section("Your XP") {
+                    ProgressCard(store: gamificationStore, showsStreak: streakStore.showsStreak)
+                    RecentCreditsView(store: gamificationStore)
+                }
+            }
+
+            // These two already render their own section header, so
+            // they're shown bare (wrapping them in section() would double
+            // the title).
+            if achievementStore.gallery != .empty { AchievementsGalleryView(store: achievementStore) }
+            // The Daily Debate reminder stays when the lesson and streak ones
+            // are retired: whoever turned it on must be able to turn it off.
+            if !scheduler.isRetired || showsDailyDebate {
+                RemindersSection(store: reminderStore, scheduler: scheduler,
+                                 streakStore: streakStore, nextLessonId: nextLessonId,
+                                 offersLessonReminders: !scheduler.isRetired,
+                                 showsDailyDebate: showsDailyDebate,
+                                 onDailyDebateEnabled: onDailyDebateEnabled)
             }
         }
     }

@@ -325,7 +325,7 @@ describe('streaks and stats', () => {
 
 describe('fixed safety copy', () => {
   test('the privacy and under-13 notices say what SAFETY CORE rules 5 and 8 say', () => {
-    assert.match(dd.PRIVACY_NOTICE_COPY, /90 days/);
+    assert.match(dd.PRIVACY_NOTICE_COPY, /30 days/);
     assert.match(dd.PRIVACY_NOTICE_COPY, /Anthropic/);
     assert.match(dd.PRIVACY_NOTICE_COPY, /Delete my data/);
     assert.match(dd.UNDER13_COPY, /13 and up/);

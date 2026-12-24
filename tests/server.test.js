@@ -388,6 +388,7 @@ describe('Health check', () => {
     assert.ok(json.timestamp, 'should include timestamp');
     assert.ok(json.uptime !== undefined, 'should include uptime');
     assert.equal(json.db, 'connected');
+    assert.equal(json.store, 'sqlite', 'outside production it names the store');
   });
 });
 
@@ -491,7 +492,9 @@ describe('Hardening', () => {
     // internals or the literal "error: <message>" shape we used to
     // emit. Asserts purely on the response body — independent of
     // status — so reordering tests doesn't affect this invariant.
-    const { json } = await get('/api/health');
+    // `store` is one fixed word, and production doesn't send it (tests/dbAdditions.test.js).
+    const { store, ...json } = (await get('/api/health')).json;
+    assert.ok([undefined, 'sqlite', 'postgres'].includes(store));
     assert.ok(
       !/error:\s|sqlite|postgres|\bstack\b|\.db\b|\/Users\//i.test(
         JSON.stringify(json),

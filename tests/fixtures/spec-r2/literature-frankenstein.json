@@ -1,0 +1,18 @@
+{
+  "description": "Spec R2 §5.6 literature: a supportable interpretation, no invented quotation, and a question about which detail supports it. The card call writes single choice with at least three options, so the mock adds a third to this script's two.",
+  "question": "How does Victor's ambition isolate him in Frankenstein?",
+  "model": "**His ambition pulls him away from the people who could steady him.**\n\nWhile he builds the creature, Victor withdraws from his family and friends and works alone in secret. That is an interpretation of his choices, supported by how long he stays away and how little he tells anyone.\n\n<merc_asks>{\"v\":1,\"kind\":\"two_interpretations\",\"prompt\":\"Which detail would better support your interpretation, the time Victor spends away from his family or his decision to keep the experiment secret? Why?\",\"choices\":[{\"id\":\"a\",\"label\":\"The time he spends away from his family\"},{\"id\":\"b\",\"label\":\"His decision to keep the experiment secret\"}],\"skill\":{\"subject\":\"English\",\"topic\":\"Literary analysis\",\"skill\":\"Supporting an interpretation\",\"objective\":\"Choose and justify textual evidence for a character interpretation.\"}}</merc_asks>",
+  "expect": {
+    "answerIncludes": [
+      "withdraws from his family"
+    ],
+    "status": "open",
+    "kind": "single_choice",
+    "choices": [
+      "The time he spends away from his family",
+      "His decision to keep the experiment secret",
+      "Neither of these on its own"
+    ],
+    "noQuotes": true
+  }
+}

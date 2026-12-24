@@ -16,6 +16,8 @@ public struct SettingsView: View {
     @State private var model: SettingsViewModel
     @State private var showDeleteConfirm = false
     @State private var showCopied = false
+    @State private var showClearStudy = false
+    @State private var undoFailed = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     // Alerts are driven by view-local copies of the model's error text so a
     // pushed `PrivacyChoicesView` can show its own alert without this
@@ -46,6 +48,12 @@ public struct SettingsView: View {
                     // flag is on, so the default Settings screen is unchanged.
                     if GamificationFlag.clientEnabled {
                         nudgesSection
+                    }
+                    if model.coachAvailable {
+                        chatsSection
+                    }
+                    if let study = model.studyControls {
+                        studySection(study)
                     }
                     sessionSection
                     privacySection
@@ -85,7 +93,7 @@ public struct SettingsView: View {
                 Button("Cancel", role: .cancel) { }
                 Button("Delete", role: .destructive, action: deleteData)
             } message: {
-                Text("This erases your chats, lessons, streak and progress on this device and on our server, and gives you a new anonymous ID. This can't be undone.")
+                Text(PrivacyDraftCopy.deleteAlert(studyAlso: model.studyControls != nil, showsStreak: model.showsStreak))
             }
             .modifier(DeleteFailureAlert(
                 message: $deleteFailure,
@@ -156,6 +164,68 @@ public struct SettingsView: View {
         }
     }
 
+    /// Spec R2: the explicit "Start new chats with" preference.
+    private var chatsSection: some View {
+        Section {
+            Picker("Start new chats with", selection: $model.tutoringDefault) {
+                ForEach(TutoringStyle.allCases, id: \.self) { style in
+                    Text(TutoringPreferenceStore.title(for: style)).tag(style)
+                }
+            }
+            .tint(BrandColor.accentText)
+            .accessibilityIdentifier("settings.tutoringDefault")
+        } header: {
+            Text("Chats")
+                .nightSectionCaption()
+        } footer: {
+            Text(Self.tutoringFooter)
+                .nightSectionCaption()
+        }
+    }
+
+    /// Spec R2 Pass 3: saving study topics, and clearing them (separate).
+    private func studySection(_ study: SettingsViewModel.StudyControls) -> some View {
+        Section {
+            Toggle("Save topics for practice", isOn: Binding(get: { study.isOn() }, set: { study.setOn($0) }))
+                .tint(BrandColor.accent)
+                .accessibilityIdentifier("settings.saveTopics")
+            if study.hasSaved() {
+                Button("Clear saved topics", role: .destructive) { showClearStudy = true }
+                    .foregroundStyle(BrandColor.errorText)
+                    .accessibilityIdentifier("settings.clearTopics")
+            } else if study.canUndoClear() {
+                UndoRow("Saved topics cleared.") { undoFailed = !study.undoClear() }
+            }
+        } header: {
+            Text("Study")
+                .nightSectionCaption()
+        } footer: {
+            Text(PrivacyDraftCopy.studyFooter)
+                .nightSectionCaption()
+        }
+        .alert("Clear saved topics?", isPresented: $showClearStudy) {
+            Button("Cancel", role: .cancel) {}
+            Button("Clear", role: .destructive) { study.clear() }
+        } message: {
+            Text(Self.clearStudyMessage(studyDays: model.keepsStudyDays))
+        }
+        .alert("That didn't save on this device, so your topics are still cleared. Try again.",
+               isPresented: $undoFailed) { Button("OK", role: .cancel) {} }
+    }
+
+    /// `studyDays`: they and what was earned go too.
+    static func clearStudyMessage(studyDays: Bool) -> String {
+        "This deletes every saved topic, practice result\(studyDays ? ", study day" : "") and unfinished practice "
+            + "on this device\(studyDays ? ", and what you earned" : ""). "
+            + "Your chats aren't touched. You can undo this right after, but not once you practice, save a topic, "
+            + "answer or correct Merc, delete a chat or leave the app."
+    }
+
+    static let tutoringFooter =
+        "Answer first: Merc gives the answer, then asks one quick question about how it works. "
+        + "Guide me first: Merc helps you work it out before showing the answer. "
+        + "To switch one chat, tap its mode at the top of that chat."
+
     @ViewBuilder
     private var sessionSection: some View {
         Section {
@@ -180,6 +250,7 @@ public struct SettingsView: View {
                                 Text(showCopied ? "Copied" : "Copy")
                             }
                             .font(BrandFont.caption)
+                            .tapTarget()
                         }
                     }
                     .buttonStyle(.borderless)
@@ -188,13 +259,15 @@ public struct SettingsView: View {
                     .tint(BrandColor.accentText)
                     .disabled(!model.canCopySessionId)
                     .accessibilityLabel("Copy session ID")
+                    .accessibilityHint("Copies the whole ID")
                 }
-                Text(model.sessionId.isEmpty ? "—" : model.sessionId)
+                // The end of it only; Copy has the whole ID (`SessionIDMask`).
+                Text(model.maskedSessionId)
                     .font(BrandFont.mono)
                     .foregroundStyle(BrandColor.textSecondary)
-                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Session identifier: \(model.sessionId)")
+                    .accessibilityLabel(model.spokenSessionId)
+                    .accessibilityIdentifier("settings.sessionId")
             }
             .padding(.vertical, BrandSpacing.xxs)
 #if os(iOS)
@@ -223,7 +296,7 @@ public struct SettingsView: View {
             Text("Session")
                 .nightSectionCaption()
         } footer: {
-            Text("Deleting your data erases your chats, lessons, streak and progress on this device and on our server right away, and gives you a new anonymous ID. Your session ID is the only thing that links this device to your data — copy it if you ever need to contact us about it.")
+            Text(PrivacyDraftCopy.deleteFooter(showsStreak: model.showsStreak))
                 .nightSectionCaption()
         }
     }
@@ -250,11 +323,18 @@ public struct SettingsView: View {
             LabeledRow(title: "Version", value: "\(model.appVersion) (\(model.buildNumber))")
 
             NavigationLink {
-                HowMercuriusTeachesView()
+                HowMercuriusTeachesView(answersFirst: model.coachAvailable)
             } label: {
                 Text("How Mercurius teaches")
             }
             .accessibilityIdentifier("settings.howItTeaches")
+
+            NavigationLink {
+                MercLimitsPage()
+            } label: {
+                Text(MercLimits.title)
+            }
+            .accessibilityIdentifier("settings.limits")
 
             if let faq = URL(string: "https://trymercurius.com/support") {
                 Link("Help & FAQ", destination: faq)

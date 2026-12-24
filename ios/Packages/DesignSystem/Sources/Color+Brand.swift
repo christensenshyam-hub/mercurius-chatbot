@@ -97,6 +97,9 @@ public enum BrandColor {
     /// Opaque: Night's hairline flattened over a surface.
     public static let border = Night.border
 
+    /// A field's example text: dimmer than what is typed over it.
+    public static let placeholder = Night.ink3
+
     /// Night's red and green fills, adaptive on the Mac.
     public static let error = Night.error
 
@@ -109,11 +112,16 @@ public enum BrandColor {
     /// Night's hairline flattened over a surface (opaque).
     public static let border = night(BrandNight.border)
 
+    /// A field's example text: dimmer than what is typed over it, and still
+    /// 4.5:1 on every surface a field sits on.
+    public static let placeholder = night(BrandNight.placeholder)
+
     /// Red for fills and strokes. For text or a glyph, use `errorText`.
     public static let error = Color(red: 0xEF / 255, green: 0x44 / 255, blue: 0x44 / 255)
 
     /// Red for text and state glyphs (a failed reply's reason, a wrong
-    /// answer's mark): Night's red 300.
+    /// answer's mark) and for every destructive button's label: Night's red
+    /// 300. (The system draws its own red in alerts, menus and swipes.)
     public static let errorText = night(BrandNight.errorText)
 
     /// Green for fills and strokes. For text or a glyph, use `successText`.
@@ -141,6 +149,7 @@ enum BrandNight {
 
     static let text = NightPalette.ink
     static let textSecondary = NightPalette.ink2
+    static let placeholder = NightPalette.ink3
 
     static let accentText = NightPalette.accentText
     static let successText = NightPalette.successText

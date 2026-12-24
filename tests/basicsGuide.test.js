@@ -202,12 +202,12 @@ describe('content rules', () => {
   });
 
   test('one fixed privacy answer, built from APP FACTS, and no comfort the facts don\'t give (UX review 2026-10-22)', () => {
-    const answer = 'I only know what you type here. The app has no accounts, so it doesn\'t know your name. What you type goes to this app\'s server, and to Anthropic, the company that makes the AI behind me. The app keeps your chats for up to 90 days. Anyone who opens this app on your device can see them. "Delete my data & start over" in Settings erases them.';
+    const answer = 'I only know what you type here. The app has no accounts, so it doesn\'t know your name. What you type goes to this app\'s server, and to Anthropic, the company that makes the AI behind me. The app keeps your chats for up to 30 days, and a reply you report for 180. Anyone who opens this app on your device can see them. "Delete my data & start over" in Settings erases them.';
     assert.ok(BASICS_PROMPT.includes(`"${answer}"`), 'the answer, word for word');
     assert.match(BASICS_PROMPT, /"Is this safe\?", "Will it know who I am\?", "Do you keep what I type\?" or "Can my family see it\?": give this answer, word for word/);
     assert.match(BASICS_PROMPT, /never say no one reads, sees or checks their chats, and never call the app private, secure or completely safe/);
     // Every fact in it is one APP FACTS states (a change there must change this answer too).
-    for (const fact of ['up to 90 days', 'to Anthropic', 'No accounts', 'Delete my data & start over', 'random ID, no name']) {
+    for (const fact of ['up to 30 days', 'to Anthropic', 'No accounts', 'Delete my data & start over', 'random ID, no name']) {
       assert.ok(APP_FACTS.includes(fact), `APP FACTS still says "${fact}"`);
     }
     for (const sentence of answer.split(/(?<=\.)\s+/)) {

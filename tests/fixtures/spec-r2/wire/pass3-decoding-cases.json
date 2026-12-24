@@ -1,0 +1,146 @@
+{
+  "description": "Spec R2 Pass 3 client decoding fixtures (spec §9: old and new formats, malformed metadata, unknown fields). Synthetic payloads, never production data. Read by ios/Packages/NetworkingKit/Tests/PracticePlanDecodingFixtureTests.swift; each case says what the iOS client must make of the payload. plan_items: 'entries' is how many plan entries the request had; 'ids' are the items kept, in order, 'planIndexes' the entry each was filed under (an item is never guessed onto an entry). coach_skill: what the study bank may save from an answer's card ('savable' = bankEligible AND a usable skill); 'status' is the card (open / unavailable / none / ignored): bank metadata the client can't read loses only the save, never the card.",
+  "plan_items": [
+    {
+      "name": "pass3: two entries, every item tagged, server extras (plan summary, basis, skill, requested, repaired) ignored",
+      "entries": 2,
+      "payload": {"items": [
+        {"itemToken": "t.aaaaaaaa", "itemId": "i1", "origin": "practice", "responseType": "numeric", "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?", "unit": "mol H₂O", "genVersion": 1, "planIndex": 0, "skill": {"version": 1, "subject": "Chemistry", "topic": "Stoichiometry", "skill": "Limiting reactants", "objective": "x"}},
+        {"itemToken": "t.bbbbbbbb", "itemId": "i2", "origin": "practice", "responseType": "single_choice", "question": "What is the derivative of cos(3x²)?", "choices": [{"id": "a", "label": "−sin(3x²)"}, {"id": "b", "label": "−6x sin(3x²)"}, {"id": "c", "label": "6x sin(3x²)"}], "genVersion": 1, "planIndex": 1}
+      ], "short": false, "requested": 2, "repaired": false, "plan": [{"requested": 1, "returned": 1}, {"requested": 1, "returned": 1}], "basis": "saved"},
+      "expect": {"ids": ["i1", "i2"], "planIndexes": [0, 1], "short": false, "noKey": true}
+    },
+    {
+      "name": "test mode: origin test comes through unchanged",
+      "entries": 1,
+      "payload": {"items": [{"itemToken": "t.cccccccc", "itemId": "i3", "origin": "test", "responseType": "numeric", "question": "Q3", "planIndex": 0}], "short": false},
+      "expect": {"ids": ["i3"], "planIndexes": [0], "origins": ["test"]}
+    },
+    {
+      "name": "old format (a Pass 2 server's items, no planIndex) for a one-entry plan: all taken by that entry",
+      "entries": 1,
+      "payload": {"items": [
+        {"itemToken": "t.dddddddd", "itemId": "i4", "origin": "practice", "responseType": "numeric", "question": "Q4"},
+        {"itemToken": "t.eeeeeeee", "itemId": "i5", "origin": "practice", "responseType": "numeric", "question": "Q5"}
+      ], "short": false, "requested": 2, "repaired": false},
+      "expect": {"ids": ["i4", "i5"], "planIndexes": [0, 0]}
+    },
+    {
+      "name": "old format for a three-entry plan: untagged items are never guessed onto an entry",
+      "entries": 3,
+      "payload": {"items": [
+        {"itemToken": "t.ffffffff", "itemId": "i6", "origin": "practice", "responseType": "numeric", "question": "Q6"}
+      ], "short": false},
+      "expect": {"ids": [], "planIndexes": []}
+    },
+    {
+      "name": "malformed planIndex: a string, a fraction, negative, past the last entry, null (each item dropped on its own)",
+      "entries": 2,
+      "payload": {"items": [
+        {"itemToken": "t.g1111111", "itemId": "g1", "origin": "practice", "responseType": "numeric", "question": "G1", "planIndex": "0"},
+        {"itemToken": "t.g2222222", "itemId": "g2", "origin": "practice", "responseType": "numeric", "question": "G2", "planIndex": 1.5},
+        {"itemToken": "t.g3333333", "itemId": "g3", "origin": "practice", "responseType": "numeric", "question": "G3", "planIndex": -1},
+        {"itemToken": "t.g4444444", "itemId": "g4", "origin": "practice", "responseType": "numeric", "question": "G4", "planIndex": 2},
+        {"itemToken": "t.g5555555", "itemId": "g5", "origin": "practice", "responseType": "numeric", "question": "G5", "planIndex": null},
+        {"itemToken": "t.g6666666", "itemId": "g6", "origin": "practice", "responseType": "numeric", "question": "G6", "planIndex": 1}
+      ], "short": true},
+      "expect": {"ids": ["g6"], "planIndexes": [1], "short": true}
+    },
+    {
+      "name": "one bad item among good ones: unknown type, three choices with a duplicate id, no token, a future genVersion, no question",
+      "entries": 1,
+      "payload": {"items": [
+        {"itemToken": "t.h1111111", "itemId": "h1", "origin": "practice", "responseType": "essay", "question": "H1", "planIndex": 0},
+        {"itemToken": "t.h2222222", "itemId": "h2", "origin": "practice", "responseType": "single_choice", "question": "H2", "choices": [{"id": "a", "label": "A"}, {"id": "a", "label": "B"}, {"id": "c", "label": "C"}], "planIndex": 0},
+        {"itemId": "h3", "origin": "practice", "responseType": "numeric", "question": "H3", "planIndex": 0},
+        {"itemToken": "t.h4444444", "itemId": "h4", "origin": "practice", "responseType": "numeric", "question": "H4", "genVersion": 2, "planIndex": 0},
+        {"itemToken": "t.h5555555", "itemId": "h5", "origin": "practice", "responseType": "numeric", "planIndex": 0},
+        {"itemToken": "t.h6666666", "itemId": "h6", "origin": "practice", "responseType": "numeric", "question": "H6", "planIndex": 0},
+        "not an item",
+        null
+      ]},
+      "expect": {"ids": ["h6"], "planIndexes": [0], "short": false}
+    },
+    {
+      "name": "the same item twice (a replayed or merged response): kept once",
+      "entries": 2,
+      "payload": {"items": [
+        {"itemToken": "t.j1111111", "itemId": "j1", "origin": "practice", "responseType": "numeric", "question": "J1", "planIndex": 0},
+        {"itemToken": "t.j1111111", "itemId": "j1", "origin": "practice", "responseType": "numeric", "question": "J1", "planIndex": 1}
+      ]},
+      "expect": {"ids": ["j1"], "planIndexes": [0]}
+    },
+    {
+      "name": "leaked key fields on an item (correctId, answer, explanation, hint, key): the item is kept, nothing of the key is",
+      "entries": 1,
+      "payload": {"items": [
+        {"itemToken": "t.k1111111", "itemId": "k1", "origin": "practice", "responseType": "single_choice", "question": "K1", "choices": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}, {"id": "c", "label": "C"}], "correctId": "b", "answer": {"value": 6}, "explanation": "secret", "hint": "secret", "key": "b", "planIndex": 0}
+      ]},
+      "expect": {"ids": ["k1"], "planIndexes": [0], "noKey": true}
+    },
+    {
+      "name": "unknown fields everywhere and malformed extras (plan summary a string, basis a number, short a string)",
+      "entries": 1,
+      "payload": {"items": [{"itemToken": "t.m1111111", "itemId": "m1", "origin": "practice", "responseType": "numeric", "question": "M1", "planIndex": 0, "difficulty": "hard", "future": {"x": 1}}], "plan": "x", "basis": 42, "v": 9, "short": "no"},
+      "expect": {"ids": ["m1"], "planIndexes": [0], "short": false}
+    },
+    {
+      "name": "no items at all (null): nothing to show, the session says so",
+      "entries": 2,
+      "payload": {"items": null, "short": true},
+      "expect": {"ids": [], "planIndexes": [], "short": true}
+    }
+  ],
+  "coach_skill": [
+    {
+      "name": "pass3: a saved-eligible answer (skill + bankEligible)",
+      "payload": {"type": "coach", "v": 1, "requestId": "r1", "messageId": "m1", "status": "open", "card": {"cardId": "c1", "turn": 0, "kind": "single_choice", "prompt": "What changes if oxygen doubles?", "choices": [{"id": "a", "label": "More water"}, {"id": "b", "label": "Less water"}, {"id": "c", "label": "No change"}]}, "skill": {"version": 1, "subject": "Chemistry", "topic": "Stoichiometry", "skill": "Limiting reactants", "objective": "Find product yield from the starting amounts of two reactants."}, "bankEligible": true, "token": "tok1"},
+      "expect": {"status": "open", "skill": "Limiting reactants", "bankEligible": true, "savable": true}
+    },
+    {
+      "name": "pass3 privacy drop: skill null, bankEligible false, the card still opens",
+      "payload": {"type": "coach", "v": 1, "requestId": "r1", "messageId": "m2", "status": "open", "card": {"cardId": "c2", "turn": 0, "kind": "single_choice", "prompt": "Which reactant is left over?", "choices": [{"id": "a", "label": "Hydrogen"}, {"id": "b", "label": "Oxygen"}, {"id": "c", "label": "Neither"}]}, "skill": null, "bankEligible": false, "token": "tok2"},
+      "expect": {"status": "open", "skill": null, "bankEligible": false, "savable": false}
+    },
+    {
+      "name": "old format (Pass 1 server: no skill, no bankEligible): the card opens, nothing to save",
+      "payload": {"type": "coach", "v": 1, "requestId": "r1", "messageId": "m3", "status": "open", "card": {"cardId": "c3", "turn": 0, "kind": "short_text", "prompt": "Why does oxygen run out first?", "choices": []}, "token": "tok3"},
+      "expect": {"status": "open", "skill": null, "bankEligible": false, "savable": false}
+    },
+    {
+      "name": "malformed skill (a number for topic): only the save is lost, the card opens",
+      "payload": {"type": "coach", "v": 1, "requestId": "r1", "messageId": "m4", "status": "open", "card": {"cardId": "c4", "turn": 0, "kind": "single_choice", "prompt": "Which step comes first?", "choices": [{"id": "a", "label": "Balance"}, {"id": "b", "label": "Divide"}]}, "skill": {"version": 1, "subject": "Chemistry", "topic": 4, "skill": "Limiting reactants", "objective": "x"}, "bankEligible": true, "token": "tok4"},
+      "expect": {"status": "open", "skill": null, "bankEligible": true, "savable": false}
+    },
+    {
+      "name": "malformed bankEligible (a string): never eligible, the card opens",
+      "payload": {"type": "coach", "v": 1, "requestId": "r1", "messageId": "m5", "status": "open", "card": {"cardId": "c5", "turn": 0, "kind": "single_choice", "prompt": "Which step comes first?", "choices": [{"id": "a", "label": "Balance"}, {"id": "b", "label": "Divide"}]}, "skill": {"version": 1, "subject": "Chemistry", "topic": "Stoichiometry", "skill": "Limiting reactants", "objective": "x"}, "bankEligible": "yes", "token": "tok5"},
+      "expect": {"status": "open", "skill": "Limiting reactants", "bankEligible": false, "savable": false}
+    },
+    {
+      "name": "skill a string instead of an object: only the save is lost",
+      "payload": {"type": "coach", "v": 1, "requestId": "r1", "messageId": "m6", "status": "open", "card": {"cardId": "c6", "turn": 0, "kind": "single_choice", "prompt": "Which step comes first?", "choices": [{"id": "a", "label": "Balance"}, {"id": "b", "label": "Divide"}]}, "skill": "Limiting reactants", "bankEligible": true, "token": "tok6"},
+      "expect": {"status": "open", "skill": null, "bankEligible": true, "savable": false}
+    },
+    {
+      "name": "skill with an empty subject or a missing objective: not savable",
+      "payload": {"type": "coach", "v": 1, "requestId": "r1", "messageId": "m7", "status": "open", "card": {"cardId": "c7", "turn": 0, "kind": "single_choice", "prompt": "Which step comes first?", "choices": [{"id": "a", "label": "Balance"}, {"id": "b", "label": "Divide"}]}, "skill": {"version": 1, "subject": " ", "topic": "Stoichiometry", "skill": "Limiting reactants"}, "bankEligible": true, "token": "tok7"},
+      "expect": {"status": "open", "skill": null, "bankEligible": true, "savable": false}
+    },
+    {
+      "name": "unknown fields in the skill and the frame (unit, sourceId, a future version on the skill): the skill is kept",
+      "payload": {"type": "coach", "v": 1, "requestId": "r1", "messageId": "m8", "status": "open", "card": {"cardId": "c8", "turn": 0, "kind": "single_choice", "prompt": "Which step comes first?", "choices": [{"id": "a", "label": "Balance"}, {"id": "b", "label": "Divide"}]}, "skill": {"version": 2, "subject": "Biology", "topic": "Genetics", "skill": "Punnett squares", "objective": "Predict offspring ratios.", "unit": "Heredity", "sourceId": "q1"}, "bankEligible": true, "token": "tok8", "future": [1, 2]},
+      "expect": {"status": "open", "skill": "Punnett squares", "bankEligible": true, "savable": true}
+    },
+    {
+      "name": "a card that can't be shown still carries no save (unavailable keeps the answer; nothing is filed)",
+      "payload": {"type": "coach", "v": 1, "requestId": "r1", "messageId": "m9", "status": "unavailable", "reason": "malformed", "skill": null, "bankEligible": false, "retryToken": "rt9"},
+      "expect": {"status": "unavailable", "skill": null, "bankEligible": false, "savable": false}
+    },
+    {
+      "name": "a future frame version: ignored entirely (the answer stays)",
+      "payload": {"type": "coach", "v": 2, "requestId": "r1", "messageId": "m10", "status": "open", "skill": {"version": 1, "subject": "Chemistry", "topic": "Stoichiometry", "skill": "Limiting reactants", "objective": "x"}, "bankEligible": true},
+      "expect": {"status": "ignored"}
+    }
+  ]
+}

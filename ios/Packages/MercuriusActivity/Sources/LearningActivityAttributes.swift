@@ -48,6 +48,9 @@ public struct LearningActivityAttributes: ActivityAttributes {
         public var weekDone: Int?
         public var weekGoal: Int?
         public var streakAtRisk: Bool?
+        /// Study days this week, in place of the streak (R2 fixes, section
+        /// 8). Nil: the streak shows, as in activities from earlier builds.
+        public var studyDays: Int?
 
         public init(
             phase: Phase,
@@ -61,7 +64,8 @@ public struct LearningActivityAttributes: ActivityAttributes {
             lastUpdated: Date,
             weekDone: Int? = nil,
             weekGoal: Int? = nil,
-            streakAtRisk: Bool? = nil
+            streakAtRisk: Bool? = nil,
+            studyDays: Int? = nil
         ) {
             self.phase = phase
             self.lessonsDone = lessonsDone
@@ -75,6 +79,7 @@ public struct LearningActivityAttributes: ActivityAttributes {
             self.weekDone = weekDone
             self.weekGoal = weekGoal
             self.streakAtRisk = streakAtRisk
+            self.studyDays = studyDays
         }
     }
 

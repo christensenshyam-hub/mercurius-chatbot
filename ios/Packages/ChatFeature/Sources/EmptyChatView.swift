@@ -14,9 +14,16 @@ import NetworkingKit
 /// model directly — keeps this view dumb and previewable in isolation.
 struct EmptyChatView: View {
     let suggestions: [String]
-    /// Live Merc state so the intro mascot reacts (e.g. leans in while you type).
-    var mercMood: MercMood = .neutral
-    var mercActivity: MercActivity = .idle
+    /// Spec R2: an answer-first chat opens on the "What are you working on?"
+    /// copy (§4). Off: today's greeting, unchanged.
+    var answersFirst: Bool = false
+    /// The iPhone chat's Merc. He is drawn by the stage around this view
+    /// (`mercStage`); nil (previews, the Mac) leaves a still one.
+    var merc: MercMotion? = nil
+    /// `IdentityCopy`'s words for this chat. Nil: the greeting below.
+    var lead: IdentityCopy.Lead? = nil
+    /// The greeting and next step, under the intro (iPhone's Ask).
+    var nextStep: AskNextStep? = nil
     /// The one-time "Try a prompt above, or type your own below." hint. It
     /// sits at the end of this scroll content, under the prompts it points
     /// at, rather than pinned above the composer where it took ~50 pt from
@@ -25,23 +32,33 @@ struct EmptyChatView: View {
     var onDismissHint: () -> Void = {}
     let onSuggestion: (String) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var introState: MercState = .idle
 
     #if os(macOS)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var introState: MercState = .idle
+    /// Live Merc state so the intro mascot reacts (e.g. leans in while you type).
+    var mercMood: MercMood = .neutral
+    var mercActivity: MercActivity = .idle
     /// Night Studio: the chat's mode, whose purpose the intro says.
     var nightModeValue: ChatMode = .socratic
 
     /// This empty chat for `mode` (the Mac's Night intro says its purpose).
-    func nightMode(_ mode: ChatMode) -> EmptyChatView {
+    func nightMode(_ mode: ChatMode, merc: MercMascotState) -> EmptyChatView {
         var view = self
         view.nightModeValue = mode
+        view.mercMood = merc.mood
+        view.mercActivity = merc.activity
         return view
     }
     #endif
 
     static let subtitle = "Your AI literacy tutor — here to help you think, not think for you."
+
+    /// Spec R2 §4 first-run copy for an answer-first chat.
+    static let answerFirstTitle = "What are you working on?"
+    static let answerFirstSubtitle =
+        "Type a question or snap a photo. I'll give you the answer, then ask one quick question about how it works."
 
     /// The stacked intro's subtitle, broken after the dash so the punchline
     /// stays whole ("…not think / for you." left an orphan on a 393 pt phone).
@@ -66,11 +83,12 @@ struct EmptyChatView: View {
             VStack(spacing: Night.Space.section) {
                 VStack(spacing: 10) {
                     NightMercLamp(introState, size: 72, mood: mercMood, activity: mercActivity, antics: true)
-                    Text("Hi, I'm Merc")
+                    Text(lead?.title ?? "Hi, I'm Merc")
                         .nightFont(.title)
                         .foregroundStyle(Night.ink)
+                        .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
-                    Text(NightModeCopy.purpose(nightModeValue))
+                    Text(lead?.detail ?? NightModeCopy.purpose(nightModeValue))
                         .nightFont(.callout)
                         .foregroundStyle(Night.ink2)
                         .multilineTextAlignment(.center)
@@ -117,6 +135,8 @@ struct EmptyChatView: View {
                         intro
                     }
 
+                    if let nextStep { AskNextStepView(step: nextStep) }
+
                     VStack(spacing: BrandSpacing.sm) {
                         ForEach(suggestions, id: \.self) { prompt in
                             SuggestionButton(prompt: prompt) {
@@ -148,25 +168,19 @@ struct EmptyChatView: View {
                 }
             }
         }
-        .onAppear {
-            guard !reduceMotion else { return }
-            introState = .wave
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { introState = .idle }
-        }
     }
 
     #endif
 
     /// Branded intro coach — Merc, the tutor, greeting the learner.
-    /// Antics + poke: he waves hello, then keeps living between
-    /// interactions and reacts when tapped, Duolingo-style.
     private var intro: some View {
         VStack(spacing: BrandSpacing.md) {
             mascot(size: 140)
 
             VStack(spacing: 4) {
                 greeting
-                Text(Self.stackedSubtitle)
+                    .multilineTextAlignment(.center)
+                Text(lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.stackedSubtitle))
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
@@ -182,7 +196,7 @@ struct EmptyChatView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 greeting
-                Text(Self.subtitle)
+                Text(lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.subtitle))
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.leading)
@@ -192,17 +206,28 @@ struct EmptyChatView: View {
         }
     }
 
+    @ViewBuilder
     private func mascot(size: CGFloat) -> some View {
-        MercMascot(introState, size: size, emphasis: .softGlow,
-                   mood: mercMood, activity: mercActivity,
-                   idleAntics: true, pokeable: true)
-            .accessibilityHidden(true)
+        if let merc {
+            Color.clear
+                .frame(width: size * 160 / 180, height: size)
+                .mercSpot(.home, fit: .fill)
+                .background { MercGlow(height: size) }
+                .contentShape(Rectangle())
+                .onLongPressGesture { merc.send(.longPressed) }
+                .accessibilityHidden(true)
+        } else {
+            MercMascot(.idle, size: size, emphasis: .softGlow, idleLife: false)
+                .accessibilityHidden(true)
+        }
     }
 
     private var greeting: some View {
-        Text("Hi, I'm Merc")
+        Text(lead?.title ?? (answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc"))
             .font(.system(.title2, design: .rounded).weight(.heavy))
             .foregroundStyle(BrandColor.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -1,5 +1,8 @@
 import Testing
 import Foundation
+import SwiftUI
+import NetworkingKit
+import PersistenceKit
 @testable import ChatFeature
 
 // AUD-23: what VoiceOver hears in a lesson — announcements when a reply lands
@@ -30,6 +33,12 @@ struct VoiceOverTests {
                     from: .sending, to: .idle,
                     latest: reply("Try this.\n[Q]\nWhich makes a noun?\nA) -ly\nB) -ness\nANS: B\n[/Q]"))
                 == "Merc replied. Question: Which makes a noun?")
+    }
+
+    @Test("A tapped card answer that may bring a second question says so")
+    func secondQuestionComing() {
+        #expect(ChatAnnouncement.afterPhaseChange(from: .streaming, to: .idle, latest: reply("Not quite."), mayAskAgain: true)
+                == "Merc replied. Merc is writing a question…")
     }
 
     @Test("A failed reply is announced with its reason")
@@ -99,4 +108,62 @@ struct VoiceOverTests {
         #expect(!MessageBubbleView.readsAsBlocks(reply("Prose"), lessonStyle: false))
         #expect(!MessageBubbleView.readsAsBlocks(ChatMessage(role: .user, content: "B"), lessonStyle: true))
     }
+}
+
+// A reply with a formula gets a label of its own; it must not bring back the
+// Markdown marks the screen leaves out.
+@Suite("VoiceOver: a block with a formula reads as it is drawn")
+struct SpokenBlockTests {
+
+    @Test("Headings, lists, quotes, rules, code and tables lose their marks", arguments: [
+        ("## Water is H2O", "Water is H 2 O"),
+        ("Two gases:\n\n- **H2O** as steam\n- CO2", "Two gases:\nH 2 O as steam\nC O 2"),
+        ("1. Take x^2\n2. Add 5", "1. Take x squared\n2. Add 5"),
+        ("> So x^2 = 9", "So x squared = 9"),
+        ("x^2\n\n---\n\nDone", "x squared\nDone"),
+        ("| Gas | Formula |\n|---|:---:|\n| Water | H2O |", "Gas, Formula\nWater, H 2 O"),
+        ("H2O:\n```\n# a*b*c\n```", "H 2 O:\n# a*b*c"),
+        ("If a | b then x^2", "If a | b then x squared"),
+    ])
+    func marks(block: String, words: String) {
+        #expect(InlineMarkdown.blockLabel(block, isFinished: true) == words)
+    }
+
+    @Test("Text without a formula keeps its own reading, and so does one still coming")
+    func noLabel() {
+        #expect(InlineMarkdown.blockLabel("## Plain\n\n- one\n- [two](https://a.example)", isFinished: true) == nil)
+        #expect(InlineMarkdown.blockLabel("Water is H2O", isFinished: false) == nil)
+    }
+}
+
+@Suite("Chat rows and chips at the largest text sizes")
+@MainActor
+struct LargeTextRowTests {
+
+    @Test("No label in chat is clipped to a capsule, and More has a large content viewer")
+    func sources() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let history = try String(contentsOf: folder.appendingPathComponent("ChatHistoryView.swift"), encoding: .utf8)
+        #expect(!history.contains("clipShape("))
+        let chat = try String(contentsOf: folder.appendingPathComponent("ChatView.swift"), encoding: .utf8)
+        let chip = try #require(chat.range(of: "private func followUpChip("))
+        #expect(!chat[chip.lowerBound...].prefix(1_600).contains("clipShape("))
+        let more = try #require(chat.range(of: #".accessibilityLabel("More")"#))
+        #expect(chat[more.upperBound...].prefix(120).contains("accessibilityShowsLargeContentViewer"))
+    }
+
+    #if os(macOS)
+    @Test("A History row puts the time under the mode when they don't fit side by side")
+    func historyRow() {
+        func height(_ width: CGFloat) -> CGFloat {
+            let chat = ConversationSummary(id: UUID(), mode: "socratic", title: "T", preview: "P", messageCount: 2,
+                                           createdAt: .now, updatedAt: .now.addingTimeInterval(-7_200))
+            let host = NSHostingController(rootView: ChatHistoryRow(conversation: chat, modeLabel: "Guide me first")
+                .frame(width: width))
+            return host.sizeThatFits(in: CGSize(width: width, height: 2_000)).height
+        }
+        #expect(height(130) > height(400) + 8)
+    }
+    #endif
 }

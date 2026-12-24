@@ -24,6 +24,17 @@ public final class AchievementStore {
     /// which reveals the next queued achievement, if any.
     public var lastEarned: Achievement? { pendingToasts.first }
 
+    /// `R2Flag.effortRewards`: the older achievements can't be earned any
+    /// more (`AchievementPolicy`). Here, so no caller can forget to ask.
+    @ObservationIgnored public var effortRewards = false
+    /// `R2Flag.studyDays`: nor can the ones for a streak.
+    @ObservationIgnored public var studyDays = false
+
+    /// What the Progress screen shows of these.
+    public var gallery: AchievementPolicy.Gallery {
+        AchievementPolicy.gallery(earned: earned, effortRewards: effortRewards, studyDays: studyDays)
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let key = "engagement.achievements.earned"
 
@@ -39,12 +50,26 @@ public final class AchievementStore {
     /// caller can show a one-time toast); `false` if already held or unknown id.
     @discardableResult
     public func award(_ id: String) -> Bool {
-        guard let achievement = AchievementCatalog.achievement(id: id) else { return false }
+        guard AchievementPolicy.canEarn(id, effortRewards: effortRewards, studyDays: studyDays),
+              let achievement = AchievementCatalog.achievement(id: id) else { return false }
         guard !earned.contains(id) else { return false }
         earned.insert(id)
         defaults.set(Array(earned), forKey: key)
         pendingToasts.append(achievement)
         return true
+    }
+
+    /// Show an effort achievement the way the others are shown. The learning
+    /// loop keeps it; here it only waits for its row.
+    public func show(_ achievement: Achievement) {
+        guard achievement.effortDetail != nil, !pendingToasts.contains(where: { $0.id == achievement.id }) else { return }
+        pendingToasts.append(achievement)
+    }
+
+    /// The learning loop was cleared: nothing of it waits to be shown.
+    public func hideEffort() {
+        guard pendingToasts.contains(where: { $0.effortDetail != nil }) else { return }
+        pendingToasts.removeAll { $0.effortDetail != nil }
     }
 
     /// Dequeue `achievement`'s toast once it has shown. Head-guarded: the
@@ -54,6 +79,13 @@ public final class AchievementStore {
     public func clearLastEarned(_ achievement: Achievement) {
         guard pendingToasts.first?.id == achievement.id else { return }
         pendingToasts.removeFirst()
+    }
+
+    /// The thread's rows were seen and the chat has moved on: they go
+    /// together.
+    public func clearEarned(ids: Set<String>) {
+        guard pendingToasts.contains(where: { ids.contains($0.id) }) else { return }
+        pendingToasts.removeAll { ids.contains($0.id) }
     }
 
     public func has(_ id: String) -> Bool { earned.contains(id) }

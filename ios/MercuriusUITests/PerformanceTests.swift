@@ -54,10 +54,9 @@ final class PerformanceTests: XCTestCase {
             "HomeView never rendered — Chat with Merc button missing after \(timeout)s"
         )
         chatCTA.tap()
-        // The "Debate" mode pill is unique to the chat screen and unaffected
-        // by the slimmed-down header (which dropped the brand caption).
+        // Only the chat screen has the mode menu in its title.
         XCTAssertTrue(
-            app.buttons["Debate"].waitForExistence(timeout: timeout),
+            app.descendants(matching: .any)["chat.modeMenu"].firstMatch.waitForExistence(timeout: timeout),
             "Did not reach the chat screen after tapping Chat with Merc"
         )
     }

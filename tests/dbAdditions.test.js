@@ -369,7 +369,7 @@ describe('production refuses to boot without DATABASE_URL', () => {
   const ROOT = path.join(__dirname, '..');
   function load(env) {
     const file = path.join(os.tmpdir(), `merc-guard-${crypto.randomBytes(4).toString('hex')}.db`);
-    const r = spawnSync(process.execPath, ['-e', "require('./db'); console.log('loaded')"], {
+    const r = spawnSync(process.execPath, ['-e', "const db = require('./db'); console.log(`loaded store=${db.healthStore}`)"], {
       cwd: ROOT,
       env: { ...process.env, SQLITE_PATH: file, ...env },
       encoding: 'utf8',
@@ -398,6 +398,16 @@ describe('production refuses to boot without DATABASE_URL', () => {
     const r = load({ NODE_ENV: 'production', DATABASE_URL: '', ALLOW_SQLITE_IN_PROD: '1' });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /loaded/);
+  });
+
+  test('/api/health names the store everywhere but in production', () => {
+    const store = (env) => /store=(\w+)/.exec(load({ RAILWAY_ENVIRONMENT_NAME: '', ALLOW_SQLITE_IN_PROD: '1', ...env }).stdout)?.[1];
+    assert.equal(store({ NODE_ENV: 'test', DATABASE_URL: '' }), 'sqlite');
+    // Loading the module opens no connection.
+    assert.equal(store({ NODE_ENV: 'test', DATABASE_URL: 'postgres://localhost/invented' }), 'postgres');
+    assert.equal(store({ NODE_ENV: 'production', DATABASE_URL: 'postgres://localhost/invented' }), 'null');
+    assert.equal(store({ NODE_ENV: 'production', DATABASE_URL: '' }), 'null');
+    assert.equal(store({ NODE_ENV: '', RAILWAY_ENVIRONMENT_NAME: 'production', DATABASE_URL: '' }), 'null');
   });
 
   test('the whole server exits instead of listening on ephemeral SQLite, and pages on its way out', async () => {

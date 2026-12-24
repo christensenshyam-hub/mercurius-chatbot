@@ -119,7 +119,10 @@ extension APIClient: DailyDebating {
 
     /// Send, then map: a 2xx decodes as `Response`; anything else becomes a
     /// `DailyDebateFailure` from the status and the server's machine code.
+    /// Like every other request, none is sent without a current agreement or
+    /// behind the under-13 stop (`requirePermission`).
     private func performDailyDebate<Response: Decodable>(_ request: URLRequest) async throws -> Response {
+        guard sessionIdentity.isPermitted else { throw DailyDebateFailure.transport(.cancelled) }
         let data: Data
         let response: URLResponse
         let metrics = TaskMetricsRecorder()

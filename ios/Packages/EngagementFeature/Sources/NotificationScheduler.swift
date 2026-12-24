@@ -15,7 +15,14 @@ import UserNotifications
 /// the center's delegate — that's `NotificationRouter`, installed by the app.
 @MainActor
 public final class NotificationScheduler {
-    public init() {}
+    /// Review reminders took over (`AppEnvironment.retiresOlderReminders`):
+    /// this schedules no streak or weekly reminder, asks for none, and every
+    /// re-plan clears what an earlier version left pending. The Daily Debate
+    /// reminder, which the student turned on for the game, isn't part of that. The stored preferences stay, for a flag turned off again.
+    /// It follows the server's answer first switch, so a rollback brings the older ones back.
+    public var isRetired: Bool
+
+    public init(isRetired: Bool = false) { self.isRetired = isRetired }
 
     /// This week's lessons against the weekly goal, read at every re-plan so
     /// the weekly nudges skip a week whose goal is met (AUD-36). Set by the
@@ -51,12 +58,15 @@ public final class NotificationScheduler {
     /// off → on toggle from interleaving into a stale schedule.
     private var lastOperation: Task<Void, Never>?
 
-    /// Ask for notification permission. Returns whether it was granted.
-    public func requestPermission() async -> Bool {
-        guard let center = Self.center else { return false }
+    /// Ask for notification permission. Returns whether it was granted. Never
+    /// asked for a retired reminder; the Daily Debate one isn't retired.
+    public func requestPermission(forDailyDebate: Bool = false) async -> Bool {
+        guard Self.mayAsk(isRetired: isRetired, forDailyDebate: forDailyDebate), let center = Self.center else { return false }
         let granted = try? await center.requestAuthorization(options: [.alert, .sound])
         return granted ?? false
     }
+
+    nonisolated static func mayAsk(isRetired: Bool, forDailyDebate: Bool) -> Bool { !isRetired || forDailyDebate }
 
     /// Whether the system currently lets Mercurius post notifications.
     public func notificationsAuthorized() async -> Bool {
@@ -132,7 +142,7 @@ public final class NotificationScheduler {
                 .filter(Self.isPlannedReminder)
             center.removePendingNotificationRequests(withIdentifiers: pending + [legacyReminderId])
 
-            let planned = ReminderPlanner.schedule(now: Date(), daily: daily, week: week)
+            let planned = self.plan(now: Date(), daily: daily, week: week)
             guard !planned.isEmpty, await self.notificationsAuthorized() else { return }
 
             // Render each pose tile once per refresh; every request needs its
@@ -154,6 +164,12 @@ public final class NotificationScheduler {
                 )
             }
         }
+    }
+
+    /// What a re-plan adds: nothing once retired.
+    func plan(now: Date, daily: ReminderPlanner.DailySettings?,
+              week: ReminderPlanner.WeekProgress?) -> [ReminderPlanner.PlannedReminder] {
+        isRetired ? [] : ReminderPlanner.schedule(now: now, daily: daily, week: week)
     }
 
     private static func isPlannedReminder(_ id: String) -> Bool {
@@ -281,11 +297,16 @@ public final class NotificationScheduler {
                 // The Daily Debate family goes too.
                 .filter { Self.isPlannedReminder($0) || Self.isDebateReminder($0) }
             center.removePendingNotificationRequests(withIdentifiers: pending + [legacyReminderId])
+            // And a debate reminder already in Notification Center: after the
+            // under-13 stop or withdrawn consent it would open nothing.
+            let delivered = await center.deliveredNotifications().map(\.request.identifier)
+                .filter(Self.isDebateReminder)
+            if !delivered.isEmpty { center.removeDeliveredNotifications(withIdentifiers: delivered) }
         }
     }
 
     #else
-    public func requestPermission() async -> Bool { false }
+    public func requestPermission(forDailyDebate: Bool = false) async -> Bool { false }
     public func notificationsAuthorized() async -> Bool { false }
     public func notificationsDenied() async -> Bool { false }
     public func refresh(

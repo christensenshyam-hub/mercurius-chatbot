@@ -160,7 +160,7 @@ public final class DailyDebateGameModel {
     public func load() async { await load(forceRefresh: false) }
 
     private func load(forceRefresh: Bool) async {
-        // The 7-day under-13 block (a reminder or a link can still open the
+        // The app's under-13 stop (a reminder or a link can still open the
         // game): the under-13 copy, and nothing sent.
         guard !center.isAgeBlocked else {
             stage = .blocked(message: DailyDebateFailure.under13Fallback)
@@ -391,7 +391,7 @@ public final class DailyDebateGameModel {
             clearDraft(round: round)
         case .under13(let message, _):
             // Founder decision D9: the server has deleted this debate's
-            // messages; the app sets its 7-day age block, forgets the
+            // messages; the app's under-13 stop comes up, it forgets the
             // debate's drafts and transcript here too, and shows the
             // server's under-13 copy in place of the debate.
             setDraftQuietly("")

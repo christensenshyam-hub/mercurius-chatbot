@@ -19,8 +19,19 @@ enum ActivityMetaCopy {
     /// The active headline: neutral until something is done this week.
     /// Activities started by builds before AUD-37 carry no week, so they
     /// fall back to the unit's count.
-    static func activeHeadline(weekDone: Int?, lessonsDone: Int) -> String {
-        (weekDone ?? lessonsDone) > 0 ? "On a roll" : "In a lesson"
+    /// With study days it stays neutral: "On a roll" is about a run.
+    static func activeHeadline(weekDone: Int?, lessonsDone: Int, hasStudyDays: Bool = false) -> String {
+        !hasStudyDays && (weekDone ?? lessonsDone) > 0 ? "On a roll" : "In a lesson"
+    }
+
+    static func completedHeadline(hasStudyDays: Bool) -> String {
+        hasStudyDays ? "Unit done" : "Streak banked"
+    }
+
+    /// The chip with study days: what it counts, or the lesson before there
+    /// are any this week (never a zero).
+    static func studyChip(days: Int) -> (count: String?, label: String) {
+        days > 0 ? ("\(days)", days == 1 ? "study day" : "study days") : (nil, "Lesson")
     }
 
     /// The active second line: the unit and its lessons done

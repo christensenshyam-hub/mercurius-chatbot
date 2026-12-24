@@ -37,6 +37,12 @@ struct AppEntryGateTests {
         #expect(!AppEntryView.showsGate(consentVersion: 0, hasSeenOnboarding: true, clearedThisLaunch: true))
     }
 
+    @Test("The under-13 stop shows the gate whatever the flags say")
+    func stopWins() {
+        #expect(AppEntryView.showsGate(consentVersion: 1, hasSeenOnboarding: true, clearedThisLaunch: false, isStopped: true))
+        #expect(AppEntryView.showsGate(consentVersion: 1, hasSeenOnboarding: true, clearedThisLaunch: true, isStopped: true))
+    }
+
     @Test("Withdrawing consent (version reset, flag cleared) re-gates")
     func withdrawal() {
         #expect(AppEntryView.showsGate(consentVersion: 0, hasSeenOnboarding: true, clearedThisLaunch: false))
@@ -61,6 +67,14 @@ struct ReminderConsentGuardTests {
         // screens, and a withdrawal all read consent version 0.
         #expect(AppEntryView.reminderReplan(consentVersion: 0, clearedThisLaunch: false) == .cancel)
         #expect(AppEntryView.reminderReplan(consentVersion: ConsentGate.currentVersion - 1, clearedThisLaunch: false) == .cancel)
+    }
+
+    @Test("Behind the under-13 stop: cancel, whatever the flags say")
+    func stopCancels() {
+        #expect(AppEntryView.reminderReplan(consentVersion: 1, clearedThisLaunch: false, isStopped: true) == .cancel)
+        #expect(AppEntryView.reminderReplan(consentVersion: 1, clearedThisLaunch: true, isStopped: true) == .cancel)
+        #expect(!AppEntryView.fetchesLessonPlayerConfig(consentVersion: 1, clearedThisLaunch: true,
+                                                        isStopped: true, arguments: []))
     }
 }
 
@@ -175,6 +189,20 @@ struct LessonPlayerConfigConsentTests {
             arguments: [AppEnvironment.uiTestArgument]))
     }
 
+    @Test("The pilot's first_open, which makes the random install id, waits for consent too")
+    func firstOpenBehindConsent() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/AppEntryView.swift")
+        let code = try String(contentsOf: file, encoding: .utf8)
+        let calls = code.ranges(of: "recordFirstOpenIfNeeded(")
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        let task = try #require(code[..<call.lowerBound].range(of: ".task", options: .backwards))
+        let block = code[task.lowerBound..<call.lowerBound]
+        #expect(block.hasPrefix(".task(id: consentIsInForce)"))
+        #expect(block.contains("guard consentIsInForce else { return }"))
+    }
+
     /// A source scan, so a later unconditional fetch fails here rather than
     /// in a privacy check of a shipped build.
     @Test("AppEntryView's only lesson player config fetch sits in the consent-keyed task")
@@ -210,31 +238,12 @@ struct DailyDebateGateTests {
         #expect(!AppEnvironment.dailyDebateMayLoad(consentCurrent: true, arguments: ["-UITests", "YES"]))
         #expect(AppEnvironment.dailyDebateMayLoad(consentCurrent: true,
                                                   arguments: ["-UITests", "YES", "-DailyDebateDemo"]))
+        #expect(AppEnvironment.dailyDebateMayLoad(consentCurrent: true, arguments: ["-UITests", "YES", "-UITestsLiveFetches"]))
         #expect(!AppEnvironment.dailyDebateMayLoad(consentCurrent: false, arguments: ["-DailyDebateDemo"]))
         #endif
     }
 
-    @Test("Under 13 mid-debate sets the gate's own 7-day AgeBlock, and the gate's block shuts Daily Debate (D9)")
-    func ageBlockIsTheGates() {
-        let suite = "test.dailyDebateAgeBlock.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let store = AgeBlockStore(defaults: defaults)
-        let block = AppEnvironment.dailyDebateAgeBlock(store)
-        #expect(!block.isActive())
-        block.record()
-        #expect(store.isActive())
-        #expect(block.isActive())
-        #expect(OnboardingFlow.initialStep(for: .gateOnly, ageBlocked: store.isActive()) == .underThirteen)
-        // Seven days on, it lifts for both.
-        #expect(!store.isActive(now: Date().addingTimeInterval(TimeInterval(AgeBlock.coolOffDays) * 86_400 + 60)))
-
-        let other = AgeBlockStore(defaults: defaults)
-        defaults.removeObject(forKey: AgeBlock.storageKey)
-        #expect(!AppEnvironment.dailyDebateAgeBlock(other).isActive())
-        other.record()
-        #expect(AppEnvironment.dailyDebateAgeBlock(store).isActive())
-    }
+    // An under-13 answer mid-debate and the app's stop: `StatedUnderThirteenTests`.
 
     #if DEBUG
     @Test("-EphemeralSessionId starts an in-memory session at that id; a bad id is ignored")

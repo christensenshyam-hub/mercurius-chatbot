@@ -19,6 +19,7 @@ public struct MacSettingsWindowView: View {
 
     @State private var showDeleteConfirm = false
     @State private var showPrivacyChoices = false
+    @State private var showLimits = false
     @State private var showCopied = false
     @State private var deleteFailure: String?
     @State private var resetFailure: String?
@@ -60,7 +61,7 @@ public struct MacSettingsWindowView: View {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive, action: deleteData)
         } message: {
-            Text("This erases your chats, lessons, streak and progress on this Mac and on our server, and gives you a new anonymous ID. This can't be undone.")
+            Text(PrivacyDraftCopy.deleteAlert(studyAlso: false, showsStreak: model.showsStreak, device: "Mac"))
         }
         .modifier(DeleteFailureAlert(
             message: $deleteFailure,
@@ -119,13 +120,13 @@ public struct MacSettingsWindowView: View {
             Section {
                 LabeledContent("Session ID") {
                     HStack(spacing: BrandSpacing.sm) {
-                        Text(model.sessionId.isEmpty ? "—" : model.sessionId)
+                        // The end of it only; Copy has the whole ID.
+                        Text(model.maskedSessionId)
                             .font(BrandFont.mono)
                             .foregroundStyle(Night.ink3)
-                            .textSelection(.enabled)
                             .lineLimit(1)
-                            .truncationMode(.middle)
-                            .accessibilityLabel("Session identifier: \(model.sessionId)")
+                            .accessibilityLabel(model.spokenSessionId)
+                            .accessibilityIdentifier("settings.sessionId")
                         Button {
                             copySessionId()
                         } label: {
@@ -133,6 +134,7 @@ public struct MacSettingsWindowView: View {
                         }
                         .disabled(!model.canCopySessionId)
                         .accessibilityLabel("Copy session ID")
+                        .accessibilityHint("Copies the whole ID")
                     }
                 }
                 HStack {
@@ -149,7 +151,7 @@ public struct MacSettingsWindowView: View {
             } header: {
                 Text("Your data")
             } footer: {
-                Text("Deleting your data erases your chats, lessons, streak and progress on this Mac and on our server right away, and gives you a new anonymous ID. Your session ID is the only thing that links this Mac to your data — copy it if you ever need to contact us about it.")
+                Text(PrivacyDraftCopy.deleteFooter(showsStreak: model.showsStreak, device: "Mac"))
                     .foregroundStyle(Night.ink3)
             }
 
@@ -175,6 +177,8 @@ public struct MacSettingsWindowView: View {
                 LabeledContent("Version", value: "\(model.appVersion) (\(model.buildNumber))")
                 Button("How Mercurius Teaches…", action: onShowHowItTeaches)
                     .accessibilityIdentifier("settings.howItTeaches")
+                Button("What Merc Can't Do…") { showLimits = true }
+                    .accessibilityIdentifier("settings.limits")
             } footer: {
                 Text("Mercurius AI is an AI literacy tutor — built to help you think critically about AI, not think for you.")
                     .foregroundStyle(Night.ink3)
@@ -192,7 +196,17 @@ public struct MacSettingsWindowView: View {
         }
         .formStyle(.grouped)
         .nightSettingsPane()
-        .frame(height: 520)
+        .frame(height: 550)
+        .sheet(isPresented: $showLimits) {
+            NavigationStack {
+                MercLimitsPage()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showLimits = false } }
+                    }
+            }
+            .frame(minWidth: 420, idealWidth: 460, minHeight: 320)
+            .tint(Night.prominent)
+        }
     }
 
     @ViewBuilder

@@ -35,7 +35,8 @@
 
   // The web app's keys and gate constants (web/app.html), so the rules match.
   const K = { session: 'merc_session_id', consent: 'merc_consent_version', ageBlock: 'merc_age_blocked_at', draft: 'merc_dd_draft' };
-  const CONSENT_VERSION = 1, MIN_AGE = 13, AGE_CHOICES = [12, 13, 14, 15, 16, 17, 18], AGE_BLOCK_DAYS = 7;
+  const CONSENT_VERSION = 1, MIN_AGE = 13, AGE_BLOCK_DAYS = 7;
+  const AGE_ERROR = 'Enter your age as a number.';
   const CRISIS_LINE = "If you're in crisis, call or text 988, or text HOME to 741741.";
 
   const TILE_EMOJI = { green: '\u{1F7E9}', yellow: '\u{1F7E8}', gray: '⬜' };
@@ -101,7 +102,27 @@
     return n > 0 ? `${n} day debate streak` : 'Your debate streak starts with your next one.';
   }
 
-  const helpers = { apiBase, shareText, formatCountdown, isoDuration, streakLine, sideLine, cleanTiles, PROD_API, GET_URL, TILE_HEX };
+  // web/app.html's parseAge: a whole number from 1 to 120, or null.
+  function parseAge(typed) {
+    var zeros = [0x30, 0x660, 0x6F0, 0x966, 0x9E6, 0xFF10];
+    var text = String(typed === null || typed === undefined ? '' : typed)
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').trim();
+    if (!text) return null;
+    var age = 0;
+    for (var i = 0; i < text.length; i++) {
+      var digit = -1;
+      for (var z = 0; z < zeros.length; z++) {
+        var d = text.charCodeAt(i) - zeros[z];
+        if (d >= 0 && d <= 9) digit = d;
+      }
+      if (digit < 0) return null;
+      age = age * 10 + digit;
+      if (age > 120) return null;
+    }
+    return age >= 1 ? age : null;
+  }
+
+  const helpers = { apiBase, parseAge, shareText, formatCountdown, isoDuration, streakLine, sideLine, cleanTiles, PROD_API, GET_URL, TILE_HEX };
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     if (typeof module === 'object' && module.exports) module.exports = helpers;
     return;
@@ -338,18 +359,17 @@
       h('p', { text: 'Your AI literacy tutor. Mercurius asks questions back instead of handing you answers, so you learn how AI works, and when not to trust it.' }),
       one('Continue', 'continue')];
     if (step === 'age') {
-      const sel = h('select', { id: 'dd-age', class: 'dd-select' },
-        h('option', { value: '', selected: true, disabled: true, text: 'Select your age' }),
-        AGE_CHOICES.map((a) => h('option', { value: String(a), text: a <= 12 ? '12 or younger' : a >= 18 ? '18 or older' : String(a) })));
       return [title('How old are you?'), h('p', { text: "Checked in this browser only. Your age isn't saved or sent anywhere." }),
-        h('label', { class: 'sr-only', for: 'dd-age', text: 'Your age' }), sel,
+        h('label', { class: 'dd-age-label', for: 'dd-age', text: 'Your age' }),
+        h('input', { id: 'dd-age', class: 'dd-age', type: 'text', inputmode: 'numeric', maxlength: '8', autocomplete: 'off', 'aria-describedby': 'dd-age-err' }),
+        h('p', { class: 'dd-age-err', id: 'dd-age-err', role: 'alert' }),
         one('Continue', 'age', { id: 'dd-age-go', disabled: true })];
     }
     if (step === 'underThirteen') return [title('Mercurius is for ages 13 and up'),
       h('p', { text: `Come back when you're 13. This browser stays blocked for ${AGE_BLOCK_DAYS} days. Your age itself isn't saved. If it's a mistake, ask a teacher or parent.` })];
     if (step === 'disclosure') return [title('Before you start'), h('p', { text: "Here's exactly what happens with what you type." }),
       h('ul', { class: 'dd-glist' },
-        h('li', { text: "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days." }),
+        h('li', { text: "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 30 days, and your side, tiles and score for 400 days. Anthropic keeps what we send it for up to 30 days, or longer if it is flagged for breaking Anthropic's rules or the law requires it." }),
         h('li', { text: "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored." }),
         h('li', { text: "On a shared computer, choose Delete my data at the bottom of this page when you're done." })),
       h('p', null, h('a', { href: PRIVACY_URL, target: '_blank', rel: 'noopener noreferrer', text: 'Read the privacy policy' })),
@@ -396,19 +416,34 @@
     S.attempt = null; S.result = null; S.today = null; S.pending = null;
     showUnderThirteen();
   }
+  // The typed age is read here and nowhere else: never stored, never sent.
+  function submitAge() {
+    const age = parseAge($('dd-age').value);
+    if (age === null) { showAgeError(true); $('dd-age').focus(); }
+    else if (age >= MIN_AGE) showGate('disclosure');
+    else blockUnderThirteen();
+  }
+  function showAgeError(on) {
+    $('dd-age-err').textContent = on ? AGE_ERROR : '';
+    if (on) $('dd-age').setAttribute('aria-invalid', 'true'); else $('dd-age').removeAttribute('aria-invalid');
+  }
+  $('dd-gate-card').addEventListener('input', (e) => {
+    if (e.target.id === 'dd-age') { $('dd-age-go').disabled = !e.target.value.trim(); showAgeError(false); }
+  });
+  $('dd-gate-card').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.target.id !== 'dd-age') return;
+    e.preventDefault();
+    if (!$('dd-age-go').disabled) submitAge();
+  });
   $('dd-gate-card').addEventListener('change', (e) => {
-    if (e.target.id === 'dd-age') $('dd-age-go').disabled = !e.target.value;
     if (e.target.id === 'dd-consent') $('dd-agree').disabled = !e.target.checked;
   });
   $('dd-gate-card').addEventListener('click', (e) => {
     const b = e.target.closest('[data-gate]'); if (!b) return;
     const a = b.dataset.gate;
     if (a === 'continue') showGate('age');
-    else if (a === 'age') {
-      const age = +$('dd-age').value;
-      if (age >= MIN_AGE) showGate('disclosure');
-      else blockUnderThirteen();
-    } else if (a === 'agree' && $('dd-consent').checked) showGate('limits');
+    else if (a === 'age') submitAge();
+    else if (a === 'agree' && $('dd-consent').checked) showGate('limits');
     else if (a === 'notNow') { ls.del(K.consent); showGate('paused'); }
     else if (a === 'review') showGate('disclosure');
     else if (a === 'ack') {

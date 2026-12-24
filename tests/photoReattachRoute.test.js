@@ -1,7 +1,9 @@
 'use strict';
 
 // Photo re-attach (AUD-10) end to end, against the real server with the
-// in-process mock. MOCK_CAPTURE_FILE records every model call's params, so
+// in-process mock, with PHOTO_REATTACH_TURNS=6 (off by default since R2 fixes
+// pass 3: 'off' below is the default server, which deletes an answered photo).
+// MOCK_CAPTURE_FILE records every model call's params, so
 // each test reads back exactly what the model was shown.
 //
 // Threads are driven the way the shipped iOS builds send them: the photo's
@@ -53,8 +55,8 @@ async function boot(key, env = {}) {
 
 before(async () => {
   await Promise.all([
-    boot('on'),
-    boot('off', { PHOTO_REATTACH_TURNS: '0' }),
+    boot('on', { PHOTO_REATTACH_TURNS: '6', IMAGE_RETENTION_HOURS: '24' }),
+    boot('off'),
     boot('err', { MOCK_SCENARIO: 'error' }),
   ]);
 });
@@ -440,14 +442,53 @@ describe('stops after the turn limit and after expiry', () => {
     assert.deepEqual(imagesIn(call), [], '24 h 1 m: not shown');
   });
 
-  test('PHOTO_REATTACH_TURNS=0 turns re-attaching off (the photo is still linked)', async () => {
+});
+
+describe('by default a photo is deleted once its reply is finished', () => {
+  const gone = (id) => waitFor(() => imageRow(servers.off, id), (r) => !r, { timeoutMs: 3000 });
+  const send = async (text, opts) => {
     const S = servers.off;
     const s = sid();
     const t = thread();
-    const p = await sendPhotoTurn(S, s, t, SHARED);
-    assert.ok(imageRow(S, p.id).turn_key, 'linked');
+    const id = await upload(S, s, photo());
+    t.user(text);
+    const r = await chat(S, s, t.wire(), { ...opts, imageId: id });
+    if (r.reply) t.assistant(r.reply);
+    return { S, s, t, id };
+  };
+
+  test('streamed: shown to the model once, then gone from the database and the image route', async () => {
+    const n = nonce();
+    const { S, s, t, id } = await send(`help with this ${n}`);
+    assert.equal(imagesIn(callFor(S, n)).length, 1, 'the reply saw it');
+    await gone(id);
+    assert.equal((await fetch(`${S.base}/api/images/${id}`)).status, 404);
     const { call } = await followUp(S, s, t, 'what is #8?');
     assert.deepEqual(imagesIn(call), []);
+  });
+
+  test('the JSON path, a refused reply and a reply stopped half way delete it too', async () => {
+    await gone((await send(SHARED, { json: true })).id);
+    await gone((await send('what is in this picture MOCK_REFUSAL')).id);
+    await gone((await send('tell me about it', { abortAfterDelta: true })).id);
+  });
+
+  test("another session's photo is not touched", async () => {
+    const S = servers.off;
+    const id = await upload(S, sid(), photo());
+    const t = thread();
+    t.user(SHARED);
+    await chat(S, sid(), t.wire(), { imageId: id });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.ok(imageRow(S, id));
+  });
+
+  test('a photo that never got a reply is not served after an hour', async () => {
+    const S = servers.off;
+    const id = await upload(S, sid(), photo());
+    assert.equal((await fetch(`${S.base}/api/images/${id}`)).status, 200);
+    backdateImage(S, id, HOUR_MS + 60_000);
+    assert.equal((await fetch(`${S.base}/api/images/${id}`)).status, 404);
   });
 });
 

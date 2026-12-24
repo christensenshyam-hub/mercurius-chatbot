@@ -18,8 +18,6 @@ struct LearningPathView: View {
     /// Which course's path this is. Basics has no unit checks and a calmer
     /// header (no bar, no cheering).
     var track: CurriculumTrack = .deepDive
-    /// The learner's choices, for Basics' text-size offer and button.
-    var tracks: CurriculumTrackStore? = nil
     let onStartLesson: (Lesson) -> Void
     let onStartUnitTest: (Unit) -> Void
 
@@ -91,13 +89,9 @@ struct LearningPathView: View {
                 }
                 .animation(reduceMotion ? .linear(duration: 0.15) : .easeOut(duration: 0.2), value: lockedHint)
                 .onAppear {
-                    // Basics opens at its header while the one-time text-size
-                    // offer waits there, so the learner sees it first.
-                    let opening = track == .basics && unitId == nil && tracks?.offersReadingSize == true
-                        ? .top
-                        : PathOpeningScroll.target(
-                            frontierID: current,
-                            rows: elements.map { (id: $0.id, isBanner: $0.isBanner) })
+                    let opening = PathOpeningScroll.target(
+                        frontierID: current,
+                        rows: elements.map { (id: $0.id, isBanner: $0.isBanner) })
                     // Defer a frame so the lazy stack has laid out before scrolling.
                     DispatchQueue.main.async {
                         switch opening {
@@ -127,7 +121,7 @@ struct LearningPathView: View {
             // path is finished — no current node for him to stand next to —
             // does he return here, celebrating.
             if currentStopId == nil {
-                MercMascot(.celebrate, size: 92, pokeable: true)
+                MercMascot(.celebrate, size: MercSpec.artHeight(.milestone), pokeable: true)
                     .accessibilityHidden(true)
             }
             Text("Your learning path")
@@ -152,7 +146,7 @@ struct LearningPathView: View {
         let total = progress.totalLessons(in: .basics)
         return VStack(spacing: BrandSpacing.sm) {
             if currentStopId == nil {
-                MercMascot(.celebrate, size: 92, pokeable: true)
+                MercMascot(.celebrate, size: MercSpec.artHeight(.milestone), pokeable: true)
                     .accessibilityHidden(true)
             }
             Text(BasicsPathCopy.finished(done: done, total: total))
@@ -161,12 +155,6 @@ struct LearningPathView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, BrandSpacing.xl)
-            if let tracks {
-                BasicsReadingSizeControl(tracks: tracks)
-                    .padding(.top, BrandSpacing.xs)
-                    // Cards on the path share the 16 pt gutter of the switch and the unit banners.
-                    .padding(.horizontal, BrandSpacing.lg)
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, BrandSpacing.md)

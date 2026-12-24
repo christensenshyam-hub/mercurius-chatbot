@@ -1,9 +1,5 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import DesignSystem
-#if canImport(UIKit)
-import UIKit
-#endif
 
 /// Alert shown when "Delete my data" / "Withdraw consent" couldn't complete.
 /// Offers a retry (the server endpoint is idempotent, so retrying is safe)
@@ -13,8 +9,8 @@ import UIKit
 ///
 /// The fallback doesn't reset straight away (AUD-54): resetting drops the ID
 /// that is the only key to the student's server data. It first opens
-/// `DeviceOnlyResetSheet`, which says so and shows that ID with a Copy
-/// button.
+/// `DeviceOnlyResetSheet`, which says so and shows the end of that
+/// ID with a Copy button.
 struct DeleteFailureAlert: ViewModifier {
     @Binding var message: String?
     let retry: () -> Void
@@ -52,18 +48,13 @@ struct DeleteFailureAlert: ViewModifier {
     }
 }
 
-/// The last step before a device-only reset: what it leaves behind, the ID
-/// to quote to privacy@, a Copy button, then the reset itself.
+/// The last step before a device-only reset: what it leaves behind, the end
+/// of the ID to quote to privacy@, a Copy button for the whole of it, then the
+/// reset itself.
 struct DeviceOnlyResetSheet: View {
     let notice: DeviceOnlyResetNotice
     let onReset: () -> Void
     let onCancel: () -> Void
-
-    @State private var copied = false
-
-    /// Long enough to paste the ID into an email or a note after the reset;
-    /// still local to this device (never Universal Clipboard).
-    static let pasteboardLifetime: TimeInterval = 10 * 60
 
     var body: some View {
         NavigationStack {
@@ -75,27 +66,7 @@ struct DeviceOnlyResetSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     if let id = notice.sessionId {
-                        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                            Text(id)
-                                .font(BrandFont.mono)
-                                .foregroundStyle(BrandColor.text)
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityLabel("Session ID: \(id)")
-
-                            Button(action: { copy(id) }) {
-                                Label(copied ? "Copied" : "Copy ID",
-                                      systemImage: copied ? "checkmark" : "doc.on.doc")
-                                    .font(BrandFont.bodyEmphasized)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(BrandColor.accentText)
-                            .accessibilityIdentifier("settings.deviceReset.copyId")
-                        }
-                        .padding(BrandSpacing.md)
-                        .background(BrandColor.surface,
-                                    in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+                        SessionIDCopyCard(id: id, identifierPrefix: "settings.deviceReset")
                     }
 
                     Button(role: .destructive, action: onReset) {
@@ -123,20 +94,6 @@ struct DeviceOnlyResetSheet: View {
                 }
             }
         }
-    }
-
-    private func copy(_ id: String) {
-#if canImport(UIKit)
-        UIPasteboard.general.setItems(
-            [[UTType.plainText.identifier: id]],
-            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(Self.pasteboardLifetime)]
-        )
-#elseif os(macOS)
-        // The same care on the Mac: off Universal Clipboard, hidden from
-        // clipboard history, wiped again after the same lifetime.
-        MacPasteboard.copy(id, currentHostOnly: true, concealed: true, clearAfter: Self.pasteboardLifetime)
-#endif
-        copied = true
     }
 }
 

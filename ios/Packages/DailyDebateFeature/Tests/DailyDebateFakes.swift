@@ -120,13 +120,14 @@ enum Fixture {
 
     @MainActor
     static func center(_ api: FakeDebating, store: DailyDebateStore? = nil,
-                       ageBlock: FakeAgeBlock? = nil) -> DailyDebateCenter {
+                       ageBlock: FakeAgeBlock? = nil,
+                       mayCount: @escaping @MainActor () -> Bool = { true }) -> DailyDebateCenter {
         DailyDebateCenter(api: api, store: store ?? Self.store(), sessionId: { "session-under-test" },
-                          timeZone: { "America/Chicago" }, ageBlock: ageBlock?.block ?? .none)
+                          timeZone: { "America/Chicago" }, ageBlock: ageBlock?.block ?? .none, mayCount: mayCount)
     }
 }
 
-/// The app's 7-day under-13 block, in memory.
+/// The app's under-13 stop, in memory.
 @MainActor
 final class FakeAgeBlock {
     var active: Bool

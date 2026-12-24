@@ -107,19 +107,12 @@ struct BasicsTrackTests {
         #expect(AppShellView.unitLabel(forLessonId: "nope") == "CURRICULUM")
     }
 
-    @Test("A Basics lesson's options carry Try this today and the text-size offer")
+    @Test("A Basics lesson's options carry Try this today")
     func basicsOptions() {
-        let tracks = CurriculumTrackStore(preferences: InMemoryPreferenceStore())
-        tracks.choose(.basics)
-        let options = AppShellView.basicsOptions(for: "b3_l3", tracks: tracks)
-        #expect(options.offersReadingSize)
-        #expect(options.readingSize == .standard)
+        let options = AppShellView.basicsOptions(for: "b3_l3")
         #expect(options.wrapUp == BasicsWrapUp(
             tryThisToday: "Before your next plan, ask a chatbot: \u{201C}What could go wrong?\u{201D}",
             message: "What could go wrong?"))
-        options.onChooseReadingSize(.largest)
-        #expect(tracks.basicsReadingSize == .largest)
-        #expect(!AppShellView.basicsOptions(for: "b1_l1", tracks: tracks).offersReadingSize)
         #expect(AppShellView.basicsWrapUp(for: "b1_l1")?.message == nil)
     }
 

@@ -1,0 +1,56 @@
+import Foundation
+import Observation
+
+/// One showing of First Light: its clock, and the one way it ends.
+@MainActor
+@Observable
+public final class FirstLightRun {
+    public enum End: String, Sendable {
+        case played, skipped
+        /// The app was left, a link came in, an access check came up, or
+        /// VoiceOver or Reduce Motion was turned on.
+        case interrupted
+    }
+
+    /// How it ended; nil while it is on the screen.
+    public private(set) var end: End?
+    /// Merc is on the first screen's header from here on.
+    public var isPlaying: Bool { end == nil }
+
+    @ObservationIgnored private let clock: MercClock
+    @ObservationIgnored private var startedAt: TimeInterval?
+    @ObservationIgnored private var onEnd: ((End) -> Void)?
+
+    public convenience init(onEnd: @escaping (End) -> Void = { _ in }) {
+        #if DEBUG
+        self.init(clock: MercDebug.timeScale == 1 ? .live : .scaled(MercDebug.timeScale), onEnd: onEnd)
+        #else
+        self.init(clock: .live, onEnd: onEnd)
+        #endif
+    }
+
+    init(clock: MercClock, onEnd: @escaping (End) -> Void = { _ in }) {
+        self.clock = clock
+        self.onEnd = onEnd
+    }
+
+    /// Seconds since the first frame that was drawn: a slow launch doesn't
+    /// eat the beginning. `duration` seconds in, it is over.
+    func time(of duration: TimeInterval) -> TimeInterval {
+        guard isPlaying else { return duration }
+        guard let startedAt else {
+            startedAt = clock.now()
+            return 0
+        }
+        return min(max(clock.now() - startedAt, 0), duration)
+    }
+
+    /// Whichever comes first is the end; the rest do nothing.
+    public func finish(_ end: End) {
+        guard self.end == nil else { return }
+        self.end = end
+        let onEnd = onEnd
+        self.onEnd = nil
+        onEnd?(end)
+    }
+}

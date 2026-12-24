@@ -169,6 +169,20 @@
       }
     },
     {
+      "name" : "StudyFeature",
+      "settings" : [
+
+      ],
+      "targets" : [
+        "StudyFeature"
+      ],
+      "type" : {
+        "library" : [
+          "automatic"
+        ]
+      }
+    },
+    {
       "name" : "EngagementFeature",
       "settings" : [
 
@@ -327,6 +341,12 @@
     },
     {
       "dependencies" : [
+        {
+          "byName" : [
+            "DesignSystem",
+            null
+          ]
+        },
         {
           "byName" : [
             "NetworkingKit",
@@ -676,6 +696,88 @@
             "PersistenceKit",
             null
           ]
+        },
+        {
+          "byName" : [
+            "ChatFeature",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "StudyFeature",
+      "packageAccess" : true,
+      "path" : "StudyFeature/Sources",
+      "resources" : [
+
+      ],
+      "settings" : [
+
+      ],
+      "type" : "regular"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "StudyFeature",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "ChatFeature",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "PersistenceKit",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "NetworkingKit",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "StudyFeatureTests",
+      "packageAccess" : true,
+      "path" : "StudyFeature/Tests",
+      "resources" : [
+
+      ],
+      "settings" : [
+
+      ],
+      "type" : "test"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "DesignSystem",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "NetworkingKit",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "PersistenceKit",
+            null
+          ]
         }
       ],
       "exclude" : [
@@ -885,6 +987,12 @@
         },
         {
           "byName" : [
+            "StudyFeature",
+            null
+          ]
+        },
+        {
+          "byName" : [
             "EngagementFeature",
             null
           ]
@@ -981,6 +1089,12 @@
         {
           "byName" : [
             "LessonPlayer",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "StudyFeature",
             null
           ]
         },

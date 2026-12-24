@@ -86,7 +86,10 @@ main.dd .dd-dots i:nth-child(3) { opacity: 0.45; }
 main.dd .dd-gate p { color: var(--ink-2); }
 main.dd .dd-glist { margin: 0 0 var(--space-4); padding-left: 1.25rem; color: var(--ink-body); }
 main.dd .dd-glist li + li { margin-top: var(--space-2); }
-main.dd .dd-select {
+main.dd .dd-age-label { display: block; margin-bottom: var(--space-2); color: var(--ink); font-weight: 600; }
+main.dd .dd-gate .dd-age-err { margin-top: var(--space-2); color: var(--orange); }
+main.dd .dd-age-err:empty { display: none; }
+main.dd .dd-age {
   display: block;
   width: 100%;
   max-width: 20rem;

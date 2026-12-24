@@ -266,7 +266,7 @@ struct TeachStepView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(headingFocused)
             Text(teach.body)
-                .font(BrandFont.reading)
+                .font(BrandFont.body)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             if let key = teach.keyIdea {
@@ -285,7 +285,7 @@ struct KeyIdeaBox: View {
                 .foregroundStyle(BrandColor.accentText)
                 .accessibilityHidden(true)
             Text(text)
-                .font(BrandFont.reading.weight(.semibold))
+                .font(BrandFont.body.weight(.semibold))
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -311,7 +311,7 @@ struct MaterialCard: View {
                     .foregroundStyle(BrandColor.textSecondary)
             }
             Text(material.text)
-                .font(BrandFont.reading)
+                .font(BrandFont.body)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             OriginLabel(origin: material.origin)
@@ -351,6 +351,7 @@ struct FinishStepView: View {
     var headingFocused: AccessibilityFocusState<Bool>.Binding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var celebrated = false
+    @State private var merc = MercMotion(isOffstage: true)
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     /// Merc first, then each part a stagger later, once the step has come in.
@@ -360,12 +361,9 @@ struct FinishStepView: View {
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
             HStack {
                 Spacer()
-                MercMascot(.celebrate, size: 120, idleLife: !reduceMotion)
-                    .accessibilityHidden(true)
-                    .scaleEffect(celebrated || reduceMotion ? 1 : 0.6)
+                MercHero(merc, .milestone, after: reduceMotion ? 0 : arrives(0))
                 Spacer()
             }
-            .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(0))
             Text(finish.heading)
                 .font(BrandFont.roundedTitle)
                 .foregroundStyle(BrandColor.text)
@@ -379,7 +377,7 @@ struct FinishStepView: View {
                     .font(BrandFont.caption.weight(.heavy))
                     .foregroundStyle(BrandColor.accentText)
                 Text(finish.practiced)
-                    .font(BrandFont.reading)
+                    .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -387,7 +385,7 @@ struct FinishStepView: View {
             .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(2))
             if let success = completion?.success, let line = PlayerCopy.success(success) {
                 Text(line)
-                    .font(BrandFont.reading)
+                    .font(BrandFont.body)
                     .foregroundStyle(BrandColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(3))
@@ -397,7 +395,7 @@ struct FinishStepView: View {
                     .font(BrandFont.caption.weight(.heavy))
                     .foregroundStyle(BrandColor.accentText)
                 Text(finish.next)
-                    .font(BrandFont.reading)
+                    .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -405,11 +403,6 @@ struct FinishStepView: View {
             .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(4))
         }
         .haptic(.success, trigger: celebrated) { _, new in new }
-        .onAppear {
-            // Merc springs up to full size as he arrives.
-            let spring = Motion.resolved(.spring(duration: Motion.Duration.slow, bounce: 0.3),
-                                         reduceMotion: reduceMotion, fallback: .none)
-            withAnimation(spring?.delay(arrives(0))) { celebrated = true }
-        }
+        .onAppear { celebrated = true }
     }
 }

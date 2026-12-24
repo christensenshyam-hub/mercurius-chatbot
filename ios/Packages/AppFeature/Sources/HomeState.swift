@@ -36,6 +36,10 @@ struct HomeState: Equatable {
     /// The free chat "Chat with Merc" reopens, when it is worth picking up
     /// (retention audit finding 9). Never on Basics.
     var lastChat: LastChat?
+    /// "2 study days this week. Your goal is 3.", under the week's lessons.
+    /// Nil on Basics, before the week's first study day and without a
+    /// Progress tab to set the goal on.
+    var studyDaysLine: String?
 
     /// A recent free-chat thread with at least one exchange.
     struct LastChat: Equatable {
@@ -75,6 +79,7 @@ struct HomeState: Equatable {
         track: CurriculumTrack = .deepDive,
         lastChat: LastChat? = nil,
         movesPastPendingCheck: Bool = false,
+        studyDaysLine: String? = nil,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> HomeState {
@@ -100,7 +105,8 @@ struct HomeState: Equatable {
             pendingCheck: pendingCheck,
             offersDeepDive: deepDiveNext != nil,
             deepDiveNext: deepDiveNext,
-            lastChat: track == .basics ? nil : lastChat
+            lastChat: track == .basics ? nil : lastChat,
+            studyDaysLine: track == .basics ? nil : studyDaysLine
         )
     }
 
@@ -179,7 +185,10 @@ struct HomeState: Equatable {
     }
 
     /// Basics' second Home button: the path, not the free chat (whose
-    /// Socratic tutor asks questions back instead of answering).
+    /// Socratic tutor asks questions back instead of answering). With Spec
+    /// R2's tab bar the free chat (Ask) answers first and is a tab of its
+    /// own, and launches land on it, so a Basics learner reaches it there
+    /// (PROGRESS.md decision 13); this button is unchanged.
     static let basicsSecondaryTitle = "All Basics lessons"
     static let basicsSecondaryHint = "Opens the list of Basics lessons"
 

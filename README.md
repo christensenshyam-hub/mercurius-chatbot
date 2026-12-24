@@ -13,14 +13,14 @@ Most educational AI tools are optimized for efficiency: give the student the ans
 
 Its design is rooted in three principles:
 
-**1. Critical thinking over answer delivery.**
-Mercurius Ⅰ uses the Socratic method by default — it asks questions back before answering, forcing students to activate prior knowledge. The goal is not for students to learn *from* AI, but to learn *about* AI while using it.
+**1. Get the answer, then understand the why.**
+Ask Mercurius Ⅰ an ordinary homework question (typed or photographed) and it gives the answer and the shortest useful reason first, then asks one precise "Merc asks" question about the reasoning, right under the answer. Answering is the student's choice: the next question, a photo or "Move on" never wait for it. Students who want to work it out themselves tap "Guide me first" before asking and get the Socratic, question-first tutoring; lessons, course checks, Debate and Discussion keep their own pedagogy. (Spec R2, behind the server's `COACH_ENABLED` switch; with it off, every chat is question-first as before.) The goal is not only for students to learn *from* AI, but to learn *about* AI while using it.
 
 **2. Radical transparency about AI limitations.**
 Every interaction is an opportunity to model epistemic humility. Mercurius Ⅰ explicitly signals its uncertainty, narrates its reasoning process, and regularly reminds students that fluency is not the same as accuracy. The confidence meter makes this visible at a glance.
 
 **3. Resistance to cognitive outsourcing.**
-Students who ask Mercurius Ⅰ to write their essay or solve their problem are redirected — not rudely, but firmly. The tutor's job is to identify what's hard and work on that, not to remove friction that serves learning.
+An answer is where the learning starts, not where it ends: every ordinary answer comes with a reasoning check. Students who ask Mercurius Ⅰ to write their essay are redirected to the thinking behind it — not rudely, but firmly. The tutor's job is to identify what's hard and work on that, not to remove friction that serves learning.
 
 These aren't just product features. They reflect a position: that AI deployed in educational settings without metacognitive scaffolding trains students to be passive consumers of machine output. Mercurius Ⅰ is designed to push back against that tendency.
 
@@ -261,6 +261,8 @@ Accepts a conversation and returns the next assistant message.
   "reply": "Interesting question. Before I answer — what do you think..."
 }
 ```
+
+That is a question-first reply: what a client without the `coach_v1` capability gets (the widget, `/app`, shipped iOS builds), and every client while `COACH_ENABLED` is off. A Spec R2 client in an answer-first thread gets the answer first over SSE, then `answer_done` and a `coach` frame with its "Merc asks" card (`docs/spec-r2/DESIGN.md` §3).
 
 **Error response (4xx/5xx):**
 ```json

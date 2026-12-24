@@ -329,7 +329,6 @@ final class ViewSnapshotTests: XCTestCase {
         let progress = CurriculumProgressStore(preferences: InMemoryPreferences())
         let tracks = CurriculumTrackStore(preferences: InMemoryPreferences())
         tracks.choose(.basics)
-        tracks.markReadingSizeOfferHandled()
         progress.markCompleted("b1_l1")
         let view = CurriculumView(progress: progress, tracks: tracks,
                                   onStartLesson: { _ in }, onStartUnitTest: { _ in }, topBar: { EmptyView() })

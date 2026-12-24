@@ -38,13 +38,18 @@ public final class DailyDebateCenter {
     /// The Home card is on screen (it stays mounted while the app is in the
     /// background, so a foreground re-tallies `viewed` from here).
     @ObservationIgnored private var cardOnScreen = false
+    /// The same for the Learn AI bar's button. Its own flag: as Home gives way
+    /// to the tabs, the card's disappearance can follow the button's arrival.
+    @ObservationIgnored private var entryOnScreen = false
     /// Bumped by `reset()`, so a load that was in flight under the old
     /// identity can't write its answer back.
     @ObservationIgnored private var generation = 0
-    /// The app's 7-day under-13 block (`AgeBlock`), read and written here.
+    /// The app's under-13 stop (`AgeLock`), read and set here.
     @ObservationIgnored let ageBlock: DailyDebateAgeBlock
+    /// Settings' "Share usage counts" is on. Off, no `tally` goes out.
+    @ObservationIgnored private let mayCount: @MainActor () -> Bool
     /// Bumped when this process records the block, so the card and the
-    /// entry hide at once (the marker itself lives in `UserDefaults`).
+    /// entry hide at once (the stop itself is the app's).
     private var ageBlockMark = 0
     /// Bumped by `stopGames()` (Delete my data, consent withdrawn): a game
     /// made before the bump is stopped, so a round or start still on its way
@@ -69,13 +74,15 @@ public final class DailyDebateCenter {
                 sessionId: @escaping @MainActor () throws -> String,
                 timeZone: @escaping @MainActor () -> String = { TimeZone.current.identifier },
                 clock: ContinuousClock = ContinuousClock(),
-                ageBlock: DailyDebateAgeBlock = .none) {
+                ageBlock: DailyDebateAgeBlock = .none,
+                mayCount: @escaping @MainActor () -> Bool = { true }) {
         self.api = api
         self.store = store
         self.sessionId = sessionId
         self.timeZone = timeZone
         self.clock = clock
         self.ageBlock = ageBlock
+        self.mayCount = mayCount
     }
 
     // MARK: - What to show
@@ -88,10 +95,10 @@ public final class DailyDebateCenter {
     }
 
     /// Whether any entry point shows (the card is hidden while the server
-    /// says off, and while the 7-day under-13 block holds).
+    /// says off, and while the app's under-13 stop is up).
     public var isVisible: Bool { card.isVisible }
 
-    /// The device's 7-day under-13 block holds: no card, no entry, no
+    /// The app's under-13 stop is up: no card, no entry, no
     /// request, and a game opened anyway shows the under-13 copy.
     public var isAgeBlocked: Bool {
         _ = ageBlockMark
@@ -142,7 +149,7 @@ public final class DailyDebateCenter {
         if stale || rolledOver || failure != nil { await refresh() }
         // The card stayed on screen through the background: this foreground
         // counts once (API.md §10.10), like a fresh appearance would.
-        if cardOnScreen { noteCardShown() }
+        if cardOnScreen || entryOnScreen { noteCardShown() }
     }
 
     /// Fetch `/today`. Keeps the last good answer on failure. A call while a
@@ -223,8 +230,8 @@ public final class DailyDebateCenter {
         store.save(current)
     }
 
-    /// Under 13 found mid-debate (founder decision D9): set the app's 7-day
-    /// age block, which hides the card and the entry at once, and forget
+    /// Under 13 found mid-debate (founder decision D9): set the app's
+    /// under-13 stop, which hides the card and the entry at once, and forget
     /// what the device holds of that debate's messages (the server has
     /// deleted them: API.md §5.3). The tiles stay, as on the server.
     func didSeeUnderThirteen(puzzleNumber: Int) {
@@ -248,6 +255,12 @@ public final class DailyDebateCenter {
         if onScreen { noteCardShown() }
     }
 
+    /// The same for the Learn AI bar's button.
+    public func entryVisibilityChanged(_ onScreen: Bool) {
+        entryOnScreen = onScreen
+        if onScreen { noteCardShown() }
+    }
+
     public func noteCardShown() {
         guard isActive, isVisible, !viewedThisForeground else { return }
         viewedThisForeground = true
@@ -267,6 +280,7 @@ public final class DailyDebateCenter {
     }
 
     private func tally(_ event: DailyDebateTallyEvent) {
+        guard mayCount() else { return }
         let api = api
         let zone = timeZone()
         Task.detached { await api.tallyDailyDebate(event, timeZone: zone) }
@@ -319,7 +333,7 @@ public final class DailyDebateCenter {
     }
 }
 
-/// The app's 7-day under-13 block (`AgeBlock` in AppFeature), handed in by
+/// The app's under-13 stop (`AgeLock` in AppFeature), handed in by
 /// the composition root: Daily Debate reads it to stay shut, and sets it
 /// when the server finds an under-13 player mid-debate.
 public struct DailyDebateAgeBlock {
