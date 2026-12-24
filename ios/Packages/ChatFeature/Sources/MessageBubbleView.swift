@@ -634,7 +634,7 @@ struct MessageBubbleView: View {
                                                     by: message.speaker))
         }
         if isEmptyFailure, case .failed(let reason) = message.status {
-            return Text("Merc's reply didn't arrive. \(reason)")
+            return Text(ReplyWait.line("Merc's reply didn't arrive.", about: message.speaker) + " \(reason)")
         }
         // Speak the reply with questions flagged and never a raw marker — and
         // never the [Q] answer key (plainText drops ANS lines).

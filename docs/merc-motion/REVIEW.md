@@ -61,7 +61,7 @@ Weakest: his hands disappear at his hips when he is proud, and his arms mostly w
 | At the largest text he slid up through the title of the launch screen | The tip came after the first layout, and the hover's animation took the shift along | The tip is there from the start |
 | Practice on an iPhone SE: the explanation and the next buttons came in below the screen | Nothing scrolled | After his half second the page goes up to them, and later to Merc's question when it arrives. Not if the student has moved the page |
 | On the next practice problem he jumped into the answers and flew back to the card's edge | While the problem is checked his place was the row under the card | He stays on the card's edge |
-| A link that opened the app was lost: it stayed on Ask | The new listener for First Light was in front of the one that follows links, and a link that starts the app is only heard once | One listener (`AppEntryView`), which also ends First Light |
+| A link that opened the app was lost: it stayed on Ask | The new listener for First Light was in front of the one that follows links, and a link that starts the app is only heard once | One listener (`RootView`), which also ends First Light |
 
 ## Tests run on the final code (2026-12-23, Xcode's iOS 26.4 simulators)
 

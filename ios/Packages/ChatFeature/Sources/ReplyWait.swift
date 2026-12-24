@@ -109,10 +109,11 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
     /// What VoiceOver reads on a whole reply row that is still streaming.
     /// The row's own label replaces the waiting line's, so while no word
     /// has arrived it is the stage's label (focus says what the line shows);
-    /// once words arrive it is `replying`, the row's existing label.
+    /// once words arrive it is `replying`, the row's existing label, or the
+    /// helper's own name.
     static func streamingRowLabel(for message: ChatMessage, wait: ReplyWait, replying: String,
                                   by speaker: CastMember = .merc) -> String {
-        guard message.content.isEmpty else { return replying }
+        guard message.content.isEmpty else { return speaker == .merc ? replying : "\(speaker.name) is replying" }
         return line(wait.accessibilityLabel, about: speaker)
     }
 

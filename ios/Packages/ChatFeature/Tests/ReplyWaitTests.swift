@@ -75,6 +75,10 @@ struct ReplyWaitTests {
         started.content = "Good question"
         #expect(ReplyWait.streamingRowLabel(for: started, wait: .takingLonger,
                                             replying: "Merc is replying") == "Merc is replying")
+        // Mars is thinking, then Mars is replying: one reply, one speaker.
+        #expect(ReplyWait.streamingRowLabel(for: started, wait: .thinking, replying: "Mercurius is replying", by: .mars)
+                == "Mars is replying")
+        #expect(ReplyWait.line("Merc's reply didn't arrive.", about: .mars) == "Mars's reply didn't arrive.")
     }
 
     @Test("Only the waiting placeholder's row is given the model's stage")

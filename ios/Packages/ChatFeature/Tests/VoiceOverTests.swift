@@ -30,6 +30,8 @@ struct VoiceOverTests {
                 == "Mars replied.")
         #expect(AskScrollPolicy.News.replied.label(by: .mars) == "Mars replied")
         #expect(AskScrollPolicy.News.replied.label(by: .merc) == "Merc replied")
+        #expect(AskScrollPolicy.News.replied.hint(by: .mars) == "Shows Mars's reply")
+        #expect(AskScrollPolicy.News.asked.hint() == "Shows Merc's question")
         #expect(ChatAnnouncement.afterPhaseChange(
                     from: .streaming, to: .idle,
                     latest: reply("Tokens are pieces.\n\n[CHECK]What is a token?[/CHECK]"))

@@ -2030,7 +2030,7 @@ struct MessageListView: View {
         // large).
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer()
-        .accessibilityHint(askNews?.hint ?? "Scrolls to the newest message")
+        .accessibilityHint(askNews?.hint(by: shownSpeaker) ?? "Scrolls to the newest message")
     }
 
     #endif

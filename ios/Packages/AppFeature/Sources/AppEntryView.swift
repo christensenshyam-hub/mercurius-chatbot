@@ -228,10 +228,10 @@ struct AppEntryView: View {
     /// until checked.
     @State private var notificationPermission: ReminderCardStore.Permission?
 
-    /// - Parameter resumeTab: the tab to reopen on this cold launch
-    ///   (`LaunchResume`), or nil to start at Home.
     private let onReviewReminder: () -> Void
 
+    /// - Parameter resumeTab: the tab to reopen on this cold launch
+    ///   (`LaunchResume`), or nil to start at Home.
     /// - Parameter onReviewReminder: a tapped review reminder is about to open
     ///   Study. Links, lessons and the debate end the opening in `RootView`,
     ///   which sees them; this one goes straight to a tab.

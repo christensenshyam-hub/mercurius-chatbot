@@ -37,7 +37,9 @@ struct AskScrollPolicy: Equatable, Sendable {
         var label: String { self == .asked ? "Merc asked a question" : "Merc replied" }
         /// The same, of whoever the page shows beside the reply.
         func label(by speaker: CastMember) -> String { ReplyWait.line(label, about: speaker) }
-        var hint: String { self == .asked ? "Shows Merc's question" : "Shows Merc's reply" }
+        func hint(by speaker: CastMember = .merc) -> String {
+            "Shows \(speaker.name)'s \(self == .asked ? "question" : "reply")"
+        }
     }
 
     /// The end this far below the reading area still counts as there.
