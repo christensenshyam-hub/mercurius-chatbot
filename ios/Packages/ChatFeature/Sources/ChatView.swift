@@ -285,6 +285,9 @@ public struct ChatView: View {
             }
         }
         #if os(iOS)
+        // A drag down into the keyboard closes it, as on every other screen:
+        // over the tab bar, it left no way out of Ask but to send.
+        .scrollDismissesKeyboard(.interactively)
         // Where a sent message leaves from.
         .overlay(alignment: .bottom) { Color.clear.frame(height: 1).mercSpot(.composer).allowsHitTesting(false) }
         .mercStage(merc)
@@ -628,9 +631,9 @@ public struct ChatView: View {
                         .accessibilityHint("Your earlier chats")
                 }
             }
-            .frame(width: 88, alignment: .leading)
+            .frame(width: 88 + 2 * menuGap, alignment: .leading)
             ModeSelectorView(model: model, newChatStartsModes: newChatStartsModes)
-            HStack(spacing: 0) {
+            HStack(spacing: menuGap) {
                 if let onNewChat {
                     if newChatStartsModes {
                         NewChatMenu(model: model)
@@ -640,7 +643,7 @@ public struct ChatView: View {
                 }
                 if hasMoreItems { moreMenu }
             }
-            .frame(width: 88, alignment: .trailing)
+            .frame(width: 88 + 2 * menuGap, alignment: .trailing)
         }
         .padding(.horizontal, BrandSpacing.xs)
         .padding(.vertical, BrandSpacing.xs)
@@ -662,6 +665,11 @@ public struct ChatView: View {
 
     /// With answer first on; without it the older header, New chat a button.
     private var newChatStartsModes: Bool { leadsWithIdentity && model.coachEnabled }
+
+    /// Between the header's menus. On iOS 18 a menu whose left edge touches
+    /// another menu can't be found by its place on the screen, only by going
+    /// through the page in order: UI tests couldn't tap New chat or More.
+    private var menuGap: CGFloat { newChatStartsModes ? 1 : 0 }
 
     private var hasMoreItems: Bool { settingsPresenter != nil || onShowProgress != nil || onGoHome != nil }
 

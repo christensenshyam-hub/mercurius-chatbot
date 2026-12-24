@@ -35,7 +35,7 @@ All of these have to be true (`FirstLightLaunch.plays`):
 | `skipped` | Skip: there from the first frame, at least 44 by 44 points |
 | `interrupted` | The app is left, or covered by a call or the app switcher; a link arrives, the age stop is set, or Reduce Motion or VoiceOver is turned on |
 
-The link is heard in `AppEntryView` and nowhere else (`onLink`). A link that starts the app goes to the first listener only and isn't sent again, so a second `.onOpenURL` further out would swallow it.
+The link is heard in `RootView` and nowhere else. A link that starts the app goes to the first listener only and isn't sent again, and iOS 18 sends it before `AppEntryView` exists. So `RootView` ends First Light and keeps the link in `AppEnvironment.pendingLink`; `AppEntryView` follows it, and clears it, once it is there. Don't add a second `.onOpenURL`.
 
 Until then the screen under it takes no touches, isn't read by VoiceOver and has no keyboard. Nothing is typed, chosen or sent for the student.
 

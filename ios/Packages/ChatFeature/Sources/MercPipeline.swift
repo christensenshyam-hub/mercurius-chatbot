@@ -91,6 +91,10 @@ struct MercChatSnapshot: Equatable {
     /// What became of the cards. `isOnScreen`: whether a card that just came
     /// is in view (or will be, once the list has moved).
     /// `revealed`: the reply the commit tap just showed; its card is news then.
+    /// The tap itself comes first, or the card would come to someone still
+    /// standing in front of the answer. `events` says it too, from another
+    /// view, and which of the two goes first depends on the iOS version; the
+    /// second one changes nothing.
     /// `newest`: the last reply with a card, the only one he stands by.
     static func cardEvents(from old: [UUID: CoachCardState], to new: [UUID: CoachCardState],
                            revealed: UUID? = nil, newest: UUID? = nil, isOnScreen: (UUID) -> Bool) -> [MercEvent] {
@@ -102,7 +106,7 @@ struct MercChatSnapshot: Equatable {
             return card.isInvalidated || card.status == .dismissed || card.status == .released || card.status == .inactive
         }
         return (putAway ? [.cardClosed] : []) + new.flatMap { id, card -> [MercEvent] in
-            if old[id] == nil, id == revealed, card.status == .open { return [.cardReady(onScreen: isOnScreen(id))] }
+            if old[id] == nil, id == revealed, card.status == .open { return [.committed, .cardReady(onScreen: isOnScreen(id))] }
             guard let before = old[id], before != card, !card.isInvalidated else { return [] }
             if card.isClosed {
                 guard !before.isClosed else { return [] }

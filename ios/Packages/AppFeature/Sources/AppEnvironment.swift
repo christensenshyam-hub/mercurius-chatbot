@@ -97,6 +97,11 @@ public final class AppEnvironment: ObservableObject {
     /// off. Settings' resets erase it.
     public let dailyDebate: DailyDebateCenter
 
+    /// The link that opened or came back to the app, until `AppEntryView`
+    /// follows it and clears it. `RootView` puts it here: the link that starts
+    /// the app can come before `AppEntryView` exists (iOS 18).
+    @Published public var pendingLink: URL?
+
     /// A lesson a tapped reminder (or a `mercurius://lesson/<id>` link) asked
     /// to open. The shell presents it and clears it.
     @Published public var pendingLessonId: String?

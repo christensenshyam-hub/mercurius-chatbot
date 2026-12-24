@@ -197,7 +197,6 @@ struct AppEntryView: View {
     /// DEBUG `-EnterShell` / `-EnterShellCurriculum` skip the Home doorman
     /// so screenshot tooling can reach the shell (no CLI way to tap CTAs).
     @State private var hasEnteredApp: Bool
-    private let onLink: () -> Void
 
     /// Which tab the shell should open on — set by the Home CTA the user
     /// chose ("Chat with Merc" → .chat, the next stop → .curriculum).
@@ -231,11 +230,7 @@ struct AppEntryView: View {
 
     /// - Parameter resumeTab: the tab to reopen on this cold launch
     ///   (`LaunchResume`), or nil to start at Home.
-    /// - Parameter onLink: a link has come in. Only this view may listen for
-    ///   one: the link that starts the app goes to the first listener there
-    ///   is, and one further out, there before this page, took it and lost it.
-    init(resumeTab: AppShellView.Tab? = nil, onLink: @escaping () -> Void = {}) {
-        self.onLink = onLink
+    init(resumeTab: AppShellView.Tab? = nil) {
         let debugShell = Self.debugEntersShell
         _hasEnteredApp = State(initialValue: debugShell || resumeTab != nil)
         _entryTab = State(initialValue: Self.debugEntersCurriculum ? .curriculum : (resumeTab ?? .chat))
@@ -270,25 +265,11 @@ struct AppEntryView: View {
             // Home doorman and lands on the learning path, where the
             // in-progress lesson is the highlighted node. Neither shortcuts
             // the gate: the `content` order below checks it first.
-            .onOpenURL { url in
-                onLink()
-                if let lessonId = LessonDeepLink.lessonId(from: url) {
-                    env.pendingLessonId = lessonId
-                    return
-                }
-                // `mercurius://daily-debate` (the Daily Debate reminder's
-                // target) opens today's debate once the gate is clear. The
-                // Mac's debate screens come with PR E.
-                #if os(iOS)
-                if DailyDebateDeepLink.matches(url) {
-                    env.pendingDailyDebate = true
-                    return
-                }
-                #endif
-                guard url.scheme == "mercurius", url.host == "session" else { return }
-                entryTab = .curriculum
-                requestedTab = .curriculum
-                hasEnteredApp = true
+            // `RootView` listens, and holds the link until this page is here.
+            .onChange(of: env.pendingLink, initial: true) { _, url in
+                guard let url else { return }
+                env.pendingLink = nil
+                follow(url)
             }
             .onChange(of: env.pendingLessonId) { _, _ in routePendingLesson() }
             #if os(iOS)
@@ -457,6 +438,26 @@ struct AppEntryView: View {
                     }
                 }
             }
+    }
+
+    private func follow(_ url: URL) {
+        if let lessonId = LessonDeepLink.lessonId(from: url) {
+            env.pendingLessonId = lessonId
+            return
+        }
+        // `mercurius://daily-debate` (the Daily Debate reminder's target)
+        // opens today's debate once the gate is clear. The Mac's debate
+        // screens come with PR E.
+        #if os(iOS)
+        if DailyDebateDeepLink.matches(url) {
+            env.pendingDailyDebate = true
+            return
+        }
+        #endif
+        guard url.scheme == "mercurius", url.host == "session" else { return }
+        entryTab = .curriculum
+        requestedTab = .curriculum
+        hasEnteredApp = true
     }
 
     /// The consent gate / first-run flow — the same one on iPhone and Mac.

@@ -152,12 +152,24 @@ final class MercChatMotionUITests: XCTestCase {
         ask(app)
         waitForMove("thinking", app)
         let name = app.staticTexts["Merc"].firstMatch
+        func isAtWork() -> Bool {
+            let now = probe("merc.motion.now", app)
+            return now.hasPrefix("waitingFirstToken") || now.hasPrefix("streaming")
+        }
+        var looks = 0
         for i in 0..<5 {
             Thread.sleep(forTimeInterval: 0.6)
-            guard probe("merc.motion.now", app).hasPrefix("waitingFirstToken") || probe("merc.motion.now", app).hasPrefix("streaming") else { break }
-            let beside = CGRect(x: name.frame.minX - 48, y: name.frame.maxY - 60, width: 44, height: 60)
-            XCTAssertGreaterThan(try whiteShare(of: beside, in: app), 0.08, "no toga beside his name, look \(i)")
+            guard isAtWork() else { break }
+            let frame = name.frame
+            let beside = CGRect(x: frame.minX - 48, y: frame.maxY - 60, width: 44, height: 60)
+            let share = try whiteShare(of: beside, in: app)
+            // A slow machine takes seconds over one look. If the reply ended
+            // meanwhile, he has gone on to his card, as he should.
+            guard isAtWork() else { break }
+            looks += 1
+            XCTAssertGreaterThan(share, 0.08, "no toga beside his name, look \(i)")
         }
+        XCTAssertGreaterThan(looks, 0, "he was never looked at while at work")
         shot("chat-thinking-writing")
     }
 

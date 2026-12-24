@@ -151,9 +151,14 @@ final class MercFilmUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message'")).firstMatch.tap()
         Thread.sleep(forTimeInterval: 1.5)
         drag(0.3, 0.5)
-        if app.keyboards.firstMatch.exists { app.swipeDown() }
-        app.tabBars.buttons["Progress"].tap()
+        // Down into the keyboard, which goes with the finger. Asked of the tab
+        // bar: with the Mac's keyboard there is one, but not on the screen.
+        let progress = app.tabBars.buttons["Progress"]
+        for _ in 0..<3 where !progress.isHittable { drag(0.3, 0.97) }
+        XCTAssertTrue(progress.isHittable, "the keyboard won't go away")
+        progress.tap()
         Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(progress.isSelected, "Progress didn't open")
         app.tabBars.buttons["Ask"].tap()
         Thread.sleep(forTimeInterval: 1.5)
         drag(0.6, 0.4)
