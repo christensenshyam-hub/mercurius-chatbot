@@ -13,6 +13,9 @@ const { execFileSync } = require('node:child_process');
 
 const source = path.join(__dirname, '../ios/games/arcade/source');
 const shipped = path.join(__dirname, '../ios/Packages/Arcade/Sources/Page/Mercurius-Arcade.html');
+// The one change of words the owner asked for (2026-12-24): a student who only
+// ran out of time had not missed a first try.
+const REWORDED = [' of 3 caught before the clue', ' of 3 on the first try'];
 const SUPPLIED = 'f06569bc9e9bd5a2ade70d324f84863945719f5c29997bb133d48d968fa3e46a';
 const html = fs.readFileSync(shipped, 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -80,8 +83,9 @@ describe('Arcade: the shipped file', () => {
     assert.ok(fs.readFileSync(out).equals(fs.readFileSync(shipped)), 'rebuild it: see ios/games/arcade/README.md');
   });
 
-  test('without its host hooks it is the supplied Arcade, byte for byte', () => {
-    const plain = html.replace(/\/\*HOST\+\*\/\n[\s\S]*?\n\/\*\+HOST\*\/\n/g, '').replace(/\/\*HOST\+\*\/.*?\/\*\+HOST\*\//g, '');
+  test('without its host hooks and its one rewording it is the supplied Arcade, byte for byte', () => {
+    const plain = html.replace(/\/\*HOST\+\*\/\n[\s\S]*?\n\/\*\+HOST\*\/\n/g, '').replace(/\/\*HOST\+\*\/.*?\/\*\+HOST\*\//g, '')
+      .replaceAll(...REWORDED);
     assert.equal(crypto.createHash('sha256').update(plain).digest('hex'), SUPPLIED);
   });
 
@@ -112,6 +116,7 @@ describe('Arcade: with the app', () => {
     page.press('Jump up to Novels'); page.wait(6);
     const [done, ...more] = page.ofType('complete');
     assert.equal(more.length, 0);
+    assert.ok(page.drawn.some((d) => d.s === '2 of 3 caught before the clue'));
     assert.deepEqual({ ...done, run: undefined, title: undefined },
       { type: 'complete', game: 'catch-merc', run: undefined, title: undefined, score: 40, max: 45, mode: 'sprint', firstTry: 2 });
     page.press('Play again'); page.wait(1);

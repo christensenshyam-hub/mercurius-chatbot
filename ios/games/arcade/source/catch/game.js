@@ -231,7 +231,7 @@ function finish(){
  const d=t-epoch;hills(330+3*gap);box(c,0,0,432,263,0,lin(c,0,0,0,260,'#12204610','#182B5F98','#11142C00'));field(-191,567,980);plant(27,565,1.68,t);plant(403,565,1.7,t);bannerPole(66,564,t);
  small('COURSE COMPLETE',216,53,'#FFEDA5','center',12);title(111,46);
  center('3 catches    ·    '+score+' XP',216,164,21,cream);
- center(perfect+' of 3 on the first try',216,196,16,cream,700);
+ center(perfect+' of 3 caught before the clue',216,196,16,cream,700);
  let joy=pulse((d+.11)%3,.05,.27,1.12,1.4),high=35*pulseAt((d+.12)%3,.66);
  el(c,216,565,64-high*.35,8,'#6B25475D');
  poseMerc(c,216,566-high,207,{t,cheer:joy,wave:pulse(d%3,1.56,1.87,2.53,2.94),intro:1,flying:high/120});

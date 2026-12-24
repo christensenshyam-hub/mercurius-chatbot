@@ -9,7 +9,7 @@ function arcadeDraw(now,delta){
  paint();
  if(st==='finish' && lastFinished!==course){
   lastFinished=course;
-  api.record({score,max:mode==='sprint'?45:30,title:'Course complete',detail:perfect+' of 3 on the first try',mode,perfect});
+  api.record({score,max:mode==='sprint'?45:30,title:'Course complete',detail:perfect+' of 3 caught before the clue',mode,perfect});
  }
  if(st==='menu'||st==='finish'){
   box(c,21,32,44,42,16,'#14234BBA');

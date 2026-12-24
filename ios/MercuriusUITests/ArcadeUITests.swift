@@ -240,9 +240,10 @@ final class ArcadeUITests: XCTestCase {
         app.swipeUp()
         app.swipeUp()
         Thread.sleep(forTimeInterval: 1.5)
-        // Any lesson in the middle of the screen.
-        let middle = app.frame.insetBy(dx: 0, dy: app.frame.height * 0.3)
-        let stop = app.buttons.allElementsBoundByIndex.first { middle.contains($0.frame) && !$0.label.isEmpty }
+        // Any open lesson in full view, between the pinned rows and the tab bar.
+        // (A locked one is no button, so the middle alone can hold none.)
+        let top = app.frame.height * 0.24, bottom = app.tabBars.firstMatch.frame.minY
+        let stop = app.buttons.allElementsBoundByIndex.first { $0.frame.minY > top && $0.frame.maxY < bottom && !$0.label.isEmpty }
         guard let label = stop?.label, let before = stop?.frame else { return XCTFail("no lesson in view") }
         tapArcade(app)
         // In a game: its Pause button is there whatever the fingers land on.

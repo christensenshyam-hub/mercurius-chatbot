@@ -1,10 +1,12 @@
 # Mercurius Arcade: source
 
-The supplied source of all eight games, kept as delivered. Only `browser.js`
+The supplied source of all eight games, kept as delivered, apart from one line
+the owner reworded: Catch Merc's results say "2 of 3 caught before the clue"
+(it said "on the first try"). Otherwise only `browser.js`
 differs, between `/*HOST+*/` and `/*+HOST*/`: hooks for the app (sound choices
 kept between visits, sound back after a phone call, sharper drawing on iPad,
-fonts loaded first, letter spacing where WebKit's canvas lacks it). Take them
-out and the build is the supplied file, byte for byte (`tests/arcade.test.js`).
+fonts loaded first, letter spacing where WebKit's canvas lacks it). Take
+both out and the build is the supplied file, byte for byte (`tests/arcade.test.js`).
 
 Nothing here ships. The app ships the one file this builds:
 
