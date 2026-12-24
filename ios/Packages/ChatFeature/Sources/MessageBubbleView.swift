@@ -258,7 +258,7 @@ struct MessageBubbleView: View {
 
     /// Above the reply, never beside it: the words keep the whole width.
     private var mercLine: some View {
-        MercLine(merc: merc, hasCard: mercHasCard).padding(.top, mercRoom)
+        MercLine(speaker: message.speaker, merc: merc, hasCard: mercHasCard).padding(.top, mercRoom)
     }
 
     private var mercRoom: CGFloat { keepsMercRoom ? MercStageSize.overReply - BrandSpacing.sm : 0 }
@@ -584,14 +584,14 @@ struct MessageBubbleView: View {
             if merc == nil {
                 TypingDots(animated: !reduceMotion)
             }
-            Text(replyWait.text)
+            Text(ReplyWait.line(replyWait.text, about: message.speaker))
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(replyWait.accessibilityLabel)
-        .announcesReplyWait(replyWait)
+        .accessibilityLabel(ReplyWait.line(replyWait.accessibilityLabel, about: message.speaker))
+        .announcesReplyWait(replyWait, by: message.speaker)
     }
 
     private func failureLabel(_ reason: String) -> some View {
@@ -624,15 +624,17 @@ struct MessageBubbleView: View {
     // MARK: - Accessibility
 
     private var accessibilityLabel: Text {
-        let roleLabel = message.role == .user ? "You said" : "Mercurius replied"
+        let roleLabel = message.role == .user ? "You said"
+            : message.speaker == .merc ? "Mercurius replied" : message.speaker.name
         // A label growing with every delta is noise to VoiceOver, and parsing
         // the whole reply for it on every render is the costliest part of a
         // stream. Before the first word, the waiting line's stage.
         if case .streaming = message.status {
-            return Text(ReplyWait.streamingRowLabel(for: message, wait: replyWait, replying: "Mercurius is replying"))
+            return Text(ReplyWait.streamingRowLabel(for: message, wait: replyWait, replying: "Mercurius is replying",
+                                                    by: message.speaker))
         }
         if isEmptyFailure, case .failed(let reason) = message.status {
-            return Text("Merc's reply didn't arrive. \(reason)")
+            return Text(ReplyWait.line("Merc's reply didn't arrive.", about: message.speaker) + " \(reason)")
         }
         // Speak the reply with questions flagged and never a raw marker — and
         // never the [Q] answer key (plainText drops ANS lines).
@@ -762,8 +764,11 @@ private struct TypingDots: View {
     }
 }
 
-/// Merc's face and name over what he says in the free chat.
+/// The face and name over a reply in the free chat: Merc's, or Mars's in a
+/// debate.
 struct MercLine: View {
+    /// Who said it (`ChatMessage.speaker`).
+    var speaker = CastMember.merc
     /// The chat's Merc, when this is where he stands. Nil: a small still face.
     var merc: MercMotion? = nil
     var hasCard = false
@@ -780,7 +785,7 @@ struct MercLine: View {
                 // As wide as his place, so the name stays put when he goes.
                 face.frame(width: MercStageSize.home.width)
             }
-            Text("Merc")
+            Text(speaker.name)
                 .font(BrandFont.caption.weight(.semibold))
                 .foregroundStyle(BrandColor.textSecondary)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -791,7 +796,7 @@ struct MercLine: View {
     /// `.bust` zooms the art onto Merc's face/visor so he's recognizable
     /// this small.
     private var face: some View {
-        MercMascot(.idle, size: Self.faceSize(size), presentation: .bust, emphasis: .badge, idleLife: false)
+        CastBadge(speaker, size: Self.faceSize(size))
     }
 
     static func faceSize(_ scaled: CGFloat) -> CGFloat {

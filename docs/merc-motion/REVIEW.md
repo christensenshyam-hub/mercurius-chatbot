@@ -9,10 +9,11 @@ Visible drawing, tip of the higher wing to the soles, in points. All of them com
 | Part | Size | Asked for | Where |
 |---|---|---|---|
 | Onboarding | 130 | 120–140 | Meet Merc, a lesson's opening |
+| Ask landing | 126 | 120–132 | Over the empty chat |
 | Thinking | 56 | 52–60 | A sent question, until the first word |
 | Writing | 46 | 44–48 | Beside the answer, and after it |
-| Asking, waiting | 60 | 56–64 | Beside an open question; practice |
-| Correct | 78 | 72–84 | A confirmed right answer |
+| Asking, checking, waiting | 60 | 56–64 | Beside an open question; practice; a requested hint |
+| Correct | 62 | 60–64 | A right answer. (78 is for a win marked as special; nothing in the app marks one) |
 | Milestone | 120 | 110–130 | Lesson, unit and path finished; the kept skill |
 | Earlier messages | 26 | 24–28 | The badge at a reply that is not the newest |
 
@@ -60,7 +61,7 @@ Weakest: his hands disappear at his hips when he is proud, and his arms mostly w
 | At the largest text he slid up through the title of the launch screen | The tip came after the first layout, and the hover's animation took the shift along | The tip is there from the start |
 | Practice on an iPhone SE: the explanation and the next buttons came in below the screen | Nothing scrolled | After his half second the page goes up to them, and later to Merc's question when it arrives. Not if the student has moved the page |
 | On the next practice problem he jumped into the answers and flew back to the card's edge | While the problem is checked his place was the row under the card | He stays on the card's edge |
-| A link that opened the app was lost: it stayed on Ask | The new listener for First Light was in front of the one that follows links, and a link that starts the app is only heard once | One listener (`AppEntryView`), which also ends First Light |
+| A link that opened the app was lost: it stayed on Ask | The new listener for First Light was in front of the one that follows links, and a link that starts the app is only heard once | One listener (`RootView`), which also ends First Light |
 
 ## Tests run on the final code (2026-12-23, Xcode's iOS 26.4 simulators)
 

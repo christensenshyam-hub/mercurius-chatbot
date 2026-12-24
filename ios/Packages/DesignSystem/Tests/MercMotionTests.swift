@@ -34,6 +34,7 @@ private func sample(_ kind: MercEvent.Kind) -> MercEvent {
     case .milestoneReached: return .milestoneReached
     case .composerFocused: return .composerFocused(true)
     case .longPressed: return .longPressed
+    case .returned: return .returned
     }
 }
 
@@ -63,6 +64,7 @@ private func recipe(_ move: MercMove) -> [MercEvent] {
     case .flyIn: return [.onboardingShown]
     case .leanIn: return [.composerFocused(true)]
     case .loop: return [.longPressed]
+    case .glance: return [.returned]
     }
 }
 
@@ -450,10 +452,13 @@ struct MercVariantTests {
         }
         let variants = rig.plays.filter { $0.move == move }.map(\.variant)
         #expect(variants == [.full, .short])
-        #expect(move.duration(.short) < move.duration(.full))
+        // A trip is always the same one, dip to landing; hello again is short
+        // as it is.
+        #expect([.specialDelivery, .perch, .glance].contains(move) ? move.duration(.short) == move.duration(.full)
+            : move.duration(.short) < move.duration(.full))
     }
 
-    @Test("Under Reduce Motion every move is its reduced version", arguments: MercMove.allCases)
+    @Test("Under Reduce Motion every move is its reduced version", arguments: MercMove.allCases.filter { $0 != .glance })
     func reduced(_ move: MercMove) {
         var rig = Rig(reduceMotion: true)
         for event in recipe(move) { rig.send(event) }
@@ -530,9 +535,7 @@ struct MercChoreographyTests {
         for event in recipe(move) { rig.send(event) }
         let start = rig.now, performer = MercPerformer()
         while rig.now < start + 2.5 {
-            var sway = MercSway()
-            sway.feed(tick: 1, at: rig.now)
-            check(performer.frame(rig.state, sway: sway, map: map, now: rig.now,
+            check(performer.frame(rig.state, map: map, now: rig.now,
                                   reduceMotion: reduceMotion, lowPower: lowPower), rig.now - start)
             rig.wait(1.0 / 60)
         }
@@ -560,7 +563,7 @@ struct MercChoreographyTests {
         rig.now += 0.3
         rig.send(.firstTokenWait)
         rig.wait(0.16)
-        let frame = MercChoreography.frame(rig.state, sway: MercSway(), map: Self.stage, now: rig.now,
+        let frame = MercChoreography.frame(rig.state, map: Self.stage, now: rig.now,
                                            reduceMotion: false, lowPower: false)
         #expect(frame.particles.count <= MercChoreography.maxParticles)
         #expect(MercChoreography.maxParticles == 24)
@@ -618,7 +621,7 @@ struct MercChoreographyTests {
         rig.send(.messageSent)
         rig.wait(1)
         #expect(!rig.state.needsFrames(reduceMotion: true))
-        let frame = MercChoreography.frame(rig.state, sway: MercSway(), map: Self.stage, now: rig.now,
+        let frame = MercChoreography.frame(rig.state, map: Self.stage, now: rig.now,
                                            reduceMotion: true, lowPower: false)
         #expect(frame.figure?.rig == MercSpec.Pose.listening)
         #expect(frame.figure?.opacity == 1)
@@ -683,19 +686,6 @@ struct MercChoreographyTests {
             #expect(abs(before.x - after.x) < 0.01 && abs(before.feet - after.feet) < 0.01)
             #expect(abs(before.height - after.height) < 0.01 && abs(before.spin - after.spin) < 0.01)
         }
-    }
-
-    @Test("Sway follows the text and stops when it stalls")
-    func sway() {
-        var sway = MercSway()
-        for i in 0..<10 { sway.feed(tick: i + 1, at: Double(i) * 0.05) }
-        #expect(sway.value(at: 0.45) > 0.6)
-        #expect(sway.value(at: 1.45) < 0.03)
-        // The same count again isn't new text.
-        sway.feed(tick: 10, at: 1.45)
-        #expect(sway.value(at: 1.45) < 0.03)
-        sway.stop()
-        #expect(sway.value(at: 1.5) == 0)
     }
 
     @Test("With nothing marked he still has a place, and a missing home hides him")
@@ -1116,7 +1106,7 @@ struct MercLaurelTests {
         for opacity in watch(&rig, 0) { #expect(opacity == 0) }
         while rig.state.reaction != nil {
             if shown(rig) > 0 {
-                let frame = MercChoreography.frame(rig.state, sway: MercSway(), map: map, now: rig.now,
+                let frame = MercChoreography.frame(rig.state, map: map, now: rig.now,
                                                    reduceMotion: false, lowPower: false)
                 let landed = zip(frame.particles, leaves).allSatisfy {
                     abs($0.x - Double($1.x)) < 0.5 && abs($0.y - Double($1.y)) < 0.5

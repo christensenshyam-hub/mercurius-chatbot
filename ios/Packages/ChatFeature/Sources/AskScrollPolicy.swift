@@ -1,3 +1,4 @@
+import DesignSystem
 import SwiftUI
 
 /// How the iPhone's Ask chat scrolls (R2 fixes section 6 item 2). Pure, so
@@ -34,7 +35,11 @@ struct AskScrollPolicy: Equatable, Sendable {
         case asked
 
         var label: String { self == .asked ? "Merc asked a question" : "Merc replied" }
-        var hint: String { self == .asked ? "Shows Merc's question" : "Shows Merc's reply" }
+        /// The same, of whoever the page shows beside the reply.
+        func label(by speaker: CastMember) -> String { ReplyWait.line(label, about: speaker) }
+        func hint(by speaker: CastMember = .merc) -> String {
+            "Shows \(speaker.name)'s \(self == .asked ? "question" : "reply")"
+        }
     }
 
     /// The end this far below the reading area still counts as there.

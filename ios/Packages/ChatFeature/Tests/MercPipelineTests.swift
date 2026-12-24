@@ -215,6 +215,66 @@ struct MercCardPipelineTests {
         #expect(events(open, answered("a", .incorrect, status: .explained, resolution: resolution(by: .merc, firstTry: false))) == [.cardClosed])
     }
 
+    /// Sol's turn (`RequestedClue`): a structured pick, never the words.
+    @Test("The clue belongs to \"I'm not sure\", from when it is on the page until the next answer")
+    func requestedClue() {
+        func shows(_ card: CoachCardState, after: [ChatMessage] = []) -> Bool {
+            RequestedClue.shows(in: [ChatMessage(role: .user, content: "Q"), ChatMessage(role: .assistant, content: "A", coach: card)] + after)
+        }
+        let clue = answered("unsure", .unsure, status: .open)
+        #expect(shows(clue))
+        #expect(!shows(CoachCardStateTests.openState()))
+        #expect(!shows(answered("a", .incorrect, status: .open)), "a miss is not a request")
+        #expect(!shows(answered("unsure", .unsure, status: .explained)), "nothing left to look for")
+        var asked = CoachCardStateTests.openState()
+        _ = asked.beginReply(serverMessageId: "m17", choiceId: "unsure", text: nil, submissionId: "s1")
+        #expect(!shows(asked), "not before it has come")
+        var next = clue, away = clue, explained = clue
+        explained.applyHelp(CoachHelpReply(text: "Think of pairs.", resolved: false, state: CoachStateEvent(
+            requestId: "r3", messageId: "m17", cardId: "c17", turn: 1, status: .open, token: "t2", step: 2)), kind: .explainSimply, turn: 1)
+        #expect(explained.help != nil && !shows(explained), "Merc is explaining")
+        _ = next.beginReply(serverMessageId: "m17", choiceId: "b", text: nil, submissionId: "s2")
+        away.dismiss()
+        #expect(!shows(next) && !shows(away))
+        // A newer card has the page.
+        #expect(!shows(clue, after: [ChatMessage(role: .assistant, content: "B", coach: CoachCardStateTests.openState())]))
+        #expect(!RequestedClue.shows(in: [ChatMessage(role: .user, content: "I'm not sure, give me a hint")]))
+    }
+
+    @Test("Who said a reply is stored with it, unless it was Merc, and never beside the help card")
+    func speaker() {
+        var reply = ChatMessage(role: .assistant, content: "The other side.")
+        #expect(reply.speaker == .merc && reply.storedMeta == nil)
+        reply.helper = .mars
+        #expect(reply.speaker == .mars && MessageMeta.decode(reply.storedMeta)?.helper == "mars")
+        reply.needsSupport = true
+        #expect(reply.speaker == .merc && MessageMeta.decode(reply.storedMeta)?.helper == nil)
+        #expect(MessageMeta.decode(Data(#"{"v":1,"support":true}"#.utf8))?.helper == nil, "stored before there was a cast")
+    }
+
+    @Test("Beside a reply stands whoever said it; an empty debate is Mars's; help lines are Merc's")
+    func standing() {
+        var his = ChatMessage(role: .assistant, content: "The other side."), student = ChatMessage(role: .user, content: "Q")
+        his.helper = .mars
+        student.helper = nil
+        let old = ChatMessage(role: .assistant, content: "Before there was a cast.")
+        func who(_ messages: [ChatMessage], _ task: CastTask = .debate, quiet: Bool = false) -> CastMember {
+            ChatCast.performer(in: messages, task: task, isQuiet: quiet)
+        }
+        #expect(who([]) == .mars && who([], .general) == .merc)
+        #expect(who([student, his]) == .mars && who([student, his, student]) == .mars)
+        #expect(who([student, old]) == .merc)
+        #expect(who([student, old, student, his]) == .mars)
+        #expect(who([student, his], quiet: true) == .merc)
+        #expect(who([student, ChatMessage(role: .assistant, content: "A", coach: answered("unsure", .unsure, status: .open))], .general) == .sol)
+    }
+
+    @Test("Mina has the lessons that are one evidence task, and no other")
+    func lessons() {
+        #expect(["u6_l5", "u7_l2", "b5_l1"].allSatisfy { LessonCast.performer(lessonId: $0) == .mina })
+        #expect(["u1_l1", "u1_l3", "u6_l1", "b1_l1", ""].allSatisfy { LessonCast.performer(lessonId: $0) == .merc })
+    }
+
     /// "Move on", the help card's Close, or a new question: he stops asking.
     @Test("A question put away is over")
     func putAway() {
@@ -245,6 +305,32 @@ struct MercPracticePipelineTests {
         state.applyGrade(PracticeGradeResult(submissionId: "s1", itemId: "i1", outcome: outcome, explanation: "2 × 2 = 4.",
                                              eligible: eligible, checked: checked))
         return state
+    }
+
+    @Test("A clue is still Sol's when the reply to it doesn't get through")
+    func practiceClueAfterAFailedReply() {
+        func question(_ turn: Int) -> PracticeFeedback {
+            PracticeFeedback(verdict: nil, question: "How much H₂?", workedExplanation: nil, token: "f", status: .open, turn: turn)
+        }
+        var state = graded(.incorrect)
+        _ = state.beginFeedback(reply: nil)
+        state.applyFeedback(question(1))
+        #expect(!RequestedClue.shows(in: state))
+        // "I'm not sure" that never arrived asked for nothing yet.
+        _ = state.beginFeedback(reply: .choice(CoachChoice.unsureId))
+        state.feedbackRequestFailed()
+        #expect(!RequestedClue.shows(in: state))
+
+        _ = state.beginFeedback(reply: .choice(CoachChoice.unsureId))
+        state.applyFeedback(question(2))
+        #expect(RequestedClue.shows(in: state))
+        _ = state.beginFeedback(reply: .text("6"))
+        #expect(!RequestedClue.shows(in: state))
+        state.feedbackRequestFailed()
+        #expect(RequestedClue.shows(in: state))
+        _ = state.beginFeedback(reply: .text("6"))
+        state.applyFeedback(question(3))
+        #expect(!RequestedClue.shows(in: state))
     }
 
     @Test("The page goes to a verdict, and to each of Merc's questions as it comes in")

@@ -83,6 +83,11 @@ public struct PracticeItemState: Equatable, Sendable {
         /// Replies the student sent, oldest first (shown above the
         /// question, so the exchange reads in order).
         public var exchange: [Line]
+        /// Their last reply was "I'm not sure": the question now up is the
+        /// clue they asked for.
+        public var isClue = false
+        /// What `isClue` was for the question a reply is on its way to.
+        var wasClue = false
 
         public struct Line: Equatable, Sendable {
             public let fromStudent: Bool
@@ -260,6 +265,8 @@ public struct PracticeItemState: Equatable, Sendable {
         if let reply {
             guard var current = feedback, current.isOpen, current.pendingReply == nil else { return false }
             current.pendingReply = reply
+            current.wasClue = current.isClue
+            current.isClue = reply == .choice(CoachChoice.unsureId)
             // The exchange so far reads in order above the next question.
             if let question = current.question { current.exchange.append(.init(fromStudent: false, text: question)) }
             current.exchange.append(.init(fromStudent: true, text: Self.shown(reply, choices: current.choices)))
@@ -333,6 +340,8 @@ public struct PracticeItemState: Equatable, Sendable {
     private mutating func rollBackReply() {
         guard feedback?.pendingReply != nil else { return }
         feedback?.pendingReply = nil
+        let wasClue = feedback?.wasClue ?? false
+        feedback?.isClue = wasClue
         if feedback?.exchange.last?.fromStudent == true { feedback?.exchange.removeLast() }
         if feedback?.exchange.last?.fromStudent == false, feedback?.exchange.last?.text == feedback?.question {
             feedback?.exchange.removeLast()

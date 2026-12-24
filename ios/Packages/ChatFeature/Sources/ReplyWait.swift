@@ -1,4 +1,5 @@
 import Foundation
+import DesignSystem
 import SwiftUI
 
 /// How long the student has waited for the first word of Merc's reply, and
@@ -96,15 +97,24 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
         }
     }
 
+    /// A line about Merc, about whoever is on the page instead ("Mars is
+    /// thinking…").
+    static func line(_ text: String, about speaker: CastMember) -> String {
+        guard speaker != .merc, text.hasPrefix(CastMember.merc.name) else { return text }
+        return speaker.name + text.dropFirst(CastMember.merc.name.count)
+    }
+
     static func < (lhs: ReplyWait, rhs: ReplyWait) -> Bool { lhs.rawValue < rhs.rawValue }
 
     /// What VoiceOver reads on a whole reply row that is still streaming.
     /// The row's own label replaces the waiting line's, so while no word
     /// has arrived it is the stage's label (focus says what the line shows);
-    /// once words arrive it is `replying`, the row's existing label.
-    static func streamingRowLabel(for message: ChatMessage, wait: ReplyWait, replying: String) -> String {
-        guard message.content.isEmpty else { return replying }
-        return wait.accessibilityLabel
+    /// once words arrive it is `replying`, the row's existing label, or the
+    /// helper's own name.
+    static func streamingRowLabel(for message: ChatMessage, wait: ReplyWait, replying: String,
+                                  by speaker: CastMember = .merc) -> String {
+        guard message.content.isEmpty else { return speaker == .merc ? replying : "\(speaker.name) is replying" }
+        return line(wait.accessibilityLabel, about: speaker)
     }
 
     /// Whether `message` is a reply still waiting for its first word: the
@@ -134,18 +144,19 @@ extension View {
     /// Says each move of the waiting line to VoiceOver at low priority,
     /// queued behind whatever it is saying. The text change itself is not
     /// animated, so it reads the same under Reduce Motion.
-    func announcesReplyWait(_ stage: ReplyWait) -> some View {
-        modifier(ReplyWaitAnnouncer(stage: stage))
+    func announcesReplyWait(_ stage: ReplyWait, by speaker: CastMember = .merc) -> some View {
+        modifier(ReplyWaitAnnouncer(stage: stage, speaker: speaker))
     }
 }
 
 private struct ReplyWaitAnnouncer: ViewModifier {
     let stage: ReplyWait
+    let speaker: CastMember
 
     func body(content: Content) -> some View {
         content.onChange(of: stage) { old, new in
             guard new > old, let line = new.announcement else { return }
-            var spoken = AttributedString(line)
+            var spoken = AttributedString(ReplyWait.line(line, about: speaker))
             spoken.accessibilitySpeechAnnouncementPriority = .low
             AccessibilityNotification.Announcement(spoken).post()
         }

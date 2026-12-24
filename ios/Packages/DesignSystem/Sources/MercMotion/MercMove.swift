@@ -47,6 +47,9 @@ public enum MercEvent: Equatable, Sendable {
     case composerFocused(Bool)
     /// A long press on Merc in the empty state.
     case longPressed
+    /// The app was opened again, or came back from the background, with him
+    /// on the page. Dropped unless he is at rest: it is never made up later.
+    case returned
 
     /// The event without its payload, for the transition table and the tests.
     public enum Kind: String, CaseIterable, Sendable {
@@ -54,7 +57,7 @@ public enum MercEvent: Equatable, Sendable {
         case firstTryCorrect, laterCorrect, wrongAnswer, cardClosed, errorShown, errorCleared
         case commitPromptShown, committed, auditStarted, auditEnded, auditPassed, auditFailed
         case yourTurnOpened, yourTurnSubmitted, keptIt, studyDayEarned, notSure
-        case onboardingShown, milestoneReached, composerFocused, longPressed
+        case onboardingShown, milestoneReached, composerFocused, longPressed, returned
     }
 
     public var kind: Kind {
@@ -86,6 +89,7 @@ public enum MercEvent: Equatable, Sendable {
         case .milestoneReached: return .milestoneReached
         case .composerFocused: return .composerFocused
         case .longPressed: return .longPressed
+        case .returned: return .returned
         }
     }
 }
@@ -111,6 +115,8 @@ public enum MercMove: String, CaseIterable, Sendable {
     case flyIn, leanIn, loop
     // Feedback without a celebration
     case nod
+    /// Hello again: a fleck of Sol's light skims his wing.
+    case glance
 
     public var group: Int {
         switch self {
@@ -120,7 +126,7 @@ public enum MercMove: String, CaseIterable, Sendable {
         case .handsBehindBack, .stepAside, .checking, .seal, .perch, .hopDown, .laurelFlight,
              .weekWreath, .sideBySide:
             return 2
-        case .flyIn, .leanIn, .loop:
+        case .flyIn, .leanIn, .loop, .glance:
             return 3
         }
     }
@@ -142,7 +148,7 @@ public enum MercMove: String, CaseIterable, Sendable {
         case .peek, .tangledScroll, .handsBehindBack, .perch: return .held
         case .knotPull, .seal, .weekWreath: return .companion
         case .dash, .specialDelivery, .wingFlare, .headTilt, .stepAside, .hopDown, .laurelFlight,
-             .sideBySide, .flyIn, .loop, .nod:
+             .sideBySide, .flyIn, .loop, .nod, .glance:
             return .reaction
         }
     }
@@ -171,7 +177,7 @@ public enum MercMove: String, CaseIterable, Sendable {
     public var isCelebration: Bool { celebrates != nil }
 
     /// Any touch ends these at once, at their final state.
-    var skipsOnTouch: Bool { isCelebration || self == .flyIn || self == .loop }
+    var skipsOnTouch: Bool { isCelebration || self == .flyIn || self == .loop || self == .glance }
 
     /// Seconds. An ambient move's is its cycle; a held move's is its entrance.
     /// Reduced: 0 means a still pose or nothing at all.
@@ -190,7 +196,7 @@ public enum MercMove: String, CaseIterable, Sendable {
         case .dash: return (0.45, 0.32, 0.2)
         case .thinking: return (1.6, 1.6, 0)
         case .writing: return (1.2, 1.2, 0)
-        case .specialDelivery: return (0.55, 0.46, 0.2)
+        case .specialDelivery: return (0.55, 0.55, 0.2)
         case .peek: return (0.3, 0.2, 0.2)
         case .wingFlare: return (0.62, 0.5, 0.6)
         case .nod: return (0.6, 0.5, 0.6)
@@ -201,7 +207,7 @@ public enum MercMove: String, CaseIterable, Sendable {
         case .stepAside: return (0.32, 0.26, 0.2)
         case .checking: return (1.6, 1.6, 0)
         case .seal: return (0.25, 0.2, 0)
-        case .perch: return (0.46, 0.38, 0.2)
+        case .perch: return (0.46, 0.46, 0.2)
         case .hopDown: return (0.38, 0.3, 0.2)
         case .laurelFlight: return (1.2, 0.8, 0.3)
         case .weekWreath: return (0.3, 0.2, 0)
@@ -209,6 +215,7 @@ public enum MercMove: String, CaseIterable, Sendable {
         case .flyIn: return (0.98, 0.9, 0.2)
         case .leanIn: return (0.2, 0.2, 0)
         case .loop: return (0.6, 0.5, 0)
+        case .glance: return (0.48, 0.48, 0)
         }
     }
 
@@ -243,6 +250,7 @@ public enum MercMove: String, CaseIterable, Sendable {
         case .leanIn: return "Lean in"
         case .loop: return "Loop"
         case .nod: return "Nod"
+        case .glance: return "Hello again"
         }
     }
 

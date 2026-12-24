@@ -237,9 +237,11 @@ public struct CurriculumLessonView: View {
                     // while the student types and at accessibility sizes.
                     // Live activity keeps it in sync with the conversation
                     // (thinking pulse while a reply streams; antics at rest).
-                    // Not beside the help card.
-                    coach: model.messages.last?.needsSupport == true ? nil
-                        : LessonCoach(line: coachLine, reaction: coachReaction, activity: coachActivity),
+                    // Not beside the help card, nor later in that chat.
+                    coach: MercChatSnapshot.isQuiet(model.messages) ? nil
+                        : LessonCoach(line: coachLine, reaction: coachReaction, activity: coachActivity,
+                                      performer: LessonCast.performer(lessonId: lessonId),
+                                      opens: model.phase == .idle && model.messages.count == 1),
                     // Where the header drops the title (accessibility
                     // sizes), the thread opens with it, in full.
                     threadTitle: LessonHeaderBar.showsTitle(at: dynamicTypeSize) ? nil : title,

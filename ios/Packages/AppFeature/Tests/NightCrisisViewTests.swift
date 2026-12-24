@@ -30,6 +30,7 @@ struct NightCrisisViewTests {
     /// Night's decoration and Merc: none of these may appear in the view.
     static let decoration = [
         "NightCanvas", "nightLit", "nightWash", "NightMercLamp", "MercMascot", "Merc(",
+        "CastView", "CastBadge", "CastLabel", "CastFigure", "MercStage", "MercView",
         "Gradient", "nightFont", "NightType", "NightStarField", "NightHeroSurface", "nightChrome",
         "glassEffect", "NightPrimaryButton", "NightSecondaryButton", ".animation(", "withAnimation",
     ]

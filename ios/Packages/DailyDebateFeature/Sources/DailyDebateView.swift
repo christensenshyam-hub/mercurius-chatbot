@@ -21,6 +21,10 @@ public struct DailyDebateView: View {
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The line (`lastRound`) the student has answered, and the one at which
+    /// help lines came up.
+    @State private var answeredLine: Int?
+    @State private var quietLine: Int?
 
     public init(center: DailyDebateCenter, target: DailyDebateTarget, onClose: @escaping () -> Void) {
         _model = State(initialValue: center.makeGame(target))
@@ -216,6 +220,16 @@ public struct DailyDebateView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.lg) {
                 motionHeader(showsSides: false)
+                #if os(iOS)
+                // At the largest sizes the page is for the words.
+                if dynamicTypeSize < .accessibility3 {
+                    HStack(alignment: .bottom, spacing: BrandSpacing.md) {
+                        CastView(.mars, .act)
+                        CastLabel(.mars).padding(.bottom, BrandSpacing.xs)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                #endif
                 Text(DailyDebateCopy.pickSidePrompt)
                     .font(BrandFont.roundedTitle3)
                     .foregroundStyle(BrandColor.text)
@@ -308,12 +322,13 @@ public struct DailyDebateView: View {
                         .padding(.bottom, BrandSpacing.xs)
 
                     if let opener = model.opener {
-                        MercLine(text: opener)
+                        OpponentLine(text: opener, isHis: latestLine == 0, puts: answeredLine != 0)
                     }
                     ForEach(model.attempt?.rounds ?? []) { round in
                         StudentLine(text: round.argument)
                         RoundVerdict(round: round, animate: round.round == model.revealedRound && !reduceMotion)
-                        MercLine(text: round.rebuttal)
+                        OpponentLine(text: round.rebuttal, isHis: latestLine == round.round,
+                                     puts: answeredLine != round.round)
                     }
                     if let pending = model.pendingArgument {
                         StudentLine(text: pending)
@@ -346,6 +361,10 @@ public struct DailyDebateView: View {
                 }
             }
             .onChange(of: model.attempt?.rounds.count) { _, _ in scrollToEnd(proxy) }
+            // A send that fails, or is refused, brings the same line back: he
+            // has put that point already.
+            .onChange(of: model.pendingArgument != nil) { _, sends in if sends { answeredLine = lastRound } }
+            .onChange(of: model.crisisMessage != nil) { _, shows in if shows { quietLine = lastRound } }
             // VoiceOver: focus stays on Send, so say what changed further up.
             .onChange(of: model.revealedRound) { _, round in
                 guard let round, let row = model.attempt?.rounds.first(where: { $0.round == round }) else { return }
@@ -385,9 +404,27 @@ public struct DailyDebateView: View {
         }
     }
 
+    /// The line Mars stands beside: the newest one, 0 for the opener. Nil
+    /// while he waits for the next (he is in that row then) and once it is
+    /// over. The rounds say so, never the score.
+    private var latestLine: Int? {
+        guard model.pendingArgument == nil, model.attempt?.status != .complete, !isQuiet else { return nil }
+        return lastRound
+    }
+
+    private var lastRound: Int { model.attempt?.rounds.last?.round ?? 0 }
+
+    /// Help lines came up at this point of the debate: he keeps still until
+    /// it has gone on.
+    private var isQuiet: Bool { quietLine == lastRound }
+
     private var waiting: some View {
         HStack(alignment: .center, spacing: BrandSpacing.md) {
+            #if os(iOS)
+            CastView(.mars, .working, visible: MercSpec.size(.thinking).target, isResting: isQuiet)
+            #else
             MercMascot(.thinking, size: 64, mood: .thinking, activity: .aiThinking)
+            #endif
             Text(model.isSlow ? DailyDebateCopy.slow : DailyDebateCopy.thinking)
                 .font(BrandFont.roundedCaption)
                 .foregroundStyle(BrandColor.textSecondary)
@@ -517,26 +554,62 @@ public struct DailyDebateView: View {
 
 // MARK: - Transcript pieces
 
-/// Merc's line, with his small badge.
-private struct MercLine: View {
+/// The other side's line. Mars stands beside the newest one and puts his
+/// point, once; beside the others is his still face. On the Mac it is Merc's,
+/// as everywhere there.
+private struct OpponentLine: View {
     let text: String
+    let isHis: Bool
+    /// He hasn't put this point yet.
+    let puts: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let badge: CGFloat = 34
 
     var body: some View {
-        HStack(alignment: .top, spacing: BrandSpacing.sm) {
-            MercMascot(.idle, size: 34, presentation: .bust, emphasis: .badge, idleLife: false)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.assistantBubbleText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(BrandSpacing.md)
-                .background(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                    .fill(BrandColor.assistantBubble))
-            Spacer(minLength: BrandSpacing.xl)
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            #if os(iOS)
+            CastLabel(.mars)
+                .padding(.leading, Self.badge + BrandSpacing.sm)
+            #endif
+            HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                face
+                Text(text)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.assistantBubbleText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(BrandSpacing.md)
+                    .background(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                        .fill(BrandColor.assistantBubble))
+                Spacer(minLength: BrandSpacing.xl)
+            }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(DailyDebateCopy.mercSpeaker): \(text)")
+        .accessibilityLabel("\(DailyDebateCopy.opponent): \(text)")
     }
+
+    #if os(iOS)
+    private var face: some View {
+        CastBadge(.mars, size: Self.badge)
+            .opacity(isHis ? 0 : 1)
+            .overlay(alignment: .bottom) {
+                // Taller than the badge he stands in for: up into the room
+                // beside the label, so the words keep their width.
+                if isHis {
+                    CastView(.mars, puts ? .act : .ready)
+                        .fixedSize()
+                        .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isHis)
+    }
+    #else
+    private var face: some View {
+        MercMascot(.idle, size: Self.badge, presentation: .bust, emphasis: .badge, idleLife: false)
+            .accessibilityHidden(true)
+    }
+    #endif
 }
 
 /// The student's argument.

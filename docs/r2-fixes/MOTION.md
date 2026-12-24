@@ -48,7 +48,7 @@ VStack {
 
 ### How big he is
 
-`MercSpec.size` gives the visible height, wing tip to soles, for each part: onboarding 130, thinking 56, writing 46, asking or waiting 60, correct 78, milestone 120, history 26. A mark is the **room** for him, not his size: he stands on its lower edge, as big as his part, or as tall as the mark where that is less. So a mark has to be as tall as the biggest part played there (`MercStageSize`). `fit: .fill` makes him exactly fill the mark; `fit: .waiting` rests him at the asking size. The size is worked out from his part and his place only; a flap, a nod or a crouch never changes it.
+`MercSpec.size` gives the visible height, wing tip to soles, for each part: onboarding 130, thinking 56, writing 46, asking or waiting 60, the empty chat 126, correct 62, milestone 120, history 26. A mark is the **room** for him, not his size: he stands on its lower edge, as big as his part, or as tall as the mark where that is less. So a mark has to be as tall as the biggest part played there (`MercStageSize`). `fit: .fill` makes him exactly fill the mark; `fit: .waiting` rests him at the asking size. The size is worked out from his part and his place only; a flap, a nod or a crouch never changes it.
 
 ### The part of the page that scrolls
 
@@ -117,22 +117,23 @@ Seconds are full / short. Ambient moves mirror a real state, so they have no sho
 | 1 | Hover (listening) | Both arms down, eyes on the student; breathes over planted feet, blinks 4 to 7 s apart, looks about at uneven intervals. With an open card he holds the asking pose: upright, both hands open, one held out toward the question | The pose | – |
 | 1 | The Dash | Up from the composer to his place, with the trail; where the reply is in the way he rises at his place, looking toward the new bubble | Fades in | 0.45 / 0.32 |
 | 1 | Thinking | Head tipped 10 degrees and up toward the question, his chin on one hand and that elbow in the other, wings back; held. After 3 s he looks the other way now and then. No sparks | The pose | 0.26 to get there |
-| 1 | Writing | One perk of the wings, then leaning over the reply, one hand on his hip and the other showing the words; only that hand follows the text | The pose | 0.22 to get there |
-| 1 | Special delivery | 0–80 ms sights the card and dips; 80–270 off along a shallow arc, wings back, feet trailing; 270–350 wings open to brake; 350–460 feet fixed, knees give. His new size is reached in the air. Options 60 ms apart, tappable at once | Out in one place, in at the other | 0.55 / 0.46 |
+| 1 | Writing | One perk of the wings, then leaning over the reply, one hand on his hip and the other showing the words; then still | The pose | 0.22 to get there |
+| 1 | Special delivery | 0–80 ms sights the card and dips; 80–270 off along a shallow arc, wings back, feet trailing; 270–350 wings open to brake; 350–460 feet fixed, knees give. His new size is reached in the air. Options 60 ms apart, tappable at once | Out in one place, in at the other | 0.55 / 0.55 |
 | 1 | …below the fold | He fades where he was; `MercPeek` comes up once over the bottom edge beside the pill | Fades out, fades in | 0.3 / 0.2 |
-| 1 | Wing flare | Up to 78 points, hands on his hips, a nod, one flare, 8 or 6 feathers; back to his size | The proud pose for 0.6 s | 0.62 / 0.5 |
-| 1 | Nod | The same with no flare and no feathers | The proud pose | 0.6 / 0.5 |
+| 1 | Wing flare | Up to 62 points, hands on his hips, a nod and one wing up, 8 or 6 feathers; back to his size. After a finished lesson: both arms up | The proud pose for 0.6 s | 0.62 / 0.5 |
+| 1 | Nod | The same with no feathers, and a wink: they got there after a miss or a hint | The proud pose | 0.6 / 0.5 |
 | 1 | Head tilt | Softer eyes, knees bent, down to their level, wings low and one hand held down to them. (Both hands open reads as Asking; see [the review](../merc-motion/REVIEW.md).) | The pose for 0.6 s | 0.64 / 0.5 |
 | 1 | Tangled scroll | Looks up at the knot, a hand at the back of his head; it pulls straight when it works | Static knot, then it fades | 0.3 / 0.2, pull 0.35 / 0.25 |
 | 2 | Hands behind his back | In front of the frosted answer, or beside the commit line; steps aside and the answer sharpens in 200 ms | Crossfades | 0.36 / 0.3, aside 0.32 / 0.26 |
 | 2 | Checking | Bent to the work, gold lens over `.numbers`; his eyes follow it | The pose, no lens | 1.6 cycle |
 | 2 | The Seal | 1.15 to 1 with a slight squash | Label only | 0.25 / 0.2 |
-| 2 | The Perch | To the card's top edge, looks away, stays; hops down on submit | Still, at the top edge | 0.46 / 0.38, down 0.38 / 0.3 |
+| 2 | The Perch | To the card's top edge, looks away, stays; hops down on submit | Still, at the top edge | 0.46 / 0.46, down 0.38 / 0.3 |
 | 2 | Laurel flight | One smooth bank over the name and home above the way he came, 12 feathers falling into the laurel; or he stays, proud, and the leaves draw in | Laurel fades in | 1.2 / 0.8 |
 | 2 | Week wreath | The new leaf opens and he is pleased for a moment | Leaf appears | 0.3 / 0.2 |
 | 2 | Side by side | "I'm not sure": down to them first, then the next question | Card fades in | 0.5 / 0.42 |
 | 3 | Fly-in | Sweeps in, brakes, lands by 0.52 s, meets their eyes, one wave from the wrist, arm down | Fades in | 0.98 / 0.9 |
 | 3 | Lean in | Over the composer while the student types | The pose | 0.2 |
+| 3 | Hello again | On a later open or a real return: a fleck of Sol's light skims one wing, he looks up, blinks, nods. Only when he is at rest; never kept for later | None | 0.48 |
 | 3 | Loop | One loop, at most every 10 s | None | 0.6 / 0.5 |
 
 Low Power Mode drops every particle; the rest is unchanged.

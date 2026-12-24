@@ -144,11 +144,13 @@ public final class MercMotion {
     /// a card that is unfolding still finishes.
     public var isVisible: Bool { isOnScreen && !isCovered }
     private var isOnScreen = true
+    /// The views drawing him that are in sight.
+    @ObservationIgnored private var views: Set<UUID> = []
     private var isCovered = false
 
-    /// How the text is arriving. Read once a frame, never observed: a token
-    /// must not redraw the screen.
-    @ObservationIgnored private(set) var sway = MercSway()
+    /// Who stands in his place. Merc, unless the task is a helper's.
+    public private(set) var cast = CastTurn()
+
     @ObservationIgnored let clock: MercClock
     @ObservationIgnored private let conditions: MercConditions
     @ObservationIgnored private let session: MercSession
@@ -171,7 +173,11 @@ public final class MercMotion {
     ///
     /// `isOffstage`: he is off the page until his entrance is asked for with
     /// `.onboardingShown`, so nobody sees him standing there first.
+    ///
+    /// `isAtOpenCard`: the page opens on a card whose clue is still open, so
+    /// the place is at the card from the start, with nothing delivered again.
     public init(isOffstage: Bool = false,
+                isAtOpenCard: Bool = false,
                 clock: MercClock? = nil,
                 conditions: MercConditions? = nil,
                 session: MercSession? = nil,
@@ -193,7 +199,7 @@ public final class MercMotion {
         let still = conditions.reduceMotion()
         reduceMotion = still
         lowPower = conditions.lowPower()
-        state = MercMotionState(now: clock.now(), reduceMotion: still, isOffstage: isOffstage)
+        state = MercMotionState(now: clock.now(), reduceMotion: still, isOffstage: isOffstage, isAtOpenCard: isAtOpenCard)
     }
 
     /// The student's own day, so a laurel can fly again tomorrow.
@@ -211,15 +217,19 @@ public final class MercMotion {
         if let haptic = MercHaptic.haptic(for: event) { haptics(haptic) }
 
         let now = clock.now()
-        if case .streaming(let tick) = event {
-            sway.feed(tick: tick, at: now)
-            // Most tokens change nothing else.
-            if state.phase == .streaming, state.reaction == nil { return }
-        } else if event == .messageSent || event == .streamEnded || event == .errorShown {
-            sway.stop()
-        }
+        // Most tokens change nothing.
+        if case .streaming = event, state.phase == .streaming, state.reaction == nil { return }
         readConditions()
         commit { $0.apply(event, context(now)) }
+    }
+
+    /// Gives his place to `member` (`CastMember.performing`). `acts`: they
+    /// come in with their own gesture. `isNew`: the page has only just opened
+    /// with them on it, so there is no change to show.
+    public func perform(_ member: CastMember, acts: Bool = true, isNew: Bool = false) {
+        guard member != cast.member else { return }
+        let now = clock.now()
+        cast = CastTurn(member: member, previous: isNew ? nil : cast.member, at: now, acts: acts)
     }
 
     /// Any touch, anywhere (`mercSkipsOnTouch`): ends a celebration.
@@ -246,6 +256,14 @@ public final class MercMotion {
         if visible != isOnScreen { isOnScreen = visible }
     }
 
+    /// The same, from one of the views that draw him. When a new chat takes
+    /// the page SwiftUI puts the new view up before it takes the old one
+    /// down, and the old one's goodbye used to leave him frozen.
+    func setVisible(_ visible: Bool, in view: UUID) {
+        if visible { views.insert(view) } else { views.remove(view) }
+        setVisible(!views.isEmpty)
+    }
+
     /// Under a sheet, which SwiftUI doesn't report to the views below it.
     public func setCovered(_ covered: Bool) {
         if covered != isCovered { isCovered = covered }
@@ -262,7 +280,6 @@ public final class MercMotion {
     #if DEBUG
     /// Back to rest, for the gallery. The log stays.
     func reset(isOffstage: Bool = false) {
-        sway = MercSway()
         readConditions()
         state = MercMotionState(now: clock.now(), reduceMotion: reduceMotion, isOffstage: isOffstage)
         schedule()
@@ -343,27 +360,6 @@ public final class MercMotion {
             self?.tick()
         }
     }
-}
-
-/// How the text is arriving, as an energy that each token tops up and that
-/// drains in a quarter of a second. Merc sways only while it lasts, so a
-/// stream that stalls stops him too.
-struct MercSway: Equatable, Sendable {
-    private(set) var energy = 0.0
-    private(set) var at: TimeInterval = 0
-    private var lastTick = 0
-
-    mutating func feed(tick: Int, at now: TimeInterval) {
-        // A repeated tick is not new text.
-        guard tick != lastTick || energy == 0 else { return }
-        lastTick = tick
-        energy = min(1, value(at: now) + 0.2)
-        at = now
-    }
-
-    mutating func stop() { energy = 0 }
-
-    func value(at now: TimeInterval) -> Double { energy * exp(-max(now - at, 0) / 0.25) }
 }
 
 #if DEBUG

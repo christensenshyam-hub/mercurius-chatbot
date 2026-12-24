@@ -95,6 +95,9 @@ public struct PracticeItemPanel: View {
             if perches, old.result == nil, new.result != nil { merc.send(.yourTurnSubmitted) }
             for event in MercPracticeEvents.events(from: old, to: new) { merc.send(event) }
         }
+        .onChange(of: RequestedClue.shows(in: state), initial: true) { old, clue in
+            merc.perform(.performing(.general, showsHint: clue), isNew: old == clue)
+        }
         .onAppear {
             if state.isBeingChecked { merc.send(.auditStarted) }
             if perches, state.result == nil { merc.send(.yourTurnOpened) }
@@ -111,7 +114,7 @@ public struct PracticeItemPanel: View {
 
     private var checkingRow: some View {
         HStack(spacing: BrandSpacing.sm) {
-            if state.result == nil, !perches { mercSlot(CGSize(width: 48, height: MercSpec.size(.thinking).target)) }
+            if state.result == nil, !perches { mercSlot(CGSize(width: 48, height: MercSpec.size(.asking).target)) }
             Text(PracticeView.checkingCopy)
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
@@ -377,12 +380,13 @@ public struct PracticeItemPanel: View {
     private func feedbackQuestion(_ state: PracticeItemState, feedback: PracticeItemState.Feedback,
                                   question: String) -> some View {
         let interactive = feedback.pendingReply == nil && !state.feedbackInFlight
+        let isClue = RequestedClue.shows(in: state)
         return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             HStack(spacing: BrandSpacing.sm) {
-                MercMascot(.idle, size: 20, presentation: .bust, emphasis: .badge, idleLife: false)
+                CastBadge(isClue ? .sol : .merc, size: 20)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
-                Text(MercAsksCard.heading.uppercased())
+                Text((isClue ? CastMember.sol.name : MercAsksCard.heading).uppercased())
                     .font(BrandFont.caption.weight(.heavy))
                     .tracking(1.1)
                     .foregroundStyle(BrandColor.accentText)
@@ -392,7 +396,7 @@ public struct PracticeItemPanel: View {
                 .font(BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("Merc asks: \(InlineMarkdown.spoken(question))")
+                .accessibilityLabel("\(isClue ? CastMember.sol.name : "Merc asks"): \(InlineMarkdown.spoken(question))")
                 .accessibilityAddTraits(.isHeader)
             ForEach(Array(feedback.choices.enumerated()), id: \.element.id) { index, choice in
                 Button {

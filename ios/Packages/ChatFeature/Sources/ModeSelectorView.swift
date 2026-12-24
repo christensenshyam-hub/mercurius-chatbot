@@ -14,6 +14,8 @@ import NetworkingKit
 struct ModeSelectorView: View {
     @Bindable var model: ChatViewModel
     var newChatStartsModes = false
+    /// The explainer is up: the page behind it keeps still.
+    var isExplaining: Binding<Bool> = .constant(false)
 
     /// The explainer shown the first time a mode is chosen; nil when none
     /// is up.
@@ -85,6 +87,7 @@ struct ModeSelectorView: View {
             } message: {
                 Text(model.modeSwitchError ?? "")
             }
+            .onChange(of: pendingDescription != nil) { _, shows in isExplaining.wrappedValue = shows }
             .sheet(item: $pendingDescription) { description in
                 ModeDescriptionSheet(description: description) {
                     // Runs once the sheet is acknowledged and the mode is
@@ -186,6 +189,8 @@ struct ModeSelectorView: View {
 /// first Debate or Discussion shows its explainer, as in the title menu.
 struct NewChatMenu: View {
     let model: ChatViewModel
+    /// The explainer is up: the page behind it keeps still.
+    var isExplaining: Binding<Bool> = .constant(false)
 
     @State private var pendingDescription: ModeDescription?
 
@@ -210,6 +215,7 @@ struct NewChatMenu: View {
         .disabled(model.modeSwitchInFlight != nil)
         .accessibilityLabel(Self.title)
         .accessibilityShowsLargeContentViewer { Label(Self.title, systemImage: "square.and.pencil") }
+        .onChange(of: pendingDescription != nil) { _, shows in isExplaining.wrappedValue = shows }
         .sheet(item: $pendingDescription) { description in
             ModeDescriptionSheet(description: description) { start(description.mode) }
         }

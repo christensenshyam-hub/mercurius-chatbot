@@ -158,8 +158,8 @@ struct MercRig: Equatable, Sendable {
                 // Off quickly, then a smooth stop.
                 return 1 - (1 - u) * (1 - u) * (1 - u) * (1 + 0.6 * u)
             }
-            eyes = part(0, 0.45)
-            head = part(0.08, 0.8)
+            eyes = part(0, 0.42)
+            head = part(0.21, 0.92)
             body = part(0.16, 1)
             arms = part(0.1, 1)
             wingLeft = part(0, 0.7)

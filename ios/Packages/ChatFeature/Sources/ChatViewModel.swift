@@ -260,6 +260,17 @@ public final class ChatViewModel {
     /// to gate marker handling so ordinary chat text is never touched.
     var isLessonConversation: Bool { onLessonComplete != nil }
 
+    /// Whose task this chat is (`CastMember.performing`). The mode says so; a
+    /// message never does. Discussion has no part that is marked as the other
+    /// side, so it stays with Merc.
+    var castTask: CastTask { currentMode == .debate && !isLessonConversation ? .debate : .general }
+
+    /// Who the next reply is shown under, nil for Merc.
+    private var nextHelper: CastMember? {
+        let member = CastMember.performing(castTask, isQuiet: isClosedForAge || messages.contains(where: \.needsSupport))
+        return member == .merc ? nil : member
+    }
+
     /// The curriculum lesson this thread belongs to (e.g. `"u1_l1"`), set by
     /// `beginLessonConversation` / `resumeLesson`. Nil in free chat. Travels
     /// with a report so a reviewer can open the same lesson.
@@ -435,7 +446,7 @@ public final class ChatViewModel {
         // anything: a reply that never landed reopens its card, a card that
         // never came leaves nothing (`CoachCardState.restored`).
         let meta = MessageMeta.decode(record.meta)
-        return ChatMessage(
+        var message = ChatMessage(
             id: record.id,
             role: role,
             content: content,
@@ -446,6 +457,8 @@ public final class ChatViewModel {
             coachReply: role == .user ? meta?.coachReply : nil,
             needsSupport: role == .assistant && meta?.support == true
         )
+        if role == .assistant { message.helper = meta?.helper.flatMap(CastMember.init(rawValue:)) }
+        return message
     }
 
     /// A loaded thread's coaching state: its recorded style, and its one
@@ -683,6 +696,7 @@ public final class ChatViewModel {
             status: .streaming
         )
         assistantPlaceholder.requestId = options.requestId
+        assistantPlaceholder.helper = nextHelper
         messages.append(assistantPlaceholder)
         let assistantId = assistantPlaceholder.id
         if case .question = kind, countsAsQuestion, !isLessonConversation, telemetry != nil {
@@ -859,7 +873,8 @@ public final class ChatViewModel {
         // trailing reply has text, so it stays as a cut-off reply on the wire.
         if case .failed = phase { settleTrailingFailedReply() }
 
-        let placeholder = ChatMessage(role: .assistant, content: "", status: .streaming)
+        var placeholder = ChatMessage(role: .assistant, content: "", status: .streaming)
+        placeholder.helper = nextHelper
         messages.append(placeholder)
         startReplyWait(for: placeholder.id)
         let assistantId = placeholder.id
@@ -1925,7 +1940,8 @@ public final class ChatViewModel {
         let convoId = store?.createCurriculumConversation()
         if let convoId { conversationId = convoId }
 
-        let placeholder = ChatMessage(role: .assistant, content: "", status: .streaming)
+        var placeholder = ChatMessage(role: .assistant, content: "", status: .streaming)
+        placeholder.helper = nextHelper
         messages.append(placeholder)
         startReplyWait(for: placeholder.id)
         phase = .sending
@@ -2018,6 +2034,7 @@ public final class ChatViewModel {
         var placeholder = ChatMessage(id: support?.id ?? UUID(), role: .assistant, content: "",
                                       createdAt: support?.createdAt ?? Date(), status: .streaming,
                                       needsSupport: support != nil)
+        placeholder.helper = nextHelper
         placeholder.requestId = options.requestId
         messages.append(placeholder)
         startReplyWait(for: placeholder.id)

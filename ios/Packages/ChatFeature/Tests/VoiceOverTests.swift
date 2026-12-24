@@ -25,6 +25,13 @@ struct VoiceOverTests {
         #expect(ChatAnnouncement.afterPhaseChange(from: .streaming, to: .idle,
                                                   latest: reply("Tokens are pieces of words."))
                 == "Merc replied.")
+        // In a debate Mars is beside it, from the wait to the end.
+        #expect(ChatAnnouncement.afterPhaseChange(from: .streaming, to: .idle, latest: reply("Prove it."), speaker: .mars)
+                == "Mars replied.")
+        #expect(AskScrollPolicy.News.replied.label(by: .mars) == "Mars replied")
+        #expect(AskScrollPolicy.News.replied.label(by: .merc) == "Merc replied")
+        #expect(AskScrollPolicy.News.replied.hint(by: .mars) == "Shows Mars's reply")
+        #expect(AskScrollPolicy.News.asked.hint() == "Shows Merc's question")
         #expect(ChatAnnouncement.afterPhaseChange(
                     from: .streaming, to: .idle,
                     latest: reply("Tokens are pieces.\n\n[CHECK]What is a token?[/CHECK]"))

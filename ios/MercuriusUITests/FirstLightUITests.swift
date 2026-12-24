@@ -30,11 +30,18 @@ final class FirstLightUITests: XCTestCase {
 
     /// The age screen, in use, empty, and with nothing over it.
     @MainActor
-    private func seesAge(_ app: XCUIApplication, within seconds: TimeInterval = 10, line: UInt = #line) {
+    private func seesAge(_ app: XCUIApplication, within seconds: TimeInterval = 14, line: UInt = #line) {
         XCTAssertTrue(age(app).waitForExistence(timeout: seconds), "the age field", line: line)
         XCTAssertFalse(skip(app).exists, "First Light is gone", line: line)
         XCTAssertTrue(age(app).isHittable, "the age field can be used", line: line)
         XCTAssertFalse(app.buttons["onboarding.ageContinue"].isEnabled, "nothing was filled in", line: line)
+    }
+
+    /// The picture itself, not only its Skip button.
+    @MainActor
+    private func isDrawn(_ app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "firstLight.header").firstMatch
+            .waitForExistence(timeout: 3), "First Light is drawn", line: line)
     }
 
     /// It is not on screen at launch, and doesn't come later.
@@ -48,6 +55,7 @@ final class FirstLightUITests: XCTestCase {
         let first = app(Self.fresh)
         first.launch()
         XCTAssertTrue(skip(first).waitForExistence(timeout: 10), "a new install opens with it")
+        isDrawn(first)
         XCTAssertGreaterThanOrEqual(skip(first).frame.width, 44)
         XCTAssertGreaterThanOrEqual(skip(first).frame.height, 44)
         XCTAssertFalse(age(first).exists, "the screen under it can't be reached yet")
@@ -64,9 +72,9 @@ final class FirstLightUITests: XCTestCase {
 
     @MainActor
     func testSkipAtOnceAndLate() {
-        // The second at half speed (11.6 s): the test first sees the scene some
-        // 3 s in, and then taps with the tagline on screen, about 4.5 s into it.
-        for (speed, wait) in [("1", 0), ("0.5", 5.5)] {
+        // The second at half speed (16 s): the test first sees the scene some
+        // 3 s in, and then taps with the tagline on screen, from 12 to 14 s.
+        for (speed, wait) in [("1", 0), ("0.5", 9.5)] {
             let app = app(Self.fresh + ["-MercTimeScale", speed])
             app.launch()
             XCTAssertTrue(skip(app).waitForExistence(timeout: 10))
@@ -141,11 +149,12 @@ final class FirstLightUITests: XCTestCase {
         let app = app(Self.fresh + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         app.launch()
         XCTAssertTrue(skip(app).waitForExistence(timeout: 10))
+        isDrawn(app)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "first-light-largest"
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue(age(app).waitForExistence(timeout: 10))
+        XCTAssertTrue(age(app).waitForExistence(timeout: 14))
         XCTAssertFalse(skip(app).exists)
     }
 }

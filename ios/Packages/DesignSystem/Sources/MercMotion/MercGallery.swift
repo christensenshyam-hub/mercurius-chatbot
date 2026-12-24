@@ -34,6 +34,7 @@ public struct MercGalleryView: View {
         .task {
             if MercDebug.galleryAutoplay { await model.playAll() }
             if let demo = MercDebug.galleryPlay.flatMap(MercDemo.init(rawValue:)) { model.play(demo) }
+            if let clip = MercDebug.galleryPlay.flatMap(MercClip.init(rawValue:)) { model.play(clip) }
         }
     }
 
@@ -57,8 +58,13 @@ public struct MercGalleryView: View {
                 Toggle("Hide labels and effects", isOn: $model.isBare).accessibilityIdentifier("merc.gallery.bare")
                 Button("Auto-play all") { Task { await model.playAll() } }
                     .accessibilityIdentifier("merc.gallery.playAll")
+            }
+            Section("The six reference clips") {
                 Button("First Light") { firstLight = FirstLightRun { _ in firstLight = nil } }
                     .accessibilityIdentifier("merc.gallery.firstLight")
+                ForEach(MercClip.allCases, id: \.self) { clip in
+                    Button(clip.title) { model.play(clip) }.accessibilityIdentifier("merc.gallery.clip.\(clip.rawValue)")
+                }
             }
             ForEach([1, 2, 3], id: \.self) { group in
                 Section("Group \(group)") {
@@ -78,6 +84,31 @@ public struct MercGalleryView: View {
         .scrollContentBackground(.hidden)
         .font(.system(.subheadline, design: .rounded))
         .frame(maxHeight: .infinity)
+    }
+}
+
+/// The reference's clips after First Light, on the app's own stage and events
+/// (`-MercGalleryPlay clipMina`). Nothing about the student is read or kept.
+enum MercClip: String, CaseIterable {
+    case clipReturn, clipMerc, clipMina, clipMars, clipSol
+
+    var title: String {
+        switch self {
+        case .clipReturn: return "Hello again"
+        case .clipMerc: return "Merc: a question and its answer"
+        case .clipMina: return "Mina checks a source"
+        case .clipMars: return "Mars puts his point and listens"
+        case .clipSol: return "Sol shows a hint"
+        }
+    }
+
+    var member: CastMember {
+        switch self {
+        case .clipReturn, .clipMerc: return .merc
+        case .clipMina: return .mina
+        case .clipMars: return .mars
+        case .clipSol: return .sol
+        }
     }
 }
 
@@ -196,6 +227,31 @@ final class MercGalleryModel {
         script = Task { await run(demo) }
     }
 
+    func play(_ clip: MercClip) {
+        script?.cancel()
+        script = Task {
+            stage(.hover, place: "")
+            caption = clip.title
+            guard await wait(0.9) else { return }
+            switch clip {
+            case .clipReturn:
+                motion.send(.returned)
+            case .clipMerc:
+                motion.send(.messageSent)
+                motion.send(.firstTokenWait)
+                guard await wait(1.6) else { return }
+                for i in 1...24 {
+                    words = i / 2
+                    motion.send(.streaming(tick: i))
+                    guard await wait(0.09) else { return }
+                }
+                motion.send(.streamEnded)
+            case .clipMina, .clipMars, .clipSol:
+                motion.perform(clip.member)
+            }
+        }
+    }
+
     func playAll() async {
         script?.cancel()
         isAutoplaying = true
@@ -237,6 +293,7 @@ final class MercGalleryModel {
         tapped = "none"
         // His entrance starts off the page: nobody may see him there first.
         motion.reset(isOffstage: demo == .flyIn && !reduceMotion)
+        motion.perform(.merc, isNew: true)
         // Feedback is given on a card he is already at.
         if hasCard { motion.send(.cardReady(onScreen: true)) }
     }

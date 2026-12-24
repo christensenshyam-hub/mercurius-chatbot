@@ -283,7 +283,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
         LSApplicationCategoryType: public.app-category.education
-        # mercurius://lesson/<id> opens that lesson (AppEntryView.onOpenURL).
+        # mercurius://lesson/<id> opens that lesson (RootView.onOpenURL).
         CFBundleURLTypes:
           - CFBundleURLName: com.mayoailiteracy.mercurius.native
             CFBundleURLSchemes:

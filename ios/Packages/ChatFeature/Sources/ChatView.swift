@@ -21,7 +21,10 @@ public struct ChatView: View {
     /// This thread's Merc. What the chat is really doing moves him
     /// (`MercChatSnapshot`); no view does it itself.
     @State private var merc = MercMotion()
+    @State private var isTyping = false
     #endif
+    /// A mode's explainer is up, over the chat (`ModeSelectorView`).
+    @State private var isExplaining = false
     /// The host has something over this view (History, Progress).
     private let isCovered: Bool
 
@@ -195,7 +198,11 @@ public struct ChatView: View {
         .animation(.easeInOut(duration: 0.25), value: hasSeenChatInputHint)
         #if os(iOS)
         .onChange(of: mercSnapshot) { old, new in tellMerc(from: old, to: new) }
-        .onChange(of: isCovered || activeSheet != nil) { _, covered in merc.setCovered(covered) }
+        .onChange(of: performer, initial: true) { old, new in
+            if old == new, new == .sol { return seatMerc() }
+            merc.perform(new, isNew: old == new)
+        }
+        .onChange(of: isMercCovered) { _, covered in merc.setCovered(covered) }
         #if DEBUG
         .task { await ChatTurnTiming.run(model) }
         #endif
@@ -292,6 +299,9 @@ public struct ChatView: View {
         .overlay(alignment: .bottom) { Color.clear.frame(height: 1).mercSpot(.composer).allowsHitTesting(false) }
         .mercStage(merc)
         .mercSkipsOnTouch(merc)
+        .mercGreetsReturn(merc) {
+            !isMercCovered && !isTyping && model.phase == .idle && !mercSnapshot.isQuiet
+        }
         #endif
     }
 
@@ -569,6 +579,21 @@ public struct ChatView: View {
                          isCommitting: model.commitPrompt != nil)
     }
 
+    /// Who stands on the page (docs/merc-motion/CAST.md).
+    private var performer: CastMember {
+        ChatCast.performer(in: model.displayedMessages, task: model.castTask, isQuiet: mercSnapshot.isQuiet)
+    }
+
+    /// Something has the page, or is over it: he keeps still, and says no hello.
+    private var isMercCovered: Bool { isCovered || activeSheet != nil || isExplaining }
+
+    /// A new thread on the page, with whoever has it already in place.
+    private func seatMerc() {
+        merc = MercMotion(isAtOpenCard: performer == .sol)
+        merc.setCovered(isMercCovered)
+        merc.perform(performer, acts: false, isNew: true)
+    }
+
     private func tellMerc(from old: MercChatSnapshot, to new: MercChatSnapshot) {
         #if DEBUG
         ChatTurnTiming.note(from: old, to: new, sentAt: model.messages.last?.createdAt)
@@ -576,8 +601,7 @@ public struct ChatView: View {
         var old = old
         if new.isAnotherThread(than: old) {
             // Nothing of the last thread's (a pose, a card on its way) belongs here.
-            merc = MercMotion()
-            merc.setCovered(isCovered || activeSheet != nil)
+            seatMerc()
             old = MercChatSnapshot()
         }
         // Help came in place of the answer he stood in front of.
@@ -586,6 +610,7 @@ public struct ChatView: View {
     }
 
     private func composerFocusChanged(_ focused: Bool) {
+        isTyping = focused
         if !mercSnapshot.isQuiet { merc.send(.composerFocused(focused)) }
     }
     #else
@@ -632,11 +657,11 @@ public struct ChatView: View {
                 }
             }
             .frame(width: 88 + 2 * menuGap, alignment: .leading)
-            ModeSelectorView(model: model, newChatStartsModes: newChatStartsModes)
+            ModeSelectorView(model: model, newChatStartsModes: newChatStartsModes, isExplaining: $isExplaining)
             HStack(spacing: menuGap) {
                 if let onNewChat {
                     if newChatStartsModes {
-                        NewChatMenu(model: model)
+                        NewChatMenu(model: model, isExplaining: $isExplaining)
                     } else {
                         HeaderButton("New chat", systemImage: "square.and.pencil", action: onNewChat)
                     }
@@ -796,6 +821,22 @@ struct LessonCoach: Equatable {
     let line: String
     let reaction: CoachReaction?
     let activity: MercActivity
+    /// Mina, in a lesson whose whole task is checking (`LessonCast`).
+    var performer = CastMember.merc
+    /// `MercCoachCard.opens`.
+    var opens = false
+}
+
+/// The lessons that are one evidence task from start to end, by what their
+/// objectives say. Named here, not worked out from anything on the page.
+enum LessonCast {
+    /// "Verify a viral claim", "Research and fact-finding with AI" and
+    /// "Checking answers that matter".
+    static let evidenceLessons: Set<String> = ["u6_l5", "u7_l2", "b5_l1"]
+
+    static func performer(lessonId: String) -> CastMember {
+        .performing(evidenceLessons.contains(lessonId) ? .evidence : .general)
+    }
 }
 
 /// The thread's stack. Eager in lessons: a few very tall rows, whose heights
@@ -1172,7 +1213,7 @@ struct MessageListView: View {
 
                     if let coach, hasCoachRow {
                         MercCoachCard(line: coach.line, reaction: coach.reaction,
-                                      liveActivity: coach.activity)
+                                      liveActivity: coach.activity, performer: coach.performer, opens: coach.opens)
                             .fixedSize(horizontal: false, vertical: true)
                             .onGeometryChange(for: CGFloat.self) { geo in
                                 geo.size.height
@@ -1530,7 +1571,8 @@ struct MessageListView: View {
                                                                 readsReply: messages.last?.id == readsReplyId
                                                                     && readsReplyId != nil,
                                                                 mayAskAgain: cards.values.contains(where: \.mayAskAgain),
-                                                                cardSaysIt: cards.values.contains { $0.pendingChoiceId != nil }) {
+                                                                cardSaysIt: cards.values.contains { $0.pendingChoiceId != nil },
+                                                                speaker: shownSpeaker) {
                     AccessibilityNotification.Announcement(line).post()
                 }
             }
@@ -1706,6 +1748,15 @@ struct MessageListView: View {
                 liveMerc.send(.cardReady(onScreen: false))
             }
         }
+    }
+
+    /// Who the page shows beside the newest reply: on the Mac, always Merc.
+    private var shownSpeaker: CastMember {
+        #if os(iOS)
+        messages.last?.speaker ?? .merc
+        #else
+        .merc
+        #endif
     }
 
     private func syncAskNews() {
@@ -1962,7 +2013,7 @@ struct MessageListView: View {
 
     private func jumpPill(action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(askNews?.label ?? "Jump to latest", systemImage: "arrow.down")
+            Label(askNews?.label(by: shownSpeaker) ?? "Jump to latest", systemImage: "arrow.down")
                 .font(BrandFont.caption.weight(.semibold))
                 .foregroundStyle(BrandColor.accentText)
                 .padding(.vertical, BrandSpacing.sm)
@@ -1979,7 +2030,7 @@ struct MessageListView: View {
         // large).
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer()
-        .accessibilityHint(askNews?.hint ?? "Scrolls to the newest message")
+        .accessibilityHint(askNews?.hint(by: shownSpeaker) ?? "Scrolls to the newest message")
     }
 
     #endif

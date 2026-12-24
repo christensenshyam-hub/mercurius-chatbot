@@ -477,8 +477,11 @@ struct MessageMeta: Equatable, Codable {
     var coachReply: CoachReplyRef?
     /// The help card goes under this reply (`ChatMessage.needsSupport`).
     var support: Bool?
+    /// Who said it (`CastMember`), when it wasn't Merc. A name this build
+    /// doesn't know reads as Merc.
+    var helper: String?
 
-    var isEmpty: Bool { serverMessageId == nil && coach == nil && coachReply == nil && support == nil }
+    var isEmpty: Bool { serverMessageId == nil && coach == nil && coachReply == nil && support == nil && helper == nil }
 
     static func decode(_ data: Data?) -> MessageMeta? {
         guard let data, let meta = try? JSONDecoder().decode(MessageMeta.self, from: data),

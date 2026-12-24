@@ -45,6 +45,21 @@ public final class FirstLightRun {
         return min(max(clock.now() - startedAt, 0), duration)
     }
 
+    /// The way out if the picture isn't drawn, or stops: it must never stand
+    /// between a student and the screen under it. Ends with the view's task.
+    func watch(every step: Duration = .milliseconds(250), patience: Int = 8, longest: TimeInterval = FirstLight.Cue.end) async {
+        var checks = 0
+        while isPlaying {
+            do { try await Task.sleep(for: step) } catch { return }
+            checks += 1
+            if let startedAt {
+                if clock.now() - startedAt > longest + 0.5 { finish(.played) }
+            } else if checks >= patience {
+                finish(.interrupted)
+            }
+        }
+    }
+
     /// Whichever comes first is the end; the rest do nothing.
     public func finish(_ end: End) {
         guard self.end == nil else { return }

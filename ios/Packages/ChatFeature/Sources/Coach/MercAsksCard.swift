@@ -293,10 +293,10 @@ struct MercAsksCard: View {
             part(.lead) {
                 HStack(spacing: BrandSpacing.sm) {
                     mercIcon
-                    eyebrow(Self.heading)
+                    eyebrow(isClue ? CastMember.sol.name : Self.heading, color: isClue ? CastMember.sol.tint : BrandColor.accentText)
                 }
                 if let pick = face.firstPick { pickedLine(pick) }
-                if let feedback = face.feedback { words(feedback) }
+                if let feedback = face.feedback { words(feedback, from: isClue ? .sol : .merc) }
                 Text(InlineMarkdown.attributed(face.prompt))
                     .font(BrandFont.bodyEmphasized)
                     .foregroundStyle(BrandColor.text)
@@ -540,12 +540,15 @@ struct MercAsksCard: View {
         }
     }
 
-    private func words(_ text: String) -> some View {
+    /// Sol has brought the clue they asked for (`RequestedClue`).
+    private var isClue: Bool { merc?.cast.member == .sol }
+
+    private func words(_ text: String, from member: CastMember = .merc) -> some View {
         Text(InlineMarkdown.attributed(text))
             .font(BrandFont.body)
             .foregroundStyle(BrandColor.text)
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(InlineMarkdown.spoken(text))
+            .accessibilityLabel(member == .merc ? InlineMarkdown.spoken(text) : "\(member.name): \(InlineMarkdown.spoken(text))")
     }
 
     /// The tap went out and Merc didn't finish answering it.

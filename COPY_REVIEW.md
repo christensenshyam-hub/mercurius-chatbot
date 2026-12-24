@@ -421,3 +421,22 @@ are a card under the first answer and a page in Settings.
   mention the counts yet. They have to before `USAGE_EVENTS_ENABLED` goes on.
 - "This is cramming: it can help for the test, but it fades fast." is a
   teaching claim for you to confirm.
+
+### The names of the cast
+
+Shown beside each character, and read by VoiceOver (`CastMember.name`):
+"Mina", "Mars", "Sol". Your decision, December 24: the name and nothing after it.
+
+Where Mars is on the page the waiting line says "Mars is thinking…"; VoiceOver
+says the same, and "Mars replied." after it. An empty Debate chat shows the mode's own title and line
+("Debate", "Mercurius argues back. You take a side, it pushes the other.")
+instead of Merc's hello.
+
+- In a debate the replies carry "Mars" instead of "Merc", and in Daily Debate
+  on iPhone and iPad so do the app's own lines ("Mars argues the other side.",
+  "You: For · Mars: Against"). Your decision, December 24. The Mac and the
+  website, where he isn't drawn, still say Merc. So do the reminder ("Merc is
+  ready to argue the other side.", with Merc's picture) and one coaching line
+  the server sends ("answer Merc's last point head-on").
+- On a "Merc asks" card, "Sol" replaces "Merc asks" while the clue is
+  the newest thing on it.

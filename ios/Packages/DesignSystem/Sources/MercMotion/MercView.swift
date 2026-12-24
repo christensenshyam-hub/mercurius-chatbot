@@ -206,6 +206,8 @@ struct MercLayer: View {
     /// lower edge needs frames to get there (`MercPerformer.bottom`), even if
     /// he is at rest or his place already counts as out of view.
     @State private var settledEnd: CGFloat?
+    /// A helper has just come in, or is just going (`CastStage`).
+    @State private var isActing = false
 
     var body: some View {
         let end = map.window == nil ? nil : map.open.maxY
@@ -213,22 +215,36 @@ struct MercLayer: View {
         let runs = (motion.drawsFrames && isShown) || settles
         MercFrames(runs: runs, isSlow: isSlow) {
             let frame = frame(motion.clock.now(), runs: runs)
-            if let fade {
-                MercFrameView(frame: frame, margin: margin).mask(alignment: .topLeading) {
-                    VStack(spacing: 0) {
-                        Rectangle()
-                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: fade)
+            Group {
+                if let fade {
+                    MercFrameView(frame: frame, margin: margin).mask(alignment: .topLeading) {
+                        VStack(spacing: 0) {
+                            Rectangle()
+                            LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: fade)
+                        }
+                        .frame(width: map.open.width, height: max(frame.bottom - map.open.minY, fade))
+                        .offset(y: map.open.minY)
                     }
-                    .frame(width: map.open.width, height: max(frame.bottom - map.open.minY, fade))
-                    .offset(y: map.open.minY)
+                } else {
+                    MercFrameView(frame: frame, margin: margin)
                 }
-            } else {
-                MercFrameView(frame: frame, margin: margin)
             }
+            #if DEBUG
+            // Who is in the picture, not who should be (`merc.motion.cast`).
+            .overlay(alignment: .topTrailing) {
+                if MercDebug.probe { MercProbe.element("merc.motion.drawn", frame.drawn.map(\.rawValue) ?? "nobody") }
+            }
+            #endif
         }
         .task(id: end) {
             if settledEnd != nil { try? await Task.sleep(for: .milliseconds(300)) }
             if !Task.isCancelled { settledEnd = end }
+        }
+        .task(id: motion.cast) {
+            guard motion.cast.previous != nil else { return isActing = false }
+            isActing = true
+            try? await Task.sleep(for: .seconds(CastActing.actLength))
+            if !Task.isCancelled { isActing = false }
         }
         #if DEBUG
         .overlay(alignment: .topLeading) { if MercDebug.probe { MercProbe(motion: motion) } }
@@ -236,18 +252,18 @@ struct MercLayer: View {
     }
 
     private func frame(_ now: TimeInterval, runs: Bool) -> MercFrame {
-        let frame = performer.frame(motion.state, sway: motion.sway, map: map, now: now,
+        let frame = performer.frame(motion.state, cast: motion.cast, map: map, now: now,
                                     reduceMotion: motion.reduceMotion, lowPower: motion.lowPower,
                                     byHand: hand?.isScrolling ?? true, isStill: !runs)
         #if DEBUG
-        if motion.hidesEffects { return MercFrame(figure: frame.figure, bottom: frame.bottom) }
+        if motion.hidesEffects { return MercFrame(figure: frame.figure, cast: frame.cast, bottom: frame.bottom) }
         #endif
         return frame
     }
 
     private var isSlow: Bool {
         let state = motion.state
-        return state.reaction == nil && state.companions.isEmpty && !state.phase.isPipeline
+        return state.reaction == nil && state.companions.isEmpty && !state.phase.isPipeline && !isActing
     }
 }
 
@@ -276,6 +292,7 @@ struct MercFrameView: View {
                     .id(frame.cut)
                     .transition(.identity)
             }
+            ForEach(frame.cast, id: \.member) { CastFigureView(figure: $0).equatable().transition(.identity) }
             MercEffectsCanvas(particles: frame.particles, lens: frame.lens, knot: frame.knot, inset: margin)
                 .equatable()
                 .padding(-margin)
@@ -289,17 +306,18 @@ struct MercFrameView: View {
 private struct MercLifecycle: ViewModifier {
     let motion: MercMotion
 
+    @State private var id = UUID()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .onAppear {
-                motion.setVisible(true)
+                motion.setVisible(true, in: id)
                 motion.setActive(isActive(scenePhase))
                 motion.readConditions()
             }
-            .onDisappear { motion.setVisible(false) }
+            .onDisappear { motion.setVisible(false, in: id) }
             .onChange(of: scenePhase) { _, phase in motion.setActive(isActive(phase)) }
             .onChange(of: reduceMotion) { _, _ in motion.readConditions() }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
@@ -310,7 +328,7 @@ private struct MercLifecycle: ViewModifier {
                 guard let window = proxy.bounds(of: .scrollView) else { return true }
                 return window.intersects(CGRect(origin: .zero, size: proxy.size))
             } action: { shown in
-                motion.setVisible(shown)
+                motion.setVisible(shown, in: id)
             }
     }
 
@@ -332,12 +350,14 @@ struct MercProbe: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            element("merc.motion.log", motion.log.joined(separator: ","))
-            element("merc.motion.now", "\(motion.state.phase.rawValue)/\(motion.state.current.move.rawValue)")
+            Self.element("merc.motion.log", motion.log.joined(separator: ","))
+            Self.element("merc.motion.now", "\(motion.state.phase.rawValue)/\(motion.state.current.move.rawValue)")
+            Self.element("merc.motion.cast", motion.cast.member.rawValue)
+            Self.element("merc.motion.visible", motion.isVisible ? "yes" : "no")
         }
     }
 
-    private func element(_ id: String, _ value: String) -> some View {
+    static func element(_ id: String, _ value: String) -> some View {
         Color.clear.frame(width: 2, height: 2)
             .accessibilityElement()
             .accessibilityLabel("Merc motion")

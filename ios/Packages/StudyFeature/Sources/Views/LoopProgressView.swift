@@ -62,6 +62,7 @@ public struct LoopProgressView<Extras: View>: View {
         }
         .mercStage(merc)
         .mercSkipsOnTouch(merc)
+        .mercGreetsReturn(merc)
         .onAppear { showNews(state) }
         .onChange(of: ProgressSeen(state, days: loop.week.days)) { _, _ in showNews(state) }
     }

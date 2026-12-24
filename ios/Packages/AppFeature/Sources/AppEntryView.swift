@@ -228,9 +228,15 @@ struct AppEntryView: View {
     /// until checked.
     @State private var notificationPermission: ReminderCardStore.Permission?
 
+    private let onReviewReminder: () -> Void
+
     /// - Parameter resumeTab: the tab to reopen on this cold launch
     ///   (`LaunchResume`), or nil to start at Home.
-    init(resumeTab: AppShellView.Tab? = nil) {
+    /// - Parameter onReviewReminder: a tapped review reminder is about to open
+    ///   Study. Links, lessons and the debate end the opening in `RootView`,
+    ///   which sees them; this one goes straight to a tab.
+    init(resumeTab: AppShellView.Tab? = nil, onReviewReminder: @escaping () -> Void = {}) {
+        self.onReviewReminder = onReviewReminder
         let debugShell = Self.debugEntersShell
         _hasEnteredApp = State(initialValue: debugShell || resumeTab != nil)
         _entryTab = State(initialValue: Self.debugEntersCurriculum ? .curriculum : (resumeTab ?? .chat))
@@ -348,7 +354,8 @@ struct AppEntryView: View {
                 #endif
                 #if os(iOS)
                 // A tapped review reminder opens Study, where the review is.
-                NotificationRouter.shared.onOpenStudy = {
+                NotificationRouter.shared.onOpenStudy = { [onReviewReminder] in
+                    onReviewReminder()
                     entryTab = .study
                     requestedTab = .study
                     hasEnteredApp = true

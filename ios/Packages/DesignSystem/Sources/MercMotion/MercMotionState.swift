@@ -106,8 +106,12 @@ public struct MercMotionState: Equatable, Sendable {
     private var lastLoopAt: TimeInterval?
     private var nextID = 1
 
-    public init(now: TimeInterval = 0, reduceMotion: Bool = false, isOffstage: Bool = false) {
+    public init(now: TimeInterval = 0, reduceMotion: Bool = false, isOffstage: Bool = false, isAtOpenCard: Bool = false) {
         self.isOffstage = isOffstage
+        if isAtOpenCard {
+            place = .besideCard
+            isCardOpen = true
+        }
         ambient = MercPlay(id: 0, move: .hover, variant: reduceMotion ? .reduced : .full, startedAt: now)
     }
 
@@ -270,6 +274,14 @@ public struct MercMotionState: Equatable, Sendable {
                 lastLoopAt = context.now
                 begin(.loop, from: place, context, &started)
             }
+
+        case .returned:
+            guard before.canGreet, !context.reduceMotion else {
+                self = before
+                outcome.refused = true
+                return outcome
+            }
+            begin(.glance, from: place, context, &started)
         }
 
         // The phase alone decides whether a waiting reaction may start.
@@ -343,6 +355,18 @@ public struct MercMotionState: Equatable, Sendable {
     /// shows no laurel until then, so it never comes, goes and comes back.
     public func laurelWaits(for skill: String) -> Bool {
         pending?.move == .laurelFlight && pending?.skill == skill
+    }
+
+    /// Nothing is going on, and nothing is about to.
+    public var isAtRest: Bool {
+        phase == .idle && place == .home && reaction == nil && pending == nil && pose == nil && companions.isEmpty && !isOffstage
+    }
+
+    /// Free for a short hello: at rest, or beside a card that is done with.
+    /// An open question is still his work.
+    var canGreet: Bool {
+        phase == .idle && (place == .home || (place == .besideCard && !isCardOpen)) && !composerFocused
+            && reaction == nil && pending == nil && pose == nil && companions.isEmpty && !isOffstage
     }
 
     // MARK: Pieces
