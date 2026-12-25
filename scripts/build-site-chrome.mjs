@@ -18,18 +18,18 @@ const CHECK = process.argv.includes('--check');
 
 const STORE = 'https://apps.apple.com/app/id6773192313';
 const SITE = 'https://trymercurius.com';
-const CSS_V = '20';
+const CSS_V = '23';
 const JS_V = '12';
 const ADS_V = '3';
 const TOKENIZER_V = '1';
 // /debate only: Daily Debate on the web (docs/marketing-site.md, "Daily Debate").
 const DEBATE_CSS_V = '1';
-const DEBATE_JS_V = '2';
+const DEBATE_JS_V = '3';
 // Homepage only: its scroll film (home.css, motion.js) and the self-hosted libraries it runs on
 // (gsap.js + scrolltrigger.js, and lenis.js for smooth wheel scrolling on desktop; all vendored by
 // scripts/vendor-gsap.mjs, and each version is its library's release).
-const HOME_CSS_V = '5';
-const MOTION_V = '4';
+const HOME_CSS_V = '7';
+const MOTION_V = '6';
 // Homepage only: Merc's opening shot (docs/merc-intro.md). INTRO_GATE is its inline head script: it
 // decides before the first paint whether the shot plays (html.intro: home.css draws the curtain).
 // It plays only where it can start promptly: no shot on a connection Chrome's Network Information
@@ -67,12 +67,12 @@ const REEL_PAGES = new Set(['index.html', 'reels.html']);
 // Netlify serves 404.html, with a 404 status, at whatever path was asked for, so it names no URL
 // of its own (no canonical, no og:url) and asks search engines not to index it.
 const NOT_FOUND = '404.html';
-// Daily Debate (/debate) ships dark and stays out of search: noindex, no canonical, not in the nav
-// or sitemap.xml. Its own CSP (a meta tag, as the site has no _headers file) limits it to this
+// Daily Debate (/debate) is a normal public page: canonical, in the nav, the footer and sitemap.xml.
+// Its own CSP (a meta tag, as the site has no _headers file) limits it to this
 // site, the fonts and the production API. No loopback entries: for local testing,
 // scripts/serve-debate-local.mjs serves marketing/ and adds them to this page's CSP on the fly.
 const DEBATE = 'debate.html';
-const NOINDEX = new Set([NOT_FOUND, DEBATE]);
+const NOINDEX = new Set([NOT_FOUND]);
 const DEBATE_API = 'https://mercurius-chatbot-production.up.railway.app';
 const DEBATE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
   + "font-src https://fonts.gstatic.com; img-src 'self' blob: data:; "
@@ -82,6 +82,7 @@ const DEBATE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' http
 const NAV = [
   ['/features.html', 'Features'],
   ['/modes.html', 'Modes'],
+  ['/debate.html', 'Daily Debate'],
   ['/how-it-works.html', 'How it works'],
   ['/audience.html', "Who it's for"],
   ['/reels.html', 'Reels'],
@@ -89,6 +90,7 @@ const NAV = [
 const FOOTER = [
   ['/features.html', 'Features'],
   ['/modes.html', 'Modes'],
+  ['/debate.html', 'Daily Debate'],
   ['/how-it-works.html', 'How it works'],
   ['/audience.html', "Who it's for"],
   ['/trust.html', 'Responsibility'],
@@ -154,7 +156,6 @@ function head(page, src) {
     ogd: g('og:description'), ogu: g('og:url'), twt: g('twitter:title'), twd: g('twitter:description'),
   };
   if (page === NOT_FOUND) { delete v.canon; delete v.ogu; }
-  if (page === DEBATE) delete v.canon;
   for (const [k, val] of Object.entries(v)) if (!val) throw new Error(`${page}: missing ${k}`);
   let extra = '';
   if (REEL_PAGES.has(page)) {

@@ -18,7 +18,8 @@ marketing/
 │                       #   (an HTML phone playing a real recorded lesson, Merc, one
 │                       #   statement beat), 01 "Try it" interactive (#demo), 02 the three
 │                       #   modes (#modes), 03 app screenshots (#app), what you get
-│                       #   (#inside), proof band, six reels (#reels), "Want more?" links,
+│                       #   (#inside), proof band, the way in to Daily Debate (#debate),
+│                       #   six reels (#reels), "Want more?" links,
 │                       #   end card (#cta, with a QR on computers)
 ├── reels.html          # "Reels" (/reels; /ads and /ads.html 301 here): every reel, grouped
 │                       #   by category, with captions
@@ -426,7 +427,7 @@ source file names and internal notes.
 - **Check:** `--check` also fails if `assets/ads/` holds a file no card uses,
   so a stray video can't be deployed by accident.
 
-## Daily Debate (`/debate`, Dec 2026, ships dark)
+## Daily Debate (`/debate`, Dec 2026)
 
 Daily Debate on the web: one topic a day, five rounds against Merc, a tile
 and a one-sentence reason after each round, a score, a debate streak and a
@@ -438,9 +439,23 @@ never computes the puzzle number, the score or the streak.
   `build-site-chrome.mjs` like every page), `debate.js` (everything inside
   `#dd-app`), `debate.css` (every rule scoped to `main.dd`; loaded only here,
   so no other page changes). `/debate` is a `_redirects` clean-URL rewrite.
-- **Hidden on purpose:** `noindex`, no canonical, not in the nav, the footer or
-  `sitemap.xml`, and no page links to it. Share it by URL only when it opens.
-- **Dark by default.** While `GET /api/daily-debate/today` answers
+- **A normal public page:** canonical `https://trymercurius.com/debate`, in the
+  header nav, the phone menu, the footer (`NAV` and `FOOTER` in
+  `build-site-chrome.mjs`) and `sitemap.xml`. `tests/marketingDebate.test.js`
+  fails if any of them is lost, or if `noindex` comes back.
+- **On the homepage:** `section#debate`, after the numbered chapters and before
+  the reels: what it is, one button ("Play today's debate"), and a drawn card of
+  tiles marked "Example". Static HTML and CSS (`home.css`, `.db-*`): it fetches
+  nothing and works without JS; at story sizes `motion.js` gives it the page's
+  text grammar and the chapter indicator leaves as it comes up. It isn't right
+  under `#demo` because the film's phone comes up from there into `#modes`. What each colour means
+  follows the scoring rule in `prompts/daily-debate.md`; change them together.
+  **The App Store version doesn't have Daily Debate yet**, so nothing on the site
+  may say the app has it: not the homepage section, and not `/debate`'s "Full for
+  today" cards, which say to come back tomorrow and hide "Get the app" (their copy
+  is the server's: `WEB_FULL_COPY` in `lib/dailyDebate.js`, `web_debate_starts` in
+  `lib/quotas.js`). Tests check both. Update them when it ships.
+- **Off while the switches are off.** While `GET /api/daily-debate/today` answers
   `enabled: false` (either `DAILY_DEBATE_ENABLED` or
   `DAILY_DEBATE_WEB_ENABLED` off on Railway), or the API has no such route yet
   (404), the page shows "Daily Debate is coming soon" with the `/get` link and
@@ -523,8 +538,10 @@ never computes the puzzle number, the score or the streak.
   `MOCK_DEBATE_NOTICE:privacy|under13`, `MOCK_DEBATE_MALFORMED`, a crisis
   sentence) drive every state.
 - **To open it:** set `DAILY_DEBATE_ENABLED=1` and `DAILY_DEBATE_WEB_ENABLED=1`
-  on Railway (founder only, after the launch checklist in API.md). Nothing on
-  this site changes.
+  on Railway (founder only, after the launch checklist in API.md) **before** the
+  nav links and the homepage section go live: until then they lead to "Daily
+  Debate is coming soon". Nothing else on this site changes. Turning a switch off
+  again brings that note back, and the links stay.
 
 ## Shared head, header and footer
 

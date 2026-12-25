@@ -2,7 +2,8 @@
 
 // trymercurius.com/debate: Daily Debate on the web (marketing/debate.html,
 // debate.js, debate.css; the wire contract is docs/daily-debate/API.md).
-// It ships dark and stays out of search, runs no third-party code, writes no
+// It is a normal public page (canonical, sitemap, in every page's nav and
+// footer, and a homepage section), runs no third-party code, writes no
 // server text as HTML, shares only the spoiler-free line, and passes the web
 // app's own age + consent gate (web/app.html) before any POST.
 
@@ -19,12 +20,62 @@ const js = read('debate.js');
 const webApp = fs.readFileSync(path.join(ROOT, 'web', 'app.html'), 'utf8');
 const helpers = require(path.join(SITE, 'debate.js'));
 
-test('the page is noindex, has no canonical, and is not in the sitemap or any nav', () => {
-  assert.match(page, /<meta name="robots" content="noindex" \/>/);
-  assert.doesNotMatch(page, /rel="canonical"/);
-  assert.doesNotMatch(read('sitemap.xml'), /debate/i);
-  for (const f of fs.readdirSync(SITE).filter((n) => n.endsWith('.html'))) {
-    assert.doesNotMatch(read(f), /href="\/debate(?:\.html)?"/, `${f} links to /debate`);
+test('the page has its canonical, no noindex, and is in the sitemap and every page\'s nav, menu and footer', () => {
+  assert.deepEqual(page.match(/<link rel="canonical"[^>]*>/g), ['<link rel="canonical" href="https://trymercurius.com/debate" />']);
+  assert.doesNotMatch(page, /noindex|name="robots"/i);
+  assert.equal(read('sitemap.xml').split('<loc>https://trymercurius.com/debate</loc>').length - 1, 1);
+  assert.doesNotMatch(read('robots.txt'), /debate/i);
+  const pages = fs.readdirSync(SITE).filter((n) => n.endsWith('.html'));
+  assert.ok(pages.length >= 12);
+  for (const f of pages) {
+    const html = read(f);
+    const [header] = html.match(/<header class="site-header">[\s\S]*?<\/header>/) || [''];
+    const [footer] = html.match(/<footer class="site-footer">[\s\S]*?<\/footer>/) || [''];
+    // aria-current on /debate itself, and only there.
+    const link = `<a href="/debate.html"${f === 'debate.html' ? ' aria-current="page"' : ''}>Daily Debate</a>`;
+    assert.equal(header.split(link).length - 1, 2, `${f}: in the header nav and the phone menu`);
+    assert.equal(footer.split(link).length - 1, 1, `${f}: in the footer`);
+  }
+});
+
+test('the homepage section: one button to /debate, example tiles labelled as an example, no claim about the app', () => {
+  const home = read('index.html');
+  const [band] = home.match(/<section id="debate"[\s\S]*?<\/section>/) || [''];
+  assert.ok(band, 'section#debate exists');
+  // After the numbered chapters (05 is the proof band) and before the reels; #demo stays right under the hero.
+  assert.ok(home.indexOf('class="section proof-band"') < home.indexOf(band) && home.indexOf(band) < home.indexOf('id="reels"'));
+  assert.doesNotMatch(band, /ch-num/);
+  assert.deepEqual([...band.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map((m) => [m[1], m[2]]),
+    [['/debate.html', 'Play today&rsquo;s debate']]);
+  assert.doesNotMatch(band, /<script|<button|<img|<iframe|https?:/, 'nothing to fetch or run');
+  const text = band.replace(/<[^>]*>/g, ' ').replace(/&rsquo;/g, '\'').replace(/\s+/g, ' ');
+  for (const l of ['One topic a day.', 'Pick a side.', 'five rounds', 'A new topic opens at midnight.', 'Free, no account.', 'Ages 13 and up.']) {
+    assert.ok(text.includes(l), `says: ${l}`);
+  }
+  // The App Store version doesn't have Daily Debate.
+  assert.doesNotMatch(text, /\bapp\b|iPhone|iPad|App Store|\bMac\b/i);
+  // Drawn tiles say they are an example, and none relies on colour alone.
+  const [figure] = band.match(/<figure class="db-example">[\s\S]*?<\/figure>/) || [''];
+  assert.match(figure, /<figcaption><span class="db-tag">Example<\/span>/);
+  assert.equal(band.split('class="db-tile ').length, figure.split('class="db-tile ').length, 'every tile is inside the example');
+  const [row] = figure.match(/<ol class="db-tiles"[\s\S]*?<\/ol>/) || [''];
+  assert.deepEqual([...row.matchAll(/db-tile--(\w+)"><svg[\s\S]*?<span class="sr-only">Round <\/span>(\d)<span class="sr-only">: (\w+)<\/span>/g)]
+    .map((m) => [m[1], m[2], m[3].toLowerCase()]),
+  [['gray', '1', 'gray'], ['yellow', '2', 'yellow'], ['green', '3', 'green'], ['yellow', '4', 'yellow'], ['green', '5', 'green']]);
+  const css = read('home.css');
+  for (const t of ['green', 'yellow', 'gray']) assert.match(css, new RegExp(`--db-${t}: ${helpers.TILE_HEX[t]};`), `${t} is /debate's`);
+});
+
+test('a full day says to come back tomorrow, and never sends the student to the app for Daily Debate', () => {
+  // The App Store version doesn't have Daily Debate: the page's own words, and the server's that it shows.
+  assert.doesNotMatch(js + page, /play (?:it |daily debate |today's debate )?in the (?:mercurius )?app/i);
+  assert.ok(js.includes("'Daily Debate is full for today. Come back tomorrow.', { app: Boolean(outage) }"), 'at Start');
+  assert.ok(js.includes('{ finish: t.openAttempt, app: Boolean(t.streakSafe) }'), 'on load');
+  const { WEB_FULL_COPY } = require(path.join(ROOT, 'lib', 'dailyDebate.js'));
+  const startCap = (/web_debate_starts: `([^`]+)`/.exec(fs.readFileSync(path.join(ROOT, 'lib', 'quotas.js'), 'utf8')) || [])[1];
+  for (const copy of [WEB_FULL_COPY, startCap]) {
+    assert.match(copy, /Come back tomorrow\.$/);
+    assert.doesNotMatch(copy, /\bapp\b/i);
   }
 });
 

@@ -463,6 +463,9 @@ strong { color: var(--ink); font-weight: 600; }
   align-items: center;
   gap: var(--space-4);
   height: var(--header-h);
+  /* 75rem is --container-max at the default text size; with the browser's text
+     set larger the row grows with it, so the links stay on one line. */
+  max-width: max(var(--container-max), 75rem);
 }
 
 .brand {
@@ -573,7 +576,9 @@ strong { color: var(--ink); font-weight: 600; }
   .nav-menu-panel .btn { display: none; }
 }
 
-@media (min-width: 1024px) {
+/* In em (64em = 1024px at the default text size): with the browser's text set
+   larger, six links don't fit one line at 1024px, so the menu stays longer. */
+@media (min-width: 64em) {
   .site-nav { display: block; }
   .nav-menu { display: none; }
   .header-inner { gap: var(--space-5); }

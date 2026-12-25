@@ -313,7 +313,7 @@
         return;
       }
       // The server's own copy: it only says the streak is safe when it is.
-      note(t.streakSafe ? "Merc's resting" : 'Full for today', t.message || 'Daily Debate is resting. Come back soon.', { finish: t.openAttempt });
+      note(t.streakSafe ? "Merc's resting" : 'Full for today', t.message || 'Daily Debate is resting. Come back soon.', { finish: t.openAttempt, app: Boolean(t.streakSafe) });
       return;
     }
     if (!t.puzzle) { noteOff(); return; }
@@ -492,7 +492,9 @@
     if (d.error === 'consent_required') { ls.del(K.consent); openGate(() => start(number, side)); return; }
     if (d.error === 'not_live') { load({ focus: true }); return; }
     if (d.error === 'resting' || d.error === 'daily_limit') {
-      note(d.error === 'resting' && d.streakSafe ? "Merc's resting" : 'Full for today', d.message || 'Daily Debate is full for today. Play it in the Mercurius app, or come back tomorrow.');
+      const outage = d.error === 'resting' && d.streakSafe;
+      // Full: no "Get the app" button. The App Store version doesn't have Daily Debate yet.
+      note(outage ? "Merc's resting" : 'Full for today', d.message || 'Daily Debate is full for today. Come back tomorrow.', { app: Boolean(outage) });
       $('dd-note-title').focus();
       return;
     }
