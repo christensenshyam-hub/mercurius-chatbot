@@ -11,7 +11,7 @@
 
   <title>Daily Debate — Mercurius AI</title>
   <meta name="description" content="One topic a day, five rounds against Merc. Make your case, see how each argument lands, and come back tomorrow for the next one." />
-  <meta name="robots" content="noindex" />
+  <link rel="canonical" href="https://trymercurius.com/debate" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Daily Debate — Mercurius AI" />
@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=20" />
+  <link rel="stylesheet" href="/styles.css?v=23" />
   <link rel="stylesheet" href="/debate.css?v=1" />
 </head>
 
@@ -50,6 +50,7 @@
         <ul class="nav-list">
           <li><a href="/features.html">Features</a></li>
           <li><a href="/modes.html">Modes</a></li>
+          <li><a href="/debate.html" aria-current="page">Daily Debate</a></li>
           <li><a href="/how-it-works.html">How it works</a></li>
           <li><a href="/audience.html">Who it's for</a></li>
           <li><a href="/reels.html">Reels</a></li>
@@ -63,6 +64,7 @@
             <ul class="nav-list">
               <li><a href="/features.html">Features</a></li>
               <li><a href="/modes.html">Modes</a></li>
+              <li><a href="/debate.html" aria-current="page">Daily Debate</a></li>
               <li><a href="/how-it-works.html">How it works</a></li>
               <li><a href="/audience.html">Who it's for</a></li>
               <li><a href="/reels.html">Reels</a></li>
@@ -75,7 +77,7 @@
   </header>
 
   <!-- Daily Debate on the web (docs/marketing-site.md, "Daily Debate").
-       Not linked from the nav, not in sitemap.xml, noindex. Everything inside
+       A normal public page: canonical, nav, footer, sitemap.xml. Everything inside
        #dd-app is driven by debate.js from the API (docs/daily-debate/API.md);
        every server string is set as text, never as markup. -->
   <main id="main" class="dd">
@@ -233,6 +235,7 @@
         <ul>
           <li><a href="/features.html">Features</a></li>
           <li><a href="/modes.html">Modes</a></li>
+          <li><a href="/debate.html" aria-current="page">Daily Debate</a></li>
           <li><a href="/how-it-works.html">How it works</a></li>
           <li><a href="/audience.html">Who it's for</a></li>
           <li><a href="/trust.html">Responsibility</a></li>
@@ -247,6 +250,6 @@
   </footer>
 
   <script src="/script.js?v=12" defer></script>
-  <script src="/debate.js?v=2" defer></script>
+  <script src="/debate.js?v=3" defer></script>
 </body>
 </html>

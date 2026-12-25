@@ -106,7 +106,7 @@ No model call. Creates no session. `Cache-Control: no-store`. Rate-limited per I
 | `canStart` | True when there's no attempt for today, the debate is available, and this session never started a higher number. |
 | `stats` | Debate-only stats (its own streak; no XP). See §8. |
 
-`resting` copy: show `message`. Whole-debate outage (`streakSafe: true`): "Merc's resting, back soon. Your streak is safe today." The puzzle is then recorded as an outage day and is streak-neutral for everyone. Web budget used up (`streakSafe: false`, web only): "Daily Debate on the web is full for today. Play it in the Mercurius app, or come back tomorrow." Never tell a player the streak is safe unless `streakSafe` is `true`.
+`resting` copy: show `message`. Whole-debate outage (`streakSafe: true`): "Merc's resting, back soon. Your streak is safe today." The puzzle is then recorded as an outage day and is streak-neutral for everyone. Web budget used up (`streakSafe: false`, web only): "Daily Debate is full for today. Come back tomorrow." (It must not point to the app until the App Store version has Daily Debate.) Never tell a player the streak is safe unless `streakSafe` is `true`.
 
 The outage day is recorded for the puzzle number that is live in the product zone (`STREAK_TZ`, New York), or the request's number if that is lower; never a number only a far-east zone has reached.
 
@@ -170,9 +170,9 @@ Unknown fields → `400 invalid_request`.
 | 404 | `disabled` | Flag off (or web flag off for a web request). `message: "Daily Debate isn't available."` |
 | 403 | `consent_required` | Web start without `consentVersion ≥ 1`. `message: "Agree to how Mercurius works first."` |
 | 409 | `not_live` | `reason: "not_today"`: the number isn't today in the request's zone. `reason: "already_played_later"`: this session already started a higher number (changing the zone back never replays). Body has `todayNumber`, `nextInSec`. Refetch `/today`. |
-| 503 | `resting` | Kill switch / spend cap / debate budget (`streakSafe: true`, the streak-safe copy) or the web budget (`streakSafe: false`, the "web is full, play in the app" copy). Show `message`. `retryAfterSec` = to next local midnight, `retryable: false`, `Retry-After` header. |
+| 503 | `resting` | Kill switch / spend cap / debate budget (`streakSafe: true`, the streak-safe copy) or the web budget (`streakSafe: false`, the "full for today, come back tomorrow" copy). Show `message`. `retryAfterSec` = to next local midnight, `retryable: false`, `Retry-After` header. |
 | 503 | `restarting` | A deploy is draining. `retryAfterSec: 5`, `retryable: true`. |
-| 429 | `daily_limit` | `scope: "ip"`. `reason: "ip_debate_usd"` (the network's debate bucket), `"web_debate_starts"` (3 web starts per network per day), or `"new_sessions"`. Show `message`: it names the network; the app-facing ones say cellular data gets past it, the web start cap's says "Today's web Daily Debates on this network are used up. Play in the Mercurius app, or come back tomorrow." `retryAfterSec` to the product-day midnight. |
+| 429 | `daily_limit` | `scope: "ip"`. `reason: "ip_debate_usd"` (the network's debate bucket), `"web_debate_starts"` (3 web starts per network per day), or `"new_sessions"`. Show `message`: it names the network; the app-facing ones say cellular data gets past it, the web start cap's says "Today's web Daily Debates on this network are used up. Come back tomorrow." `retryAfterSec` to the product-day midnight. |
 | 429 | `rate_limited` | The per-session limiter. `retryAfterSec`. |
 | 400 | `invalid_session` / `invalid_request` | Bad body. |
 
@@ -330,7 +330,7 @@ Debate calls use **no** chat or lesson turn and are **not** in `SESSION_DAILY_US
 - Hide the card while `enabled` is false. The Delete-my-data path (`DELETE /api/session` with `X-Session-Id`) already erases every debate row; also reset the local `DailyDebateStore`.
 
 **Web (trymercurius.com)**
-- Page is `noindex`, not linked from nav, not in the sitemap. While `/today` says `enabled: false` (either flag off) show a calm "coming soon, play Mercurius in the app" state with the App Store link, and make no POSTs.
+- Page is public: canonical `https://trymercurius.com/debate`, in the nav, the footer and the sitemap, with a homepage section (`#debate`) that fetches nothing. While `/today` says `enabled: false` (either flag off) show a calm "coming soon, play Mercurius in the app" state with the App Store link, and make no POSTs.
 - Before any POST, pass the **same consent + 13+ gate as `web/app.html`**: same `localStorage` keys (`merc_consent_version` ≥ 1, `merc_age_blocked_at` 7-day under-13 block, `merc_session_id`), same consent wording except the three disclosure lines and the paused line the founder approved for /debate (§13). Under 13 cannot play. Send `consentVersion: 1` on `/start`.
 - No cookies, no third-party scripts, no analytics SDKs, nothing that identifies a person. `fetch` without credentials.
 - Delete my data on the web: `DELETE /api/session` with `X-Session-Id`, then clear the same keys the web app clears.

@@ -456,7 +456,7 @@ describe('Daily Debate gates: kill switch, budgets, the network bucket', () => {
     assert.deepEqual([r.json.tile, r.json.fallback], ['yellow', true]);
   });
 
-  test("the web budget spent: the web rests (no outage), the app plays", async () => {
+  test("the web budget spent: the web rests (no outage), the app API plays", async () => {
     const { base, db } = await boot({ DAILY_DEBATE_ENABLED: '1', DAILY_DEBATE_WEB_ENABLED: '1', DAILY_DEBATE_WEB_BUDGET_USD: '0' });
     const a = api(base);
     const appToday = await a.today(null);
@@ -468,7 +468,8 @@ describe('Daily Debate gates: kill switch, budgets, the network bucket', () => {
     // Not an outage, so the copy must not promise a safe streak.
     for (const message of [web.json.message, start.json.message]) {
       assert.doesNotMatch(message, /streak/i);
-      assert.match(message, /Mercurius app/);
+      // The App Store version has no Daily Debate yet: never send the student there.
+      assert.equal(message, 'Daily Debate is full for today. Come back tomorrow.');
     }
     assert.equal(rows(db, 'SELECT COUNT(*) AS n FROM daily_debate_outages')[0].n, 0);
   });
@@ -599,14 +600,13 @@ describe('Daily Debate review fixes', () => {
     assert.deepEqual(rows(db, 'SELECT puzzle_number FROM daily_debate_outages').map((r) => r.puzzle_number), [product]);
   });
 
-  test('the web start cap points to the app, not to cellular data', async () => {
+  test('the web start cap says to come back tomorrow, and points neither to the app nor to cellular data', async () => {
     const { base } = await boot({ DAILY_DEBATE_ENABLED: '1', DAILY_DEBATE_WEB_ENABLED: '1', IP_DAILY_DEBATE_WEB_STARTS: '0' });
     const a = api(base);
     const n = (await a.today(null)).json.puzzle.number;
     const r = await a.post('start', { sessionId: sid(), puzzleNumber: n, side: 'for', consentVersion: 1 }, { Origin: WEB_ORIGIN });
     assert.deepEqual([r.status, r.json.error, r.json.scope], [429, 'daily_limit', 'ip']);
-    assert.match(r.json.message, /Mercurius app/);
-    assert.doesNotMatch(r.json.message, /cellular/i);
+    assert.equal(r.json.message, "Today's web Daily Debates on this network are used up. Come back tomorrow.");
   });
 });
 
