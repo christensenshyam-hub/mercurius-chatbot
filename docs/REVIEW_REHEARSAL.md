@@ -1,7 +1,7 @@
-# 2.3.0 review rehearsal (on-device, before you submit)
+# 2.3.3 review rehearsal (on-device, before you submit)
 
 Run this on a real iPhone with the **exact TestFlight build you intend to
-submit**: 2.3.0 (16), main plus fix/ios-hardening (same build number). It
+submit**: 2.3.3 (20) (same build number). It
 walks the app the way App Review will, and checks the server side of each
 promise the listing makes. Budget about 45 minutes. If any step fails, fix
 it and start again from step 1 on a new build — do not submit a build you
@@ -14,7 +14,7 @@ promising) and `ios/docs/APP_STORE.md` (the shipping gates).
 
 You need:
 
-- The phone, on Wi-Fi, with TestFlight installed and the 2.3.0 build available.
+- The phone, on Wi-Fi, with TestFlight installed and the 2.3.3 build available.
 - A Mac on the same Wi-Fi with `curl` and the admin password for production.
 - Access to the Railway project (for logs) **or** an HTTPS proxy on the Mac
   (Proxyman, Charles or mitmproxy). Either works for step 7.
@@ -61,8 +61,8 @@ Tick each line only when you saw the expected result yourself.
    of the stop, never the age. Deleting the app clears it, which step 3
    relies on. Nothing should have hit the server (you will confirm this in
    step 7). If you see a retry button, or the relaunch starts at "Meet
-   Merc", you are on build 15. Stop and install build 16: App Review note 1
-   (APP_STORE_LISTING.md §4) describes build 16.
+   Merc", stop and fix it: App Review note 1 (APP_STORE_LISTING.md §4)
+   describes the stop screen above.
 
 3. **Delete the app, reinstall from TestFlight, enter age 15.**
    Expected: the **disclosure** screen: messages and attached photos go
@@ -245,13 +245,12 @@ Tick each line only when you saw the expected result yourself.
     id 6773192313 (all three `/get` lines in `marketing/_redirects` point
     there since 2026-10-24).
 
-23. **What's New matches the build.** Read the 2.3.0 What's New text in
+23. **What's New matches the build.** Read the 2.3.3 What's New text in
     `APP_STORE_LISTING.md` §1 line by line against what you just rehearsed:
-    first-launch flow, delete & start over, copyable session id, Privacy
-    choices / Help & FAQ / Contact support, Home's next lesson and weekly
-    goal, lessons saved across a reinstall, the two opt-in reminders, report
-    with a reason, daily-limit and pause copy, https-only links and no remote
-    images. Every bullet must
+    Daily Debate, its share and its reminder (step 25), Home's next lesson
+    and last chat, what a locked lesson and a locked achievement say, the
+    slow-reply line and the Retry countdown in chats and lessons. Every
+    bullet must
     describe something you saw in **this** build. Remove any bullet you could
     not verify before pasting it into App Store Connect.
 
@@ -261,6 +260,30 @@ Tick each line only when you saw the expected result yourself.
     launch); allowing it schedules the local reminders; denying it shows the
     "Notifications are off for Mercurius…" hint instead of failing silently.
     Turning on one switch never turns on the other.
+
+### Daily Debate
+
+25. **Play, report, result.** `DAILY_DEBATE_ENABLED` must be on in Railway.
+    This plays today's one real try for your session.
+
+    - Home shows the Daily Debate card, and the Curriculum tab has the
+      speech-bubble button. Tap **Play**, pick For or Against. Expected:
+      Merc opens on the other side, with five empty squares above.
+    - Send a round. Expected: a green, yellow or gray square with a one-line
+      reason, then Merc's answer.
+    - **Long-press Merc's answer → Report response → Wrong or misleading.**
+      Expected: a "Reported" alert, and the report in the admin queue (the
+      `curl` in step 9) with mode `daily_debate`. Turn VoiceOver on, land on
+      the same answer and swipe up or down: the four reasons are there as
+      "Report response: …" actions. Turn VoiceOver off.
+    - Play to round 5 and tap **See your score**. Expected: five squares, a
+      score out of 100, one thing you did well, one to try tomorrow, Share,
+      and the offer of a daily reminder. Share's text has the squares, score
+      and streak, never the topic or your arguments.
+    - Close, force-quit and reopen. Expected: the card shows today's squares
+      and score, opens the result, and offers no second try.
+    - Settings → **Delete my data & start over**. Expected: the card offers
+      Play again. This is how the review notes tell the reviewer to replay.
 
 ## When everything passes
 

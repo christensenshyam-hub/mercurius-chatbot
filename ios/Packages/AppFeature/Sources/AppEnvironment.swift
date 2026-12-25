@@ -211,6 +211,7 @@ public final class AppEnvironment: ObservableObject {
         }
         let dailyDebate = DailyDebateCenter(
             api: apiClient,
+            reporting: apiClient,
             store: dailyDebateStore,
             sessionId: { try identity.current() },
             ageBlock: Self.dailyDebateAgeBlock(ageBlockStore)
