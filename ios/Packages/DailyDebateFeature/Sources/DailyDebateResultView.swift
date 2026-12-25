@@ -15,6 +15,7 @@ struct DailyDebateResultView: View {
     let model: DailyDebateGameModel
     let center: DailyDebateCenter
     let onShowStats: () -> Void
+    let onReport: (DailyDebateReportable, ReportReason) -> Void
 
     @State private var shareImage: (item: DailyDebateShareImage, preview: Image)?
     @State private var copied = false
@@ -126,7 +127,9 @@ struct DailyDebateResultView: View {
         }
         .padding(BrandSpacing.md)
         .background(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).fill(BrandColor.surface))
+        .reportMenu { onReport(DailyDebateReportable(text), $0) }
         .accessibilityElement(children: .combine)
+        .reportActions { onReport(DailyDebateReportable(text), $0) }
     }
 
     @ViewBuilder

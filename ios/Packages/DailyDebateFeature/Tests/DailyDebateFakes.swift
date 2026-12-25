@@ -64,6 +64,28 @@ actor FakeDebating: DailyDebating {
     }
 }
 
+/// Records every report, and fails with `failure` when it is set.
+actor FakeReporting: Reporting {
+    struct Sent: Equatable {
+        let content: String
+        let reason: ReportReason
+        let userMessage: String?
+        let context: ReportContext
+        let sessionId: String
+    }
+    private(set) var sent: [Sent] = []
+    var failure: APIError?
+
+    init(failure: APIError? = nil) { self.failure = failure }
+
+    func reportResponse(content: String, reason: ReportReason, userMessage: String?, context: ReportContext,
+                        sessionId: String) async throws {
+        if let failure { throw failure }
+        sent.append(Sent(content: content, reason: reason, userMessage: userMessage, context: context,
+                         sessionId: sessionId))
+    }
+}
+
 enum Fixture {
     static let puzzle = DailyDebatePuzzle(
         number: 14, topicId: "grades-replaced-feedback",
@@ -119,9 +141,9 @@ enum Fixture {
     }
 
     @MainActor
-    static func center(_ api: FakeDebating, store: DailyDebateStore? = nil,
+    static func center(_ api: FakeDebating, store: DailyDebateStore? = nil, reporting: Reporting? = nil,
                        ageBlock: FakeAgeBlock? = nil) -> DailyDebateCenter {
-        DailyDebateCenter(api: api, store: store ?? Self.store(), sessionId: { "session-under-test" },
+        DailyDebateCenter(api: api, reporting: reporting, store: store ?? Self.store(), sessionId: { "session-under-test" },
                           timeZone: { "America/Chicago" }, ageBlock: ageBlock?.block ?? .none)
     }
 }
