@@ -33,8 +33,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=20" />
-  <link rel="stylesheet" href="/home.css?v=5" />
+  <link rel="stylesheet" href="/styles.css?v=23" />
+  <link rel="stylesheet" href="/home.css?v=7" />
 
   <!-- Without JS each reel is a native <video controls>; hide the JS poster + play button. -->
   <noscript><style>.reel-poster, .reel-play, .reel-duration { display: none !important; }</style></noscript>
@@ -63,6 +63,7 @@
         <ul class="nav-list">
           <li><a href="/features.html">Features</a></li>
           <li><a href="/modes.html">Modes</a></li>
+          <li><a href="/debate.html">Daily Debate</a></li>
           <li><a href="/how-it-works.html">How it works</a></li>
           <li><a href="/audience.html">Who it's for</a></li>
           <li><a href="/reels.html">Reels</a></li>
@@ -76,6 +77,7 @@
             <ul class="nav-list">
               <li><a href="/features.html">Features</a></li>
               <li><a href="/modes.html">Modes</a></li>
+              <li><a href="/debate.html">Daily Debate</a></li>
               <li><a href="/how-it-works.html">How it works</a></li>
               <li><a href="/audience.html">Who it's for</a></li>
               <li><a href="/reels.html">Reels</a></li>
@@ -661,6 +663,43 @@
     </section>
 
     <!-- ─────────────────────────────────────────────────────────────
+         DAILY DEBATE — the way in to /debate. It sits after the film and
+         the numbered chapters (01 to 05), so it has no numeral, and the
+         story's phone and chapter indicator are gone by here. The tiles
+         are a drawn example and say so; nothing is fetched. What each
+         colour means is the scoring rule in prompts/daily-debate.md. The
+         App Store app doesn't have it yet: say nothing here that implies it.
+         ───────────────────────────────────────────────────────────── -->
+    <section id="debate" class="section debate-band" aria-labelledby="debate-heading">
+      <div class="container db-grid">
+        <div class="db-copy">
+          <p class="eyebrow">Daily Debate</p>
+          <h2 id="debate-heading" class="section-title">One topic a day. <em>Pick a side.</em></h2>
+          <p class="section-sub">Merc argues the other side for five rounds. After each round you get a tile that shows how your argument did. A new topic opens at midnight.</p>
+          <p class="db-cta"><a class="btn btn-primary" href="/debate.html">Play today&rsquo;s debate</a></p>
+          <p class="fineprint">Free, no account. Play it right here on the website. Ages 13 and up.</p>
+        </div>
+        <div class="db-side">
+          <figure class="db-example">
+            <figcaption><span class="db-tag">Example</span> Five rounds, five tiles</figcaption>
+            <ol class="db-tiles" role="list">
+              <li><span class="db-tile db-tile--gray"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 8l8 8M16 8l-8 8"/></svg></span><span class="db-round"><span class="sr-only">Round </span>1<span class="sr-only">: Gray</span></span></li>
+              <li><span class="db-tile db-tile--yellow"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12"/></svg></span><span class="db-round"><span class="sr-only">Round </span>2<span class="sr-only">: Yellow</span></span></li>
+              <li><span class="db-tile db-tile--green"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span class="db-round"><span class="sr-only">Round </span>3<span class="sr-only">: Green</span></span></li>
+              <li><span class="db-tile db-tile--yellow"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12"/></svg></span><span class="db-round"><span class="sr-only">Round </span>4<span class="sr-only">: Yellow</span></span></li>
+              <li><span class="db-tile db-tile--green"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span class="db-round"><span class="sr-only">Round </span>5<span class="sr-only">: Green</span></span></li>
+            </ol>
+            <ul class="db-key" role="list">
+              <li><span class="db-tile db-tile--green db-tile--sm" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><p><strong>Green.</strong> A clear reason that answers Merc&rsquo;s last point.</p></li>
+              <li><span class="db-tile db-tile--yellow db-tile--sm" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12"/></svg></span><p><strong>Yellow.</strong> A real argument that needs proof, or skips Merc&rsquo;s point.</p></li>
+              <li><span class="db-tile db-tile--gray db-tile--sm" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 8l8 8M16 8l-8 8"/></svg></span><p><strong>Gray.</strong> Off topic, a repeat, or no argument.</p></li>
+            </ul>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─────────────────────────────────────────────────────────────
          REELS — six of the Instagram Reels ads. The cards between the
          REELS markers are written from docs/marketing-reels/ads.json
          (+ hero.json) by scripts/build-reels.mjs; don't edit them by hand.
@@ -903,6 +942,7 @@
         <ul>
           <li><a href="/features.html">Features</a></li>
           <li><a href="/modes.html">Modes</a></li>
+          <li><a href="/debate.html">Daily Debate</a></li>
           <li><a href="/how-it-works.html">How it works</a></li>
           <li><a href="/audience.html">Who it's for</a></li>
           <li><a href="/trust.html">Responsibility</a></li>
@@ -923,6 +963,6 @@
   <script src="/gsap.js?v=3.15.1" defer></script>
   <script src="/scrolltrigger.js?v=3.15.1" defer></script>
   <script src="/lenis.js?v=1.3.31" defer></script>
-  <script src="/motion.js?v=4" defer></script>
+  <script src="/motion.js?v=6" defer></script>
 </body>
 </html>

@@ -3,86 +3,163 @@
    page's own body class, and uses styles.css's tokens: nothing here
    changes another page. Tile colours are the feature's fixed colours
    (docs/daily-debate/API.md §10.6), the same in the share image.
+
+   The look is a face-off: two planes and one slanted seam. Merc's violet
+   side is on the left (on a phone, on top) and the student's blue side is
+   on the right (below). The seam never moves: a moving one would read as
+   "who is winning", which the game doesn't say.
+   One breakpoint: 900px, written in em (56.25em) so very large text gets
+   the stacked layout too; debate.js's WIDE is the same number.
    ============================================================ */
 
 main.dd {
   --dd-green: #22C55E;
   --dd-yellow: #F2B53C;
   --dd-gray: #8A8FA8;
-  --dd-tile: 44px;
+  --plane-merc: #1C174A; /* night + Merc's violet: ink 15.5, ink-2 8.5, ink-3 6.0 */
+  --plane-you: #111C4C;  /* night + the accent:    ink 15.2, ink-2 8.3, ink-3 5.9 */
+  --seam: #4E5CF6;       /* the logo ring's middle stop, 3.2:1 */
+  --dd-pad: max(16px, calc(50% - 20rem));
+  --pose-delay: 0s;
 }
 
 /* 404's pattern: a short page keeps the footer at the bottom of a tall window. */
 .page-debate { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 .page-debate main { flex: 1 0 auto; }
 
-main.dd .dd-stage {
-  position: relative;
-  overflow: hidden;
-  padding: var(--space-6) 0 var(--space-8);
-}
-main.dd .dd-wrap { position: relative; max-width: 44rem; }
+/* No overflow here: it would stop the board from sticking. */
+main.dd .dd-stage { position: relative; padding-bottom: var(--space-6); }
 
-/* ---- Head: the title and the page's one Merc ---- */
+/* ---- Head: one line, every view but play and the result ---- */
 main.dd .dd-head {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
+  gap: 0 var(--space-4);
+  padding: var(--space-3) var(--dd-pad);
 }
-main.dd .dd-title {
-  margin: 0 0 var(--space-2);
-  font-size: var(--fs-h2);
-  line-height: var(--lh-heading);
-  letter-spacing: var(--tracking-heading);
-}
-main.dd .dd-meta { margin: 0; color: var(--ink-2); font-size: var(--fs-body); }
-main.dd .dd-merc { flex: none; width: 96px; height: auto; }
-@media (prefers-reduced-motion: no-preference) {
-  /* While Merc answers: the idle bob (styles.css's merc-bob), looping only
-     while he works, like a loading indicator. */
-  main.dd .dd-merc.is-thinking { animation: merc-bob 1.8s ease-in-out infinite; }
+main.dd .dd-title { margin: 0; font-size: 1.25rem; line-height: 1.4; letter-spacing: -0.01em; }
+main.dd .dd-meta { margin: 0; color: var(--ink-2); font-size: var(--fs-small); }
+
+/* ---- The two planes ---- */
+main.dd .dd-them,
+main.dd .dd-you { position: relative; min-width: 0; padding: var(--space-5) var(--dd-pad); }
+main.dd .dd-them { background: var(--plane-merc); }
+main.dd .dd-you { background: var(--plane-you); padding-top: calc(22px + var(--space-3)); color: var(--ink-2); }
+main.dd .dd-you::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 22px;
+  background: linear-gradient(to bottom right, var(--plane-merc) calc(50% - 1px), var(--seam) calc(50% - 1px) calc(50% + 1px), var(--plane-you) calc(50% + 1px));
 }
 
-/* ---- Cards ---- */
-main.dd .dd-card {
-  position: relative;
-  padding: var(--space-5);
-  background: var(--panel);
-  border: var(--border-panel);
-  border-radius: var(--radius-lg);
-  color: var(--ink-2);
-}
-main.dd .dd-card + .dd-card { margin-top: var(--space-4); }
-main.dd .dd-card > :last-child { margin-bottom: 0; }
-main.dd .dd-card .cta-row { margin-top: var(--space-5); }
 main.dd .dd-h2 {
   margin: 0 0 var(--space-3);
-  font-size: var(--fs-h3);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  font-size: clamp(1.5rem, 1.25rem + 1.2vw, 2rem);
+  font-weight: 700;
+  line-height: 1.15;
 }
-main.dd .dd-h2:focus, main.dd .dd-topic:focus, main.dd .dd-score:focus { outline: none; }
-main.dd .dd-h2:focus-visible, main.dd .dd-topic:focus-visible, main.dd .dd-score:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+main.dd .dd-h2:focus, main.dd .dd-topic:focus, main.dd .dd-score:focus, main.dd .dd-label:focus, main.dd .dd-sent:focus { outline: none; }
+main.dd .dd-h2:focus-visible, main.dd .dd-topic:focus-visible, main.dd .dd-score:focus-visible, main.dd .dd-label:focus-visible, main.dd .dd-sent:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+/* On a touch screen the script moves focus to these two after every round, and iOS would
+   draw a ring round plain text each time. They are not controls: the box and buttons keep theirs. */
+@media (hover: none) and (pointer: coarse) {
+  main.dd .dd-label:focus-visible, main.dd .dd-sent:focus-visible { outline: none; }
+}
 main.dd .dd-status { min-height: 1.5em; margin: var(--space-3) 0 0; font-size: var(--fs-small); color: var(--ink-2); }
 main.dd .dd-status:empty { min-height: 0; margin: 0; }
+main.dd .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+main.dd .btn-primary:disabled:hover { background: var(--accent); }
+main.dd .btn[aria-disabled="true"] { cursor: progress; }
+main.dd .dd-plain { padding: var(--space-5) var(--dd-pad); }
+main.dd .cta-row { margin-top: var(--space-5); }
+
+/* The student's mark: a small blue bubble. No avatar and no name. */
+main.dd .dd-tag {
+  display: inline-block;
+  padding: 5px 12px;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 14px 14px 4px 14px;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
 
 /* Loading: the app's three dots ("Merc is typing"). */
-main.dd .dd-wait { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-6) 0; color: var(--ink-2); }
+main.dd .dd-loading { padding: var(--space-6) var(--dd-pad); min-height: 40vh; }
+main.dd .dd-wait { display: flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--ink-2); }
 main.dd .dd-dots { display: inline-flex; gap: 5px; }
 main.dd .dd-dots i { width: 8px; height: 8px; border-radius: 50%; background: #A5B4FC; }
 main.dd .dd-dots i:nth-child(2) { opacity: 0.7; }
 main.dd .dd-dots i:nth-child(3) { opacity: 0.45; }
-@media (prefers-reduced-motion: no-preference) {
-  main.dd .dd-dots i { animation: dd-dot 1.2s ease-in-out infinite; }
-  main.dd .dd-dots i:nth-child(2) { animation-delay: 0.15s; }
-  main.dd .dd-dots i:nth-child(3) { animation-delay: 0.3s; }
-}
-@keyframes dd-dot { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-4px); } }
 
-/* ---- Gate (web/app.html's steps) ---- */
+/* ---- Merc: one drawing, posed by data-pose, moved between slots ---- */
+main.dd .dd-slot { pointer-events: none; }
+main.dd .dd-merc { display: block; width: 100%; height: auto; max-width: none; overflow: visible; }
+/* px origins in the art's own 240 x 300 grid (the art sits in a translated group). */
+main.dd .dd-merc g { transform-box: view-box; }
+main.dd .m-root { transform-origin: 120px 279px; }
+main.dd .m-head { transform-origin: 120px 140px; }
+main.dd .m-arm { transform-origin: 166px 149px; }
+main.dd .m-wing-l { transform-origin: 86px 84px; }
+main.dd .m-wing-r { transform-origin: 154px 84px; }
+main.dd .m-brow-l { transform-origin: 100px 97px; }
+main.dd .m-brow-r { transform-origin: 140px 97px; }
+/* Everything a pose doesn't ask for is off. */
+main.dd .m-eyes-happy, main.dd .m-brow-l, main.dd .m-brow-r, main.dd .m-mouth-smile, main.dd .m-mouth-smirk { opacity: 0; }
+
+main.dd [data-pose="ready"] .m-eyes { transform: translate(2px, 0); }
+main.dd [data-pose="ready"] .m-brow-l { transform: rotate(8deg); }
+main.dd [data-pose="ready"] .m-brow-r { transform: rotate(-8deg); }
+
+main.dd [data-pose="thinking"] .m-head { transform: rotate(-7deg); }
+main.dd [data-pose="thinking"] .m-arm { transform: rotate(-12deg); }
+main.dd [data-pose="thinking"] .m-eyes { transform: translate(-3px, -2px); }
+
+/* Green: "good one". Arm up, wings out, eyes shut in a grin. */
+main.dd [data-pose="green"] .m-head { transform: rotate(4deg); }
+main.dd [data-pose="green"] .m-arm { transform: rotate(-150deg); }
+main.dd [data-pose="green"] .m-wing-l { transform: rotate(14deg); }
+main.dd [data-pose="green"] .m-wing-r { transform: rotate(-14deg); }
+
+/* Yellow: "go on". One brow up. */
+main.dd [data-pose="yellow"] .m-head { transform: rotate(5deg); }
+main.dd [data-pose="yellow"] .m-arm { transform: rotate(-28deg); }
+main.dd [data-pose="yellow"] .m-eyes { transform: translate(2px, 0); }
+main.dd [data-pose="thinking"] .m-brow-l, main.dd [data-pose="yellow"] .m-brow-l { transform: translateY(1px); }
+main.dd [data-pose="thinking"] .m-brow-r, main.dd [data-pose="yellow"] .m-brow-r { transform: translateY(-1px) rotate(8deg); }
+
+/* Gray: a smile and an open hand, "your turn". Never a frown. */
+main.dd [data-pose="gray"] .m-head { transform: rotate(6deg); }
+main.dd [data-pose="gray"] .m-arm { transform: rotate(-62deg); }
+
+/* The finish is the same for every score. */
+main.dd [data-pose="finish"] .m-arm { transform: rotate(-155deg); }
+main.dd [data-pose="finish"] .m-wing-l { transform: rotate(18deg); }
+main.dd [data-pose="finish"] .m-wing-r { transform: rotate(-18deg); }
+
+main.dd :is([data-pose="ready"], [data-pose="thinking"], [data-pose="yellow"]) :is(.m-brow-l, .m-brow-r),
+main.dd :is([data-pose="ready"], [data-pose="yellow"]) .m-mouth-smirk,
+main.dd :is([data-pose="green"], [data-pose="gray"], [data-pose="finish"]) .m-mouth-smile,
+main.dd :is([data-pose="green"], [data-pose="finish"]) .m-eyes-happy { opacity: 1; }
+main.dd :is([data-pose="ready"], [data-pose="yellow"], [data-pose="green"], [data-pose="gray"], [data-pose="finish"]) .m-mouth-flat,
+main.dd :is([data-pose="green"], [data-pose="finish"]) .m-eyes { opacity: 0; }
+/* A slot that crops him would slice the sparkle beside his wing into a sliver. */
+main.dd :is(.dd-slot--bar, .dd-slot--gate, .dd-slot--note) .m-spark { display: none; }
+
+/* ---- Gate (web/app.html's steps) and notes ---- */
+main.dd :is(.dd-floor--gate, .dd-floor--note) .dd-them { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-4) 0; min-height: 120px; }
+main.dd .dd-gate-topic { flex: 1; align-self: center; min-width: 0; padding-bottom: var(--space-3); }
+main.dd .dd-gate-topic .eyebrow { margin-bottom: var(--space-1); }
+main.dd .dd-gate-title { margin: 0; font-family: var(--font-display); font-size: clamp(1.375rem, 1rem + 1.9vw, 1.75rem); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
+/* On a phone, a bust: the slot cuts the figure at the shoulders. */
+main.dd :is(.dd-slot--gate, .dd-slot--note) { flex: none; width: 104px; height: 100px; margin-left: auto; overflow: hidden; }
+main.dd .dd-slot--note, main.dd .dd-gate-topic[hidden] + .dd-slot--gate { margin-right: auto; }
+main.dd :is(.dd-floor--gate, .dd-floor--note) .dd-you { min-height: 21rem; padding-bottom: var(--space-6); }
 main.dd .dd-gate p { color: var(--ink-2); }
 main.dd .dd-glist { margin: 0 0 var(--space-4); padding-left: 1.25rem; color: var(--ink-body); }
 main.dd .dd-glist li + li { margin-top: var(--space-2); }
@@ -93,7 +170,8 @@ main.dd .dd-age {
   display: block;
   width: 100%;
   max-width: 20rem;
-  min-height: var(--tap-min);
+  height: 3rem; /* iOS Safari ignores min-height on a select and draws it 28px tall */
+  min-height: 48px;
   padding: 0 var(--space-4);
   background: var(--panel-2);
   color: var(--ink);
@@ -101,54 +179,96 @@ main.dd .dd-age {
   border-radius: var(--radius-sm);
   font: inherit;
 }
-main.dd .dd-check { display: flex; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-4); color: var(--ink-body); cursor: pointer; }
+main.dd .dd-check { display: flex; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-4); padding: var(--space-1) 0; color: var(--ink-body); cursor: pointer; }
 main.dd .dd-check input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); }
-main.dd .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-main.dd .btn-primary:disabled:hover { background: var(--accent); }
+main.dd .dd-next { margin: 0; color: var(--ink-2); }
+main.dd .dd-next time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+main.dd #dd-note-next { margin-top: var(--space-4); }
+main.dd #dd-note-next time { display: block; font-family: var(--font-display); font-size: 2.25rem; font-weight: 700; line-height: 1.2; }
 
-/* ---- Topic and sides ---- */
-main.dd .dd-topic {
-  margin: 0 0 var(--space-3);
-  font-size: var(--fs-h3);
-  font-weight: 700;
-  line-height: 1.2;
+/* ---- Pick a side ---- */
+main.dd .dd-open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--dd-pad) var(--space-4); border-bottom: 1px solid var(--line); }
+main.dd .dd-open-text { flex: 1 1 16rem; margin: 0; color: var(--ink-body); }
+main.dd .dd-open .fineprint { flex-basis: 100%; margin: 0; }
+main.dd .dd-ask { padding: var(--space-3) var(--dd-pad) 0; }
+main.dd .dd-ask .eyebrow { margin-bottom: var(--space-2); }
+main.dd .dd-topic { margin: 0 0 var(--space-3); font-size: clamp(2.125rem, 1.2rem + 4vw, 3.5rem); font-weight: 700; line-height: 1.06; letter-spacing: -0.02em; }
+main.dd .dd-teaser { margin: 0; color: var(--ink-2); }
+main.dd .dd-sides { margin: var(--space-4) 0 0; padding: 0; border: 0; min-width: 0; }
+main.dd .dd-legend { width: 100%; padding: 0 var(--dd-pad); margin: 0 0 var(--space-3); font-weight: 600; color: var(--ink); }
+main.dd .dd-side-row {
+  --l: var(--plane-you);
+  --r: var(--plane-you);
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 13rem;
+  overflow: hidden;
+  background: linear-gradient(98deg, var(--l) calc(50% - 1px), var(--seam) calc(50% - 1px) calc(50% + 1px), var(--r) calc(50% + 1px));
 }
-main.dd .dd-teaser { margin: 0 0 var(--space-5); color: var(--ink-2); }
-main.dd .dd-sides { margin: 0; padding: 0; border: 0; min-width: 0; }
-main.dd .dd-legend { padding: 0; margin: 0 0 var(--space-3); font-weight: 600; color: var(--ink); }
-main.dd .dd-side-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+main.dd .dd-side-row[data-picked="for"] { --l: var(--accent); --r: var(--plane-merc); }
+main.dd .dd-side-row[data-picked="against"] { --l: var(--plane-merc); --r: var(--accent); }
 main.dd .dd-side {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
-  min-height: 64px;
-  padding: var(--space-3) var(--space-4);
-  background: var(--panel-2);
+  gap: 4px;
+  min-width: 0;
+  padding: var(--space-4) max(16px, calc(100% - 20rem));
+  background: none;
+  border: 0;
   color: var(--ink);
-  border: var(--border-control);
-  border-radius: var(--radius-md);
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-main.dd .dd-side:hover { border-color: var(--periwinkle); }
-main.dd .dd-side[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-main.dd .dd-side-name { font-family: var(--font-display); font-size: var(--fs-card-title); font-weight: 700; line-height: 1.2; }
-main.dd .dd-side-sub { font-size: var(--fs-small); color: var(--ink-2); }
+main.dd .dd-side[data-side="against"] { align-items: flex-end; text-align: right; }
+main.dd .dd-side-name { font-family: var(--font-display); font-size: clamp(2rem, 9.5vw, 5.5rem); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+main.dd .dd-side-sub { font-size: 1rem; color: var(--ink-2); }
+/* The brand's italic turn is the selected state, with the You bubble. */
+main.dd .dd-side[aria-pressed="true"] .dd-side-name { font-style: italic; color: #fff; }
 main.dd .dd-side[aria-pressed="true"] .dd-side-sub { color: #fff; }
-main.dd .dd-once { margin-top: var(--space-4); }
-main.dd .dd-open { border-color: var(--line-strong); }
-main.dd .dd-open-text { margin: 0; color: var(--ink-body); }
-main.dd .dd-open .cta-row { margin-top: var(--space-3); }
-main.dd .dd-open .fineprint { margin-top: var(--space-3); }
+main.dd .dd-side .dd-tag { visibility: hidden; margin-top: var(--space-2); background: #fff; color: var(--accent-press); }
+main.dd .dd-side[aria-pressed="true"] .dd-tag { visibility: visible; }
+main.dd .dd-side:focus-visible { outline: 3px solid var(--periwinkle); outline-offset: -7px; }
+main.dd .dd-side[aria-pressed="true"]:focus-visible { outline-color: #fff; }
+@media (hover: hover) { main.dd .dd-side:hover .dd-side-name { font-style: italic; } }
+main.dd .dd-slot--pick { position: absolute; left: 50%; bottom: 0; width: 112px; height: 94px; margin-left: -56px; }
+main.dd .dd-side-row[data-picked="for"] .dd-slot--pick { left: 75%; }
+main.dd .dd-side-row[data-picked="against"] .dd-slot--pick { left: 25%; }
+main.dd .dd-go { padding: var(--space-3) var(--dd-pad) 0; }
+main.dd .dd-once { margin: 0; }
+/* No grayed-out button: until a side is picked its place is kept, empty. */
+main.dd .dd-start-row { padding-top: var(--space-3); }
+main.dd .dd-start-row.is-waiting { visibility: hidden; }
 
-/* ---- Play ---- */
-main.dd .dd-playhead { margin-bottom: var(--space-4); }
-main.dd .dd-play-topic { margin: 0 0 var(--space-1); font-family: var(--font-display); font-size: var(--fs-card-title); font-weight: 700; line-height: 1.25; color: var(--ink); }
-main.dd .dd-play-side { margin: 0; font-size: var(--fs-small); color: var(--ink-3); }
+/* ---- Play: the board ---- */
+main.dd .dd-play-topic { grid-area: topic; margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 0.96875rem; line-height: 1.2; text-align: center; text-wrap: balance; color: var(--ink); }
+main.dd .dd-board {
+  position: sticky;
+  top: var(--dd-vv, 0px);
+  z-index: 20; /* under the site header's 50, so its menu opens over the board */
+  display: grid;
+  grid-template: "topic topic topic" auto "merc tiles you" auto / 1fr auto 1fr;
+  align-items: end;
+  gap: 5px var(--space-2);
+  padding: 8px var(--dd-pad) 6px;
+  background: var(--night);
+  border-bottom: 1px solid var(--line);
+}
+main.dd .dd-corner { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+main.dd .dd-corner--merc { grid-area: merc; align-items: flex-start; }
+main.dd .dd-corner--you { grid-area: you; align-items: flex-end; }
+main.dd .dd-corner-who { display: none; }
+main.dd .dd-corner-side { font-family: var(--font-display); font-size: 0.9375rem; font-weight: 700; line-height: 1.2; color: var(--ink); }
+main.dd .dd-slot--bar { width: 54px; height: 44px; overflow: hidden; } /* his whole face, down to the chin */
+/* The support copy comes first: the board scrolls away with the page instead of covering it. */
+main.dd .is-crisis .dd-board { position: static; }
+/* A row that takes focus stops under the board, not behind it (--dd-board: debate.js, fitRows). */
+main.dd .dd-play :is(summary, .dd-sent, .dd-label, .btn) { scroll-margin-top: var(--dd-board, 0px); }
+main.dd .dd-corner--you .dd-tag { margin-bottom: 4px; }
 
-main.dd .dd-tiles { display: flex; gap: var(--space-2); margin: 0 0 var(--space-5); padding: 0; list-style: none; }
+main.dd .dd-tiles { grid-area: tiles; display: flex; gap: 5px; margin: 0; padding: 0; list-style: none; perspective: 400px; }
+main.dd .dd-board .dd-tiles { --dd-tile: clamp(29px, calc((100vw - 176px) / 5), 40px); align-self: center; }
 main.dd .dd-tile {
   display: inline-flex;
   align-items: center;
@@ -156,106 +276,164 @@ main.dd .dd-tile {
   flex: none;
   width: var(--dd-tile);
   height: var(--dd-tile);
-  border-radius: var(--radius-sm);
+  border-radius: calc(var(--dd-tile) * 0.24);
   background: var(--tile-empty);
   border: 2px solid transparent;
 }
-main.dd .dd-tile svg { width: 60%; height: 60%; fill: none; stroke: var(--night); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+main.dd .dd-tile svg { width: 66%; height: 66%; fill: none; stroke: var(--night); stroke-width: 3.25; stroke-linecap: round; stroke-linejoin: round; }
+main.dd .dd-tile:nth-child(2) { --i: 1; }
+main.dd .dd-tile:nth-child(3) { --i: 2; }
+main.dd .dd-tile:nth-child(4) { --i: 3; }
+main.dd .dd-tile:nth-child(5) { --i: 4; }
 main.dd .dd-tile--empty { border-color: var(--line-tile); }
+main.dd .dd-tile-n { font-size: 0.875rem; font-weight: 600; line-height: 1; color: var(--ink-3); }
+main.dd .dd-tile--now { border-color: var(--periwinkle); }
+main.dd .dd-tile--now .dd-tile-n { color: var(--ink); }
 main.dd .dd-tile--green { background: var(--dd-green); }
 main.dd .dd-tile--yellow { background: var(--dd-yellow); }
 main.dd .dd-tile--gray { background: var(--dd-gray); }
-main.dd .dd-tile--sm { --dd-tile: 28px; border-radius: var(--radius-xs); }
-main.dd .dd-tiles--big { --dd-tile: 52px; justify-content: center; }
-@media (prefers-reduced-motion: no-preference) {
-  main.dd .dd-tile--new { animation: dd-flip 420ms var(--ease-pop) both; }
-}
-@keyframes dd-flip { from { transform: rotateX(90deg); } to { transform: none; } }
+main.dd .dd-tile--sm { --dd-tile: 28px; }
 
-main.dd .dd-thread { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
-main.dd .dd-bubble { max-width: 92%; white-space: pre-line; font-weight: 500; }
-main.dd .dd-typing { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+/* ---- Play: Merc's side ---- */
+main.dd .dd-floor--play .dd-them { padding-block: var(--space-3) var(--space-3); min-height: var(--dd-hold, 0px); }
+main.dd .dd-floor--play .dd-you { padding-bottom: var(--space-4); }
+main.dd .dd-slot--floor { display: none; }
+main.dd .dd-turn { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+main.dd .dd-turn .dd-bubble { max-width: 100%; padding: 10px 14px; font-size: 1rem; }
+main.dd .dd-bubble { white-space: pre-line; overflow-wrap: anywhere; }
+main.dd .dd-verdict { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+main.dd .dd-verdict p { margin: 0; color: var(--ink-2); font-size: var(--fs-small); line-height: 1.4; }
+main.dd .dd-verdict strong { color: var(--ink); }
+main.dd .dd-verdict .dd-notice { margin-top: var(--space-2); padding-left: 10px; border-left: 3px solid var(--periwinkle); color: var(--ink); font-size: 1rem; }
+main.dd .dd-typing { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding-block: 16px; }
 main.dd .dd-typing .dd-dots i { background: #6366F1; }
 main.dd .dd-slow { font-size: var(--fs-small); font-weight: 400; color: #3A4266; }
-main.dd .dd-verdict {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin: 2px 0 var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: var(--panel-2);
-  border-radius: var(--radius-md);
-  border-left: 4px solid var(--dd-yellow);
-}
-main.dd .dd-verdict--green { border-left-color: var(--dd-green); }
-main.dd .dd-verdict--gray { border-left-color: var(--dd-gray); }
-main.dd .dd-verdict-text p { margin: 0; color: var(--ink-body); font-size: var(--fs-small); line-height: 1.5; }
-main.dd .dd-notice { margin-top: var(--space-2) !important; color: var(--ink-2) !important; font-size: var(--fs-small); }
 
+/* ---- Play: the student's side ---- */
 main.dd .dd-alert {
-  margin: var(--space-4) 0 0;
+  margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
+  background: var(--night);
   border: 2px solid var(--line-strong);
   border-radius: var(--radius-md);
   color: var(--ink);
   white-space: pre-line;
 }
-main.dd .dd-alert--crisis { border-color: var(--orange); }
-
-main.dd .dd-form { margin-top: var(--space-5); }
-main.dd .dd-label { display: block; margin-bottom: var(--space-2); font-weight: 600; color: var(--ink); }
+main.dd .dd-alert--crisis { border-color: var(--orange); font-size: 1.0625rem; line-height: 1.55; }
+main.dd .dd-formhead { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: 6px; font-size: var(--fs-small); }
+main.dd .dd-label { font-weight: 600; color: var(--ink); }
+main.dd .dd-hint, main.dd .dd-count { margin: 0; color: var(--ink-3); font-size: var(--fs-small); }
+main.dd .dd-hint { margin-top: 6px; }
+main.dd .dd-count { flex: none; font-variant-numeric: tabular-nums; }
+main.dd .dd-count.is-near { color: var(--gold); }
+/* The box is the student's own bubble: same fill, corners and place as the sent one. */
+main.dd .dd-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; background: var(--accent); border: 2px solid transparent; border-radius: var(--radius-bubble-student); }
 main.dd .dd-input {
   display: block;
   width: 100%;
-  min-height: 6.5rem;
-  padding: var(--space-3) var(--space-4);
-  background: var(--night);
-  color: var(--ink);
-  border: var(--border-control);
-  border-radius: var(--radius-md);
+  min-height: 4.375rem;
+  max-height: 9rem;
+  margin: 0;
+  padding: 10px 6px 10px 14px;
+  background: transparent;
+  color: #fff;
+  caret-color: #fff;
+  border: 0;
+  border-radius: 18px 18px 4px 18px;
   font: inherit;
-  line-height: 1.5;
-  resize: vertical;
+  font-size: 1.0625rem; /* never under 16px: iOS zooms the page into smaller inputs */
+  font-weight: 500;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
 }
+main.dd .dd-input::selection { background: #fff; color: var(--accent-press); }
 main.dd .dd-input:disabled { opacity: 0.6; }
-main.dd .dd-formfoot { display: flex; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-2); font-size: var(--fs-small); }
-main.dd .dd-hint, main.dd .dd-count { margin: 0; color: var(--ink-3); }
-main.dd .dd-count { flex: none; font-variant-numeric: tabular-nums; }
-main.dd .dd-count.is-near { color: var(--gold); }
-main.dd .dd-form .cta-row { margin-top: var(--space-3); }
-main.dd .dd-finish { margin-top: var(--space-5); }
+main.dd .dd-input:focus { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+@supports selector(:has(*)) {
+  main.dd .dd-input:focus { outline: none; }
+  main.dd .dd-box:has(.dd-input:focus) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+}
+main.dd .dd-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 8px 8px 0;
+  padding: 0;
+  background: #fff;
+  color: var(--accent-press);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  cursor: pointer;
+}
+/* Beside a crisis answer the box is one line, so on an iPhone the 988 line stays above the keyboard with it. */
+main.dd .is-crisis .dd-input { min-height: 2.75rem; }
+main.dd .is-crisis .dd-send { margin: 0 4px 4px 0; }
+main.dd .is-crisis .dd-alert { margin-bottom: var(--space-2); }
+main.dd .dd-send:hover { background: var(--ink-body); }
+main.dd .dd-send:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+main.dd .dd-send:disabled { background: rgba(255, 255, 255, 0.22); color: rgba(255, 255, 255, 0.8); cursor: not-allowed; }
+/* On a phone the arrow shows and the words are its name. */
+main.dd .dd-send-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+main.dd .dd-sent { padding: 12px 16px; background: var(--accent); color: #fff; border-radius: var(--radius-bubble-student); font-size: 1.0625rem; font-weight: 500; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; }
+main.dd .dd-finish { margin-top: var(--space-4); }
+
+/* Your argument on its way to its tile (debate.js, flyToTile). */
+main.dd .dd-ghost { position: fixed; left: 0; top: 0; z-index: 30; background: var(--accent); pointer-events: none; }
+
+/* ---- Under the planes: earlier rounds, stats, the transcript ---- */
+main.dd .dd-after { padding: var(--space-4) var(--dd-pad) 0; }
+main.dd .dd-earlier-title { margin: 0 0 var(--space-1); font-family: var(--font-body); font-size: var(--fs-small); font-weight: 600; letter-spacing: 0; line-height: 1.4; color: var(--ink-3); }
+main.dd .dd-rows { margin: 0; padding: 0; list-style: none; }
+main.dd .dd-rows > li { border-bottom: 1px solid var(--line); }
+main.dd .dd-row summary { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; list-style: none; cursor: pointer; color: var(--ink-2); }
+main.dd .dd-row summary::-webkit-details-marker { display: none; }
+main.dd .dd-row summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 auto; border: solid var(--ink-3); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+main.dd .dd-row[open] summary::after { margin-top: 4px; transform: rotate(-135deg); }
+main.dd .dd-row strong { flex: none; color: var(--ink); font-weight: 600; }
+main.dd .dd-row-said { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+main.dd .dd-row[open] .dd-row-said { visibility: hidden; }
+main.dd .dd-row-body, main.dd .dd-thread { display: flex; flex-direction: column; gap: 10px; }
+main.dd .dd-row-body { padding: var(--space-2) 0 var(--space-4); }
+main.dd .dd-thread { margin: 0; padding: 0; list-style: none; }
+main.dd .dd-thread .dd-verdict { margin-bottom: var(--space-3); }
+main.dd .dd-row-body .bubble--student, main.dd .dd-thread .bubble--student { align-self: flex-end; }
+main.dd .dd-row-body .bubble, main.dd .dd-thread .bubble { margin: 0; font-size: 1rem; }
 
 /* ---- Result ---- */
-main.dd .dd-done { text-align: center; }
-main.dd .dd-done .eyebrow { margin-bottom: var(--space-2); }
-main.dd .dd-score {
-  margin: 0 0 var(--space-4);
-  font-size: var(--fs-display);
-  line-height: 1;
-  letter-spacing: var(--tracking-display);
-}
-main.dd .dd-score-of { font-size: 0.45em; font-weight: 600; color: var(--ink-2); letter-spacing: 0; }
-main.dd .dd-coach { display: grid; gap: var(--space-3); margin: 0 0 var(--space-5); text-align: left; }
-main.dd .dd-coach > div { padding: var(--space-3) var(--space-4); background: var(--panel-2); border-radius: var(--radius-md); }
-main.dd .dd-coach dt { margin-bottom: var(--space-1); font-size: var(--fs-label); font-weight: 600; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-3); }
-main.dd .dd-coach dd { margin: 0; color: var(--ink-body); }
-main.dd .dd-streak { margin: 0 0 var(--space-2); font-weight: 600; color: var(--ink-2); }
+main.dd .dd-tiles--big { --dd-tile: clamp(48px, calc((100vw - 64px) / 5), 60px); gap: 8px; }
+main.dd .dd-floor--done .dd-them { padding-bottom: var(--space-3); }
+main.dd .dd-done .eyebrow { margin-bottom: var(--space-3); }
+main.dd .dd-scoreline { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-4); }
+/* Never wider than the screen, whatever the text size; "/100" may drop to its own line. */
+main.dd .dd-score { flex: 0 1 auto; min-width: 0; margin: 0 0 var(--space-3); font-size: min(clamp(5rem, 25vw, 8.5rem), 38vw); line-height: 0.86; letter-spacing: -0.03em; }
+main.dd .dd-score-n { display: inline-block; text-align: right; font-variant-numeric: tabular-nums; }
+main.dd .dd-score-of { font-size: 0.34em; font-style: italic; font-weight: 600; letter-spacing: 0; color: var(--periwinkle); }
+main.dd .dd-slot--done { flex: none; width: 104px; margin-left: auto; }
+main.dd .dd-coach { display: grid; gap: var(--space-4); margin: 0 0 var(--space-5); }
+main.dd .dd-coach dt { font-size: var(--fs-small); font-weight: 600; color: var(--ink-2); }
+main.dd .dd-coach dd { margin: 2px 0 0; font-family: var(--font-display); font-size: 1.375rem; font-weight: 600; line-height: 1.2; color: var(--ink); text-wrap: pretty; }
+main.dd .dd-when { display: flex; flex-wrap: wrap; gap: 2px var(--space-5); margin-bottom: var(--space-4); font-size: 0.9375rem; }
+main.dd .dd-streak { margin: 0; font-weight: 600; color: var(--ink-2); }
 main.dd .dd-streak.is-on { color: var(--gold); }
-main.dd .dd-next { margin: 0; color: var(--ink-2); }
-main.dd .dd-next time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
-main.dd .dd-done .cta-row { justify-content: center; }
-main.dd .dd-share-row .btn { flex: 1 1 auto; }
-main.dd .dd-more { margin-top: var(--space-4); text-align: left; border-top: 2px solid var(--line); padding-top: var(--space-3); }
-main.dd .dd-more summary { min-height: var(--tap-min); display: flex; align-items: center; font-weight: 600; color: var(--ink); cursor: pointer; }
-main.dd .dd-more[open] summary { margin-bottom: var(--space-3); }
+main.dd .dd-again { margin-bottom: var(--space-4); }
+main.dd .dd-share-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); max-width: 26rem; }
+main.dd .dd-share-row .btn { padding: 0 var(--space-3); }
+main.dd .dd-share-row .btn-primary { grid-column: 1 / -1; }
+main.dd .dd-more { border-bottom: 1px solid var(--line); }
+main.dd .dd-more summary { min-height: 48px; display: list-item; padding: 12px 0; font-weight: 600; color: var(--ink); cursor: pointer; }
+main.dd .dd-more[open] { padding-bottom: var(--space-4); }
 main.dd .dd-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
 main.dd .dd-stats > div:last-child { grid-column: 1 / -1; }
 main.dd .dd-stats dt { font-size: var(--fs-small); color: var(--ink-3); }
 main.dd .dd-stats dd { margin: 0; font-weight: 600; color: var(--ink); }
-main.dd .dd-done > .fineprint { margin-top: var(--space-5); }
+main.dd .dd-after > .fineprint { margin-top: var(--space-4); }
 
 /* ---- Delete my data ---- */
-main.dd .dd-erase { margin-top: var(--space-6); text-align: center; }
+main.dd .dd-erase { margin-top: var(--space-5); padding: 0 var(--dd-pad); text-align: center; }
 main.dd .dd-erase-btn {
   min-height: var(--tap-min);
   padding: 0 var(--space-4);
@@ -268,21 +446,234 @@ main.dd .dd-erase-btn {
   cursor: pointer;
 }
 main.dd .dd-erase-btn:hover { color: var(--link-hover); }
-main.dd .dd-erase-status { text-align: center; }
+main.dd .dd-erase-status { padding: 0 var(--dd-pad); text-align: center; }
 
 .dd-copybuf { position: fixed; left: -9999px; top: 0; opacity: 0; }
 
-@media (min-width: 600px) {
-  main.dd .dd-stage { padding-top: var(--space-7); }
-  main.dd .dd-card { padding: var(--space-6) 28px; }
-  main.dd .dd-merc { width: 120px; }
-  main.dd .dd-coach { grid-template-columns: 1fr 1fr; }
-  main.dd .dd-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  main.dd { --dd-tile: 48px; }
-  main.dd .dd-tiles--big { --dd-tile: 64px; }
+/* ---- Phones and tablets: the planes stack ---- */
+@media (max-width: 599px) {
+  main.dd :is(.dd-gate, .dd-floor--note, .dd-start-row, .dd-finish, .dd-again) .btn { width: 100%; }
+  main.dd .dd-select { max-width: none; } /* as wide as the button under it */
+  /* Every line counts above an open keyboard: his whole point should stay in view. */
+  main.dd .dd-floor--play .dd-them { padding-block: 10px 6px; }
+  main.dd .dd-floor--play .dd-you { padding-top: 24px; }
+  main.dd .dd-floor--play .dd-you::before { height: 18px; }
+  main.dd .dd-turn { gap: 8px; }
+  main.dd .dd-turn .dd-bubble { padding: 9px 13px; line-height: 1.3; }
 }
+@media (max-width: 56.24em) {
+  /* The board can always reach the top, however short the turn is. */
+  main.dd .dd-play { min-height: 100vh; min-height: 100svh; }
+}
+/* Phones and tablets with room to spare: Merc stands on the floor beside his
+   bubble, whole, so his reactions show. The board's small head takes over on a
+   short phone, above an open keyboard, at very large text and beside a crisis
+   answer. In em, so large text counts as less room. */
+@media (min-width: 22.5em) and (max-width: 56.24em) and (min-height: 38.75em) {
+  main.dd .dd-play { --merc-w: 100px; }
+  main.dd .dd-play:not(.is-typing, .is-stacked, .is-crisis) .dd-slot--bar { display: none; }
+  main.dd .dd-play:not(.is-typing, .is-stacked, .is-crisis) .dd-corner-who { display: block; font-size: 0.875rem; font-weight: 600; line-height: 1.4; color: var(--ink-3); }
+  main.dd .dd-play:not(.is-typing, .is-stacked, .is-crisis) .dd-them {
+    display: grid;
+    grid-template-columns: var(--merc-w) minmax(0, 1fr);
+    gap: 10px var(--space-3);
+    align-content: end;
+    min-height: max(var(--dd-hold, 0px), min(100vh - 36rem, 22rem));
+  }
+  main.dd .dd-play:not(.is-typing, .is-stacked, .is-crisis) .dd-slot--floor { display: block; grid-area: 2 / 1; align-self: end; }
+  main.dd .dd-play:not(.is-typing, .is-stacked, .is-crisis) .dd-turn { display: contents; }
+  main.dd .dd-play:not(.is-typing, .is-stacked, .is-crisis) .dd-verdict { grid-area: 1 / 1 / auto / -1; }
+  main.dd .dd-play:not(.is-typing, .is-stacked, .is-crisis) .dd-bubble { grid-area: 2 / 2; justify-self: start; }
+}
+@media (min-width: 37.5em) and (max-width: 56.24em) and (min-height: 38.75em) {
+  main.dd .dd-play { --merc-w: 150px; }
+  main.dd .dd-input { min-height: 7rem; }
+}
+/* While playing on a small screen the site header scrolls away and the board
+   takes its place, so the topic, tiles, his point and the box all fit above a
+   phone's keyboard. */
+@media (max-width: 56.24em), (max-height: 619px) {
+  .page-debate.is-playing .site-header { position: relative; }
+}
+/* 100/100 and Merc on one line on the narrowest phones. */
+@media (max-width: 374px) {
+  main.dd .dd-score { font-size: min(4.5rem, 38vw); }
+  main.dd .dd-slot--done { width: 88px; }
+}
+/* Short phones: a lower row, so the topic, both halves and Start share the screen. */
+@media (max-width: 599px) and (max-height: 700px) {
+  main.dd .dd-side-row { height: 11.5rem; }
+  main.dd .dd-go { scroll-margin-bottom: 12px; }
+}
+
+/* ---- Wide: the planes sit side by side, on one background ---- */
+@media (min-width: 56.25em) {
+  main.dd { --dd-pad: max(24px, calc(50% - 576px)); }
+  main.dd .dd-floor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 128px;
+    min-height: clamp(27rem, calc(100vh - var(--header-h) - 15rem), 40rem);
+    padding: var(--space-6) var(--dd-pad);
+    background: linear-gradient(98deg, var(--plane-merc) calc(50% - 1px), var(--seam) calc(50% - 1px) calc(50% + 1px), var(--plane-you) calc(50% + 1px));
+  }
+  main.dd :is(.dd-floor, .dd-floor--play, .dd-floor--done, .dd-floor--gate, .dd-floor--note) > .dd-them,
+  main.dd :is(.dd-floor, .dd-floor--play, .dd-floor--gate, .dd-floor--note) > .dd-you { min-height: 0; padding: 0; background: none; }
+  main.dd .dd-you::before { display: none; }
+  main.dd .dd-head { padding-block: var(--space-4); }
+
+  main.dd :is(.dd-floor--gate, .dd-floor--note) > .dd-them { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: var(--space-5); }
+  main.dd .dd-gate-topic { flex: none; align-self: auto; padding: 0; }
+  main.dd .dd-gate-topic .eyebrow { margin-bottom: var(--space-3); }
+  main.dd .dd-gate-title { font-size: clamp(2.25rem, 1.2rem + 2.1vw, 3rem); line-height: 1.06; letter-spacing: -0.02em; }
+  main.dd :is(.dd-slot--gate, .dd-slot--note) { width: 172px; height: auto; margin: auto 0 0; overflow: visible; }
+  main.dd .dd-floor--note > .dd-them { align-items: center; justify-content: center; }
+  main.dd .dd-floor--note .dd-slot--note, main.dd .dd-gate-topic[hidden] + .dd-slot--gate { margin: auto; }
+  main.dd .dd-floor--note > .dd-you { align-self: center; }
+
+  main.dd .dd-ask { padding-top: var(--space-2); }
+  main.dd .dd-topic { max-width: 22ch; }
+  main.dd .dd-side-row { height: clamp(12.5rem, calc(100vh - var(--header-h) - 27rem), 22rem); }
+  main.dd .dd-side { padding: var(--space-5) max(24px, calc(100% - 576px)); }
+  main.dd .dd-side-sub { font-size: 1.125rem; }
+  main.dd .dd-slot--pick { width: 180px; height: 152px; margin-left: -90px; }
+  main.dd .dd-side-row[data-picked="for"] .dd-slot--pick { left: 64%; }
+  main.dd .dd-side-row[data-picked="against"] .dd-slot--pick { left: 36%; }
+  main.dd .dd-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); min-height: 80px; }
+  main.dd .dd-start-row { order: -1; padding: 0; }
+  main.dd .dd-start-row.is-waiting { display: none; }
+  main.dd .dd-go .dd-status { margin: 0; }
+
+  main.dd .dd-board {
+    top: var(--header-h);
+    grid-template: "merc topic you" auto "merc tiles you" auto / 1fr minmax(0, 40rem) 1fr;
+    gap: 10px var(--space-5);
+    padding-block: 14px;
+  }
+  main.dd .dd-play-topic { font-size: 1.5rem; line-height: 1.2; }
+  main.dd .dd-board .dd-tiles { --dd-tile: 48px; gap: 8px; justify-content: center; }
+  main.dd .dd-tile-n { font-size: 1rem; }
+  main.dd .dd-corner { align-self: end; }
+  main.dd .dd-corner-who { display: block; font-size: var(--fs-small); font-weight: 600; line-height: 1.4; color: var(--ink-3); }
+  main.dd .dd-corner-side { font-size: 2.25rem; line-height: 1.1; letter-spacing: -0.02em; }
+  main.dd .dd-slot--bar { display: none; }
+
+  main.dd .dd-floor--play { min-height: 27rem; } /* close to his height on every window, so he and his bubble line up */
+  main.dd .dd-floor--play > .dd-them { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-5); align-items: end; min-height: var(--dd-hold, 0px); }
+  /* He stands on the floor and his bubble starts level with his head; a longer one grows up from there. */
+  main.dd .dd-slot--floor { display: block; }
+  main.dd .dd-floor--play .dd-turn { min-height: 312px; }
+  main.dd .dd-floor--play, main.dd .dd-floor--done, main.dd .dd-floor--gate { padding-bottom: var(--space-5); }
+  main.dd .dd-turn { gap: var(--space-4); }
+  main.dd .dd-turn .dd-bubble { padding: 14px 18px; font-size: 1.125rem; border-radius: 6px 20px 20px 20px; }
+  main.dd .dd-turn .dd-verdict p { font-size: 0.9375rem; }
+  main.dd .dd-turn .dd-verdict .dd-notice { font-size: 1rem; }
+  main.dd .dd-formhead { font-size: 1rem; margin-bottom: var(--space-2); }
+  main.dd .dd-box { display: block; }
+  main.dd .dd-input { min-height: 10rem; max-height: 16rem; padding: 14px 18px 6px; font-size: 1.125rem; }
+  /* The support copy, the box and Send all fit without scrolling. */
+  main.dd .is-crisis .dd-input { min-height: 4.5rem; }
+  main.dd .is-crisis .dd-send { margin: 0 10px 10px auto; }
+  main.dd .dd-send { display: flex; width: auto; margin: 0 10px 10px auto; padding: 0 20px; font-size: 1rem; }
+  main.dd .dd-send svg { display: none; }
+  main.dd .dd-send-text { position: static; width: auto; height: auto; clip-path: none; }
+  main.dd .dd-sent { padding: 14px 18px; font-size: 1.125rem; }
+
+  main.dd .dd-floor--done > .dd-them { display: flex; flex-direction: column; align-items: flex-start; }
+  main.dd .dd-tiles--big { --dd-tile: 72px; gap: 10px; }
+  main.dd .dd-scoreline { flex-wrap: nowrap; width: 100%; margin-top: auto; padding-top: var(--space-5); }
+  main.dd .dd-score { font-size: 8.5rem; }
+  main.dd .dd-slot--done { width: 172px; }
+  main.dd .dd-coach dd { font-size: 1.75rem; }
+  main.dd .dd-stats { grid-template-columns: repeat(5, minmax(0, auto)); }
+  main.dd .dd-stats > div:last-child { grid-column: auto; }
+}
+@media (min-width: 56.25em) and (max-width: 1099px) {
+  main.dd .dd-floor { column-gap: 88px; }
+  main.dd .dd-floor--play > .dd-them { grid-template-columns: 128px minmax(0, 1fr); }
+  main.dd .dd-score { font-size: 6rem; }
+  main.dd .dd-slot--done { width: 128px; }
+  main.dd .dd-tiles--big { --dd-tile: 60px; }
+}
+@media (min-width: 56.25em) and (max-height: 619px) {
+  main.dd .dd-board { top: 0; }
+}
+/* Very large text or a phone on its side: nothing is pinned over the page. */
+@media (max-width: 19em), (max-height: 28em) {
+  main.dd .dd-board { position: static; }
+}
+/* Words too big for their half (debate.js, fitRows, measures them): the rows stack. */
+main.dd .is-stacked .dd-board { position: static; grid-template: "topic topic" auto "tiles tiles" auto "merc you" auto / auto auto; justify-content: space-between; }
+main.dd .is-stacked .dd-board .dd-tiles { justify-content: center; }
+main.dd .dd-side-row.is-stacked { grid-template-columns: 1fr; height: auto; background: none; }
+main.dd .is-stacked .dd-side { padding: var(--space-4) var(--dd-pad); background: var(--l); }
+main.dd .is-stacked .dd-side[data-side="against"] { align-items: flex-start; text-align: left; background: var(--r); border-top: 2px solid var(--seam); }
+main.dd .is-stacked .dd-slot--pick { display: none; }
+
+/* ---- Motion: only when it is welcome. Without it every view is drawn in its
+   final state at once. .is-landing, .is-entering and .is-reveal are set by
+   debate.js for a moment and dropped at the first key or tap. ---- */
+@media (prefers-reduced-motion: no-preference) {
+  main.dd .dd-dots i { animation: dd-dot 1.2s ease-in-out infinite; }
+  main.dd .dd-dots i:nth-child(2) { animation-delay: 0.15s; }
+  main.dd .dd-dots i:nth-child(3) { animation-delay: 0.3s; }
+
+  main.dd .dd-merc g { transition: transform 320ms var(--ease-pop) var(--pose-delay), opacity 0s linear var(--pose-delay); }
+  /* While Merc answers: a slow bob, like a loading indicator. */
+  main.dd .dd-merc.is-thinking { animation: dd-bob 1.8s ease-in-out infinite; }
+  main.dd .dd-slot--pick { transition: left 420ms var(--ease-pop); }
+  main.dd .dd-side:active .dd-side-name { transform: scale(0.97); }
+
+  /* A new gate step or view: a short rise, never a wait. */
+  main.dd .dd-gate > * { animation: dd-rise 200ms var(--ease-out) both; }
+  main.dd .dd-start-row:not(.is-waiting) { animation: dd-pop 240ms var(--ease-pop); }
+
+  /* Start: the two sides step up to the board. */
+  main.dd .is-entering .dd-corner--merc, main.dd .is-entering .dd-slot--floor { animation: dd-from-left 360ms var(--ease-out) both; }
+  main.dd .is-entering .dd-corner--you { animation: dd-from-right 360ms var(--ease-out) both; }
+  main.dd .is-entering .dd-tile { animation: dd-pop 260ms var(--ease-pop) calc(160ms + var(--i, 0) * 60ms) both; }
+  main.dd .is-entering .dd-turn > * { animation: dd-rise 280ms var(--ease-out) 460ms both; }
+
+  /* A reply: the tile turns over, Merc reacts, then he answers. */
+  main.dd .is-landing { --pose-delay: 420ms; }
+  main.dd .is-landing .dd-tile--new { animation: dd-flip 380ms var(--ease-pop) 300ms both; }
+  main.dd .is-landing [data-pose="green"] .m-root { animation: dd-hop 560ms var(--ease-out) 440ms; }
+  main.dd .is-landing [data-pose="yellow"] .m-root { animation: dd-nod 640ms ease-in-out 440ms; }
+  main.dd .is-landing [data-pose="gray"] .m-root { animation: dd-lean 720ms var(--ease-out) 440ms; }
+  main.dd .is-landing .dd-turn > :first-child { animation: dd-rise 240ms var(--ease-out) 620ms both; }
+  main.dd .is-landing .dd-turn > :nth-child(2) { animation: dd-rise 280ms var(--ease-out) 860ms both; }
+  main.dd .is-landing .dd-tile--now { animation: dd-now 240ms ease 1100ms both; }
+  main.dd .is-landing .dd-finish { animation: dd-pop 260ms var(--ease-pop) 1200ms both; }
+
+  /* The result, once, after "See your result". */
+  main.dd .is-reveal { --pose-delay: 0s; }
+  main.dd .is-reveal .dd-tiles--big .dd-tile { animation: dd-flip 380ms var(--ease-pop) calc(150ms + var(--i, 0) * 180ms) both; }
+  main.dd .is-reveal .dd-score-n.is-counted { animation: dd-land 260ms var(--ease-pop); }
+  main.dd .is-reveal .dd-coach > div { animation: dd-rise 300ms var(--ease-out) 2050ms both; }
+  main.dd .is-reveal .dd-coach > div + div { animation-delay: 2150ms; }
+}
+@keyframes dd-dot { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-4px); } }
+@keyframes dd-bob { 0%, 100% { transform: none; } 50% { transform: translateY(-3px); } }
+@keyframes dd-flip { from { transform: rotateX(90deg) scale(1.2); } to { transform: none; } }
+@keyframes dd-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes dd-pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes dd-land { from { transform: scale(1.08); } to { transform: none; } }
+@keyframes dd-now { from { border-color: var(--line-tile); } to { border-color: var(--periwinkle); } }
+@keyframes dd-from-left { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@keyframes dd-from-right { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes dd-hop { 0%, 100% { transform: none; } 20% { transform: scale(1.04, 0.95); } 50% { transform: translateY(-16px) rotate(-4deg); } 80% { transform: scale(1.03, 0.97); } }
+@keyframes dd-nod { 0%, 100% { transform: none; } 30% { transform: rotate(3deg); } 65% { transform: rotate(-2deg) translateY(3px); } }
+@keyframes dd-lean { 0%, 100% { transform: none; } 45%, 70% { transform: rotate(6deg); } }
+/* A crisis answer: Merc is neutral at once, and nothing moves. */
+main.dd .is-calm, main.dd .is-calm * { animation: none !important; transition: none !important; }
 
 @media (forced-colors: active) {
   main.dd .dd-tile { border-color: CanvasText; forced-color-adjust: none; }
+  main.dd .dd-tile--now { border: 3px solid Highlight; }
+  main.dd .dd-tag { border: 1px solid CanvasText; }
+  main.dd .dd-side { border: 1px solid CanvasText; }
   main.dd .dd-side[aria-pressed="true"] { border: 3px solid Highlight; }
+  main.dd .dd-you { border-top: 2px solid CanvasText; }
+  main.dd .dd-box, main.dd .dd-sent, main.dd .bubble { border: 2px solid CanvasText; }
+  main.dd .dd-send { border: 1px solid ButtonText; }
 }

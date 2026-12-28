@@ -36,7 +36,6 @@
 /privacy        /privacy.html        200
 /terms          /terms.html          200
 /reels          /reels.html          200
-# Daily Debate on the web: not in the nav or sitemap.xml, noindex (debate.html).
 /debate         /debate.html         200
 
 # The reels page used to be /ads ("Watch"); old links still land on it.
