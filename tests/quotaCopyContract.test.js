@@ -92,7 +92,8 @@ describe('daily-limit copy contract (AUD-30, PR #43)', () => {
   });
 
   // web_debate_starts is web-only (no app ever receives it) and caps an
-  // anti-abuse limit, so it points to the app, not to cellular data.
+  // anti-abuse limit, so it doesn't offer cellular data. The App Store version
+  // has no Daily Debate yet, so it must not send the student to the app.
   const WEB_ONLY = new Set(['web_debate_starts']);
 
   test('every network allowance says cellular data works now, and only those do (except the web-only cap)', () => {
@@ -100,7 +101,7 @@ describe('daily-limit copy contract (AUD-30, PR #43)', () => {
       const copy = messages[c.reason];
       assert.equal(/cellular/i.test(copy), c.scope === 'ip' && !WEB_ONLY.has(c.reason), `${c.reason}: ${copy}`);
     }
-    assert.match(messages.web_debate_starts, /Mercurius app/);
+    assert.doesNotMatch(messages.web_debate_starts, /\bapp\b/i);
   });
 
   test('every message says "tomorrow", and in a sentence the clock time can replace', () => {

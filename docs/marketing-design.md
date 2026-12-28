@@ -656,7 +656,10 @@ iPhone (every ad's end card). Optional app icon to its left at the same height.
 `mercurius-logo.svg` at least 140 px wide on the left (linking home, with the
 accessible name "Mercurius home"); nav links in Inter 500 15 px `--ink-tag`,
 `--ink` on hover and for the current page; a small primary button ("Get the
-app") on the right, 40 to 44 px tall. Ground `--night`, a 1 px `--line` rule
+app") on the right, 40 to 44 px tall. The six links show from 64em (1024 px at
+the default text size; later when the browser's text is set larger, and the row
+widens with it, past 1200 px; one line checked at 16 to 32 px text); below that,
+the Menu button. Ground `--night`, a 1 px `--line` rule
 underneath when it sticks. Adapted from Logo › In use "Website header", which
 is drawn on white with a navy "Download" pill.
 
@@ -843,8 +846,8 @@ source and must not be edited; restyle it only from `styles.css`
   white text stays above 4.5:1.
 - **Chapter numeral** (`.ch-num`): Fraunces 600, up to 7 rem, periwinkle at
   52% (3.3:1 on `--night` and `--night-deep`; white at 70% on the proof
-  band), `aria-hidden`. 01 to 05: `#demo`, `#modes`, `#app`, `#inside`,
-  proof.
+  band), `aria-hidden`. 01 to 06: `#demo`, `#modes`, `#app`, `#inside`,
+  `#cast`, proof.
 - **Statement beat** (`.hero-statement`): Fraunces 700 at up to 6.75 rem,
   the deck's line with its italic periwinkle turn ("*right.*"), over a pool
   of night with the hero phone sunk, dimmed to 12% and then faded out;

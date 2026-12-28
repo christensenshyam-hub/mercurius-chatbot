@@ -7,8 +7,9 @@
  * (scripts/build-cast.mjs), so a still and a moving figure always match.
  *
  * Used by the homepage's #cast, /debate (Mars) and the 404 page (Sol).
- * Without JS, or with reduced motion, the stills show. A figure moves when
- * something happens and is at rest again within five seconds (WCAG 2.2.2);
+ * Without JS, or with reduced motion, the stills show (on /debate Mars takes
+ * the pose a cue ends in, as one picture). A figure moves when something
+ * happens and is at rest again within five seconds (WCAG 2.2.2);
  * nothing draws while it rests or is off the screen. No network requests.
  */
 (function (root) {
@@ -309,7 +310,7 @@
     });
     // The shield comes after the shoulder.
     pen.saved(() => {
-      pen.move(53 + 1.5 * S(f - 0.45), 195 + 2.2 * S(f - 0.95) - 6 * g); pen.turn((7 + 1.3 * S(f) - g * 9) * DEG);
+      pen.move(53 + 1.5 * S(f - 0.45) - 31 * p.guard, 195 + 2.2 * S(f - 0.95) - 6 * g - 21 * p.guard); pen.turn((7 + 1.3 * S(f) - g * 9 - 13 * p.guard) * DEG);
       pen.oval(0, 2, 36, 37, flat('#A73736'));
       pen.oval(0, 0, 36, 37, goldR(-33, 34));
       pen.oval(0, 0, 29, 30, lin(-12, -24, 12, 24, '#FF7151', '#EA3041', '#A2134C'));
@@ -359,7 +360,16 @@
   const ramp = (t, a, b) => ease((t - a) / (b - a));
   const pulse = (t, a, b, c, d) => ramp(t, a, b) * (1 - ramp(t, c, d));
   const bump = (u) => (u <= 0 || u >= 1 ? 0 : Math.sin(u * Math.PI));
-  const POSE = { time: 0, gesture: 0, lookX: 0, lookY: 0, tilt: 0, blink: 0, smile: 0.8, open: 0, joy: 0, glint: 0, shiftX: 0, shiftY: 0 };
+  // hop (up, in the figure's units), lean (degrees, about the soles), squash and
+  // guard (Mars's shield, in front of him) are /debate's: nobody else uses them.
+  const POSE = { time: 0, gesture: 0, lookX: 0, lookY: 0, tilt: 0, blink: 0, smile: 0.8, open: 0, joy: 0, glint: 0, shiftX: 0, shiftY: 0, hop: 0, lean: 0, squash: 0, guard: 0 };
+  /** A mouth that is talking, from `a` to `b`. */
+  const talk = (t, a, b) => pulse(t, a, a + 0.12, b - 0.15, b) * (0.3 + 0.32 * Math.abs(Math.sin((t - a) * 9.5)));
+  /** Up and down again in `d` seconds, with a dip before and after. */
+  const jump = (t, a, d, high) => {
+    const u = (t - a) / d;
+    return { hop: high * bump(u), squash: 0.07 * (bump((u + 0.3) / 0.3) + bump((u - 1) / 0.35)) - 0.03 * bump(u) };
+  };
   const act = {
     merc(cue, t) {
       if (cue === 'act') {
@@ -386,10 +396,34 @@
           tilt: -5 * pulse(t, 0.19, 0.47, 0.89, 1.23) + 7 * listens, smile: 0.94 - 0.26 * listens, open: 0.69 * pulse(t, 0.38, 0.56, 0.84, 1.17),
         };
       }
-      if (cue === 'working') return { tilt: 6, lookX: -0.6, lookY: -0.7, smile: 0.6 };
-      if (cue === 'speaking') return { gesture: 0.85, lookX: -0.4, lookY: 0.4, tilt: -3, smile: 0.86 };
-      if (cue === 'listening') return { tilt: 7, lookX: -0.3, lookY: 0.8, smile: 0.68 };
-      return { tilt: 1.5, smile: 0.86 };
+      // The rest are Daily Debate's (debate.js). Its student is below him or to his
+      // right, so that is where he looks. Every one ends in a pose he can hold.
+      switch (cue) {
+        // Over to the side you didn't pick, in two hops; then his point, as above.
+        case 'cross': {
+          const a = jump(t, 0, 0.22, 13), b = jump(t, 0.24, 0.2, 8), on = act.mars('act', t - 0.3);
+          return { ...on, hop: a.hop + b.hop, squash: a.squash + b.squash };
+        }
+        case 'speaking': return { gesture: 0.85, lookX: 0.4, lookY: 0.4, tilt: -3, smile: 0.86, open: talk(t, 0.45, 1.9) };
+        case 'listening': return { tilt: 7, lookX: 0.35, lookY: 0.8, smile: 0.68 };
+        // Eyes up, turning it over, for as long as it takes.
+        case 'working': return { tilt: 6 + 1.5 * Math.sin(t * 1.7), lookX: -0.6 * Math.cos(t * 1.1), lookY: -0.75, smile: 0.5 };
+        // Green, "you got me": up he goes, arm high, laughing.
+        case 'green': return { ...jump(t, 0.1, 0.42, 30), guard: -0.3 * ramp(t, 0.02, 0.26), gesture: 1.45 * ramp(t, 0.02, 0.26), tilt: -6 * ramp(t, 0.05, 0.3), lookX: 0.3, smile: 1, open: Math.max(0.85 * ramp(t, 0.05, 0.25) - 0.1 * ramp(t, 1, 1.3), 0) };
+        // Yellow, "not so fast": the shield comes up and he looks over it.
+        case 'yellow': return { guard: ramp(t, 0.05, 0.3) + 0.12 * bump((t - 0.3) / 0.22), tilt: 9 * ramp(t, 0.15, 0.5), lookX: 0.7, lookY: 0.1, smile: 0.45, squash: 0.04 * bump((t - 0.05) / 0.35), open: talk(t, 0.75, 1.9) };
+        // Gray, "your turn": he leans in, hand open. Never a frown.
+        case 'gray': return { guard: -0.15 * ramp(t, 0.05, 0.4), lean: 6 * ramp(t, 0.05, 0.5), gesture: 0.5 * ramp(t, 0.2, 0.5) + 0.22 * bump((t - 0.55) / 0.3) + 0.22 * bump((t - 0.9) / 0.3), lookX: 0.55, lookY: 0.9, tilt: 5 * ramp(t, 0.1, 0.5), smile: 0.75, open: talk(t, 0.75, 1.9) };
+        // The end, the same for every score: the whole of him cheers.
+        case 'finish': {
+          const a = jump(t, 0.12, 0.42, 30), b = jump(t, 0.62, 0.34, 16);
+          return { hop: a.hop + b.hop, squash: a.squash + b.squash, gesture: 1.5 * ramp(t, 0.02, 0.28), guard: -0.45 * ramp(t, 0.05, 0.3), tilt: 4 * ramp(t, 0.05, 0.4), smile: 1, open: 0.6 * ramp(t, 0.05, 0.25) };
+        }
+        // Beside a crisis answer: a quiet face, and nothing else. The tilt is what makes
+        // his slanted mouth level; without it he looks as if he doubts you.
+        case 'calm': return { smile: 0.28, tilt: 8 };
+        default: return { tilt: 1.5, smile: 0.86 };
+      }
     },
     sol(cue, t, now) {
       const hover = 0.013 * Math.sin(now * 3.22);
@@ -402,36 +436,56 @@
       };
     },
   };
+  // Where only his head shows (/debate's small slot), there is no arm, shield or hop
+  // to tell his reactions apart, so the face does it: green laughs (as above), yellow
+  // looks away with a flat mouth, gray looks down at your box, eyes soft.
+  const FACE = {
+    yellow: { tilt: -8, lookX: -1, lookY: -0.2, smile: 0.3 },
+    gray: { tilt: 8, lookX: 0.5, lookY: 1, smile: 0.85, blink: 0.4 },
+  };
+  const headOnly = (cue, p) => ({ ...p, hop: 0, lean: 0, squash: 0, guard: 0, gesture: 0, ...FACE[cue] });
   const ART = { merc, mina, mars, sol };
   // The figure's box: 230 wide, the ground at 304 of 320.
   const W = 230, H = 320, GROUND = 304;
-  const draw = (pen, member, pose) => pen.saved(() => { pen.move(W / 2, GROUND); ART[member](pen, { ...POSE, ...pose }); });
+  const draw = (pen, member, pose) => pen.saved(() => {
+    const p = { ...POSE, ...pose };
+    pen.move(W / 2, GROUND - p.hop);
+    pen.turn(p.lean * DEG);
+    if (p.squash) pen.scale(1 + p.squash, 1 - p.squash);
+    ART[member](pen, p);
+  });
 
-  const core = { Pen, draw, act, W, H, POSE };
+  const core = { Pen, draw, act, headOnly, W, H, POSE };
   if (typeof document === 'undefined') { root.CastCore = core; return; }
 
   // ── On the page ────────────────────────────────────────────────────────
   const still = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : { matches: true };
   const SETTLE = 3.4, STOP = 4.6;  // seconds after the last thing that happened
   const BLEND = 0.29;
+  const DONE = 60;                 // every cue is over by then
   const live = new Set();
   let frame = 0, last = 0;
   const loop = (ms) => {
     const now = ms / 1000, dt = Math.min(0.25, last ? now - last : 0);
     last = now;
     let busy = false;
-    live.forEach((a) => { if (a.step(dt)) busy = true; });
+    live.forEach((a) => { try { if (a.step(dt)) busy = true; } catch (e) { a.quit(e); } });
     frame = busy ? root.requestAnimationFrame(loop) : 0;
     if (!busy) last = 0;
   };
   const go = () => { if (!frame) frame = root.requestAnimationFrame(loop); };
 
-  /** One moving figure over its still <img>. Nothing happens under reduced motion. */
+  /**
+   * One moving figure over its still <img>. Nothing happens under reduced
+   * motion, or, with `holds`, a cue is one picture of where it ends. `air` is
+   * room over his head for a hop: the page's CSS makes the canvas that much taller.
+   */
   class Figure {
-    constructor(img, member) {
+    constructor(img, member, { holds = false, air = 0 } = {}) {
       this.img = img; this.member = member; this.clock = Math.random() * 6;
+      this.holds = holds; this.air = air; this.held = false; this.head = false;
       // Seconds he has been seen since his cue, and since anything happened.
-      this.cue_ = 'ready'; this.at = 99; this.idle = 99; this.from = null; this.pose = null;
+      this.cue_ = 'ready'; this.at = this.since = this.idle = 99; this.from = null; this.pose = null;
       this.look = { x: 0, y: 0 }; this.eyes = { x: 0, y: 0 }; this.seen = false; this.drawn = false;
       const c = document.createElement('canvas');
       c.className = 'cast-canvas'; c.setAttribute('aria-hidden', 'true');
@@ -441,56 +495,85 @@
       new root.IntersectionObserver((es) => { this.seen = es[es.length - 1].isIntersecting; if (this.seen) go(); }).observe(c);
       live.add(this);
     }
-    /** ready, act, or Mars's working, speaking and listening. */
-    cue(name) {
-      this.from = this.pose; this.cue_ = name; this.at = this.idle = 0;
-      if (!still.matches) go();
+    /**
+     * ready, act, or one of Mars's for /debate. It starts after `wait` seconds, or is over
+     * already (`done`). `goesOn` is the second half of one moment: both share its five seconds.
+     */
+    cue(name, { wait = 0, done = false, goesOn = false } = {}) {
+      this.from = done ? null : this.pose; this.cue_ = name; this.at = done ? DONE : -wait; this.since = -wait; this.held = false;
+      if (!goesOn) this.idle = 0;
+      if (!still.matches) go(); else if (this.holds) this.hold(name);
+    }
+    /** One picture of a cue as it ends. He doesn't move again until the next cue. */
+    hold(name) {
+      this.cue_ = name; this.held = true; this.from = null; this.at = DONE;
+      this.pose = this.acts(0);
+      this.fit();
+    }
+    acts(now) {
+      const p = { ...POSE, ...act[this.member](this.cue_, this.at, now) };
+      return this.head ? headOnly(this.cue_, p) : p;
+    }
+    /** Draw him again where he stands: he has been moved, or it has a new size. `head`: only his head shows there. */
+    fit({ head = this.head } = {}) {
+      const other = head !== this.head;
+      this.head = head;
+      if (!live.has(this) || !this.pose || !(this.drawn || this.held)) return;
+      if (other) this.pose = { ...this.acts(this.held ? 0 : this.clock), time: this.pose.time };
+      this.paint(this.pose);
     }
     /** Where to look, −1 to 1 each way. */
-    lookAt(x, y) {
-      if (still.matches) return;
-      this.look = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) }; this.idle = 0; go();
+    lookAt(x, y, { goesOn = false } = {}) {
+      if (still.matches || this.held) return;
+      this.look = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
+      if (!goesOn) this.idle = 0;
+      go();
     }
     step(dt) {
+      if (this.held) return false;
+      if (still.matches && this.holds) { this.hold(this.cue_); return false; }
       if (still.matches) { this.rest(); return false; }
       // Off the screen he waits: what he was doing goes on when he's back.
       if (!this.seen) return false;
       const works = this.cue_ === 'working';
       if (this.idle > STOP && !works && this.drawn) return false;
-      this.at += dt; this.idle += dt;
+      this.at += dt; this.since += dt; this.idle += dt;
       const keep = works ? 1 : 1 - ease((this.idle - SETTLE) / (STOP - SETTLE));
       this.clock += dt * keep;
       const k = 1 - Math.exp(-dt * 9), at = this.at;
       this.eyes.x += (this.look.x - this.eyes.x) * k; this.eyes.y += (this.look.y - this.eyes.y) * k;
-      const p = { ...POSE, ...act[this.member](this.cue_, at, this.clock) };
+      const p = this.acts(this.clock);
       // The pointer has their eyes, except while a gesture needs them.
-      const free = this.cue_ === 'act' ? ramp(at, 2.4, 3) : this.cue_ === 'ready' ? 1 : 0;
+      const free = this.cue_ === 'act' || this.cue_ === 'cross' ? ramp(at, 2.4, 3) : this.cue_ === 'ready' || this.cue_ === 'listening' ? 1 : 0;
       p.lookX += this.eyes.x * free; p.lookY += this.eyes.y * free; p.tilt += this.eyes.x * 3 * free;
       p.time = this.clock;
       p.blink = Math.max(p.blink, bump(((this.clock + 1.7) % 3.9) / 0.2) * keep);
-      if (this.from && at < BLEND) {
-        const u = ease(at / BLEND);
+      if (this.from && this.since < BLEND) {
+        const u = ease(this.since / BLEND);
         for (const key in POSE) if (key !== 'time' && key !== 'blink') p[key] = this.from[key] + (p[key] - this.from[key]) * u;
       }
       this.pose = p;
       this.paint(p);
       return true;
     }
-    paint(p) {
+    /** Something in the drawing failed: the still takes his place for good, and the page goes on. */
+    quit(e) { live.delete(this); this.canvas.remove(); this.img.style.visibility = ''; root.console.error(e); }
+    paint(p) { try { this.render(p); } catch (e) { this.quit(e); } }
+    render(p) {
       const c = this.canvas, w = this.img.clientWidth || c.clientWidth;
       if (!w) return;
       // 1.09: the picked one is shown that much larger (home.css).
-      const s = Math.min(3, root.devicePixelRatio || 1) * 1.09 * w / W, cw = Math.round(W * s), ch = Math.round(H * s);
+      const s = Math.min(3, root.devicePixelRatio || 1) * 1.09 * w / W, cw = Math.round(W * s), ch = Math.round((H + this.air) * s);
       if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
-      this.ctx.setTransform(s, 0, 0, s, 0, 0);
-      this.ctx.clearRect(0, 0, W, H);
+      this.ctx.setTransform(s, 0, 0, s, 0, this.air * s);
+      this.ctx.clearRect(0, -this.air, W, H + this.air);
       draw(new CanvasPen(this.ctx), this.member, p);
       if (!this.drawn) { this.drawn = true; this.img.style.visibility = 'hidden'; }
     }
-    rest() { if (this.drawn) { this.drawn = false; this.img.style.visibility = ''; this.ctx.clearRect(0, 0, W, H); } }
+    rest() { if (this.drawn) { this.drawn = false; this.img.style.visibility = ''; this.ctx.clearRect(0, -this.air, W, H + this.air); } }
   }
   // A figure at rest is drawn again at its new size: a rotation, a zoom.
-  root.addEventListener('resize', () => live.forEach((a) => { if (a.drawn && a.pose && !still.matches) a.paint(a.pose); }));
+  root.addEventListener('resize', () => live.forEach((a) => a.fit()));
   if (still.addEventListener) still.addEventListener('change', () => { last = 0; go(); });
 
   /** Sol's glint, from him to a place on the page. */
@@ -562,7 +645,11 @@
     io.observe(list);
   }
 
-  root.Cast = { figure: (img, member) => new Figure(img, member) };
+  root.Cast = {
+    figure: (img, member, how) => new Figure(img, member, how),
+    /** A cue as one picture, on someone else's canvas (/debate's share image). */
+    picture: (ctx, member, cue) => draw(new CanvasPen(ctx), member, act[member](cue, DONE, 0)),
+  };
   const home = document.getElementById('cast');
   if (home) scene(home);
 

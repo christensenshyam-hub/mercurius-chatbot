@@ -86,6 +86,36 @@ try {
   await sleep(4600); check('404: and comes to rest', await drawnIn(500) === 0);
   await open('/debate.html'); await sleep(900); await shot('debate');
   check('/debate: Mars is drawn', await js(`!!document.querySelector('.dd-mars canvas')`));
+  check('/debate: there is one of him', await js(`document.querySelectorAll('.dd-mars').length===1&&document.querySelectorAll('.dd-mars canvas').length===1`));
+  await sleep(4600); check('/debate: and he comes to rest', await drawnIn(500) === 0);
+  await motion('reduce'); await open('/debate.html'); await sleep(900); await shot('debate-reduced');
+  check('/debate, reduced motion: one picture, and it stays', await js(`__n>0&&document.querySelector('.dd-mars canvas').width>200`) && await drawnIn(600) === 0);
+  await motion('no-preference');
+  // A crisis answer with Mars broken, against pretend server answers: the support copy shows and the debate goes on.
+  const debate = (broken) => `(()=>{if(location.pathname!=='/debate.html')return;localStorage.clear();localStorage.setItem('merc_consent_version','1');
+    const puzzle={number:1,title:'T',teaser:'',opening:{for:'a',against:'b'}},attempt={puzzleNumber:1,side:'for',mercSide:'against',status:'in_progress',tiles:[],nextRound:1,rounds:[]};
+    window.fetch=async(u,o)=>{const b=u.endsWith('/today')?{enabled:true,available:true,canStart:true,puzzle,nextInSec:9999}:u.endsWith('/start')?{attempt,puzzle}
+      :u.endsWith('/round')?(/kill/.test(o.body)?{outcome:'crisis',message:'Call or text 988.',round:1}:{outcome:'scored',round:1,argument:'x',rebuttal:'y',tile:'green',reason:'z',attempt:{tiles:['green'],status:'in_progress',nextRound:2}}):{};return new Response(JSON.stringify(b),{status:200})};
+    ${broken}})()`;
+  const FAULTS = {
+    'his drawing fails': "CanvasRenderingContext2D.prototype.setTransform=()=>{throw new Error('x')}",
+    'his figure fails': "Object.defineProperty(window,'Cast',{get:()=>({figure(){throw new Error('x')}}),set(){}})",
+    'he never loads': "Object.defineProperty(window,'Cast',{get:()=>undefined,set(){}})",
+  };
+  await size(390, 844);
+  for (const [name, broken] of Object.entries(FAULTS)) {
+    const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: debate(broken) });
+    await open('/debate.html');
+    await js(`document.querySelector('[data-side="for"]').click();document.getElementById('dd-start').click()`); await sleep(500);
+    const say = async (t) => { await js(`(()=>{const i=document.getElementById('dd-input');i.value='${t}';i.dispatchEvent(new Event('input'));document.getElementById('dd-form').requestSubmit()})()`); await sleep(700); };
+    await say('I want to kill myself');
+    const c = await js(`({help:document.getElementById('dd-alert').innerText,box:!document.getElementById('dd-form').hidden,kept:document.body.innerText.includes('kill myself'),grin:getComputedStyle(document.getElementById('dd-mars')).visibility})`);
+    await shot(`debate-crisis-${name.replace(/ /g, '-')}`);
+    check(`/debate, ${name}: the support copy shows, without his grin`, /988/.test(c.help) && c.box && !c.kept && c.grin === 'hidden', c);
+    await say('Because it helps');
+    check(`/debate, ${name}: the next round is scored`, await js(`document.querySelectorAll('#dd-play-tiles .dd-tile--green').length===1&&getComputedStyle(document.getElementById('dd-mars')).visibility==='visible'`));
+    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
   check('no errors on any page', errors.length === 0, errors);
 } catch (e) { failed++; console.error(e); } finally { chrome.kill(); await sleep(400); rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
 console.log(`\n${passed} passed, ${failed} failed`);
