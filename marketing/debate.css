@@ -453,7 +453,7 @@ main.dd .dd-erase-status { padding: 0 var(--dd-pad); text-align: center; }
 /* ---- Phones and tablets: the planes stack ---- */
 @media (max-width: 599px) {
   main.dd :is(.dd-gate, .dd-floor--note, .dd-start-row, .dd-finish, .dd-again) .btn { width: 100%; }
-  main.dd .dd-select { max-width: none; } /* as wide as the button under it */
+  main.dd .dd-age { max-width: none; } /* as wide as the button under it */
   /* Every line counts above an open keyboard: his whole point should stay in view. */
   main.dd .dd-floor--play .dd-them { padding-block: 10px 6px; }
   main.dd .dd-floor--play .dd-you { padding-top: 24px; }

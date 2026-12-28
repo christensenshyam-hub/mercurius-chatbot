@@ -305,6 +305,10 @@ anonymous session id it creates itself.
 
 **Contact:** the founder's name and phone, and `support@trymercurius.com`.
 
+> **Out of date for the build on this branch.** The age step below no longer
+> matches: the age is typed, and an under-13 answer stops the device for good,
+> also after a reinstall. Use the notes in `docs/spec-r2/launch/store-copy.md`.
+
 **Notes** (in *App Review Information → Notes*; the limit is 4,000; 3,951
 characters). They describe 2.3.3 (20): the 2.3.0 (17) notes plus the DAILY
 DEBATE paragraph, with MODES, CERTIFICATES and the line on links shortened to make room. App Store

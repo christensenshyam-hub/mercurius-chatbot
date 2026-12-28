@@ -53,6 +53,11 @@ Tick each line only when you saw the expected result yourself.
 
 ### First launch and the age gate
 
+> **Changed since these steps were written:** the age is typed, and the
+> under-13 stop now has no time limit and survives a reinstall (`AgeLock`).
+> Do steps 3 to the end first, on age 15. Try step 2 last, or on a simulator
+> you can erase: it locks that device for good.
+
 1. **Fresh install → open the app.**
    Expected: "Meet Merc" (the mascot intro), then after Continue the age
    check. No tutor content, no chat input, no network spinner before it.
