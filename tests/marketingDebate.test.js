@@ -2,7 +2,8 @@
 
 // trymercurius.com/debate: Daily Debate on the web (marketing/debate.html,
 // debate.js, debate.css; the wire contract is docs/daily-debate/API.md).
-// It ships dark and stays out of search, runs no third-party code, writes no
+// It is a normal public page (canonical, sitemap, in every page's nav and
+// footer, and a homepage section), runs no third-party code, writes no
 // server text as HTML, shares only the spoiler-free line, and passes the web
 // app's own age + consent gate (web/app.html) before any POST.
 
@@ -19,12 +20,62 @@ const js = read('debate.js');
 const webApp = fs.readFileSync(path.join(ROOT, 'web', 'app.html'), 'utf8');
 const helpers = require(path.join(SITE, 'debate.js'));
 
-test('the page is noindex, has no canonical, and is not in the sitemap or any nav', () => {
-  assert.match(page, /<meta name="robots" content="noindex" \/>/);
-  assert.doesNotMatch(page, /rel="canonical"/);
-  assert.doesNotMatch(read('sitemap.xml'), /debate/i);
-  for (const f of fs.readdirSync(SITE).filter((n) => n.endsWith('.html'))) {
-    assert.doesNotMatch(read(f), /href="\/debate(?:\.html)?"/, `${f} links to /debate`);
+test('the page has its canonical, no noindex, and is in the sitemap and every page\'s nav, menu and footer', () => {
+  assert.deepEqual(page.match(/<link rel="canonical"[^>]*>/g), ['<link rel="canonical" href="https://trymercurius.com/debate" />']);
+  assert.doesNotMatch(page, /noindex|name="robots"/i);
+  assert.equal(read('sitemap.xml').split('<loc>https://trymercurius.com/debate</loc>').length - 1, 1);
+  assert.doesNotMatch(read('robots.txt'), /debate/i);
+  const pages = fs.readdirSync(SITE).filter((n) => n.endsWith('.html'));
+  assert.ok(pages.length >= 12);
+  for (const f of pages) {
+    const html = read(f);
+    const [header] = html.match(/<header class="site-header">[\s\S]*?<\/header>/) || [''];
+    const [footer] = html.match(/<footer class="site-footer">[\s\S]*?<\/footer>/) || [''];
+    // aria-current on /debate itself, and only there.
+    const link = `<a href="/debate.html"${f === 'debate.html' ? ' aria-current="page"' : ''}>Daily Debate</a>`;
+    assert.equal(header.split(link).length - 1, 2, `${f}: in the header nav and the phone menu`);
+    assert.equal(footer.split(link).length - 1, 1, `${f}: in the footer`);
+  }
+});
+
+test('the homepage section: one button to /debate, example tiles labelled as an example, no claim about the app', () => {
+  const home = read('index.html');
+  const [band] = home.match(/<section id="debate"[\s\S]*?<\/section>/) || [''];
+  assert.ok(band, 'section#debate exists');
+  // After the numbered chapters (05 is the proof band) and before the reels; #demo stays right under the hero.
+  assert.ok(home.indexOf('class="section proof-band"') < home.indexOf(band) && home.indexOf(band) < home.indexOf('id="reels"'));
+  assert.doesNotMatch(band, /ch-num/);
+  assert.deepEqual([...band.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map((m) => [m[1], m[2]]),
+    [['/debate.html', 'Play today&rsquo;s debate']]);
+  assert.doesNotMatch(band, /<script|<button|<img|<iframe|https?:/, 'nothing to fetch or run');
+  const text = band.replace(/<[^>]*>/g, ' ').replace(/&rsquo;/g, '\'').replace(/\s+/g, ' ');
+  for (const l of ['One topic a day.', 'Pick a side.', 'five rounds', 'A new topic opens at midnight.', 'Free, no account.', 'Ages 13 and up.']) {
+    assert.ok(text.includes(l), `says: ${l}`);
+  }
+  // The App Store version doesn't have Daily Debate.
+  assert.doesNotMatch(text, /\bapp\b|iPhone|iPad|App Store|\bMac\b/i);
+  // Drawn tiles say they are an example, and none relies on colour alone.
+  const [figure] = band.match(/<figure class="db-example">[\s\S]*?<\/figure>/) || [''];
+  assert.match(figure, /<figcaption><span class="db-tag">Example<\/span>/);
+  assert.equal(band.split('class="db-tile ').length, figure.split('class="db-tile ').length, 'every tile is inside the example');
+  const [row] = figure.match(/<ol class="db-tiles"[\s\S]*?<\/ol>/) || [''];
+  assert.deepEqual([...row.matchAll(/db-tile--(\w+)"><svg[\s\S]*?<span class="sr-only">Round <\/span>(\d)<span class="sr-only">: (\w+)<\/span>/g)]
+    .map((m) => [m[1], m[2], m[3].toLowerCase()]),
+  [['gray', '1', 'gray'], ['yellow', '2', 'yellow'], ['green', '3', 'green'], ['yellow', '4', 'yellow'], ['green', '5', 'green']]);
+  const css = read('home.css');
+  for (const t of ['green', 'yellow', 'gray']) assert.match(css, new RegExp(`--db-${t}: ${helpers.TILE_HEX[t]};`), `${t} is /debate's`);
+});
+
+test('a full day says to come back tomorrow, and never sends the student to the app for Daily Debate', () => {
+  // The App Store version doesn't have Daily Debate: the page's own words, and the server's that it shows.
+  assert.doesNotMatch(js + page, /play (?:it |daily debate |today's debate )?in the (?:mercurius )?app/i);
+  assert.ok(js.includes("'Daily Debate is full for today. Come back tomorrow.', { app: Boolean(outage) }"), 'at Start');
+  assert.ok(js.includes('{ finish: t.openAttempt, app: Boolean(t.streakSafe) }'), 'on load');
+  const { WEB_FULL_COPY } = require(path.join(ROOT, 'lib', 'dailyDebate.js'));
+  const startCap = (/web_debate_starts: `([^`]+)`/.exec(fs.readFileSync(path.join(ROOT, 'lib', 'quotas.js'), 'utf8')) || [])[1];
+  for (const copy of [WEB_FULL_COPY, startCap]) {
+    assert.match(copy, /Come back tomorrow\.$/);
+    assert.doesNotMatch(copy, /\bapp\b/i);
   }
 });
 
@@ -296,4 +347,193 @@ test('the "starts soon" and "come back tomorrow" notes show the countdown; other
   // The note's wording is unchanged.
   assert.match(js, /'The first debate isn\\'t open yet\. Until then, try Mercurius in the app\.'/);
   assert.match(js, /'There\\'s nothing to play here today\. A new debate starts at midnight\.'/);
+});
+
+// ── The face-off redesign (2026-12-25) ────────────────────────────────────
+
+const css = read('debate.css');
+const main = (/<main id="main"[\s\S]*?<\/main>/.exec(page) || [''])[0];
+/** The body of a top-level function of debate.js. */
+const body = (name) => (new RegExp(`\\n  (?:async )?function ${name}\\([^\\n]*\\) \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(js) || [])[1] || '';
+
+test('no style attributes or <style> blocks, in the page or from the script (the CSP\'s style-src is \'self\')', () => {
+  assert.doesNotMatch(page, /\sstyle\s*=/i);
+  assert.doesNotMatch(page, /<style\b/i);
+  assert.doesNotMatch(js, /setAttribute\(\s*['"`]style|cssText|createElement\(['"`]style|\{[^}\n]*\bstyle:/);
+});
+
+test('one Merc on the page: inline art with its own ids, hidden from screen readers, moved between slots', () => {
+  assert.equal(main.split('id="dd-merc"').length - 1, 1);
+  assert.match(main, /<svg class="dd-merc" id="dd-merc" data-pose="neutral"[^>]*aria-hidden="true"/);
+  const ids = [...page.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'no id twice');
+  for (const [, ref] of main.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(ref), `gradient ${ref} exists`);
+  // Every view he appears in has a slot; play has one for a phone and one for a wide screen.
+  for (const v of ['dd-note', 'dd-gate', 'dd-pick', 'dd-done']) {
+    const at = main.indexOf(`id="${v}"`);
+    const next = main.indexOf('class="dd-view', at + 1);
+    assert.match(main.slice(at, next === -1 ? undefined : next), /data-merc-slot/, v);
+  }
+  assert.match(main, /data-merc-slot="phone"/);
+  assert.match(main, /data-merc-slot="wide"/);
+  // The script and the stylesheet switch layout at the same width.
+  assert.match(js, /matchMedia\('\(min-width: 56\.25em\)'\)/);
+  assert.match(css, /@media \(min-width: 56\.25em\) \{/);
+});
+
+test('Merc reacts to the returned tile and nothing else, and every pose the script asks for is drawn', () => {
+  assert.match(body('showPlay'), /pose\(calm \? 'neutral' : last \? cleanTiles\(\[last\.tile\]\)\[0\] \|\| 'yellow' : 'ready'\);/);
+  for (const p of ['ready', 'thinking', 'green', 'yellow', 'gray', 'finish']) assert.ok(css.includes(`[data-pose="${p}"]`), p);
+  // The same finish for every score.
+  assert.match(body('showDone'), /pose\('finish'\);/);
+  assert.doesNotMatch(js, /pose\([^)]*score/);
+  // Nothing invented: no health, no odds, no one "winning".
+  assert.doesNotMatch(main + js, /\bwinning\b|\blosing\b|health bar|\bHP\b|you're ahead/i);
+});
+
+test('a crisis answer: no reaction, no motion, nothing to argue with beside the support copy', () => {
+  const branch = (/if \(r\.ok && d\.outcome === 'crisis'\) \{\n([\s\S]*?)\n    \}\n/.exec(js) || [])[1] || '';
+  // Calm is set before the play view is drawn again, so no pose, flip or fade starts first.
+  assert.ok(branch.indexOf('endMotion(); S.calm = true;') !== -1);
+  assert.ok(branch.indexOf('S.calm = true') < branch.indexOf('restore('));
+  assert.doesNotMatch(branch, /startMotion|flyToTile/);
+  const play = body('showPlay');
+  assert.match(play, /classList\.toggle\('is-calm', calm\)/);
+  assert.match(play, /now: finished \|\| calm \? 0 : a\.nextRound/, 'no highlighted slot');
+  assert.match(play, /\$\('dd-turn'\)\.replaceChildren\(\.\.\.\(calm \? \[\] : turnNodes\(a, p\)\)\);/, 'his last point steps aside');
+  assert.match(play, /withPoint: calm/, 'and waits, closed, in Earlier rounds');
+  assert.match(css, /main\.dd \.is-calm, main\.dd \.is-calm \* \{ animation: none !important; transition: none !important; \}/);
+  // The landing motion starts only for a scored round.
+  assert.equal((js.match(/startMotion\('is-landing'/g) || []).length, 1);
+  assert.match(js, /if \(r\.ok && d\.outcome === 'scored'\) \{[\s\S]*?startMotion\('is-landing'[\s\S]*?return;\n    \}\n    if \(r\.ok && d\.outcome === 'crisis'\)/);
+  // It lasts until the next argument goes out, or a fresh load.
+  assert.match(body('sendRound'), /S\.calm = false;/);
+  assert.match(body('load'), /S\.calm = false;/);
+});
+
+test('reduced motion: every animation and transition is opt-in, and the script starts no sequence', () => {
+  // Strip the one no-preference block that holds the page's motion; what is left may only turn motion off.
+  const at = css.indexOf('@media (prefers-reduced-motion: no-preference) {');
+  assert.ok(at > 0);
+  const end = css.indexOf('\n}\n', at);
+  const rest = css.slice(0, at) + css.slice(end);
+  assert.deepEqual((rest.match(/(?:^|[\s{;])(?:animation|transition)[a-z-]*:[^;}]*/g) || []).map((x) => x.trim().replace(/^[{;]\s*/, '')),
+    ['animation: none !important', 'transition: none !important']);
+  assert.match(body('startMotion'), /if \(reduceMotion\(\) \|\| document\.hidden\) return false;/);
+  // The ghost flies only inside a sequence that started, and the counting score needs one too.
+  assert.match(js, /if \(moving\) ghost = flyToTile\(from, rr\.round\);/);
+  assert.match(body('reveal'), /if \(!startMotion\('is-reveal', 2600, settle\)\) return;/);
+  // A key or a tap ends any sequence at its final state.
+  assert.match(js, /for \(const e of \['keydown', 'pointerdown'\]\) document\.addEventListener\(e, endMotion/);
+});
+
+test('the real score is there at once: in the heading\'s name, not in the number that counts up', () => {
+  const done = body('showDone');
+  assert.ok(done.indexOf('score.textContent = finalScore;') !== -1);
+  assert.ok(done.indexOf("setAttribute('aria-label', `Score: ${a.score} out of 100`)") < done.indexOf('reveal(a.score, score)'));
+  assert.match(main, /<span class="dd-score-n" id="dd-score" aria-hidden="true"><\/span>/);
+  // It plays once, after "See your result": never on a reload or a return to the tab.
+  assert.match(done, /if \(refresh\) \{ toTop\(\); reveal\(a\.score, score\); \}/);
+});
+
+test('today\'s topic is not shown to someone under 13 or paused', () => {
+  assert.match(body('showGate'), /const topic = step !== 'underThirteen' && step !== 'paused' && S\.today && S\.puzzle \? S\.puzzle\.title : '';/);
+});
+
+test('nothing of a deleted or blocked debate is left on the page', () => {
+  const clear = body('clearTurn');
+  // A crisis answer leaves no trace either: not the copy, not its colours, not the last announcement.
+  assert.match(clear, /\$\('dd-live'\)\.textContent = ''; alertBox\(''\);/);
+  assert.match(clear, /\$\('dd-app'\)\.classList\.remove\('is-calm'\); \$\('dd-play'\)\.classList\.remove\('is-crisis'\);/);
+  for (const id of ['dd-turn', 'dd-play-tiles', 'dd-play-topic', 'dd-play-side', 'dd-merc-side', 'dd-you-side', 'dd-well', 'dd-try']) assert.ok(clear.includes(`'${id}'`), id);
+  assert.match(clear, /setSent\(''\);/);
+  assert.match(body('blockUnderThirteen'), /clearTurn\(\);/);
+  assert.match(js, /\$\('dd-done-thread'\)\.replaceChildren\(\); clearTurn\(\);\n\s+\$\('dd-erase-status'\)\.textContent = 'Deleted/);
+  // A round that comes back after Delete my data isn't drawn.
+  assert.match(body('sendRound'), /if \(S\.attempt !== a\) return;[^\n]*\n\s+handleRound\(/);
+});
+
+test('Delete my data stops a resend: one id for every try, and nothing sent after it', () => {
+  for (const [fn, token] of [['sendRound', 'S\\.pending'], ['start', 'S\\.starting']]) {
+    const f = body(fn);
+    assert.ok(f, fn);
+    assert.equal((f.match(/sessionId\(\)/g) || []).length, 1, `${fn} reads the id once`);
+    assert.ok(f.indexOf('const id = sessionId()') !== -1 && f.indexOf('sessionId()') < f.indexOf('for (let tries'), `${fn} reads it before the loop`);
+    assert.match(f, /body: \{ sessionId: id, /);
+    // Checked after the answer, after the wait, and before anything is drawn.
+    assert.match(f, new RegExp(`if \\(${token} !== mine \\|\\| r\\.ok \\|\\| [^\\n]*\\) break;\\n\\s+await sleep\\(wait \\* 1000\\);\\n\\s+if \\(${token} !== mine\\) break;`), fn);
+    assert.match(f, new RegExp(`if \\(${token} !== mine\\) return;`), fn);
+  }
+  assert.match(js, /\[K\.session, K\.consent, K\.draft\]\.forEach\(ls\.del\);\n\s+S\.attempt = null; S\.result = null; S\.today = null; S\.pending = null; endStart\(\);/);
+});
+
+test('the side can\'t change while the debate is starting', () => {
+  assert.match(js, /const b = e\.target\.closest\('\.dd-side'\); if \(!b \|\| S\.starting\) return;/);
+});
+
+test('a crisis answer is never covered: the board is not pinned over the support copy', () => {
+  assert.match(css, /main\.dd \.is-crisis \.dd-board \{ position: static; \}/);
+  // No later rule pins it again.
+  assert.equal((css.match(/position: sticky/g) || []).length, 1);
+  assert.match(body('restTurn'), /toBoard\(\);\n\s+if \(S\.calm\) return;/);
+  assert.match(js, /if \(b\.scrollIntoView && !S\.calm\)/);
+  // Seen in iPhone Safari with its keyboard up: a two-line box pushed the 988 line off the top.
+  assert.match(js, /input\.rows = calm \? 1 : 2;/);
+  assert.match(css, /main\.dd \.is-crisis \.dd-input \{ min-height: 2\.75rem; \}/);
+});
+
+test('large text: names that outgrow their half stack, and a row that takes focus stops under the board', () => {
+  const fit = body('fitRows');
+  assert.match(fit, /row\.classList\.toggle\('is-stacked', /);
+  assert.match(fit, /play\.classList\.toggle\('is-stacked', /);
+  assert.match(fit, /setProperty\('--dd-board', /);
+  assert.match(body('show'), /fitRows\(\);/);
+  assert.match(css, /main\.dd \.dd-side-row\.is-stacked \{ grid-template-columns: 1fr;/);
+  assert.match(css, /main\.dd \.dd-play :is\(summary, [^)]*\) \{ scroll-margin-top: var\(--dd-board, 0px\); \}/);
+});
+
+test('an unplayed round is not listed as an earlier one: its row says it holds the point to answer', () => {
+  assert.match(body('rowNodes'), /rows\.unshift\(row\(null, 'The point to answer', null, /);
+});
+
+test('a turn comes to rest in one move, with See your result on screen', () => {
+  const rest = body('restTurn');
+  assert.match(rest, /if \(!\$\('dd-finish'\)\.hidden\) \{ showBox\(\$\('dd-finish'\)\); return; \}/);
+  // The late landing goes to the same place, not back to the top.
+  assert.match(body('settleTurn'), /Date\.now\(\) - landedAt < 1500 && !\$\('dd-play'\)\.hidden\) restTurn\(\);/);
+  assert.match(js, /showPlay\(\{ popLast: true \}\);\n\s+restTurn\(\);/);
+});
+
+test('the board can stick, and the box never zooms the page on an iPhone', () => {
+  // overflow on an ancestor would make the sticky board scroll away.
+  const stage = (/main\.dd \.dd-stage \{([^}]*)\}/.exec(css) || [])[1] || '';
+  assert.doesNotMatch(stage, /overflow/);
+  assert.match(css, /main\.dd \.dd-board \{\n  position: sticky;/);
+  for (const [, rem] of css.matchAll(/\.dd-input \{[^}]*font-size: ([\d.]+)rem/g)) assert.ok(Number(rem) >= 1, 'at least 16px');
+  // On a touch screen focus goes to the box's label, so the keyboard doesn't cover the answer.
+  assert.match(js, /if \(el === \$\('dd-input'\) && TOUCH\.matches\) el = \$\('dd-round-label'\);/);
+  assert.match(main, /<label class="dd-label" for="dd-input" id="dd-round-label" tabindex="-1">/);
+});
+
+test('a new step or view starts at its top (iOS Safari keeps the old scroll when a heading takes focus)', () => {
+  assert.match(body('showGate'), /if \(focus\) toTop\(\);\n\s+const t = \$\('dd-gate-title'\); if \(t && focus\) t\.focus\(\);/);
+  assert.match(body('showPick'), /if \(focus\) \{ toTop\(\); \$\('dd-topic'\)\.focus\(\); \}/);
+  // Every note that takes focus does the same.
+  assert.equal((js.match(/\$\('dd-note-title'\)\.focus\(\)/g) || []).length, (js.match(/toTop\(\); \$\('dd-note-title'\)\.focus\(\)/g) || []).length);
+});
+
+test('the turn stays put around an iPhone keyboard', () => {
+  // Rects and offsetTop don't add up on iOS with the keyboard open, so the box is measured in page coordinates.
+  assert.match(body('showBox'), /VV\.pageTop \+ VV\.height/);
+  assert.doesNotMatch(body('showBox'), /offsetTop \+/);
+  // Only while the box has focus, on a small screen, and with the page not zoomed by the reader.
+  assert.match(js, /const typing = \(\) => document\.activeElement === \$\('dd-input'\) && !WIDE\.matches && \(!VV \|\| Math\.abs\(VV\.scale - 1\) < 0\.01\);/);
+  assert.match(body('settleTurn'), /if \(typing\(\)\) \{ toBoard\(\); showBox\(\); \}/);
+  // The verdict, the support copy, or an error is brought back under the board once the keyboard is gone.
+  assert.match(js, /if \(r\.ok && d\.outcome === 'scored'\) \{[\s\S]*?landTurn\(\);\n      return;/);
+  assert.match(js, /if \(r\.ok && d\.outcome === 'crisis'\) \{[\s\S]*?landTurn\(\);\n      return;/);
+  assert.match(js, /const fail = \(msg\) => \{ restore\(msg\); landTurn\(\); \};/);
+  assert.equal((js.match(/landTurn\(\);/g) || []).length, 3);
+  // Touching the page cancels it.
+  assert.match(js, /landedAt = 0; later\.forEach\(clearTimeout\);/);
 });

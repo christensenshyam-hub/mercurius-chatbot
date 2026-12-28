@@ -26,7 +26,7 @@
      4. 01 · Try it (#demo)
      5. 02 + 03 · The film (#modes, #app)
      6. What you get (#inside)
-     7. Proof, reels, more
+     7. Proof, Daily Debate, reels, more
      8. End card (#cta)
      9. Contrast, forced colours, reduced motion, print
     10. The opening shot (intro.js; docs/merc-intro.md)
@@ -1146,7 +1146,8 @@ main.home .story-stage { display: none; }
   /* The end card's glow and the proof's band now come from the sky. The
      proof's white text reads on the night and on the blue alike. */
   html.story main.home .endcard::before { display: none; }
-  html.story main.home .proof-band { background: transparent; }
+  html.story main.home .proof-band,
+  html.story main.home .debate-band { background: transparent; }
 
   /* The chapter indicator (motion-diag-0 §E): in the left gutter from
      1280px, the chapters' numerals on a 1px line whose fill follows the
@@ -1284,7 +1285,7 @@ main.home .get-icon svg { width: 2.6rem; height: 2.6rem; }
   main.home .get-icon svg { width: 3.4rem; height: 3.4rem; }
 }
 
-/* ---------- 7. Proof, reels, more ---------- */
+/* ---------- 7. Proof, Daily Debate, reels, more ---------- */
 main.home .proof-band { display: flex; align-items: center; }
 main.home .proof-band > .container { width: 100%; }
 @media (min-width: 900px) {
@@ -1299,6 +1300,79 @@ main.home .proof-rating:hover .proof-score { text-decoration: underline; text-un
 main.home .proof-side { gap: var(--space-7); }
 main.home .proof-quote { padding-left: var(--space-5); border-left: 2px solid rgba(255, 255, 255, 0.55); }
 main.home .proof-quote blockquote p { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.25rem); }
+
+/* Daily Debate: the way in to /debate, after the numbered chapters. The tiles
+   are debate.css's (which only /debate loads): the feature's fixed colours,
+   each with its shape, in the night ink. */
+main.home .debate-band { background: var(--night); }
+main.home .db-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); align-items: center; }
+main.home .debate-band .section-title em { display: block; }  /* one short sentence a line */
+main.home .db-cta { margin: var(--space-6) 0 0; }
+main.home .db-example {
+  --db-green: #22C55E;
+  --db-yellow: #F2B53C;
+  --db-gray: #8A8FA8;
+  margin: 0;
+  padding: var(--space-5);
+  background: var(--panel);
+  border: var(--border-panel);
+  border-radius: var(--radius-lg);
+}
+main.home .db-example figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-5);
+  font-weight: 600;
+  color: var(--ink);
+}
+main.home .db-tag {
+  padding: 4px 12px;
+  border: 2px solid var(--line-tag);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-tag);
+  line-height: 1.2;
+  color: var(--ink-tag);
+}
+main.home .db-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 76px));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+main.home .db-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+}
+main.home .db-tile svg { width: 60%; height: 60%; fill: none; stroke: var(--night); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+main.home .db-tile--green { background: var(--db-green); }
+main.home .db-tile--yellow { background: var(--db-yellow); }
+main.home .db-tile--gray { background: var(--db-gray); }
+main.home .db-tile--sm { flex: none; width: 28px; border-radius: var(--radius-xs); }
+main.home .db-round { display: block; margin-top: var(--space-2); font-size: var(--fs-small); text-align: center; color: var(--ink-2); }
+main.home .db-key {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-5) 0 0;
+  border-top: 2px solid var(--line);
+  list-style: none;
+}
+main.home .db-key li { display: flex; align-items: flex-start; gap: var(--space-3); }
+main.home .db-key p { margin: 0; padding-top: 2px; font-size: var(--fs-body); line-height: 1.5; color: var(--ink-2); }
+@media (min-width: 600px) {
+  main.home .db-example { padding: var(--space-6); }
+  main.home .db-tiles { gap: var(--space-3); }
+}
+@media (min-width: 900px) {
+  main.home .db-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: var(--space-8); }
+}
 
 /* Reels: less chrome, more air. From 900px one clipped strip that snaps. */
 main.home .reels-section { padding-block: var(--section-y); }
@@ -1399,6 +1473,8 @@ main.home .endcard .endcard-tagline { font-size: clamp(1.75rem, 1.2rem + 2.4vw, 
   main.home .tok-rail-ticks i { background: CanvasText; }
   html.motion main.home .tok.is-staged .tok-step.is-dim { opacity: 1; }
   main.home .proof-quote { border-left-color: CanvasText; }
+  /* The debate tiles keep the feature's colours, as on /debate. */
+  main.home .db-tile { border: 2px solid CanvasText; forced-color-adjust: none; }
 }
 @media print {
   main.home .film-phone, main.home .phone-control, main.home .hero-statement, main.home .film-merc, main.home .reel-nav, main.home .story-stage { display: none !important; }

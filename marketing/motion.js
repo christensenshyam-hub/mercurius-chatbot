@@ -250,13 +250,13 @@
   // chapters' own numerals on a 1px line whose fill follows each chapter's
   // progress, and from 1440px the active chapter's own eyebrow beside it.
   // No new words: both are read from the chapters. It shows from #demo's
-  // entrance and leaves as #reels comes up. The active chapter changes on
-  // the story's clock: when that chapter's head comes in (reach(i, true)
+  // entrance and leaves as #debate, the section after the last chapter,
+  // comes up. The active chapter changes on the story's clock: when that chapter's head comes in (reach(i, true)
   // from the head's own text beat), so numeral and title change together.
   const indicator = () => {
     const secs = ['#demo', '#modes', '#app', '#inside', '.proof-band'].map((q) => $(q));
-    const reels = $('#reels');
-    if (!reels || !secs.every((sec) => sec && $('.ch-num', sec) && $('.eyebrow', sec))) return null;
+    const after = $('#debate');
+    if (!after || !secs.every((sec) => sec && $('.ch-num', sec) && $('.eyebrow', sec))) return null;
     const words = (q) => secs.map((sec) => $(q, sec).textContent.trim());
     const el = document.createElement('div');
     el.className = 'story-chapters';
@@ -288,7 +288,7 @@
       },
       scenes: () => {
         scene({ trigger: secs[0], start: 'top 88%', end: 'top 58%', render: (p) => { vis.in = p; render(); } });
-        scene({ trigger: reels, start: 'top 80%', end: 'top 50%', render: (p) => { vis.out = p; render(); } });
+        scene({ trigger: after, start: 'top 80%', end: 'top 50%', render: (p) => { vis.out = p; render(); } });
         secs.forEach((sec, i) => scene({ trigger: sec, start: 'top 50%', end: 'bottom 50%', render: (p) => { cp[i] = p; render(); } }));
       },
     };
@@ -1311,6 +1311,8 @@
     $$('#inside .get-card').forEach((li, i) => flow(li, { delay: (i % 3) * 0.08 }));
     lines($('.proof-made'), { chapter: 4 });
     flow($('.proof-side'));
+    flow($('#debate .db-copy'));
+    flow($('#debate .db-side'));
     lines($('#reels .reels-head .section-head'));
     flow($('.more-strip > .container'));
     flow($('#cta .endcard-inner'), { exit: false });

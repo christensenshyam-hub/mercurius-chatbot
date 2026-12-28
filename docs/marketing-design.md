@@ -656,7 +656,10 @@ iPhone (every ad's end card). Optional app icon to its left at the same height.
 `mercurius-logo.svg` at least 140 px wide on the left (linking home, with the
 accessible name "Mercurius home"); nav links in Inter 500 15 px `--ink-tag`,
 `--ink` on hover and for the current page; a small primary button ("Get the
-app") on the right, 40 to 44 px tall. Ground `--night`, a 1 px `--line` rule
+app") on the right, 40 to 44 px tall. The six links show from 64em (1024 px at
+the default text size; later when the browser's text is set larger, and the row
+widens with it, past 1200 px; one line checked at 16 to 32 px text); below that,
+the Menu button. Ground `--night`, a 1 px `--line` rule
 underneath when it sticks. Adapted from Logo › In use "Website header", which
 is drawn on white with a navy "Download" pill.
 

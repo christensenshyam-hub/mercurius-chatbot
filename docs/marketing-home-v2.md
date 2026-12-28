@@ -200,6 +200,13 @@ The heading was first "One question. Three ways to *talk it out.*", but that end
   - the App Store quote and caption.
 - No cards.
 
+### 6b. `#debate` "One topic a day. *Pick a side.*" (added 2026-12-24)
+
+- The way in to `/debate`, between the proof and the reels. No numeral: it isn't a chapter of the film, so 01 to 05 keep their numbers.
+- Copy, one button, and a card of five drawn tiles marked "Example" with what each colour means. Static HTML and CSS; no fetch.
+- Not directly under `#demo`: there the stage phone comes up under Merc's question and docks for `#modes`, so a section between them would have the phone behind its text.
+- At story sizes its two halves use the text grammar (`motion.js`, `flow`), on the page's one sky.
+
 ### 7. `#reels` "See it in *30 seconds.*"
 
 - The generated block is kept exactly as it is.
@@ -304,7 +311,7 @@ The v2 page read as three short films joined by plain scrolling. The diagnosis i
   - Only at ≥1280 px; `aria-hidden`.
   - Fixed in the left gutter: numerals 01–05 on a 1 px line whose fill follows each chapter's progress.
   - At ≥1440 px, the active chapter's existing eyebrow sits beside it.
-  - Shows from #demo on, and fades at #reels.
+  - Shows from #demo on, and fades at #debate (it was #reels until `#debate` was added after chapter 05).
 - **Tracks and holds (at 1440×900).** Each move fills the middle of its window, with about 30% hold around it.
 
 | Part | Track |
@@ -352,7 +359,7 @@ The v2 page read as three short films joined by plain scrolling. The diagnosis i
     - `home.css` shows it from 1280px, at `left: max(20px, (100% − container) / 2 − 56px)`, vertically centred.
     - The five numerals (Fraunces 600, 13px; 0.35, the active one 1) sit beside a 1px line. Its fill is `scaleY((active + progress) / 5)`, and each chapter's progress runs `top 50% → bottom 50%`.
     - From 1440px the active eyebrow runs up beside the line (`writing-mode: sideways-lr`, falling back to `vertical-rl`), because a horizontal eyebrow doesn't fit the 152px gutter. The eyebrow uses the text grammar: the next one waits 0.3s for the last to leave.
-    - It fades in over `#demo top 88% → 58%` and out over `#reels top 80% → 50%`. Over the proof's bloom it turns white (a class switch, not a tween).
+    - It fades in over `#demo top 88% → 58%` and out over `#debate top 80% → 50%`. Over the proof's bloom it turns white (a class switch, not a tween).
     - It never overlaps content: at 1280 the numerals end at 50px and the copy starts at 72px.
   - **Text grammar everywhere.** These blocks get `.tg`: #demo's `.tok-intro`, #inside's head and each fact, `.proof-made`, `.proof-side`, the reels head, the "Want more?" strip and `.endcard-inner`.
     - In-flow blocks come in as their top crosses 88% and leave as their bottom reaches the header plus 12vh, reversed going up. The end card only comes in.

@@ -11,7 +11,7 @@
 
   <title>Daily Debate — Mercurius AI</title>
   <meta name="description" content="One topic a day, five rounds against Merc. Make your case, see how each argument lands, and come back tomorrow for the next one." />
-  <meta name="robots" content="noindex" />
+  <link rel="canonical" href="https://trymercurius.com/debate" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Daily Debate — Mercurius AI" />
@@ -34,8 +34,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Inter:wght@400..700&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=20" />
-  <link rel="stylesheet" href="/debate.css?v=1" />
+  <link rel="stylesheet" href="/styles.css?v=23" />
+  <link rel="stylesheet" href="/debate.css?v=2" />
 </head>
 
 <body class="page-debate">
@@ -50,6 +50,7 @@
         <ul class="nav-list">
           <li><a href="/features.html">Features</a></li>
           <li><a href="/modes.html">Modes</a></li>
+          <li><a href="/debate.html" aria-current="page">Daily Debate</a></li>
           <li><a href="/how-it-works.html">How it works</a></li>
           <li><a href="/audience.html">Who it's for</a></li>
           <li><a href="/reels.html">Reels</a></li>
@@ -63,6 +64,7 @@
             <ul class="nav-list">
               <li><a href="/features.html">Features</a></li>
               <li><a href="/modes.html">Modes</a></li>
+              <li><a href="/debate.html" aria-current="page">Daily Debate</a></li>
               <li><a href="/how-it-works.html">How it works</a></li>
               <li><a href="/audience.html">Who it's for</a></li>
               <li><a href="/reels.html">Reels</a></li>
@@ -75,41 +77,63 @@
   </header>
 
   <!-- Daily Debate on the web (docs/marketing-site.md, "Daily Debate").
-       Not linked from the nav, not in sitemap.xml, noindex. Everything inside
+       A normal public page: canonical, nav, footer, sitemap.xml. Everything inside
        #dd-app is driven by debate.js from the API (docs/daily-debate/API.md);
        every server string is set as text, never as markup. -->
   <main id="main" class="dd">
     <section class="dd-stage" aria-labelledby="dd-title">
-      <div class="hero-bg" aria-hidden="true"></div>
-      <div class="container dd-wrap">
-        <div class="dd-head">
-          <div class="dd-head-copy">
-            <h1 id="dd-title" class="dd-title">Daily <em>Debate</em></h1>
-            <p class="dd-meta" id="dd-meta">One topic a day. Five rounds against Merc.</p>
+      <div class="dd-head">
+        <h1 id="dd-title" class="dd-title">Daily <em>Debate</em></h1>
+        <p class="dd-meta" id="dd-meta">One topic a day. Five rounds against Merc.</p>
+      </div>
+
+      <div id="dd-app" class="dd-app">
+        <noscript>
+          <div class="dd-plain">
+            <h2 class="dd-h2">Daily Debate needs JavaScript</h2>
+            <p>Turn on JavaScript to play here, or play Mercurius in the app.</p>
+            <div class="cta-row"><a class="btn btn-primary" href="/get">Get Mercurius on the App Store</a></div>
           </div>
-          <img class="dd-merc" id="dd-merc" src="/assets/brand/merc.svg" alt="" width="96" height="120" aria-hidden="true" />
+        </noscript>
+
+        <!-- Loading: shown only if /today takes longer than a moment. -->
+        <div class="dd-view dd-loading" id="dd-loading" hidden>
+          <p class="dd-wait" role="status">
+            <span class="dd-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span id="dd-loading-text">Loading today's debate…</span>
+          </p>
         </div>
 
-        <div id="dd-app" class="dd-app">
-          <noscript>
-            <div class="dd-card">
-              <h2 class="dd-h2">Daily Debate needs JavaScript</h2>
-              <p>Turn on JavaScript to play here, or play Mercurius in the app.</p>
-              <div class="cta-row"><a class="btn btn-primary" href="/get">Get Mercurius on the App Store</a></div>
+        <!-- Every view below is the same stage: Merc's violet side (left, or on
+             top) and the student's blue side, with one seam that never moves.
+             The page has one Merc, drawn here; debate.js moves it into the
+             [data-merc-slot] of the view on screen and sets its data-pose. -->
+
+        <!-- Off, resting, not started, couldn't load, offline: one calm note. -->
+        <div class="dd-view" id="dd-note" hidden>
+          <div class="dd-floor dd-floor--note">
+            <div class="dd-them">
+              <div class="dd-slot dd-slot--note" data-merc-slot>
+                <svg class="dd-merc" id="dd-merc" data-pose="neutral" viewBox="0 0 172 268" width="172" height="268" aria-hidden="true" focusable="false"><g transform="translate(-34 -14)"><g class="m-root">
+                  <g class="m-body"><defs><linearGradient id="ddm-body-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5D5CF4"/><stop offset="1" stop-color="#7337E5"/></linearGradient><linearGradient id="ddm-body-gt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E3F5"/></linearGradient><linearGradient id="ddm-body-gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0CF6A"/><stop offset="1" stop-color="#C79D3C"/></linearGradient></defs><rect x="62" y="160" width="15" height="62" rx="7.5" fill="url(#ddm-body-gl)" transform="rotate(10 70 162)"/><rect x="99" y="240" width="16" height="28" rx="5" fill="#7335E4"/><rect x="125" y="240" width="16" height="28" rx="5" fill="#7335E4"/><rect x="87" y="262" width="32" height="17" rx="8.5" fill="#7A37E8"/><rect x="121" y="262" width="32" height="17" rx="8.5" fill="#7A37E8"/><rect x="110" y="138" width="20" height="22" rx="6" fill="#7438E6"/><rect x="77" y="142" width="86" height="104" rx="26" fill="url(#ddm-body-gt)"/><path d="M74 170 C70 152 84 141 104 141 C124 141 146 146 158 156 C166 164 164 176 154 180 C132 178 98 176 74 170 Z" fill="#FFFFFF" stroke="#DCDAF0" stroke-width="1.2"/><path d="M88 196 L152 207 M94 223 L142 231" fill="none" stroke="#D6D4EB" stroke-width="2" stroke-linecap="round"/><rect x="86" y="202" width="68" height="7" rx="3.5" fill="url(#ddm-body-gg)"/><circle cx="120" cy="205.5" r="6.5" fill="url(#ddm-body-gg)"/><circle cx="118" cy="203.5" r="2" fill="#F8E7A6"/></g>
+                  <g class="m-arm"><defs><linearGradient id="ddm-arm-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5D5CF4"/><stop offset="1" stop-color="#7337E5"/></linearGradient></defs><rect x="157" y="140" width="18" height="68" rx="9" fill="url(#ddm-arm-gl)"/></g>
+                  <g class="m-head">
+                    <g class="m-wing-l"><defs><linearGradient id="ddm-wing-left-gw" x1="0.15" y1="0" x2="0.55" y2="1"><stop offset="0" stop-color="#C3D3FF"/><stop offset="0.45" stop-color="#7E98FB"/><stop offset="1" stop-color="#3E5CF1"/></linearGradient></defs><path d="M86 74 C82 56 74 38 64 26 C57 19 49 23 50 33 C42 35 39 45 44 53 C37 57 37 69 44 73 C38 79 40 91 49 93 C48 101 57 107 66 101 C74 97 81 95 88 92 Z" fill="url(#ddm-wing-left-gw)"/><path d="M57 31 C63 41 70 54 76 68" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/></g>
+                    <g class="m-wing-r"><defs><linearGradient id="ddm-wing-right-gw" x1="0.15" y1="0" x2="0.55" y2="1"><stop offset="0" stop-color="#C3D3FF"/><stop offset="0.45" stop-color="#7E98FB"/><stop offset="1" stop-color="#3E5CF1"/></linearGradient></defs><path d="M154 74 C158 56 166 38 176 26 C183 19 191 23 190 33 C198 35 201 45 196 53 C203 57 203 69 196 73 C202 79 200 91 191 93 C192 101 183 107 174 101 C166 97 159 95 152 92 Z" fill="url(#ddm-wing-right-gw)"/><path d="M183 31 C177 41 170 54 164 68" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/></g>
+                    <g><defs><linearGradient id="ddm-head-gc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7B3DEF"/><stop offset="0.55" stop-color="#6A5BF7"/><stop offset="1" stop-color="#4F78FF"/></linearGradient><linearGradient id="ddm-head-gf" x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#5F40F1"/><stop offset="0.6" stop-color="#8A3CEA"/><stop offset="1" stop-color="#AE3CE2"/></linearGradient><linearGradient id="ddm-head-gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.6" stop-color="#F7F6FD"/><stop offset="1" stop-color="#D9D7F0"/></linearGradient></defs><path d="M80 86 L160 86 L160 116 C160 134 144 146 120 146 C96 146 80 134 80 116 Z" fill="url(#ddm-head-gf)"/><path d="M80 82 L80 56 C80 40 96 31 120 31 C144 31 160 40 160 56 L160 82 Z" fill="url(#ddm-head-gc)"/><rect x="68" y="73" width="104" height="21" rx="10.5" fill="url(#ddm-head-gb)"/></g>
+                    <g class="m-eyes"><rect x="94" y="101" width="12" height="16" rx="6" fill="#24184F"/><circle cx="102" cy="106" r="2.4" fill="#F7F6FD"/><rect x="134" y="101" width="12" height="16" rx="6" fill="#24184F"/><circle cx="142" cy="106" r="2.4" fill="#F7F6FD"/></g>
+                    <g class="m-eyes-happy"><path d="M92 111Q100 99 108 111M132 111Q140 99 148 111" fill="none" stroke="#24184F" stroke-width="4.5" stroke-linecap="round"/></g>
+                    <g class="m-brow-l"><path d="M92 96.5H108" fill="none" stroke="#24184F" stroke-width="4" stroke-linecap="round"/></g>
+                    <g class="m-brow-r"><path d="M132 96.5H148" fill="none" stroke="#24184F" stroke-width="4" stroke-linecap="round"/></g>
+                    <g class="m-mouth-flat"><rect x="113" y="128" width="14" height="5" rx="2.5" fill="#24184F"/></g>
+                    <g class="m-mouth-smile"><path d="M111 126Q120 136 129 126" fill="none" stroke="#24184F" stroke-width="4.5" stroke-linecap="round"/></g>
+                    <g class="m-mouth-smirk"><path d="M112 131Q121 133 128 126" fill="none" stroke="#24184F" stroke-width="4.5" stroke-linecap="round"/></g>
+                    <g class="m-spark"><path d="M0 -20 C3 -6 6 -3 20 0 C6 3 3 6 0 20 C-3 6 -6 3 -20 0 C-6 -3 -3 -6 0 -20 Z" fill="#C2AEFF" transform="translate(204 58) scale(0.45)"/></g>
+                  </g>
+                </g></g></svg>
+              </div>
             </div>
-          </noscript>
-
-          <!-- Loading: shown only if /today takes longer than a moment. -->
-          <div class="dd-view dd-loading" id="dd-loading" hidden>
-            <p class="dd-wait" role="status">
-              <span class="dd-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span id="dd-loading-text">Loading today's debate…</span>
-            </p>
-          </div>
-
-          <!-- Off, resting, not started, couldn't load, offline: one calm card. -->
-          <div class="dd-view" id="dd-note" hidden>
-            <div class="dd-card">
+            <div class="dd-you">
               <h2 class="dd-h2" id="dd-note-title" tabindex="-1"></h2>
               <p id="dd-note-text"></p>
               <p class="dd-next" id="dd-note-next" hidden><span id="dd-note-next-label"></span> <time id="dd-note-countdown"></time></p>
@@ -121,105 +145,147 @@
               <p class="dd-status" id="dd-note-status" role="status"></p>
             </div>
           </div>
+        </div>
 
-          <!-- The web app's first-run gate (web/app.html): age, then consent. -->
-          <div class="dd-view" id="dd-gate" hidden>
-            <div class="dd-card dd-gate" id="dd-gate-card" aria-labelledby="dd-gate-title" role="group"></div>
-          </div>
-
-          <!-- Topic and side. -->
-          <div class="dd-view" id="dd-pick" hidden>
-            <div class="dd-card dd-open" id="dd-open" hidden>
-              <p class="dd-open-text" id="dd-open-text"></p>
-              <div class="cta-row">
-                <button type="button" class="btn btn-secondary" id="dd-open-finish"></button>
+        <!-- The web app's first-run gate (web/app.html): age, then consent. -->
+        <div class="dd-view" id="dd-gate" hidden>
+          <div class="dd-floor dd-floor--gate">
+            <div class="dd-them">
+              <div class="dd-gate-topic" id="dd-gate-topic" hidden>
+                <p class="eyebrow">Today's topic</p>
+                <p class="dd-gate-title" id="dd-gate-topic-text"></p>
               </div>
-              <p class="fineprint">Starting today's debate closes it.</p>
+              <div class="dd-slot dd-slot--gate" data-merc-slot></div>
             </div>
-            <div class="dd-card">
-              <p class="eyebrow" id="dd-pick-eyebrow">Today's topic</p>
-              <h2 class="dd-topic" id="dd-topic" tabindex="-1"></h2>
-              <p class="dd-teaser" id="dd-teaser"></p>
-              <fieldset class="dd-sides">
-                <legend class="dd-legend">Pick your side. Merc argues the other one.</legend>
-                <div class="dd-side-row">
-                  <button type="button" class="dd-side" data-side="for" aria-pressed="false"><span class="dd-side-name">For</span><span class="dd-side-sub">I agree</span></button>
-                  <button type="button" class="dd-side" data-side="against" aria-pressed="false"><span class="dd-side-name">Against</span><span class="dd-side-sub">I disagree</span></button>
-                </div>
-              </fieldset>
-              <p class="fineprint dd-once">One try a day: once you start, your side is locked in.</p>
-              <div class="cta-row">
-                <button type="button" class="btn btn-primary" id="dd-start" disabled>Start the debate</button>
-              </div>
-              <p class="dd-status" id="dd-pick-status" role="status"></p>
+            <div class="dd-you">
+              <div class="dd-gate" id="dd-gate-card" aria-labelledby="dd-gate-title" role="group"></div>
             </div>
           </div>
+        </div>
 
-          <!-- Five rounds. -->
-          <div class="dd-view" id="dd-play" hidden>
-            <div class="dd-card dd-play">
-              <div class="dd-playhead">
-                <p class="dd-play-topic" id="dd-play-topic"></p>
-                <p class="dd-play-side" id="dd-play-side"></p>
-              </div>
-              <ol class="dd-tiles" id="dd-play-tiles" aria-label="Your tiles so far"></ol>
-              <ol class="dd-thread" id="dd-thread"></ol>
+        <!-- Topic and side. -->
+        <div class="dd-view dd-pick" id="dd-pick" hidden>
+          <div class="dd-open" id="dd-open" hidden>
+            <p class="dd-open-text" id="dd-open-text"></p>
+            <button type="button" class="btn btn-secondary" id="dd-open-finish"></button>
+            <p class="fineprint">Starting today's debate closes it.</p>
+          </div>
+          <div class="dd-ask">
+            <p class="eyebrow" id="dd-pick-eyebrow">Today's topic</p>
+            <h2 class="dd-topic" id="dd-topic" tabindex="-1"></h2>
+            <p class="dd-teaser" id="dd-teaser"></p>
+          </div>
+          <fieldset class="dd-sides">
+            <legend class="dd-legend">Pick your side. Merc argues the other one.</legend>
+            <div class="dd-side-row">
+              <button type="button" class="dd-side" data-side="for" aria-pressed="false"><span class="dd-side-name">For</span><span class="dd-side-sub">I agree</span><span class="dd-tag" aria-hidden="true">You</span></button>
+              <button type="button" class="dd-side" data-side="against" aria-pressed="false"><span class="dd-side-name">Against</span><span class="dd-side-sub">I disagree</span><span class="dd-tag" aria-hidden="true">You</span></button>
+              <div class="dd-slot dd-slot--pick" data-merc-slot></div>
+            </div>
+          </fieldset>
+          <div class="dd-go">
+            <p class="fineprint dd-once">One try a day: once you start, your side is locked in.</p>
+            <div class="dd-start-row is-waiting" id="dd-start-row">
+              <button type="button" class="btn btn-primary" id="dd-start" disabled>Start the debate</button>
+            </div>
+            <p class="dd-status" id="dd-pick-status" role="status"></p>
+          </div>
+        </div>
+
+        <!-- Five rounds: the board stays, and under it is only this turn. -->
+        <div class="dd-view dd-play" id="dd-play" hidden>
+          <div class="dd-board">
+            <p class="dd-play-topic" id="dd-play-topic"></p>
+            <div class="dd-corner dd-corner--merc" aria-hidden="true">
+              <div class="dd-slot dd-slot--bar" data-merc-slot="phone"></div>
+              <span class="dd-corner-who">Merc</span>
+              <span class="dd-corner-side" id="dd-merc-side"></span>
+            </div>
+            <ol class="dd-tiles" id="dd-play-tiles" aria-label="Your tiles so far"></ol>
+            <div class="dd-corner dd-corner--you" aria-hidden="true">
+              <span class="dd-tag">You</span>
+              <span class="dd-corner-side" id="dd-you-side"></span>
+            </div>
+            <p class="sr-only" id="dd-play-side"></p>
+          </div>
+          <div class="dd-floor dd-floor--play">
+            <div class="dd-them" id="dd-exchange">
+              <div class="dd-slot dd-slot--floor" data-merc-slot="wide"></div>
+              <div class="dd-turn" id="dd-turn"></div>
+            </div>
+            <div class="dd-you">
               <div class="dd-alert" id="dd-alert" role="alert" hidden></div>
+              <div class="dd-sent" id="dd-sent" tabindex="-1" hidden></div>
               <form class="dd-form" id="dd-form" novalidate>
-                <label class="dd-label" for="dd-input" id="dd-round-label"></label>
-                <textarea class="dd-input" id="dd-input" rows="4" maxlength="400" aria-describedby="dd-hint dd-count" autocomplete="off" spellcheck="true"></textarea>
-                <div class="dd-formfoot">
-                  <p class="dd-hint" id="dd-hint">One or two sentences works best.</p>
+                <div class="dd-formhead">
+                  <label class="dd-label" for="dd-input" id="dd-round-label" tabindex="-1"></label>
                   <p class="dd-count" id="dd-count">0/400</p>
                 </div>
-                <div class="cta-row">
-                  <button type="submit" class="btn btn-primary" id="dd-send" disabled>Send argument</button>
+                <div class="dd-box" id="dd-box">
+                  <textarea class="dd-input" id="dd-input" rows="2" maxlength="400" aria-describedby="dd-hint dd-count" autocomplete="off" spellcheck="true" enterkeyhint="send"></textarea>
+                  <button type="submit" class="dd-send" id="dd-send" disabled><span class="dd-send-text">Send argument</span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 </div>
+                <p class="dd-hint" id="dd-hint">One or two sentences works best.</p>
               </form>
-              <div class="cta-row dd-finish" id="dd-finish" hidden>
+              <div class="dd-finish" id="dd-finish" hidden>
                 <button type="button" class="btn btn-primary" id="dd-see-result">See your result</button>
               </div>
-              <p class="sr-only" id="dd-live" aria-live="polite"></p>
             </div>
           </div>
+          <div class="dd-after dd-earlier" id="dd-earlier" hidden>
+            <h2 class="dd-earlier-title">Earlier rounds</h2>
+            <ol class="dd-rows" id="dd-thread"></ol>
+          </div>
+          <p class="sr-only" id="dd-live" aria-live="polite"></p>
+        </div>
 
-          <!-- The result. -->
-          <div class="dd-view" id="dd-done" hidden>
-            <div class="dd-card dd-done">
+        <!-- The result. -->
+        <div class="dd-view dd-done" id="dd-done" hidden>
+          <div class="dd-floor dd-floor--done">
+            <div class="dd-them">
               <p class="eyebrow" id="dd-done-eyebrow"></p>
-              <h2 class="dd-score" id="dd-score-heading" tabindex="-1"><span id="dd-score"></span><span class="dd-score-of">/100</span></h2>
               <ol class="dd-tiles dd-tiles--big" id="dd-done-tiles" aria-label="Your five tiles"></ol>
+              <div class="dd-scoreline">
+                <h2 class="dd-score" id="dd-score-heading" tabindex="-1"><span class="dd-score-n" id="dd-score" aria-hidden="true"></span><span class="dd-score-of" aria-hidden="true">/100</span></h2>
+                <div class="dd-slot dd-slot--done" data-merc-slot></div>
+              </div>
+            </div>
+            <div class="dd-you">
               <dl class="dd-coach">
                 <div><dt>You did well</dt><dd id="dd-well"></dd></div>
                 <div><dt>Try tomorrow</dt><dd id="dd-try"></dd></div>
               </dl>
-              <p class="dd-streak" id="dd-streak"></p>
-              <p class="dd-next" id="dd-next">Next debate in <time id="dd-countdown"></time></p>
-              <div class="cta-row" id="dd-play-today" hidden><button type="button" class="btn btn-secondary" id="dd-play-today-btn">Play today's debate</button></div>
-              <div class="cta-row dd-share-row">
+              <div class="dd-when">
+                <p class="dd-streak" id="dd-streak"></p>
+                <p class="dd-next" id="dd-next">Next debate in <time id="dd-countdown"></time></p>
+              </div>
+              <div class="dd-again" id="dd-play-today" hidden><button type="button" class="btn btn-secondary" id="dd-play-today-btn">Play today's debate</button></div>
+              <div class="dd-share-row">
                 <button type="button" class="btn btn-primary" id="dd-share">Share result</button>
                 <button type="button" class="btn btn-secondary" id="dd-copy">Copy result</button>
                 <button type="button" class="btn btn-secondary" id="dd-image">Share image</button>
               </div>
               <p class="dd-status" id="dd-share-status" role="status"></p>
-              <details class="dd-more">
-                <summary>Your stats</summary>
-                <dl class="dd-stats" id="dd-stats"></dl>
-              </details>
-              <details class="dd-more">
-                <summary>Read your debate</summary>
-                <ol class="dd-thread" id="dd-done-thread"></ol>
-              </details>
-              <p class="fineprint">Want more of Merc? <a href="/get">Get Mercurius on the App Store</a>.</p>
             </div>
           </div>
+          <div class="dd-after">
+            <details class="dd-more">
+              <summary>Your stats</summary>
+              <dl class="dd-stats" id="dd-stats"></dl>
+            </details>
+            <details class="dd-more">
+              <summary>Read your debate</summary>
+              <ol class="dd-thread" id="dd-done-thread"></ol>
+            </details>
+            <p class="fineprint">Want more of Merc? <a href="/get">Get Mercurius on the App Store</a>.</p>
+          </div>
         </div>
-
-        <div class="dd-erase" id="dd-erase-row" hidden>
-          <button type="button" class="dd-erase-btn" id="dd-erase">Delete my data</button>
-        </div>
-        <p class="dd-status dd-erase-status" id="dd-erase-status" role="status"></p>
       </div>
+
+      <div class="dd-erase" id="dd-erase-row" hidden>
+        <button type="button" class="dd-erase-btn" id="dd-erase">Delete my data</button>
+      </div>
+      <p class="dd-status dd-erase-status" id="dd-erase-status" role="status"></p>
     </section>
   </main>
 
@@ -233,6 +299,7 @@
         <ul>
           <li><a href="/features.html">Features</a></li>
           <li><a href="/modes.html">Modes</a></li>
+          <li><a href="/debate.html" aria-current="page">Daily Debate</a></li>
           <li><a href="/how-it-works.html">How it works</a></li>
           <li><a href="/audience.html">Who it's for</a></li>
           <li><a href="/trust.html">Responsibility</a></li>
@@ -247,6 +314,6 @@
   </footer>
 
   <script src="/script.js?v=12" defer></script>
-  <script src="/debate.js?v=2" defer></script>
+  <script src="/debate.js?v=4" defer></script>
 </body>
 </html>
