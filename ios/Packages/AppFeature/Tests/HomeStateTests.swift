@@ -25,10 +25,11 @@ struct HomeStateTests {
 
     /// Home as the iPhone builds it: an unpassed check doesn't hold it.
     private func build(_ store: CurriculumProgressStore, streak: Int = 0,
+                       savedToday: Bool = false,
                        lastChat: HomeState.LastChat? = nil,
                        track: CurriculumTrack = .deepDive) -> HomeState {
-        HomeState.build(streak: streak, progress: store, track: track, lastChat: lastChat,
-                        movesPastPendingCheck: true, now: now, calendar: calendar)
+        HomeState.build(streak: streak, streakSavedToday: savedToday, progress: store, track: track,
+                        lastChat: lastChat, movesPastPendingCheck: true, now: now, calendar: calendar)
     }
 
     private var unit1: CurriculumFeature.Unit { MercuriusCurriculum.units[0] }
@@ -168,6 +169,47 @@ struct HomeStateTests {
                 == "Day 4 — let's keep your streak alive! Your first lesson is ready when you are.")
         #expect(build(makeStore(), streak: 1).greeting(hour: 9).hasPrefix("Good morning!"))
         #expect(build(makeStore(), streak: -3).streak == 0)
+    }
+
+    @Test("Today saved: Merc says so instead of asking for today again")
+    func savedTodayGreeting() {
+        #expect(build(makeStore(), streak: 4, savedToday: true).greeting(hour: 9)
+                == "Day 4 — today's streak is saved. Your first lesson is ready when you are.")
+        // Not saved yet: as before.
+        #expect(build(makeStore(), streak: 4, savedToday: false).greeting(hour: 9)
+                == "Day 4 — let's keep your streak alive! Your first lesson is ready when you are.")
+    }
+
+    @Test("Day 1, not yet saved today: the hello and the next stop, then the Day-1 stake")
+    func dayOneStake() {
+        #expect(build(makeStore(), streak: 1).greeting(hour: 9)
+                == "Good morning! Your first lesson is ready when you are. One chat or lesson today makes it a 2-day streak.")
+        // Resuming: the welcome-back line first, the stake after it.
+        let store = makeStore()
+        store.markOpened(unit1.lessons[0].id)
+        #expect(build(store, streak: 1).greeting(hour: 15)
+                == "Welcome back! Let's pick up “\(unit1.lessons[0].title)”. One chat or lesson today makes it a 2-day streak.")
+    }
+
+    @Test("Day 1 already saved today, and no streak: the greeting is unchanged")
+    func dayOneSavedAndZeroUnchanged() {
+        #expect(build(makeStore(), streak: 1, savedToday: true).greeting(hour: 9)
+                == "Good morning! Your first lesson is ready when you are.")
+        #expect(build(makeStore(), streak: 0).greeting(hour: 9)
+                == "Good morning! Your first lesson is ready when you are.")
+        // A saved flag without a streak (a stale cache) changes nothing.
+        #expect(build(makeStore(), streak: 0, savedToday: true).greeting(hour: 9)
+                == "Good morning! Your first lesson is ready when you are.")
+    }
+
+    @Test("Basics: no streak, no saved line, no stake")
+    func basicsIgnoresTheSave() {
+        for (streak, saved) in [(1, false), (1, true), (5, true), (5, false)] {
+            let state = build(makeStore(), streak: streak, savedToday: saved, track: .basics)
+            #expect(!state.streakSavedToday)
+            #expect(state.streak == 0)
+            #expect(state.greeting(hour: 9) == "Good morning. Your first Basics lesson is ready when you are.")
+        }
     }
 
     @Test("The streak no longer hides where to go: it joins each line, in place of the hello")

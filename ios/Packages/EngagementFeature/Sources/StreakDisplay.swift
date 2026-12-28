@@ -6,11 +6,16 @@ import Foundation
 /// an invitation instead.
 struct StreakDisplay: Equatable {
     static let startMessage = "Start your streak today — one lesson does it"
+    static let savedTodayMessage = "Today's saved. See you tomorrow."
 
     let count: Int
+    /// The streak was already confirmed today: today's chat or lesson is
+    /// done, so the hero stops asking for one.
+    let savedToday: Bool
 
-    init(count: Int) {
+    init(count: Int, savedToday: Bool = false) {
         self.count = max(0, count)
+        self.savedToday = savedToday
     }
 
     var isZero: Bool { count == 0 }
@@ -32,6 +37,7 @@ struct StreakDisplay: Equatable {
 
     /// The Progress hero's line under the flame.
     var heroMessage: String {
+        if count >= 1 && savedToday { return Self.savedTodayMessage }
         switch count {
         case 0: return Self.startMessage
         case 1: return "You're on the board. Come back tomorrow to keep it going."

@@ -126,15 +126,20 @@ struct GreetingBubbleTests {
         #expect(!bubble.shown.contains("first lesson"))
     }
 
-    @Test("A late streak seed: Merc names the streak; a streak of 1 changes nothing he says")
+    @Test("A late streak seed: Merc names the streak; a 1-day streak saved today changes nothing he says")
     func lateStreakSeed() {
         let store = makeStore()
         store.markCompleted(MercuriusCurriculum.units[0].lessons[0].id)
         var bubble = GreetingBubble()
         bubble.showWhole(HomeState.build(streak: 0, progress: store).greeting(hour: 15))
 
+        let oneSaved = HomeState.build(streak: 1, streakSavedToday: true, progress: store).greeting(hour: 15)
+        #expect(bubble.follow(oneSaved, bubbleShown: true) == .none)
+
+        // Day 1 from an earlier day, not yet saved today: the stake joins the line.
         let one = HomeState.build(streak: 1, progress: store).greeting(hour: 15)
-        #expect(bubble.follow(one, bubbleShown: true) == .none)
+        #expect(bubble.follow(one, bubbleShown: true) == .crossfade)
+        #expect(bubble.shown == "Good afternoon! Your next lesson is waiting. One chat or lesson today makes it a 2-day streak.")
 
         let five = HomeState.build(streak: 5, progress: store).greeting(hour: 15)
         #expect(bubble.follow(five, bubbleShown: true) == .crossfade)
