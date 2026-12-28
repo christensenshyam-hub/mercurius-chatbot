@@ -160,7 +160,7 @@ test('the gate is the web app\'s: same constants and its wording, but for the ap
   // sidebar) are replaced by the founder-approved /debate wording (2026-12-20).
   const replaced = [
     ["Your messages, and anything you paste into the tools, are sent through our server to Anthropic's Claude to generate replies. Our server keeps your chat messages for 90 days.",
-      "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days."],
+      "Your arguments are sent through our server to Anthropic's Claude to score them and write Mars's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days."],
     ["There's no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together.",
       "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored."],
     ["Your chats are saved in this browser. On a shared computer, choose Delete my data in the sidebar when you're done.",
@@ -426,13 +426,12 @@ test('Mars reacts to the returned tile and nothing else, and cast.js draws every
   assert.doesNotMatch(main + js, /\bwinning\b|\blosing\b|health bar|\bHP\b|you're ahead/i);
 });
 
-test('the opponent is Mars, by name only; Merc is left in the approved consent line and nowhere else', () => {
+test('the opponent is Mars, by name only, in the consent line too; Merc is named nowhere', () => {
   // Words a student can meet: the page without its comments, and the script's strings.
   const words = page.replace(/<!--[\s\S]*?-->/g, '').replace(/og:image:alt"[^>]*>/, '');
   assert.doesNotMatch(words, /\bMerc\b/);
   const code = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  assert.deepEqual(code.match(/[^.]*\bMerc\b[^.]*\./g).map((x) => x.replace(/^[\s\S]*"/, '')),
-    ["Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies."]);
+  assert.doesNotMatch(code, /\bMerc\b/);
   assert.match(main, /<span class="dd-corner-who">Mars<\/span>/);
   assert.doesNotMatch(words + code, /Mars(?:\s*[·,:|(-]\s*|\s+the\s+)(?:Debate|debater|opponent|sparring)/i, 'no role after the name');
   assert.match(page, /name="description" content="One topic a day, five rounds against Mars\./);

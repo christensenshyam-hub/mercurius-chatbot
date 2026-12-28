@@ -477,7 +477,7 @@
       h('p', { text: `Come back when you're 13. This browser stays blocked for ${AGE_BLOCK_DAYS} days. Your age itself isn't saved. If it's a mistake, ask a teacher or parent.` })];
     if (step === 'disclosure') return [title('Before you start'), h('p', { text: "Here's exactly what happens with what you type." }),
       h('ul', { class: 'dd-glist' },
-        h('li', { text: "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days." }),
+        h('li', { text: "Your arguments are sent through our server to Anthropic's Claude to score them and write Mars's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days." }),
         h('li', { text: "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored." }),
         h('li', { text: "On a shared computer, choose Delete my data at the bottom of this page when you're done." })),
       h('p', null, h('a', { href: PRIVACY_URL, target: '_blank', rel: 'noopener noreferrer', text: 'Read the privacy policy' })),
