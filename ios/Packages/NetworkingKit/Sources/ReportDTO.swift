@@ -25,7 +25,7 @@ public enum ReportReason: String, Codable, CaseIterable, Sendable {
 ///
 /// - `surface`: `"chat"`, `"lesson"`, `"practice"` (Spec R2 Pass 2) or
 ///   `"card"` (a "Merc asks" question; a server from before it answers 400).
-/// - `mode`: the chat mode's raw value (≤ 32 chars).
+/// - `mode`: the chat mode's raw value, or `daily_debate` (≤ 32 chars).
 /// - `lessonId`: the curriculum lesson, on the lesson surface (≤ 64 chars).
 /// - `appVersion`: `CFBundleShortVersionString` (≤ 32 chars).
 /// - `itemId`: the practice item, on the practice surface (server-minted).

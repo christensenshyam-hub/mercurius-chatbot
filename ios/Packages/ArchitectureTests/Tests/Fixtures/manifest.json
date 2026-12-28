@@ -127,6 +127,20 @@
       }
     },
     {
+      "name" : "Arcade",
+      "settings" : [
+
+      ],
+      "targets" : [
+        "Arcade"
+      ],
+      "type" : {
+        "library" : [
+          "automatic"
+        ]
+      }
+    },
+    {
       "name" : "ChatFeature",
       "settings" : [
 
@@ -475,6 +489,59 @@
       "name" : "LessonPlayerTests",
       "packageAccess" : true,
       "path" : "LessonPlayer/Tests",
+      "resources" : [
+
+      ],
+      "settings" : [
+
+      ],
+      "type" : "test"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "DesignSystem",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "Arcade",
+      "packageAccess" : true,
+      "path" : "Arcade/Sources",
+      "resources" : [
+        {
+          "path" : "Page",
+          "rule" : {
+            "copy" : {
+
+            }
+          }
+        }
+      ],
+      "settings" : [
+
+      ],
+      "type" : "regular"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "Arcade",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "ArcadeTests",
+      "packageAccess" : true,
+      "path" : "Arcade/Tests",
       "resources" : [
 
       ],
@@ -1017,6 +1084,12 @@
         },
         {
           "byName" : [
+            "Arcade",
+            null
+          ]
+        },
+        {
+          "byName" : [
             "DailyDebateFeature",
             null
           ]
@@ -1095,6 +1168,12 @@
         {
           "byName" : [
             "StudyFeature",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "Arcade",
             null
           ]
         },
