@@ -483,53 +483,131 @@ struct LastActivityStoreTests {
 @MainActor
 @Suite("ReviewPromptStore")
 struct ReviewPromptStoreTests {
-    @Test("prompts exactly on the 3rd and 10th completion")
-    func thresholds() {
-        let store = ReviewPromptStore(defaults: freshDefaults("review"))
+    private let firstLaunch = UUID()
+    private let laterLaunch = UUID()
+
+    /// A store on a later launch than the one that first opened the app.
+    private func returningStore(
+        _ d: UserDefaults, version: String? = "2.3.3", reminderAsked: Bool = false
+    ) -> ReviewPromptStore {
+        _ = ReviewPromptStore(defaults: d, appVersion: version, launchId: firstLaunch,
+                              reminderAskedThisLaunch: { false })
+        return ReviewPromptStore(defaults: d, appVersion: version, launchId: laterLaunch,
+                                 reminderAskedThisLaunch: { reminderAsked })
+    }
+
+    @Test("the 3rd finished lesson is the first to earn an ask, and every later one does until it's used")
+    func earnsFromTheThirdLesson() {
+        let store = returningStore(freshDefaults("review"))
         #expect(store.completedLessons == 0)
-        var promptedAt: [Int] = []
-        for _ in 1...15 {
-            if store.recordCompletion() { promptedAt.append(store.completedLessons) }
-        }
-        #expect(promptedAt == [3, 10])
-        #expect(store.completedLessons == 15)
+        let earned = (1...5).map { _ in store.recordCompletion() }
+        #expect(earned == [false, false, true, true, true])
+        #expect(store.completedLessons == 5)
     }
 
-    @Test("the count and the used thresholds survive a new instance")
-    func persistsAcrossInstances() {
+    @Test("an ask is claimed once per app version")
+    func oncePerVersion() {
         let d = freshDefaults("review")
-        let first = ReviewPromptStore(defaults: d)
-        #expect(!first.recordCompletion())
-        #expect(!first.recordCompletion())
-        #expect(first.recordCompletion())            // 3rd
-        let second = ReviewPromptStore(defaults: d)
-        #expect(second.completedLessons == 3)
-        let prompts = (4...10).map { _ in second.recordCompletion() }
-        #expect(prompts == [false, false, false, false, false, false, true])   // 10th
-        let third = ReviewPromptStore(defaults: d)
-        #expect(third.completedLessons == 10)
-        #expect(!third.recordCompletion())
+        let store = returningStore(d)
+        for _ in 1...3 { store.recordCompletion() }
+        #expect(store.claimAsk(inLesson: false))
+        #expect(store.lastAskedVersion == "2.3.3")
+        #expect(!store.recordCompletion())                 // 4th: this version already asked
+        #expect(!store.claimAsk(inLesson: false))
+        #expect(store.decision(inLesson: false) == .skip(.alreadyAskedThisVersion))
+
+        let next = ReviewPromptStore(defaults: d, appVersion: "2.4.0", launchId: UUID(),
+                                     reminderAskedThisLaunch: { false })
+        #expect(next.recordCompletion())                   // a new version may ask again
+        #expect(next.claimAsk(inLesson: false))
+        #expect(next.lastAskedVersion == "2.4.0")
     }
 
-    @Test("a stale instance can't claim a threshold another instance already used")
+    @Test("a stale instance can't claim the ask another instance already used")
     func staleInstanceIsIdempotent() {
         let d = freshDefaults("review")
-        let a = ReviewPromptStore(defaults: d)
-        let b = ReviewPromptStore(defaults: d)       // created before a records anything
-        a.recordCompletion()
-        a.recordCompletion()
-        #expect(a.recordCompletion())                // count 3, prompted
-        #expect(!b.recordCompletion())               // count 4 — no second prompt
+        let a = returningStore(d)
+        let b = ReviewPromptStore(defaults: d, appVersion: "2.3.3", launchId: laterLaunch,
+                                  reminderAskedThisLaunch: { false })
+        for _ in 1...3 { a.recordCompletion() }
+        #expect(a.claimAsk(inLesson: false))
+        #expect(!b.recordCompletion())                     // count 4 — no second ask
+        #expect(!b.claimAsk(inLesson: false))
         #expect(b.completedLessons == 4)
     }
 
-    @Test("a threshold already marked as prompted is not prompted again")
-    func alreadyPromptedThreshold() {
+    @Test("the launch that first opened the app never asks; the next launch may")
+    func firstSession() {
+        let d = freshDefaults("review")
+        let first = ReviewPromptStore(defaults: d, appVersion: "2.3.3", launchId: firstLaunch,
+                                      reminderAskedThisLaunch: { false })
+        #expect(first.isFirstSession)
+        for _ in 1...3 { first.recordCompletion() }
+        #expect(first.decision(inLesson: false) == .skip(.firstSession))
+        #expect(!first.claimAsk(inLesson: false))
+        #expect(first.lastAskedVersion == nil)             // the budget is untouched
+
+        let again = ReviewPromptStore(defaults: d, appVersion: "2.3.3", launchId: firstLaunch,
+                                      reminderAskedThisLaunch: { false })
+        #expect(again.isFirstSession)                      // same launch, another instance
+
+        let later = ReviewPromptStore(defaults: d, appVersion: "2.3.3", launchId: laterLaunch,
+                                      reminderAskedThisLaunch: { false })
+        #expect(!later.isFirstSession)
+        #expect(later.claimAsk(inLesson: false))
+    }
+
+    @Test("an install that already finished lessons isn't in its first session")
+    func upgradedInstallIsNotNew() {
         let d = freshDefaults("review")
         d.set(2, forKey: "review.completedLessons")
+        let store = ReviewPromptStore(defaults: d, appVersion: "2.3.3", launchId: firstLaunch,
+                                      reminderAskedThisLaunch: { false })
+        #expect(!store.isFirstSession)
+        #expect(store.recordCompletion())                  // 3rd
+        #expect(store.claimAsk(inLesson: false))
+    }
+
+    @Test("an install that was asked under the old budget isn't in its first session")
+    func legacyPromptedInstallIsNotNew() {
+        let d = freshDefaults("review")
         d.set([3], forKey: "review.promptedCounts")
-        let store = ReviewPromptStore(defaults: d)
-        #expect(!store.recordCompletion())
-        #expect(store.completedLessons == 3)
+        let store = ReviewPromptStore(defaults: d, appVersion: "2.3.3", launchId: firstLaunch,
+                                      reminderAskedThisLaunch: { false })
+        #expect(!store.isFirstSession)
+    }
+
+    @Test("no ask on a launch that asked about reminders, nor mid-lesson")
+    func reminderAndLessonBlock() {
+        let d = freshDefaults("review")
+        let store = returningStore(d, reminderAsked: true)
+        for _ in 1...3 { store.recordCompletion() }
+        #expect(store.decision(inLesson: false) == .skip(.reminderAskedThisLaunch))
+        #expect(!store.claimAsk(inLesson: false))
+
+        let quiet = ReviewPromptStore(defaults: d, appVersion: "2.3.3", launchId: UUID(),
+                                      reminderAskedThisLaunch: { false })
+        #expect(!quiet.claimAsk(inLesson: true))
+        #expect(quiet.lastAskedVersion == nil)
+        #expect(quiet.claimAsk(inLesson: false))
+    }
+
+    @Test("without a readable version there's no ask")
+    func unknownVersion() {
+        let store = returningStore(freshDefaults("review"), version: nil)
+        for _ in 1...3 { #expect(!store.recordCompletion()) }
+        #expect(!store.claimAsk(inLesson: false))
+    }
+
+    @Test("the count survives a new instance")
+    func persistsAcrossInstances() {
+        let d = freshDefaults("review")
+        let first = returningStore(d)
+        first.recordCompletion()
+        first.recordCompletion()
+        let second = ReviewPromptStore(defaults: d, appVersion: "2.3.3", launchId: UUID(),
+                                       reminderAskedThisLaunch: { false })
+        #expect(second.completedLessons == 2)
+        #expect(second.recordCompletion())
     }
 }

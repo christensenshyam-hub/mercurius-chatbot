@@ -11,8 +11,8 @@ import NetworkingKit
 ///   the progress nudges while that flag is on.
 /// - Privacy: the session ID with Copy, Delete my data & start over, and
 ///   Privacy choices (the disclosure and withdrawing consent).
-/// - About: the version, How Mercurius teaches, Help & FAQ, Send feedback,
-///   support, terms and the privacy policy.
+/// - About: the version, How Mercurius teaches, Share / Rate Mercurius,
+///   Help & FAQ, Send feedback, support, terms and the privacy policy.
 public struct MacSettingsWindowView: View {
     @State private var model: SettingsViewModel
     private let onShowHowItTeaches: () -> Void
@@ -179,6 +179,29 @@ public struct MacSettingsWindowView: View {
                 Text("Mercurius AI is an AI literacy tutor — built to help you think critically about AI, not think for you.")
                     .foregroundStyle(Night.ink3)
             }
+            Section {
+                ShareLink(
+                    item: AppStoreLinks.listing,
+                    subject: Text(AppStoreLinks.shareTitle),
+                    message: Text(AppStoreLinks.shareMessage)
+                ) {
+                    HStack {
+                        Text(AppStoreLinks.shareRowTitle)
+                        Spacer()
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.caption)
+                            .foregroundStyle(Night.ink3)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(BrandColor.accentText)
+                .macPointingHand()
+                .accessibilityIdentifier("settings.shareApp")
+                link(AppStoreLinks.rateRowTitle, AppStoreLinks.writeReview.absoluteString)
+                    .accessibilityIdentifier("settings.rateApp")
+            }
             Section("Help") {
                 link("Help & FAQ", "https://trymercurius.com/support")
                 link("Send Feedback", "https://trymercurius.com/feedback")
@@ -192,7 +215,7 @@ public struct MacSettingsWindowView: View {
         }
         .formStyle(.grouped)
         .nightSettingsPane()
-        .frame(height: 520)
+        .frame(height: 620)
     }
 
     @ViewBuilder

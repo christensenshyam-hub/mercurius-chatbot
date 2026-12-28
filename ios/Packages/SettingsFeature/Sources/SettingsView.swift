@@ -11,6 +11,7 @@ import UIKit
 /// Sections (no Appearance: the app is dark only, `BrandAppearance`):
 /// - Session — full, copyable session id + "Delete my data & start over"
 /// - Privacy — pushes `PrivacyChoicesView` (disclosure + withdraw consent)
+/// - Share Mercurius / Rate Mercurius — the App Store listing (`AppStoreLinks`)
 /// - About — version, "How Mercurius teaches", feedback / policy / support links
 public struct SettingsView: View {
     @State private var model: SettingsViewModel
@@ -49,6 +50,7 @@ public struct SettingsView: View {
                     }
                     sessionSection
                     privacySection
+                    shareSection
                     aboutSection
                 }
                 // Night's lit surface for the rows: the system's neutral grey
@@ -242,6 +244,27 @@ public struct SettingsView: View {
         } footer: {
             Text("Where your messages go, and how to withdraw consent.")
                 .nightSectionCaption()
+        }
+    }
+
+    /// Share the App Store listing, or open its write-a-review page. Both
+    /// hand off to the system (the share sheet, the App Store); nothing is
+    /// recorded.
+    private var shareSection: some View {
+        Section {
+            ShareLink(
+                item: AppStoreLinks.listing,
+                subject: Text(AppStoreLinks.shareTitle),
+                message: Text(AppStoreLinks.shareMessage)
+            ) {
+                Text(AppStoreLinks.shareRowTitle)
+            }
+            .foregroundStyle(BrandColor.accentText)
+            .accessibilityIdentifier("settings.shareApp")
+
+            Link(AppStoreLinks.rateRowTitle, destination: AppStoreLinks.writeReview)
+                .foregroundStyle(BrandColor.accentText)
+                .accessibilityIdentifier("settings.rateApp")
         }
     }
 
