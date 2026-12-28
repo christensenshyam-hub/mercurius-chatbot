@@ -486,7 +486,7 @@ never computes the puzzle number, the score or the streak.
   replaces the web app's three disclosure lines that don't fit it (tools,
   chats saved in this browser, a sidebar) and its paused line:
   "Your arguments are sent through our server to Anthropic's Claude to score
-  them and write Merc's replies. Our server keeps your debate messages for 90
+  them and write Mars's replies. Our server keeps your debate messages for 90
   days, and your side, tiles and score for 400 days." / "There's no account.
   Mercurius uses an anonymous ID stored in this browser to keep your debates
   together. Your device's time zone is sent so a new debate starts at your
@@ -522,7 +522,7 @@ never computes the puzzle number, the score or the streak.
   Mars thinks, then becomes that round's tile.
 - **Mars is the opponent the page draws and names**, by name only, as in the app
   (founder, 2026-12-24). Merc is still the site's and the app's own character, and
-  the server's: the approved consent line ("write Merc's replies"), the privacy
+  the server's: the privacy
   page and some server strings (`RESTING_COPY`, `FALLBACK_REASON`, the coaching
   fallback, `in_flight`) still say Merc. Those need the founder's or the server's
   change, not this page's. That is why the page's own title over the resting
