@@ -184,11 +184,11 @@ public struct LessonCompleteOverlay: View {
 
                 VStack(spacing: BrandSpacing.xs) {
                     Text("Nailed it!")
-                        .font(.system(size: headlineSize, weight: .black, design: .rounded))
+                        .font(.system(size: headlineSize, weight: .black, design: .playful))
                         .foregroundStyle(BrandColor.successText)
                         .multilineTextAlignment(.center)
                     Text("Lesson complete · \(lessonTitle)")
-                        .font(.system(size: subtitleSize, weight: .bold, design: .rounded))
+                        .font(.system(size: subtitleSize, weight: .bold, design: .playful))
                         .foregroundStyle(BrandColor.textSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -270,12 +270,12 @@ public struct LessonCompleteOverlay: View {
 
             VStack(spacing: BrandSpacing.xs) {
                 Text(BasicsCopy.headline)
-                    .font(.system(size: headlineSize, weight: .black, design: .rounded))
+                    .font(.system(size: headlineSize, weight: .black, design: .playful))
                     .foregroundStyle(BrandColor.successText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(lessonTitle)
-                    .font(.system(size: subtitleSize, weight: .bold, design: .rounded))
+                    .font(.system(size: subtitleSize, weight: .bold, design: .playful))
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -375,7 +375,7 @@ public struct LessonCompleteOverlay: View {
             // Set like the lesson flow's other eyebrows (heavy rounded; the
             // KEY IDEA / EXAMPLE cards' tracking).
             Text("UP NEXT")
-                .font(.system(size: eyebrowSize, weight: .heavy, design: .rounded))
+                .font(.system(size: eyebrowSize, weight: .heavy, design: .playful))
                 .tracking(1.2)
                 .foregroundStyle(BrandColor.accentText)
             Text(label)
@@ -561,7 +561,7 @@ private struct GhostLinkStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(BrandColor.accentText)
-            .background(configuration.isPressed ? BrandColor.accent.opacity(0.15) : Color.clear)
+            .background(configuration.isPressed ? BrandColor.accentWash(0.15) : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .animation(reduceMotion ? nil : .interactiveSpring(response: 0.25, dampingFraction: 0.8),

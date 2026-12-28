@@ -13,6 +13,7 @@ public struct FirstLightView: View {
     private let header: CGRect?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
     @State private var isLeaving = false
 
     /// `header`: Merc's art box on the screen below, or nil if he isn't on it.
@@ -104,8 +105,10 @@ public struct FirstLightView: View {
         return MercFrames(runs: run.isPlaying) {
             let now = run.time(of: duration)
             FirstLightPicture(page: page, time: now) { words }
-                .onChange(of: now >= 7.75) { _, leaves in
-                    if leaves { withAnimation(.easeOut(duration: 0.16)) { isLeaving = true } }
+                .onChange(of: now >= skipLeaves) { _, leaves in
+                    guard leaves else { return }
+                    run.dawn()
+                    withAnimation(.easeOut(duration: 0.16)) { isLeaving = true }
                 }
                 .onChange(of: now >= duration) { _, isOver in
                     if isOver { run.finish(.played) }
@@ -126,6 +129,10 @@ public struct FirstLightView: View {
         #endif
     }
 
+    /// Skip is white like the other words, so on a white page it goes with the
+    /// night; on a dark one it stays until the page is there.
+    private var skipLeaves: TimeInterval { look == .white ? 7.15 : 7.75 }
+
     private var skip: some View {
         Button {
             run.finish(.skipped)
@@ -141,6 +148,7 @@ public struct FirstLightView: View {
         .opacity(isLeaving ? 0.02 : 1)
         .padding(.trailing, BrandSpacing.xs)
         .accessibilityIdentifier("firstLight.skip")
+        .brandLook(.night)
     }
 }
 
@@ -179,12 +187,14 @@ struct FirstLightPicture<Words: View>: View {
     let page: FirstLightPage
     let time: TimeInterval
     @ViewBuilder let words: Words
+    @Environment(\.brandLook) private var look
 
     var body: some View {
         let stage = page.stage, frame = FirstLight.frame(time, stage), s = stage.scale
         ZStack(alignment: .topLeading) {
             FirstLightSky(stage: stage, time: time).opacity(frame.scenery > 0 ? 1 : 0)
-            BrandColor.background.opacity(frame.scenery > 0 ? 1 - frame.scenery : frame.cover)
+            // The page's own colour: the night goes into the screen below.
+            BrandColor.background.brandLook(look).opacity(frame.scenery > 0 ? 1 - frame.scenery : frame.cover)
             FirstLightAir(stage: stage).equatable().opacity(frame.air)
             // The light is the dot: the i has no other.
             page.wordmark.letters.fill(BrandColor.text)
@@ -202,5 +212,7 @@ struct FirstLightPicture<Words: View>: View {
             FirstLightCast(layer: .inFront, stage: stage, frame: frame)
         }
         .frame(width: stage.size.width, height: stage.size.height, alignment: .topLeading)
+        // A night scene in every look: its words stay light.
+        .brandLook(.night)
     }
 }

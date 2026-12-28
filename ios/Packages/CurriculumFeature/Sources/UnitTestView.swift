@@ -9,6 +9,7 @@ import DesignSystem
 /// `CrisisSupportView`: no grade, no score, no retake.
 public struct UnitTestView: View {
     @State private var model: UnitTestViewModel
+    @Environment(\.brandLook) private var look
     @State private var reportedMastery = false
     @State private var merc = MercMotion(isOffstage: true)
     #if os(macOS)
@@ -239,6 +240,8 @@ public struct UnitTestView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BrandColor.surface)
         .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+        // An edge on white only, where the card and the page are one colour.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
         .id(question.id)
     }
 
@@ -263,6 +266,8 @@ public struct UnitTestView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(BrandColor.surface)
                 .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+                // An edge on white only, where the card and the page are one colour.
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
 
             TextEditor(text: Binding(get: { model.defenseAnswer }, set: { model.defenseAnswer = $0 }))
                 .font(BrandFont.body)
@@ -284,11 +289,11 @@ public struct UnitTestView: View {
                 }
                 .accessibilityLabel("Your written answer")
                 .padding(BrandSpacing.sm)
-                .background(BrandColor.surfaceElevated)
+                .background(look == .white ? BrandColor.surface : BrandColor.surfaceElevated)
                 .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
                 .overlay(
                     RoundedRectangle(cornerRadius: BrandRadius.md)
-                        .stroke(BrandColor.border, lineWidth: 1)
+                        .stroke(BrandColor.controlEdge, lineWidth: 1)
                 )
                 .disabled(model.isGrading)
 
@@ -366,6 +371,8 @@ public struct UnitTestView: View {
             .frame(maxWidth: .infinity)
             .background(BrandColor.surface)
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+            // An edge on white only, where the card and the page are one colour.
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
 
             if passed, let masteryAccessory {
                 masteryAccessory
@@ -438,7 +445,7 @@ public struct UnitTestView: View {
         Button(action: action) {
             Text(title)
                 .font(BrandFont.bodyEmphasized)
-                .foregroundStyle(enabled ? Color.white : BrandColor.textSecondary)
+                .foregroundStyle(enabled ? BrandColor.onAccent : BrandColor.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, BrandSpacing.md)
                 .padding(.vertical, BrandSpacing.sm)

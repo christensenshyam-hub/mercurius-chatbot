@@ -46,11 +46,13 @@ struct StudySessionView: View {
         .onDisappear { model.leave() }
         .onReturnToApp { await model.returnedToForeground() }
         .announcing(model.arrival)
-        .confirmationDialog(StudyCopy.leaveTitle, isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button("Leave", role: .destructive) { close() }
-            Button("Keep going", role: .cancel) {}
-        } message: {
-            Text(model.losesCheckedAnswers ? StudyCopy.leaveUnsaved : StudyCopy.leaveTransient)
+        .brandPrompts {
+            $0.confirmationDialog(StudyCopy.leaveTitle, isPresented: $confirmLeave, titleVisibility: .visible) {
+                Button("Leave", role: .destructive) { close() }
+                Button("Keep going", role: .cancel) {}
+            } message: {
+                Text(model.losesCheckedAnswers ? StudyCopy.leaveUnsaved : StudyCopy.leaveTransient)
+            }
         }
         #if os(iOS)
         // An answer in progress is never lost to a stray swipe.
@@ -180,6 +182,8 @@ struct StudySessionView: View {
                 ReportProblemMenu(hint: "Tell us this question looks wrong. It won't count.", onReport: { report($0, explanation: false) })
             }
         }
+        // A report changes colour only (docs/white-ui/PLAN.md §2.5).
+        .brandButtonShape(state.reported ? .classic : .standard)
     }
 
     private var testNavigation: some View {
@@ -361,7 +365,7 @@ struct StudyReviewRow: View {
         .padding(BrandSpacing.sm)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.controlEdge, lineWidth: 1))
         .contentShape(Rectangle())
     }
 }

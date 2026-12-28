@@ -36,7 +36,7 @@ struct CommitPromptView: View {
                     .padding(.vertical, BrandSpacing.sm)
                     .padding(.horizontal, BrandSpacing.md)
                     .frame(minHeight: 44)
-                    .overlay(Capsule().strokeBorder(BrandColor.accent.opacity(0.4), lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)

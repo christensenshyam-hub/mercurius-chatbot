@@ -33,6 +33,7 @@ struct EmptyChatView: View {
     let onSuggestion: (String) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
 
     #if os(macOS)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -187,7 +188,8 @@ struct EmptyChatView: View {
     /// Branded intro coach — Merc, the tutor, greeting the learner.
     private func intro(width: CGFloat) -> some View {
         // The largest text needs the room, as a short screen does.
-        let lake = performer == .luna && !dynamicTypeSize.isAccessibilitySize ? width : nil
+        // Her lake is a night scene: not on a white page.
+        let lake = performer == .luna && look != .white && !dynamicTypeSize.isAccessibilitySize ? width : nil
         return VStack(spacing: BrandSpacing.md) {
             mascot(size: MercSpec.artHeight(.landing), lake: lake)
                 .padding(.top, lake == nil ? 0 : BrandSpacing.lg)
@@ -245,7 +247,7 @@ struct EmptyChatView: View {
         if let merc {
             let place = Color.clear
                 .frame(width: size * 160 / 180, height: size)
-                .mercSpot(.home, fit: .fill)
+                .mercSpot(.home, fit: .fill, hasFloor: lake == nil)
             Group {
                 if let lake { place.standsAtLunaLake(width: lake, isWholePage: lake <= LunaLake.maxWidth) } else { place.background { MercGlow(height: size) } }
             }
@@ -261,7 +263,7 @@ struct EmptyChatView: View {
     private var greeting: some View {
         Text(performer == .luna ? "Hi, I'm Luna"
             : theirs?.title ?? lead?.title ?? (answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc"))
-            .font(.system(.title2, design: .rounded).weight(.heavy))
+            .font(.system(.title2, design: .playful).weight(.heavy))
             .foregroundStyle(BrandColor.text)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
@@ -290,6 +292,8 @@ private struct SuggestionButton: View {
             .frame(minHeight: 44)
             .background(BrandColor.surface)
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+            // An edge on white only, where the card and the page are one colour.
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0), lineWidth: 1))
             .macHoverHighlight(cornerRadius: BrandRadius.md)
         }
         .buttonStyle(.plain)

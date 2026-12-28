@@ -9,6 +9,9 @@ public struct ArcadeScreen: View {
     /// The page's own edge colour, so nothing shows between the two.
     static let margin = UIColor(red: 0x08 / 255, green: 0x0D / 255, blue: 0x24 / 255, alpha: 1)
     private static let barHeight: CGFloat = 44
+    /// `BrandFont.roundedHeadline` as it is at night: in the white app it has
+    /// the plain design, and this screen stays dark.
+    private static let headline = Font.system(.headline, design: .rounded, weight: .semibold)
 
     private let doneLabel: String
     private let onFinish: (ArcadeResult) -> Void
@@ -51,6 +54,8 @@ public struct ArcadeScreen: View {
         .onChange(of: session.isMuted) { _, muted in isMuted = muted }
         .onChange(of: session.playsMusic) { _, music in isMusicOff = !music }
         .accessibilityAction(.escape, onDone)
+        // The page is navy in either look.
+        .brandLook(.night)
         .preferredColorScheme(.dark)
         // Merc's place, whichever chat it was opened over.
         .brandScreen(.merc)
@@ -62,7 +67,7 @@ public struct ArcadeScreen: View {
             Spacer()
             Button(action: onDone) {
                 Text("Done")
-                    .font(BrandFont.roundedHeadline)
+                    .font(Self.headline)
                     .foregroundStyle(BrandColor.accentText)
                     .padding(.horizontal, BrandSpacing.lg)
                     .frame(minWidth: 44, minHeight: Self.barHeight)
@@ -80,7 +85,7 @@ public struct ArcadeScreen: View {
     private var failure: some View {
         VStack(spacing: BrandSpacing.md) {
             Text("The Arcade didn’t load.")
-                .font(BrandFont.roundedHeadline)
+                .font(Self.headline)
                 .foregroundStyle(BrandColor.text)
             DuoButton("Try again", style: .primary) {
                 session.restart()

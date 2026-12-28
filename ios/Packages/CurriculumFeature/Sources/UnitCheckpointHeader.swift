@@ -11,29 +11,31 @@ struct UnitCheckpointHeader: View {
     let total: Int
     let mastered: Bool
 
+    @Environment(\.brandLook) private var look
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("UNIT \(unit.number)")
-                .font(.system(.caption, design: .rounded, weight: .heavy))
+                .font(.system(.caption, design: look == .white ? .default : .rounded, weight: .heavy))
                 .tracking(1.2)
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(BrandColor.onAccent.opacity(look == .white ? 1 : 0.85))
 
             Text(unit.title)
                 .font(BrandFont.roundedTitle)
-                .foregroundStyle(.white)
+                .foregroundStyle(BrandColor.onAccent)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: BrandSpacing.sm) {
                 Text("\(completed) / \(total) lessons")
                     .font(BrandFont.roundedCaption)
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(BrandColor.onAccent.opacity(look == .white ? 1 : 0.9))
                 if mastered {
                     Label("Mastered", systemImage: "rosette")
                         .font(BrandFont.roundedCaption)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(BrandColor.onAccent)
                         .padding(.horizontal, BrandSpacing.sm)
                         .padding(.vertical, 2)
-                        .background(.white.opacity(0.22), in: Capsule())
+                        .background(BrandColor.onAccent.opacity(0.22), in: Capsule())
                 }
             }
             .padding(.top, 2)

@@ -236,6 +236,8 @@ public struct PracticeView: View {
             BrandButton(Self.replacementLabel, style: .primary) { Task { await model.next() } }
             BrandButton("Done", style: .ghost, action: dismissAction)
         }
+        // A report changes colour only (docs/white-ui/PLAN.md §2.5).
+        .brandButtonShape(.classic)
     }
 
     @ViewBuilder

@@ -61,6 +61,8 @@ struct UnitTestOptionRow: View {
     let state: UnitTestOptionState
     let onSelect: () -> Void
 
+    @Environment(\.brandLook) private var look
+
     var body: some View {
         Button(action: onSelect) {
             HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
@@ -122,18 +124,21 @@ struct UnitTestOptionRow: View {
         }
     }
 
+    /// White with an edge on white, where a grey fill reads as switched off.
+    private var openFill: Color { look == .white ? BrandColor.surface : BrandColor.surfaceElevated }
+
     private var background: Color {
         switch state.grade {
-        case .open:                         return state.isSelected ? BrandColor.accent.opacity(0.18) : BrandColor.surfaceElevated
-        case .correctPick, .correctAnswer:  return BrandColor.success.opacity(0.18)
-        case .wrongPick:                    return BrandColor.error.opacity(0.15)
-        case .other:                        return BrandColor.surfaceElevated
+        case .open:                         return state.isSelected ? BrandColor.accentWash(0.18) : openFill
+        case .correctPick, .correctAnswer:  return BrandColor.successWash(0.18)
+        case .wrongPick:                    return BrandColor.errorWash(0.15)
+        case .other:                        return openFill
         }
     }
 
     private var borderColor: Color {
         switch state.grade {
-        case .open:                         return state.isSelected ? BrandColor.accent : BrandColor.border
+        case .open:                         return state.isSelected ? BrandColor.accent : BrandColor.controlEdge
         case .correctPick, .correctAnswer:  return BrandColor.success
         case .wrongPick:                    return BrandColor.error
         case .other:                        return BrandColor.border

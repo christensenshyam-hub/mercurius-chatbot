@@ -41,14 +41,16 @@ struct PrivacyChoicesView: View {
         // sibling paths; keep the user here until the server has answered.
         .navigationBarBackButtonHidden(model.isDeleteInProgress)
 #endif
-        .alert(
-            "Withdraw consent?",
-            isPresented: $showWithdrawConfirm
-        ) {
-            Button("Cancel", role: .cancel) { }
-            Button("Withdraw", role: .destructive, action: withdraw)
-        } message: {
-            Text("This erases your chats, \(PrivacyDraftCopy.erased(studyAlso: studyAlso, showsStreak: model.showsStreak)) on this device and on our server, removes your anonymous ID, and shows the agreement again before you can chat. A new ID is made only if you agree again. This can't be undone.")
+        .brandPrompts {
+            $0.alert(
+                "Withdraw consent?",
+                isPresented: $showWithdrawConfirm
+            ) {
+                Button("Cancel", role: .cancel) { }
+                Button("Withdraw", role: .destructive, action: withdraw)
+            } message: {
+                Text("This erases your chats, \(PrivacyDraftCopy.erased(studyAlso: studyAlso, showsStreak: model.showsStreak)) on this device and on our server, removes your anonymous ID, and shows the agreement again before you can chat. A new ID is made only if you agree again. This can't be undone.")
+            }
         }
         .modifier(DeleteFailureAlert(
             message: $withdrawFailure,
@@ -110,6 +112,7 @@ struct PrivacyChoicesView: View {
                         Toggle(PrivacyDraftCopy.reviewToggle,
                                isOn: Binding(get: { reminders.isOn() }, set: { reminders.setOn($0) }))
                             .tint(BrandColor.accent)
+                            .brandSwitch()
                             .accessibilityIdentifier("settings.reviewReminders")
                     }
                 }
@@ -133,6 +136,7 @@ struct PrivacyChoicesView: View {
             Section {
                 Toggle(PrivacyDraftCopy.usageToggle, isOn: Binding(get: { usage.isOn() }, set: { usage.setOn($0) }))
                     .tint(BrandColor.accent)
+                    .brandSwitch()
                     .accessibilityIdentifier("settings.usageCounts")
             } header: {
                 Text(PrivacyDraftCopy.usageTitle)

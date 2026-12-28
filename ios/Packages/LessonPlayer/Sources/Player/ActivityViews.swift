@@ -539,7 +539,7 @@ struct OptionRow: View {
 
     private var stroke: Color {
         switch state {
-        case .idle: return BrandColor.border
+        case .idle: return BrandColor.controlEdge
         case .selected: return BrandColor.accent
         case .correctAnswer, .yourCorrectAnswer, .partOfAnswer: return BrandColor.success
         case .yourWrongAnswer: return BrandColor.error
@@ -549,9 +549,9 @@ struct OptionRow: View {
     private var background: Color {
         switch state {
         case .idle: return BrandColor.surface
-        case .selected: return BrandColor.accent.opacity(0.12)
-        case .correctAnswer, .yourCorrectAnswer, .partOfAnswer: return BrandColor.success.opacity(0.12)
-        case .yourWrongAnswer: return BrandColor.error.opacity(0.12)
+        case .selected: return BrandColor.accentWash(0.12)
+        case .correctAnswer, .yourCorrectAnswer, .partOfAnswer: return BrandColor.successWash(0.12)
+        case .yourWrongAnswer: return BrandColor.errorWash(0.12)
         }
     }
 }
@@ -620,6 +620,8 @@ struct HintList: View {
         .padding(BrandSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+        // An edge on white only, where the card and the page are one colour.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
     }
 }
 
@@ -627,6 +629,8 @@ struct FeedbackPanel: View {
     let activity: Activity
     let submission: Submission
     let revealed: Bool
+
+    @Environment(\.brandLook) private var brandLook
 
     var body: some View {
         let look = FeedbackLook(status: submission.status)
@@ -643,7 +647,7 @@ struct FeedbackPanel: View {
         }
         .padding(BrandSpacing.md + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(look.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        .background(brandLook == .white ? look.softFill : look.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous).stroke(look.tint.opacity(0.6), lineWidth: 1))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("player.feedback")
@@ -701,6 +705,9 @@ struct FeedbackLook {
     let title: String
     let icon: String
     let tint: Color
+    /// The panel on white: a solid soft fill, or grey while there is no
+    /// verdict.
+    let softFill: Color
 
     static func title(for status: GradingStatus) -> String {
         switch status {
@@ -717,16 +724,22 @@ struct FeedbackLook {
         switch status {
         case .graded(.correct):
             title = PlayerCopy.correct; icon = "checkmark.circle.fill"; tint = BrandColor.successText
+            softFill = BrandColor.successSoft
         case .graded(.partial):
             title = PlayerCopy.partly; icon = "circle.lefthalf.filled"; tint = BrandColor.accentText
+            softFill = BrandColor.accentSoft
         case .graded(.incorrect):
             title = PlayerCopy.notQuite; icon = "arrow.uturn.backward.circle.fill"; tint = BrandColor.errorText
+            softFill = BrandColor.errorSoft
         case .notGraded:
             title = PlayerCopy.mercReplied; icon = "bubble.left.fill"; tint = BrandColor.accentText
+            softFill = BrandColor.accentSoft
         case .pending:
             title = PlayerCopy.checking; icon = "hourglass"; tint = BrandColor.textSecondary
+            softFill = BrandColor.surfaceElevated
         case .ungraded:
             title = PlayerCopy.notGradedYet; icon = "exclamationmark.circle.fill"; tint = BrandColor.textSecondary
+            softFill = BrandColor.surfaceElevated
         }
     }
 }
@@ -808,7 +821,7 @@ struct DepthButton: View {
                 .padding(.horizontal, BrandSpacing.md)
                 .frame(minHeight: 44)
                 .background(BrandColor.surface, in: Capsule())
-                .overlay(Capsule().stroke(BrandColor.border, lineWidth: 1))
+                .overlay(Capsule().stroke(BrandColor.controlEdge, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .foregroundStyle(BrandColor.accentText)
@@ -831,6 +844,8 @@ struct DepthCard: View {
         .padding(BrandSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+        // An edge on white only, where the card and the page are one colour.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 }

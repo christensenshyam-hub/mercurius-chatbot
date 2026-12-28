@@ -83,7 +83,7 @@ public struct StreakChip: View {
             HStack(spacing: BrandSpacing.xs) {
                 Image(systemName: "flame.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(display.isZero ? BrandColor.textSecondary : BrandColor.streakFlame)
+                    .foregroundStyle(display.isZero ? BrandColor.textSecondary : BrandColor.rewardInk(.streak))
                 if let countText = display.countText {
                     Text(countText)
                         .font(BrandFont.bodyEmphasized)

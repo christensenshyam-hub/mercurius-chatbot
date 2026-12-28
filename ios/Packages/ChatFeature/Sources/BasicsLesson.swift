@@ -141,7 +141,7 @@ struct PracticeChip: View {
             .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                    .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1.5)
+                    .strokeBorder(BrandColor.accentEdge(0.35), lineWidth: 1.5)
             )
             .contentShape(Rectangle())
         }

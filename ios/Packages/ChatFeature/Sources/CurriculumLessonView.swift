@@ -880,8 +880,8 @@ public struct CurriculumLessonView: View {
     private var continueButton: some View {
         Button(action: startFromIntro) {
             Text(basics == nil ? "Continue" : BasicsCopy.start)
-                .font(.system(size: buttonSize, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
+                .font(.system(size: buttonSize, weight: .heavy, design: .playful))
+                .foregroundStyle(BrandColor.onAccent)
                 .padding(.vertical, 14)
                 .padding(.horizontal, 28)
                 .background(BrandGradient.merc, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -897,20 +897,20 @@ public struct CurriculumLessonView: View {
     private var introSpeechBubble: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: introTitleSize, weight: .black, design: .rounded))
+                .font(.system(size: introTitleSize, weight: .black, design: .playful))
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             if basics != nil {
                 // Basics: what the learner will do, in their words, and that
                 // stopping is fine (BEGINNER_GUIDE §1.3–1.5).
                 Text(objective)
-                    .font(.system(size: introBodySize, weight: .bold, design: .rounded))
+                    .font(.system(size: introBodySize, weight: .bold, design: .playful))
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(basics == nil ? "Ready to dig in? I'll walk you through it — then check what landed."
                  : BasicsCopy.introLine)
-                .font(.system(size: introBodySize, weight: .bold, design: .rounded))
+                .font(.system(size: introBodySize, weight: .bold, design: .playful))
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -926,7 +926,7 @@ public struct CurriculumLessonView: View {
         }
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(BrandColor.accent.opacity(0.16), lineWidth: 2)
+                .strokeBorder(BrandColor.accentEdge(0.16, isControl: false), lineWidth: 2)
         )
         // No shadow on the iPhone (dark only; Night casts none in dark). The
         // Mac keeps its own.
@@ -1076,14 +1076,14 @@ struct LessonHeaderBar: View {
                 if exitLeading { exitButton }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(eyebrow)
-                        .font(.system(size: eyebrowSize, weight: .heavy, design: .rounded))
+                        .font(.system(size: eyebrowSize, weight: .heavy, design: .playful))
                         .tracking(0.4)
                         .foregroundStyle(BrandColor.accentText)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                         .minimumScaleFactor(0.85)
                     if let title, LessonHeaderBar.showsTitle(at: dynamicTypeSize) {
                         Text(title)
-                            .font(.system(size: titleSize, weight: .black, design: .rounded))
+                            .font(.system(size: titleSize, weight: .black, design: .playful))
                             .foregroundStyle(BrandColor.text)
                             // Two lines: at one, every title truncated at the
                             // default size ("What happens when you typ…").
@@ -1109,7 +1109,7 @@ struct LessonHeaderBar: View {
                             .font(.system(size: buttonSize, weight: .heavy))
                     }
                     Text(exitTitle)
-                        .font(.system(size: buttonSize, weight: .heavy, design: .rounded))
+                        .font(.system(size: buttonSize, weight: .heavy, design: .playful))
                         .lineLimit(1)
                         .fixedSize()
                 }

@@ -106,7 +106,7 @@ Notes:
 - **Mode sheet:** rows are exactly `ModeSelectorView.offered` (Q3). The line under each name is wording the app already has.
 - **Handoffs only run between hosts.** Moving between Answer first and Guide me first plays none (Q5).
 - **Crisis, under-13, age gate, consent, privacy and report screens** change colour only. No handoff, celebration or game shows after a crisis line. A chat with a crisis line drops to the plain layout, in Merc's colours.
-- **Safety screens also keep their button shapes.** The kit allows them "the white colors only", so the crisis, age, consent, privacy and under-13 screens do not get the pill.
+- **Safety screens also keep their button shapes.** The kit allows them "the white colors only", so the crisis, age, consent, privacy, under-13 and report screens do not get the pill.
 - **Outputs stay as they are** (Q9): the two share pictures, certificates, notification art, widgets and the Live Activity.
 - **The Mac proof has three parts:** a test with today's literal values, a source comparison with the conditions resolved for macOS, and before and after photos. The mechanical swaps in Phase 1 change source lines the Mac also compiles, so the comparison will list them. Check each one by hand: the new token must return the same colour on the Mac.
 

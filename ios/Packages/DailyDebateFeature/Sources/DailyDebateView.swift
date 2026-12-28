@@ -92,6 +92,7 @@ public struct DailyDebateView: View {
         .reportOutcomeAlert(reportOutcome, isPresented: $showReportOutcome)
         .sheet(isPresented: $showStats) {
             DailyDebateStatsView(stats: center.stats ?? .empty, onClose: { showStats = false })
+                .faceOffNight()
                 #if os(macOS)
                 .frame(minWidth: 420, idealWidth: 480, minHeight: 440, idealHeight: 520)
                 #endif
@@ -105,11 +106,13 @@ public struct DailyDebateView: View {
                     .padding(BrandSpacing.xl)
             }
             .background(BrandColor.background.ignoresSafeArea())
+            .faceOffNight()
             #if os(macOS)
             .frame(minWidth: 460, idealWidth: 520, minHeight: 480, idealHeight: 600)
             #endif
         }
         .brandScreen(.mars)
+        .faceOffNight()
     }
 
     #if os(macOS)
@@ -248,6 +251,19 @@ public struct DailyDebateView: View {
             .padding(.vertical, BrandSpacing.xxl)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+private extension View {
+    /// The face-off is dark in either look: its colours, its status bar, its
+    /// bar and its keyboard. A sheet takes its look from the window, so each
+    /// one asks again. (The Mac's window is dark already.)
+    @ViewBuilder func faceOffNight() -> some View {
+        #if os(iOS)
+        brandLook(.night).preferredColorScheme(.dark)
+        #else
+        self
+        #endif
     }
 }
 

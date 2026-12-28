@@ -148,6 +148,8 @@ struct ModeDescriptionSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(BrandColor.surface)
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+            // An edge on white only, where the card and the page are one colour.
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
         }
     }
 
@@ -166,6 +168,8 @@ struct ModeDescriptionSheet: View {
         .padding(BrandSpacing.md)
         .background(BrandColor.surface)
         .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+        // An edge on white only, where the card and the page are one colour.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
     }
 
     // MARK: - Actions

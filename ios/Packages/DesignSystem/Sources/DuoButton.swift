@@ -13,6 +13,9 @@ import SwiftUI
 /// Duolingo press — instead of `BrandButton`'s subtle scale. Honors Reduce
 /// Motion (no translate; the plate collapses to flat) and keeps a 44pt minimum
 /// hit target.
+///
+/// On white it is the same pill as `BrandButton`. A screen that asks for
+/// `.brandButtonShape(.classic)` keeps the plate, in white's colours.
 public struct DuoButton: View {
     public enum Style {
         case primary    // brand gradient — the main CTA
@@ -71,13 +74,42 @@ public struct DuoButtonStyle: ButtonStyle {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    @Environment(\.brandButtonShape) private var buttonShape
+    #endif
 
     public init(style: DuoButton.Style = .primary, depth: CGFloat = 5) {
         self.style = style
         self.depth = depth
     }
 
+    @ViewBuilder
     public func makeBody(configuration: Configuration) -> some View {
+        #if os(iOS)
+        if look == .white, buttonShape == .standard {
+            // One accent to a screen, so a reward's button is the main one too.
+            WhiteButtonFace(style: style == .secondary ? .secondary : .primary, isPressed: configuration.isPressed) {
+                configuration.label.pillLabel()
+            }
+        } else {
+            plated(configuration)
+        }
+        #else
+        plated(configuration)
+        #endif
+    }
+
+    /// White, and off: grey words on the quiet fill, where night fades it all.
+    private var isQuiet: Bool {
+        #if os(iOS)
+        look == .white && !isEnabled
+        #else
+        false
+        #endif
+    }
+
+    private func plated(_ configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
         let pressed = configuration.isPressed
         // Reduce Motion collapses the 3D translate to a flat button.
@@ -103,7 +135,7 @@ public struct DuoButtonStyle: ButtonStyle {
         .padding(.bottom, activeDepth)
         // Under Reduce Motion the face can't translate, so dip the whole button
         // on press to still acknowledge the tap. Disabled state stays dimmed.
-        .opacity(isEnabled ? (reduceMotion && pressed ? 0.82 : 1) : 0.55)
+        .opacity(isEnabled || isQuiet ? (reduceMotion && pressed ? 0.82 : 1) : 0.55)
         .animation(reduceMotion ? nil : .interactiveSpring(response: 0.16, dampingFraction: 0.68),
                    value: pressed)
     }
@@ -111,12 +143,14 @@ public struct DuoButtonStyle: ButtonStyle {
     @ViewBuilder
     private func face(_ shape: RoundedRectangle) -> some View {
         switch style {
+        case _ where isQuiet:
+            shape.fill(BrandColor.surfaceElevated)
         case .primary:
             shape.fill(BrandGradient.merc)
         case .secondary:
             shape
                 .fill(BrandColor.surface)
-                .overlay(shape.strokeBorder(BrandColor.border, lineWidth: 1.5))
+                .overlay(shape.strokeBorder(BrandColor.controlEdge, lineWidth: 1.5))
         case .reward:
             shape.fill(
                 LinearGradient(
@@ -129,6 +163,7 @@ public struct DuoButtonStyle: ButtonStyle {
 
     private var plateStyle: AnyShapeStyle {
         switch style {
+        case _ where isQuiet: return AnyShapeStyle(BrandColor.border)
         case .primary:   return AnyShapeStyle(BrandColor.accentDark)
         case .secondary: return AnyShapeStyle(BrandColor.border)
         case .reward:    return AnyShapeStyle(BrandColor.xpGoldDeep)
@@ -137,7 +172,8 @@ public struct DuoButtonStyle: ButtonStyle {
 
     private var foreground: Color {
         switch style {
-        case .primary:   return .white
+        case _ where isQuiet: return BrandColor.textSecondary
+        case .primary:   return BrandColor.onAccent
         case .secondary: return BrandColor.text
         case .reward:    return Color(red: 0x4A / 255, green: 0x2E / 255, blue: 0x00 / 255)
         }

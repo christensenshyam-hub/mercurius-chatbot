@@ -74,6 +74,7 @@ struct ChatInputBar: View {
 
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
 
     /// The free chat's: by name with Luna or Mars.
     static func askPlaceholder(_ host: CastMember) -> String {
@@ -169,11 +170,11 @@ struct ChatInputBar: View {
                     .tint(BrandColor.spark)
                     .padding(.vertical, 10)
                     .padding(.horizontal, BrandSpacing.md)
-                    .background(BrandColor.surfaceElevated)
+                    .background(look == .white ? BrandColor.surface : BrandColor.surfaceElevated)
                     .clipShape(RoundedRectangle(cornerRadius: BrandRadius.xl))
                     .overlay(
                         RoundedRectangle(cornerRadius: BrandRadius.xl)
-                            .stroke(focused ? BrandColor.accent : BrandColor.border, lineWidth: 1)
+                            .stroke(focused ? BrandColor.accent : BrandColor.controlEdge, lineWidth: 1)
                     )
                     .focused($focused)
                     .submitLabel(.send)
@@ -487,7 +488,7 @@ struct ChatInputBar: View {
         PhotosPicker(selection: $pickerItem, matching: .images) {
             Image(systemName: "photo")
                 .font(.system(size: 22, weight: .regular))
-                .foregroundStyle(attachDisabled ? BrandColor.textSecondary.opacity(0.5) : BrandColor.accent)
+                .foregroundStyle(attachDisabled ? offColor : BrandColor.accent)
                 .frame(width: 36, height: 36)
                 .tapTarget()
         }
@@ -507,7 +508,7 @@ struct ChatInputBar: View {
         } label: {
             Image(systemName: "camera")
                 .font(.system(size: 21, weight: .regular))
-                .foregroundStyle(attachDisabled ? BrandColor.textSecondary.opacity(0.5) : BrandColor.accent)
+                .foregroundStyle(attachDisabled ? offColor : BrandColor.accent)
                 .frame(width: 36, height: 36)
                 .tapTarget()
         }
@@ -522,13 +523,15 @@ struct ChatInputBar: View {
             }
             .ignoresSafeArea()
         }
-        .alert(CameraAvailability.deniedTitle, isPresented: $showsCameraDenied) {
-            if let settings = URL(string: UIApplication.openSettingsURLString) {
-                Button("Open Settings") { UIApplication.shared.open(settings) }
+        .brandPrompts {
+            $0.alert(CameraAvailability.deniedTitle, isPresented: $showsCameraDenied) {
+                if let settings = URL(string: UIApplication.openSettingsURLString) {
+                    Button("Open Settings") { UIApplication.shared.open(settings) }
+                }
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(CameraAvailability.deniedMessage)
             }
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(CameraAvailability.deniedMessage)
         }
     }
     #endif
@@ -608,19 +611,19 @@ struct ChatInputBar: View {
             } else if useBrandSend {
                 Button(action: triggerSend) {
                     Circle()
-                        .fill(BrandGradient.merc)
+                        .fill(sendIsQuiet ? AnyShapeStyle(BrandColor.surfaceElevated) : AnyShapeStyle(BrandGradient.merc))
                         .frame(width: 42, height: 42)
                         .overlay(
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 16, weight: .heavy))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(sendIsQuiet ? BrandColor.textSecondary : BrandColor.onAccent)
                         )
                         // No glow on the iPhone (dark only; Night casts no
                         // shadows in dark). The Mac keeps its own.
                         #if os(macOS)
                         .shadow(color: BrandColor.accent.opacity(0.5), radius: 9, y: 6)
                         #endif
-                        .opacity(canSend ? 1 : 0.45)
+                        .opacity(canSend || sendIsQuiet ? 1 : 0.45)
                         .tapTarget()
                 }
                 .disabled(!canSend)
@@ -630,11 +633,19 @@ struct ChatInputBar: View {
                 #endif
             } else {
                 Button(action: triggerSend) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .resizable()
-                        .frame(width: 36, height: 36)
-                        .foregroundStyle(canSend ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
-                        .tapTarget()
+                    Group {
+                        if sendIsQuiet {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .resizable()
+                                .foregroundStyle(BrandColor.textSecondary, BrandColor.surfaceElevated)
+                        } else {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .resizable()
+                                .foregroundStyle(canSend ? BrandColor.accent : offColor)
+                        }
+                    }
+                    .frame(width: 36, height: 36)
+                    .tapTarget()
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -644,6 +655,14 @@ struct ChatInputBar: View {
             }
         }
     }
+
+    /// A glyph that can't be tapped yet. Half-faded grey washes out on white.
+    private var offColor: Color {
+        look == .white ? BrandColor.controlEdge : BrandColor.textSecondary.opacity(0.5)
+    }
+
+    /// Nothing to send yet, on white: a grey button, not a faded purple one.
+    private var sendIsQuiet: Bool { look == .white && !canSend }
 
     private var canSend: Bool {
         !isSendPaused && Self.canSend(text: text, hasAttachment: attachment != nil,

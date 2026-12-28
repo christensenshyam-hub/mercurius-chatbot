@@ -46,9 +46,13 @@ public enum MercFit: Sendable {
 }
 
 public extension View {
-    /// Marks this view's bounds as one of Merc's places.
-    func mercSpot(_ spot: MercSpot, fit: MercFit = .part) -> some View {
-        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) { $0.set(spot, $1, fit) }
+    /// Marks this view's bounds as one of Merc's places. `hasFloor`: a
+    /// `MercGlow` lies behind it.
+    func mercSpot(_ spot: MercSpot, fit: MercFit = .part, hasFloor: Bool = false) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) {
+            $0.set(spot, $1, fit)
+            if hasFloor { $0.floors.insert(spot) }
+        }
     }
 
     /// Marks a part of this view, which may reach outside it.
@@ -118,12 +122,15 @@ public final class MercScrollHand {
 extension EnvironmentValues {
     /// Whether this view is inside a `mercStage`.
     @Entry var isOnMercStage = false
+    /// Whether Merc stands on a `MercGlow`, which on white is his shadow.
+    @Entry var mercHasFloor = false
 }
 
 struct MercSpotKey: PreferenceKey {
     struct Marks {
         var spots: [MercSpot: Anchor<CGRect>] = [:]
         var fits: [MercSpot: MercFit] = [:]
+        var floors: Set<MercSpot> = []
         var keepClear: [Anchor<CGRect>] = []
         var window: Anchor<CGRect>?
         var fade: CGFloat = 0
@@ -140,6 +147,7 @@ struct MercSpotKey: PreferenceKey {
         let next = nextValue()
         value.fits.merge(next.fits) { $1 }
         value.spots.merge(next.spots) { $1 }
+        value.floors.formUnion(next.floors)
         value.keepClear += next.keepClear
         if let window = next.window { (value.window, value.fade, value.hand) = (window, next.fade, next.hand) }
     }
@@ -158,6 +166,7 @@ private struct MercStage: ViewModifier {
                                        peeksElsewhere: marks.spots[.pill] != nil)
                 MercLayer(motion: motion, map: map, margin: 0, isShown: map.shows(motion.state.place),
                           fade: marks.window == nil ? 0 : marks.fade, hand: marks.hand)
+                    .environment(\.mercHasFloor, marks.floors.contains(motion.state.place))
                     .modifier(MercLifecycle(motion: motion))
             }
             // The keyboard makes the stage shorter at once, before the page has

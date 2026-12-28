@@ -314,7 +314,7 @@ struct KeyIdeaBox: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(BrandSpacing.md + 2)
-        .background(BrandColor.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        .background(BrandColor.accentWash(0.10), in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(PlayerCopy.keyIdea): \(text)")
     }

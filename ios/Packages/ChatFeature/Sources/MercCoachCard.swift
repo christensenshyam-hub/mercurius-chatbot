@@ -98,11 +98,11 @@ struct MercCoachCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(eyebrow)
-                    .font(.system(size: eyebrowSize, weight: .heavy, design: .rounded))
+                    .font(.system(size: eyebrowSize, weight: .heavy, design: .playful))
                     .tracking(1.2)
                     .foregroundStyle(eyebrowColor)
                 Text(displayLine)
-                    .font(.system(size: lineSize, weight: .bold, design: .rounded))
+                    .font(.system(size: lineSize, weight: .bold, design: .playful))
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }

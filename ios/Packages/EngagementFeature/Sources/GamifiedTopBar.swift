@@ -93,7 +93,7 @@ public struct GamifiedTopBar: View {
         return HStack(spacing: BrandSpacing.xs) {
             Image(systemName: "flame.fill")
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(display.isZero ? BrandColor.textSecondary : BrandColor.streakFlame)
+                .foregroundStyle(display.isZero ? BrandColor.textSecondary : BrandColor.rewardInk(.streak))
             if let countText = display.countText {
                 Text(countText)
                     .font(BrandFont.roundedTitle3)
@@ -114,10 +114,9 @@ public struct GamifiedTopBar: View {
         HStack(spacing: BrandSpacing.xs) {
             Image(systemName: "bolt.fill")
                 .font(.system(size: 16, weight: .bold))
-                // Deeper gold so the glyph clears 3:1 contrast on the white
-                // light-mode surface (bright xpGold is reserved for fills on
-                // dark/gradient plates).
-                .foregroundStyle(BrandColor.xpGoldDeep)
+                // The deeper gold: bright xpGold is reserved for fills on
+                // dark/gradient plates.
+                .foregroundStyle(BrandColor.rewardInk(.deepGold))
             Text("\(gamificationStore.xp)")
                 .font(BrandFont.roundedTitle3)
                 .foregroundStyle(BrandColor.text)

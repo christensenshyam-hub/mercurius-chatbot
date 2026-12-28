@@ -22,18 +22,20 @@ struct DeleteFailureAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert(
-                "Couldn't delete your data",
-                isPresented: Binding(
-                    get: { message != nil },
-                    set: { if !$0 { message = nil } }
-                )
-            ) {
-                Button("Try again", action: retry)
-                Button("Reset this device only…") { confirming = notice() }
-                Button("Cancel", role: .cancel) { }
-            } message: {
-                Text(message ?? "")
+            .brandPrompts {
+                $0.alert(
+                    "Couldn't delete your data",
+                    isPresented: Binding(
+                        get: { message != nil },
+                        set: { if !$0 { message = nil } }
+                    )
+                ) {
+                    Button("Try again", action: retry)
+                    Button("Reset this device only…") { confirming = notice() }
+                    Button("Cancel", role: .cancel) { }
+                } message: {
+                    Text(message ?? "")
+                }
             }
             .sheet(item: $confirming) { notice in
                 DeviceOnlyResetSheet(
@@ -104,16 +106,18 @@ struct ResetFailureAlert: ViewModifier {
     @Binding var message: String?
 
     func body(content: Content) -> some View {
-        content.alert(
-            "Couldn't reset",
-            isPresented: Binding(
-                get: { message != nil },
-                set: { if !$0 { message = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(message ?? "")
+        content.brandPrompts {
+            $0.alert(
+                "Couldn't reset",
+                isPresented: Binding(
+                    get: { message != nil },
+                    set: { if !$0 { message = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(message ?? "")
+            }
         }
     }
 }

@@ -146,6 +146,7 @@ struct MercAsksCard: View {
     }
 
     @State private var typed = ""
+    @Environment(\.brandLook) private var look
     @FocusState private var fieldFocused: Bool
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 18
 
@@ -228,11 +229,11 @@ struct MercAsksCard: View {
             .padding(.bottom, BrandSpacing.xxs)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(BrandColor.accent.opacity(0.08),
+            .background(BrandColor.accentWash(0.08),
                         in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                    .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1)
+                    .strokeBorder(BrandColor.accentEdge(0.35, isControl: false), lineWidth: 1)
             )
             .background {
                 // All of it but its head, which is his.
@@ -293,7 +294,8 @@ struct MercAsksCard: View {
             part(.lead) {
                 HStack(spacing: BrandSpacing.sm) {
                     mercIcon
-                    eyebrow(isClue ? CastMember.sol.name : Self.heading, color: isClue ? CastMember.sol.tint : BrandColor.accentText)
+                    eyebrow(isClue ? CastMember.sol.name : Self.heading,
+                            color: isClue ? CastMember.sol.nameColor : BrandColor.accentText)
                 }
                 if let pick = face.firstPick { pickedLine(pick) }
                 if let feedback = face.feedback { words(feedback, from: isClue ? .sol : .merc) }
@@ -628,7 +630,8 @@ struct MercAsksCard: View {
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .stroke(choice.isCorrect ? BrandColor.success : (isPicked ? BrandColor.accent : BrandColor.border),
+                    .stroke(choice.isCorrect ? BrandColor.success
+                                : (isPicked ? BrandColor.accent : (interactive ? BrandColor.controlEdge : BrandColor.border)),
                             lineWidth: choice.isCorrect || isPicked ? 2 : 1)
             )
             .contentShape(Rectangle())
@@ -702,7 +705,7 @@ struct MercAsksCard: View {
             .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .stroke(fieldFocused ? BrandColor.accent : BrandColor.border, lineWidth: 1)
+                    .stroke(fieldFocused ? BrandColor.accent : BrandColor.controlEdge, lineWidth: 1)
             )
             .focused($fieldFocused)
             .submitLabel(.send)
@@ -717,13 +720,18 @@ struct MercAsksCard: View {
                 Image(systemName: "arrow.up.circle.fill")
                     .resizable()
                     .frame(width: 30, height: 30)
-                    .foregroundStyle(canSendTyped(interactive) ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                    .foregroundStyle(canSendTyped(interactive) ? BrandColor.accent : sendOffColor)
                     .tapTarget()
             }
             .buttonStyle(.plain)
             .disabled(!canSendTyped(interactive))
             .accessibilityLabel("Send answer to Merc")
         }
+    }
+
+    /// Half-faded grey washes out on white.
+    private var sendOffColor: Color {
+        look == .white ? BrandColor.controlEdge : BrandColor.textSecondary.opacity(0.5)
     }
 
     private func canSendTyped(_ interactive: Bool) -> Bool {
@@ -863,7 +871,9 @@ struct MercAsksCard: View {
                 .padding(.vertical, 6)
                 .padding(.horizontal, BrandSpacing.sm)
                 .foregroundStyle(BrandColor.accentText)
-                .overlay(Capsule().strokeBorder(BrandColor.accent.opacity(0.4), lineWidth: 1))
+                // On white the edge needs a white fill inside it to read.
+                .background(look == .white ? BrandColor.surface : .clear, in: Capsule())
+                .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1))
                 .tapTarget()
         }
         .buttonStyle(.plain)
@@ -876,5 +886,14 @@ struct MercAsksCard: View {
 private struct ChoiceRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+extension View {
+    /// The quiz's and a practice question's rows: `.plain`, but on white an
+    /// answered row keeps its contrast as this card's do (`.plain`'s fade
+    /// leaves the words under 4.5:1 there).
+    @ViewBuilder func answerRowStyle(on look: BrandLook) -> some View {
+        if look == .white { buttonStyle(ChoiceRowStyle()) } else { buttonStyle(.plain) }
     }
 }

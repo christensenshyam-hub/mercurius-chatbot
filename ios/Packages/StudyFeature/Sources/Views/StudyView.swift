@@ -16,6 +16,7 @@ public struct StudyView: View {
     @State private var buildSubject: String?
     @State private var pendingDiscard: StudySession?
     @State private var changeFailed = false
+    @Environment(\.brandLook) private var look
 
     public init(launcher: StudyLauncher) {
         self.launcher = launcher
@@ -99,17 +100,21 @@ public struct StudyView: View {
             }
             .largerText()
         }
-        .confirmationDialog(StudyCopy.discardTitle, isPresented: Binding(
-            get: { pendingDiscard != nil }, set: { if !$0 { pendingDiscard = nil } }), titleVisibility: .visible) {
-            Button("Discard", role: .destructive) {
-                if let session = pendingDiscard { changeFailed = !bank.removeSession(id: session.id) }
-                pendingDiscard = nil
+        .brandPrompts {
+            $0.confirmationDialog(StudyCopy.discardTitle, isPresented: Binding(
+                get: { pendingDiscard != nil }, set: { if !$0 { pendingDiscard = nil } }), titleVisibility: .visible) {
+                Button("Discard", role: .destructive) {
+                    if let session = pendingDiscard { changeFailed = !bank.removeSession(id: session.id) }
+                    pendingDiscard = nil
+                }
+                Button("Keep", role: .cancel) { pendingDiscard = nil }
+            } message: {
+                Text(StudyCopy.discardMessage)
             }
-            Button("Keep", role: .cancel) { pendingDiscard = nil }
-        } message: {
-            Text(StudyCopy.discardMessage)
         }
-        .alert(StudyCopy.changeNotSaved, isPresented: $changeFailed) { Button("OK", role: .cancel) {} }
+        .brandPrompts {
+            $0.alert(StudyCopy.changeNotSaved, isPresented: $changeFailed) { Button("OK", role: .cancel) {} }
+        }
     }
 
     // MARK: - Sections
@@ -231,8 +236,10 @@ public struct StudyView: View {
                 .onSubmit(startTopic)
                 .padding(.vertical, 10)
                 .padding(.horizontal, BrandSpacing.sm)
-                .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
-                .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+                // The white look's grey edge is too pale on the raised fill.
+                .background(look == .white ? BrandColor.surface : BrandColor.surfaceElevated,
+                            in: RoundedRectangle(cornerRadius: BrandRadius.sm))
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.controlEdge, lineWidth: 1))
                 .accessibilityLabel(StudyCopy.topicLabel)
             }
             BrandButton(StudyCopy.startLabel(count: StudyLauncher.reviewSize), style: .primary,
@@ -338,6 +345,8 @@ public struct StudyView: View {
             .padding(BrandSpacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+            // On white the card is the page's colour. Clear at night.
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -387,6 +396,8 @@ func rowButton(title: String, detail: String?, action: @escaping () -> Void) -> 
         .padding(.horizontal, BrandSpacing.md)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+        // On white the row is the page's colour. Clear at night.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0), lineWidth: 1))
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

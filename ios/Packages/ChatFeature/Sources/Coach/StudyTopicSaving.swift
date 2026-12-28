@@ -91,7 +91,7 @@ public struct SaveTopicsInvitationCard: View {
                 .font(BrandFont.caption.weight(.semibold))
                 .padding(.vertical, 8)
                 .padding(.horizontal, BrandSpacing.md)
-                .foregroundStyle(BrandColor.userBubbleText)
+                .foregroundStyle(BrandColor.onAccent)
                 .background(BrandColor.accent, in: Capsule())
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())

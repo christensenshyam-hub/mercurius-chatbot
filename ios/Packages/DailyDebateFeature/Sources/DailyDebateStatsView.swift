@@ -39,7 +39,7 @@ public struct DailyDebateStatsView: View {
                 }
             }
         }
-        .tint(BrandAppearance.tint)
+        .modifier(SheetTint())
     }
 
     private var tileMix: some View {
@@ -124,5 +124,16 @@ struct DebateFigures: View {
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title): \(spoken ?? value)")
+    }
+}
+
+/// The sheet's tint. In the white app a sheet's bar takes a changing colour's
+/// white value whatever the sheet asks for, and Mars's is a dark red. A fixed
+/// colour gets through.
+private struct SheetTint: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.tint(BrandAppearance.look == .white ? FaceOff.barTint(contrast == .increased) : BrandAppearance.tint)
     }
 }

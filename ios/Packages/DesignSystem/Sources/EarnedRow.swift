@@ -19,7 +19,7 @@ public struct EarnedRow: View {
         HStack(spacing: BrandSpacing.md) {
             Image(systemName: symbol)
                 .font(.system(size: 18))
-                .foregroundStyle(.white)
+                .foregroundStyle(BrandColor.onAccent)
                 .frame(width: 36, height: 36)
                 .background(BrandColor.accent, in: Circle())
             VStack(alignment: .leading, spacing: 2) {

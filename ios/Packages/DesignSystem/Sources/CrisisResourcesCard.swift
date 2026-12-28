@@ -41,8 +41,10 @@ public struct CrisisResourcesCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-        // Help looks the same in every mode (`HelpColor`).
+        // Help looks the same in every mode (`HelpColor`), and beside any
+        // helper.
         .brandTheme(.merc)
+        .brandHelper(nil)
     }
 }
 

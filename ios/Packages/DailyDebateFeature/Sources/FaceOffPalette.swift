@@ -28,6 +28,9 @@ enum FaceOff {
     static func line(_ increasedContrast: Bool) -> Color { increasedContrast ? lineStrong : hex(0x26316A) }
     static func tileEdge(_ increasedContrast: Bool) -> Color { increasedContrast ? lineStrong : hex(0x243068) }
 
+    /// Mars's night `accentText`, for a bar that can't follow the look.
+    static func barTint(_ increasedContrast: Bool) -> Color { increasedContrast ? hex(0xFFD3BF) : marsWarm }
+
     static func hex(_ value: UInt32) -> Color {
         Color(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255,
               blue: Double(value & 0xFF) / 255)

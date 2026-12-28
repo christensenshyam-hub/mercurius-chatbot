@@ -24,7 +24,7 @@ public struct MercGalleryView: View {
         }
         .background(BrandColor.background.ignoresSafeArea())
         .foregroundStyle(BrandColor.text)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(BrandAppearance.colorScheme)
         .mercSkipsOnTouch(model.motion)
         .overlay {
             if let firstLight {
@@ -496,7 +496,7 @@ private struct MercGalleryStage: View {
                     Text(option).font(.system(.footnote))
                         .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                         .padding(.horizontal, 10)
-                        .background(model.tapped == option ? BrandColor.accent.opacity(0.5) : BrandColor.surfaceElevated,
+                        .background(model.tapped == option ? BrandColor.accentWash(0.5) : BrandColor.surfaceElevated,
                                     in: RoundedRectangle(cornerRadius: 9))
                 }
                 .buttonStyle(.plain)

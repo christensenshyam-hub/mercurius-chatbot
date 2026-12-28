@@ -27,6 +27,7 @@ public struct PracticeGameButton: View {
     private let style: Style
     private let identifier: String
     @ScaledMetric(relativeTo: .headline) private var symbolSize: CGFloat = 20
+    @Environment(\.brandLook) private var look
 
     public init(_ offer: PracticeGameOffer, style: Style = .card, identifier: String = "lesson.practiceGame") {
         self.offer = offer
@@ -39,7 +40,7 @@ public struct PracticeGameButton: View {
             HStack(spacing: BrandSpacing.md) {
                 Image(systemName: "gamecontroller.fill")
                     .font(.system(size: style == .card ? symbolSize : symbolSize * 0.8, weight: .bold))
-                    .foregroundStyle(BrandColor.xpGold)
+                    .foregroundStyle(BrandColor.rewardInk(.gold))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(offer.title)
                         .font(style == .card ? BrandFont.roundedHeadline : BrandFont.caption.weight(.heavy))
@@ -64,8 +65,13 @@ public struct PracticeGameButton: View {
             .overlay {
                 if style == .card {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(BrandColor.accent.opacity(0.16), lineWidth: 2)
+                        .strokeBorder(BrandColor.accentEdge(0.16), lineWidth: look == .white ? 1 : 2)
                 }
+            }
+            // On white the row has the page's own colour: a line says where
+            // the page starts.
+            .overlay(alignment: .bottom) {
+                if style == .row, look == .white { BrandColor.border.frame(height: 1) }
             }
             .contentShape(Rectangle())
         }

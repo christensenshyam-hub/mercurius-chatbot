@@ -155,7 +155,7 @@ public struct CertificatesHubRow: View {
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(BrandColor.accentText)
                     .frame(width: 40, height: 40)
-                    .background(BrandColor.accent.opacity(0.12), in: Circle())
+                    .background(BrandColor.accentWash(0.12), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Certificates")
@@ -174,6 +174,9 @@ public struct CertificatesHubRow: View {
             }
             .padding(BrandSpacing.md)
             .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+            // On white the row is the page's colour. Clear at night and on the Mac.
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                .strokeBorder(BrandColor.accentEdge(0), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

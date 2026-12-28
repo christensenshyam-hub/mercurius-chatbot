@@ -60,19 +60,19 @@ struct ChatInputHint: View {
         }
         .padding(.horizontal, BrandSpacing.md)
         .padding(.vertical, BrandSpacing.xs)
-        .background(BrandColor.accent.opacity(0.08))
+        .background(BrandColor.accentWash(0.08))
         // Thin dividers top and bottom — matches the feel of the
         // ModeSelectorView's separator without adding a heavyweight
         // card treatment.
         .overlay(
             Rectangle()
-                .fill(BrandColor.accent.opacity(0.25))
+                .fill(BrandColor.accentEdge(0.25, isControl: false))
                 .frame(height: 0.5),
             alignment: .top
         )
         .overlay(
             Rectangle()
-                .fill(BrandColor.accent.opacity(0.25))
+                .fill(BrandColor.accentEdge(0.25, isControl: false))
                 .frame(height: 0.5),
             alignment: .bottom
         )

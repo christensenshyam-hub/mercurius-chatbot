@@ -70,6 +70,7 @@ struct MessageBubbleView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
     /// Basics lessons offer Copy on Merc's replies on the iPhone too.
     @Environment(\.lessonOffersCopy) private var lessonOffersCopy
 
@@ -307,9 +308,9 @@ struct MessageBubbleView: View {
             Circle()
                 .fill(BrandColor.success)
                 .frame(width: 7, height: 7)
-                .background(Circle().fill(BrandColor.success.opacity(0.18)).frame(width: 13, height: 13))
+                .background(Circle().fill(BrandColor.successWash(0.18)).frame(width: 13, height: 13))
             Text("Merc")
-                .font(.system(size: 11.5, weight: .heavy, design: .rounded))
+                .font(.system(size: 11.5, weight: .heavy, design: .playful))
                 .foregroundStyle(BrandColor.textSecondary)
         }
         .padding(.leading, 4)
@@ -476,7 +477,7 @@ struct MessageBubbleView: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 13)
         .padding(.horizontal, 14)
-        .background(BrandColor.accent.opacity(0.10),
+        .background(BrandColor.accentWash(0.10),
                     in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
     }
 
@@ -548,7 +549,8 @@ struct MessageBubbleView: View {
                     .replyMarkdownStyling(
                         baseSize: Self.replyBaseSize,
                         scaledSize: bodyFontSize,
-                        codeBlockBackground: BrandColor.surface
+                        // On white the page and `surface` are one colour.
+                        codeBlockBackground: look == .white ? BrandColor.surfaceElevated : BrandColor.surface
                     )
             }
         }

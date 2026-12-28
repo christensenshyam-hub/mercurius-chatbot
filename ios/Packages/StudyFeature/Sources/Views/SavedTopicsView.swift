@@ -22,6 +22,7 @@ public struct SavedTopicsView: View {
                 Toggle(StudyCopy.savingToggle, isOn: Binding(
                     get: { bank.savesTopics }, set: { bank.setSaving($0) }))
                     .tint(BrandColor.accent)
+                    .brandSwitch()
             } footer: {
                 VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                     StudyFormCaption(StudyCopy.savingExplainer)
@@ -70,13 +71,17 @@ public struct SavedTopicsView: View {
             }
         }
         .navigationTitle(StudyCopy.savedTopicsTitle)
-        .alert(StudyCopy.clearTitle, isPresented: $confirmClear) {
-            Button("Cancel", role: .cancel) {}
-            Button("Clear", role: .destructive) { bank.clearSavedTopics() }
-        } message: {
-            Text(StudyCopy.clearMessage(studyDays: bank.loop?.isOn == true))
+        .brandPrompts {
+            $0.alert(StudyCopy.clearTitle, isPresented: $confirmClear) {
+                Button("Cancel", role: .cancel) {}
+                Button("Clear", role: .destructive) { bank.clearSavedTopics() }
+            } message: {
+                Text(StudyCopy.clearMessage(studyDays: bank.loop?.isOn == true))
+            }
         }
-        .alert(StudyCopy.changeNotSaved, isPresented: $changeFailed) { Button("OK", role: .cancel) {} }
+        .brandPrompts {
+            $0.alert(StudyCopy.changeNotSaved, isPresented: $changeFailed) { Button("OK", role: .cancel) {} }
+        }
         .sheet(item: $editing) { skill in
             EditSkillView(skill: skill) { subject, topic, name in
                 editing = nil

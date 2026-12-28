@@ -117,22 +117,24 @@ public struct ChatHistoryView: View {
         }
         .background(BrandColor.background)
         .scrollContentBackground(.hidden)
-        .confirmationDialog(
-            "Delete this chat?",
-            isPresented: Binding(
-                get: { pendingDelete != nil },
-                set: { if !$0 { pendingDelete = nil } }
-            ),
-            presenting: pendingDelete
-        ) { convo in
-            Button("Delete", role: .destructive) {
-                onDelete(convo.id)
-                loaded = load()
-                pendingDelete = nil
+        .brandPrompts {
+            $0.confirmationDialog(
+                "Delete this chat?",
+                isPresented: Binding(
+                    get: { pendingDelete != nil },
+                    set: { if !$0 { pendingDelete = nil } }
+                ),
+                presenting: pendingDelete
+            ) { convo in
+                Button("Delete", role: .destructive) {
+                    onDelete(convo.id)
+                    loaded = load()
+                    pendingDelete = nil
+                }
+                Button("Cancel", role: .cancel) { pendingDelete = nil }
+            } message: { convo in
+                Text("\"\(convo.title)\" will be permanently removed from this device. This can't be undone.")
             }
-            Button("Cancel", role: .cancel) { pendingDelete = nil }
-        } message: { convo in
-            Text("\"\(convo.title)\" will be permanently removed from this device. This can't be undone.")
         }
     }
 
@@ -333,7 +335,7 @@ struct ChatHistoryRow: View {
             .foregroundStyle(BrandColor.accentText)
             .padding(.vertical, 2)
             .padding(.horizontal, BrandSpacing.sm)
-            .background(BrandColor.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: BrandRadius.sm))
+            .background(BrandColor.accentWash(0.12), in: RoundedRectangle(cornerRadius: BrandRadius.sm))
     }
 
     private var accessibleSummary: String {

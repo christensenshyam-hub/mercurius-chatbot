@@ -2,18 +2,19 @@ import Testing
 import Foundation
 @testable import DesignSystem
 
-/// WCAG 2.x contrast for the iPhone's text tokens (AUD-21), now that the
-/// iPhone is dark only and wears Night Studio's palette
-/// (docs/ios-night-only/PR.md). Computed from `BrandNight` and
+/// WCAG 2.x contrast for the iPhone's text tokens (AUD-21) in its night look,
+/// Night Studio's palette (docs/ios-night-only/PR.md): the screens that stay
+/// dark, and `-BrandLook night`. (`WhiteContrastTests` holds the white look to
+/// the same minimums.) Computed from `BrandNight` and
 /// `NightPalette`, the raw values the iPhone's tokens are built from, so the
-/// iPhone's values are checked on the macOS test host. The iPhone draws two
+/// iPhone's values are checked on the macOS test host. It draws two
 /// variants: Night's dark, and Night's dark under Increase Contrast.
 /// (`NightContrastTests` checks all four of the Mac's.)
-@Suite("Brand text contrast on the iPhone (Night, dark only)")
+@Suite("Brand text contrast on the iPhone in its night look")
 struct BrandContrastTests {
     typealias Variant = NightPalette.Variant
 
-    /// The variants the iPhone draws.
+    /// The variants the iPhone draws at night.
     static let iPhoneVariants: [Variant] = [.dark, .darkHC]
 
     /// A colour as drawn, 0...1 per channel.
@@ -132,9 +133,9 @@ struct BrandContrastTests {
               tint: BrandPalette.error, alpha: 0.15, base: BrandNight.surface),
     ]
 
-    // MARK: Dark only
+    // MARK: Always dark
 
-    @Test("The iPhone draws Night's dark values only, whatever its trait's light/dark style")
+    @Test("At night the iPhone draws Night's dark values only, whatever its trait's light/dark style")
     func darkOnly() {
         #expect(BrandNight.iPhoneVariant(increasedContrast: false) == .dark)
         #expect(BrandNight.iPhoneVariant(increasedContrast: true) == .darkHC)
@@ -260,7 +261,7 @@ struct BrandContrastTests {
         }
     }
 
-    @Test("The accent fill as text fails on the ink canvas: why accentText exists")
+    @Test("The night accent fill as text fails on the ink canvas: why accentText exists")
     func accentFillFailsAsText() {
         // If the fill hue ever passes as text everywhere, accentText could be
         // folded back into it.

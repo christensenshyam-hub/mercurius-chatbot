@@ -149,7 +149,9 @@ struct TestDateSheet: View {
             }
         }
         .tint(BrandColor.accentText)
-        .alert(LoopCopy.dateNotSaved, isPresented: $failed) { Button("OK", role: .cancel) {} }
+        .brandPrompts {
+            $0.alert(LoopCopy.dateNotSaved, isPresented: $failed) { Button("OK", role: .cancel) {} }
+        }
     }
 
     @ViewBuilder
@@ -240,6 +242,7 @@ struct ReviewReminderControls: View {
                 .font(BrandFont.body)
                 .foregroundStyle(BrandColor.text)
                 .tint(BrandColor.accent)
+                .brandSwitch()
                 .accessibilityIdentifier("study.reminders")
             if reviews.remindersOn, reviews.permission != .denied { ReminderTimeRow(reviews: reviews) }
             ReviewNote(text: LoopCopy.reminderRules)
@@ -258,6 +261,8 @@ struct ReviewReminderControls: View {
         .padding(BrandSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+        // On white the card is the page's colour. Clear at night.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
         .task { await reviews.refreshPermission() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await reviews.refreshPermission() } }

@@ -86,14 +86,16 @@ public struct SettingsView: View {
             .interactiveDismissDisabled(model.isDeleteInProgress || model.isResetInProgress)
 #endif
             .task { model.loadSessionId() }
-            .alert(
-                "Delete my data?",
-                isPresented: $showDeleteConfirm
-            ) {
-                Button("Cancel", role: .cancel) { }
-                Button("Delete", role: .destructive, action: deleteData)
-            } message: {
-                Text(PrivacyDraftCopy.deleteAlert(studyAlso: model.studyControls != nil, showsStreak: model.showsStreak))
+            .brandPrompts {
+                $0.alert(
+                    "Delete my data?",
+                    isPresented: $showDeleteConfirm
+                ) {
+                    Button("Cancel", role: .cancel) { }
+                    Button("Delete", role: .destructive, action: deleteData)
+                } message: {
+                    Text(PrivacyDraftCopy.deleteAlert(studyAlso: model.studyControls != nil, showsStreak: model.showsStreak))
+                }
             }
             .modifier(DeleteFailureAlert(
                 message: $deleteFailure,
@@ -155,6 +157,7 @@ public struct SettingsView: View {
         Section {
             Toggle("Show progress nudges", isOn: $model.nudgesEnabled)
                 .tint(BrandColor.accent)
+                .brandSwitch()
         } header: {
             Text("Progress")
                 .nightSectionCaption()
@@ -188,6 +191,7 @@ public struct SettingsView: View {
         Section {
             Toggle("Save topics for practice", isOn: Binding(get: { study.isOn() }, set: { study.setOn($0) }))
                 .tint(BrandColor.accent)
+                .brandSwitch()
                 .accessibilityIdentifier("settings.saveTopics")
             if study.hasSaved() {
                 Button("Clear saved topics", role: .destructive) { showClearStudy = true }
@@ -203,14 +207,18 @@ public struct SettingsView: View {
             Text(PrivacyDraftCopy.studyFooter)
                 .nightSectionCaption()
         }
-        .alert("Clear saved topics?", isPresented: $showClearStudy) {
-            Button("Cancel", role: .cancel) {}
-            Button("Clear", role: .destructive) { study.clear() }
-        } message: {
-            Text(Self.clearStudyMessage(studyDays: model.keepsStudyDays))
+        .brandPrompts {
+            $0.alert("Clear saved topics?", isPresented: $showClearStudy) {
+                Button("Cancel", role: .cancel) {}
+                Button("Clear", role: .destructive) { study.clear() }
+            } message: {
+                Text(Self.clearStudyMessage(studyDays: model.keepsStudyDays))
+            }
         }
-        .alert("That didn't save on this device, so your topics are still cleared. Try again.",
-               isPresented: $undoFailed) { Button("OK", role: .cancel) {} }
+        .brandPrompts {
+            $0.alert("That didn't save on this device, so your topics are still cleared. Try again.",
+                   isPresented: $undoFailed) { Button("OK", role: .cancel) {} }
+        }
     }
 
     /// `studyDays`: they and what was earned go too.

@@ -366,11 +366,11 @@ struct NightPaletteMappingTests {
         #expect(Self.drawn(BrandColor.mercViolet, in: .darkAqua) == 0x7C3AED)
     }
 
-    @Test("The iPhone reads the same Night token for each BrandColor token as the Mac")
-    func iPhoneSharesTheMapping() {
-        // BrandNight is the iPhone's side of the mapping (it draws the dark
-        // column only). The fills differ on purpose: the iPhone keeps its
-        // fixed success and error hues.
+    @Test("The iPhone's night look reads the same Night token for each BrandColor token as the Mac")
+    func iPhoneNightSharesTheMapping() {
+        // BrandNight is the night look's side of the mapping (it draws the
+        // dark column only; the white look has a table of its own). The fills
+        // differ on purpose: the iPhone keeps its fixed success and error hues.
         let iPhone: [String: NightPalette.Quad] = [
             "background": BrandNight.background,
             "surface": BrandNight.surface,

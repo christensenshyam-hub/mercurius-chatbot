@@ -53,7 +53,6 @@ struct LessonTokenizerCard: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.lessonInteractiveJump) private var jump
     @State private var local = TokenizerState()
     /// "Try it" moves VoiceOver to step 4's title, where the jump went.
@@ -71,6 +70,11 @@ struct LessonTokenizerCard: View {
     private var reduceMotion: Bool { systemReduceMotion || DebugAccessibility.reduceMotion }
     /// The accessibility sizes: decoration goes, every word stays.
     private var large: Bool { typeSize.isAccessibilitySize }
+
+    /// Night in either look, so rounded type as well: `BrandFont.rounded*` is
+    /// plain in the white app.
+    private static let titleFont = Font.system(.title3, design: .rounded, weight: .bold)
+    private static let headingFont = Font.system(.headline, design: .rounded, weight: .semibold)
 
     static let padding: CGFloat = BrandSpacing.lg
     /// The card's own space, where the map panel reports its frame
@@ -108,9 +112,6 @@ struct LessonTokenizerCard: View {
         .coordinateSpace(.named(Self.coordinateSpace))
         .background { cardBackground(shape) }
         .overlay(shape.strokeBorder(sky.edge, lineWidth: 1))
-        // The lesson bubble's soft shadow, in light mode only: in dark the
-        // lit edge separates the card from the screen.
-        .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.16), radius: 14, y: 8)
         .sensoryFeedback(.selection, trigger: state.context)
         // The title (a header) names the card: no label here, or VoiceOver
         // says it twice.
@@ -118,6 +119,8 @@ struct LessonTokenizerCard: View {
         #if DEBUG
         .task { await debugAutoPick() }
         #endif
+        // A night sky in either look: the map and its stars are the lesson.
+        .brandLook(.night)
     }
 
     @ViewBuilder
@@ -156,7 +159,7 @@ struct LessonTokenizerCard: View {
                 }
                 .foregroundStyle(sky.accentText)
                 Text(TokenizerCopy.title)
-                    .font(BrandFont.roundedTitle3)
+                    .font(Self.titleFont)
                     .foregroundStyle(sky.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -228,7 +231,7 @@ struct LessonTokenizerCard: View {
                     // the title. "Step 2: …", VoiceOver's own line: a "·"
                     // here read as the tokens' space dot just below it.
                     Text(TokenizerCopy.stepLine(number, title))
-                        .font(BrandFont.roundedHeadline)
+                        .font(Self.headingFont)
                         .foregroundStyle(sky.ink)
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm + 2) {
@@ -240,7 +243,7 @@ struct LessonTokenizerCard: View {
                             .overlay(Circle().strokeBorder(sky.increasedContrast ? sky.accentText
                                                                : sky.lumenWash(0.45), lineWidth: 1))
                         Text(title)
-                            .font(BrandFont.roundedHeadline)
+                            .font(Self.headingFont)
                             .foregroundStyle(sky.ink)
                     }
                 }

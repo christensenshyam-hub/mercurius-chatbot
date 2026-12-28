@@ -1032,6 +1032,7 @@ struct MessageListView: View {
     /// is done, until the next message is sent.
     var achievements: AchievementStore? = nil
     @State private var earnedShown: Set<String> = []
+    @Environment(\.brandLook) private var look
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -2033,8 +2034,8 @@ struct MessageListView: View {
                 .foregroundStyle(BrandColor.accentText)
                 .padding(.vertical, BrandSpacing.sm)
                 .padding(.horizontal, BrandSpacing.md)
-                .background(BrandColor.surfaceElevated, in: Capsule())
-                .overlay(Capsule().strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1))
+                .background(look == .white ? BrandColor.surface : BrandColor.surfaceElevated, in: Capsule())
+                .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.35), lineWidth: 1))
                 // No shadow: the iPhone is dark only, and Night casts none
                 // in dark (SPEC.md §2.6). The stroke carries the edge.
                 .tapTarget()
@@ -2362,7 +2363,7 @@ struct MessageListView: View {
                 .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg))
                 .overlay(
                     RoundedRectangle(cornerRadius: BrandRadius.lg)
-                        .strokeBorder(BrandColor.accent.opacity(0.4), lineWidth: 1)
+                        .strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1)
                 )
                 .macHoverHighlight(cornerRadius: BrandRadius.lg)
                 .tapTarget()

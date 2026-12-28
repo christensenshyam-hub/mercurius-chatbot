@@ -14,14 +14,34 @@ struct MercuriusApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(environment)
-                // Dark only (`BrandAppearance`): the same scheme `RootView`
-                // applies, here at the window's root too. Info.plist's
-                // `UIUserInterfaceStyle = Dark` covers the launch and the
-                // system's own sheets and keyboard. (There is no student
-                // choice any more for this to override.)
-                .preferredColorScheme(BrandAppearance.colorScheme)
+                // The look's own style (`BrandAppearance`) for the whole
+                // window, so alerts, the keyboard and the system's sheets have
+                // it too, also where `-BrandLook` asks for the other look than
+                // Info.plist's `UIUserInterfaceStyle`. The scheme is
+                // `RootView`'s to set: one out here would win over it, and
+                // First Light needs a light clock over its night sky.
+                .background(WindowStyle())
         }
     }
+}
+
+/// Gives the window it is in the look's style.
+private struct WindowStyle: UIViewRepresentable {
+    final class Marker: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            window?.overrideUserInterfaceStyle = BrandAppearance.interfaceStyle
+        }
+    }
+
+    func makeUIView(context: Context) -> Marker {
+        let marker = Marker()
+        marker.isUserInteractionEnabled = false
+        marker.isAccessibilityElement = false
+        return marker
+    }
+
+    func updateUIView(_ marker: Marker, context: Context) {}
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {

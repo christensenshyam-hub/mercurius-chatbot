@@ -7,6 +7,7 @@ import NetworkingKit
 /// explanations.
 public struct QuizView: View {
     @State private var model: QuizViewModel
+    @Environment(\.brandLook) private var look
     private let dismissAction: () -> Void
 
     public init(
@@ -167,16 +168,16 @@ public struct QuizView: View {
         let isUserWrong = selected && !isCorrectOption && submitted
 
         let background: Color = {
-            if submitted && isCorrectOption { return BrandColor.success.opacity(0.18) }
-            if isUserWrong { return BrandColor.error.opacity(0.15) }
-            if selected { return BrandColor.accent.opacity(0.18) }
-            return BrandColor.surfaceElevated
+            if submitted && isCorrectOption { return BrandColor.successWash(0.18) }
+            if isUserWrong { return BrandColor.errorWash(0.15) }
+            if selected { return BrandColor.accentWash(0.18) }
+            return look == .white ? BrandColor.surface : BrandColor.surfaceElevated
         }()
         let borderColor: Color = {
             if submitted && isCorrectOption { return BrandColor.success }
             if isUserWrong { return BrandColor.error }
             if selected { return BrandColor.accent }
-            return BrandColor.border
+            return BrandColor.controlEdge
         }()
 
         return Button {
@@ -185,7 +186,7 @@ public struct QuizView: View {
             HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
                 Text(letter)
                     .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(selected || (submitted && isCorrectOption) ? .white : BrandColor.text)
+                    .foregroundStyle(submitted && isCorrectOption ? .white : (selected ? BrandColor.onAccent : BrandColor.text))
                     .frame(width: 24, height: 24)
                     .background(
                         Circle().fill(
@@ -228,7 +229,7 @@ public struct QuizView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
         }
-        .buttonStyle(.plain)
+        .answerRowStyle(on: look)
         .disabled(submitted)
         .accessibilityLabel(accessibilityLabel(letter: letter, text: text, selected: selected, submitted: submitted, isCorrect: isCorrectOption))
     }
@@ -304,7 +305,8 @@ public struct QuizView: View {
         .padding(BrandSpacing.lg)
         .background(
             LinearGradient(
-                colors: [BrandColor.accent.opacity(0.12), BrandColor.accentLight.opacity(0.08)],
+                colors: look == .white ? [BrandColor.accentSoft, BrandColor.accentSoft]
+                    : [BrandColor.accent.opacity(0.12), BrandColor.accentLight.opacity(0.08)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )

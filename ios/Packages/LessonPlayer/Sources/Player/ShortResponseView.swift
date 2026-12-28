@@ -52,7 +52,7 @@ struct ShortResponseView: View {
             .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                    .stroke(focused ? BrandColor.accent : BrandColor.border, lineWidth: focused ? 2 : 1)
+                    .stroke(focused ? BrandColor.accent : BrandColor.controlEdge, lineWidth: focused ? 2 : 1)
             )
             Text(PlayerCopy.characters(text.count, of: maxCharacters))
                 .font(BrandFont.caption)
@@ -83,7 +83,7 @@ struct PracticeView: View {
                         .multilineTextAlignment(.leading)
                         .padding(BrandSpacing.md)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .background(BrandColor.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+                        .background(BrandColor.accentWash(0.10), in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(BrandColor.accentText)

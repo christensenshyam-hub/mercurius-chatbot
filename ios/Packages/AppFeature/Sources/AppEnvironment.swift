@@ -28,7 +28,7 @@ public final class AppEnvironment: ObservableObject {
     public let sessionIdentity: SessionIdentity
 
     /// The theme preference earlier versions offered. No longer read: the
-    /// app is dark only (`BrandAppearance`), and Settings no longer shows
+    /// app has one look (`BrandAppearance`), and Settings no longer shows
     /// the choice. Kept so the hosts' initialisers don't change.
     public let themeStore: ThemePreferenceStore
 

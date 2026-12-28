@@ -48,6 +48,9 @@ public struct SessionIDCopyCard: View {
         .padding(BrandSpacing.md)
         .background(BrandColor.surface,
                     in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+        // On white the card is the page's colour. Clear at night and on the Mac.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+            .strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
     }
 
     private func copy() {

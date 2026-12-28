@@ -18,7 +18,7 @@ struct KeyIdeaCard: View {
                 Image(systemName: "lightbulb.fill")
                     .font(.system(size: bodySize * 0.7, weight: .semibold))
                 Text("KEY IDEA")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .font(.system(size: 11, weight: .heavy, design: .playful))
                     .tracking(1.2)
             }
             .foregroundStyle(BrandColor.accentText)
@@ -32,7 +32,7 @@ struct KeyIdeaCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 13)
         .padding(.horizontal, 14)
-        .background(BrandColor.accent.opacity(0.08),
+        .background(BrandColor.accentWash(0.08),
                     in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Key idea: \(InlineMarkdown.spoken(text))")
@@ -51,7 +51,7 @@ struct ExampleCard: View {
                 Image(systemName: "sparkles")
                     .font(.system(size: bodySize * 0.7, weight: .semibold))
                 Text("EXAMPLE")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .font(.system(size: 11, weight: .heavy, design: .playful))
                     .tracking(1.2)
             }
             .foregroundStyle(BrandColor.textSecondary)
@@ -117,7 +117,7 @@ struct CheckQuizCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 13)
         .padding(.horizontal, 14)
-        .background(BrandColor.accent.opacity(0.10),
+        .background(BrandColor.accentWash(0.10),
                     in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
         // Right and wrong feel different, not just look different (AUD-23).
         .sensoryFeedback(trigger: localPick) { _, pick in
@@ -173,11 +173,11 @@ struct CheckQuizCard: View {
         let bg: Color
         let stroke: Color
         if graded {
-            if isAnswer { bg = BrandColor.success.opacity(0.15); stroke = BrandColor.success }
-            else if isPick { bg = BrandColor.error.opacity(0.15); stroke = BrandColor.error }
+            if isAnswer { bg = BrandColor.successWash(0.15); stroke = BrandColor.success }
+            else if isPick { bg = BrandColor.errorWash(0.15); stroke = BrandColor.error }
             else { bg = BrandColor.surface; stroke = BrandColor.border }
         } else {
-            bg = BrandColor.surface; stroke = BrandColor.border
+            bg = BrandColor.surface; stroke = BrandColor.controlEdge
         }
 
         let spoken = Self.optionAccessibility(index: index, option: option, pick: effectivePick,
@@ -190,7 +190,7 @@ struct CheckQuizCard: View {
         } label: {
             HStack(alignment: .top, spacing: BrandSpacing.sm) {
                 Text(String(UnicodeScalar(65 + index)!))
-                    .font(.system(size: bodySize * 0.8, weight: .bold, design: .rounded))
+                    .font(.system(size: bodySize * 0.8, weight: .bold, design: .playful))
                     .foregroundStyle(letterColor(isAnswer: isAnswer, isPick: isPick))
                 Text(InlineMarkdown.attributed(option))
                     .font(.system(size: bodySize * 0.85))

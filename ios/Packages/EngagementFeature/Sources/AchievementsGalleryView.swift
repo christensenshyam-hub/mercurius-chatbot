@@ -6,6 +6,7 @@ import PersistenceKit
 public struct AchievementsGalleryView: View {
     private let store: AchievementStore
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.brandLook) private var look
     /// Grows with the text, so a title such as "Committed" keeps its word
     /// whole: fewer badges a row at the larger sizes.
     @ScaledMetric(relativeTo: .body) private var minimumBadge: CGFloat = 92
@@ -108,10 +109,10 @@ public struct AchievementsGalleryView: View {
                 .foregroundStyle(earned ? BrandColor.accent : BrandColor.textSecondary)
                 .frame(width: 56, height: 56)
                 .background(
-                    earned ? BrandColor.accent.opacity(0.12) : BrandColor.surfaceElevated,
+                    earned ? BrandColor.accentWash(0.12) : BrandColor.surfaceElevated,
                     in: Circle()
                 )
-                .opacity(earned ? 1 : Self.lockedDiscOpacity)
+                .opacity(earned || look == .white ? 1 : Self.lockedDiscOpacity)
             Text(achievement.title)
                 .font(BrandFont.caption.weight(.semibold))
                 .foregroundStyle(BrandColor.text)
@@ -132,8 +133,9 @@ public struct AchievementsGalleryView: View {
         .accessibilityLabel(Self.accessibilityLabel(achievement, earned: earned))
     }
 
-    /// How much a locked badge's disc and lock are dimmed. Text is never
-    /// dimmed (see `badge`).
+    /// How much a locked badge's disc and lock are dimmed at night. On white
+    /// the quiet disc is pale already, and a dimmed lock fades out. Text is
+    /// never dimmed (see `badge`).
     static let lockedDiscOpacity = 0.55
 
     /// The hint as drawn: hyphens made non-breaking, so "3-day" never

@@ -42,7 +42,7 @@ struct LessonShareCard: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(BrandGradient.merc)
+            Rectangle().fill(BrandGradient.art)
             confetti
 
             VStack(spacing: 0) {

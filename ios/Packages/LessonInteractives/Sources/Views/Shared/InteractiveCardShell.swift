@@ -7,9 +7,8 @@ import DesignSystem
 /// the platform's theme handed down (`\.interactiveTheme`).
 ///
 /// - **iPhone:** today's lesson design, as Lesson 1.1's card draws it: a
-///   self-contained night-sky island (it looks the same in the app's light
-///   and dark appearances), the iPhone's type and spacing, a soft shadow in
-///   light mode only. Decoration (the eyebrow's icon) goes at the
+///   self-contained night-sky island (it looks the same in the app's white
+///   and night looks), the iPhone's type and spacing. Decoration (the eyebrow's icon) goes at the
 ///   accessibility sizes. Increase Contrast and Reduce Transparency draw
 ///   it solid, with no light or stars.
 /// - **Mac:** Night Studio's lit card. Narrower than 440 pt it starts as a
@@ -67,7 +66,6 @@ struct PhoneInteractiveShell<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .caption2) private var eyebrowIcon: CGFloat = 11
 
     private var theme: InteractiveTheme {
@@ -102,13 +100,12 @@ struct PhoneInteractiveShell<Content: View>: View {
             .clipShape(shape)
         }
         .overlay(shape.strokeBorder(theme.edge, lineWidth: 1))
-        // The lesson bubble's soft shadow, in light mode only: in dark the
-        // lit edge separates the card from the screen.
-        .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.16), radius: 14, y: 8)
         .environment(\.interactiveTheme, theme)
         // The title (a header) names the card: no label here, or VoiceOver
         // says it twice.
         .accessibilityElement(children: .contain)
+        // A night card in either look.
+        .brandLook(.night)
     }
 
     private func header(_ theme: InteractiveTheme) -> some View {

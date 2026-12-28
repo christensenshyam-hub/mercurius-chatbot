@@ -49,7 +49,7 @@ public struct RootView: View {
     /// The app was left since it opened: too late for an opening.
     @State private var wasLeft = false
     /// Nil until the gate has read the age range. Until then a launch that
-    /// may open with First Light shows the same plain navy as the system's
+    /// may open with First Light shows the same plain page as the system's
     /// launch screen, and never the usual welcome in front of it.
     @State private var opensPlain: Bool?
 
@@ -70,7 +70,7 @@ public struct RootView: View {
         if let card = InteractiveLaunchOptions.current.gallery {
             // `-InteractiveGallery <slug>`: one card alone (both platforms).
             InteractiveGalleryView(id: card)
-                .preferredColorScheme(env.themeStore.theme.colorScheme)
+                .preferredColorScheme(BrandAppearance.colorScheme)
         } else if Self.opensLessonPreview && !Self.shellHostsPreviews {
             lessonPreview
         } else if ProcessInfo.processInfo.arguments.contains("-NotationGallery") {
@@ -181,7 +181,7 @@ public struct RootView: View {
     @ViewBuilder private func certificatePreview(_ mode: CertificateDebug.Mode) -> some View {
         #if os(iOS)
         CertificateDebugHost(mode: mode)
-            .preferredColorScheme(env.themeStore.theme.colorScheme)
+            .preferredColorScheme(BrandAppearance.colorScheme)
         #else
         mainBody
         #endif
@@ -304,7 +304,7 @@ public struct RootView: View {
         .onChange(of: reduceMotion) { _, on in if on { opening?.finish(.interrupted) } }
         .onChange(of: voiceOver) { _, on in if on { opening?.finish(.interrupted) } }
         #endif
-        .preferredColorScheme(BrandAppearance.colorScheme)
+        .preferredColorScheme(scheme)
         // The app's one listener for links, here from the first frame. The
         // link that starts the app is delivered once, to a view that is there:
         // iOS 18 sends it while `bootstrap` still runs, and `AppEntryView`,
@@ -362,6 +362,17 @@ public struct RootView: View {
             #endif
             #endif
         }
+    }
+
+    /// The app's scheme, but for First Light's night sky: the clock over it is
+    /// light in either look. (`FirstLightView` can't ask itself: the outermost
+    /// `preferredColorScheme` of a window wins.)
+    private var scheme: ColorScheme {
+        #if os(iOS)
+        opening?.isNight == true ? .dark : BrandAppearance.colorScheme
+        #else
+        BrandAppearance.colorScheme
+        #endif
     }
 
     // MARK: - States
@@ -688,7 +699,7 @@ private struct CrisisPreviewTools: ToolsProviding {
 }
 #endif
 
-/// The page comes out of the launch screen's navy. It is there at once and a
+/// The page comes out of the launch screen's plain colour. It is there at once and a
 /// veil fades off it: faded in itself, it went through the black behind the
 /// tabs, and Merc's layers showed through each other.
 private struct OutOfLaunch: ViewModifier {

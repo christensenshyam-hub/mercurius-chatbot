@@ -132,6 +132,9 @@ public struct RemindersSection: View {
         }
         .padding(BrandSpacing.lg)
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        // On white the card is the page's colour. Clear at night and on the Mac.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+            .strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
         .task { await refreshAuthorization() }
         // Coming back from the iOS Settings app may have changed permission.
         .onChange(of: scenePhase) { _, phase in
@@ -239,6 +242,7 @@ public struct RemindersSection: View {
             }
         }
         .tint(BrandColor.accent)
+        .brandSwitch()
     }
 
     private func isOn(_ kind: ReminderEnabler.Kind) -> Bool {

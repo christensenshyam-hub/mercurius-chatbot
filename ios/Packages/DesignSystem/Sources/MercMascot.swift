@@ -85,6 +85,9 @@ public struct MercMascot: View {
     private let onTap: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    #endif
 
     /// Transient poses layered over the host's `state`. Ownership is split so
     /// the two never clear each other's reaction: `anticState` is written ONLY
@@ -252,10 +255,12 @@ public struct MercMascot: View {
 
     @ViewBuilder private var emphasized: some View {
         switch emphasis {
-        case .none:
+        case .softGlow where showsFeet:
             placed
-        case .softGlow:
-            placed.background(alignment: .center) { MercGlow(height: mercHeight) }
+                .environment(\.mercHasFloor, true)
+                .background(alignment: .center) { MercGlow(height: mercHeight) }
+        case .none, .softGlow:
+            placed
         case .badge:
             placed
                 .frame(width: mercHeight, height: mercHeight)
@@ -264,7 +269,31 @@ public struct MercMascot: View {
         }
     }
 
-    private var badge: some View {
+    /// The glow is a floor shadow on white, and a head has no floor.
+    private var showsFeet: Bool {
+        #if os(iOS)
+        guard look == .white else { return true }
+        if case .clippedHead = placement { return false }
+        return presentation == .fullBody
+        #else
+        return true
+        #endif
+    }
+
+    @ViewBuilder private var badge: some View {
+        #if os(iOS)
+        if look == .white {
+            // Merc's own, also in a chat with another host.
+            Circle().fill(CastMember.merc.discColor).allowsHitTesting(false)
+        } else {
+            litBadge
+        }
+        #else
+        litBadge
+        #endif
+    }
+
+    private var litBadge: some View {
         let diameter = mercHeight * 1.2
         return Circle()
             .fill(
@@ -438,18 +467,53 @@ private struct TapAffordance: ViewModifier {
         .padding(40)
     }
     .background(BrandColor.background)
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(BrandAppearance.colorScheme)
 }
 #endif
 
-/// The light behind Merc where he greets the student.
+/// The light behind Merc where he greets the student. On white there is no
+/// light: it is the soft shadow on the floor under him. Put it behind his
+/// whole art box, middle on middle, and say so to him (`mercHasFloor`, or
+/// `hasFloor` on his mark): his drawing then leaves its own small shadow out.
 public struct MercGlow: View {
-    private let diameter: CGFloat
+    private let height: CGFloat
+    private var diameter: CGFloat { height * 1.4 }
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    #endif
 
     /// `height`: Merc's.
-    public init(height: CGFloat) { diameter = height * 1.4 }
+    public init(height: CGFloat) { self.height = height }
 
     public var body: some View {
+        #if os(iOS)
+        if look == .white { floor } else { light }
+        #else
+        light
+        #endif
+    }
+
+    #if os(iOS)
+    /// Wider than the small one in his drawing (the Live Activity shares
+    /// that), and as big as the light, so nothing moves between looks.
+    private var floor: some View {
+        let width = height * 0.64
+        return RadialGradient(stops: [
+            .init(color: Self.shade.opacity(0.26), location: 0),
+            .init(color: Self.shade.opacity(0.17), location: 0.5),
+            .init(color: Self.shade.opacity(0), location: 1),
+        ], center: .center, startRadius: 0, endRadius: width / 2)
+            .frame(width: width, height: width)
+            .scaleEffect(y: 0.15)
+            .offset(y: height * (MercSpec.solesShare - 0.5))
+            .frame(width: diameter, height: diameter)
+            .allowsHitTesting(false)
+    }
+
+    private static let shade = Color(hex: 0x3A3357)
+    #endif
+
+    private var light: some View {
         RadialGradient(
             colors: [
                 BrandColor.accentLight.opacity(0.34),

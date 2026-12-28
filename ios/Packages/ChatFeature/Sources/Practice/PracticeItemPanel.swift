@@ -38,6 +38,7 @@ public struct PracticeItemPanel: View {
     let onReport: ((ReportReason) -> Void)?
 
     @State private var feedbackTyped = ""
+    @Environment(\.brandLook) private var look
     /// Merc on this screen: at his lens while the item is checked, and beside
     /// the verdict.
     @State private var merc = MercMotion()
@@ -236,20 +237,30 @@ public struct PracticeItemPanel: View {
             .padding(.vertical, 10)
             .padding(.horizontal, BrandSpacing.sm)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(BrandColor.surfaceElevated)
+            .background(controlFill)
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .stroke(picked ? BrandColor.accent : BrandColor.border, lineWidth: picked ? 2 : 1)
+                    .stroke(picked ? BrandColor.accent : (enabled ? BrandColor.controlEdge : BrandColor.border),
+                            lineWidth: picked ? 2 : 1)
             )
             .contentShape(Rectangle())
             .macHoverHighlight(cornerRadius: BrandRadius.sm, isEnabled: enabled)
         }
-        .buttonStyle(.plain)
+        .answerRowStyle(on: look)
         .disabled(!enabled)
         .accessibilityLabel("\(ChatAnnouncement.letter(index)), \(InlineMarkdown.spoken(choice.label))")
         .accessibilityValue(mark?.0 ?? "")
         .accessibilityAddTraits(picked ? .isSelected : [])
+    }
+
+    /// Under an answer row and the answer field: white with an edge on white,
+    /// where a grey fill reads as switched off.
+    private var controlFill: Color { look == .white ? BrandColor.surface : BrandColor.surfaceElevated }
+
+    /// Half-faded grey washes out on white.
+    private var sendOffColor: Color {
+        look == .white ? BrandColor.controlEdge : BrandColor.textSecondary.opacity(0.5)
     }
 
     private func numericField(_ state: PracticeItemState) -> some View {
@@ -273,10 +284,10 @@ public struct PracticeItemPanel: View {
             .disabled(!state.acceptsAnswer || state.stage == .grading)
             .padding(.vertical, 10)
             .padding(.horizontal, BrandSpacing.sm)
-            .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
+            .background(controlFill, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .stroke(answerFocused ? BrandColor.accent : BrandColor.border, lineWidth: 1)
+                    .stroke(answerFocused ? BrandColor.accent : BrandColor.controlEdge, lineWidth: 1)
             )
             .accessibilityLabel(state.item.unit.map { "Your answer, in \(NotationText.spoken($0))" } ?? "Your answer")
             if let unit = state.item.unit {
@@ -323,10 +334,10 @@ public struct PracticeItemPanel: View {
         }
         .padding(BrandSpacing.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: BrandRadius.lg))
+        .background(BrandColor.accentWash(0.08), in: RoundedRectangle(cornerRadius: BrandRadius.lg))
         .overlay(
             RoundedRectangle(cornerRadius: BrandRadius.lg)
-                .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1)
+                .strokeBorder(BrandColor.accentEdge(0.35, isControl: false), lineWidth: 1)
         )
     }
 
@@ -419,10 +430,10 @@ public struct PracticeItemPanel: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .background(BrandColor.surface)
                     .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
-                    .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.controlEdge, lineWidth: 1))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .answerRowStyle(on: look)
                 .disabled(!interactive)
                 .accessibilityLabel("\(ChatAnnouncement.letter(index)), \(InlineMarkdown.spoken(choice.label))")
                 .accessibilityHint(interactive ? "Double-tap to answer Merc's question with this" : "")
@@ -440,7 +451,7 @@ public struct PracticeItemPanel: View {
                 .padding(.vertical, 8)
                 .padding(.horizontal, BrandSpacing.sm)
                 .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
-                .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.controlEdge, lineWidth: 1))
                 .disabled(!interactive)
                 .accessibilityLabel("Your answer to Merc's question")
                 .onChange(of: feedbackTyped) { _, new in
@@ -463,7 +474,7 @@ public struct PracticeItemPanel: View {
                         .resizable()
                         .frame(width: 30, height: 30)
                         .foregroundStyle(interactive && !feedbackTyped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                         ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                                         ? BrandColor.accent : sendOffColor)
                         .tapTarget()
                 }
                 .buttonStyle(.plain)
@@ -525,7 +536,9 @@ public struct PracticeItemPanel: View {
                 .padding(.vertical, 6)
                 .padding(.horizontal, BrandSpacing.sm)
                 .foregroundStyle(BrandColor.accentText)
-                .overlay(Capsule().strokeBorder(BrandColor.accent.opacity(0.4), lineWidth: 1))
+                // On white the edge needs a white fill inside it to read.
+                .background(look == .white ? BrandColor.surface : .clear, in: Capsule())
+                .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1))
                 .tapTarget()
         }
         .buttonStyle(.plain)

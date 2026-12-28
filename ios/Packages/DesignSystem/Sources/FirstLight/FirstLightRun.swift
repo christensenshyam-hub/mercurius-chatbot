@@ -16,6 +16,9 @@ public final class FirstLightRun {
     public private(set) var end: End?
     /// Merc is on the first screen's header from here on.
     public var isPlaying: Bool { end == nil }
+    /// The night sky is behind the clock and the battery, so they are light;
+    /// false once the page below shows through.
+    public private(set) var isNight = true
 
     @ObservationIgnored private let clock: MercClock
     @ObservationIgnored private var startedAt: TimeInterval?
@@ -60,10 +63,14 @@ public final class FirstLightRun {
         }
     }
 
+    /// The night is fading into the page below.
+    func dawn() { isNight = false }
+
     /// Whichever comes first is the end; the rest do nothing.
     public func finish(_ end: End) {
         guard self.end == nil else { return }
         self.end = end
+        isNight = false
         let onEnd = onEnd
         self.onEnd = nil
         onEnd?(end)

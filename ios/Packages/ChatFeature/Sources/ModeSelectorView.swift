@@ -76,16 +76,18 @@ struct ModeSelectorView: View {
 
     var body: some View {
         modeMenu
-            .alert(
-                "Couldn't switch modes",
-                isPresented: Binding(
-                    get: { model.modeSwitchError != nil },
-                    set: { if !$0 { model.clearModeSwitchError() } }
-                )
-            ) {
-                Button("OK", role: .cancel) { model.clearModeSwitchError() }
-            } message: {
-                Text(model.modeSwitchError ?? "")
+            .brandPrompts {
+                $0.alert(
+                    "Couldn't switch modes",
+                    isPresented: Binding(
+                        get: { model.modeSwitchError != nil },
+                        set: { if !$0 { model.clearModeSwitchError() } }
+                    )
+                ) {
+                    Button("OK", role: .cancel) { model.clearModeSwitchError() }
+                } message: {
+                    Text(model.modeSwitchError ?? "")
+                }
             }
             .onChange(of: pendingDescription != nil) { _, shows in isExplaining.wrappedValue = shows }
             .sheet(item: $pendingDescription) { description in

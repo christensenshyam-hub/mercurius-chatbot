@@ -88,7 +88,7 @@ struct ReplyMarkdownStyling: ViewModifier {
             }
             .markdownBlockStyle(\.numberedListMarker) { config in
                 Text("\(config.itemNumber).")
-                    .font(.system(size: scaledSize * 0.9, weight: .bold, design: .rounded))
+                    .font(.system(size: scaledSize * 0.9, weight: .bold, design: .playful))
                     .foregroundStyle(BrandColor.accentText)
                     .frame(minWidth: 14, alignment: .trailing)
             }
@@ -97,7 +97,7 @@ struct ReplyMarkdownStyling: ViewModifier {
             .markdownBlockStyle(\.heading2) { config in
                 config.label
                     .markdownTextStyle {
-                        FontFamily(.system(.rounded))
+                        FontFamily(.system(.playful))
                         FontWeight(.bold)
                         FontSize(.em(1.2))
                     }
@@ -106,7 +106,7 @@ struct ReplyMarkdownStyling: ViewModifier {
             .markdownBlockStyle(\.heading3) { config in
                 config.label
                     .markdownTextStyle {
-                        FontFamily(.system(.rounded))
+                        FontFamily(.system(.playful))
                         FontWeight(.bold)
                         FontSize(.em(1.05))
                     }
@@ -115,7 +115,7 @@ struct ReplyMarkdownStyling: ViewModifier {
             .markdownBlockStyle(\.blockquote) { config in
                 HStack(alignment: .top, spacing: BrandSpacing.sm) {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(BrandColor.accent.opacity(0.55))
+                        .fill(BrandColor.accentEdge(0.55))
                         .frame(width: 3)
                     config.label
                         .markdownTextStyle { ForegroundColor(BrandColor.textSecondary) }
@@ -123,7 +123,7 @@ struct ReplyMarkdownStyling: ViewModifier {
                 }
                 .padding(.horizontal, BrandSpacing.sm)
                 .background(
-                    BrandColor.accent.opacity(0.06),
+                    BrandColor.accentWash(0.06),
                     in: RoundedRectangle(cornerRadius: BrandRadius.sm, style: .continuous)
                 )
                 .markdownMargin(top: .em(0.4), bottom: .em(1.0))

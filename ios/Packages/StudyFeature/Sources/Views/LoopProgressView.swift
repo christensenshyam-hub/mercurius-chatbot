@@ -254,6 +254,8 @@ struct SkillStandingRow: View {
         .padding(BrandSpacing.md)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+        // On white the row is the page's colour. Clear at night.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0), lineWidth: 1))
         .contentShape(Rectangle())
     }
 

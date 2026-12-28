@@ -141,7 +141,7 @@ public struct CastBadge: View {
         } else {
             Canvas { context, _ in
                 let disc = Path(ellipseIn: CGRect(x: 0, y: 0, width: size, height: size))
-                context.fill(disc, with: .color(member.tint.opacity(0.18)))
+                context.fill(disc, with: .color(member.discColor))
                 context.clip(to: disc)
                 var pen = CastPen(context)
                 switch member {
@@ -174,14 +174,17 @@ public struct CastLabel: View {
 
     public var body: some View {
         Text(member.name)
-            .font(BrandFont.caption.weight(.heavy))
-            .foregroundStyle(member.tint)
+            .brandType(.hostName, night: BrandFont.caption.weight(.heavy))
+            .foregroundStyle(member.nameColor)
     }
 }
 
 /// One `CastFigure`, drawn.
 struct CastFigureView: View, Equatable {
     let figure: CastFigure
+    @Environment(\.brandLook) private var look
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.figure == b.figure }
 
     /// Room round the drawing for the glow, the glint and a reaching hand, in
     /// heights.
@@ -203,7 +206,8 @@ struct CastFigureView: View, Equatable {
             case .luna: LunaArt.draw(pen, height: h, pose: pose)
             case .sol:
                 pen.move(0, -h / 2)
-                SolArt.draw(pen, height: h, pose: pose, glow: 0.7)
+                // The light round him only shows in the dark.
+                SolArt.draw(pen, height: h, pose: pose, glow: look == .white ? 0 : 0.7)
                 if let s = figure.moment.spark { pen.star(h * s.x, h * s.y, h * s.size, 0xFFE58E, turned: s.turn) }
             }
         }

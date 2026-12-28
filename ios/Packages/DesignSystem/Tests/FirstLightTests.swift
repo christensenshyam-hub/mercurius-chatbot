@@ -336,13 +336,23 @@ struct FirstLightRunTests {
     func once(_ first: FirstLightRun.End) {
         var ends: [FirstLightRun.End] = []
         let run = FirstLightRun { ends.append($0) }
-        #expect(run.isPlaying)
+        #expect(run.isPlaying && run.isNight)
         run.finish(first)
         run.finish(.played)
         run.finish(.skipped)
         #expect(ends == [first] && run.end == first && !run.isPlaying)
         // The frames that were still to come show nothing of it.
         #expect(run.time(of: 8) == 8)
+    }
+
+    @Test("The clock over it is light until the night fades or it ends")
+    func night() {
+        let faded = FirstLightRun(), skipped = FirstLightRun()
+        #expect(faded.isNight)
+        faded.dawn()
+        #expect(!faded.isNight && faded.isPlaying)
+        skipped.finish(.skipped)
+        #expect(!skipped.isNight)
     }
 
     @Test("A picture that is never drawn, or stops, doesn't keep the student out")

@@ -16,15 +16,63 @@ public enum CastMember: String, CaseIterable, Sendable {
         }
     }
 
-    public var tint: Color {
+    /// Their colour on a dark page. Too pale for white: a name is
+    /// `nameColor`.
+    public var tint: Color { Color(hex: UInt(tintHex)) }
+
+    private var tintHex: UInt32 {
         switch self {
-        case .merc: return Color(hex: 0xB49BFF)
-        case .mina: return Color(hex: 0x59E3C5)
-        case .mars: return Color(hex: 0xFF9074)
-        case .sol: return Color(hex: 0xFFE080)
-        case .luna: return Color(hex: 0x9ED4FF)
+        case .merc: return 0xB49BFF
+        case .mina: return 0x59E3C5
+        case .mars: return 0xFF9074
+        case .sol: return 0xFFE080
+        case .luna: return 0x9ED4FF
         }
     }
+
+    /// Their name, or a mark of theirs, as text on the page or on their own
+    /// soft fill, whoever hosts the screen. `tint` at night and on the Mac.
+    public var nameColor: Color {
+        #if os(iOS)
+        Self.nameColors[self]
+        #else
+        tint
+        #endif
+    }
+
+    /// The disc behind their face: their soft fill on white, `tint` at 18% at
+    /// night and on the Mac.
+    var discColor: Color {
+        #if os(iOS)
+        Self.discColors[self]
+        #else
+        tint.opacity(0.18)
+        #endif
+    }
+
+    // Platform-neutral, so the tests on the Mac check what the iPhone draws.
+
+    var nameToken: BrandToken { token(WhitePalette.accentText[self], night: 1) }
+    var discToken: BrandToken { token(WhitePalette.accentSoft[self], night: 0.18) }
+
+    private func token(_ white: WhitePalette.Pair, night opacity: Double) -> BrandToken {
+        let shade = NightPalette.Shade(tintHex, alpha: opacity)
+        let night = NightPalette.Quad(light: shade, dark: shade, lightHC: shade, darkHC: shade)
+        return BrandToken(white, night: Themed(merc: night, luna: night, mars: night))
+    }
+
+    #if os(iOS)
+    // Made once: two dynamic colours are never equal, so a new one in every
+    // body would redraw its view for nothing.
+    private static let nameColors = colors(\.nameToken)
+    private static let discColors = colors(\.discToken)
+
+    private static func colors(_ token: (CastMember) -> BrandToken) -> WhitePalette.Hosted<Color> {
+        .init(merc: BrandColor.token(token(.merc)), mars: BrandColor.token(token(.mars)),
+              luna: BrandColor.token(token(.luna)), mina: BrandColor.token(token(.mina)),
+              sol: BrandColor.token(token(.sol)))
+    }
+    #endif
 }
 
 /// The kind of task on the screen, as the feature that shows it already knows

@@ -98,7 +98,7 @@ public struct CertificateReadyCard: View {
         .frame(maxWidth: .infinity)
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-            .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1))
+            .strokeBorder(BrandColor.accentEdge(0.35, isControl: false), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("certificate.ready")
         #endif

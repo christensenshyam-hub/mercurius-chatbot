@@ -232,11 +232,11 @@ struct PathNodeCircle: View {
     /// dark mode (where the muted fill is only ~1.2:1 against the page); active
     /// discs keep a soft white inner highlight on the gradient.
     private var borderStyle: AnyShapeStyle {
-        status == .locked ? AnyShapeStyle(BrandColor.border) : AnyShapeStyle(Color.white.opacity(0.25))
+        status == .locked ? AnyShapeStyle(BrandColor.border) : AnyShapeStyle(BrandColor.onAccent.opacity(0.25))
     }
 
     private var iconColor: Color {
-        status == .locked ? BrandColor.textSecondary : .white
+        status == .locked ? BrandColor.textSecondary : BrandColor.onAccent
     }
 }
 
@@ -410,13 +410,14 @@ private func labelXOffset(for side: NodeLabelSide) -> CGFloat {
 private struct StartCallout: View {
     var title: String = "START"
 
+    @Environment(\.brandLook) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bob = false
 
     var body: some View {
         Text(title)
-            .font(.system(.caption, design: .rounded, weight: .heavy))
-            .foregroundStyle(.white)
+            .font(.system(.caption, design: look == .white ? .default : .rounded, weight: .heavy))
+            .foregroundStyle(BrandColor.onAccent)
             // One word that must never wrap ("STAR/T"); it is decoration on a
             // node whose label already says "Start now", so it stops growing
             // at xxxLarge (AUD-47).
@@ -428,7 +429,7 @@ private struct StartCallout: View {
             .background(BrandGradient.merc, in: Capsule())
             .overlay(alignment: .bottom) {
                 DownPointer()
-                    .fill(BrandColor.mercViolet)
+                    .fill(look == .white ? BrandColor.accent : BrandColor.mercViolet)
                     .frame(width: 14, height: 7)
                     .offset(y: 6)
             }

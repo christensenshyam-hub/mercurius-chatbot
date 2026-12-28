@@ -36,7 +36,7 @@ public struct DailyDebateHomeCard: View {
                     .fill(BrandColor.surface)
                     .overlay(
                         RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                            .strokeBorder(BrandColor.border, lineWidth: 1)
+                            .strokeBorder(isButton(card) ? BrandColor.controlEdge : BrandColor.border, lineWidth: 1)
                     )
             )
             .accessibilityElement(children: .contain)
@@ -142,6 +142,12 @@ public struct DailyDebateHomeCard: View {
     }
 
     // MARK: - Pieces
+
+    /// Once played, the whole card opens the result.
+    private func isButton(_ card: DailyDebateCard) -> Bool {
+        if case .played = card.content { return true }
+        return false
+    }
 
     private func eyebrow(_ number: Int, rematch: Bool) -> String {
         DailyDebateCopy.eyebrow(number, rematch: rematch)
