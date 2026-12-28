@@ -2,7 +2,7 @@
 
 For the founder and for the engineers who build it. The design is `PROMPT.md` and `SPEC.md` in the kit (`~/Downloads/white-ui-kit`). `CLAUDE.md` wins on builds, tests and generated files. `mercurius-spec-r2.md` wins on behaviour.
 
-**Status.** The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's are still to be taken, before Phase 6 changes it. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
+**Status.** Phases 1 and 2 are built, and wait for the founder's look (the stop after Phase 2). Phases 3 to 7 are not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's are still to be taken, before Phase 6 changes it. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
 
 **Short names.** `DS` = `ios/Packages/DesignSystem/Sources`. `CF`, `AF`, `CU`, `DD`, `EF`, `SF`, `ST`, `LP`, `LI`, `AR` = the `Sources` folders of ChatFeature, AppFeature, CurriculumFeature, DailyDebateFeature, EngagementFeature, SettingsFeature, StudyFeature, LessonPlayer, LessonInteractives and Arcade. HC = Increase Contrast.
 
@@ -28,7 +28,7 @@ Engineers can rely on these. Those marked (Q) are also in section 8. Build the r
    - From Terminal: `xcrun simctl launch booted com.mayoailiteracy.mercurius.native -BrandLook night`.
    - For a whole build, or a build on a phone: set `iPhoneLook = .night` and build.
    - The look is read once, at launch. Close and reopen the app after a change.
-3. **What the switch cannot change at launch.** The launch screen colour and the plist style are fixed when the app is built. With `-BrandLook night` the first moment is white, then the app turns dark. Some system screens may stay light (guess). For an exact old build, change three things: the constant, `UIUserInterfaceStyle` and `UIColorName` in `ios/project.yml`.
+3. **What the switch cannot change at launch.** The launch screen colour and the plist style are fixed when the app is built. With `-BrandLook night` the first moment is white, then the app turns dark. Some system screens may stay light (guess). For an exact old build, change three things: the constant, and in `ios/project.yml` set `UIUserInterfaceStyle` to Dark and put `UIColorName: LaunchBackground` back.
 4. **Colours follow a trait.** Add `BrandLookTrait` beside `BrandThemeTrait` (`DS/BrandTheme.swift:91`). Its default is the switch. A view can ask for `.brandLook(.night)`, so night scenes keep their own light text. On the Mac this does nothing.
 5. **Layouts branch at run time.** Shared views keep their present body, because the Mac needs it. The new body goes inside `#if os(iOS)` and runs only when the look is white. So one switch brings back old layouts as well as old colours. When the founder is happy, one commit can delete the old iPhone paths.
 
@@ -129,14 +129,19 @@ House rules: at most two simulators at once. Never kill a process you did not st
 
 Do these on the base code, before any look changes.
 
-- [ ] New `DesignSystem/Tests/MacTokensUnchangedTests.swift` (macOS only). Literal copies of every token the Mac draws today, dark and HC, in three themes. Include `HelpColor`, the Mac type sizes and the tile colours.
-- [ ] New `DailyDebateFeature/Tests/MacFaceOffColoursTests.swift`. Today's `FaceOff` values.
-- [ ] New pixel tests for the two share pictures and the certificate. Each compares with a hash or sample made from the base.
-- [ ] A macOS mode for `ios/scripts/ios-source-diff.py`. Today it only resolves conditions for iOS. Do not use `ios-unchanged-check.sh` as proof: its baseline is old.
-- [ ] Mac photos with `ios/scripts/mac-copy-snapshots.sh`, which works on a copy and leaves the founder's app alone. Take them twice, to learn which differences are only motion or the date.
+- [x] New `DesignSystem/Tests/MacTokensUnchangedTests.swift` (macOS only). Literal copies of every token the Mac draws today, dark and HC, in three themes. Include `HelpColor`, the Mac type sizes and the tile colours.
+- [x] New `DailyDebateFeature/Tests/MacFaceOffColoursTests.swift`. Today's `FaceOff` values.
+- [x] New pixel tests for the two share pictures and the certificate. Each compares with a hash or sample made from the base.
+- [x] A macOS mode for `ios/scripts/ios-source-diff.py` (`--mac`). Do not use `ios-unchanged-check.sh` as proof: its baseline is old.
+- [x] Mac photos with `ios/scripts/mac-copy-snapshots.sh`, which works on a copy and leaves the founder's app alone. Taken twice on the base, to learn which differences are only motion or the date. The set to compare with them is Phase 7's.
 - [x] "Before" photos of the main iPhone screens, in the dark look (`shots/before/`). Daily Debate still to do.
 
 ### Phase 1. White foundation
+
+**Built.** All eight steps. Different from the text below:
+
+- **Launch:** no `UIColorName` and no new colour in the catalogue. In the Light style the system draws white by itself, so the Mac's asset file is untouched.
+- **Two more shared parts, in `DS/White/`:** `.brandPrompts` (alerts and dialogs in the page's text colour) and `.brandSwitch` (a switch whose track has a 3:1 edge when it is off). Use them for every new alert and switch.
 
 **Order**
 
@@ -146,7 +151,7 @@ Do these on the base code, before any look changes.
 4. The mechanical swaps below. The app must still look the same.
 5. Pin the dark islands: Daily Debate, the Arcade, First Light's sky, night cards, and any sheet they open.
 6. Buttons and type for the white look.
-7. `project.yml`, the launch colour, `xcodegen generate`.
+7. `project.yml`, `xcodegen generate`.
 8. Set `iPhoneLook = .white`. Update the tests in the same commit.
 
 **Files**
@@ -163,9 +168,8 @@ Do these on the base code, before any look changes.
 | `DS/MercMascot.swift`, `MercMotion/MercHero.swift` | Glow becomes a floor shadow. This one place covers every glow in section 4. The Merc drawing itself stays, because the Live Activity uses it |
 | `DS/Cast/CastMember.swift`, `CastView.swift` | `nameColor` for text on white. Keep `tint` |
 | `FirstLight/FirstLightView.swift` | Pin night inside. `NightSkyCard` needs no edit: it is a set of fixed dark colours, not a view |
-| `ios/project.yml` | `UIUserInterfaceStyle: Light` (`:117`). Launch colour `LaunchBackgroundWhite` (`:110`) |
+| `ios/project.yml` | `UIUserInterfaceStyle: Light` (`:117`). No launch colour (`:110`) |
 | `ios/Mercurius/Resources/Info.plist` | Written by xcodegen only. Expect two changed lines |
-| `.../Assets.xcassets/LaunchBackgroundWhite.colorset` (new) | `FFFFFF`. Leave `LaunchBackground` and `AccentColor` alone: the Mac uses the same catalogue. The new colour also lands, unused, in the Mac app's asset file. To avoid even that, leave `UIColorName` out: in Light the system should draw white (check it) |
 | `ios/Mercurius/App/MercuriusApp.swift` | Set the window's style from the switch too, so alerts and the keyboard match |
 | `AF/RootView.swift` | `:73` and `:184` read the old stored choice. Use `BrandAppearance` |
 | `AR/ArcadeScreen.swift`, `DD/DailyDebateView.swift` | `.brandLook(.night)` until Phases 5 and 6. Daily Debate also needs `.preferredColorScheme(.dark)`: it has none today, so its status bar, bar title and keyboard would turn light. The Arcade has it (`:54`) |
@@ -181,7 +185,7 @@ Do these on the base code, before any look changes.
 **Tests**
 
 - New `WhiteContrastTests` (runs on macOS): every text token on every surface it sits on, 4.5:1, and 7:1 under HC. Control edges 3:1. White buttons in both states. Same minimums as `BrandContrastTests:68-71`.
-- New `AppFeature/Tests/PhoneLaunchConfigTests`: the plist is Light, the launch colour equals the page, the Mac and widget plists have no style key.
+- New `AppFeature/Tests/PhoneLaunchConfigTests`: the plist is Light and names no launch colour, the Mac and widget plists have no style key.
 - `NightOnlyAppearanceTests`: run each check for white and again for the night look. The dark numbers stay as the night case. Give the sheet test (`:114`) a coloured pixel to find, or white on white proves nothing.
 - `BrandAppearanceTests`, `BrandContrastTests`, `BrandThemeContrastTests`: keep the night checks. "The accent fails as text" is true only on night.
 - `NightContrastTests:370`: rename it to say the iPhone's night look shares the Mac's mapping.
@@ -193,6 +197,18 @@ Do these on the base code, before any look changes.
 After Phase 1 the app is a mix: white colours on old layouts, with Daily Debate and the Arcade still dark. It is not a build to ship.
 
 ### Phase 2. Ask (screens 03, 04, 05, 12, 14)
+
+**Built.** All seven steps. Different from the text below:
+
+- **Pills** (jump, retry, follow-ups) are one shared part, `CF/ThreadChrome.swift` (new).
+- **`BlockCards`, `AILabel`, `ExplanationFooter`, `ChatHistoryView` and `ModeDescription` have no edit.** Phase 1's colours were enough there. The lesson cards in `BlockCards` get their layout in Phase 4, History in Phase 6.
+- **Reading about a mode from its small button never switches to it,** and "Got it" leads back to the mode sheet.
+- **The explanation sheet is as tall as its words,** not half the screen. At the accessibility sizes it is full height.
+- **Scrolling to a "Merc asks" card shows the whole card when it fits,** down to "I'm not sure" and "More help" (`CF/AskScrollPolicy.swift`). The night look and the Mac scroll as before.
+- **Merc near the top of the list:** where he would be under 44 points tall, his face shows instead (`CF/MercPipeline.swift`, white only).
+- **The line under the header** is hidden only on an empty chat that has not been scrolled.
+- **The figures keep their present sizes.** Mars and Luna are about 45 points beside a reply; the kit draws about 70. That is the motion code's, so it belongs with Phase 3, after the founder says yes.
+- **UI tests:** edited for the sheet, with one new (`testModeSheetExplainsWithoutSwitching`), but not run on this Mac: its test runner hangs. They need a run in CI. The unit tests in `MercuriusTests` were run inside the app.
 
 **Order**
 
@@ -229,7 +245,7 @@ After Phase 1 the app is a mix: white colours on old layouts, with Daily Debate 
 - The "Merc asks" card stays at or under 340 points tall, with 44 point rows (`CardFitsUITests`). Shrink padding before anything else.
 - Keep the gap between header menus (`ChatView.swift:700-703`). It works around an iOS 18 fault.
 
-**Tests:** new `ModeSheetTests`. Then `MercuriusUITests`, `ToolbarAndHistoryUITests`, `CastUITests`, `ReturnUITests`, `CardFitsUITests`.
+**Tests:** new `ModeSheetTests` and `ChatThemeTests`, and `WhiteAskTests`, `WhiteThreadTests` and `WhiteModeSheetTests` in the app. Then `MercuriusUITests`, `ToolbarAndHistoryUITests`, `CastUITests`, `ReturnUITests`, `CardFitsUITests`.
 
 > **Stop here.** Show the founder Phases 1 and 2 beside the kit's pictures and wait for the OK.
 

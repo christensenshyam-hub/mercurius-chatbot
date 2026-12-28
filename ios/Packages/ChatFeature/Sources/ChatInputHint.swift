@@ -60,24 +60,37 @@ struct ChatInputHint: View {
         }
         .padding(.horizontal, BrandSpacing.md)
         .padding(.vertical, BrandSpacing.xs)
-        .background(BrandColor.accentWash(0.08))
-        // Thin dividers top and bottom — matches the feel of the
-        // ModeSelectorView's separator without adding a heavyweight
-        // card treatment.
-        .overlay(
-            Rectangle()
-                .fill(BrandColor.accentEdge(0.25, isControl: false))
-                .frame(height: 0.5),
-            alignment: .top
-        )
-        .overlay(
-            Rectangle()
-                .fill(BrandColor.accentEdge(0.25, isControl: false))
-                .frame(height: 0.5),
-            alignment: .bottom
-        )
+        .modifier(ChatInputHintSurface())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Hint: try a prompt above, or type your own below.")
+    }
+}
+
+private struct ChatInputHintSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.quietCard(radius: BrandRadius.answer)
+        } else {
+            content
+                .background(BrandColor.accentWash(0.08))
+                // Thin dividers top and bottom — matches the feel of the
+                // ModeSelectorView's separator without adding a heavyweight
+                // card treatment.
+                .overlay(
+                    Rectangle()
+                        .fill(BrandColor.accentEdge(0.25, isControl: false))
+                        .frame(height: 0.5),
+                    alignment: .top
+                )
+                .overlay(
+                    Rectangle()
+                        .fill(BrandColor.accentEdge(0.25, isControl: false))
+                        .frame(height: 0.5),
+                    alignment: .bottom
+                )
+        }
     }
 }
 

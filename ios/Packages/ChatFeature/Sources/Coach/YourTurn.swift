@@ -47,6 +47,8 @@ struct YourTurnView: View {
     let onStart: () -> Void
     let onNotNow: () -> Void
 
+    @Environment(\.brandLook) private var look
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             BrandButton(Self.title, action: onStart)
@@ -54,12 +56,12 @@ struct YourTurnView: View {
                 .accessibilityIdentifier("yourturn.start")
             Button(action: onNotNow) {
                 Text(Self.declineTitle)
-                    .font(BrandFont.caption)
+                    .font(look == .white ? BrandFont.caption.weight(.semibold) : BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .pressStyle(on: look)
             .accessibilityIdentifier("yourturn.notnow")
         }
     }

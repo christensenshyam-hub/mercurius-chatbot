@@ -7,10 +7,13 @@ import DesignSystem
 struct CommitPromptView: View {
     let onChoose: (CommitPrompt.Choice) -> Void
 
+    @Environment(\.brandLook) private var look
+    private var isWhite: Bool { look == .white }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+        VStack(alignment: .leading, spacing: isWhite ? BrandSpacing.md : BrandSpacing.sm) {
             Text(CommitPrompt.line)
-                .font(BrandFont.bodyEmphasized)
+                .font(isWhite ? BrandFont.body.weight(.medium) : BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -34,14 +37,28 @@ struct CommitPromptView: View {
                     .lineLimit(wraps ? nil : 1)
                     .fixedSize(horizontal: !wraps, vertical: true)
                     .padding(.vertical, BrandSpacing.sm)
-                    .padding(.horizontal, BrandSpacing.md)
+                    .padding(.horizontal, isWhite ? 14 : BrandSpacing.md)
                     .frame(minHeight: 44)
-                    .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1))
-                    .contentShape(Capsule())
+                    .modifier(CommitChoiceSurface())
             }
-            .buttonStyle(.plain)
+            .pressStyle(on: look)
             .accessibilityHint("Shows Merc's answer")
             .accessibilityIdentifier("commit.\(choice.rawValue)")
+        }
+    }
+}
+
+private struct CommitChoiceSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            // Not a capsule: at the largest text the words take several lines.
+            content.controlSurface(radius: 22, style: .circular).contentShape(RoundedRectangle(cornerRadius: 22))
+        } else {
+            content
+                .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1))
+                .contentShape(Capsule())
         }
     }
 }

@@ -155,12 +155,25 @@ final class MercuriusUITests: XCTestCase {
     /// `ModeSelectorView.menuIdentifier`: this chat's mode, in the title.
     static let modeMenuIdentifier = "chat.modeMenu"
 
-    /// Open the title's menu and pick a mode.
+    /// `ModeSheetRow.title`.
+    static let modeSheetTitle = "How should this chat go?"
+
+    /// Open the mode sheet from the title.
+    @MainActor
+    private func openModeSheet(_ app: XCUIApplication) {
+        element(app, Self.modeMenuIdentifier).tap()
+        XCTAssertTrue(app.staticTexts[Self.modeSheetTitle].waitForExistence(timeout: Self.lookupTimeout),
+                      "The mode sheet did not open")
+    }
+
+    /// Open the mode sheet and pick a mode.
     @MainActor
     private func pickMode(_ title: String, in app: XCUIApplication) {
-        element(app, Self.modeMenuIdentifier).tap()
+        openModeSheet(app)
         let item = app.buttons[title].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: Self.lookupTimeout), "'\(title)' is missing from the mode menu")
+        XCTAssertTrue(item.waitForExistence(timeout: Self.lookupTimeout), "'\(title)' is missing from the mode sheet")
+        // Rows are tall at the largest text sizes.
+        for _ in 0..<4 where !item.isHittable { app.swipeUp() }
         item.tap()
     }
 
@@ -335,14 +348,35 @@ final class MercuriusUITests: XCTestCase {
         waitForBootComplete(app)
 
         // With coaching off an ordinary chat is "Guide me first"; "Answer
-        // first" joins the menu with coaching on.
-        element(app, Self.modeMenuIdentifier).tap()
+        // first" joins the sheet with coaching on.
+        openModeSheet(app)
         for mode in ["Guide me first", "Debate", "Discussion"] {
             XCTAssertTrue(
                 app.buttons[mode].firstMatch.waitForExistence(timeout: Self.lookupTimeout),
-                "'\(mode)' is missing from the mode menu"
+                "'\(mode)' is missing from the mode sheet"
             )
         }
+        XCTAssertTrue(app.buttons["Guide me first"].firstMatch.isSelected, "The current mode is not marked")
+        XCTAssertFalse(app.buttons["Answer first"].exists, "Answer first needs coaching")
+    }
+
+    @MainActor
+    func testModeSheetExplainsWithoutSwitching() {
+        let app = launchApp()
+        waitForBootComplete(app)
+
+        openModeSheet(app)
+        app.buttons["What it's for: Debate"].tap()
+        let gotIt = app.buttons["Got it"]
+        XCTAssertTrue(gotIt.waitForExistence(timeout: Self.lookupTimeout), "The info button explained nothing")
+        gotIt.tap()
+
+        XCTAssertTrue(app.staticTexts[Self.modeSheetTitle].waitForExistence(timeout: Self.lookupTimeout),
+                      "Reading about a mode should lead back to the mode sheet")
+        app.buttons["Guide me first"].firstMatch.tap()
+        let title = element(app, Self.modeMenuIdentifier)
+        XCTAssertTrue(app.staticTexts[Self.modeSheetTitle].waitForNonExistence(timeout: Self.lookupTimeout))
+        XCTAssertEqual(title.label, "Mode: Guide me first", "Reading about Debate must not switch to it")
     }
 
     @MainActor
@@ -373,6 +407,7 @@ final class MercuriusUITests: XCTestCase {
             gotIt.waitForExistence(timeout: Self.lookupTimeout),
             "First tap on Debate should present the description sheet (Got it button missing)"
         )
+        XCTAssertFalse(app.staticTexts[Self.modeSheetTitle].exists, "One sheet at a time: the modes should be gone")
 
         // Got it dismisses the sheet.
         gotIt.tap()
@@ -448,6 +483,7 @@ final class MercuriusUITests: XCTestCase {
             app.buttons["Got it"].waitForExistence(timeout: 1),
             "Tapping a mode whose description has already been seen must NOT re-present the sheet"
         )
+        XCTAssertFalse(app.staticTexts[Self.modeSheetTitle].exists, "The mode sheet should close with the pick")
     }
 
     @MainActor
@@ -1210,11 +1246,11 @@ final class MercuriusUITests: XCTestCase {
         modeMenu.tap()
         XCTAssertTrue(
             app.buttons["Debate"].waitForExistence(timeout: Self.lookupTimeout),
-            "'Debate' is missing from the mode menu at XXL accessibility size"
+            "'Debate' is missing from the mode sheet at XXL accessibility size"
         )
     }
 
-    /// AUD-48: at an accessibility size, picking a mode from the menu runs
+    /// AUD-48: at an accessibility size, picking a mode from the sheet runs
     /// the same first-time flow as at any other.
     @MainActor
     func testModeMenuShowsDescriptionSheetAtAccessibilityTextSize() {
@@ -1229,15 +1265,10 @@ final class MercuriusUITests: XCTestCase {
         )
         waitForBootComplete(app)
 
-        let modeMenu = element(app, Self.modeMenuIdentifier)
-        XCTAssertTrue(modeMenu.waitForExistence(timeout: Self.lookupTimeout), "Mode menu missing at XXL")
-        modeMenu.tap()
-        let debate = app.buttons["Debate"]
-        XCTAssertTrue(debate.waitForExistence(timeout: Self.lookupTimeout), "'Debate' missing from the mode menu")
-        debate.tap()
+        pickMode("Debate", in: app)
         XCTAssertTrue(
             app.buttons["Got it"].waitForExistence(timeout: Self.lookupTimeout),
-            "Picking Debate from the menu should present its description sheet"
+            "Picking Debate from the sheet should present its description sheet"
         )
     }
 }

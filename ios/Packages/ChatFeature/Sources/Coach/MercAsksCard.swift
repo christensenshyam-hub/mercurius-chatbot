@@ -141,6 +141,8 @@ struct MercAsksCard: View {
         case lead
         /// What became of the answer: the reason, Merc's help, the button.
         case outcome
+        /// An open card on white, down to "I'm not sure" and "More help".
+        case whole
 
         func scrollID(_ messageId: UUID) -> String { "merc-asks-\(rawValue)-\(messageId)" }
     }
@@ -151,6 +153,12 @@ struct MercAsksCard: View {
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 18
 
     private var face: CoachCardFace { CoachCardFace(card) }
+
+    /// On white the card has no panel: its question and answers stand on the
+    /// page, each at a distance of its own (`gap`).
+    private var isWhite: Bool { look == .white }
+    /// Space over or under one part of the card, where white has no shared one.
+    private func gap(_ points: CGFloat) -> CGFloat { isWhite ? points : 0 }
 
     var body: some View {
         Group {
@@ -222,24 +230,15 @@ struct MercAsksCard: View {
 
     // MARK: - The card
 
-    /// The shared frame of an open, a closed and a coming card.
-    private func framed<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6, content: content)
-            .padding(.top, BrandSpacing.sm)
-            .padding(.bottom, BrandSpacing.xxs)
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(BrandColor.accentWash(0.08),
-                        in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                    .strokeBorder(BrandColor.accentEdge(0.35, isControl: false), lineWidth: 1)
-            )
+    /// The shared frame of an open, a closed and a coming card. `spacing`: the
+    /// one between its parts on white.
+    private func framed<Content: View>(spacing: CGFloat = 0, @ViewBuilder _ content: () -> Content) -> some View {
+        panel(VStack(alignment: .leading, spacing: isWhite ? spacing : 6, content: content))
             .background {
                 // All of it but its head, which is his.
                 if merc != nil {
                     GeometryReader { card in
-                        let head: CGFloat = 32
+                        let head: CGFloat = isWhite ? 24 : 32
                         Color.clear.mercKeepsClear(in: CGRect(x: 0, y: head, width: card.size.width,
                                                               height: max(card.size.height - head, 0)))
                     }
@@ -247,18 +246,43 @@ struct MercAsksCard: View {
             }
     }
 
-    /// One of the parts the list scrolls to. The mark reaches a little below
-    /// it, clear of the fade at the foot of the list.
-    private func part<Content: View>(_ part: Part, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6, content: content)
-            .background(alignment: .top) {
-                Color.clear
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(messageListSpace)) } action: {
-                        onPartMoved(part, $0)
-                    }
-                    .id(part.scrollID(messageId))
-                    .padding(.bottom, -18)
+    @ViewBuilder
+    private func panel(_ content: some View) -> some View {
+        if isWhite {
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            content
+                .padding(.top, BrandSpacing.sm)
+                .padding(.bottom, BrandSpacing.xxs)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BrandColor.accentWash(0.08),
+                            in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                        .strokeBorder(BrandColor.accentEdge(0.35, isControl: false), lineWidth: 1)
+                )
+        }
+    }
+
+    /// How far a mark reaches below its part, clear of the fade at the foot of
+    /// the list.
+    static let markReach: CGFloat = 18
+
+    private func mark(_ part: Part) -> some View {
+        Color.clear
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(messageListSpace)) } action: {
+                onPartMoved(part, $0)
             }
+            .id(part.scrollID(messageId))
+            .padding(.bottom, -Self.markReach)
+    }
+
+    /// One of the parts the list scrolls to.
+    private func part<Content: View>(_ part: Part, spacing: CGFloat = 0,
+                                     @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: isWhite ? spacing : 6, content: content)
+            .background(alignment: .top) { mark(part) }
     }
 
     @ViewBuilder
@@ -273,15 +297,27 @@ struct MercAsksCard: View {
     private var mercFace: some View {
         // A label, not a picture: it stops growing with its words.
         let size = min(iconSize, 28)
-        return MercMascot(.idle, size: size, presentation: .bust, emphasis: .badge, idleLife: false)
-            .frame(width: size * 1.2, height: size * 1.2)
-            .accessibilityHidden(true)
+        return Group {
+            if isWhite, isClue {
+                CastBadge(.sol, size: size * 1.2)
+            } else {
+                MercMascot(.idle, size: size, presentation: .bust, emphasis: .badge, idleLife: false)
+                    .frame(width: size * 1.2, height: size * 1.2)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private func eyebrow(_ text: String, color: Color = BrandColor.accentText) -> some View {
-        Text(text.uppercased())
-            .font(BrandFont.caption.weight(.heavy))
-            .tracking(1.1)
+        Group {
+            if isWhite {
+                Text(text).brandType(.hostName)
+            } else {
+                Text(text.uppercased())
+                    .font(BrandFont.caption.weight(.heavy))
+                    .tracking(1.1)
+            }
+        }
             .foregroundStyle(color)
             // The question under it needs the room at the largest sizes.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -297,12 +333,14 @@ struct MercAsksCard: View {
                     eyebrow(isClue ? CastMember.sol.name : Self.heading,
                             color: isClue ? CastMember.sol.nameColor : BrandColor.accentText)
                 }
-                if let pick = face.firstPick { pickedLine(pick) }
-                if let feedback = face.feedback { words(feedback, from: isClue ? .sol : .merc) }
+                if let pick = face.firstPick { pickedLine(pick).padding(.top, gap(4)) }
+                if let feedback = face.feedback { words(feedback, from: isClue ? .sol : .merc).padding(.top, gap(4)) }
                 Text(InlineMarkdown.attributed(face.prompt))
-                    .font(BrandFont.bodyEmphasized)
+                    .font(questionFont)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, gap(4))
+                    .padding(.bottom, gap(rowGap))
                     .accessibilityLabel("Merc asks: \(InlineMarkdown.spoken(face.prompt))")
                     .accessibilityAddTraits(.isHeader)
                 if let first = face.choices.first {
@@ -312,27 +350,36 @@ struct MercAsksCard: View {
             }
             ForEach(Array(face.choices.enumerated().dropFirst()), id: \.element.id) { index, choice in
                 choiceRow(index: index, choice: choice, isSending: face.isSending, interactive: interactive)
+                    .padding(.top, gap(rowGap))
             }
             if face.help != nil || face.isHeld || helpProgress != nil {
-                part(.outcome) {
+                part(.outcome, spacing: 8) {
                     heldStatus(face)
                     explanation(face)
                     helpStatus()
                 }
+                .padding(.top, gap(8))
             } else if face.hasExplanation {
                 explanation(face)
             }
             quietRow(face, interactive: interactive)
         }
+        .background(alignment: .top) { if isWhite { mark(.whole) } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("card.asks")
     }
+
+    /// The question in the card's own size: at the kit's 22 the fullest one
+    /// takes a third line, and the card is over its 340 points.
+    private var questionFont: Font { isWhite ? BrandFont.body.weight(.medium) : BrandFont.bodyEmphasized }
+    /// Between the question and the answers, and between two answers, on white.
+    private let rowGap: CGFloat = 8
 
     /// The question as it ended: the student's option and the right one
     /// marked, why, and one button.
     private var closedCard: some View {
         let face = face
-        return framed {
+        return framed(spacing: 8) {
             closedSummary(face)
             if let notice = face.notice { words(notice) }
             if face.choices.contains(where: \.isCorrect) {
@@ -343,7 +390,7 @@ struct MercAsksCard: View {
             } else if let answer = face.correctAnswer {
                 correctLine(answer)
             }
-            part(.outcome) {
+            part(.outcome, spacing: 8) {
                 explanation(face)
                 // Spec §5.4: a finished exchange ends with a fresh practice
                 // action (when the server offered one), never a new card.
@@ -354,7 +401,7 @@ struct MercAsksCard: View {
                         Button { practice(messageId) } label: {
                             quietLabel(Self.tryOnYourOwnLabel, systemImage: "pencil.and.list.clipboard")
                         }
-                        .buttonStyle(.plain)
+                        .pressStyle(on: look)
                         .accessibilityLabel(Self.tryOnYourOwnLabel)
                         .accessibilityHint(Self.tryOnYourOwnHint)
                         .accessibilityIdentifier("card.tryone")
@@ -391,7 +438,7 @@ struct MercAsksCard: View {
                     .foregroundStyle(BrandColor.textSecondary)
             }
             Text(InlineMarkdown.attributed(card.card?.prompt ?? ""))
-                .font(BrandFont.bodyEmphasized)
+                .font(questionFont)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -414,14 +461,15 @@ struct MercAsksCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text("What would happen to the amount if you added more of the first one?")
-                    .font(BrandFont.bodyEmphasized)
+                    .font(questionFont)
                     .foregroundStyle(BrandColor.textSecondary)
                     .redacted(reason: .placeholder)
-                    .padding(.vertical, BrandSpacing.xxs)
+                    .padding(.top, isWhite ? 4 : BrandSpacing.xxs)
+                    .padding(.bottom, isWhite ? rowGap : BrandSpacing.xxs)
                 skeletonChoice
             }
-            skeletonChoice
-            skeletonChoice
+            skeletonChoice.padding(.top, gap(rowGap))
+            skeletonChoice.padding(.top, gap(rowGap))
             Color.clear.frame(height: 44)
         }
         .accessibilityElement(children: .ignore)
@@ -429,11 +477,16 @@ struct MercAsksCard: View {
         .accessibilityIdentifier("card.skeleton")
     }
 
+    @ViewBuilder
     private var skeletonChoice: some View {
-        RoundedRectangle(cornerRadius: BrandRadius.sm)
-            .fill(BrandColor.surface)
-            .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
-            .frame(height: 44)
+        if isWhite {
+            Color.clear.frame(height: 44).hairlineCard(radius: BrandRadius.answer)
+        } else {
+            RoundedRectangle(cornerRadius: BrandRadius.sm)
+                .fill(BrandColor.surface)
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.border, lineWidth: 1))
+                .frame(height: 44)
+        }
     }
 
     // MARK: - The small rows
@@ -493,11 +546,16 @@ struct MercAsksCard: View {
     // MARK: - Merc's words
 
     private func correctLine(_ answer: String) -> some View {
-        Label("\(Self.correctMark): \(InlineMarkdown.plain(answer))", systemImage: "checkmark.circle.fill")
-            .font(BrandFont.body)
-            .foregroundStyle(BrandColor.text)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel("\(Self.correctMark): \(InlineMarkdown.spoken(answer))")
+        Label {
+            Text("\(Self.correctMark): \(InlineMarkdown.plain(answer))")
+        } icon: {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(isWhite ? BrandColor.successText : BrandColor.text)
+        }
+        .font(BrandFont.body)
+        .foregroundStyle(BrandColor.text)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityLabel("\(Self.correctMark): \(InlineMarkdown.spoken(answer))")
     }
 
     /// What the student chose on the question that is gone.
@@ -609,10 +667,10 @@ struct MercAsksCard: View {
         return Button {
             actions.answerChoice(messageId, choice.id)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: isWhite ? 10 : BrandSpacing.sm) {
                 Text(ChatAnnouncement.letter(index))
                     .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(BrandColor.accentText)
+                    .foregroundStyle(letterColor(choice))
                 VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
                     Text(InlineMarkdown.attributed(choice.label))
                         .font(BrandFont.body)
@@ -623,27 +681,26 @@ struct MercAsksCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 5)
-            .padding(.horizontal, 10)
+            .padding(.vertical, isWhite ? 6 : 5)
+            .padding(.horizontal, isWhite ? 14 : 10)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(BrandColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .stroke(choice.isCorrect ? BrandColor.success
-                                : (isPicked ? BrandColor.accent : (interactive ? BrandColor.controlEdge : BrandColor.border)),
-                            lineWidth: choice.isCorrect || isPicked ? 2 : 1)
-            )
+            .modifier(ChoiceRowSurface(isPicked: isPicked, isCorrect: choice.isCorrect, isOpen: interactive))
             .contentShape(Rectangle())
             .macHoverHighlight(cornerRadius: BrandRadius.sm, isEnabled: interactive)
         }
-        .buttonStyle(ChoiceRowStyle())
+        .modifier(ChoiceRowPress())
         .disabled(!interactive)
         .accessibilityLabel(Self.optionLabel(index: index, label: choice.label))
         .accessibilityValue(marks.joined(separator: ", "))
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .accessibilityIdentifier("card.option.\(ChatAnnouncement.letter(index))")
         .mercOption(index)
+    }
+
+    private func letterColor(_ choice: CoachCardFace.Choice) -> Color {
+        guard isWhite else { return BrandColor.accentText }
+        if choice.isCorrect { return BrandColor.successText }
+        return choice.isPicked ? BrandColor.accentText : BrandColor.textSecondary
     }
 
     /// Side by side, or one under the other where the text is large.
@@ -677,11 +734,12 @@ struct MercAsksCard: View {
         } label: {
             Text(isPicked ? "\(Self.unsureLabel) · \(mark)" : Self.unsureLabel)
                 .font(BrandFont.caption.weight(.semibold))
-                .foregroundStyle(BrandColor.accentText)
+                // `.plain` fades it where it is off; white's press doesn't.
+                .foregroundStyle(isWhite && !interactive && !isPicked ? BrandColor.textSecondary : BrandColor.accentText)
                 .multilineTextAlignment(.leading)
                 .tapTarget()
         }
-        .buttonStyle(.plain)
+        .pressStyle(on: look)
         .disabled(!interactive)
         .accessibilityLabel(Self.unsureLabel)
         .accessibilityValue(isPicked ? mark : "")
@@ -699,14 +757,10 @@ struct MercAsksCard: View {
             .lineLimit(1...4)
             .font(BrandFont.body)
             .foregroundStyle(BrandColor.text)
-            .padding(.vertical, 8)
-            .padding(.horizontal, BrandSpacing.sm)
+            .padding(.vertical, isWhite ? 11 : 8)
+            .padding(.horizontal, isWhite ? 14 : BrandSpacing.sm)
             .frame(minHeight: 44)
-            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .stroke(fieldFocused ? BrandColor.accent : BrandColor.controlEdge, lineWidth: 1)
-            )
+            .modifier(ReplyFieldSurface(isFocused: fieldFocused) { fieldFocused = true })
             .focused($fieldFocused)
             .submitLabel(.send)
             .onSubmit(sendTyped)
@@ -717,21 +771,27 @@ struct MercAsksCard: View {
             }
 
             Button(action: sendTyped) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .resizable()
-                    .frame(width: 30, height: 30)
-                    .foregroundStyle(canSendTyped(interactive) ? BrandColor.accent : sendOffColor)
-                    .tapTarget()
+                if isWhite {
+                    let isOn = canSendTyped(interactive)
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(isOn ? BrandColor.onAccent : BrandColor.textSecondary)
+                        .frame(width: 36, height: 36)
+                        .background(isOn ? BrandColor.accent : BrandColor.surfaceElevated, in: Circle())
+                        .overlay(Circle().strokeBorder(isOn ? BrandColor.accentButtonEdge : .clear, lineWidth: 1))
+                        .tapTarget()
+                } else {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .resizable()
+                        .frame(width: 30, height: 30)
+                        .foregroundStyle(canSendTyped(interactive) ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                        .tapTarget()
+                }
             }
-            .buttonStyle(.plain)
+            .pressStyle(on: look)
             .disabled(!canSendTyped(interactive))
             .accessibilityLabel("Send answer to Merc")
         }
-    }
-
-    /// Half-faded grey washes out on white.
-    private var sendOffColor: Color {
-        look == .white ? BrandColor.controlEdge : BrandColor.textSecondary.opacity(0.5)
     }
 
     private func canSendTyped(_ interactive: Bool) -> Bool {
@@ -854,7 +914,7 @@ struct MercAsksCard: View {
                 Button { save(messageId) } label: {
                     quietLabel(saveTitle(saved: false), systemImage: "bookmark")
                 }
-                .buttonStyle(.plain)
+                .pressStyle(on: look)
                 .accessibilityHint("Saves this topic on this device so Study can quiz you on it later")
             }
         }
@@ -863,21 +923,105 @@ struct MercAsksCard: View {
     private func chip(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(BrandFont.caption)
+                .font(isWhite ? BrandFont.caption.weight(.semibold) : BrandFont.caption)
                 // One line at ordinary sizes; at accessibility sizes the
                 // label wraps instead of truncating.
                 .lineLimit(1...3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 6)
-                .padding(.horizontal, BrandSpacing.sm)
+                .padding(.horizontal, isWhite ? BrandSpacing.md : BrandSpacing.sm)
                 .foregroundStyle(BrandColor.accentText)
-                // On white the edge needs a white fill inside it to read.
-                .background(look == .white ? BrandColor.surface : .clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1))
+                .modifier(ChipSurface())
                 .tapTarget()
         }
-        .buttonStyle(.plain)
+        .pressStyle(on: look)
         .accessibilityLabel(title)
+    }
+}
+
+/// An answer's fill and edge. On white what it is shows in the fill too: the
+/// host's soft fill for a pick, green for the right one (which also has a word
+/// and a check).
+private struct ChoiceRowSurface: ViewModifier {
+    let isPicked: Bool
+    let isCorrect: Bool
+    /// It can be tapped.
+    let isOpen: Bool
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            let shape = RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous)
+            content
+                .background(fill, in: shape)
+                .overlay(shape.strokeBorder(edge, lineWidth: isCorrect || isPicked ? 1.5 : 1))
+        } else {
+            content
+                .background(BrandColor.surface)
+                .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.sm)
+                        .stroke(isCorrect ? BrandColor.success
+                                    : (isPicked ? BrandColor.accent : (isOpen ? BrandColor.controlEdge : BrandColor.border)),
+                                lineWidth: isCorrect || isPicked ? 2 : 1)
+                )
+        }
+    }
+
+    private var fill: Color {
+        isCorrect ? BrandColor.successSoft : (isPicked ? BrandColor.accentSoft : BrandColor.surface)
+    }
+    private var edge: Color {
+        if isCorrect { return BrandColor.success }
+        if isPicked { return BrandColor.accentText }
+        return isOpen ? BrandColor.controlEdge : BrandColor.border
+    }
+}
+
+/// The field for an answer in the student's own words.
+private struct ReplyFieldSurface: ViewModifier {
+    let isFocused: Bool
+    let focus: () -> Void
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: look == .white ? BrandRadius.answer : BrandRadius.sm)
+        if look == .white {
+            content
+                .background { FieldFill(shape: shape, focus: focus) }
+                .overlay(shape.strokeBorder(isFocused ? BrandColor.accentText : BrandColor.controlEdge,
+                                            lineWidth: isFocused ? 1.5 : 1))
+        } else {
+            content.background(BrandColor.surface, in: shape)
+                .overlay(shape.stroke(isFocused ? BrandColor.accent : BrandColor.controlEdge, lineWidth: 1))
+        }
+    }
+}
+
+/// What a white text field stands on. The field itself takes a tap only on its
+/// line of words; this takes the rest of the box.
+struct FieldFill<S: Shape>: View {
+    let shape: S
+    let focus: () -> Void
+
+    var body: some View {
+        shape.fill(BrandColor.surface)
+            .contentShape(shape)
+            .onTapGesture(perform: focus)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct ChipSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            // Not a capsule: at the largest text the words take several lines.
+            content.controlSurface(radius: 16, style: .circular)
+        } else {
+            content.overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1))
+        }
     }
 }
 
@@ -889,11 +1033,26 @@ private struct ChoiceRowStyle: ButtonStyle {
     }
 }
 
+/// How an answer on the card takes a press. Neither style fades a row that is
+/// off.
+private struct ChoiceRowPress: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white { content.buttonStyle(BrandPressStyle()) } else { content.buttonStyle(ChoiceRowStyle()) }
+    }
+}
+
 extension View {
     /// The quiz's and a practice question's rows: `.plain`, but on white an
     /// answered row keeps its contrast as this card's do (`.plain`'s fade
     /// leaves the words under 4.5:1 there).
     @ViewBuilder func answerRowStyle(on look: BrandLook) -> some View {
         if look == .white { buttonStyle(ChoiceRowStyle()) } else { buttonStyle(.plain) }
+    }
+
+    /// The small controls of a chat: white's press, or `.plain` as they were.
+    @ViewBuilder func pressStyle(on look: BrandLook) -> some View {
+        if look == .white { buttonStyle(BrandPressStyle()) } else { buttonStyle(.plain) }
     }
 }

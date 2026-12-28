@@ -204,6 +204,7 @@ struct MessageBubbleView: View {
 
             if message.role == .assistant { Spacer(minLength: lessonStyle ? 48 : 0) }
         }
+        .padding(.top, roomOverTurn)
         .padding(.horizontal, BrandSpacing.lg)
         // A settled lesson reply is a container: each paragraph run, card and
         // [Q] option is its own stop, and the options stay real buttons.
@@ -222,6 +223,12 @@ struct MessageBubbleView: View {
                     .offset(y: lessonStyle ? 0 : mercRoom - (ReportFlag.height - MercLine.faceSize(lineSize)) / 2)
             }
         }
+    }
+
+    /// White free chat: a turn starts with the student's words, a little
+    /// further from the reply over them than a reply is from its question.
+    private var roomOverTurn: CGFloat {
+        look == .white && message.role == .user && !lessonStyle ? BrandSpacing.sm : 0
     }
 
     private var offersFlag: Bool { showsReport && Self.offersReport(message) }
@@ -517,14 +524,37 @@ struct MessageBubbleView: View {
         .rect(topLeadingRadius: 8, bottomLeadingRadius: 24, bottomTrailingRadius: 24, topTrailingRadius: 24)
     }
 
-    private var userBubble: some View {
+    @ViewBuilder private var userBubble: some View {
+        #if os(iOS)
+        if look == .white { whiteUserBubble } else { classicUserBubble }
+        #else
+        classicUserBubble
+        #endif
+    }
+
+    private var userWords: some View {
         // The student's words in the same notation as Merc's and History's
         // (docs/r2-fixes/NOTATION.md); what is saved and sent stays as typed.
         Text(NotationText.display(message.content))
             .font(BrandFont.body)
             .foregroundStyle(BrandColor.userBubbleText)
-            .padding(.vertical, BrandSpacing.md)
             .padding(.horizontal, BrandSpacing.lg)
+    }
+
+    #if os(iOS)
+    /// One flat fill, the same corner all round.
+    private var whiteUserBubble: some View {
+        userWords
+            // One line of words is 44 tall.
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .background(BrandColor.userBubbleTop, in: RoundedRectangle(cornerRadius: BrandRadius.xl, style: .circular))
+    }
+    #endif
+
+    private var classicUserBubble: some View {
+        userWords
+            .padding(.vertical, BrandSpacing.md)
             .background(
                 LinearGradient(
                     colors: [BrandColor.userBubbleTop, BrandColor.userBubbleBottom],
@@ -549,8 +579,7 @@ struct MessageBubbleView: View {
                     .replyMarkdownStyling(
                         baseSize: Self.replyBaseSize,
                         scaledSize: bodyFontSize,
-                        // On white the page and `surface` are one colour.
-                        codeBlockBackground: look == .white ? BrandColor.surfaceElevated : BrandColor.surface
+                        codeBlockBackground: BrandColor.surface
                     )
             }
         }
@@ -600,8 +629,11 @@ struct MessageBubbleView: View {
         Label(reason, systemImage: "exclamationmark.circle.fill")
             .font(BrandFont.caption)
             .foregroundStyle(BrandColor.errorText)
-            .padding(.horizontal, BrandSpacing.sm)
+            .padding(.horizontal, statusInset)
     }
+
+    /// On white the free chat's lines under a reply start where its words do.
+    private var statusInset: CGFloat { look == .white && !lessonStyle ? 0 : BrandSpacing.sm }
 
     /// Under a cut-off reply the student answered anyway: a quiet note, not
     /// an error — the conversation carried on from here.
@@ -609,7 +641,7 @@ struct MessageBubbleView: View {
         Label("Reply cut off here", systemImage: "scissors")
             .font(BrandFont.caption)
             .foregroundStyle(BrandColor.textSecondary)
-            .padding(.horizontal, BrandSpacing.sm)
+            .padding(.horizontal, statusInset)
     }
 
     // MARK: - Shapes
@@ -778,6 +810,7 @@ struct MercLine: View {
     var guards = false
 
     @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = MercStageSize.badge.target
+    @Environment(\.brandLook) private var look
 
     var body: some View {
         HStack(spacing: BrandSpacing.sm) {
@@ -787,12 +820,23 @@ struct MercLine: View {
                 // As wide as his place, so the name stays put when he goes.
                 face.frame(width: MercStageSize.home.width)
             }
+            name
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }
+        // His wings are wider than his place: on white they start at the margin.
+        .padding(.leading, look == .white ? BrandSpacing.xs : 0)
+        .accessibilityHidden(true)
+    }
+
+    /// On white, in the speaker's own colour.
+    @ViewBuilder private var name: some View {
+        if look == .white {
+            CastLabel(speaker)
+        } else {
             Text(speaker.name)
                 .font(BrandFont.caption.weight(.semibold))
                 .foregroundStyle(BrandColor.textSecondary)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
-        .accessibilityHidden(true)
     }
 
     /// `.bust` zooms the art onto Merc's face/visor so he's recognizable

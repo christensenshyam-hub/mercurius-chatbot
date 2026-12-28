@@ -174,6 +174,17 @@ struct WhiteComponentTests {
         }
     }
 
+    @Test("On white Merc's head fills a disc as large as Mars's, and his toga stays out of it")
+    func mercsFace() throws {
+        let merc = try Picture(CastBadge(.merc, size: 80), look: .white, width: 120)
+        // The disc is 80 across: soft fill just inside its top, page outside it.
+        let (x, y) = (merc.width / 2, merc.height / 2)
+        #expect(merc.isNear(0xF1ECFE, x, y - 37) && !merc.isNear(0xF1ECFE, x, y - 25))
+        #expect(merc.isNear(0xFFFFFF, x - 42, y) && merc.isNear(0xFFFFFF, x + 42, y))
+        // Less of the disc is left than half of it.
+        #expect(merc.count(0xF1ECFE) < 2_500)
+    }
+
     @Test("Behind Merc there is light at night, and on white a shadow under his feet and nothing else")
     func floorShadow() throws {
         let white = try Picture(MercGlow(height: 200), look: .white, width: 280)

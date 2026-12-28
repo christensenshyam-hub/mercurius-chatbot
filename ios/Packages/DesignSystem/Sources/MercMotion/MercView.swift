@@ -83,6 +83,13 @@ public extension View {
         }
     }
 
+    /// The host shows his face at these places for now: he isn't drawn there.
+    func mercYields(_ spots: Set<MercSpot>, when isOn: Bool) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) { marks, _ in
+            if isOn { marks.yielded.formUnion(spots) }
+        }
+    }
+
     /// The part of the page his places scroll in: he goes under its edges
     /// with them, and near the top he is no taller than what is left there.
     /// `fade`: how much of its lower end the page fades out over. `hand`: kept
@@ -131,6 +138,7 @@ struct MercSpotKey: PreferenceKey {
         var spots: [MercSpot: Anchor<CGRect>] = [:]
         var fits: [MercSpot: MercFit] = [:]
         var floors: Set<MercSpot> = []
+        var yielded: Set<MercSpot> = []
         var keepClear: [Anchor<CGRect>] = []
         var window: Anchor<CGRect>?
         var fade: CGFloat = 0
@@ -148,6 +156,7 @@ struct MercSpotKey: PreferenceKey {
         value.fits.merge(next.fits) { $1 }
         value.spots.merge(next.spots) { $1 }
         value.floors.formUnion(next.floors)
+        value.yielded.formUnion(next.yielded)
         value.keepClear += next.keepClear
         if let window = next.window { (value.window, value.fade, value.hand) = (window, next.fade, next.hand) }
     }
@@ -164,8 +173,9 @@ private struct MercStage: ViewModifier {
                                        rects: marks.spots.mapValues { proxy[$0] }, fits: marks.fits,
                                        keepClear: marks.keepClear.map { proxy[$0] },
                                        peeksElsewhere: marks.spots[.pill] != nil)
-                MercLayer(motion: motion, map: map, margin: 0, isShown: map.shows(motion.state.place),
-                          fade: marks.window == nil ? 0 : marks.fade, hand: marks.hand)
+                let yields = marks.yielded.contains(motion.state.place)
+                MercLayer(motion: motion, map: map, margin: 0, isShown: !yields && map.shows(motion.state.place),
+                          yields: yields, fade: marks.window == nil ? 0 : marks.fade, hand: marks.hand)
                     .environment(\.mercHasFloor, marks.floors.contains(motion.state.place))
                     .modifier(MercLifecycle(motion: motion))
             }
@@ -205,6 +215,8 @@ struct MercLayer: View {
     /// one frame makes SwiftUI drop the second change, and he stood frozen,
     /// half faded, until the page next moved.
     var isShown = true
+    /// `mercYields`
+    var yields = false
     /// On a stage: he ends where the page does, over this much. Nil: nothing
     /// cuts him off.
     var fade: CGFloat?
@@ -238,10 +250,11 @@ struct MercLayer: View {
                     MercFrameView(frame: frame, margin: margin)
                 }
             }
+            .opacity(yields ? 0 : 1)
             #if DEBUG
             // Who is in the picture, not who should be (`merc.motion.cast`).
             .overlay(alignment: .topTrailing) {
-                if MercDebug.probe { MercProbe.element("merc.motion.drawn", frame.drawn.map(\.rawValue) ?? "nobody") }
+                if MercDebug.probe { MercProbe.element("merc.motion.drawn", (yields ? nil : frame.drawn?.rawValue) ?? "nobody") }
             }
             #endif
         }

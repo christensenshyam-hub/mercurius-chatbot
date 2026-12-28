@@ -267,10 +267,19 @@ public final class ChatViewModel {
     /// The chat's colours are its mode's, whoever steps in for one turn.
     var theme: BrandTheme { BrandTheme(CastMember.performing(castTask)) }
 
+    /// The page's colours on the iPhone. On white a chat with help lines in
+    /// it, or one closed for age, is Merc's whatever its mode: Mars's red is
+    /// no colour for it. The night look and the Mac keep the mode's.
+    func theme(look: BrandLook) -> BrandTheme {
+        look == .white && isQuiet ? .merc : theme
+    }
+
+    /// Help lines on the page, or the chat is closed for age.
+    private var isQuiet: Bool { MercChatSnapshot.isQuiet(displayedMessages) || isClosedForAge }
+
     /// Whose name this chat's own words say (`ChatCast.host`).
     var host: CastMember {
-        ChatCast.host(of: castTask, in: displayedMessages,
-                      isQuiet: MercChatSnapshot.isQuiet(displayedMessages) || isClosedForAge)
+        ChatCast.host(of: castTask, in: displayedMessages, isQuiet: isQuiet)
     }
 
     /// Who the next reply is shown under, nil for Merc.

@@ -9,7 +9,9 @@ import SwiftUI
 ///   room under it (`AnchoredThread`), and Merc's reply writes itself below:
 ///   nothing follows the stream.
 /// - When Merc's question arrives with its first option below the fold, the
-///   list moves just far enough to show the question and that option.
+///   list moves just far enough to show the question and that option. On
+///   white it goes on to the card's last row, as long as nothing the student
+///   is on leaves at the top (`MercAsksCard.Part.whole`).
 /// - A student who has scrolled away is never moved. A pill then says what
 ///   arrived, until it is in view.
 /// - The help card is the exception: once it comes it stays in view, also
@@ -59,6 +61,7 @@ struct AskScrollPolicy: Equatable, Sendable {
     private var wantsEnd = false
     private var wantsLead = false
     /// The student's last move was on the card itself.
+    private var isOnCard = false
     /// Help came with this turn, and where its card is.
     private var hasSupport = false
     private var supportFrame: CGRect?
@@ -102,12 +105,14 @@ struct AskScrollPolicy: Equatable, Sendable {
     /// The student did something on the card (an option, help, Try again,
     /// their own words): it is where they are, however they got there.
     mutating func usedCard() {
+        isOnCard = true
         studentMoved = false
         news = nil
     }
 
     private mutating func reset() {
         studentMoved = false
+        isOnCard = false
         restsAtTurn = false
         news = nil
         wantsEnd = false
@@ -153,13 +158,26 @@ struct AskScrollPolicy: Equatable, Sendable {
     }
 
     /// A part of the card is new (`CardArrival`), laid out at `frame`.
-    mutating func cardChanged(_ part: MercAsksCard.Part, frame: CGRect?) -> Action {
-        guard let frame, frame.maxY > geometry.viewportHeight + 1 else { return .none }
+    /// `whole`: the open card down to its last row, where that is known.
+    mutating func cardChanged(_ part: MercAsksCard.Part, frame: CGRect?, whole: CGRect? = nil) -> Action {
+        guard let frame else { return .none }
+        let isBelow = frame.maxY > geometry.viewportHeight + 1
         if isAway {
-            if part == .lead { news = .asked }
+            if isBelow, part == .lead { news = .asked }
             return .none
         }
-        return reveal(part, frame: frame)
+        if let whole, canShow(whole) {
+            return whole.maxY > geometry.viewportHeight + 1 ? reveal(.whole, frame: whole) : .none
+        }
+        return isBelow ? reveal(part, frame: frame) : .none
+    }
+
+    /// Whether the card's last row can come into view with the student's own
+    /// place still on the page: the question once they are answering it, the
+    /// first line of the reply before that.
+    private func canShow(_ whole: CGRect) -> Bool {
+        let move = whole.maxY + MercAsksCard.markReach - geometry.viewportHeight
+        return move <= (isOnCard ? whole.minY : geometry.latestMessageMinY)
     }
 
     private mutating func reveal(_ part: MercAsksCard.Part, frame: CGRect) -> Action {
@@ -192,10 +210,13 @@ struct AskScrollPolicy: Equatable, Sendable {
     }
 
     /// A tap on the pill.
-    mutating func pillTapped(lead: CGRect?) -> Action {
+    mutating func pillTapped(lead: CGRect?, whole: CGRect? = nil) -> Action {
         let what = news
         studentMoved = false
         news = nil
+        if what == .asked, let whole, whole.height + MercAsksCard.markReach <= geometry.viewportHeight {
+            return reveal(.whole, frame: whole)
+        }
         if what == .asked, let lead { return reveal(.lead, frame: lead) }
         if hasSupport, let supportFrame {
             holdsSupport = true

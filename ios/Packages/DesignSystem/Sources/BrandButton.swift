@@ -272,8 +272,10 @@ struct WhiteButtonFace<Label: View>: View {
     var body: some View {
         // Half the usual height, not a capsule: at the largest text sizes a
         // capsule's ends would cut into a title of three lines.
-        let shape = RoundedRectangle(cornerRadius: buttonShape == .classic ? BrandRadius.lg : BrandSize.mainButton / 2,
-                                     style: .continuous)
+        // Round ends for the pill: `.continuous` would flatten them.
+        let shape = buttonShape == .classic
+            ? RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+            : RoundedRectangle(cornerRadius: BrandSize.mainButton / 2, style: .circular)
         label
             .foregroundStyle(ink)
             .background(fill, in: shape)

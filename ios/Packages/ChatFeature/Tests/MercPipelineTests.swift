@@ -446,4 +446,12 @@ struct MercRoomTests {
         let longer = thread + [said(.user), said(.assistant)]
         #expect(MessageListView.repliesWithMercRoom(longer, covered: []) == rooms)
     }
+
+    @Test("On white every reply on the page keeps it, so he stands clear of the student's bubble")
+    @MainActor
+    func overEveryReply() {
+        let thread = [said(.assistant), said(.user), said(.assistant), said(.user), said(.assistant)]
+        let rooms = MessageListView.repliesWithMercRoom(thread, covered: [thread[4].id], all: true)
+        #expect(rooms == [thread[0].id, thread[2].id])
+    }
 }

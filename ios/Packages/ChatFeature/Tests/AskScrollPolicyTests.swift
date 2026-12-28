@@ -48,6 +48,53 @@ struct AskScrollPolicyTests {
         #expect(policy.news == nil)
     }
 
+    @Test("White: a card that comes cut off at its last row moves up to show it, never pushing the reply's first line off")
+    func wholeCard() {
+        // `CGRect` of the open card: a 540 pt list, its last row under the fold.
+        let whole = lead(230, height: 332)
+        var short = policy(thread: 540)
+        _ = short.geometryChanged(MessageListGeometry(contentHeight: 580, viewportHeight: 540, latestMessageMinY: 90), roomBelow: 0)
+        #expect(short.cardChanged(.lead, frame: lead(230), whole: whole) == .reveal(.whole, fromTop: false))
+        #expect(short.cardChanged(.lead, frame: lead(230), whole: lead(180, height: 332)) == .none, "all of it shows")
+        #expect(short.cardChanged(.lead, frame: lead(230)) == .none, "at night nothing says how tall it is")
+
+        var long = policy(thread: 700)
+        _ = long.geometryChanged(MessageListGeometry(contentHeight: 760, viewportHeight: 540, latestMessageMinY: 30), roomBelow: 0)
+        #expect(long.cardChanged(.lead, frame: lead(230), whole: whole) == .none, "the reply is still being read")
+        #expect(long.cardChanged(.lead, frame: lead(420), whole: lead(420, height: 332)) == .reveal(.lead, fromTop: false))
+        #expect(long.news == nil)
+    }
+
+    @Test("White: help on the card keeps the question and the last row in view together, where both fit")
+    func helpKeepsTheLastRow() {
+        var policy = policy(thread: 900)
+        _ = policy.geometryChanged(MessageListGeometry(contentHeight: 900, viewportHeight: 540, latestMessageMinY: 20), roomBelow: 0)
+        policy.usedCard()
+        let help = lead(400, height: 100)
+        #expect(policy.cardChanged(.outcome, frame: help, whole: lead(120, height: 430)) == .reveal(.whole, fromTop: false))
+        // Too tall for that: only the help, as before.
+        #expect(policy.cardChanged(.outcome, frame: lead(500, height: 100), whole: lead(120, height: 530))
+            == .reveal(.outcome, fromTop: false))
+        // The next send is another turn: the reply comes first again.
+        _ = policy.sent()
+        #expect(policy.cardChanged(.lead, frame: lead(230), whole: lead(230, height: 332)) == .none)
+    }
+
+    @Test("White: the pill shows the whole question where it fits, and never moves a student who is away")
+    func pillShowsTheWholeCard() {
+        var asked = policy(offset: 300, thread: 1_400)
+        asked.studentScrolling(true)
+        asked.studentScrolling(false)
+        #expect(asked.cardChanged(.lead, frame: lead(800), whole: lead(800, height: 332)) == .none)
+        #expect(asked.news == .asked)
+        #expect(asked.pillTapped(lead: lead(800), whole: lead(800, height: 332)) == .reveal(.whole, fromTop: false))
+        var tall = asked
+        tall.studentScrolling(true)
+        tall.studentScrolling(false)
+        _ = tall.cardChanged(.lead, frame: lead(800))
+        #expect(tall.pillTapped(lead: lead(800), whole: lead(800, height: 530)) == .reveal(.lead, fromTop: false))
+    }
+
     @Test("A student who scrolled away isn't moved: the pill says what arrived, until it is in view")
     func awayGetsAPill() {
         var policy = policy(offset: 300, thread: 1_400)

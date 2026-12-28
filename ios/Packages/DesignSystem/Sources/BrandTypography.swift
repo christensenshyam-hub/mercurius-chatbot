@@ -237,9 +237,11 @@ public extension View {
     /// Something to tap or type in on white (an answer row, a choice, a
     /// field): a grey edge, or once picked the soft fill and the accent's
     /// edge. Colour isn't enough for a pick, so the row also shows a mark or
-    /// has the `isSelected` trait.
-    func controlSurface(isSelected: Bool = false, radius: CGFloat = BrandRadius.answer) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    /// has the `isSelected` trait. `style`: `.circular` for a pill, whose ends
+    /// `.continuous` would flatten.
+    func controlSurface(isSelected: Bool = false, radius: CGFloat = BrandRadius.answer,
+                        style: RoundedCornerStyle = .continuous) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: style)
         return background(isSelected ? BrandColor.accentSoft : BrandColor.surface, in: shape)
             .overlay(shape.strokeBorder(isSelected ? BrandColor.accentText : BrandColor.controlEdge,
                                         lineWidth: isSelected ? 1.5 : 1))

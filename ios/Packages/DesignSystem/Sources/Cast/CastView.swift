@@ -129,15 +129,20 @@ public struct CastPicture: View {
 public struct CastBadge: View {
     private let member: CastMember
     private let size: CGFloat
+    @Environment(\.brandLook) private var look
 
     public init(_ member: CastMember, size: CGFloat = MercSpec.size(.history).target) {
         self.member = member
         self.size = size
     }
 
+    /// `MercMascot` draws its disc a tenth larger all round. On white his is
+    /// the size of the others'.
+    private var mercSize: CGFloat { look == .white ? size / 1.2 : size }
+
     public var body: some View {
         if member == .merc {
-            MercMascot(.idle, size: size, presentation: .bust, emphasis: .badge, idleLife: false)
+            MercMascot(.idle, size: mercSize, presentation: .bust, emphasis: .badge, idleLife: false)
         } else {
             Canvas { context, _ in
                 let disc = Path(ellipseIn: CGRect(x: 0, y: 0, width: size, height: size))

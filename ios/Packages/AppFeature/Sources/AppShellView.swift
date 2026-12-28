@@ -543,6 +543,9 @@ struct AppShellView: View {
         pendingLessonId = nil
         let delay = Self.pendingLessonDelay(closingCover: activeUnitTest != nil || activeGame != nil || showArcade, fromTab: selectedTab)
         selectedTab = .curriculum
+        // ChatView's own sheets, also when the lesson can't open: one would
+        // stay up over the path.
+        chatSheetsDismissToken += 1
         // Either course: a Basics reminder or link names a `b` id.
         guard CurriculumTrack.of(id: lessonId).map(trackStore.offers) ?? true,
               let unit = CurriculumTrack.unit(containingLesson: lessonId),
@@ -550,11 +553,9 @@ struct AppShellView: View {
               progress.isLessonUnlocked(lesson, in: unit),
               activeLesson?.id != lessonId
         else { return }
-        // Only one presentation can be up at a time; clear the way —
-        // ChatView's own sheet included.
+        // Only one presentation can be up at a time; clear the way.
         showChatHistory = false
         showProgress = false
-        chatSheetsDismissToken += 1
         activeUnitTest = nil
         activeGame = nil
         showArcade = false
@@ -582,8 +583,9 @@ struct AppShellView: View {
             // lesson stays; Study is behind it when it closes.
             showChatHistory = false
             showProgress = false
-            chatSheetsDismissToken += 1
         }
+        // A sheet of ChatView's would stay up over the other tab.
+        if tab != .chat { chatSheetsDismissToken += 1 }
         selectedTab = tab
     }
 

@@ -128,7 +128,7 @@ struct ChatInputBar: View {
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 44)  // align past the photo button
+                    .padding(.leading, noteInset)
                     .accessibilityIdentifier("composer.photoLimit")
             }
 
@@ -144,54 +144,7 @@ struct ChatInputBar: View {
             #if os(macOS)
             nightFieldRow
             #else
-            HStack(alignment: .bottom, spacing: BrandSpacing.sm) {
-                if showsCamera, CameraAvailability.current != .unavailable {
-                    cameraButton
-                }
-                photoButton
-
-                // The placeholder in its own token, not the system's faint
-                // one (1.7:1 in light mode): in a lesson it is the
-                // instruction (AUD-44).
-                let prompt = Self.placeholder(placeholder, compact: compactPlaceholder, at: dynamicTypeSize)
-                TextField(text: $text,
-                          prompt: Text(prompt).foregroundStyle(BrandColor.placeholder),
-                          axis: .vertical) {
-                    Text(prompt)
-                }
-                    #if os(macOS)
-                    // The capsule below is the field's look; the Mac's own
-                    // bezel drew a dark bar inside it.
-                    .textFieldStyle(.plain)
-                    #endif
-                    .lineLimit(1...max(1, maxLines))
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.text)
-                    .tint(BrandColor.spark)
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, BrandSpacing.md)
-                    .background(look == .white ? BrandColor.surface : BrandColor.surfaceElevated)
-                    .clipShape(RoundedRectangle(cornerRadius: BrandRadius.xl))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: BrandRadius.xl)
-                            .stroke(focused ? BrandColor.accent : BrandColor.controlEdge, lineWidth: 1)
-                    )
-                    .focused($focused)
-                    .submitLabel(.send)
-                    // Return sends (on the Mac too).
-                    .onSubmit(triggerSend)
-                    #if os(macOS)
-                    // Shift-Return: a new line where the cursor is.
-                    .onKeyPress(.return, phases: .down) { press in
-                        MacComposerKeys.handleReturn(modifiers: press.modifiers) ? .handled : .ignored
-                    }
-                    #endif
-                    .accessibilityLabel("Message")
-                    .onChange(of: focusTrigger) { _, _ in focused = true }
-                    .onChange(of: focused) { _, isFocused in onFocusChange?(isFocused) }
-
-                actionButton
-            }
+            if look == .white { whiteFieldRow } else { classicFieldRow }
             #endif
         }
         #if os(macOS)
@@ -242,13 +195,17 @@ struct ChatInputBar: View {
         }
     }
 
+    /// What is over the field starts past the photo button; on white, at the
+    /// page's margin.
+    private var noteInset: CGFloat { look == .white ? 0 : 44 }
+
     /// Transient: clears itself after a few seconds (a new pick clears it
     /// at once).
     private func attachmentFailure(_ message: String, clear: @escaping () -> Void) -> some View {
         Text(message)
             .font(BrandFont.caption)
             .foregroundStyle(BrandColor.errorText)
-            .padding(.leading, 44)  // align past the photo button
+            .padding(.leading, noteInset)
             .task(id: message) {
                 try? await Task.sleep(for: .seconds(3))
                 guard !Task.isCancelled else { return }
@@ -484,14 +441,125 @@ struct ChatInputBar: View {
         showsCamera ? isPreparingAttachment : isSending
     }
 
+    private var classicFieldRow: some View {
+        HStack(alignment: .bottom, spacing: BrandSpacing.sm) {
+            if showsCamera, CameraAvailability.current != .unavailable {
+                cameraButton
+            }
+            photoButton
+            wired(field
+                .tint(BrandColor.spark)
+                .padding(.vertical, 10)
+                .padding(.horizontal, BrandSpacing.md)
+                .background(BrandColor.surfaceElevated)
+                .clipShape(RoundedRectangle(cornerRadius: BrandRadius.xl))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.xl)
+                        .stroke(focused ? BrandColor.accent : BrandColor.controlEdge, lineWidth: 1)
+                ))
+            actionButton
+        }
+    }
+
+    /// The glyphs are smaller than their 44 points, so the row starts 8 short
+    /// of the page's margin for the first of them to stand on it.
+    private var whiteFieldRow: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            if showsCamera, CameraAvailability.current != .unavailable {
+                cameraButton
+            }
+            photoButton
+            wired(field
+                .tint(BrandColor.accentText)
+                // One line of words is 44 tall, as Send is.
+                .padding(.vertical, 9)
+                .padding(.horizontal, BrandSpacing.lg)
+                .frame(minHeight: 44)
+                .background { FieldFill(shape: Self.whiteFieldShape) { focused = true } }
+                .overlay(Self.whiteFieldShape.strokeBorder(focused ? BrandColor.accentText : BrandColor.controlEdge,
+                                                           lineWidth: focused ? 1.5 : 1)))
+                .padding(.leading, BrandSpacing.xs)
+                .padding(.trailing, BrandSpacing.sm)
+            whiteActionButton
+        }
+        .padding(.leading, -BrandSpacing.sm)
+    }
+
+    private static let whiteFieldShape = RoundedRectangle(cornerRadius: BrandRadius.xl, style: .circular)
+
+    private var field: some View {
+        // The placeholder in its own token, not the system's faint one
+        // (1.7:1 in light mode): in a lesson it is the instruction (AUD-44).
+        let prompt = Self.placeholder(placeholder, compact: compactPlaceholder, at: dynamicTypeSize)
+        return TextField(text: $text,
+                         prompt: Text(prompt).foregroundStyle(BrandColor.placeholder),
+                         axis: .vertical) {
+            Text(prompt)
+        }
+        .lineLimit(1...max(1, maxLines))
+        .font(BrandFont.body)
+        .foregroundStyle(BrandColor.text)
+    }
+
+    /// What the field does, whichever way it is drawn.
+    private func wired(_ field: some View) -> some View {
+        field
+            .focused($focused)
+            .submitLabel(.send)
+            // Return sends.
+            .onSubmit(triggerSend)
+            .accessibilityLabel("Message")
+            .onChange(of: focusTrigger) { _, _ in focused = true }
+            .onChange(of: focused) { _, isFocused in onFocusChange?(isFocused) }
+    }
+
+    /// Send and Stop on white, in free chat and in a lesson.
+    private var whiteActionButton: some View {
+        Group {
+            if isSending {
+                Button(action: onCancel) {
+                    whiteCircle("stop.fill", size: 15, ink: BrandColor.text, fill: BrandColor.surface, edge: BrandColor.controlEdge)
+                }
+                .accessibilityLabel("Stop replying")
+            } else {
+                Button(action: triggerSend) {
+                    // Off, it is a grey button and not a faded one.
+                    whiteCircle("arrow.up", size: 17, ink: canSend ? BrandColor.onAccent : BrandColor.textSecondary,
+                                fill: canSend ? BrandColor.accent : BrandColor.surfaceElevated,
+                                edge: canSend ? BrandColor.accentButtonEdge : .clear)
+                }
+                .disabled(!canSend)
+                .accessibilityLabel("Send")
+            }
+        }
+        .buttonStyle(BrandPressStyle())
+    }
+
+    private func whiteCircle(_ symbol: String, size: CGFloat, ink: Color, fill: Color, edge: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(ink)
+            .frame(width: 44, height: 44)
+            .background(fill, in: Circle())
+            .overlay(Circle().strokeBorder(edge, lineWidth: 1))
+            .contentShape(Circle())
+    }
+
+    /// The camera and the library: quiet on white, where Send has the accent.
+    private var attachColor: Color {
+        if look == .white { return attachDisabled ? BrandColor.controlEdge : BrandColor.text }
+        return attachDisabled ? offColor : BrandColor.accent
+    }
+
     private var photoButton: some View {
         PhotosPicker(selection: $pickerItem, matching: .images) {
             Image(systemName: "photo")
                 .font(.system(size: 22, weight: .regular))
-                .foregroundStyle(attachDisabled ? offColor : BrandColor.accent)
+                .foregroundStyle(attachColor)
                 .frame(width: 36, height: 36)
                 .tapTarget()
         }
+        .modifier(WhitePress())
         .disabled(attachDisabled)
         .accessibilityLabel(showsCamera ? "Photo library" : "Attach photo")
     }
@@ -508,11 +576,11 @@ struct ChatInputBar: View {
         } label: {
             Image(systemName: "camera")
                 .font(.system(size: 21, weight: .regular))
-                .foregroundStyle(attachDisabled ? offColor : BrandColor.accent)
+                .foregroundStyle(attachColor)
                 .frame(width: 36, height: 36)
                 .tapTarget()
         }
-        .buttonStyle(.plain)
+        .pressStyle(on: look)
         .disabled(attachDisabled)
         .accessibilityLabel("Take a photo")
         .accessibilityHint("Opens the camera to snap a problem")
@@ -536,16 +604,18 @@ struct ChatInputBar: View {
     }
     #endif
 
+    private var previewRadius: CGFloat { look == .white ? BrandRadius.answer : BrandRadius.md }
+
     private var preparingPreview: some View {
-        RoundedRectangle(cornerRadius: BrandRadius.md)
+        RoundedRectangle(cornerRadius: previewRadius)
             .fill(BrandColor.surfaceElevated)
             .frame(width: 64, height: 64)
             .overlay(ProgressView())
             .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.md)
+                RoundedRectangle(cornerRadius: previewRadius)
                     .stroke(BrandColor.border, lineWidth: 1)
             )
-            .padding(.leading, 44)  // align past the photo button
+            .padding(.leading, noteInset)
             .accessibilityElement()
             .accessibilityLabel("Attaching photo")
     }
@@ -567,9 +637,9 @@ struct ChatInputBar: View {
                 }
             }
             .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+            .clipShape(RoundedRectangle(cornerRadius: previewRadius))
             .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.md)
+                RoundedRectangle(cornerRadius: previewRadius)
                     .stroke(BrandColor.border, lineWidth: 1)
             )
 
@@ -590,10 +660,11 @@ struct ChatInputBar: View {
             .help("Remove the photo")
             #endif
         }
-        .padding(.leading, 44)  // align past the photo button
+        .padding(.leading, noteInset)
         .accessibilityElement(children: .contain)
     }
 
+    /// Send and Stop at night (`whiteActionButton` is white's).
     private var actionButton: some View {
         Group {
             if isSending {
@@ -611,19 +682,19 @@ struct ChatInputBar: View {
             } else if useBrandSend {
                 Button(action: triggerSend) {
                     Circle()
-                        .fill(sendIsQuiet ? AnyShapeStyle(BrandColor.surfaceElevated) : AnyShapeStyle(BrandGradient.merc))
+                        .fill(BrandGradient.merc)
                         .frame(width: 42, height: 42)
                         .overlay(
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 16, weight: .heavy))
-                                .foregroundStyle(sendIsQuiet ? BrandColor.textSecondary : BrandColor.onAccent)
+                                .foregroundStyle(BrandColor.onAccent)
                         )
                         // No glow on the iPhone (dark only; Night casts no
                         // shadows in dark). The Mac keeps its own.
                         #if os(macOS)
                         .shadow(color: BrandColor.accent.opacity(0.5), radius: 9, y: 6)
                         #endif
-                        .opacity(canSend || sendIsQuiet ? 1 : 0.45)
+                        .opacity(canSend ? 1 : 0.45)
                         .tapTarget()
                 }
                 .disabled(!canSend)
@@ -633,19 +704,11 @@ struct ChatInputBar: View {
                 #endif
             } else {
                 Button(action: triggerSend) {
-                    Group {
-                        if sendIsQuiet {
-                            Image(systemName: "arrow.up.circle.fill")
-                                .resizable()
-                                .foregroundStyle(BrandColor.textSecondary, BrandColor.surfaceElevated)
-                        } else {
-                            Image(systemName: "arrow.up.circle.fill")
-                                .resizable()
-                                .foregroundStyle(canSend ? BrandColor.accent : offColor)
-                        }
-                    }
-                    .frame(width: 36, height: 36)
-                    .tapTarget()
+                    Image(systemName: "arrow.up.circle.fill")
+                        .resizable()
+                        .foregroundStyle(canSend ? BrandColor.accent : offColor)
+                        .frame(width: 36, height: 36)
+                        .tapTarget()
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -656,13 +719,8 @@ struct ChatInputBar: View {
         }
     }
 
-    /// A glyph that can't be tapped yet. Half-faded grey washes out on white.
-    private var offColor: Color {
-        look == .white ? BrandColor.controlEdge : BrandColor.textSecondary.opacity(0.5)
-    }
-
-    /// Nothing to send yet, on white: a grey button, not a faded purple one.
-    private var sendIsQuiet: Bool { look == .white && !canSend }
+    /// A glyph that can't be tapped yet, at night.
+    private var offColor: Color { BrandColor.textSecondary.opacity(0.5) }
 
     private var canSend: Bool {
         !isSendPaused && Self.canSend(text: text, hasAttachment: attachment != nil,
@@ -702,6 +760,18 @@ struct ChatInputBar: View {
         }
     }
 }
+
+#if os(iOS)
+/// The library's button takes the system's own style at night, which would
+/// fade white's grey a second time where it is off.
+private struct WhitePress: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white { content.buttonStyle(BrandPressStyle()) } else { content }
+    }
+}
+#endif
 
 /// The composer's length note (pure; covered by ComposerLimitTests).
 enum ComposerLimit {

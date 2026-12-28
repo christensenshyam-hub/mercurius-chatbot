@@ -216,12 +216,30 @@ public struct MercMascot: View {
     /// from just above the helmet dome to the toga's shoulder.
     private static let bustFocusY: CGFloat = 52.0 / 180.0
 
+    /// On a white disc: his whole head, as big as the disc takes, with the wings
+    /// running off its edge, as the others' heads fill theirs.
+    private static let discZoom: CGFloat = 2.75
+    private static let discFocusY: CGFloat = 46.0 / 180.0
+
+    private var fillsDisc: Bool {
+        #if os(iOS)
+        if look == .white, case .badge = emphasis { return true }
+        #endif
+        return false
+    }
+
     /// The character at the requested presentation: the plain full-body art,
     /// or the zoomed circular head-and-shoulders crop.
     @ViewBuilder private var portrait: some View {
         switch presentation {
         case .fullBody:
             merc
+        case .bust where fillsDisc:
+            Merc(state: effectiveState, size: size * Self.discZoom, ambient: idleLife)
+                .offset(y: (0.5 - Self.discFocusY) * size * Self.discZoom)
+                .frame(width: size * 1.2, height: size * 1.2)
+                .clipShape(Circle())
+                .frame(width: size, height: size)
         case .bust:
             // Render the same procedural art larger, slide it down so the
             // face sits at the frame's center, and clip to a circle. The

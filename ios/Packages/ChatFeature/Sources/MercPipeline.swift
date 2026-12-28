@@ -234,11 +234,16 @@ struct MercSlot<Resting: View>: View {
     var guards = false
     @ViewBuilder let resting: Resting
 
+    @Environment(\.brandLook) private var look
+    /// White: this near the top of the list there is no room for him, so his
+    /// face is here instead of a figure as small as it.
+    @State private var isCramped = false
+
     private var size: CGSize { spot == .besideCard ? MercStageSize.card : MercStageSize.home }
 
     var body: some View {
         resting
-            .opacity(isHere ? 0 : 1)
+            .opacity(isHere && !isCramped ? 0 : 1)
             // He settles into the badge he leaves, at its size and place, so
             // the name is never alone; when he comes it is gone at once.
             .animation(isHere ? nil : .easeOut(duration: 0.14).delay(0.05), value: isHere)
@@ -250,8 +255,12 @@ struct MercSlot<Resting: View>: View {
                     let mark = CGRect(x: 0, y: face.size.height - size.height, width: size.width, height: size.height)
                     Color.clear.mercSpot(spot, in: mark)
                         .mercSpot(guards ? .panel : spot, in: mark)
+                        .mercYields(guards ? [spot, .panel] : [spot], when: isCramped)
                 }
             }
+            .onGeometryChange(for: Bool.self) { [isWhite = look == .white] face in
+                isWhite && face.frame(in: .named(messageListSpace)).maxY < MercStageSize.least
+            } action: { isCramped = $0 }
             .accessibilityHidden(true)
     }
 
@@ -276,6 +285,9 @@ enum MercStageSize {
     static func verdict(isCorrect: Bool) -> CGSize {
         CGSize(width: 56, height: isCorrect ? card.height : (MercSpec.size(.asking).target * 1.05).rounded(.up))
     }
+
+    /// The least he is drawn at: his smallest beside a reply.
+    static let least: CGFloat = MercSpec.size(.writing).range.lowerBound
 
     /// The badge beside a message he isn't at.
     static let badge = MercSpec.size(.history)
