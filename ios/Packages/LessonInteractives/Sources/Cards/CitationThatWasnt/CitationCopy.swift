@@ -226,7 +226,7 @@ public enum CitationCopy {
     public static let takeawayHeading = "Likely isn\u{2019}t the same as true."
     /// A callback to Merc's own example above the card (the guide's Mata v.
     /// Avianca line), not a repeat of it: the case's year only.
-    public static let takeaway = "ChatGPT wrote the fake court cases in Mata v. Avianca (2023) the same way, one likely piece at a time."
+    public static let takeaway = "Chatbots write fake citations like the ones in Mata v. Avianca (2023) this way: one likely piece at a time, with no step that checks the source is real."
 
     // MARK: VoiceOver
 

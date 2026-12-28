@@ -420,5 +420,110 @@
   "sources": [
    "https://textflint.readthedocs.io/en/latest/_modules/transformers/models/gpt2/tokenization_gpt2.html"
   ]
+ },
+ {
+  "claim": "U5L3 OpenAI gpt-oss open-weight models (lesson audit row 1)",
+  "verdict": "confirmed",
+  "note": "gpt-oss-120b and gpt-oss-20b released Aug 5, 2025 under Apache 2.0; OpenAI calls them open-weight. Guide no longer calls OpenAI simply 'closed'.",
+  "sources": [
+   "https://openai.com/index/introducing-gpt-oss/"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U5L2 autonomous weapons treaty status after the Seventh CCW Review Conference (lesson audit row 3)",
+  "verdict": "updated",
+  "note": "Nov 2026: 128 CCW states agreed to 'elaborate' a possible instrument over two years (GGE drafts 2027-28); the US and Russia blocked a mandate to negotiate a legally binding instrument; whether the result is binding is left open. Resolves the October 'recheck after it' note.",
+  "sources": [
+   "https://aljazeera.com/news/2026/11/21/nations-agree-to-draft-rules-for-killer-robots-at-arms-control-summit",
+   "https://asil.org/ilib/united-states-and-russia-block-mandate-for-autonomous-weapons-treaty-negotiations/"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U8L2 GPT-4o as a current multimodal example (lesson audit row 4)",
+  "verdict": "out of date",
+  "note": "GPT-4o was retired from ChatGPT on Feb 13, 2026 (Business/Enterprise/Edu Custom GPTs until Apr 3, 2026). Example replaced with ChatGPT voice mode with the camera and Gemini Live.",
+  "sources": [
+   "https://help.openai.com/en/articles/20001051-retiring-gpt-4o-and-other-chatgpt-models",
+   "https://openai.com/index/retiring-gpt-4o-and-older-models"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U1L2 'training is not memorization' (lesson audit row 5)",
+  "verdict": "overstated",
+  "note": "Training-data extraction from ChatGPT (Nasr, Carlini et al. 2023: alignment does not eliminate memorization) and verbatim extraction from GPT-2 (Carlini et al. 2021; duplicated text memorized more). Guide now says 'mostly' pattern compression. No number added.",
+  "sources": [
+   "https://arxiv.org/abs/2311.17035",
+   "https://ar5iv.labs.arxiv.org/html/2012.07805"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U6L1 'AI images are generated from noise' (lesson audit row 12)",
+  "verdict": "overstated",
+  "note": "OpenAI's native image generation system card: 'Unlike DALL-E, which operates as a diffusion model, 4o image generation is an autoregressive...'. GPT-ImgEval suggests an AR model plus a diffusion-based decoding head. Guide now says most tools start from noise; some, like ChatGPT's, build the image step by step.",
+  "sources": [
+   "https://cdn.openai.com/11998be9-5319-4302-bfbf-1167e093f1fb/Native_Image_Generation_System_Card.pdf",
+   "https://arxiv.org/abs/2504.02782"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U1L1 tokenizer vocabulary sizes (lesson audit row 13)",
+  "verdict": "confirmed",
+  "note": "cl100k_base (gpt-4, gpt-4-turbo) has 100,277 tokens; o200k_base (gpt-4o, gpt-4o-mini) has 200,019. Guide: about 100,000 for GPT-4 (2023), about 200,000 for OpenAI's newer models.",
+  "sources": [
+   "https://developers.openai.com/cookbook/examples/how_to_count_tokens_with_tiktoken",
+   "https://github.com/openai/tiktoken"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U1L2 'RLHF turned GPT-3 into an assistant' (lesson audit row 15)",
+  "verdict": "incomplete",
+  "note": "InstructGPT abstract: supervised fine-tuning on labeler demonstrations first, then RLHF. Guide now names both steps.",
+  "sources": [
+   "https://arxiv.org/abs/2203.02155"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U2L1 Bolukbasi analogy caveat (lesson audit row 21)",
+  "verdict": "caveat added",
+  "note": "Nissim, van Noord and van der Goot, 'Fair is Better than Sensational', Computational Linguistics 46(2), 2020: the standard analogy code may not return an input term; Table 2: man:computer_programmer :: woman:X gives 'homemaker' with the constraint and 'computer_programmer' without.",
+  "sources": [
+   "https://aclanthology.org/2020.cl-2.7",
+   "https://arxiv.org/pdf/1905.09866"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U3L2 IDx-DR renamed LumineticsCore (lesson audit row 22)",
+  "verdict": "confirmed",
+  "note": "Digital Diagnostics press release, Mar 28, 2023 (company source).",
+  "sources": [
+   "https://www.digitaldiagnostics.com/digital-diagnostics-sheds-light-on-ai-tech-with-lumineticscore-product-rebrand/"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U3L2 Epic reworked its sepsis model in 2022 (lesson audit row 23)",
+  "verdict": "confirmed",
+  "note": "STAT, Oct 3, 2022: Epic revamped the sepsis model (local training recommended, onset definition changed, less reliance on antibiotic orders). The guide says only '2022'; the 'August 2022' release month was not confirmed from a primary source.",
+  "sources": [
+   "https://www.statnews.com/2022/10/03/epic-sepsis-algorithm-revamp-training/"
+  ],
+  "checked": "2026-12-18"
+ },
+ {
+  "claim": "U6L2 Google reverse image search now lives in Google Lens (lesson audit row 24)",
+  "verdict": "confirmed",
+  "note": "Google Search Help 'Search with an image' directs users to Google Lens.",
+  "sources": [
+   "https://support.google.com/websearch/answer/1325808?hl=en"
+  ],
+  "checked": "2026-12-18"
  }
 ]

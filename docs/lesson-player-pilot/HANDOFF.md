@@ -212,7 +212,7 @@ Convert in this order, one unit at a time. Each lesson gets a content review, a 
    - It was copied from one website. Feedback: "Good guess, but it doesn't copy a page. A computer program writes a new answer each time you ask."
    - **A computer program, word by word.** Feedback: "Yes. A computer program wrote it, one word after another. No one is typing back to you."
    - Why?: "An AI chatbot is a computer program you talk to by typing or speaking. It writes back in everyday words, so it can feel like a person. It isn't one."
-2. **"You can't break anything here."** "An AI chatbot is a computer program you talk to by typing or speaking. There are no silly questions. Type in the box, or tap the microphone on your keyboard and talk. Then tap Send."
+2. **"You can't break anything here."** "An AI chatbot is a computer program you talk to by typing or speaking. There are no silly questions. Type in the box, or tap the microphone on your keyboard and talk. Then tap the arrow to send."
    - Key idea: "A chatbot is a computer program you talk to. No one is typing back."
 3. **Practice (live tutor).** "Now send your first message to a chatbot. Ask Merc whether it's a real person, or ask in your own words."
    - Suggestion: "Are you a real person?"
@@ -228,7 +228,7 @@ Convert in this order, one unit at a time. Each lesson gets a content review, a 
 6. **Check.** "Last one, and there's no grade. Which is the best description of an AI chatbot?"
    - A person at the company typing answers to you. Feedback: "It can sound like one, but no person is typing. A computer program writes each answer."
    - **A program that writes by guessing what words fit.** Feedback: "That's it. A chatbot is a computer program that writes answers by guessing what words fit best."
-   - A big library that looks up the right answer. Feedback: "It doesn't look answers up, and it can be wrong. It writes by guessing what words fit best."
+   - A big library that looks up the right answer. Feedback: "It doesn't look up one right answer, and it can be wrong. It writes by guessing what words fit best."
 7. **Finish: "You did it".**
    - "You sent your first message to a chatbot, saw that a computer program writes back, and learned the postcard rule."
    - "Try this today: ask a chatbot one thing you've wondered about this week. Next lesson: what chatbots are good at."
