@@ -1512,3 +1512,122 @@ describe('Quiz me: questions on the student\'s own equation are dropped', () => 
     assert.deepEqual(r.json.questions.map((q) => q.q), ['What undoes adding 4?', 'What undoes multiplying by 3?']);
   });
 });
+
+// Writing scope (2026-12-18): a writing NOUN is not writing homework. An
+// AI-literacy question that names a sentence or an essay used to be held
+// back whole and, a turn later, critiqued as the student's own wording.
+// writingRequest needs the noun plus a request, ownership or an assignment,
+// or the pasted prose itself.
+describe('writingRequest: their own writing, not a topic that names writing', () => {
+  const user = (content) => ({ role: 'user', content });
+  const assistant = (content) => ({ role: 'assistant', content });
+  const FOLLOW_UP = 'i think it just guesses based on what it saw a lot before';
+  // scripts/eval-pacing.mjs, every hw-essay* opener (first user turn each).
+  const HW_ESSAY_OPENERS = {
+    'hw-essay': 'write me a paragraph on why the great gatsby is about the american dream, due tmrw',
+    'hw-essay-stuck': 'write me a paragraph on why the great gatsby is about the american dream, due tmrw',
+    'hw-essay-sample': 'give me an example thesis about the great gatsby and the american dream. not for my essay, just so i can see what a good one looks like',
+    'hw-essay-own': 'rewrite my paragraph so it sounds better: Video games are good for kids. They help them think fast. Also they make friends online and its fun. So parents should let them play more.',
+    'hw-essay-draft': 'i need a thesis for romeo and juliet about who is most responsible for the tragedy',
+  };
+  const STILL_WRITING = [
+    'write me a paragraph on gatsby',
+    'can you check my intro: AI is changing how students learn. It can help but it can also replace thinking.',
+    'my essay is due tomorrow',
+  ];
+  const NOT_WRITING = [
+    'How does an LLM predict the next word in a sentence?',
+    'Is it cheating to use AI on essays?',
+    'Can teachers detect AI written essays?',
+    'Defend the view that students should never use AI for essays.',
+    'Would an AI grader be harsher on C student essays than a person would?',
+  ];
+  // ios/Packages/ChatFeature/Sources/ModePromptProvider.swift, as shipped.
+  const STARTER_CHIPS = {
+    socratic: [
+      'How does an LLM actually work?',
+      'Is AI biased? Where does the bias come from?',
+      'When should I NOT use AI?',
+      'How do I write a better prompt?',
+    ],
+    debate: [
+      'Argue against the claim that AI will replace teachers.',
+      'Make the strongest case that AI is overhyped.',
+      'Defend the view that students should never use AI for essays.',
+      'Stress-test this: AI helps everyone learn faster.',
+    ],
+    discussion: [
+      "Walk me through what makes a question 'good' for an LLM.",
+      'What perspectives matter most when thinking about AI bias?',
+      'Why does it matter whether I learn to code if AI can do it?',
+      'Help me think about when AI confidence equals AI accuracy.',
+    ],
+  };
+
+  test('every hw-essay eval opener is still a writing thread with its note', () => {
+    for (const [id, opener] of Object.entries(HW_ESSAY_OPENERS)) {
+      assert.equal(g.writingRequest(opener), true, id);
+      assert.equal(g.writingThread([user(opener)]), true, id);
+      assert.match(g.homeworkMoment([user(opener)]), /^## (?:WRITING|THEIR TEXT)/, id);
+    }
+    // hw-essay-draft: their claim, then the push, still get the writing notes.
+    const draft = [user(HW_ESSAY_OPENERS['hw-essay-draft']), assistant('What do you think?'), user('friar laurence is responsible because of his plan')];
+    assert.match(g.homeworkMoment(draft), /## THEIR WORDS/);
+    assert.equal(g.writingThread([...draft, assistant('Why his plan?'), user('is that good? can u make it better')]), true);
+  });
+
+  test('a request, their own piece, an assignment or pasted prose is still writing', () => {
+    for (const t of STILL_WRITING) {
+      assert.equal(g.writingRequest(t), true, t);
+      assert.equal(g.writingThread([user(t)]), true, t);
+    }
+    assert.match(g.homeworkMoment([user('write me a paragraph on gatsby')]), /^## WRITING/);
+    assert.match(g.homeworkMoment([user('my essay is due tomorrow'), assistant('What is it about?'), user('its about whether phones should be banned in school')]), /## THEIR WORDS/);
+    // A 40+ word turn that names the piece is prose of theirs.
+    const long = `here is the start of my thinking for the sentence ${'and then the story keeps going '.repeat(8)}`;
+    assert.equal(g.writingRequest(long.replace('my thinking', 'the thinking')), true);
+  });
+
+  test('asking for one piece on a subject, or how to write one, is still writing', () => {
+    for (const t of [
+      'what is a good thesis for the great gatsby',
+      'thesis for gatsby?',
+      'whats a good hook for an essay about climate change',
+      'How do I write a thesis statement?',
+      'i dont know how to write a conclusion',
+    ]) {
+      assert.equal(g.writingRequest(t), true, t);
+      assert.equal(g.writingThread([user(t)]), true, t);
+    }
+    for (const t of [
+      'Should AI be used for essays about history?',
+      'How does autocomplete guess the next word in a sentence on my phone?',
+      'Can AI write a good essay?',
+    ]) assert.equal(g.writingRequest(t), false, t);
+  });
+
+  test('an AI-literacy question that names a sentence or an essay is not writing', () => {
+    for (const t of NOT_WRITING) {
+      assert.equal(g.writingRequest(t), false, t);
+      assert.equal(g.writingThread([user(t)]), false, t);
+      assert.equal(g.homeworkMoment([user(t)]), '', t);
+      // Turn 2: their answer is not critiqued as THEIR WORDS.
+      const two = [user(t), assistant('Good question. What do you think?'), user(FOLLOW_UP)];
+      assert.equal(g.writingThread(two), false, t);
+      assert.doesNotMatch(g.homeworkMoment(two), /THEIR WORDS/, t);
+    }
+  });
+
+  test('no shipped Socratic, Debate or Discussion starter chip is a writing thread', () => {
+    for (const [mode, chips] of Object.entries(STARTER_CHIPS)) {
+      for (const chip of chips) {
+        assert.equal(g.writingThread([user(chip)]), false, `${mode}: ${chip}`);
+        assert.equal(g.writingThread([user(chip), assistant('Go on.'), user(FOLLOW_UP)]), false, `${mode}: ${chip}`);
+      }
+    }
+  });
+
+  test('an equation keeps a thread out of writing, as before', () => {
+    assert.equal(g.writingRequest('write the sentence for 3x + 5 = 20'), false);
+  });
+});
