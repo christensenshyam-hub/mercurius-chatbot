@@ -21,6 +21,22 @@ public struct StreakChip: View {
     }
 
     public var body: some View {
+        if streakStore.showsStreak { streakChip } else { progressButton }
+    }
+
+    /// With study days there is no streak to show: the way into Progress.
+    private var progressButton: some View {
+        Button(action: action) {
+            Image(systemName: "chart.bar.xaxis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(BrandColor.textSecondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Your progress")
+    }
+
+    @ViewBuilder private var streakChip: some View {
         #if os(macOS)
         macToolbarButton
         #else

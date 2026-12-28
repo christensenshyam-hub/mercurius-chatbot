@@ -29,6 +29,9 @@ public struct RemindersSection: View {
     private let nextLessonId: String?
     /// One plain weekly switch, no streak switch (onboarding).
     private let plain: Bool
+    /// The weekly nudges and the streak reminder; false once review reminders
+    /// took over (`NotificationScheduler.isRetired`).
+    private let offersLessonReminders: Bool
     /// The Daily Debate reminder's switch and time: only while the game is
     /// on (the host knows; hidden while the feature is off).
     private let showsDailyDebate: Bool
@@ -60,6 +63,7 @@ public struct RemindersSection: View {
         streakStore: StreakStore? = nil,
         nextLessonId: String? = nil,
         plain: Bool = false,
+        offersLessonReminders: Bool = true,
         showsDailyDebate: Bool = false,
         onDailyDebateEnabled: (@MainActor () -> Void)? = nil
     ) {
@@ -68,6 +72,7 @@ public struct RemindersSection: View {
         self.streakStore = streakStore
         self.nextLessonId = nextLessonId
         self.plain = plain
+        self.offersLessonReminders = offersLessonReminders
         self.showsDailyDebate = showsDailyDebate
         self.onDailyDebateEnabled = onDailyDebateEnabled
     }
@@ -75,7 +80,11 @@ public struct RemindersSection: View {
     /// The words on the switches.
     enum Copy {
         static let weeklyTitle = "Weekly nudges (Wed & Sun)"
+        #if os(macOS)
         static let weeklyDetail = "Sunday at 6 PM and Wednesday at 7 PM. None once you've done two lessons that week."
+        #else
+        static let weeklyDetail = "Wednesday 7 PM and Sunday 6 PM. None after two lessons that week."
+        #endif
         static let dailyTitle = "Daily streak reminder"
         static let dailyDetail = "Only while you have a streak going."
         static let plainTitle = "Remind me to practice"
@@ -96,13 +105,13 @@ public struct RemindersSection: View {
 
             if plain {
                 toggle(.weekly, title: Copy.plainTitle, detail: Copy.plainDetail)
-            } else {
+            } else if offersLessonReminders {
                 toggle(.weekly, title: Copy.weeklyTitle, detail: Copy.weeklyDetail)
 
-                toggle(.daily, title: Copy.dailyTitle, detail: Copy.dailyDetail)
+                if offersDaily { toggle(.daily, title: Copy.dailyTitle, detail: Copy.dailyDetail) }
             }
 
-            if !plain && store.enabled && authorized {
+            if offersDaily && store.enabled && authorized {
                 timePicker("Time", selection: Binding(get: { timeAsDate() }, set: { setTime($0) }))
                     .accessibilityLabel(showsDailyDebate ? Copy.streakTimeSpoken : "Time")
             }
@@ -183,8 +192,8 @@ public struct RemindersSection: View {
 
     /// A reminder this form offers is switched on in the app's preferences.
     private var reminderWanted: Bool {
-        plain ? store.weeklyEnabled
-            : (store.weeklyEnabled || store.enabled || (showsDailyDebate && store.debateEnabled))
+        (offersLessonReminders && store.weeklyEnabled) || (offersDaily && store.enabled)
+            || (!plain && showsDailyDebate && store.debateEnabled)
     }
 
     /// The one time picker every reminder's time uses.
@@ -193,6 +202,14 @@ public struct RemindersSection: View {
             .font(BrandFont.body)
             .foregroundStyle(BrandColor.text)
     }
+
+    /// The daily streak reminder: not in the plain form, nor with study
+    /// days, which have no streak to remind anyone of.
+    private var offersDaily: Bool {
+        offersLessonReminders && Self.offersDaily(plain: plain, showsStreak: streakStore?.showsStreak ?? true)
+    }
+
+    static func offersDaily(plain: Bool, showsStreak: Bool) -> Bool { !plain && showsStreak }
 
     private var settingsHelp: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {

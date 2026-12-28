@@ -43,7 +43,7 @@ struct ChatInputBar: View {
     /// What the empty field says. Free chat invites a question; a lesson
     /// passes its own ("Type your answer…"), since there Merc is the one
     /// asking (AUD-44).
-    var placeholder: String = "Ask Mercurius…"
+    var placeholder: String = ChatInputBar.askPlaceholder(.merc)
     /// A shorter placeholder for accessibility sizes, where the field fits
     /// only a few characters ("Type yo…", even "Your an…", at AX5 on an
     /// SE). Nil keeps
@@ -54,6 +54,11 @@ struct ChatInputBar: View {
     var maxLines: Int = 5
     /// Told when the field gains or loses focus (the keyboard rises or falls).
     var onFocusChange: ((Bool) -> Void)? = nil
+    /// Spec R2 Ask composer (iOS): a camera button beside the photo library,
+    /// and both stay usable while a reply streams (a photo for the next
+    /// question can be picked meanwhile; Send still waits). Off: lessons and
+    /// the Mac, unchanged.
+    var showsCamera: Bool = false
     #if os(macOS)
     /// Increment to open the image file panel (File ▸ Attach Image…, ⇧⌘A).
     var attachTrigger: Int = 0
@@ -70,12 +75,21 @@ struct ChatInputBar: View {
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// The free chat's: by name with Luna or Mars.
+    static func askPlaceholder(_ host: CastMember) -> String {
+        "Ask \(host == .merc ? "Mercurius" : host.name)…"
+    }
+
     /// The placeholder for this text size.
     static func placeholder(_ placeholder: String, compact: String?, at size: DynamicTypeSize) -> String {
         if size.isAccessibilitySize, let compact { return compact }
         return placeholder
     }
     @State private var pickerItem: PhotosPickerItem?
+    #if os(iOS)
+    @State private var showsCameraSheet = false
+    @State private var showsCameraDenied = false
+    #endif
     /// A picked photo failed to load (e.g. an iCloud-optimized original while
     /// offline, or a corrupt asset). Without this the picker dismisses and
     /// nothing appears — which reads as "the attach button is broken."
@@ -130,15 +144,17 @@ struct ChatInputBar: View {
             nightFieldRow
             #else
             HStack(alignment: .bottom, spacing: BrandSpacing.sm) {
+                if showsCamera, CameraAvailability.current != .unavailable {
+                    cameraButton
+                }
                 photoButton
 
-                // The placeholder in the secondary text token, not the
-                // system's faint one (1.7:1 in light mode): in a lesson it
-                // is the instruction (AUD-44). 4.7:1 light, 6.3:1 dark on
-                // the field.
+                // The placeholder in its own token, not the system's faint
+                // one (1.7:1 in light mode): in a lesson it is the
+                // instruction (AUD-44).
                 let prompt = Self.placeholder(placeholder, compact: compactPlaceholder, at: dynamicTypeSize)
                 TextField(text: $text,
-                          prompt: Text(prompt).foregroundStyle(BrandColor.textSecondary),
+                          prompt: Text(prompt).foregroundStyle(BrandColor.placeholder),
                           axis: .vertical) {
                     Text(prompt)
                 }
@@ -150,7 +166,7 @@ struct ChatInputBar: View {
                     .lineLimit(1...max(1, maxLines))
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
-                    .tint(BrandColor.accent)
+                    .tint(BrandColor.spark)
                     .padding(.vertical, 10)
                     .padding(.horizontal, BrandSpacing.md)
                     .background(BrandColor.surfaceElevated)
@@ -460,16 +476,60 @@ struct ChatInputBar: View {
         pasteMonitor = nil
     }
     #else
+    /// The library and camera wait while a reply streams, except in the Ask
+    /// composer (`showsCamera`), where only a photo still being prepared
+    /// holds them.
+    private var attachDisabled: Bool {
+        showsCamera ? isPreparingAttachment : isSending
+    }
+
     private var photoButton: some View {
         PhotosPicker(selection: $pickerItem, matching: .images) {
             Image(systemName: "photo")
                 .font(.system(size: 22, weight: .regular))
-                .foregroundStyle(isSending ? BrandColor.textSecondary.opacity(0.5) : BrandColor.accent)
+                .foregroundStyle(attachDisabled ? BrandColor.textSecondary.opacity(0.5) : BrandColor.accent)
                 .frame(width: 36, height: 36)
+                .tapTarget()
         }
-        .frame(minWidth: 44, minHeight: 44)
-        .disabled(isSending)
-        .accessibilityLabel("Attach photo")
+        .disabled(attachDisabled)
+        .accessibilityLabel(showsCamera ? "Photo library" : "Attach photo")
+    }
+
+    /// Spec R2: snap a problem. A denied permission explains itself and
+    /// points to Settings and the library instead of failing silently.
+    private var cameraButton: some View {
+        Button {
+            if CameraAvailability.current == .denied {
+                showsCameraDenied = true
+            } else {
+                showsCameraSheet = true
+            }
+        } label: {
+            Image(systemName: "camera")
+                .font(.system(size: 21, weight: .regular))
+                .foregroundStyle(attachDisabled ? BrandColor.textSecondary.opacity(0.5) : BrandColor.accent)
+                .frame(width: 36, height: 36)
+                .tapTarget()
+        }
+        .buttonStyle(.plain)
+        .disabled(attachDisabled)
+        .accessibilityLabel("Take a photo")
+        .accessibilityHint("Opens the camera to snap a problem")
+        .fullScreenCover(isPresented: $showsCameraSheet) {
+            CameraCapture { data in
+                showsCameraSheet = false
+                if let data { onAttachImage(data) }
+            }
+            .ignoresSafeArea()
+        }
+        .alert(CameraAvailability.deniedTitle, isPresented: $showsCameraDenied) {
+            if let settings = URL(string: UIApplication.openSettingsURLString) {
+                Button("Open Settings") { UIApplication.shared.open(settings) }
+            }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(CameraAvailability.deniedMessage)
+        }
     }
     #endif
 
@@ -539,6 +599,7 @@ struct ChatInputBar: View {
                         .resizable()
                         .frame(width: 36, height: 36)
                         .foregroundStyle(BrandColor.textSecondary)
+                        .tapTarget()
                 }
                 .accessibilityLabel("Stop replying")
                 #if os(macOS)
@@ -560,6 +621,7 @@ struct ChatInputBar: View {
                         .shadow(color: BrandColor.accent.opacity(0.5), radius: 9, y: 6)
                         #endif
                         .opacity(canSend ? 1 : 0.45)
+                        .tapTarget()
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -572,6 +634,7 @@ struct ChatInputBar: View {
                         .resizable()
                         .frame(width: 36, height: 36)
                         .foregroundStyle(canSend ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                        .tapTarget()
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -580,7 +643,6 @@ struct ChatInputBar: View {
                 #endif
             }
         }
-        .frame(minWidth: 44, minHeight: 44)
     }
 
     private var canSend: Bool {

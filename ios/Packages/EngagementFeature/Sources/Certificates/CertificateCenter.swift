@@ -45,6 +45,10 @@ public final class CertificateCenter {
     /// certificate isn't offered.
     public var basicsLessons: [CertificateRequirement]?
 
+    /// Whether the Basics course is offered (AppFeature sets it). When it
+    /// isn't, its certificate shows only if it was earned before.
+    @ObservationIgnored public var offersBasics: @MainActor () -> Bool = { true }
+
     /// A certificate earned a moment ago, in this session: the unit check's
     /// (or lesson's) result shows its "Get your certificate" card. Cleared
     /// when the card's sheet opens or the result closes.
@@ -69,7 +73,10 @@ public final class CertificateCenter {
 
     /// The certificates this build offers, in order.
     public var kinds: [CertificateKind] {
-        CertificateKind.allCases.filter { status($0) != nil }
+        CertificateKind.allCases.filter { kind in
+            guard let status = status(kind) else { return false }
+            return kind != .basics || offersBasics() || status.isEarned
+        }
     }
 
     /// Where the learner stands on a certificate; nil when the course isn't

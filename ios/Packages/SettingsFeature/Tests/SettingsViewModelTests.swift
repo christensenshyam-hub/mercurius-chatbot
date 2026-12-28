@@ -13,13 +13,28 @@ final class FakeSessionStorage: SessionResetting, @unchecked Sendable {
     }
     var behavior: Behavior = .ok
     var storedId: String = "existing-id"
+    /// No ID on this device (no agreement yet).
+    var hasNoId = false
     var resetCount = 0
+    var withdrawCount = 0
     var currentCallCount = 0
+
+    /// Reading fails for the same reason `current()` does.
+    func existing() throws -> String? {
+        if case .throwOnCurrent(let error) = behavior { throw error }
+        return hasNoId ? nil : storedId
+    }
 
     func current() throws -> String {
         currentCallCount += 1
         if case .throwOnCurrent(let error) = behavior { throw error }
         return storedId
+    }
+
+    func withdraw() throws {
+        withdrawCount += 1
+        if case .throwOnReset(let error) = behavior { throw error }
+        hasNoId = true
     }
 
     func reset() throws {
@@ -483,7 +498,26 @@ struct SettingsViewModelConsentTests {
         #expect(ok)
         #expect(notified == 1)
         #expect(deleter.deletedIds == ["old-id"])
-        #expect(storage.resetCount == 1)
+        // Withdrawn, not rotated: no new ID until the student agrees again.
+        #expect(storage.withdrawCount == 1)
+        #expect(storage.resetCount == 0)
+        #expect(storage.currentCallCount == 0, "nothing asked for a fresh ID")
+        #expect(model.sessionId.isEmpty)
+        #expect(model.maskedSessionId == "—")
+    }
+
+    @Test("With no ID on the device there is nothing to ask the server to delete")
+    func noIdSkipsTheServer() async {
+        let storage = FakeSessionStorage()
+        storage.hasNoId = true
+        let deleter = FakeSessionDeleter()
+        let model = makeModel(storage: storage, deleter: deleter)
+        model.loadSessionId()
+        #expect(model.sessionId.isEmpty)
+        #expect(!model.canCopySessionId)
+        #expect(storage.currentCallCount == 0, "opening Settings never makes an ID")
+        #expect(await model.withdrawConsent())
+        #expect(deleter.deletedIds.isEmpty)
     }
 
     @Test("withdrawConsent cancels the in-flight reply before the server delete")
@@ -513,6 +547,7 @@ struct SettingsViewModelConsentTests {
         #expect(!ok)
         #expect(notified == 0)
         #expect(storage.resetCount == 0)
+        #expect(storage.withdrawCount == 0)
         #expect(model.deleteErrorMessage != nil)
     }
 
@@ -538,8 +573,9 @@ struct SettingsViewModelConsentTests {
         #expect(ok)
         #expect(notified == 1)
         #expect(deleter.deletedIds.isEmpty)
-        #expect(storage.resetCount == 1)
-        #expect(model.sessionId.hasPrefix("new-id-"))
+        #expect(storage.withdrawCount == 1)
+        #expect(storage.resetCount == 0)
+        #expect(model.sessionId.isEmpty)
     }
 
     @Test("withdrawConsentLocally does not notify when the local reset fails")
@@ -582,8 +618,9 @@ struct DeviceOnlyResetNoticeTests {
         // Plain words for a 14-year-old: who can't delete it, how to later,
         // and what to do now.
         #expect(notice.message.contains("After this reset, the app can't delete them for you."))
-        #expect(notice.message.contains("To delete them later, email privacy@trymercurius.com with this ID"))
-        #expect(notice.message.hasSuffix("so copy it first."))
+        #expect(notice.message.contains("To delete them later, email privacy@trymercurius.com with the whole ID, so copy it first."))
+        #expect(notice.message.hasSuffix("Only its last 4 characters are shown."))
+        #expect(!notice.message.contains("cdef"), "the sentence never quotes the ID")
         // Showing the notice changes nothing: the reset is a separate tap.
         #expect(storage.resetCount == 0)
     }
@@ -598,6 +635,28 @@ struct DeviceOnlyResetNoticeTests {
         #expect(notice.message.contains("can't be read"))
         #expect(notice.message.contains("nothing on this device can delete them"))
         #expect(!notice.message.localizedCaseInsensitiveContains("copy it"))
+    }
+
+    @Test("The ID shows its last four characters, and VoiceOver reads only those, letter by letter")
+    func maskedId() {
+        let id = "aB3_xYz-0123456789abcdefghij7F3A"
+        #expect(SessionIDMask.shown(id) == "…7F3A")
+        #expect(SessionIDMask.spoken(id) == "Session identifier ending in 7, F, 3, A")
+
+        let storage = FakeSessionStorage()
+        storage.storedId = id
+        let model = makeModel(storage: storage)
+        model.loadSessionId()
+        #expect(model.maskedSessionId == "…7F3A")
+        #expect(!model.spokenSessionId.contains("aB3"))
+        // Copy still has all of it.
+        #expect(model.sessionId == id)
+    }
+
+    @Test("An ID too short to hide most of shows nothing of itself")
+    func shortIdHidden() {
+        #expect(SessionIDMask.shown("abcd1234") == "…")
+        #expect(SessionIDMask.spoken("abcd1234") == "Session identifier, hidden")
     }
 
     @Test("The session ID's Copy button is its icon alone at accessibility sizes, where the word wrapped")

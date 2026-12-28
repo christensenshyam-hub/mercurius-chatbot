@@ -62,9 +62,17 @@ public struct CurriculumLessonView: View {
     /// on the leading edge, the practice-line chip, Copy on replies, the
     /// text-size offer and "Try this today". nil is the Deep dive, unchanged.
     private let basics: BasicsLessonOptions?
+    /// The lesson's optional game (iPhone and iPad), on the intro and under
+    /// the header. Nil where the lesson has none.
+    private let practiceGame: PracticeGameOffer?
+    /// A thread with a crisis line in it offers no game.
+    @State private var crisisIndex = LessonCrisisIndex()
 
     @State private var model: ChatViewModel
+    private let achievementStore: AchievementStore?
     @State private var didBegin = false
+    /// Merc beside the lesson's opening line.
+    @State private var introMerc = MercMotion(isOffstage: true)
     /// Outcome of the most recent report, driving the one feedback alert.
     @State private var reportFeedback: ReportFeedback?
     @State private var showCelebration = false
@@ -133,7 +141,8 @@ public struct CurriculumLessonView: View {
         nextStop: LessonCompleteOverlay.NextStop? = nil,
         onCelebrationDismissed: (() -> Void)? = nil,
         onRegisterStop: ((@escaping @MainActor () -> Void) -> Void)? = nil,
-        basics: BasicsLessonOptions? = nil
+        basics: BasicsLessonOptions? = nil,
+        practiceGame: PracticeGameOffer? = nil
     ) {
         self.lessonId = lessonId
         self.unitLabel = unitLabel
@@ -155,6 +164,8 @@ public struct CurriculumLessonView: View {
         self.onCelebrationDismissed = onCelebrationDismissed
         self.onRegisterStop = onRegisterStop
         self.basics = basics
+        self.achievementStore = achievementStore
+        self.practiceGame = practiceGame
         // Fresh lessons open on the speech-bubble intro; resumed ones skip it.
         _showIntro = State(initialValue: resumeConversationId == nil)
         // Seed the de-dupe high-water mark, CLAMPED to the current count. This
@@ -208,6 +219,12 @@ public struct CurriculumLessonView: View {
                 // (subtitle) and the way back (`macToolbar`).
                 header
                 Divider().overlay(BrandColor.border)
+                // Not under the intro, which has its own; it steps aside
+                // while the student types.
+                if let practiceGame, !showIntro, !composerFocused, crisisIndex.guardedReplies(in: model.messages).isEmpty {
+                    PracticeGameButton(practiceGame, style: .row)
+                    Divider().overlay(BrandColor.border)
+                }
                 #endif
 
                 MessageListView(
@@ -233,15 +250,19 @@ public struct CurriculumLessonView: View {
                     // while the student types and at accessibility sizes.
                     // Live activity keeps it in sync with the conversation
                     // (thinking pulse while a reply streams; antics at rest).
-                    coach: LessonCoach(line: coachLine, reaction: coachReaction,
-                                       activity: coachActivity),
+                    // Not beside the help card, nor later in that chat.
+                    coach: MercChatSnapshot.isQuiet(model.messages) ? nil
+                        : LessonCoach(line: coachLine, reaction: coachReaction, activity: coachActivity,
+                                      performer: LessonCast.performer(lessonId: lessonId),
+                                      opens: model.phase == .idle && model.messages.count == 1),
                     // Where the header drops the title (accessibility
                     // sizes), the thread opens with it, in full.
                     threadTitle: LessonHeaderBar.showsTitle(at: dynamicTypeSize) ? nil : title,
                     composerFocused: composerFocused,
                     photoLimitNotice: model.photoLimitNotice,
                     retrySecondsLeft: model.retrySecondsLeft,
-                    replyWait: model.replyWait
+                    replyWait: model.replyWait,
+                    achievements: achievementStore
                 )
                 // Lesson 1.1 holds the "How a model reads “bank”" interactive.
                 .lesson(id: lessonId)
@@ -276,13 +297,16 @@ public struct CurriculumLessonView: View {
                 }
 
                 // Clean, fixed composer — nothing tucked behind it.
-                composer
-                    #if os(macOS)
-                    // Under the complete card the composer steps away, so the
-                    // card never sits on its ring (the card is centred in the
-                    // whole lesson).
-                    .opacity(showCelebration ? 0 : 1)
-                    #endif
+                if !model.isClosedForAge {
+                    AILabel()
+                    composer
+                        #if os(macOS)
+                        // Under the complete card the composer steps away, so
+                        // the card never sits on its ring (the card is centred
+                        // in the whole lesson).
+                        .opacity(showCelebration ? 0 : 1)
+                        #endif
+                }
             }
             // The intro and the celebration cover the lesson: VoiceOver and a
             // keyboard must not reach (or send from) what's underneath.
@@ -800,16 +824,7 @@ public struct CurriculumLessonView: View {
                 GeometryReader { geo in
                     ScrollView {
                         VStack(spacing: 0) {
-                            VStack(spacing: BrandSpacing.md) {
-                                // Basics, the first time: "Want the words bigger?"
-                                if let basics, basics.offersReadingSize,
-                                   basics.readingSize.offersChoice(atFlooredSize: dynamicTypeSize) {
-                                    ReadingSizeOffer(current: basics.readingSize,
-                                                     onChoose: basics.onChooseReadingSize,
-                                                     onDismiss: basics.onDismissReadingSizeOffer)
-                                }
-                                introSpeechBubble
-                            }
+                            introSpeechBubble
                             .padding(.horizontal, 24)
                             .padding(.top, BrandSpacing.md)
                             // Room for the bubble's tail and shadow, which
@@ -819,13 +834,18 @@ public struct CurriculumLessonView: View {
                             // at accessibility sizes (decoration) he steps out.
                             if !dynamicTypeSize.isAccessibilitySize {
                                 HStack {
-                                    MercMascot(.wave, size: 150).accessibilityHidden(true)
+                                    MercHero(introMerc, .greeting)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 24)
                                 // His art is clear at the top: tuck it into the
                                 // tail room so the bubble sits just above his head.
                                 .padding(.top, 14 - Self.introBubbleTailRoom)
+                            }
+                            if let practiceGame {
+                                PracticeGameButton(practiceGame)
+                                    .padding(.horizontal, 24)
+                                    .padding(.vertical, BrandSpacing.md)
                             }
                         }
                         // One group, centred in the space like the Mac's intro
@@ -1016,7 +1036,7 @@ struct LessonHeaderBar: View {
     let accessibilityLabel: String
     let exitTitle: String
     let exitAccessibilityLabel: String
-    /// Basics: the way out is a labelled back button ("‹ Lessons") on the
+    /// Basics: the way out is a labelled back button ("‹ Learn AI") on the
     /// leading edge, where a beginner looks for it (BEGINNER_GUIDE §2.4).
     var exitLeading: Bool = false
     let onExit: () -> Void

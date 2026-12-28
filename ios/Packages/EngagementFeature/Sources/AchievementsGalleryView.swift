@@ -6,6 +6,9 @@ import PersistenceKit
 public struct AchievementsGalleryView: View {
     private let store: AchievementStore
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Grows with the text, so a title such as "Committed" keeps its word
+    /// whole: fewer badges a row at the larger sizes.
+    @ScaledMetric(relativeTo: .body) private var minimumBadge: CGFloat = 92
 
     public init(store: AchievementStore) {
         self.store = store
@@ -28,10 +31,34 @@ public struct AchievementsGalleryView: View {
             return Array(repeating: GridItem(.flexible(), spacing: BrandSpacing.md, alignment: .top),
                          count: count)
         }
-        return [GridItem(.adaptive(minimum: 92), spacing: BrandSpacing.md, alignment: .top)]
+        return [GridItem(.adaptive(minimum: minimumBadge), spacing: BrandSpacing.md, alignment: .top)]
     }
 
     public var body: some View {
+        let gallery = store.gallery
+        VStack(alignment: .leading, spacing: BrandSpacing.xl) {
+            if !gallery.current.isEmpty { grid(gallery.current) }
+            if !gallery.earlier.isEmpty { earlier(gallery.earlier) }
+        }
+    }
+
+    /// Ones that can't be earned any more, for whoever has them: their names
+    /// and nothing else (some of the details count messages or a streak).
+    private func earlier(_ achievements: [Achievement]) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            Text(AchievementPolicy.earlierTitle)
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.text)
+                .accessibilityAddTraits(.isHeader)
+            Text(achievements.map(\.title).joined(separator: ", "))
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func grid(_ achievements: [Achievement]) -> some View {
         VStack(alignment: .leading, spacing: BrandSpacing.md) {
             // The count drops under the title when both no longer fit on a
             // line (accessibility sizes), so "Achievements" isn't hyphenated.
@@ -39,18 +66,18 @@ public struct AchievementsGalleryView: View {
                 HStack {
                     heading
                     Spacer()
-                    count
+                    count(of: achievements)
                 }
                 VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                     heading
-                    count
+                    count(of: achievements)
                 }
             }
             // Wider gaps between rows at accessibility sizes, so a badge's
             // title isn't as close to the next badge's disc as to its own.
             LazyVGrid(columns: columns,
                       spacing: typeSize.isAccessibilitySize ? BrandSpacing.xl : BrandSpacing.md) {
-                ForEach(AchievementCatalog.all) { achievement in
+                ForEach(achievements) { achievement in
                     badge(achievement, earned: store.has(achievement.id))
                 }
             }
@@ -63,8 +90,8 @@ public struct AchievementsGalleryView: View {
             .foregroundStyle(BrandColor.text)
     }
 
-    private var count: some View {
-        Text("\(store.earnedCount) / \(AchievementCatalog.all.count)")
+    private func count(of achievements: [Achievement]) -> some View {
+        Text("\(achievements.filter { store.has($0.id) }.count) / \(achievements.count)")
             .font(BrandFont.caption)
             .foregroundStyle(BrandColor.textSecondary)
             .monospacedDigit()

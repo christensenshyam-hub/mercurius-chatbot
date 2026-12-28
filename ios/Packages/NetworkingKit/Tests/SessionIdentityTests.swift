@@ -219,3 +219,67 @@ struct SessionIdentityInstanceTests {
         #expect(kc.recordedSets.count == 1, "Generation must happen exactly once under concurrency")
     }
 }
+
+// No anonymous ID before the agreement.
+@Suite("SessionIdentity before and after the agreement")
+struct SessionIdentityPermissionTests {
+
+    @Test("existing() reads and never makes an ID")
+    func existingNeverMints() throws {
+        let kc = InMemoryKeychain()
+        let identity = SessionIdentity(keychain: kc)
+        #expect(try identity.existing() == nil)
+        kc.seed("not a valid id", for: "session_id")
+        #expect(try identity.existing() == nil)
+        #expect(kc.recordedSets.isEmpty)
+        kc.seed("abc_1234_DEF-5678", for: "session_id")
+        #expect(try identity.existing() == "abc_1234_DEF-5678")
+        #expect(kc.recordedSets.isEmpty)
+    }
+
+    @Test("existing() throws when the Keychain can't be read, rather than saying there is none")
+    func existingPropagates() {
+        let kc = InMemoryKeychain()
+        kc.nextError = Keychain.KeychainError.unhandled(status: -25308)
+        let identity = SessionIdentity(keychain: kc)
+        #expect(throws: Keychain.KeychainError.unhandled(status: -25308)) { try identity.existing() }
+    }
+
+    @Test("Without permission current() makes nothing and hands out nothing, even an ID already stored")
+    func forbidden() throws {
+        let kc = InMemoryKeychain()
+        let identity = SessionIdentity(keychain: kc, permitted: false)
+        #expect(throws: SessionIdentity.IdentityError.notPermitted) { try identity.current() }
+        #expect(kc.recordedSets.isEmpty)
+
+        identity.permit()
+        let id = try identity.current()
+        identity.forbid()
+        #expect(throws: SessionIdentity.IdentityError.notPermitted) { try identity.current() }
+        #expect(try identity.existing() == id, "forbidding deletes nothing")
+    }
+
+    @Test("withdraw() deletes the ID and closes the door in one step")
+    func withdraw() throws {
+        let kc = InMemoryKeychain()
+        let identity = SessionIdentity(keychain: kc)
+        let first = try identity.current()
+        try identity.withdraw()
+        #expect(kc.recordedDeletes == ["session_id"])
+        #expect(!identity.isPermitted)
+        #expect(throws: SessionIdentity.IdentityError.notPermitted) { try identity.current() }
+        identity.permit()
+        #expect(try identity.current() != first)
+    }
+
+    @Test("A withdrawal the Keychain refuses changes nothing")
+    func withdrawFails() throws {
+        let kc = InMemoryKeychain()
+        let identity = SessionIdentity(keychain: kc)
+        let first = try identity.current()
+        kc.nextError = Keychain.KeychainError.unhandled(status: -26)
+        #expect(throws: Keychain.KeychainError.unhandled(status: -26)) { try identity.withdraw() }
+        #expect(identity.isPermitted)
+        #expect(try identity.current() == first)
+    }
+}

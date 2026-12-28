@@ -11,9 +11,11 @@ import PersistenceKit
 /// default build. Shows engagement Level only — never a competency rank.
 public struct ProgressCard: View {
     private let store: GamificationStore
+    private let showsStreak: Bool
 
-    public init(store: GamificationStore) {
+    public init(store: GamificationStore, showsStreak: Bool = true) {
         self.store = store
+        self.showsStreak = showsStreak
     }
 
     public var body: some View {
@@ -24,9 +26,11 @@ public struct ProgressCard: View {
                         .font(BrandFont.subheading)
                         .foregroundStyle(BrandColor.text)
                     Spacer()
-                    Text("\(store.streak)-day streak")
-                        .font(BrandFont.caption)
-                        .foregroundStyle(BrandColor.textSecondary)
+                    if showsStreak {
+                        Text("\(store.streak)-day streak")
+                            .font(BrandFont.caption)
+                            .foregroundStyle(BrandColor.textSecondary)
+                    }
                 }
                 progressBar
                 HStack {
@@ -46,7 +50,7 @@ public struct ProgressCard: View {
                     .strokeBorder(BrandColor.border.opacity(0.6), lineWidth: 1)
             )
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Level \(store.level), \(store.xp) XP, \(store.streak) day streak.")
+            .accessibilityLabel("Level \(store.level), \(store.xp) XP\(showsStreak ? ", \(store.streak) day streak" : "").")
         }
     }
 

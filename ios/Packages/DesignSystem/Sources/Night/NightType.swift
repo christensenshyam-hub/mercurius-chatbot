@@ -4,12 +4,13 @@ import SwiftUI
 /// Night Studio's type on the Mac (SPEC.md §3.1). Fixed sizes: a Mac has no
 /// Dynamic Type, and nothing a student reads is under 12 pt.
 ///
-/// - Lexend carries the voice (display, titles, reading). Only Regular and
-///   SemiBold are bundled: no bold, no black, no SF Rounded.
+/// - Lexend SemiBold is the heading family (display, titles, buttons,
+///   eyebrows): no bold, no black, no SF Rounded.
+/// - The system face carries what is read: replies, body text, captions.
 /// - New York ("keep") carries what the student keeps or answers.
 /// - SF Mono ("machine") carries machine text (token chips).
-/// - The system face stays for the window's own chrome (sidebar, toolbar,
-///   menus, the Settings window) and the crisis view.
+/// - It also stays for the window's own chrome (sidebar, toolbar, menus, the
+///   Settings window) and the crisis view.
 public enum NightType {
     public enum Role: CaseIterable, Sendable {
         /// Lexend SemiBold 30, −0.75: the greeting, "Lesson complete", gate titles.
@@ -20,13 +21,13 @@ public enum NightType {
         case title2
         /// Lexend SemiBold 15: buttons, row titles.
         case headline
-        /// Lexend Regular 15, line spacing 5: reading text.
+        /// System 15, line spacing 5: reading text.
         case body
-        /// Lexend Regular 14, line spacing 3: secondary lines.
+        /// System 14, line spacing 3: secondary lines.
         case callout
         /// Lexend SemiBold 14: reply chips, the part strip.
         case calloutStrong
-        /// Lexend Regular 12: metadata.
+        /// System 12: metadata.
         case caption
         /// Lexend SemiBold 12, uppercase, +1.2: the one eyebrow style.
         case eyebrow
@@ -78,7 +79,7 @@ public enum NightType {
             switch self {
             case .keep: return NightType.keep(size)
             case .machine: return .system(size: size, weight: .medium, design: .monospaced)
-            default: return NightType.lexend(size, semibold: isSemibold)
+            default: return isSemibold ? NightType.lexend(size, semibold: true) : .system(size: size)
             }
         }
     }

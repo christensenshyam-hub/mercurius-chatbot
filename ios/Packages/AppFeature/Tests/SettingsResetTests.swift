@@ -26,9 +26,9 @@ struct SettingsResetTests {
         certificates: CertificateCenter? = nil,
         lessonAttempts: LessonAttemptStore? = nil,
         homeOffers: ReminderCardStore? = nil,
-        dailyDebate: DailyDebateCenter? = nil
+        dailyDebate: DailyDebateCenter? = nil,
+        identity: SessionIdentity = SessionIdentity(keychain: InMemoryKeychain())
     ) -> SettingsSheet {
-        let identity = SessionIdentity(keychain: InMemoryKeychain())
         let chatStore = InMemoryChatStore()
         let progress = CurriculumProgressStore(preferences: InMemoryPreferenceStore())
         return SettingsSheet(
@@ -186,6 +186,21 @@ struct SettingsResetTests {
         let model = makeSheet(reminderStore: store).makeModel(dismiss: {})
         #expect(await model.resetSession())
         expectBothOff(store)
+    }
+
+    @Test("Withdrawing consent leaves no ID, and none can be made until the student agrees again", arguments: [true, false])
+    func withdrawalLeavesNoID(reachesServer: Bool) async throws {
+        let keychain = InMemoryKeychain()
+        let identity = SessionIdentity(keychain: keychain)
+        let old = try identity.current()
+        let model = makeSheet(reminderStore: remindersOn(), identity: identity).makeModel(dismiss: {})
+        let ok = reachesServer ? await model.withdrawConsent() : await model.withdrawConsentLocally()
+        #expect(ok)
+        #expect(try identity.existing() == nil)
+        #expect(throws: SessionIdentity.IdentityError.notPermitted) { try identity.current() }
+        #expect(throws: Keychain.KeychainError.itemNotFound) { try keychain.get("session_id") }
+        identity.permit()
+        #expect(try identity.current() != old)
     }
 
     @Test("Withdrawing consent, with or without the server: off before the gate comes back",

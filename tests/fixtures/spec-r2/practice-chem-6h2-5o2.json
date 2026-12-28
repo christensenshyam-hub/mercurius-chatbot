@@ -1,0 +1,46 @@
+{
+  "description": "Spec R2 §5.6 chemistry transfer item (synthetic; never a production response). Its hidden solution is 6 mol H2O, with hydrogen now limiting. The initial answer and its coaching count as zero independent attempts; a correct first submission on this item counts as one independent result.",
+  "skill": {
+    "version": 1,
+    "subject": "Chemistry",
+    "topic": "Stoichiometry",
+    "skill": "Limiting reactants",
+    "objective": "Determine product yield when two reactant amounts are known."
+  },
+  "source": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms?",
+  "item": {
+    "responseType": "numeric",
+    "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
+    "answer": {
+      "value": 6,
+      "unit": "mol H₂O",
+      "tolerance": {
+        "abs": 0.01
+      }
+    },
+    "explanation": "2H₂ + O₂ → 2H₂O. 6 mol H₂ needs only 3 mol O₂, so hydrogen is limiting and 6 mol H₂O form.",
+    "hint": "Work out which reactant runs out first."
+  },
+  "expect": {
+    "key": "6 mol H₂O",
+    "correct": [
+      "6",
+      "6 mol",
+      "6 mol H2O",
+      "6 moles of water",
+      "6000 mmol"
+    ],
+    "incorrect": {
+      "5 mol": "off",
+      "4": "off",
+      "60": "power_of_ten",
+      "6 mol O2": "wrong_unit",
+      "-6": "sign"
+    },
+    "unclear": [
+      "six",
+      "2*3",
+      "sqrt(36)"
+    ]
+  }
+}

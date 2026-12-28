@@ -1,5 +1,7 @@
 import Testing
 import CoreGraphics
+import Foundation
+import NetworkingKit
 @testable import ChatFeature
 
 // AUD-09: how the message list scrolls as replies arrive and stream, and
@@ -475,5 +477,329 @@ struct ThreadEndTests {
         #expect(!MessageListView.isBareFailure(ChatMessage(role: .assistant, content: "Done.")))
         #expect(!MessageListView.isBareFailure(ChatMessage(role: .user, content: "")))
         #expect(!MessageListView.isBareFailure(nil))
+    }
+}
+
+// Spec R2 scroll fixes: a "Merc asks" card changing at the end of the thread
+// left the list scrolled past its end (blank), and the card moving under
+// Merc's follow-up shifted the text being read; programmatic scrolls ran
+// under the student's finger, and Jump to latest could land short.
+@Suite("MessageScrollPolicy: the end of the thread moving (Spec R2)")
+struct MessageScrollPolicyEndMovesTests {
+
+    @Test("Past the end is measured: the blank strip a shrink leaves under the content")
+    func overscrollMeasured() {
+        #expect(layout(offset: 400, content: 1_000).overscrollPastEnd == 0, "at the end")
+        #expect(layout(offset: 100, content: 1_000).overscrollPastEnd == 0, "mid-thread")
+        #expect(layout(offset: 400, content: 700).overscrollPastEnd == 300,
+                "the content got 300 pt shorter under the offset")
+        #expect(layout(offset: 50, content: 300).overscrollPastEnd == 50,
+                "a thread that fits rests at its top")
+        #expect(layout(offset: -40, content: 1_000).overscrollPastEnd == 0, "a pull at the top")
+        #expect(layout(offset: 400, content: 700).isAtBottom,
+                "past the end still reads as at the bottom, so the pill can't rescue it")
+    }
+
+    @Test("Content shrinking under a student at the end puts them back at the end (blank list after a card reply)")
+    func shrinkPastEndReturnsToEnd() {
+        for reported in [false, true] {
+            var policy = MessageScrollPolicy(knowsStudentScrolling: reported)
+            _ = policy.geometryChanged(layout(offset: 400, content: 1_000))
+            // A wrong answer: the card at the end loses its choices.
+            let result = policy.geometryChanged(layout(offset: 400, content: 760))
+            #expect(result == .scrollToBottom(animated: false), "reported: \(reported)")
+        }
+    }
+
+    @Test("A shrink corrects even a student who isn't followed (a held reply)")
+    func shrinkPastEndCorrectsWhenNotFollowing() {
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = policy.geometryChanged(layout(offset: 400, content: 1_000))
+        _ = policy.latestMessageChanged(isNewReply: true)
+        policy.latestMessageMoved(minY: 20)
+        #expect(policy.latestMessageGrew() == .showLatestMessageTop)
+        #expect(!policy.isFollowing)
+        #expect(policy.geometryChanged(layout(offset: 400, content: 600)) == .scrollToBottom(animated: false))
+        #expect(!policy.isFollowing, "the correction doesn't resume following")
+    }
+
+    @Test("A shrink that leaves the end in view, or happens mid-drag, moves nothing")
+    func shrinkLeftAlone() {
+        var reading = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = reading.geometryChanged(layout(offset: 100, content: 1_000))
+        #expect(reading.geometryChanged(layout(offset: 100, content: 800)) == .none, "mid-thread")
+
+        var dragging = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = dragging.geometryChanged(layout(offset: 400, content: 1_000))
+        dragging.studentScrolling(true)
+        #expect(dragging.geometryChanged(layout(offset: 400, content: 800)) == .none,
+                "never fight the student's finger")
+
+        // A rubber-band past the end without the content shrinking is the
+        // student's own bounce, never corrected.
+        var bouncing = MessageScrollPolicy()
+        _ = bouncing.geometryChanged(layout(offset: 400, content: 1_000))
+        #expect(bouncing.geometryChanged(layout(offset: 460, content: 1_000)) == .none)
+    }
+
+    @Test("A reading-area change never scrolls under the student's finger")
+    func viewportChangeMidDrag() {
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = policy.geometryChanged(layout(offset: 400, content: 1_000))
+        policy.studentScrolling(true)
+        #expect(policy.geometryChanged(layout(offset: 400, content: 1_000, viewport: 548)) == .none)
+    }
+
+    @Test("A reading-area change that leaves the end where it was scrolls nothing")
+    func viewportChangeEndKept() {
+        // The pill's strip went and the list kept its end in place itself.
+        var kept = policy(at: layout(offset: 452, content: 1_000, viewport: 548))
+        #expect(kept.geometryChanged(layout(offset: 400, content: 1_000, viewport: 600)) == .none)
+        // The same change under an offset that stayed put leaves a blank
+        // strip at the bottom: back to the end.
+        var blank = policy(at: layout(offset: 452, content: 1_000, viewport: 548))
+        #expect(blank.geometryChanged(layout(offset: 452, content: 1_000, viewport: 600))
+                == .scrollToBottom(animated: false))
+    }
+
+    @Test("A card that followed the exchange keeps a held reply at its first line")
+    func cardMoveKeepsHold() {
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = policy.geometryChanged(layout(offset: 400, content: 1_000))
+        _ = policy.latestMessageChanged(isNewReply: true)
+        policy.latestMessageMoved(minY: 20)
+        #expect(policy.latestMessageGrew() == .showLatestMessageTop)
+        // answer_done: the card left from above the reply and went under it.
+        #expect(policy.cardFollowedExchange() == .showLatestMessageTop)
+        #expect(!policy.isFollowing)
+    }
+
+    @Test("A followed reply pushed up by the card is held at its first line; one still in view stays followed")
+    func cardMoveForFollower() {
+        var pushed = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = pushed.geometryChanged(layout(offset: 400, content: 1_000))
+        _ = pushed.latestMessageChanged(isNewReply: true)
+        pushed.latestMessageMoved(minY: 300)
+        #expect(pushed.latestMessageGrew() == .scrollToBottom(animated: false))
+        #expect(pushed.cardFollowedExchange() == .none, "waits for the new layout")
+        // The card (400 pt) moved from above the reply to below it.
+        #expect(pushed.latestMessageMoved(minY: -100) == .showLatestMessageTop)
+        #expect(!pushed.isFollowing)
+        #expect(pushed.didHoldCurrentReply)
+        #expect(pushed.latestMessageGrew() == .none)
+
+        var inView = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = inView.geometryChanged(layout(offset: 400, content: 1_000))
+        _ = inView.latestMessageChanged(isNewReply: true)
+        inView.latestMessageMoved(minY: 400)
+        _ = inView.latestMessageGrew()
+        #expect(inView.cardFollowedExchange() == .none)
+        #expect(inView.latestMessageMoved(minY: 320) == .none, "a small card: the reply is still in view")
+        #expect(inView.isFollowing)
+        #expect(inView.latestMessageMoved(minY: 10) == .none, "checked once, on the move's own layout")
+    }
+
+    @Test("A move reported after its own layout (the reply's top already past it) holds nothing")
+    func cardMoveLayoutFirst() {
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = policy.geometryChanged(layout(offset: 400, content: 1_000))
+        _ = policy.latestMessageChanged(isNewReply: true)
+        policy.latestMessageMoved(minY: 300)
+        _ = policy.latestMessageGrew()
+        // Stale or not, a top already past the threshold can't tell whether
+        // this move pushed it there: the student stays where they are.
+        policy.latestMessageMoved(minY: -100)
+        #expect(policy.cardFollowedExchange() == .none)
+        #expect(policy.isFollowing)
+        #expect(policy.latestMessageMoved(minY: -150) == .none)
+    }
+
+    @Test("A long reply read to its end after Jump to latest isn't pulled back to its first line when the card moves")
+    func cardMoveAfterJumpLeavesLongReplyAlone() {
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = policy.geometryChanged(layout(offset: 400, content: 1_000))
+        _ = policy.latestMessageChanged(isNewReply: true)
+        policy.latestMessageMoved(minY: 20)
+        #expect(policy.latestMessageGrew() == .showLatestMessageTop, "the long reply is held")
+        #expect(policy.jumpToLatest() == .scrollToBottom(animated: true))
+        _ = policy.geometryChanged(layout(offset: 1_400, content: 2_000))
+        // Following its end: the reply's top is far above the reading area.
+        policy.latestMessageMoved(minY: -800)
+        #expect(policy.latestMessageGrew() == .scrollToBottom(animated: false))
+        // The reply finished and the card moved under it.
+        #expect(policy.cardFollowedExchange() == .none)
+        #expect(policy.isFollowing)
+        #expect(policy.latestMessageMoved(minY: -1_150) == .none)
+        #expect(policy.isFollowing, "still at the end, with the card under the reply")
+    }
+
+    @Test("A long followed reply that was never held isn't held by the card's move")
+    func cardMoveLongFollowedReplyNeverHeld() {
+        // Following resumed at the end of a long reply that hadn't been
+        // held yet (its top crossed the threshold between deltas).
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = policy.geometryChanged(layout(offset: 1_400, content: 2_000))
+        policy.latestMessageMoved(minY: -600)
+        #expect(policy.cardFollowedExchange() == .none)
+        #expect(policy.latestMessageMoved(minY: -950) == .none)
+        #expect(policy.isFollowing)
+    }
+
+    @Test("A card that followed the exchange leaves a student who scrolled away where they are")
+    func cardMoveLeavesReaderAlone() {
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = policy.geometryChanged(layout(offset: 400, content: 1_000))
+        _ = policy.latestMessageChanged(isNewReply: true)
+        policy.latestMessageMoved(minY: 20)
+        #expect(policy.latestMessageGrew() == .showLatestMessageTop)
+        policy.studentScrolling(true)
+        _ = policy.geometryChanged(layout(offset: 100, content: 1_000))
+        policy.studentScrolling(false)
+        #expect(policy.cardFollowedExchange() == .none)
+        #expect(policy.latestMessageMoved(minY: -300) == .none)
+    }
+
+    @Test("iOS 17: the shrink correction's own scroll isn't read as the student scrolling up")
+    func shrinkCorrectionNotAStudentScroll() {
+        var policy = MessageScrollPolicy()
+        _ = policy.geometryChanged(layout(offset: 400, content: 1_000))
+        #expect(policy.isFollowing)
+        #expect(policy.geometryChanged(layout(offset: 400, content: 760)) == .scrollToBottom(animated: false))
+        // The correction's layout: the content moved down to its end.
+        #expect(policy.geometryChanged(layout(offset: 160, content: 760)) == .none)
+        #expect(policy.isFollowing, "the correction is the policy's own move")
+        // A real scroll up after it still stops the following.
+        _ = policy.geometryChanged(layout(offset: 60, content: 760))
+        #expect(!policy.isFollowing)
+    }
+
+    @Test("iOS 17: scrolling down through a held reply ends the hold, so the card's move leaves the student there")
+    func iOS17ScrollDownEndsHold() {
+        var policy = MessageScrollPolicy()
+        _ = policy.geometryChanged(layout(offset: 400, content: 1_000))
+        _ = policy.latestMessageChanged(isNewReply: true)
+        _ = policy.geometryChanged(layout(offset: 400, content: 1_000))   // the glide's layout
+        policy.latestMessageMoved(minY: 20)
+        #expect(policy.latestMessageGrew() == .showLatestMessageTop)
+        #expect(policy.isHoldingReply)
+        _ = policy.geometryChanged(layout(offset: 420, content: 1_000))   // the hold's own scroll
+        #expect(policy.isHoldingReply, "the hold's own scroll keeps it")
+        _ = policy.geometryChanged(layout(offset: 420, content: 1_400))   // the reply streams below
+        #expect(policy.isHoldingReply)
+        _ = policy.geometryChanged(layout(offset: 700, content: 1_400))   // the student reads on, down
+        #expect(!policy.isHoldingReply)
+        #expect(policy.cardFollowedExchange() == .none, "no yank back to the first line")
+    }
+
+    @Test("Jump to latest settles at the end once a lazy stack has re-measured")
+    func jumpSettles() {
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = policy.geometryChanged(layout(offset: 100, content: 2_000))
+        policy.studentScrolling(true)
+        policy.studentScrolling(false)
+        #expect(policy.jumpToLatest() == .scrollToBottom(animated: true))
+        // The rows above were only estimated: the scroll landed mid-answer.
+        _ = policy.geometryChanged(layout(offset: 1_100, content: 2_300))
+        #expect(policy.settleAtBottom() == .scrollToBottom(animated: false))
+        _ = policy.geometryChanged(layout(offset: 1_700, content: 2_300))
+        #expect(policy.settleAtBottom() == .none, "at the end: done")
+
+        _ = policy.geometryChanged(layout(offset: 1_100, content: 2_300))
+        policy.studentScrolling(true)
+        #expect(policy.settleAtBottom() == .none, "the student took over")
+    }
+}
+
+// Replays of what the simulator logged (iPhone 16, mock server) when a
+// "Merc asks" choice was tapped on a two-message thread (question + answer
+// with its card): the coach intro collapses and the student's turn and
+// Merc's placeholder arrive in one update, under an offset that stays put.
+@Suite("MessageScrollPolicy: a card choice on a two-message thread (Spec R2)")
+struct CardChoiceSequenceTests {
+
+    @Test("Lazy stack replay: the content shrank 1,031 → 584 pt under the offset; the list goes back to the end")
+    func lazyReplay() {
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        // At the end after Jump to latest, the card on screen.
+        _ = policy.geometryChanged(layout(offset: 504, content: 1_031, viewport: 527))
+        #expect(policy.latestMessageChanged(isNewReply: true) == .scrollToBottom(animated: true))
+        // The same update: the intro collapsed and the stack re-estimated.
+        #expect(policy.geometryChanged(layout(offset: 510, content: 850, viewport: 527))
+                == .scrollToBottom(animated: false), "past the end by 187 pt")
+        #expect(policy.geometryChanged(layout(offset: 510, content: 584, viewport: 527))
+                == .scrollToBottom(animated: false), "past the end by 453 pt: a blank list")
+        // The correction lands at the end; following goes on.
+        #expect(policy.geometryChanged(layout(offset: 57, content: 584, viewport: 527)) == .none)
+        #expect(policy.isFollowing)
+        policy.latestMessageMoved(minY: 454)
+        #expect(policy.latestMessageGrew() == .scrollToBottom(animated: false))
+    }
+
+    @Test("Eager stack replay: the collapse leaves 11 pt past the end, corrected; the follow-up is followed, then held when the card's move pushes its first line off")
+    func eagerReplay() {
+        var policy = MessageScrollPolicy(knowsStudentScrolling: true)
+        _ = policy.geometryChanged(layout(offset: 491, content: 1_018, viewport: 527))   // at the end
+        #expect(policy.latestMessageChanged(isNewReply: true) == .scrollToBottom(animated: true))
+        #expect(policy.geometryChanged(layout(offset: 491, content: 1_007, viewport: 527))
+                == .scrollToBottom(animated: false), "11 pt past the end")
+        _ = policy.geometryChanged(layout(offset: 480, content: 1_007, viewport: 527))
+        #expect(policy.isFollowing)
+
+        // Merc's follow-up streams at the end and is followed.
+        policy.latestMessageMoved(minY: 463)
+        #expect(policy.latestMessageGrew() == .scrollToBottom(animated: false))
+        _ = policy.geometryChanged(layout(offset: 561, content: 1_088, viewport: 527))
+        policy.latestMessageMoved(minY: 381)
+        #expect(policy.latestMessageGrew() == .scrollToBottom(animated: false))
+        // It finished: the card moved from above it to under it, pushing its
+        // first line from 381 to -172.
+        #expect(policy.cardFollowedExchange() == .none)
+        #expect(policy.latestMessageMoved(minY: -172) == .showLatestMessageTop)
+        #expect(!policy.isFollowing)
+    }
+}
+
+@Suite("MessageListView: which stack the thread uses")
+struct ThreadStackChoiceTests {
+    @Test("Eager where Merc asks cards are drawn, as in lessons; lazy only in a card-less chat (the Mac)")
+    func stackChoice() {
+        #expect(!MessageListView.threadIsLazy(lessonStyle: false, drawsCoachCards: true),
+                "the Ask chat's tall answer + card rows broke a lazy stack's estimates")
+        #expect(!MessageListView.threadIsLazy(lessonStyle: true, drawsCoachCards: false))
+        #expect(!MessageListView.threadIsLazy(lessonStyle: true, drawsCoachCards: true))
+        #expect(MessageListView.threadIsLazy(lessonStyle: false, drawsCoachCards: false))
+    }
+}
+
+@Suite("LatestCardHost (Spec R2)")
+struct LatestCardHostTests {
+    private static let card = CoachCardState(
+        status: .open,
+        card: CoachCardPayload(cardId: "c1", turn: 0, kind: .singleChoice, prompt: "Which?",
+                               choices: [CoachChoice(id: "a", label: "A"), CoachChoice(id: "b", label: "B")]),
+        token: "t")
+
+    @Test("Only a card that followed the exchange under the same latest message counts as a move")
+    func moveDetection() {
+        let answer = ChatMessage(role: .assistant, content: "Answer", coach: Self.card)
+        let reply = ChatMessage(role: .user, content: "B",
+                                coachReply: CoachReplyRef(cardId: "c1", turn: 0, choiceId: "b"))
+        var followUp = ChatMessage(role: .assistant, content: "Right", status: .streaming)
+
+        let arrived = LatestCardHost(messages: [answer])
+        #expect(arrived.followedOwner == nil, "a card under its own answer hasn't moved")
+
+        let streaming = LatestCardHost(messages: [answer, reply, followUp])
+        #expect(streaming.followedOwner == nil)
+        #expect(!streaming.cardMovedIn(from: arrived), "a new latest message is not a move")
+
+        followUp.status = .idle
+        let done = LatestCardHost(messages: [answer, reply, followUp])
+        #expect(done.followedOwner == answer.id)
+        #expect(done.cardMovedIn(from: streaming))
+        #expect(!done.cardMovedIn(from: done))
+
+        // A thread loaded with the card already under its last follow-up.
+        #expect(!done.cardMovedIn(from: LatestCardHost(messages: [])))
     }
 }

@@ -23,20 +23,25 @@ struct ReplyWaitTests {
         #expect(ReplyWait.thinking.text == "Merc is thinking…")
         #expect(ReplyWait.stillThinking.text == "Still thinking…")
         #expect(ReplyWait.takingLonger.text == "Taking a little longer than usual…")
-        #expect(ReplyWait.checking.text == "Merc is checking his work…")
+        #expect(ReplyWait.writing.text == "Merc is writing…")
 
         #expect(ReplyWait.thinking.accessibilityLabel == "Merc is thinking")
+        #expect(ReplyWait.line(ReplyWait.thinking.text, about: .mars) == "Mars is thinking…")
+        #expect(ReplyWait.line(ReplyWait.thinking.text, about: .merc) == "Merc is thinking…")
+        #expect(ReplyWait.line(ReplyWait.stillThinking.text, about: .mars) == "Still thinking…")
         #expect(ReplyWait.stillThinking.accessibilityLabel == "Merc is still thinking")
         #expect(ReplyWait.takingLonger.accessibilityLabel == "Merc is taking a little longer than usual")
-        #expect(ReplyWait.checking.accessibilityLabel == "Merc is checking his work")
+        #expect(ReplyWait.writing.accessibilityLabel == "Merc is writing")
 
         // A quick reply says nothing until it lands; each move is said once.
         #expect(ReplyWait.thinking.announcement == nil)
         #expect(ReplyWait.stillThinking.announcement == "Merc is still thinking.")
         #expect(ReplyWait.takingLonger.announcement == "Merc is taking a little longer than usual.")
-        #expect(ReplyWait.checking.announcement == "Merc is checking his work.")
-        // Checking comes last, so moving to it from any thinking line is said.
-        for wait in ReplyWait.timed { #expect(ReplyWait.checking > wait) }
+        #expect(ReplyWait.writing.announcement == "Merc is writing.")
+        // No audit runs in the chat, so nothing here may say one does.
+        for wait in ReplyWait.allCases { #expect(!wait.text.localizedCaseInsensitiveContains("check")) }
+        // Writing comes last, so moving to it from any thinking line is said.
+        for wait in ReplyWait.timed { #expect(ReplyWait.writing > wait) }
         for wait in ReplyWait.allCases {
             #expect(!wait.text.isEmpty && !wait.accessibilityLabel.contains("…"))
         }
@@ -45,7 +50,7 @@ struct ReplyWaitTests {
     @Test("Each stage starts at its moment in the wait")
     func startsAfter() {
         #expect(ReplyWait.timed.map(\.startsAfter) == [0, 6, 15])
-        #expect(!ReplyWait.timed.contains(.checking), "the server sets checking, not the clock")
+        #expect(!ReplyWait.timed.contains(.writing), "the server sets writing, not the clock")
         for wait in ReplyWait.timed {
             #expect(ReplyWait(elapsed: wait.startsAfter) == wait)
         }
@@ -60,11 +65,20 @@ struct ReplyWaitTests {
         #expect(label(.thinking) == "Merc is thinking")
         #expect(label(.stillThinking) == "Merc is still thinking")
         #expect(label(.takingLonger) == "Merc is taking a little longer than usual")
+        #expect(ReplyWait.streamingRowLabel(for: empty, wait: .thinking, replying: "", by: .mars) == "Mars is thinking")
+        // The Mac doesn't say who else could be there.
+        var debate = empty
+        debate.helper = .mars
+        #expect(ReplyWait.streamingRowLabel(for: debate, wait: .thinking, replying: "") == "Merc is thinking")
         // Once words arrive, the row's own "replying" label, at any wait.
         var started = empty
         started.content = "Good question"
         #expect(ReplyWait.streamingRowLabel(for: started, wait: .takingLonger,
                                             replying: "Merc is replying") == "Merc is replying")
+        // Mars is thinking, then Mars is replying: one reply, one speaker.
+        #expect(ReplyWait.streamingRowLabel(for: started, wait: .thinking, replying: "Mercurius is replying", by: .mars)
+                == "Mars is replying")
+        #expect(ReplyWait.line("Merc's reply didn't arrive.", about: .mars) == "Mars's reply didn't arrive.")
     }
 
     @Test("Only the waiting placeholder's row is given the model's stage")

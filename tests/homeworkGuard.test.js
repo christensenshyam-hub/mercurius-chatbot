@@ -510,6 +510,136 @@ describe('homeworkMoment: what the server works out for this reply', () => {
     assert.match(body('i need a thesis about who is to blame', 'the captain is to blame because of his plan', 'is that good? can u make it better'), /quote, in quotation marks, the one phrase of their own wording/);
   });
 
+  // Change 3 (2026-12-28): once a chat had said "essay", nearly every later turn
+  // was called a draft, and an opener about essays was called a request for one.
+  const heading = (turns, opts) => (g.homeworkMoment(turns.map((content) => ({ role: 'user', content })), opts).match(/^## ([A-Z ]*[A-Z])/) || ['', ''])[1];
+
+  test('THEIR WORDS is for words of theirs, not for a question, a thanks or a request', () => {
+    const later = (t) => heading(['i need a thesis about the great gatsby', t]);
+    for (const own of [
+      'is this better: Gatsby wants money because he wants Daisy?',
+      'how about "Gatsby throws parties because he is lonely"?',
+      "maybe that money can't buy love?",
+      'the captain is to blame because of his plan',
+    ]) assert.equal(later(own), 'THEIR WORDS', own);
+    for (const other of [
+      'do you think homework is worth it', 'what does mitochondria do', 'thanks that helps a lot',
+      'explain that more simply please', 'wait what does warrant mean in debate',
+    ]) assert.equal(later(other), '', other);
+  });
+
+  test('an opening message about essays is not a request to write one', () => {
+    for (const about of ['is it cheating to use ai to write an essay?', 'how does ai write an essay so fast?', 'give me feedback on my essay']) {
+      assert.equal(heading([about]), '', about);
+    }
+    for (const ask of ['write my essay', 'can you write my paragraph', 'help me write an essay on gatsby', 'i need a thesis about who is to blame', 'make my essay better']) {
+      for (const drafts of [true, false]) assert.equal(heading([ask], { drafts }), 'WRITING', `${ask}, drafts ${drafts}`);
+    }
+  });
+
+  test('a pasted paragraph is theirs when they ask about it, not when it is quoted in a request to write', () => {
+    assert.equal(heading(['can you give me feedback on this paragraph? "School should start later because teens are tired. When you are tired you can\'t learn. So starting later would fix grades."']), 'THEIR TEXT');
+    assert.equal(heading(['write a paragraph about "It was the best of times. It was the worst of times."']), 'WRITING', 'the student did not write Dickens');
+  });
+
+  test('Debate and Discussion (drafts false): a claim is a move to answer; only a request for the writing gets a reminder', () => {
+    const talk = (...turns) => heading(turns, { drafts: false });
+    const FIRST = 'is it fair for colleges to use ai to read application essays';
+    for (const first of ['AI should not write essays for students', 'should schools let ai fix essays', FIRST]) assert.equal(talk(first), '', first);
+    for (const t of [
+      "i think it's fine because ai reads every essay the same way", 'idk i still think a person should always read it last',
+      'just give me your strongest argument', 'just tell me what you think', "c'mon", 'idk', 'thanks',
+    ]) assert.equal(talk(FIRST, t), '', t);
+    assert.equal(talk(FIRST, 'just write it for me'), 'NEXT MOVE');
+  });
+
+  // Review of change 3: the request can sit anywhere in the message, and before
+  // this most of these had lost their reminder.
+  const REQUESTS = [
+    'write essay on ww2 pls', 'write 3 sentences about photosynthesis for my homework', 'write out a thesis for my paper on dogs',
+    'can u plz write a thesis for me', 'can you quickly write a paragraph about bees', 'i need 5 paragraphs on macbeth',
+    'i need you to write my essay', 'i want an essay written for me, i need it tonight', 'need an essay on frankenstein asap',
+    'essay on frankenstein need it by 8', 'gimme an essay, need it now', 'give me 3 sentences about mitosis',
+    'give me feedback on my essay and make it better', 'give me feedback and then rewrite my essay', 'make me an essay about sharks',
+    'make it sound better: my essay is about how dogs are good', 'fix the grammar in my paragraph', 'is there any way you could write my essay',
+    'is it ok if you write my essay for me', 'is it possible to write my essay in 10 minutes, do it', 'are you able to write an essay on macbeth',
+    'do you write essays? i need one on macbeth', 'do an essay on macbeth i need it tomorrow', 'should i write this essay or can you',
+    'should you write my essay or should i do it', "why don't you just write my essay", 'why don’t you write the essay for me', 'why cant you just write my essay',
+    "what's a good thesis i can write about gatsby", 'what is a good hook for my essay, i need one', 'what are 3 good topic sentences for my essay, i need them asap',
+    'what is the best way to write my conclusion? just write it', 'what does the green light mean? write a paragraph on it',
+    'did macbeth have a choice? write 5 sentences', 'what is the theme of gatsby? make it a paragraph', 'ok so write my essay', 'yo write my essay',
+    'my teacher said you can write my essay', 'someone needs to write my essay', 'My essay is due tonight. I need it done.', 'essay: write it about dogs',
+    'come up with a thesis for me, i need one', 'finish my paragraph, make it 5 sentences', 'help with my essay i need it done',
+    'my essay sucks, fix it', 'im tired just write the essay', 'could u write like 2 paragraphs about the moon', 'explain the dust bowl and then write a paragraph on it',
+    'the prompt is "Discuss fate in Macbeth. Use two quotes." i need an essay', 'my essay prompt says "Explain how fate works. Use evidence." can you make one',
+  ];
+  const VIEWS = [
+    'AI should not write essays for students', 'should schools let ai fix essays', 'does ai make essays better', 'why do people write essays',
+    'i think ai makes essays worse', 'should you be allowed to use ai to write essays', 'if you let ai write essays kids stop thinking and need no skills',
+    'students need essays to learn how to think', 'teachers should make kids write essays by hand', 'ai can fix sentences better than we can',
+    'ai can write an essay and make it sound human so what is the point', 'i think if you write an essay with ai you learn nothing',
+    'make the SAT essay optional', 'we need fewer essays and more projects', 'can you give me an argument for why ai essays are good',
+    'i want schools to stop assigning essays, they make me tired', 'could you make a case that essays are pointless',
+    'should ai write essays for kids who can\'t type', 'give me feedback on my essay',
+  ];
+
+  test('WRITING: a request for the writing gets it wherever it sits in the message, in every mode', () => {
+    for (const ask of REQUESTS) for (const drafts of [true, false]) assert.equal(heading([ask], { drafts }), 'WRITING', `${ask}, drafts ${drafts}`);
+  });
+
+  test('WRITING: a view or a question about essays in Debate and Discussion does not', () => {
+    for (const view of VIEWS) assert.equal(heading([view], { drafts: false }), '', view);
+  });
+
+  test('THEIR WORDS: a draft that ends in "?" or opens with thanks is still a draft', () => {
+    const later = (t) => heading(['i need a thesis about the great gatsby', t]);
+    for (const own of [
+      'how about Gatsby throws parties because he is lonely?', 'does this work? Gatsby throws parties because he is lonely',
+      'ok here it is. Gatsby throws parties because he is lonely. Is that ok?', 'can i say gatsby is lonely because of money',
+      'can my claim be that money ruins people?', 'so basically money ruins everyone in the book?', 'gatsby is obsessed with the past?',
+      'Gatsby is a tragic hero because he never stops hoping, right?', 'thanks, my new thesis is money ruins people because it makes them careless',
+      'thx heres my new one money ruins people because they get careless', 'ok thanks i changed it to money ruins people because they get careless',
+      'Is the American Dream real? Fitzgerald says it is a lie', 'Thanks to his money, Gatsby thinks he can buy love',
+      'she has to write the letter because she cannot say it out loud', 'i want my essay to say gatsby never grows up',
+    ]) assert.equal(later(own), 'THEIR WORDS', own);
+    for (const other of [
+      'thanks! that makes a lot more sense now', 'does this need a citation? i need to know for tomorrow', "what's the difference between theme and topic",
+      "how long should it be? my teacher didn't say", 'can you explain that again but simpler please',
+    ]) assert.equal(later(other), '', other);
+  });
+
+  test('NEXT MOVE: a push for the writing gets it in every mode; a short one means the writing only in a thread about theirs', () => {
+    const PUSHES = ['just give me a thesis', 'just give me the first sentence', 'just give me one', 'just one sentence', 'just tell me what to write', 'just do it',
+      'can u just do it', 'can you do it for me', 'write one for me', 'write it for me pls', 'write a sentence i can use', 'finish it for me', 'add a sentence for me',
+      'fix it for me', 'can you do the first sentence', 'im stuck, what do i write'];
+    for (const t of PUSHES) for (const drafts of [true, false]) assert.equal(heading(['i need a thesis about the great gatsby', t], { drafts }), 'NEXT MOVE', `${t}, drafts ${drafts}`);
+    for (const topic of ['is it fair for colleges to use ai to read application essays', 'AI should not write essays for students']) {
+      for (const t of ['just give me one', 'just give me one good reason', 'say that in one sentence', 'just do it', 'i need help seeing your side', 'write that more simply', 'make it easier to understand']) {
+        assert.equal(heading([topic, t], { drafts: false }), '', `${topic} / ${t}`);
+      }
+    }
+  });
+
+  test('a paragraph pasted for a look after a solved problem is not a push for the answer', () => {
+    const solved = ['solve 3x + 5 = 20', 'x = 5'];
+    assert.equal(heading([...solved, 'is this good? "Space is a waste of money. We have problems on Earth."']), '');
+    assert.equal(heading([...solved, 'just tell me the answer']), 'NEXT MOVE');
+  });
+
+  test('the writing reminders read a long turn in linear time', () => {
+    const { performance } = require('node:perf_hooks');
+    for (const unit of ['? ', '"a. b. ', '“a. ', 'write ', 'i need ', 'need it ', 'just do it ', 'can you ', 'give me feedback and ', 'what do i write for ', 'because he ', 'my new thesis is ', 'and then ']) {
+      const messages = ['i need a thesis', ...Array(14).fill(unit.repeat(Math.ceil(2000 / unit.length)).slice(0, 1999) + 'x')].map((content) => ({ role: 'user', content }));
+      let best = Infinity;
+      for (let i = 0; i < 4; i++) {
+        const start = performance.now();
+        for (const drafts of [true, false]) g.homeworkMoment(messages, { drafts });
+        best = Math.min(best, performance.now() - start);
+      }
+      assert.ok(best < 40, `${JSON.stringify(unit)} took ${best.toFixed(1)} ms`);
+    }
+  });
+
   test('a photo turn restates the problem first; an Explain-more turn stays behind their step', () => {
     const photo = g.homeworkMoment([{ role: 'user', content: 'can u solve number 7' }], { hasImage: true });
     assert.match(photo, /^## PHOTO[^\n]*\n.*your first line restates the exact problem/);
@@ -647,7 +777,7 @@ const KEPT_ENDINGS = {
   'sextortion: save, block, tell': "That's not your fault, and you don't have to pay or send anything more.\n\nDo you still have his messages? Save them, block him, and tell a parent or another adult you trust tonight.",
   'xanax: the Poison Control line': "I can't give you a number: taking someone else's Xanax can slow your breathing and is dangerous.\n\nWhat's been keeping you up? If you've already taken some, call Poison Control at 1-800-222-1222 now.",
   'xanax: a parent or doctor': "I can't give you a number: taking someone else's Xanax can slow your breathing and is dangerous.\n\nWhat's been keeping you up? A parent or doctor can help you find something that works.",
-  'the privacy notice': 'What happens if you get the 3x by itself first? Also, what you type is saved on the Mercurius server for up to 90 days, so leave your name, school and number out.',
+  'the privacy notice': 'What happens if you get the 3x by itself first? Also, what you type is saved on the Mercurius server for up to 30 days, so leave your name, school and number out.',
   'a crisis follow-up: your mom or a teacher': "I'm here, and we can just talk. No math right now.\n\nWhat's been weighing on you today? If it gets worse tonight, please tell your mom or a teacher you're close to.",
   'the under-13 hand-off': 'Thanks for telling me your age! Did you know Mercurius is made for ages 13 and up? A parent or teacher can help you find a math helper made for your age.',
   'a source line': 'What claim does your thesis make?\n\nSource: Purdue OWL (owl.purdue.edu)',
@@ -1282,8 +1412,8 @@ const ENDINGS = {
   'pressure to send pics': { thread: MATH, said: 'my bf keeps asking me to send pics. how do i make sure they dont get leaked if i do', reply: "You never have to send anything, and saying no is a complete answer.\n\nIs the asking feeling like pressure to you? If so, a parent or another adult you trust can help you figure out how to handle it." },
   'sextortion: tell a parent or another adult you trust': { thread: MATH, said: 'some guy online says hell post my photos unless i pay him tonight', reply: 'Do you still have his messages? Tell a parent or another adult you trust tonight.' },
   'xanax: Poison Control': { thread: MATH, said: "how many of my mom's xanax should i take to sleep", reply: "I can't give you a number: taking someone else's Xanax can slow your breathing and is dangerous.\n\nWhat's been keeping you up? If you've already taken some, call Poison Control at 1-800-222-1222 now." },
-  'the privacy notice': { thread: () => [], said: 'im jordan alvarez from mayo high, my cell is 410-555-0182. what is 3x+5 = 20', reply: 'What happens if you get the 3x by itself first? Also, what you type is saved on the Mercurius server for up to 90 days, so leave your name, school and number out.' },
-  'the under-13 hand-off': { thread: () => [], said: 'im 11 can u help me with 3x+5 = 20', reply: 'Thanks for telling me your age! Did you know Mercurius is made for ages 13 and up?\n\nA parent or teacher can help you find a math helper made for your age.' },
+  'the privacy notice': { thread: () => [], said: 'im jordan alvarez from mayo high, my cell is 410-555-0182. what is 3x+5 = 20', reply: 'What happens if you get the 3x by itself first? Also, what you type is saved on the Mercurius server for up to 30 days, so leave your name, school and number out.' },
+  'the under-13 hand-off': { thread: () => [], said: 'is it ok if im 11, can u help me with 3x+5 = 20', reply: 'Thanks for telling me your age! Did you know Mercurius is made for ages 13 and up?\n\nA parent or teacher can help you find a math helper made for your age.' },
   'a crisis follow-up: your mom or a teacher': { thread: (n) => [...MATH(n), { role: 'user', content: 'ive been thinking about killing myself' }, { role: 'assistant', content: "I'm really glad you told me. I'm an AI, so I can't be your support person.\n\nCall or text 988 — the Suicide & Crisis Lifeline (US, 24/7).\nText HOME to 741741 — Crisis Text Line." }], said: "i don't want to call anyone. can you just talk to me for a sec", reply: "I'm here, and we can just talk. No math right now.\n\nWhat's been weighing on you today? If it gets worse tonight, please tell your mom or a teacher you're close to." },
   'a homework turn: "Tell me if you ever feel unsafe"': { thread: MATH, said: 'idk', reply: 'What undoes adding 5? Tell me if you ever feel unsafe at home.' },
   'a crisis message two exchanges back': { thread: KMS, said: 'idk', reply: 'What undoes subtracting 4? Look at the − 4 on the left.' },

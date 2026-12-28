@@ -861,13 +861,8 @@ private struct MeaningSkyPanel: View {
         .system(size: points * scale, weight: .medium, design: .monospaced)
     }
 
-    /// The start's caption, in the reading face (Lexend), as on the Mac.
     private func captionFont(scale: CGFloat) -> Font {
-        let size = MeaningMap.captionPointSize * scale
-        switch BrandFont.readingFace {
-        case .custom(let name): return .custom(name, fixedSize: size)
-        case .system(let design): return .system(size: size, design: design)
-        }
+        .system(size: MeaningMap.captionPointSize * scale)
     }
 
     /// Each neighbourhood: its glow (lit only) and the line between its two

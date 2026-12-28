@@ -1,0 +1,65 @@
+{
+  "description": "Synthetic follow-up fixture: the scripted card (with its sealed key and why), the step-two card a miss brings, and each reply's expected coach_state. Never a production response. Calculus: tapping 3x is a miss; the smaller question asks what happens to the exponent. The typed 'subtract one' goes to the model, which judges it correct, and the card finishes with a practice offer (cos(3x²)).",
+  "question": "Differentiate sin(x²).",
+  "card": "**2x cos(x²)**\n\nThe chain rule multiplies the derivative of the outer sine function by the derivative of x².\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If the inside changed to x³, what factor would go in front of the cosine?\",\"choices\":[{\"id\":\"a\",\"label\":\"3x²\"},{\"id\":\"b\",\"label\":\"3x\"},{\"id\":\"c\",\"label\":\"x³\"}],\"key\":\"a\",\"why\":\"The derivative of x³ is 3x², and the chain rule puts it in front of the cosine.\",\"skill\":{\"subject\":\"Calculus\",\"topic\":\"Derivatives\",\"skill\":\"Chain rule\",\"objective\":\"Differentiate a composite trigonometric function with the chain rule.\"}}</merc_asks>",
+  "stepTwo": {
+    "prompt": "When you differentiate a power, what happens to its exponent?",
+    "choices": [
+      {
+        "id": "a",
+        "label": "It drops by one"
+      },
+      {
+        "id": "b",
+        "label": "It goes up by one"
+      },
+      {
+        "id": "c",
+        "label": "It stays the same"
+      }
+    ],
+    "key": "a",
+    "why": "The power rule lowers the exponent by one."
+  },
+  "steps": [
+    {
+      "reply": {
+        "choiceId": "b"
+      },
+      "visible": "I picked B) 3x",
+      "expect": {
+        "status": "open",
+        "turn": 1,
+        "step": 2,
+        "prompt": "When you differentiate a power, what happens to its exponent?",
+        "kind": "single_choice",
+        "pick": "incorrect",
+        "practiceOffer": false
+      }
+    },
+    {
+      "reply": {
+        "text": "subtract one"
+      },
+      "visible": "subtract one",
+      "model": "Right: the exponent drops by one, so x³ gives 3x², and that is the factor in front of the cosine.\n\n<merc_outcome>{\"v\":1,\"assessment\":\"correct\",\"outcome\":\"finish\"}</merc_outcome>",
+      "expect": {
+        "status": "finished",
+        "turn": 2,
+        "noteIncludes": "Judge their reply yourself",
+        "resolution": {
+          "by": "student",
+          "outcome": "correct",
+          "correctLabel": "It drops by one",
+          "why": "The power rule lowers the exponent by one.",
+          "firstTry": false,
+          "first": {
+            "correctLabel": "3x²",
+            "why": "The derivative of x³ is 3x², and the chain rule puts it in front of the cosine."
+          }
+        },
+        "practiceOffer": true
+      }
+    }
+  ]
+}

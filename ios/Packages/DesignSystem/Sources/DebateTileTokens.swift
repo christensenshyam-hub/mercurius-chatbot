@@ -20,8 +20,8 @@ public enum DebateTilePalette {
     public static let yellowHex: UInt32 = 0xF2B53C
     public static let grayHex: UInt32 = 0x8A8FA8
 
-    /// The glyph ink on every fill (Night's deepest canvas).
-    public static let inkHex: UInt32 = 0x0B0E2E
+    /// The glyph ink on every fill: the website's night.
+    public static let inkHex: UInt32 = 0x0A1130
 
     /// A darker edge per tile, so a tile still reads at 3:1 on the Mac's
     /// light surfaces, where the fills alone are too pale.
@@ -49,12 +49,13 @@ public enum DebateTilePalette {
     public static func edge(_ kind: DebateTileKind) -> Color { color(edgeHex(kind)) }
     public static let ink = color(inkHex)
 
-    /// The shape inside each tile: a check, a half, a dash.
+    /// The shape inside each tile, as on the website and in every share
+    /// image: a check, a dash, a cross.
     public static func symbol(_ kind: DebateTileKind) -> String {
         switch kind {
         case .green: "checkmark"
-        case .yellow: "circle.lefthalf.filled"
-        case .gray: "minus"
+        case .yellow: "minus"
+        case .gray: "xmark"
         }
     }
 
@@ -90,18 +91,22 @@ public enum DebateTilePalette {
 public struct DebateTileView: View {
     private let kind: DebateTileKind?
     private let size: CGFloat
+    private let isEdged: Bool
 
-    public init(_ kind: DebateTileKind?, size: CGFloat = 28) {
+    /// `isEdged`: the darker edge that carries a tile on a light surface. The
+    /// face-off is always dark, and goes without.
+    public init(_ kind: DebateTileKind?, size: CGFloat = 28, isEdged: Bool = true) {
         self.kind = kind
         self.size = size
+        self.isEdged = isEdged
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
         ZStack {
             if let kind {
                 shape.fill(DebateTilePalette.fill(kind))
-                shape.strokeBorder(DebateTilePalette.edge(kind), lineWidth: max(1, size * 0.05))
+                if isEdged { shape.strokeBorder(DebateTilePalette.edge(kind), lineWidth: max(1, size * 0.05)) }
                 Image(systemName: DebateTilePalette.symbol(kind))
                     .font(.system(size: size * 0.46, weight: .heavy))
                     .foregroundStyle(DebateTilePalette.ink)

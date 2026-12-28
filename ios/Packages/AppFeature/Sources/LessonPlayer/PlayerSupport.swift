@@ -127,6 +127,9 @@ enum LessonPlayerPractice {
         model.draft = request.text
         model.send()
         while !Task.isCancelled {
+            // The player's own help screen, not the reply as a result, and
+            // however the reply ends. The chat keeps it with its help card.
+            if model.messages.last?.needsSupport == true { return .failed(.support) }
             switch model.phase {
             case .idle:
                 if let reply = model.messages.last(where: { $0.role == .assistant })?.content,

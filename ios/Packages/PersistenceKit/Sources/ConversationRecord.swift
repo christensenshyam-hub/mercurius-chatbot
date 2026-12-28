@@ -34,6 +34,13 @@ public final class ConversationRecord {
     public var createdAt: Date
     public var updatedAt: Date
 
+    /// Spec R2: how an ordinary (`socratic`) thread teaches —
+    /// `TutoringStyle.rawValue` ("answer_first" / "guide_first"). Nil on every
+    /// record from before Spec R2, which reads as "guide_first" so an existing
+    /// thread keeps its question-first behavior until the student flips it.
+    /// Unlike `mode`, the student may change it in place.
+    public var tutoring: String?
+
     @Relationship(deleteRule: .cascade, inverse: \MessageRecord.conversation)
     public var messages: [MessageRecord]
 

@@ -43,8 +43,7 @@ struct MacLessonChromeTests {
 
     @Test("Merc's replies and the student's own text share the Mac's reading size")
     func oneReadingSize() {
-        #expect(MessageBubbleView.replyBaseSize == MacTypeRamp.reading)
-        #expect(MacTypeRamp.reading == MacTypeRamp.body)
+        #expect(MessageBubbleView.replyBaseSize == MacTypeRamp.body)
     }
     #endif
 }

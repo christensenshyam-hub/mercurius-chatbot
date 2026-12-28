@@ -488,3 +488,65 @@ struct ServerModeAlignmentTests {
         #expect(server.modeAtEachTurn.count == 1)
     }
 }
+
+// MARK: - A thread opens at once, whatever the server's mode call does
+
+@Suite("Opening a chat doesn't wait for the server")
+@MainActor
+struct OpenConversationWithoutWaitingTests {
+
+    private func thread(_ mode: ChatMode, _ text: String, in store: ChatStore) -> UUID {
+        let id = store.createConversation(mode: mode)
+        store.append(StoredMessage(id: UUID(), role: "user", content: text, createdAt: .now), to: id)
+        return id
+    }
+
+    @Test("With the mode call stalled, each pick shows at once with no alert, and the next turn waits for the last mode")
+    func stalledModeCall() async {
+        let store = InMemoryChatStore()
+        let debate = thread(.debate, "Homework helps.", in: store)
+        let discussion = thread(.discussion, "Is art useful?", in: store)
+        let modes = GatedModeClient()
+        let chat = FakeChatClient()
+        chat.outcome = .events([reply("Go on.", mode: "discussion")])
+        let model = ChatViewModel(chatClient: chat, modeClient: modes, sessionIdProvider: { "s" }, store: store)
+        model.startOverForNewSession()
+        #expect(model.currentMode == .socratic)
+
+        #expect(await model.openConversation(id: debate))
+        #expect(model.messages.first?.content == "Homework helps.")
+        #expect(model.currentMode == .debate)
+        await poll("the debate call") { modes.calls == [.debate] }
+
+        #expect(await model.openConversation(id: discussion))
+        #expect(model.messages.first?.content == "Is art useful?")
+        #expect(model.currentMode == .discussion)
+        #expect(model.modeSwitchError == nil)
+
+        model.draft = "Yes."
+        model.send()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(chat.receivedMessages.isEmpty, "the turn went out before the server was in the thread's mode")
+        await modes.release(mode: "debate")
+        await modes.release(mode: "discussion")
+        await settle(model)
+        #expect(modes.calls == [.debate, .discussion])
+        #expect(chat.receivedMessages.count == 1)
+        #expect(model.currentMode == .discussion)
+    }
+
+    @Test("Picks passed over while the first call was stalled are never sent")
+    func skipsModesInBetween() async {
+        let store = InMemoryChatStore()
+        let debate = thread(.debate, "One", in: store)
+        let discussion = thread(.discussion, "Two", in: store)
+        let modes = GatedModeClient()
+        let model = ChatViewModel(chatClient: FakeChatClient(), modeClient: modes, sessionIdProvider: { "s" }, store: store)
+        model.startOverForNewSession()
+        for id in [debate, discussion, debate] { #expect(await model.openConversation(id: id)) }
+        await modes.release(mode: "debate")
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(modes.calls == [.debate])
+        #expect(model.conversationId == debate)
+    }
+}

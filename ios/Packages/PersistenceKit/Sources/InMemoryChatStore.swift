@@ -14,6 +14,7 @@ public final class InMemoryChatStore: ChatStore {
         var createdAt: Date
         var updatedAt: Date
         var messages: [StoredMessage] = []
+        var tutoring: String?
     }
 
     private var conversations: [UUID: Box] = [:]
@@ -34,6 +35,13 @@ public final class InMemoryChatStore: ChatStore {
             .filter { $0.mode == mode.rawValue }
             .sorted { $0.updatedAt > $1.updatedAt }
             .first?.id
+    }
+
+    public func latestConversationId(in mode: ChatMode, where matches: (String?, Int) -> Bool) -> UUID? {
+        conversations.values
+            .filter { $0.mode == mode.rawValue }
+            .sorted { $0.updatedAt > $1.updatedAt }
+            .first { matches($0.tutoring, $0.messages.count) }?.id
     }
 
     // MARK: - Mutation
@@ -64,7 +72,8 @@ public final class InMemoryChatStore: ChatStore {
             mode: box.mode,
             messages: box.messages.sorted { $0.createdAt < $1.createdAt },
             createdAt: box.createdAt,
-            updatedAt: box.updatedAt
+            updatedAt: box.updatedAt,
+            tutoring: box.tutoring
         )
     }
 
@@ -77,6 +86,17 @@ public final class InMemoryChatStore: ChatStore {
 
     public func removeMessage(id messageId: UUID, from conversationId: UUID) {
         conversations[conversationId]?.messages.removeAll { $0.id == messageId }
+    }
+
+    public func update(_ message: StoredMessage, in conversationId: UUID) {
+        guard var box = conversations[conversationId],
+              let index = box.messages.firstIndex(where: { $0.id == message.id }) else { return }
+        box.messages[index] = message
+        conversations[conversationId] = box
+    }
+
+    public func setTutoring(_ tutoring: String?, for conversationId: UUID) {
+        conversations[conversationId]?.tutoring = tutoring
     }
 
     public func listConversations() -> [ConversationSummary] {
@@ -107,7 +127,8 @@ public final class InMemoryChatStore: ChatStore {
             preview: SummaryText.preview(from: last?.content),
             messageCount: sorted.count,
             createdAt: box.createdAt,
-            updatedAt: box.updatedAt
+            updatedAt: box.updatedAt,
+            tutoring: box.tutoring
         )
     }
 }

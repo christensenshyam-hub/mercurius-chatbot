@@ -3,25 +3,10 @@ import SwiftUI
 import NetworkingKit
 @testable import ChatFeature
 
-// AUD-48: at accessibility text sizes the chat's mode pills become one menu,
-// and the "Try a prompt above" hint stays hidden.
+// AUD-48: at accessibility text sizes the "Try a prompt above" hint stays
+// hidden and the lesson composer shortens its placeholder.
 @Suite("Chat layout at accessibility sizes")
 struct AccessibilityLayoutTests {
-
-    @Test("Pills up to xxxLarge, one menu at every accessibility size")
-    func modeLayout() {
-        #expect(ModeSelectorView.layout(for: .large) == .pills)
-        #expect(ModeSelectorView.layout(for: .xxxLarge) == .pills)
-        #expect(ModeSelectorView.layout(for: .accessibility1) == .menu)
-        #expect(ModeSelectorView.layout(for: .accessibility5) == .menu)
-    }
-
-    @Test("The pill row needs room for three of its widest pill, so the menu stands in before a label wraps")
-    func pillRowNeedsTheWidestThreeTimes() {
-        // "Discussion" is the widest: equal thirds must each hold it.
-        #expect(EqualWidthHStack.neededWidth(idealWidths: [90, 80, 110], spacing: 8) == 346)
-        #expect(EqualWidthHStack.neededWidth(idealWidths: [], spacing: 8) == 0)
-    }
 
     @Test("The lesson composer shortens its placeholder at accessibility sizes only")
     func composerPlaceholder() {
@@ -37,7 +22,7 @@ struct AccessibilityLayoutTests {
 
     @Test("The menu names the current mode; the UI tests find it by its identifier")
     func menuTitle() {
-        #expect(ModeSelectorView.menuTitle(for: .socratic) == "Mode: Socratic")
+        #expect(ModeSelectorView.menuTitle(for: .answerFirst) == "Mode: Answer first")
         #expect(ModeSelectorView.menuTitle(for: .debate) == "Mode: Debate")
         #expect(ModeSelectorView.menuTitle(for: .discussion) == "Mode: Discussion")
         #expect(ModeSelectorView.menuIdentifier == "chat.modeMenu")

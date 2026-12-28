@@ -5,8 +5,10 @@ import NetworkingKit
 /// gets its own short list of student-facing prompts that match the
 /// mode's pedagogical posture:
 ///
-/// - **Socratic** — exploratory, mechanism-curious. The default
-///   Mercurius experience.
+/// - **Guide me first** (`socratic`) — exploratory, mechanism-curious. Shown in a "Guide me
+///   first" chat, and in every ordinary chat while Spec R2 coaching is off.
+/// - **Ask** (Spec R2, answer first) — one homework example a new student
+///   can try without a photo (`answerFirstPrompts`).
 /// - **Debate** — adversarial, position-taking. The student picks a
 ///   side; Mercurius pushes the other.
 /// - **Discussion** — collaborative, perspective-taking. Both parties
@@ -28,8 +30,9 @@ public struct ModePromptProvider {
     // sends," placeholders become viable — until then, prompts must
     // be self-contained and ready to fire.
 
-    /// Default mode. Open-ended, mechanism-focused — invites the
-    /// student to think about how AI works, not just what it produces.
+    /// The ordinary chat's AI-literacy prompts. Open-ended,
+    /// mechanism-focused — invites the student to think about how AI
+    /// works, not just what it produces.
     /// The first two strings are anchors for `MercuriusUITests/
     /// testStarterPromptsPresentInEmptyChat` — keep them stable.
     public static let socraticPrompts: [String] = [
@@ -59,7 +62,20 @@ public struct ModePromptProvider {
         "Help me think about when AI confidence equals AI accuracy.",
     ]
 
+    /// Spec R2 §4: a single useful example a new student can try without
+    /// a photo, in an answer-first chat. A prompt, not a scripted reply:
+    /// the answer comes from the model like any other question's.
+    public static let answerFirstPrompts: [String] = [
+        "If 5 mol H₂ react with 2 mol O₂, how much water forms?",
+    ]
+
     // MARK: - Lookup
+
+    /// The prompts for an ordinary chat that answers first (Spec R2), else
+    /// `prompts(for:)`.
+    public static func prompts(for mode: ChatMode, answersFirst: Bool) -> [String] {
+        answersFirst && mode == .socratic ? answerFirstPrompts : prompts(for: mode)
+    }
 
     /// The starter-prompt list for `mode`. Always non-empty — every
     /// `ChatMode.allCases` is covered.

@@ -254,6 +254,9 @@ struct MacShellModelTests {
 
     private func settings(for shell: MacShellModel, deleter: SessionDeleting?) -> SettingsViewModel {
         let identity = SessionIdentity(keychain: InMemoryKeychain())
+        // A student past the gate has an ID; without one there is nothing to
+        // ask the server to delete.
+        _ = try? identity.current()
         return SettingsSheet(
             sessionIdentity: identity,
             themeStore: ThemePreferenceStore(preferences: InMemoryPreferenceStore()),

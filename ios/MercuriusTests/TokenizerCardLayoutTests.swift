@@ -101,7 +101,10 @@ final class TokenizerCardLayoutTests: XCTestCase {
     }
 
     /// The map panel's frame in the card, laid out in a window at `width`.
-    /// At the accessibility sizes the folded map is shown.
+    /// At the accessibility sizes the folded map is shown. Nothing animates
+    /// while it is measured: soon after the app starts, iOS moves a new
+    /// window's contents into place over a few frames, and a frame read on
+    /// the way was half a pixel off, with no pick at all.
     private func panelFrame(_ context: TokenizerContext?, size: DynamicTypeSize, width: CGFloat) throws -> CGRect? {
         let state = TokenizerState(context: context)
         state.showsFoldedMap = true
@@ -112,7 +115,11 @@ final class TokenizerCardLayoutTests: XCTestCase {
             .frame(width: width)
             .fixedSize(horizontal: false, vertical: true)
             .onPreferenceChange(LessonTokenizerCard.PanelFrameKey.self) { box.frame = $0 }
-        let host = UIHostingController(rootView: view)
+        let animates = UIView.areAnimationsEnabled
+        UIView.setAnimationsEnabled(false)
+        defer { UIView.setAnimationsEnabled(animates) }
+        let host = UIHostingController(rootView: view.transaction { $0.animation = nil })
+        host.safeAreaRegions = []
         // In a window of the test host's scene, so SwiftUI runs a full pass.
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

@@ -1,0 +1,34 @@
+{
+  "description": "Synthetic spec §5.4/§5.6 follow-up fixture: the scripted card (with its sealed key) and each reply's scripted model text and expected coach_state. Never a production response. Typed replies the follow-up judges: incorrect (one miss), then still incorrect on the last chance: the second miss in a row ends with the worked explanation (decided after the call, from the outcome block).",
+  "question": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms?",
+  "card": "**4 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?\",\"choices\":[{\"id\":\"a\",\"label\":\"Increase\"},{\"id\":\"b\",\"label\":\"Stay the same\"},{\"id\":\"c\",\"label\":\"Decrease\"}],\"key\":\"b\",\"why\":\"The oxygen is all used up, so the extra hydrogen has nothing to react with.\",\"skill\":{\"subject\":\"Chemistry\",\"topic\":\"Stoichiometry\",\"skill\":\"Limiting reactants\",\"objective\":\"Determine product yield when two reactant amounts are known.\"}}</merc_asks>",
+  "steps": [
+    {
+      "reply": {
+        "text": "hydrogen"
+      },
+      "visible": "hydrogen",
+      "model": "If hydrogen ran out first, adding more hydrogen would make more water.\n\n<merc_outcome>{\"v\":1,\"assessment\":\"incorrect\",\"outcome\":\"continue\",\"prompt\":\"How many mol of H2 do 2 mol of O2 use?\"}</merc_outcome>",
+      "expect": {
+        "status": "open",
+        "turn": 1,
+        "kind": "short_text",
+        "noteIncludes": "Judge their reply yourself",
+        "practiceOffer": false
+      }
+    },
+    {
+      "reply": {
+        "text": "2"
+      },
+      "visible": "2",
+      "model": "2 mol O₂ use 4 mol H₂ (the ratio is 2 : 1), so oxygen runs out first and 4 mol H₂O form.\n\n<merc_outcome>{\"v\":1,\"assessment\":\"incorrect\",\"outcome\":\"explain\"}</merc_outcome>",
+      "expect": {
+        "status": "explained",
+        "turn": 2,
+        "noteIncludes": "This is the last reply on this question",
+        "practiceOffer": true
+      }
+    }
+  ]
+}

@@ -69,12 +69,13 @@ struct NightCopyTests {
         lines.append(MacNightCopy.lessonDaysSentence([]))
         for mode in ChatMode.allCases {
             lines.append(MacNightCopy.thinkEyebrow(modeName: mode.displayName))
+            lines.append(MacNightCopy.thinkAction(mode))
             for prompt in ModePromptProvider.prompts(for: mode) {
                 lines.append(MacNightCopy.thinkAccessibilityLabel(prompt: prompt))
             }
         }
         lines += [MacNightCopy.weekCardHint, MacNightCopy.progressHelp, MacNightCopy.thinkHint,
-                  MacNightCopy.thinkHelp, MacNightCopy.thinkAction, MacNightCopy.lessonDaysCaption,
+                  MacNightCopy.thinkHelp, MacNightCopy.lessonDaysCaption,
                   MacProgressButton.title, MacProgressButton.help]
         return lines
     }

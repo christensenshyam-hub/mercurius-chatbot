@@ -1,0 +1,1500 @@
+{
+  "description": "R2 fixes pass 1 wire transcript (practice as a job): requests shaped as the app builds them, and what the server sent back (mock model, invented topics). Recorded by tests/r2PracticeJobWireContract.test.js; replayed by StudyFeature/Tests/PracticeJobWireReplayTests.swift. Never production data.",
+  "placeholders": {
+    "{{sid}}, {{sid:2}}": "the session id in X-Session-Id (client)",
+    "{{rid}}": "a client-minted requestId (UUID), a new one for every job",
+    "{{sub}}": "a client-minted submissionId (UUID), echoed on its result",
+    "job-placeholder-N": "a server-minted job id",
+    "{{itok:N}}": "a server-sealed practice item token (opaque to the app)",
+    "{{iid:N}}": "a server-minted practice item id"
+  },
+  "ended": "how an event stream ended when the server didn't end it: 'left' (the app closed it), 'killed' (the server process died)",
+  "steps": [
+    {
+      "name": "review-create",
+      "client": {
+        "action": "start",
+        "slots": [
+          "CHEM",
+          "CALC",
+          "MULT",
+          "CHEM",
+          "CALC"
+        ]
+      },
+      "method": "POST",
+      "path": "/api/practice/jobs",
+      "session": "{{sid}}",
+      "request": {
+        "requestId": "{{rid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "count": 2
+          },
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite function. MOCK_ITEM:ok"
+            },
+            "count": 2
+          },
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Arithmetic",
+              "skill": "Multiplication",
+              "objective": "Multiply two whole numbers. MOCK_ITEM:ok"
+            },
+            "count": 1
+          }
+        ],
+        "mode": "practice",
+        "basis": "saved"
+      },
+      "status": 202,
+      "body": {
+        "jobId": "job-placeholder-1",
+        "requested": 5,
+        "status": "running"
+      }
+    },
+    {
+      "name": "review-events",
+      "client": {
+        "action": "automatic"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-1/events",
+      "session": "{{sid}}",
+      "status": 200,
+      "frames": [
+        {
+          "type": "snapshot",
+          "jobId": "job-placeholder-1",
+          "status": "running",
+          "requested": 5,
+          "items": [],
+          "short": false,
+          "error": null
+        },
+        {
+          "type": "heartbeat"
+        },
+        {
+          "type": "item",
+          "index": 0,
+          "item": {
+            "itemToken": "{{itok:1}}",
+            "itemId": "{{iid:1}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 0,
+            "planIndex": 0
+          }
+        },
+        {
+          "type": "checking",
+          "index": 0
+        },
+        {
+          "type": "checking_done",
+          "index": 0
+        },
+        {
+          "type": "item",
+          "index": 2,
+          "item": {
+            "itemToken": "{{itok:2}}",
+            "itemId": "{{iid:2}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "What is the derivative of cos(3x²)?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "6x sin(3x²)"
+              },
+              {
+                "id": "b",
+                "label": "−6x sin(3x²)"
+              },
+              {
+                "id": "c",
+                "label": "−sin(3x²)"
+              },
+              {
+                "id": "d",
+                "label": "−3x² sin(3x²)"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite function. MOCK_ITEM:ok"
+            },
+            "genVersion": 1,
+            "index": 2,
+            "planIndex": 1
+          }
+        },
+        {
+          "type": "item",
+          "index": 3,
+          "item": {
+            "itemToken": "{{itok:3}}",
+            "itemId": "{{iid:3}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "What is the derivative of sin(5x³)?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "5x³ cos(5x³)"
+              },
+              {
+                "id": "b",
+                "label": "−15x² cos(5x³)"
+              },
+              {
+                "id": "c",
+                "label": "15x² cos(5x³)"
+              },
+              {
+                "id": "d",
+                "label": "cos(5x³)"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite function. MOCK_ITEM:ok"
+            },
+            "genVersion": 1,
+            "index": 3,
+            "planIndex": 1
+          }
+        },
+        {
+          "type": "item",
+          "index": 4,
+          "item": {
+            "itemToken": "{{itok:4}}",
+            "itemId": "{{iid:4}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A theater has 3 rows with 50 seats in each row. How many seats are there?",
+            "unit": "seats",
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Arithmetic",
+              "skill": "Multiplication",
+              "objective": "Multiply two whole numbers. MOCK_ITEM:ok"
+            },
+            "genVersion": 1,
+            "index": 4,
+            "planIndex": 2
+          }
+        },
+        {
+          "type": "item",
+          "index": 1,
+          "item": {
+            "itemToken": "{{itok:5}}",
+            "itemId": "{{iid:5}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 1,
+            "planIndex": 0
+          }
+        },
+        {
+          "type": "checking",
+          "index": 1
+        },
+        {
+          "type": "checking_done",
+          "index": 1
+        },
+        {
+          "type": "done",
+          "jobId": "job-placeholder-1",
+          "status": "done",
+          "requested": 5,
+          "items": [
+            {
+              "itemToken": "{{itok:1}}",
+              "itemId": "{{iid:1}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
+              "unit": "mol H₂O",
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 0,
+              "planIndex": 0
+            },
+            {
+              "itemToken": "{{itok:5}}",
+              "itemId": "{{iid:5}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
+              "unit": "mol H₂O",
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 1,
+              "planIndex": 0
+            },
+            {
+              "itemToken": "{{itok:2}}",
+              "itemId": "{{iid:2}}",
+              "origin": "practice",
+              "responseType": "single_choice",
+              "question": "What is the derivative of cos(3x²)?",
+              "choices": [
+                {
+                  "id": "a",
+                  "label": "6x sin(3x²)"
+                },
+                {
+                  "id": "b",
+                  "label": "−6x sin(3x²)"
+                },
+                {
+                  "id": "c",
+                  "label": "−sin(3x²)"
+                },
+                {
+                  "id": "d",
+                  "label": "−3x² sin(3x²)"
+                }
+              ],
+              "skill": {
+                "version": 1,
+                "subject": "Math",
+                "topic": "Derivatives",
+                "skill": "Chain rule",
+                "objective": "Differentiate a composite function. MOCK_ITEM:ok"
+              },
+              "genVersion": 1,
+              "index": 2,
+              "planIndex": 1
+            },
+            {
+              "itemToken": "{{itok:3}}",
+              "itemId": "{{iid:3}}",
+              "origin": "practice",
+              "responseType": "single_choice",
+              "question": "What is the derivative of sin(5x³)?",
+              "choices": [
+                {
+                  "id": "a",
+                  "label": "5x³ cos(5x³)"
+                },
+                {
+                  "id": "b",
+                  "label": "−15x² cos(5x³)"
+                },
+                {
+                  "id": "c",
+                  "label": "15x² cos(5x³)"
+                },
+                {
+                  "id": "d",
+                  "label": "cos(5x³)"
+                }
+              ],
+              "skill": {
+                "version": 1,
+                "subject": "Math",
+                "topic": "Derivatives",
+                "skill": "Chain rule",
+                "objective": "Differentiate a composite function. MOCK_ITEM:ok"
+              },
+              "genVersion": 1,
+              "index": 3,
+              "planIndex": 1
+            },
+            {
+              "itemToken": "{{itok:4}}",
+              "itemId": "{{iid:4}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "A theater has 3 rows with 50 seats in each row. How many seats are there?",
+              "unit": "seats",
+              "skill": {
+                "version": 1,
+                "subject": "Math",
+                "topic": "Arithmetic",
+                "skill": "Multiplication",
+                "objective": "Multiply two whole numbers. MOCK_ITEM:ok"
+              },
+              "genVersion": 1,
+              "index": 4,
+              "planIndex": 2
+            }
+          ],
+          "short": false,
+          "error": null
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "review-read",
+      "client": {
+        "action": "read"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-1",
+      "session": "{{sid}}",
+      "status": 200,
+      "body": {
+        "jobId": "job-placeholder-1",
+        "status": "done",
+        "requested": 5,
+        "items": [
+          {
+            "itemToken": "{{itok:1}}",
+            "itemId": "{{iid:1}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 0,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:5}}",
+            "itemId": "{{iid:5}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 1,
+            "planIndex": 0
+          },
+          {
+            "itemToken": "{{itok:2}}",
+            "itemId": "{{iid:2}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "What is the derivative of cos(3x²)?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "6x sin(3x²)"
+              },
+              {
+                "id": "b",
+                "label": "−6x sin(3x²)"
+              },
+              {
+                "id": "c",
+                "label": "−sin(3x²)"
+              },
+              {
+                "id": "d",
+                "label": "−3x² sin(3x²)"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite function. MOCK_ITEM:ok"
+            },
+            "genVersion": 1,
+            "index": 2,
+            "planIndex": 1
+          },
+          {
+            "itemToken": "{{itok:3}}",
+            "itemId": "{{iid:3}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "What is the derivative of sin(5x³)?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "5x³ cos(5x³)"
+              },
+              {
+                "id": "b",
+                "label": "−15x² cos(5x³)"
+              },
+              {
+                "id": "c",
+                "label": "15x² cos(5x³)"
+              },
+              {
+                "id": "d",
+                "label": "cos(5x³)"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Derivatives",
+              "skill": "Chain rule",
+              "objective": "Differentiate a composite function. MOCK_ITEM:ok"
+            },
+            "genVersion": 1,
+            "index": 3,
+            "planIndex": 1
+          },
+          {
+            "itemToken": "{{itok:4}}",
+            "itemId": "{{iid:4}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A theater has 3 rows with 50 seats in each row. How many seats are there?",
+            "unit": "seats",
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Arithmetic",
+              "skill": "Multiplication",
+              "objective": "Multiply two whole numbers. MOCK_ITEM:ok"
+            },
+            "genVersion": 1,
+            "index": 4,
+            "planIndex": 2
+          }
+        ],
+        "short": false,
+        "error": null
+      }
+    },
+    {
+      "name": "review-grade",
+      "client": {
+        "action": "answer",
+        "text": "6 mol H2O"
+      },
+      "method": "POST",
+      "path": "/api/practice/grade",
+      "session": "{{sid}}",
+      "request": {
+        "sessionId": "{{sid}}",
+        "submissions": [
+          {
+            "itemToken": "{{itok:1}}",
+            "submissionId": "{{sub}}",
+            "response": {
+              "text": "6 mol H2O"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "results": [
+          {
+            "submissionId": "{{sub}}",
+            "itemId": "{{iid:1}}",
+            "origin": "practice",
+            "status": "graded",
+            "correct": true,
+            "solution": {
+              "value": 6,
+              "unit": "mol H₂O",
+              "text": "6 mol H₂O"
+            },
+            "explanation": "The balanced equation is 2 H₂ + O₂ → 2 H₂O.\n\nYou start with 6 mol H₂ and 5 mol O₂.\n\nTo use all of the O₂, you need 5 mol O₂ × (2 mol H₂ / 1 mol O₂) = 10 mol H₂.\n\nYou have only 6 mol H₂, so H₂ is the limiting reactant and O₂ is in excess.\n\n6 mol H₂ × (2 mol H₂O / 2 mol H₂) = 6 mol H₂O, so the reaction makes 6 mol H₂O.\n\nThe answer is 6 mol H₂O.",
+            "checked": true,
+            "steps": [
+              "The balanced equation is 2 H₂ + O₂ → 2 H₂O.",
+              "You start with 6 mol H₂ and 5 mol O₂.",
+              "To use all of the O₂, you need 5 mol O₂ × (2 mol H₂ / 1 mol O₂) = 10 mol H₂.",
+              "You have only 6 mol H₂, so H₂ is the limiting reactant and O₂ is in excess.",
+              "6 mol H₂ × (2 mol H₂O / 2 mol H₂) = 6 mol H₂O, so the reaction makes 6 mol H₂O."
+            ],
+            "eligible": true,
+            "firstAttempt": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "short-create",
+      "client": {
+        "action": "start",
+        "slots": [
+          "CHEM",
+          "CHEM",
+          "BROKEN"
+        ]
+      },
+      "method": "POST",
+      "path": "/api/practice/jobs",
+      "session": "{{sid}}",
+      "request": {
+        "requestId": "{{rid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "count": 2
+          },
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Math",
+              "topic": "Arithmetic",
+              "skill": "Long division",
+              "objective": "Divide two whole numbers. MOCK_ITEM:bad,bad"
+            },
+            "count": 1
+          }
+        ],
+        "mode": "practice",
+        "basis": "saved"
+      },
+      "status": 202,
+      "body": {
+        "jobId": "job-placeholder-2",
+        "requested": 3,
+        "status": "running"
+      }
+    },
+    {
+      "name": "short-events",
+      "client": {
+        "action": "automatic"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-2/events",
+      "session": "{{sid}}",
+      "status": 200,
+      "frames": [
+        {
+          "type": "snapshot",
+          "jobId": "job-placeholder-2",
+          "status": "running",
+          "requested": 3,
+          "items": [],
+          "short": false,
+          "error": null
+        },
+        {
+          "type": "heartbeat"
+        },
+        {
+          "type": "item",
+          "index": 0,
+          "item": {
+            "itemToken": "{{itok:6}}",
+            "itemId": "{{iid:6}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A baker packs 4 cartons with 51 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 0,
+            "planIndex": 0
+          }
+        },
+        {
+          "type": "item",
+          "index": 1,
+          "item": {
+            "itemToken": "{{itok:7}}",
+            "itemId": "{{iid:7}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "A reader finishes 52 pages every day for 5 days. How many pages is that?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "260 pages"
+              },
+              {
+                "id": "b",
+                "label": "312 pages"
+              },
+              {
+                "id": "c",
+                "label": "57 pages"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 1,
+            "planIndex": 0
+          }
+        },
+        {
+          "type": "done",
+          "jobId": "job-placeholder-2",
+          "status": "done",
+          "requested": 3,
+          "items": [
+            {
+              "itemToken": "{{itok:6}}",
+              "itemId": "{{iid:6}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "A baker packs 4 cartons with 51 eggs in each carton. How many eggs is that?",
+              "unit": "eggs",
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 0,
+              "planIndex": 0
+            },
+            {
+              "itemToken": "{{itok:7}}",
+              "itemId": "{{iid:7}}",
+              "origin": "practice",
+              "responseType": "single_choice",
+              "question": "A reader finishes 52 pages every day for 5 days. How many pages is that?",
+              "choices": [
+                {
+                  "id": "a",
+                  "label": "260 pages"
+                },
+                {
+                  "id": "b",
+                  "label": "312 pages"
+                },
+                {
+                  "id": "c",
+                  "label": "57 pages"
+                }
+              ],
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 1,
+              "planIndex": 0
+            }
+          ],
+          "short": true,
+          "error": null
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "one-create",
+      "client": {
+        "action": "practiceThis"
+      },
+      "method": "POST",
+      "path": "/api/practice/jobs",
+      "session": "{{sid}}",
+      "request": {
+        "requestId": "{{rid}}",
+        "skill": {
+          "version": 1,
+          "subject": "Chemistry",
+          "topic": "Stoichiometry",
+          "skill": "Limiting reactants",
+          "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+        },
+        "count": 1,
+        "source": {
+          "q": "If 5 mol H2 react with 2 mol O2, how much water forms?"
+        },
+        "mode": "practice"
+      },
+      "status": 202,
+      "body": {
+        "jobId": "job-placeholder-3",
+        "requested": 1,
+        "status": "running"
+      }
+    },
+    {
+      "name": "one-events",
+      "client": {
+        "action": "automatic"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-3/events",
+      "session": "{{sid}}",
+      "status": 200,
+      "frames": [
+        {
+          "type": "snapshot",
+          "jobId": "job-placeholder-3",
+          "status": "running",
+          "requested": 1,
+          "items": [],
+          "short": false,
+          "error": null
+        },
+        {
+          "type": "heartbeat"
+        },
+        {
+          "type": "item",
+          "index": 0,
+          "item": {
+            "itemToken": "{{itok:8}}",
+            "itemId": "{{iid:8}}",
+            "origin": "practice",
+            "responseType": "single_choice",
+            "question": "A theater has 8 rows with 55 seats in each row. How many seats are there?",
+            "choices": [
+              {
+                "id": "a",
+                "label": "63 seats"
+              },
+              {
+                "id": "b",
+                "label": "440 seats"
+              },
+              {
+                "id": "c",
+                "label": "495 seats"
+              }
+            ],
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 0
+          }
+        },
+        {
+          "type": "done",
+          "jobId": "job-placeholder-3",
+          "status": "done",
+          "requested": 1,
+          "items": [
+            {
+              "itemToken": "{{itok:8}}",
+              "itemId": "{{iid:8}}",
+              "origin": "practice",
+              "responseType": "single_choice",
+              "question": "A theater has 8 rows with 55 seats in each row. How many seats are there?",
+              "choices": [
+                {
+                  "id": "a",
+                  "label": "63 seats"
+                },
+                {
+                  "id": "b",
+                  "label": "440 seats"
+                },
+                {
+                  "id": "c",
+                  "label": "495 seats"
+                }
+              ],
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 0
+            }
+          ],
+          "short": false,
+          "error": null
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "left-create",
+      "client": {
+        "action": "start",
+        "slots": [
+          "CHEM",
+          "CHEM",
+          "CHEM",
+          "CHEM",
+          "CHEM"
+        ]
+      },
+      "method": "POST",
+      "path": "/api/practice/jobs",
+      "session": "{{sid}}",
+      "request": {
+        "requestId": "{{rid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "count": 5
+          }
+        ],
+        "mode": "practice",
+        "basis": "topic"
+      },
+      "status": 202,
+      "body": {
+        "jobId": "job-placeholder-4",
+        "requested": 5,
+        "status": "running"
+      }
+    },
+    {
+      "name": "left-events",
+      "client": {
+        "action": "automatic"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-4/events",
+      "session": "{{sid}}",
+      "status": 200,
+      "frames": [
+        {
+          "type": "snapshot",
+          "jobId": "job-placeholder-4",
+          "status": "running",
+          "requested": 5,
+          "items": [],
+          "short": false,
+          "error": null
+        },
+        {
+          "type": "heartbeat"
+        },
+        {
+          "type": "item",
+          "index": 0,
+          "item": {
+            "itemToken": "{{itok:9}}",
+            "itemId": "{{iid:9}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A baker packs 9 cartons with 56 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 0,
+            "planIndex": 0
+          }
+        }
+      ],
+      "ended": "left"
+    },
+    {
+      "name": "left-cancel",
+      "client": {
+        "action": "leave"
+      },
+      "method": "POST",
+      "path": "/api/practice/jobs/job-placeholder-4/cancel",
+      "session": "{{sid}}",
+      "request": {},
+      "status": 200,
+      "body": {
+        "status": "cancelled"
+      }
+    },
+    {
+      "name": "left-read",
+      "client": {
+        "action": "resume"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-4",
+      "session": "{{sid}}",
+      "status": 200,
+      "body": {
+        "jobId": "job-placeholder-4",
+        "status": "cancelled",
+        "requested": 5,
+        "items": [
+          {
+            "itemToken": "{{itok:9}}",
+            "itemId": "{{iid:9}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A baker packs 9 cartons with 56 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 0,
+            "planIndex": 0
+          }
+        ],
+        "short": true,
+        "error": null
+      }
+    },
+    {
+      "name": "killed-create",
+      "client": {
+        "action": "start",
+        "slots": [
+          "CHEM",
+          "CHEM",
+          "CHEM",
+          "CHEM",
+          "CHEM"
+        ]
+      },
+      "method": "POST",
+      "path": "/api/practice/jobs",
+      "session": "{{sid}}",
+      "request": {
+        "requestId": "{{rid}}",
+        "plan": [
+          {
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "count": 5
+          }
+        ],
+        "mode": "practice",
+        "basis": "topic"
+      },
+      "status": 202,
+      "body": {
+        "jobId": "job-placeholder-5",
+        "requested": 5,
+        "status": "running"
+      }
+    },
+    {
+      "name": "killed-events",
+      "client": {
+        "action": "automatic"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-5/events",
+      "session": "{{sid}}",
+      "status": 200,
+      "frames": [
+        {
+          "type": "snapshot",
+          "jobId": "job-placeholder-5",
+          "status": "running",
+          "requested": 5,
+          "items": [],
+          "short": false,
+          "error": null
+        },
+        {
+          "type": "heartbeat"
+        },
+        {
+          "type": "item",
+          "index": 0,
+          "item": {
+            "itemToken": "{{itok:10}}",
+            "itemId": "{{iid:10}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A garden has 12 beds with 59 tulips planted in each bed. How many tulips are planted?",
+            "unit": "tulips",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 0,
+            "planIndex": 0
+          }
+        }
+      ],
+      "ended": "killed"
+    },
+    {
+      "name": "killed-read",
+      "client": {
+        "action": "automatic"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-5",
+      "session": "{{sid}}",
+      "status": 200,
+      "body": {
+        "jobId": "job-placeholder-5",
+        "status": "running",
+        "requested": 5,
+        "items": [
+          {
+            "itemToken": "{{itok:10}}",
+            "itemId": "{{iid:10}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A garden has 12 beds with 59 tulips planted in each bed. How many tulips are planted?",
+            "unit": "tulips",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 0,
+            "planIndex": 0
+          }
+        ],
+        "short": false,
+        "error": null
+      }
+    },
+    {
+      "name": "killed-events-after",
+      "client": {
+        "action": "automatic"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-5/events",
+      "session": "{{sid}}",
+      "status": 200,
+      "frames": [
+        {
+          "type": "snapshot",
+          "jobId": "job-placeholder-5",
+          "status": "running",
+          "requested": 5,
+          "items": [
+            {
+              "itemToken": "{{itok:10}}",
+              "itemId": "{{iid:10}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "A garden has 12 beds with 59 tulips planted in each bed. How many tulips are planted?",
+              "unit": "tulips",
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 0,
+              "planIndex": 0
+            }
+          ],
+          "short": false,
+          "error": null
+        },
+        {
+          "type": "heartbeat"
+        },
+        {
+          "type": "item",
+          "index": 1,
+          "item": {
+            "itemToken": "{{itok:11}}",
+            "itemId": "{{iid:11}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 1,
+            "planIndex": 0
+          }
+        },
+        {
+          "type": "checking",
+          "index": 1
+        },
+        {
+          "type": "item",
+          "index": 2,
+          "item": {
+            "itemToken": "{{itok:12}}",
+            "itemId": "{{iid:12}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
+            "unit": "mol H₂O",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 2,
+            "planIndex": 0
+          }
+        },
+        {
+          "type": "checking",
+          "index": 2
+        },
+        {
+          "type": "checking_done",
+          "index": 1
+        },
+        {
+          "type": "checking_done",
+          "index": 2
+        },
+        {
+          "type": "item",
+          "index": 3,
+          "item": {
+            "itemToken": "{{itok:13}}",
+            "itemId": "{{iid:13}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A theater has 3 rows with 50 seats in each row. How many seats are there?",
+            "unit": "seats",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 3,
+            "planIndex": 0
+          }
+        },
+        {
+          "type": "item",
+          "index": 4,
+          "item": {
+            "itemToken": "{{itok:14}}",
+            "itemId": "{{iid:14}}",
+            "origin": "practice",
+            "responseType": "numeric",
+            "question": "A baker packs 4 cartons with 51 eggs in each carton. How many eggs is that?",
+            "unit": "eggs",
+            "skill": {
+              "version": 1,
+              "subject": "Chemistry",
+              "topic": "Stoichiometry",
+              "skill": "Limiting reactants",
+              "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+            },
+            "genVersion": 1,
+            "index": 4,
+            "planIndex": 0
+          }
+        },
+        {
+          "type": "done",
+          "jobId": "job-placeholder-5",
+          "status": "done",
+          "requested": 5,
+          "items": [
+            {
+              "itemToken": "{{itok:10}}",
+              "itemId": "{{iid:10}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "A garden has 12 beds with 59 tulips planted in each bed. How many tulips are planted?",
+              "unit": "tulips",
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 0,
+              "planIndex": 0
+            },
+            {
+              "itemToken": "{{itok:11}}",
+              "itemId": "{{iid:11}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?",
+              "unit": "mol H₂O",
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 1,
+              "planIndex": 0
+            },
+            {
+              "itemToken": "{{itok:12}}",
+              "itemId": "{{iid:12}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "If 4 mol H₂ react with 3 mol O₂ to form water, how many moles of water form?",
+              "unit": "mol H₂O",
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 2,
+              "planIndex": 0
+            },
+            {
+              "itemToken": "{{itok:13}}",
+              "itemId": "{{iid:13}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "A theater has 3 rows with 50 seats in each row. How many seats are there?",
+              "unit": "seats",
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 3,
+              "planIndex": 0
+            },
+            {
+              "itemToken": "{{itok:14}}",
+              "itemId": "{{iid:14}}",
+              "origin": "practice",
+              "responseType": "numeric",
+              "question": "A baker packs 4 cartons with 51 eggs in each carton. How many eggs is that?",
+              "unit": "eggs",
+              "skill": {
+                "version": 1,
+                "subject": "Chemistry",
+                "topic": "Stoichiometry",
+                "skill": "Limiting reactants",
+                "objective": "Find the product yield. MOCK_ITEM:ok+delay=500"
+              },
+              "genVersion": 1,
+              "index": 4,
+              "planIndex": 0
+            }
+          ],
+          "short": false,
+          "error": null
+        },
+        "[DONE]"
+      ]
+    },
+    {
+      "name": "killed-grade",
+      "client": {
+        "action": "answer",
+        "text": "708"
+      },
+      "method": "POST",
+      "path": "/api/practice/grade",
+      "session": "{{sid}}",
+      "request": {
+        "sessionId": "{{sid}}",
+        "submissions": [
+          {
+            "itemToken": "{{itok:10}}",
+            "submissionId": "{{sub}}",
+            "response": {
+              "text": "708"
+            },
+            "hintsSeen": false,
+            "revealed": false
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "results": [
+          {
+            "submissionId": "{{sub}}",
+            "itemId": "{{iid:10}}",
+            "origin": "practice",
+            "status": "graded",
+            "correct": true,
+            "solution": {
+              "value": 708,
+              "unit": "tulips",
+              "text": "708 tulips"
+            },
+            "explanation": "Multiply the two counts: 12 × 59 = 708 tulips.",
+            "checked": false,
+            "eligible": true,
+            "firstAttempt": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "gone-read",
+      "client": {
+        "action": "resume"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-4",
+      "session": "{{sid:2}}",
+      "status": 404,
+      "body": {
+        "error": "job_not_found",
+        "message": "That practice set isn't available any more. Start a new one."
+      }
+    },
+    {
+      "name": "gone-events",
+      "client": {
+        "action": "automatic"
+      },
+      "method": "GET",
+      "path": "/api/practice/jobs/job-placeholder-4/events",
+      "session": "{{sid:2}}",
+      "status": 404,
+      "body": {
+        "error": "job_not_found",
+        "message": "That practice set isn't available any more. Start a new one."
+      }
+    },
+    {
+      "name": "gone-cancel",
+      "client": {
+        "action": "leave"
+      },
+      "method": "POST",
+      "path": "/api/practice/jobs/job-placeholder-4/cancel",
+      "session": "{{sid:2}}",
+      "request": {},
+      "status": 404,
+      "body": {
+        "error": "job_not_found",
+        "message": "That practice set isn't available any more. Start a new one."
+      }
+    }
+  ]
+}

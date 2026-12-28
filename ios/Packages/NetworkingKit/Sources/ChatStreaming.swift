@@ -14,9 +14,30 @@ public protocol ChatStreaming: Sendable {
         responseMode: ResponseMode,
         imageId: String?
     ) -> AsyncThrowingStream<ChatStreamEvent, Error>
+
+    /// The same, with Spec R2's coaching fields (`ChatRequestOptions`).
+    /// A stub that doesn't care about them gets the default below, which
+    /// drops them.
+    func streamChat(
+        messages: [ChatMessageDTO],
+        sessionId: String,
+        responseMode: ResponseMode,
+        imageId: String?,
+        options: ChatRequestOptions
+    ) -> AsyncThrowingStream<ChatStreamEvent, Error>
 }
 
 public extension ChatStreaming {
+    func streamChat(
+        messages: [ChatMessageDTO],
+        sessionId: String,
+        responseMode: ResponseMode,
+        imageId: String?,
+        options: ChatRequestOptions
+    ) -> AsyncThrowingStream<ChatStreamEvent, Error> {
+        streamChat(messages: messages, sessionId: sessionId, responseMode: responseMode, imageId: imageId)
+    }
+
     /// No-image overload — the common case. Routes to the required method
     /// with `imageId: nil`.
     func streamChat(

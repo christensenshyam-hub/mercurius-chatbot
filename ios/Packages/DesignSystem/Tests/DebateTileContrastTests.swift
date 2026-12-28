@@ -40,8 +40,8 @@ struct DebateTileContrastTests {
     static let darkVariants: [Variant] = [.dark, .darkHC]
     static let lightVariants: [Variant] = [.light, .lightHC]
 
-    /// The share image's panel behind the tiles (Night's dark surface).
-    static let shareCardPanelHex: UInt32 = 0x121641
+    /// The share image's page behind the tiles (the website's night).
+    static let shareCardPanelHex: UInt32 = 0x0A1130
 
     @Test("The fills are the planned fixed colours")
     func fixedColours() {

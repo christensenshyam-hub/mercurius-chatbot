@@ -28,6 +28,7 @@ struct LessonBannerWiringTests {
         #expect(AppShellView.isShellCovered(lessonOpen: true, unitTestOpen: false, unitTestQueued: false))
         #expect(AppShellView.isShellCovered(lessonOpen: false, unitTestOpen: true, unitTestQueued: false))
         #expect(AppShellView.isShellCovered(lessonOpen: false, unitTestOpen: false, unitTestQueued: true))
+        #expect(AppShellView.isShellCovered(lessonOpen: false, unitTestOpen: false, unitTestQueued: false, arcadeOpen: true))
     }
 
     /// Presenting a `fullScreenCover` takes the TabView under it out of the
@@ -39,9 +40,10 @@ struct LessonBannerWiringTests {
         let writes = code.ranges(of: "NotificationRouter.shared.isInLesson =")
         #expect(writes.count == 1)
         // Keyed on the covered state, plus the Daily Debate game's cover
-        // (banners only; `isShellCovered` itself stays lesson-and-check).
+        // and the practice sheets (banners only; `isShellCovered` itself
+        // stays lesson-and-check).
         let onChange = try #require(code.range(
-            of: ".onChange(of: Self.quietsBanners(shellCovered: isShellCovered, debateOpen: debateTarget != nil),"))
+            of: ".onChange(of: Self.quietsBanners(shellCovered: isShellCovered || isPracticing, debateOpen: debateTarget != nil),"))
         let write = try #require(writes.first)
         #expect(onChange.upperBound < write.lowerBound)
         #expect(code[onChange.upperBound..<write.lowerBound].count < 80)

@@ -1,0 +1,39 @@
+{
+  "description": "Spec R2 §5.6 calculus transfer item (synthetic; never a production response). Keep −6x sin(3x²) hidden until grading or reveal.",
+  "skill": {
+    "version": 1,
+    "subject": "Calculus",
+    "topic": "Derivatives",
+    "skill": "Chain rule",
+    "objective": "Differentiate a composite trigonometric function with the chain rule."
+  },
+  "source": "Differentiate sin(x²).",
+  "item": {
+    "responseType": "single_choice",
+    "question": "What is the derivative of cos(3x²)?",
+    "choices": [
+      {
+        "id": "a",
+        "label": "−6x sin(3x²)"
+      },
+      {
+        "id": "b",
+        "label": "−sin(3x²)"
+      },
+      {
+        "id": "c",
+        "label": "6x sin(3x²)"
+      },
+      {
+        "id": "d",
+        "label": "−3x² sin(3x²)"
+      }
+    ],
+    "correctId": "a",
+    "explanation": "Chain rule: the derivative of cos(u) is −sin(u), times u′ = 6x, so the derivative is −6x sin(3x²).",
+    "hint": "Differentiate the outside function, then multiply by the derivative of the inside."
+  },
+  "expect": {
+    "key": "−6x sin(3x²)"
+  }
+}

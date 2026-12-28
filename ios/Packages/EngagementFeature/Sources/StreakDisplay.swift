@@ -34,7 +34,12 @@ struct StreakDisplay: Equatable {
     var heroMessage: String {
         switch count {
         case 0: return Self.startMessage
-        case 1: return "You're on the board. Come back tomorrow to keep it going."
+        case 1:
+            #if os(macOS)
+            return "You're on the board. Come back tomorrow to keep it going."
+            #else
+            return "Come back tomorrow to keep it going."
+            #endif
         default: return "Keep it alive — one conversation a day."
         }
     }

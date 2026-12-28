@@ -259,12 +259,10 @@ struct BasicsCurriculumTests {
         let store = CurriculumTrackStore(preferences: prefs)
         #expect(store.track == .deepDive)
         #expect(!store.hasChosen)
-        #expect(!store.offersReadingSize, "the size offer is Basics'")
 
         store.choose(.basics)
         #expect(store.track == .basics)
         #expect(store.hasChosen)
-        #expect(store.offersReadingSize)
 
         let reopened = CurriculumTrackStore(preferences: prefs)
         #expect(reopened.track == .basics)
@@ -274,23 +272,19 @@ struct BasicsCurriculumTests {
         #expect(CurriculumTrackStore(preferences: prefs).track == .deepDive)
     }
 
-    @Test("The Basics reading size persists and answers the one-time offer")
-    func readingSizePersists() {
+    // Replaces the reading-size tests: the A, A+, A++ control was removed
+    // (R2 fixes section 6 item 1) and text follows the system's own size.
+    @Test("A reading size stored by an older build is deleted; the course stays")
+    func readingSizeForgotten() {
         let prefs = InMemoryPreferenceStore()
+        let key = "com.mayoailiteracy.mercurius.curriculumTrack"
+        prefs.set("basics", for: key)
+        prefs.set("largest", for: key + ".readingSize")
+        prefs.set("1", for: key + ".readingSizeOffered")
         let store = CurriculumTrackStore(preferences: prefs)
-        store.choose(.basics)
-        #expect(store.basicsReadingSize == .standard)
-        store.setBasicsReadingSize(.larger)
-        #expect(!store.offersReadingSize)
-        let reopened = CurriculumTrackStore(preferences: prefs)
-        #expect(reopened.basicsReadingSize == .larger)
-        #expect(reopened.readingSizeOfferHandled)
-
-        let other = CurriculumTrackStore(preferences: InMemoryPreferenceStore())
-        other.choose(.basics)
-        other.markReadingSizeOfferHandled()
-        #expect(!other.offersReadingSize)
-        #expect(other.basicsReadingSize == .standard, "closing the offer keeps the size")
+        #expect(store.track == .basics)
+        #expect(prefs.string(for: key + ".readingSize") == nil)
+        #expect(prefs.string(for: key + ".readingSizeOffered") == nil)
     }
 
     @Test("A stored value this build doesn't know reads as no choice")
@@ -302,31 +296,10 @@ struct BasicsCurriculumTests {
         #expect(!store.hasChosen)
     }
 
-    @Test("Reading sizes are floors: the larger of the system's and the choice")
-    func readingSizeFloors() {
-        #expect(ReadingSize.standard.applied(to: .small) == .small)
-        #expect(ReadingSize.larger.applied(to: .large) == .xLarge)
-        #expect(ReadingSize.larger.applied(to: .accessibility3) == .accessibility3)
-        #expect(ReadingSize.largest.applied(to: .large) == .xxxLarge)
-        #expect(ReadingSize.allCases.map(\.symbol) == ["A", "A+", "A++"])
-    }
-
-    @Test("The size offer stays away once the system's own size is the largest choice or more")
-    func readingSizeOfferWhenUseful() {
-        #expect(ReadingSize.standard.offersChoice(atFlooredSize: .large))
-        #expect(ReadingSize.standard.offersChoice(atFlooredSize: .xxLarge))
-        #expect(!ReadingSize.standard.offersChoice(atFlooredSize: .xxxLarge))
-        #expect(!ReadingSize.standard.offersChoice(atFlooredSize: .accessibility3))
-        // The largest choice's own floor: the learner can still come back down.
-        #expect(ReadingSize.largest.offersChoice(atFlooredSize: .xxxLarge))
-        #expect(!ReadingSize.largest.offersChoice(atFlooredSize: .accessibility1))
-        #expect(!ReadingSize.larger.offersChoice(atFlooredSize: .xxxLarge))
-    }
-
-    @Test("The Basics path is \"Lessons\", not the school word \"Curriculum\" (review 2026-10-22)")
+    @Test("The path and its tab have one title, on either course")
     func pathTitle() {
-        #expect(CurriculumView<EmptyView>.title(unitId: nil, track: .basics) == "Lessons")
-        #expect(CurriculumView<EmptyView>.title(unitId: nil, track: .deepDive) == "Curriculum")
-        #expect(CurriculumView<EmptyView>.title(unitId: "unit_1", track: .deepDive) == CurriculumView<EmptyView>.title(unitId: "unit_1"))
+        #expect(CurriculumView<EmptyView>.tabTitle == "Learn AI")
+        #expect(CurriculumView<EmptyView>.title(unitId: nil) == CurriculumView<EmptyView>.tabTitle)
+        #expect(CurriculumView<EmptyView>.title(unitId: "unit_1").hasPrefix("Unit 1"))
     }
 }

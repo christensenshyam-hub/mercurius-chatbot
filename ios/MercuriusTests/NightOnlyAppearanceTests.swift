@@ -1,7 +1,9 @@
 import Testing
 import SwiftUI
 import UIKit
-import DesignSystem
+@testable import ChatFeature
+@testable import DesignSystem
+import NetworkingKit
 
 /// The iPhone is dark only and wears Night Studio's palette, the Mac's
 /// (docs/ios-night-only/PR.md). These run in the app on the simulator, so
@@ -23,11 +25,12 @@ struct NightOnlyAppearanceTests {
 
     /// `color` resolved for a trait collection, as 0xRRGGBB.
     static func hex(_ color: Color, style: UIUserInterfaceStyle,
-                    contrast: UIAccessibilityContrast = .normal) -> UInt32 {
-        let traits = UITraitCollection(traitsFrom: [
+                    contrast: UIAccessibilityContrast = .normal, theme: BrandTheme? = nil) -> UInt32 {
+        var traits = UITraitCollection(traitsFrom: [
             UITraitCollection(userInterfaceStyle: style),
             UITraitCollection(accessibilityContrast: contrast),
         ])
+        if let theme { traits = traits.modifyingTraits { $0[BrandThemeTrait.self] = theme } }
         let resolved = UIColor(color).resolvedColor(with: traits)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         resolved.getRed(&r, green: &g, blue: &b, alpha: &a)
@@ -71,6 +74,70 @@ struct NightOnlyAppearanceTests {
             #expect(Self.hex(BrandAppearance.tint, style: style) == 0xA5B4FC, "\(style.rawValue)")
             #expect(Self.hex(BrandAppearance.tint, style: style, contrast: .high) == 0xC7D2FE,
                     "\(style.rawValue), Increase Contrast")
+        }
+    }
+
+    /// Each token in Luna's and Mars's themes, dark and under Increase Contrast.
+    static let themed: [(String, Color, Themed<NightPalette.Quad>)] = [
+        ("background", BrandColor.background, NightTheme.canvasTop), ("surface", BrandColor.surface, NightTheme.surface),
+        ("surfaceElevated", BrandColor.surfaceElevated, NightTheme.surfaceRaised), ("border", BrandColor.border, NightTheme.border),
+        ("text", BrandColor.text, NightTheme.ink), ("textSecondary", BrandColor.textSecondary, NightTheme.ink2),
+        ("accentText", BrandColor.accentText, NightTheme.accentText), ("accent", BrandColor.accent, NightTheme.accent),
+        ("accentLight", BrandColor.accentLight, NightTheme.accentLight), ("accentDark", BrandColor.accentDark, NightTheme.accentDark),
+        ("spark", BrandColor.spark, NightTheme.spark),
+        ("the bubble's top", BrandColor.userBubbleTop, NightTheme.userBubbleTop),
+        ("the bubble's foot", BrandColor.userBubbleBottom, NightTheme.userBubbleBottom),
+    ]
+
+    @Test("Each mascot's theme gives every token its own value, and the tint with it", arguments: BrandTheme.allCases)
+    func themes(_ theme: BrandTheme) {
+        for (name, color, token) in Self.themed {
+            #expect(Self.hex(color, style: .dark, theme: theme) == token[theme].dark.hex, "\(name)")
+            #expect(Self.hex(color, style: .dark, contrast: .high, theme: theme) == token[theme].darkHC.hex, "\(name), Increase Contrast")
+        }
+        #expect(Self.hex(BrandAppearance.tint, style: .dark, theme: theme) == NightTheme.accentText[theme].dark.hex)
+        // A colour with a meaning is the same in every theme.
+        for color in [BrandColor.success, BrandColor.error, BrandColor.successText, BrandColor.errorText,
+                      BrandColor.xpGold, BrandColor.streakFlame] {
+            #expect(Self.hex(color, style: .dark, theme: theme) == Self.hex(color, style: .dark))
+        }
+    }
+
+    /// A quiz that never comes: the sheet stays on its waiting page, whose
+    /// words are narrower than the screen.
+    private struct NoQuiz: ToolsProviding {
+        func generateQuiz(sessionId: String) async throws -> Quiz { throw CancellationError() }
+        func generateReportCard(sessionId: String) async throws -> ReportCard { throw CancellationError() }
+    }
+
+    @Test("The quiz sheet's page is the theme's colour from side to side")
+    func quizFillsItsSheet() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 700)
+        let model = QuizViewModel(tools: NoQuiz(), sessionIdProvider: { "test" })
+        window.rootViewController = UIHostingController(rootView: QuizView(model: model, dismissAction: {}).brandTheme(.luna))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(500))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let picture = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let image = try #require(picture.cgImage)
+        var bytes = [UInt8](repeating: 0, count: 393 * 700 * 4)
+        let context = try #require(CGContext(data: &bytes, width: 393, height: 700, bitsPerComponent: 8, bytesPerRow: 393 * 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 393, height: 700))
+        let page = NightTheme.canvasTop.luna.dark.hex
+        for x in [3, 40, 196, 352, 389] {
+            let at = (560 * 393 + x) * 4
+            for (channel, shift) in [(0, 16), (1, 8), (2, 0)] {
+                #expect(abs(Int(bytes[at + channel]) - Int(page >> UInt32(shift) & 0xFF)) <= 2, "x \(x)")
+            }
         }
     }
 

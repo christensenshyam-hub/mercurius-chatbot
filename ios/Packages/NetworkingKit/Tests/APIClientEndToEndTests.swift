@@ -36,11 +36,12 @@ private let uploadResponseJSON = #"""
 /// pinned to `StubURLProtocol`. Session identity is irrelevant to
 /// these tests — the server would normally read it, but our stub
 /// just inspects the URL + body.
-private func makeTestAPIClient() -> APIClient {
+private func makeTestAPIClient(longRequestTimeout: TimeInterval = 55) -> APIClient {
     let env = APIEnvironment(
         baseURL: URL(string: "https://stub.mercurius.test")!,
         requestTimeout: 2,
-        streamingTimeout: 5
+        streamingTimeout: 5,
+        longRequestTimeout: longRequestTimeout
     )
     return APIClient(
         environment: env,
@@ -1364,5 +1365,62 @@ struct APIClientEndToEndTests {
         #expect(decoded.messages[0].role == "user")
         #expect(decoded.messages[0].content == "first")
         #expect(decoded.messages[2].content == "second")
+    }
+    // MARK: - Practice items: the server's time budget (2026-12-20 bug)
+
+    @Test("practiceItems and practicePlan run on the long-request session: 55 s in production, the server's 504 copy kept")
+    func practiceItemsTimeoutInterval() async throws {
+        #expect(APIClient.practiceItemsTimeout == 55)
+        #expect(APIEnvironment.production.longRequestTimeout == 55)
+        #expect(APIEnvironment.production.requestTimeout == 30)
+        StubURLProtocol.handler = { request in
+            #expect(request.url?.path == "/api/practice/items")
+            #expect(request.timeoutInterval == 8) // the test client's longRequestTimeout
+            return .response(status: 504, data: Data(#"{"error":"timeout","message":"That took too long. Try again."}"#.utf8))
+        }
+        let client = makeTestAPIClient(longRequestTimeout: 8)
+        let skill = CoachSkill(subject: "Biology", topic: "Cells", skill: "Cell organelles", objective: "Match an organelle to its job.")
+        await #expect(throws: PracticeError.timedOut(message: "That took too long. Try again.")) {
+            _ = try await client.practiceItems(PracticeItemsRequest(sessionId: testSessionId, skill: skill, count: 5))
+        }
+        await #expect(throws: PracticeError.timedOut(message: "That took too long. Try again.")) {
+            _ = try await client.practicePlan(PracticePlanRequest(sessionId: testSessionId,
+                                                                  entries: [(skill: skill, count: 5, avoid: [])],
+                                                                  mode: .practice))
+        }
+    }
+
+    @Test("A practice set the server holds past the session's idle AND whole-request limits still arrives; any other request held as long times out")
+    func practiceItemsOutlastSessionLimits() async throws {
+        // Scaled down 10×: the session's limits are 1 s idle / 2 s whole
+        // request (production: 30 s / 60 s), the long-request limit 5.5 s
+        // (production: 55 s). The server answers after 3 s (production: a
+        // 30–45 s set) and sends nothing before then.
+        let hold: TimeInterval = 3
+        StubURLProtocol.handler = { _ in
+            .delayed(seconds: hold, status: 504,
+                     data: Data(#"{"error":"timeout","message":"That took too long. Try again."}"#.utf8))
+        }
+        let env = APIEnvironment(baseURL: URL(string: "https://stub.mercurius.test")!,
+                                 requestTimeout: 1, streamingTimeout: 5, longRequestTimeout: 5.5)
+        let config = stubbedSessionConfiguration()
+        let client = APIClient(environment: env, sessionIdentity: SessionIdentity(), sessionConfiguration: config)
+        let skill = CoachSkill(subject: "Biology", topic: "Cells", skill: "Cell organelles", objective: "Match an organelle to its job.")
+        let started = Date()
+        // The server's answer arrived (its own 504 copy), not a client timeout.
+        await #expect(throws: PracticeError.timedOut(message: "That took too long. Try again.")) {
+            _ = try await client.practiceItems(PracticeItemsRequest(sessionId: testSessionId, skill: skill, count: 5))
+        }
+        #expect(Date().timeIntervalSince(started) >= hold - 0.1)
+        await #expect(throws: PracticeError.timedOut(message: "That took too long. Try again.")) {
+            _ = try await client.practicePlan(PracticePlanRequest(sessionId: testSessionId,
+                                                                  entries: [(skill: skill, count: 5, avoid: [])],
+                                                                  mode: .practice))
+        }
+        // The control: an ordinary request held as long is cut off by the
+        // session's own limit, so the stub's hold is really enforced.
+        let health = Date()
+        #expect(await client.checkHealth() == false)
+        #expect(Date().timeIntervalSince(health) < hold - 0.5)
     }
 }

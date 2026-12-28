@@ -233,8 +233,13 @@ describe('first-run gate', () => {
     assert.deepEqual(Core.gateNext('age', { type: 'submitAge', age: '12' }), { step: 'underThirteen', effects: ['dropConsent', 'blockAge'] });
   });
 
-  test('no age picked, or an age outside the picker, goes nowhere', () => {
-    for (const age of ['', undefined, 'abc', '11', '99']) {
+  test('any age under 13 stops; any age from 13 goes on', () => {
+    for (const age of ['1', '7', '11', '12', '012']) assert.equal(Core.gateNext('age', { type: 'submitAge', age }).step, 'underThirteen', age);
+    for (const age of ['13', '17', '18', '45', '99', '120']) assert.equal(Core.gateNext('age', { type: 'submitAge', age }).step, 'disclosure', age);
+  });
+
+  test('nothing typed, or something that is not an age, goes nowhere', () => {
+    for (const age of ['', undefined, null, 'abc', '0', '121', '-5', '12.5', '1 5', '12a', '1e1']) {
       assert.deepEqual(Core.gateNext('age', { type: 'submitAge', age }), { step: 'age', effects: [] });
     }
   });
@@ -265,12 +270,18 @@ describe('first-run gate', () => {
     assert.equal(Core.consentGranted({ consentVersion: Core.CONSENT_VERSION, ageBlocked: true }), false);
   });
 
-  test('the age picker is neutral and open-ended at both ends', () => {
-    assert.deepEqual(Core.AGE_CHOICES.map(Core.ageLabel), ['12 or younger', '13', '14', '15', '16', '17', '18 or older']);
+  test('the age screen is an empty field: no choices, and nothing that hints at a cutoff', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'widget.js'), 'utf8');
+    const screen = source.slice(source.indexOf("} else if (step === 'age') {"), source.indexOf("} else if (step === 'underThirteen') {"));
+    assert.ok(screen.includes('How old are you?') && screen.includes('id="merc-age-input"'));
+    assert.match(screen, /autocomplete="off"/);
+    assert.doesNotMatch(screen, /<select|<option|type="number"|placeholder|\bvalue=|\bmin=|older|younger|under|at least|13|18/i);
+    assert.equal(Core.AGE_ERROR, 'Enter your age as a number.');
+    assert.doesNotMatch(source, /or younger|or older/);
   });
 });
 
-describe('under-13 block (same policy as iOS AgeBlock)', () => {
+describe('under-13 block (web: 7 days; the app from 2.3.3 has no time limit)', () => {
   const now = Date.UTC(2026, 8, 27, 15, 0, 0);
   const day = 24 * 60 * 60 * 1000;
 
@@ -308,7 +319,7 @@ describe('under-13 block (same policy as iOS AgeBlock)', () => {
 
   test('what is stored is the time only, never the age', () => {
     // Every under-13 answer stores the same thing at the same moment.
-    const values = Core.AGE_CHOICES.filter((a) => a < Core.MIN_AGE).map((age) => {
+    const values = [1, 7, 11, 12].map((age) => {
       const next = Core.gateNext('age', { type: 'submitAge', age: String(age) });
       assert.deepEqual(next.effects, ['dropConsent', 'blockAge']);
       return Core.ageBlockValue(now);
@@ -547,6 +558,25 @@ describe('numbers shown to students', () => {
     assert.equal(Core.clampScore(-5), 0);
     assert.equal(Core.clampScore('250'), 100);
     assert.equal(Core.clampScore(undefined), 0);
+  });
+});
+
+describe('the session id on screen', () => {
+  test('is only its last four characters', () => {
+    const id = Core.newSessionId((bytes) => bytes.fill(0xab));
+    assert.equal(Core.maskSessionId(id), '\u2026abab');
+    assert.equal(Core.maskSessionId('merc_0123456789abcdef7F3A'), '\u20267F3A');
+    for (const odd of ['', 'short', null, undefined, 42]) assert.equal(Core.maskSessionId(odd), '\u2026');
+  });
+
+  test('is never put on the page whole: the panel masks every id and copies from memory', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'widget.js'), 'utf8');
+    const panel = source.slice(source.indexOf('function loadPrivacyPanel'), source.indexOf('// One DELETE per id.'));
+    assert.ok(panel.length > 1000);
+    assert.doesNotMatch(panel, /escapeHtml\(id( \|\||\))/);
+    assert.equal(panel.match(/Core\.maskSessionId\(id\)/g).length, 2);
+    assert.match(source, /shown\.textContent = Core\.maskSessionId\(fresh\)/);
+    assert.doesNotMatch(source, /writeText\(shown\.textContent\)/);
   });
 });
 

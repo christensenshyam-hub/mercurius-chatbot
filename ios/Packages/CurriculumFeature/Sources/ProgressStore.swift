@@ -15,6 +15,9 @@ import SettingsFeature
 ///   seconds of the first completion. Absent on installs from before 2.3.0, so
 ///   lessons finished back then have no date.
 /// - `"<storageKey>.lastOpened"` — the lesson id most recently opened.
+/// - `"<storageKey>.lastTrack"` — the course last used, by raw value.
+/// - any JSON key above + `".unreadable"` — text this build couldn't read, set
+///   aside before the first save over it. Only `reset()` removes it.
 ///
 /// On load, if the saved version is older than `MercuriusCurriculum.version`,
 /// we run every intervening migration step from `MercuriusCurriculum.migrations(stepFrom:)`
@@ -74,6 +77,10 @@ public final class CurriculumProgressStore {
     /// left off".
     public private(set) var lastOpenedLessonId: String?
 
+    /// The course last used, by opening a lesson or a unit check. Nil before
+    /// either.
+    public private(set) var lastUsedTrack: CurriculumTrack?
+
     /// lessonId → epoch seconds of its first completion.
     private var completedAtSeconds: [String: Double] = [:]
 
@@ -86,6 +93,7 @@ public final class CurriculumProgressStore {
     private var masteredUnitsStorageKey: String { storageKey + ".masteredUnits" }
     private var completedAtStorageKey: String { storageKey + ".completedAt" }
     private var lastOpenedStorageKey: String { storageKey + ".lastOpened" }
+    private var lastTrackStorageKey: String { storageKey + ".lastTrack" }
 
     public convenience init(
         preferences: PreferenceStore = UserDefaultsPreferenceStore(),
@@ -119,6 +127,9 @@ public final class CurriculumProgressStore {
         self.masteredUnits = loaded.masteredUnits
         self.completedAtSeconds = loaded.completedAt
         self.lastOpenedLessonId = loaded.lastOpened
+        // Installs from before the course was saved go by the last lesson.
+        self.lastUsedTrack = preferences.string(for: lastTrackStorageKey).flatMap(CurriculumTrack.init(rawValue:))
+            ?? loaded.lastOpened.flatMap(CurriculumTrack.of(id:))
         if loaded.wasMigrated {
             // Persist the migrated shape + current version stamp so the
             // next launch starts at the current curriculum version and
@@ -310,9 +321,18 @@ public final class CurriculumProgressStore {
 
     /// Record the lesson the student just opened.
     public func markOpened(_ lessonId: String) {
+        markUsed(CurriculumTrack.of(id: lessonId))
         guard lastOpenedLessonId != lessonId else { return }
         lastOpenedLessonId = lessonId
         revision += 1
+        save()
+    }
+
+    /// Record the course in use. A unit check says so here: it isn't a
+    /// lesson to pick up again.
+    public func markUsed(_ track: CurriculumTrack?) {
+        guard let track, track != lastUsedTrack else { return }
+        lastUsedTrack = track
         save()
     }
 
@@ -323,7 +343,11 @@ public final class CurriculumProgressStore {
         masteredUnits = []
         completedAtSeconds = [:]
         lastOpenedLessonId = nil
+        lastUsedTrack = nil
         save()
+        for key in [storageKey, inProgressStorageKey, masteredUnitsStorageKey, completedAtStorageKey] {
+            preferences.set(nil, for: key + Self.unreadableSuffix)
+        }
     }
 
     // MARK: - Server sync
@@ -398,7 +422,8 @@ public final class CurriculumProgressStore {
 
     /// Decode the stored state, then run any pending migrations from the
     /// stored curriculum version up to `MercuriusCurriculum.version`.
-    /// `wasMigrated` tells the caller to persist the upgraded snapshot.
+    /// `wasMigrated` tells the caller to persist the upgraded snapshot; it is
+    /// false when a stored value can't be read, so nothing is written over it.
     private func loadAndMigrate() -> Loaded {
         // Version 0 = "no version key yet" — pre-migration-support data.
         // Treated as curriculum version 0, so every migration runs.
@@ -412,6 +437,13 @@ public final class CurriculumProgressStore {
         let decodedMastered = Set(decode([String].self, at: masteredUnitsStorageKey) ?? [])
         let decodedCompletedAt = decode([String: Double].self, at: completedAtStorageKey) ?? [:]
         let decodedLastOpened = preferences.string(for: lastOpenedStorageKey)
+
+        // A stored value this build can't read counts as empty, but the saved
+        // text stays: writing the migrated state back would erase it.
+        let isReadable = isAbsentOrDecodes([String].self, at: storageKey)
+            && isAbsentOrDecodes([String: String].self, at: inProgressStorageKey)
+            && isAbsentOrDecodes([String].self, at: masteredUnitsStorageKey)
+            && isAbsentOrDecodes([String: Double].self, at: completedAtStorageKey)
 
         if savedVersion >= currentVersion {
             return Loaded(ids: decodedIds, inProgress: decodedInProgress,
@@ -433,7 +465,7 @@ public final class CurriculumProgressStore {
                 Self.applyMigrations(ids: [$0], from: savedVersion, to: currentVersion,
                                      migrationProvider: migrationProvider).first
             },
-            wasMigrated: true
+            wasMigrated: isReadable
         )
     }
 
@@ -442,6 +474,10 @@ public final class CurriculumProgressStore {
               let data = raw.data(using: .utf8)
         else { return nil }
         return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private func isAbsentOrDecodes<T: Decodable>(_ type: T.Type, at key: String) -> Bool {
+        preferences.string(for: key) == nil || decode(type, at: key) != nil
     }
 
     /// Rewrite in-progress lesson-id KEYS through the same migration map as
@@ -517,10 +553,17 @@ public final class CurriculumProgressStore {
         store(masteredUnits.sorted(), at: masteredUnitsStorageKey)
         store(completedAtSeconds, at: completedAtStorageKey)
         preferences.set(lastOpenedLessonId, for: lastOpenedStorageKey)
+        preferences.set(lastUsedTrack?.rawValue, for: lastTrackStorageKey)
         preferences.set(String(MercuriusCurriculum.version), for: versionStorageKey)
     }
 
-    private func store<T: Encodable>(_ value: T, at key: String) {
+    private static let unreadableSuffix = ".unreadable"
+
+    private func store<T: Codable>(_ value: T, at key: String) {
+        // Saved text this build can't read is set aside, never written over.
+        if !isAbsentOrDecodes(T.self, at: key), preferences.string(for: key + Self.unreadableSuffix) == nil {
+            preferences.set(preferences.string(for: key), for: key + Self.unreadableSuffix)
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         if let data = try? encoder.encode(value),

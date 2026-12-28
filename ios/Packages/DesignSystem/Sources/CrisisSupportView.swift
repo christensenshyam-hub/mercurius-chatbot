@@ -14,6 +14,72 @@ public enum CrisisResources {
     public static let call911 = URL(string: "tel:911")!
 }
 
+/// The four ways to reach help as full-width buttons: the whole-screen
+/// `CrisisSupportView` and the chat's `CrisisResourcesCard` share them.
+struct CrisisResourceLinks: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(spacing: BrandSpacing.sm) {
+            link("Call 988", detail: "Suicide & Crisis Lifeline · US, 24/7", systemImage: "phone.fill",
+                 url: CrisisResources.call988,
+                 spoken: "Call 9 8 8, the Suicide and Crisis Lifeline. US, 24/7.", identifier: "crisis.call988")
+            link("Text 988", detail: "Suicide & Crisis Lifeline · US, 24/7", systemImage: "message.fill",
+                 url: CrisisResources.text988,
+                 spoken: "Text 9 8 8, the Suicide and Crisis Lifeline. US, 24/7.", identifier: "crisis.text988")
+            link("Text HOME to 741741", detail: "Crisis Text Line · 24/7", systemImage: "message.fill",
+                 url: CrisisResources.textHomeTo741741,
+                 spoken: "Text HOME to 7 4 1 7 4 1, the Crisis Text Line. 24/7.", identifier: "crisis.text741741")
+            link("Call 911", detail: "If you might be in immediate danger", systemImage: "phone.fill",
+                 url: CrisisResources.call911,
+                 spoken: "Call 9 1 1 if you might be in immediate danger.", identifier: "crisis.call911")
+        }
+    }
+
+    private func link(_ title: String, detail: String, systemImage: String, url: URL, spoken: String,
+                      identifier: String) -> some View {
+        Link(destination: url) {
+            HStack(alignment: .center, spacing: BrandSpacing.md) {
+                // At accessibility sizes the title already says call or
+                // text; the icon column would only squeeze the words.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: systemImage)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(BrandColor.accent)
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                    Text(title)
+                        .font(BrandFont.bodyEmphasized)
+                        .foregroundStyle(BrandColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(detail)
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, BrandSpacing.md)
+            .padding(.vertical, BrandSpacing.md)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .background(BrandColor.surface)
+            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                    .stroke(BrandColor.border, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The digits spelled out so VoiceOver reads "nine eight eight", not
+        // "nine hundred eighty-eight".
+        .accessibilityLabel(spoken)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
 /// What a student sees when the server reads something they wrote as a
 /// crisis: a warm line, the hotlines as tappable call/text links, a nudge to
 /// tell a trusted adult, and one quiet way back. Deliberately no Merc, no
@@ -62,40 +128,7 @@ public struct CrisisSupportView: View {
             // the call/text links come second.
             MacCrisisNumbers()
             #else
-            VStack(spacing: BrandSpacing.sm) {
-                resourceLink(
-                    title: "Call 988",
-                    detail: "Suicide & Crisis Lifeline · US, 24/7",
-                    systemImage: "phone.fill",
-                    url: CrisisResources.call988,
-                    accessibilityLabel: "Call 9 8 8, the Suicide and Crisis Lifeline. US, 24/7.",
-                    identifier: "crisis.call988"
-                )
-                resourceLink(
-                    title: "Text 988",
-                    detail: "Suicide & Crisis Lifeline · US, 24/7",
-                    systemImage: "message.fill",
-                    url: CrisisResources.text988,
-                    accessibilityLabel: "Text 9 8 8, the Suicide and Crisis Lifeline. US, 24/7.",
-                    identifier: "crisis.text988"
-                )
-                resourceLink(
-                    title: "Text HOME to 741741",
-                    detail: "Crisis Text Line · 24/7",
-                    systemImage: "message.fill",
-                    url: CrisisResources.textHomeTo741741,
-                    accessibilityLabel: "Text HOME to 7 4 1 7 4 1, the Crisis Text Line. 24/7.",
-                    identifier: "crisis.text741741"
-                )
-                resourceLink(
-                    title: "Call 911",
-                    detail: "If you might be in immediate danger",
-                    systemImage: "phone.fill",
-                    url: CrisisResources.call911,
-                    accessibilityLabel: "Call 9 1 1 if you might be in immediate danger.",
-                    identifier: "crisis.call911"
-                )
-            }
+            CrisisResourceLinks()
             #endif
 
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
@@ -128,58 +161,26 @@ public struct CrisisSupportView: View {
             // The screen just replaced what the student was doing; say so.
             AccessibilityNotification.Announcement(Self.heading).post()
         }
+        // Help looks the same in every mode.
+        .brandScreen(.merc)
     }
 
     private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
+}
 
-    private func resourceLink(
-        title: String,
-        detail: String,
-        systemImage: String,
-        url: URL,
-        accessibilityLabel: String,
-        identifier: String
-    ) -> some View {
-        Link(destination: url) {
-            HStack(alignment: .center, spacing: BrandSpacing.md) {
-                // At accessibility sizes the title already says call or
-                // text; the icon column would only squeeze the words.
-                if !isLargeText {
-                    Image(systemName: systemImage)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(BrandColor.accent)
-                        .frame(width: 24)
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
-                    Text(title)
-                        .font(BrandFont.bodyEmphasized)
-                        .foregroundStyle(BrandColor.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(detail)
-                        .font(BrandFont.caption)
-                        .foregroundStyle(BrandColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, BrandSpacing.md)
-            .padding(.vertical, BrandSpacing.md)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .background(BrandColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                    .stroke(BrandColor.border, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // The digits spelled out so VoiceOver reads "nine eight eight", not
-        // "nine hundred eighty-eight".
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityIdentifier(identifier)
-    }
+/// Help looks the same in every mode: Merc's colours, whoever has the chat.
+/// On the iPhone `brandTheme(.merc)` says so; the Mac's tokens are the
+/// window's, so there these are Night's own values.
+enum HelpColor {
+    #if os(macOS)
+    static let text = Night.color(NightPalette.ink)
+    static let textSecondary = Night.color(NightPalette.ink2)
+    static let surface = Night.color(NightPalette.surface)
+    static let border = Night.color(NightPalette.border)
+    static let accentText = Night.color(NightPalette.accentText)
+    #else
+    static let text = BrandColor.text
+    #endif
 }
 
 #if os(macOS)
@@ -234,11 +235,11 @@ public struct MacCrisisNumbers: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(Self.lines.enumerated()), id: \.element.id) { index, line in
                 if index > 0 {
-                    Divider().overlay(BrandColor.border)
+                    Divider().overlay(HelpColor.border)
                 }
                 row(line)
             }
-            Divider().overlay(BrandColor.border)
+            Divider().overlay(HelpColor.border)
             Label {
                 Text(Self.linksNote)
                     .fixedSize(horizontal: false, vertical: true)
@@ -247,15 +248,15 @@ public struct MacCrisisNumbers: View {
                     .accessibilityHidden(true)
             }
             .font(BrandFont.body)
-            .foregroundStyle(BrandColor.textSecondary)
+            .foregroundStyle(HelpColor.textSecondary)
             .padding(BrandSpacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(BrandColor.surface)
+        .background(HelpColor.surface)
         .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                .stroke(BrandColor.border, lineWidth: 1)
+                .stroke(HelpColor.border, lineWidth: 1)
         )
     }
 
@@ -266,18 +267,18 @@ public struct MacCrisisNumbers: View {
                     if let lead = line.lead {
                         Text(lead)
                             .font(BrandFont.bodyEmphasized)
-                            .foregroundStyle(BrandColor.text)
+                            .foregroundStyle(HelpColor.text)
                     }
                     // Selectable, so it can be read off, selected and
                     // copied however the student likes.
                     Text(line.number)
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(BrandColor.text)
+                        .foregroundStyle(HelpColor.text)
                         .textSelection(.enabled)
                     Text(line.detail)
                         .font(BrandFont.body)
-                        .foregroundStyle(BrandColor.textSecondary)
+                        .foregroundStyle(HelpColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .ignore)
@@ -316,7 +317,7 @@ public struct MacCrisisNumbers: View {
                 }
             }
             .font(BrandFont.bodyEmphasized)
-            .foregroundStyle(BrandColor.accentText)
+            .foregroundStyle(HelpColor.accentText)
             .macPointingHand()
         }
         .padding(BrandSpacing.lg)

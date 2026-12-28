@@ -533,3 +533,21 @@ struct ReviewPromptStoreTests {
         #expect(store.completedLessons == 3)
     }
 }
+
+@Suite("Achievement rows in a thread")
+@MainActor
+struct AchievementRowTests {
+    @Test("Rows the student has seen go together; one earned since stays")
+    func clearEarned() {
+        let store = AchievementStore(defaults: UserDefaults(suiteName: "rows-\(UUID().uuidString)")!)
+        store.award(AchievementCatalog.streak3)
+        store.award(AchievementCatalog.streak7)
+        let shown = Set(store.pendingToasts.map(\.id))
+        store.award(AchievementCatalog.unitMaster)
+        store.clearEarned(ids: shown)
+        #expect(store.pendingToasts.map(\.id) == [AchievementCatalog.unitMaster])
+        #expect(store.earnedCount == 3, "seen, still earned")
+        store.clearEarned(ids: [])
+        #expect(store.pendingToasts.count == 1)
+    }
+}

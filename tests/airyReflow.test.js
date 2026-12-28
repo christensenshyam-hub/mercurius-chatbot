@@ -255,7 +255,7 @@ describe('airyReflow keepQuotes', () => {
   test('a quoted question in the middle of a sentence is not a sentence end (UX review 2026-10-22)', () => {
     const text = 'You did well. You asked "what does this mean?" and then "by when?" to get the date. That works.';
     assert.equal(reflowText(text, 2, { keepQuotes: true }), 'You did well. You asked "what does this mean?" and then "by when?" to get the date.\n\nThat works.');
-    assert.equal(reflowText(text, 2), 'You did well. You asked "what does this mean?"\n\nand then "by when?" to get the date.\n\nThat works.', 'the default mode is unchanged (it breaks mid-sentence)');
+    assert.equal(reflowText(text, 2), 'You did well. You asked "what does this mean?" and then "by when?" to get the date.\n\nThat works.', 'the default mode no longer breaks mid-sentence either (2026-12)');
     for (let size = 1; size <= 9; size++) {
       const r = createReflow({ limit: 2, keepQuotes: true });
       let out = '';
@@ -363,6 +363,99 @@ describe('airyReflow numberedLists', () => {
       let out = '';
       for (let i = 0; i < RULES.length; i += size) out += r.push(RULES.slice(i, i + size));
       assert.equal(out + r.flush(), once, `chunk ${size}`);
+    }
+  });
+});
+
+// Quoted questions mid-sentence (every caller, 2026-12). Seen with the real
+// model: 'Ask yourself "Is this source reliable?" before you share it.' was
+// broken into two paragraphs after the ?".
+describe('airyReflow quoted terminals mid-sentence', () => {
+  const REPRO = 'Good habit. Ask yourself "Is this source reliable?" before you share it. Then check the date. Done.';
+  const REPRO_OUT = 'Good habit. Ask yourself "Is this source reliable?" before you share it.\n\nThen check the date. Done.';
+
+  /** Every two-way split and several fixed chunk sizes equal the one-shot reflow. */
+  function assertChunkIndependent(text, limit) {
+    const once = reflowText(text, limit);
+    for (let cut = 0; cut <= text.length; cut += 1) {
+      const r = createReflow({ limit });
+      assert.equal(r.push(text.slice(0, cut)) + r.push(text.slice(cut)) + r.flush(), once, `cut at ${cut}: ${JSON.stringify(text)}`);
+    }
+    for (const size of [1, 2, 3, 5, 7, 13]) {
+      assert.equal(streamed(text, limit, size), once, `chunk ${size}: ${JSON.stringify(text)}`);
+    }
+  }
+
+  test('the 2026-12-20 repro: a quoted question followed by a lower-case word stays in its sentence', () => {
+    assert.equal(reflowText(REPRO, 2), REPRO_OUT);
+    assert.equal(reflowText('Ask yourself "Is this source reliable?" before you share it.', 1),
+      'Ask yourself "Is this source reliable?" before you share it.');
+  });
+
+  test('curly double quotes, single quotes, and ! / . terminals too', () => {
+    assert.equal(reflowText('Good habit. Ask yourself “Is this source reliable?” before you share it. Then check.', 2),
+      'Good habit. Ask yourself “Is this source reliable?” before you share it.\n\nThen check.');
+    assert.equal(reflowText("One. Ask 'Is this reliable?' before you share. Two.", 2),
+      "One. Ask 'Is this reliable?' before you share.\n\nTwo.");
+    assert.equal(reflowText('One. Ask ‘Is this reliable?’ before you share. Two.', 2),
+      'One. Ask ‘Is this reliable?’ before you share.\n\nTwo.');
+    assert.equal(reflowText('One. Shouting "Stop!" rarely works. Two.', 2), 'One. Shouting "Stop!" rarely works.\n\nTwo.');
+    assert.equal(reflowText('One. A post saying "It is fine." is not proof. Two.', 2), 'One. A post saying "It is fine." is not proof.\n\nTwo.');
+  });
+
+  test('on purpose: a terminal INSIDE an open quote still counts (only keepQuotes holds it)', () => {
+    // Only the last quoted question, the one the closing quote follows, is
+    // mid-sentence. Holding every in-quote terminal would make quoted
+    // sentences count as zero, so a long quote or a stray quote would turn
+    // the reflow off for the rest of the line (review of eb49d4c).
+    assert.equal(reflowText('One. Ask "Is it true? Who says?" first. Two. Three.', 2),
+      'One. Ask "Is it true?\n\nWho says?" first. Two.\n\nThree.');
+    assert.equal(reflowText('One. Ask “Is it true? Who says?” first. Two. Three.', 2),
+      'One. Ask “Is it true?\n\nWho says?” first. Two.\n\nThree.');
+    assert.equal(reflowText('Here. The post says "AI is new. Teachers worry. Students cheat. Some ban it. Others do not."', 2),
+      'Here. The post says "AI is new.\n\nTeachers worry. Students cheat.\n\nSome ban it. Others do not."');
+  });
+
+  test('on purpose: a stray or unbalanced straight quote never switches the reflow off', () => {
+    assert.equal(reflowText('Use a 2" pipe. It fits well. Then cut it. Then sand it. Done here.', 1),
+      'Use a 2" pipe.\n\nIt fits well.\n\nThen cut it.\n\nThen sand it.\n\nDone here.');
+    assert.equal(reflowText('He wrote "hello. Then left. Then came back. Then slept.', 1),
+      'He wrote "hello.\n\nThen left.\n\nThen came back.\n\nThen slept.');
+  });
+
+  test('a quoted question that really ends the sentence still counts', () => {
+    // Closing quote, then a capitalised new sentence.
+    assert.equal(reflowText('One. She asked "Is it true?" Then she left. Two.', 2),
+      'One. She asked "Is it true?"\n\nThen she left. Two.');
+    assert.equal(reflowText('One. She asked “Is it true?” Then she left. Two.', 2),
+      'One. She asked “Is it true?”\n\nThen she left. Two.');
+    // Closing quote at the end of the text.
+    assert.equal(reflowText('One. Two. She asked "Is it true?"', 2), 'One. Two.\n\nShe asked "Is it true?"');
+    // A terminal with no quote before a lower-case word is still an end.
+    assert.equal(reflowText('One. Two? yes. Three.', 2), 'One. Two?\n\nyes. Three.');
+  });
+
+  test('the lower-case word must be on the same line', () => {
+    // A closing quote and a lower-case word on the NEXT line: still an end
+    // (the second sentence, so its newline becomes the paragraph break).
+    assert.equal(reflowText('One. She asked "Is it true?"\nthen left. Two.', 2), 'One. She asked "Is it true?"\n\nthen left. Two.');
+  });
+
+  test('CHUNK-BOUNDARY INDEPENDENCE: cuts right after the ? and right after the closing quote', () => {
+    const qMark = REPRO.indexOf('?') + 1;
+    for (const cut of [qMark, qMark + 1, qMark + 2]) {
+      const r = createReflow({ limit: 2 });
+      assert.equal(r.push(REPRO.slice(0, cut)) + r.push(REPRO.slice(cut)) + r.flush(), REPRO_OUT, `cut at ${cut}`);
+    }
+    for (const text of [
+      REPRO,
+      'Good habit. Ask yourself “Is this source reliable?” before you share it. Then check.',
+      'One. Ask "Is it true? Who says?" first. Two. Three.',
+      'One. She asked "Is it true?" Then she left. Two.',
+      'One. Two. She asked "Is it true?"',
+      "One. Ask 'Is this reliable?' before you share. Two.",
+    ]) {
+      for (const limit of [1, 2, 3]) assertChunkIndependent(text, limit);
     }
   });
 });

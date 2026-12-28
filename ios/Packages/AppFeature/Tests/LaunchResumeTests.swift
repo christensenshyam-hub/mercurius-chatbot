@@ -362,9 +362,9 @@ struct HomeNoticeTests {
         #expect(line.title == "Your 5-day streak ended. Start a new one today?")
         #expect(line.detail == nil)
         #expect(line.acceptTitle == nil)
-        #expect(HomeNotice.streakReminder.title == "Want Merc to help you keep your streak going?")
+        #expect(HomeNotice.streakReminder.title == "Want a daily streak reminder?")
         #expect(HomeNotice.streakReminder.detail
-                == "One reminder a day, only while you have a streak. You can change the time in Progress.")
+                == "Only while you have a streak. Change the time in Progress.")
         #expect(HomeNotice.streakReminder.acceptTitle == "Remind me")
         // The weekly card keeps its words and its UI-test identifiers.
         #expect(HomeNotice.weeklyReminders.title == "Want Merc to remind you twice a week?")

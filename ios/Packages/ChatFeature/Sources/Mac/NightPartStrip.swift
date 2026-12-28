@@ -155,11 +155,11 @@ struct NightModeSwitcher: View {
         .allowsHitTesting(isEnabled)
         .accessibilityLabel(mode.displayName)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(isEnabled ? "Switches the chat to \(mode.displayName)" : "Available when Merc has finished replying")
+        .accessibilityHint(isEnabled ? "Switches the chat to \(mode.displayName)" : "Available when the reply is finished")
     }
 }
 
-/// The mode switch in a narrow window: a native pop-up menu ("Socratic ▾")
+/// The mode switch in a narrow window: a native pop-up menu ("Debate ▾")
 /// with the same modes and the same rule, so New Chat and Explain More keep
 /// their room in the toolbar.
 struct NightModeMenu: View {
@@ -177,6 +177,8 @@ struct NightModeMenu: View {
             }
         }
         .pickerStyle(.menu)
+        // Its label is text; the window's tint is a fill for white words.
+        .tint(Night.accentText)
         .labelsHidden()
         .fixedSize()
         .disabled(!isEnabled)

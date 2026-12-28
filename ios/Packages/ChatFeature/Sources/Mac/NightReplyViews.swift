@@ -29,7 +29,8 @@ struct NightMessageRow: View {
     /// The thread carried a crisis line at or before this reply
     /// (`LessonCrisisGuard.guardedReplies`): drawn as plain text.
     var crisisThread = false
-    /// Free chat: "Merc · AI tutor" heads the thread's first reply only.
+    /// Free chat: "Merc · AI tutor" heads the thread's first reply only, and
+    /// the first that is Luna's.
     var showsMercLabel = false
     /// The live Merc state, on the latest reply's badge only.
     var mercMood: MercMood = .neutral
@@ -62,6 +63,8 @@ struct NightMessageRow: View {
 
     // MARK: Merc's reply
 
+    private var speaker: CastMember { message.nightSpeaker }
+
     private var isStreaming: Bool { message.status == .streaming }
 
     private var isEmptyTyping: Bool { message.content.isEmpty && isStreaming }
@@ -86,14 +89,14 @@ struct NightMessageRow: View {
         let readsAsBlocks = MessageBubbleView.readsAsBlocks(message, lessonStyle: true)
         return VStack(alignment: .leading, spacing: 14) {
             if style == .chat && showsMercLabel && !bareFailure {
-                NightMercLabel()
+                NightSpeakerLabel(speaker: speaker)
             }
             if isEmptyTyping {
-                NightTypingIndicator(wait: replyWait)
+                NightTypingIndicator(wait: replyWait, speaker: speaker)
             } else if !bareFailure {
                 let pieces = pieces
-                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
-                    pieceView(piece)
+                ForEach(Array(pieces.enumerated()), id: \.offset) { index, piece in
+                    pieceView(piece, isOpen: isStreaming && index == pieces.count - 1)
                 }
             }
             if case .failed(let reason) = message.status {
@@ -126,21 +129,27 @@ struct NightMessageRow: View {
         // buttons). A reply still streaming, or one that never arrived,
         // reads as one element (AUD-23).
         .accessibilityElement(children: readsAsBlocks ? .contain : .combine)
-        .accessibilityLabel(readsAsBlocks ? Text("Merc's reply") : collapsedLabel)
+        .accessibilityLabel(readsAsBlocks ? Text("\(speaker.name)'s reply") : collapsedLabel)
+        // In the column's margin, so it takes no room from the reply.
+        .overlay(alignment: .bottomTrailing) {
+            if MessageBubbleView.offersReport(message) {
+                ReportFlag(width: NightRowMetrics.gutter, onReport: onReport)
+            }
+        }
     }
 
     private var collapsedLabel: Text {
         if isStreaming {
-            return Text(ReplyWait.streamingRowLabel(for: message, wait: replyWait, replying: "Merc is replying"))
+            return Text(ReplyWait.streamingRowLabel(for: message, wait: replyWait, replying: "Merc is replying", by: speaker))
         }
         if case .failed(let reason) = message.status {
-            return Text("Merc's reply didn't arrive. \(reason)")
+            return Text("\(speaker.name)'s reply didn't arrive. \(reason)")
         }
-        return Text("Merc replied: \(BlockParser.plainText(message.content))")
+        return Text("\(speaker.name) replied: \(InlineMarkdown.spokenBlocks(BlockParser.plainText(message.content)))")
     }
 
     @ViewBuilder
-    private func pieceView(_ piece: NightReplyPiece) -> some View {
+    private func pieceView(_ piece: NightReplyPiece, isOpen: Bool) -> some View {
         let reports = !message.content.isEmpty
         switch piece {
         case .partMark(let number, let name):
@@ -154,12 +163,13 @@ struct NightMessageRow: View {
         case .markdown(let text), .plain(let text):
             // Merc's prose with curly quotes (Lexend draws straight ones as
             // inch marks); code and link addresses untouched.
-            Markdown(NightTypography.curlQuotes(text))
+            Markdown(NightTypography.curlQuotes(NotationText.reply(text, streaming: isOpen)))
                 .nightReplyMarkdown()
                 .accessibilityElement(children: .combine)
+                .speaksNotation(inBlock: text, isFinished: !isStreaming)
                 .modifier(NightReportActions(enabled: reports, onReport: onReport))
         case .source(let source):
-            NightSourceChip(source: source)
+            NightSourceChip(source: source, speaker: speaker)
         case .example(let text):
             NightExampleCard(text: text)
                 .modifier(NightReportActions(enabled: reports, onReport: onReport))
@@ -229,18 +239,20 @@ enum NightRowMetrics {
 /// concept's way): the bubble-less, left-aligned reply already says who is
 /// speaking after that. No bust: at 20 pt his face didn't read. It doesn't
 /// name the mode: a thread's mode can change.
-struct NightMercLabel: View {
+struct NightSpeakerLabel: View {
+    var speaker = CastMember.merc
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(NightReplyCopy.merc)
+            Text(speaker.name)
                 .nightFont(.headline)
                 .foregroundStyle(Night.ink)
-            Text(NightReplyCopy.aiTutor)
+            Text(NightReplyCopy.role(speaker))
                 .nightFont(.caption)
                 .foregroundStyle(Night.ink3)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(NightReplyCopy.mercAccessibility)
+        .accessibilityLabel(NightReplyCopy.speakerAccessibility(speaker))
     }
 }
 
@@ -268,7 +280,7 @@ struct NightStudentCard: View {
                         .accessibilityLabel("Attached photo")
                 }
                 if !message.content.isEmpty {
-                    Text(message.content)
+                    Text(NotationText.display(message.content))
                         .nightFont(.body)
                         .foregroundStyle(Night.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -292,7 +304,7 @@ struct NightStudentCard: View {
         .padding(.horizontal, NightRowMetrics.gutter)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(NightReplyCopy.studentAccessibility(
-            message.content.isEmpty ? "Attached photo" : message.content))
+            message.content.isEmpty ? "Attached photo" : NotationText.spoken(message.content)))
     }
 }
 
@@ -338,14 +350,12 @@ struct NightPartMark: View {
 
 /// Inline Markdown (emphasis, code, links) in a `Text`, for the cards.
 func nightInlineMarkdown(_ text: String) -> AttributedString {
-    (try? AttributedString(markdown: text,
-                           options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-        ?? AttributedString(text)
+    InlineMarkdown.attributed(text)
 }
 
 /// The words of `text` without Markdown, for VoiceOver.
 func nightSpoken(_ text: String) -> String {
-    String(nightInlineMarkdown(text).characters)
+    InlineMarkdown.spoken(text)
 }
 
 /// [EX]: a lit card. The eyebrow; a token line only when the example says
@@ -468,6 +478,7 @@ struct NightYourTurnCard: View {
 /// is fetched for it: no favicon, no preview.
 struct NightSourceChip: View {
     let source: NightSource
+    var speaker = CastMember.merc
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -480,14 +491,14 @@ struct NightSourceChip: View {
                     openURL(url)
                     return .handled
                 }
-                .help(NightReplyCopy.sourceHelp)
-                .accessibilityLabel(NightReplyCopy.sourceAccessibility(source, opens: true))
+                .help(NightReplyCopy.sourceHelp(by: speaker))
+                .accessibilityLabel(NightReplyCopy.sourceAccessibility(source, opens: true, by: speaker))
                 .accessibilityAddTraits(.isLink)
         } else {
             row(opens: false)
-                .help(NightReplyCopy.sourceInertHelp)
+                .help(NightReplyCopy.sourceInertHelp(by: speaker))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(NightReplyCopy.sourceAccessibility(source, opens: false))
+                .accessibilityLabel(NightReplyCopy.sourceAccessibility(source, opens: false, by: speaker))
         }
     }
 
@@ -507,7 +518,7 @@ struct NightSourceChip: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(NightReplyCopy.sourceCaption(domain: source.domain))
+                Text(NightReplyCopy.sourceCaption(domain: source.domain, by: speaker))
                     .nightFont(.caption)
                     .foregroundStyle(Night.ink3)
             }
@@ -534,6 +545,7 @@ struct NightTypingIndicator: View {
     /// on, or the server is checking the reply (`ReplyWait`, owned by
     /// `ChatViewModel.replyWait`).
     var wait: ReplyWait = .thinking
+    var speaker = CastMember.merc
     @NightSettings private var night
     @State private var isOn = false
 
@@ -551,11 +563,11 @@ struct NightTypingIndicator: View {
                                    value: isOn)
                 }
             }
-            Text(wait.text)
+            Text(ReplyWait.line(wait.text, about: speaker))
                 .nightFont(.caption)
                 .foregroundStyle(Night.ink3)
-                .accessibilityLabel(wait.accessibilityLabel)
-                .announcesReplyWait(wait)
+                .accessibilityLabel(ReplyWait.line(wait.accessibilityLabel, about: speaker))
+                .announcesReplyWait(wait, by: speaker)
         }
         .frame(minHeight: 24)
         .onAppear { if !night.reduceMotion { isOn = true } }

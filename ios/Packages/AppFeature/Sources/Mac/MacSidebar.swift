@@ -32,6 +32,8 @@ struct MacSidebar: View {
     let progress: CurriculumProgressStore
     /// The learner's course, which section comes first. nil: the Deep dive.
     var track: CurriculumTrack = .deepDive
+    /// The courses offered (`BasicsAccess`).
+    var courses: [CurriculumTrack] = CurriculumTrack.allCases
     /// Ask to delete a saved thread (the shell confirms first).
     let onDelete: (ConversationSummary) -> Void
 
@@ -49,7 +51,7 @@ struct MacSidebar: View {
                     .tag(MacShellModel.Destination.today)
             }
 
-            ForEach(Self.sectionOrder(first: track), id: \.self) { course in
+            ForEach(Self.sectionOrder(first: track, of: courses), id: \.self) { course in
                 Section(isExpanded: course == .basics ? $basicsExpanded : $pathExpanded) {
                     ForEach(course.units) { unit in
                         UnitRow(unit: unit, progress: progress, showsMastery: course.hasUnitTests)
@@ -87,8 +89,9 @@ struct MacSidebar: View {
     }
 
     /// The courses' sections, the learner's own first.
-    nonisolated static func sectionOrder(first: CurriculumTrack) -> [CurriculumTrack] {
-        [first] + CurriculumTrack.allCases.filter { $0 != first }
+    nonisolated static func sectionOrder(first: CurriculumTrack,
+                                         of courses: [CurriculumTrack] = CurriculumTrack.allCases) -> [CurriculumTrack] {
+        [first] + courses.filter { $0 != first }
     }
 
     /// The saved thread the Delete key would delete: the selected row's, if

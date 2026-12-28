@@ -687,9 +687,9 @@ struct NightReplyCopyTests {
                   NightReplyCopy.tokenLineAccessibility(.init(word: "unbelievable", pieces: ["un", "believ", "able"])),
                   NightReplyCopy.checkOpen, NightReplyCopy.checkOpenBasics, NightReplyCopy.checkAnswered, NightReplyCopy.checkInert,
                   NightReplyCopy.lockIn, NightReplyCopy.lockInAccessibility(letter: "B"), NightReplyCopy.lockInHelp,
-                  NightReplyCopy.checkCardHelp, NightReplyCopy.checkPlaceholder, NightReplyCopy.sourceHelp,
-                  NightReplyCopy.sourceInertHelp, NightReplyCopy.merc, NightReplyCopy.aiTutor,
-                  NightReplyCopy.mercAccessibility, NightReplyCopy.studentAccessibility("Hello")]
+                  NightReplyCopy.checkCardHelp, NightReplyCopy.checkPlaceholder, NightReplyCopy.sourceHelp(),
+                  NightReplyCopy.sourceInertHelp(), NightReplyCopy.role(.merc), NightReplyCopy.role(.luna),
+                  NightReplyCopy.speakerAccessibility(.merc), NightReplyCopy.studentAccessibility("Hello")]
         return lines
     }
 

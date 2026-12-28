@@ -10,6 +10,7 @@ import DesignSystem
 public struct UnitTestView: View {
     @State private var model: UnitTestViewModel
     @State private var reportedMastery = false
+    @State private var merc = MercMotion(isOffstage: true)
     #if os(macOS)
     /// The question the keyboard answers (A–D, 1–4); Tab, ↑ and ↓ move it.
     @FocusState private var focusedQuestion: String?
@@ -274,7 +275,7 @@ public struct UnitTestView: View {
                     if model.defenseAnswer.isEmpty {
                         Text("Type your answer here…")
                             .font(BrandFont.body)
-                            .foregroundStyle(BrandColor.textSecondary)
+                            .foregroundStyle(BrandColor.placeholder)
                             .padding(.top, 8)
                             .padding(.leading, 5)
                             .allowsHitTesting(false)
@@ -329,7 +330,7 @@ public struct UnitTestView: View {
         return VStack(spacing: BrandSpacing.lg) {
             if passed {
                 // Mastery gets its Merc moment (AUD-22).
-                MercMascot(.celebrate, size: 120)
+                MercHero(merc, .milestone)
                     .padding(.top, BrandSpacing.md)
                     .accessibilityHidden(true)
             } else {

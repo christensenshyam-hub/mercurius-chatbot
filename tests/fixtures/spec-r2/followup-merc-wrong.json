@@ -1,0 +1,20 @@
+{
+  "description": "Synthetic spec §5.4/§5.6 follow-up fixture: the scripted card (with its sealed key) and each reply's scripted model text and expected coach_state. Never a production response. The student shows Merc's answer was wrong: recheck, correct, invalidate the card (and anything derived from that answer), no miss, no practice offer.",
+  "question": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms?",
+  "card": "**5 mol H₂O**\n\nThe equation 2H₂ + O₂ → 2H₂O shows that the 2 mol of oxygen use 4 mol of hydrogen. Oxygen runs out first.\n\n<merc_asks>{\"v\":1,\"kind\":\"single_choice\",\"prompt\":\"If you added another 3 mol of hydrogen without adding oxygen, what would happen to the amount of water?\",\"key\":\"b\",\"choices\":[{\"id\":\"a\",\"label\":\"Increase\"},{\"id\":\"b\",\"label\":\"Stay the same\"},{\"id\":\"c\",\"label\":\"Decrease\"}],\"skill\":{\"subject\":\"Chemistry\",\"topic\":\"Stoichiometry\",\"skill\":\"Limiting reactants\",\"objective\":\"Determine product yield when two reactant amounts are known.\"}}</merc_asks>",
+  "steps": [
+    {
+      "reply": {
+        "text": "but 2 mol O2 can only make 4 mol water, not 5"
+      },
+      "visible": "but 2 mol O2 can only make 4 mol water, not 5",
+      "model": "You're right, and I was wrong. Rechecking: 2 mol O₂ react with 4 mol H₂, so 4 mol H₂O form, not 5. Thanks for catching it.\n\n<merc_outcome>{\"v\":1,\"assessment\":\"merc_wrong\",\"outcome\":\"finish\"}</merc_outcome>",
+      "expect": {
+        "status": "finished",
+        "turn": 1,
+        "invalidated": true,
+        "practiceOffer": false
+      }
+    }
+  ]
+}

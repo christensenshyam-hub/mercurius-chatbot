@@ -37,6 +37,19 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         /// on a detached Task — use `try? await Task.sleep(...)` to
         /// interleave chunks.
         case stream((StubURLProtocol) async -> Void)
+
+        /// A complete response held back for `seconds`, nothing sent
+        /// meanwhile (not even headers): a server that works on the request
+        /// before it answers. Dropped if URLSession stops the load first
+        /// (its timeout fired, or the task was cancelled).
+        case delayed(seconds: TimeInterval, status: Int, data: Data)
+    }
+
+    private let stopLock = NSLock()
+    private var _stopped = false
+    private var stopped: Bool {
+        stopLock.lock(); defer { stopLock.unlock() }
+        return _stopped
     }
 
     // Shared handler state. Reset between tests via `reset()`.
@@ -91,6 +104,20 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         case let .urlError(code):
             client?.urlProtocol(self, didFailWithError: URLError(code))
 
+        case let .delayed(seconds, status, data):
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [weak self] in
+                guard let self, !self.stopped else { return }
+                guard let response = HTTPURLResponse(
+                    url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:]
+                ) else {
+                    self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                    return
+                }
+                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                self.client?.urlProtocol(self, didLoad: data)
+                self.client?.urlProtocolDidFinishLoading(self)
+            }
+
         case let .stream(driver):
             guard let response = HTTPURLResponse(
                 url: url,
@@ -113,8 +140,9 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     override func stopLoading() {
-        // URLSession calls this on cancel. No in-flight resources to
-        // clean up — our writes are pure callbacks to the session.
+        // URLSession calls this on cancel (and when its timeout fires). No
+        // in-flight resources to clean up; a `.delayed` reply is dropped.
+        stopLock.lock(); _stopped = true; stopLock.unlock()
     }
 
     // MARK: - Streaming helpers (called from Mode.stream drivers)

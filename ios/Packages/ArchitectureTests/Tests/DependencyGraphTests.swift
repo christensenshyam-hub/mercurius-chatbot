@@ -95,6 +95,7 @@ private let featureModules: Set<String> = [
     "ChatFeature",
     "CurriculumFeature",
     "SettingsFeature",
+    "StudyFeature",
     // Daily Debate: infra only, so the Mac app can reuse it as it is.
     "DailyDebateFeature",
 ]
@@ -116,6 +117,9 @@ private let contentModules: [String: Set<String>] = [
     // The lesson player pilot: storage, network and telemetry are injected by
     // AppFeature, so the player's own module reaches nothing but DesignSystem.
     "LessonPlayer": ["DesignSystem"],
+    // The games: a bundled page in a web view that can load nothing else.
+    // Rewards are AppFeature's.
+    "Arcade": ["DesignSystem"],
 ]
 
 /// Composition root. Only this module is allowed to fan out across
@@ -133,6 +137,11 @@ private let allowedCrossFeatureDeps: [String: Set<String>] = [
     // CurriculumFeature uses SettingsFeature's `PreferenceStore` to
     // persist lesson progress — a narrow, deliberate coupling.
     "CurriculumFeature": ["SettingsFeature"],
+    // Spec R2 Pass 3: Study reuses the chat's practice engine (item state,
+    // panel, practice screen) instead of a second one. One way only:
+    // ChatFeature reaches the study bank through its `StudyTopicSaving`
+    // protocol and never imports StudyFeature.
+    "StudyFeature": ["ChatFeature"],
 ]
 
 // MARK: - Tests

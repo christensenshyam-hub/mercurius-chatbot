@@ -56,9 +56,9 @@ extension ReminderPlanner {
     /// Rotated by day of the year.
     static let debateLines: [(body: String, pose: Pose)] = [
         ("Today's Daily Debate is up. Come make your case when you have a few minutes.", .thinking),
-        ("A new debate topic is waiting. Merc is ready to argue the other side.", .wave),
+        ("A new debate topic is waiting. Mars is ready to argue the other side.", .wave),
         ("Today's debate is ready whenever you are. Five short rounds.", .happy),
-        ("New day, new topic. Come see what Merc has to say.", .thinking),
+        ("New day, new topic. Come see what Mars has to say.", .thinking),
         ("Got a few minutes? Today's Daily Debate is open.", .wave),
     ]
 

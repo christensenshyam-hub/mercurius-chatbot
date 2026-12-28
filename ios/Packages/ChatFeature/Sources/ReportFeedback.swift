@@ -22,7 +22,9 @@ struct ReportFeedback: Equatable {
 
     var message: String {
         switch outcome {
-        case .sent: return "Thanks — we'll review this response."
+        // DRAFT (COPY_REVIEW.md). No promise that someone reads it: past a
+        // daily cap the server drops reports.
+        case .sent: return "Thanks. Your report was sent."
         // The real reason: `APIError.offline` / `.timeout` already carry the
         // connection copy, and a 429/500 should not be blamed on the network.
         case .failed(let reason): return reason

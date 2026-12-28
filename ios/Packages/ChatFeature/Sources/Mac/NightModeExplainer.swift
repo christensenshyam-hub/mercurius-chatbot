@@ -7,7 +7,7 @@ import DesignSystem
 /// it's for, when to use it, and an example to try, set as the thing a
 /// student would say (the "keep" face). One prominent "Got it" (Return);
 /// Close (Escape) leaves without switching. The copy is the iPhone's
-/// (`ModeDescription`), with the tutor named Merc (`NightModeCopy`).
+/// (`ModeDescription`), with the tutor named as on the Mac (`NightModeCopy`).
 struct NightModeExplainer: View {
     let description: ModeDescription
     let acknowledge: () -> Void

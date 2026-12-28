@@ -65,6 +65,28 @@ describe('db.deleteSession removes every session-keyed row', () => {
     assert.equal(result.deleted.sessions, 0);
   });
 
+  test('what the erased calls cost stays, one total per day without the session', async () => {
+    const productDay = require('../lib/productDay');
+    const [s, other] = [sid(), sid()];
+    const day = productDay.startOfDayMs(Date.parse('2026-03-10T18:00:00Z'));
+    const spent = () => db.sumCostSince(day);
+    const zero = await spent();
+    const add = (sessionId, ts, costUsd) => db.recordUsage({ ts, sessionId, ipHash: 'hash', route: '/api/chat', kind: 'chat', model: 'm', status: 'ok', costUsd, answered: true });
+    for (const id of [s, other]) await db.getOrCreateSession(id);
+    await add(s, day + 1000, 0.25);
+    await add(s, day + 5000, 0.5);
+    await add(s, day + 30 * 3600_000, 1);
+    await add(other, day + 2000, 2);
+    assert.equal((await db.deleteSession(s)).deleted.usage, 3);
+    assert.equal(await spent() - zero, 3.75);
+    await db.deleteSession(other);
+    await db.deleteSession(s);
+    assert.equal(await spent() - zero, 3.75, 'again: nothing counted twice');
+    const rows = await db.queryRaw("SELECT * FROM usage WHERE kind = 'erased' AND ts >= ? ORDER BY ts", [day]);
+    assert.deepEqual(rows.filter((r) => r.ts < day + 48 * 3600_000).map((r) => [r.ts, r.cost_usd]), [[day, 2.75], [productDay.startOfDayMs(day + 30 * 3600_000), 1]]);
+    for (const r of rows) assert.deepEqual([r.session_id, r.ip_hash, r.trace_id, r.model, r.device_hash, r.answered], [null, null, null, null, null, 0]);
+  });
+
   test('one session deletion does not touch another session', async () => {
     const keep = sid(); const drop = sid();
     await db.getOrCreateSession(keep); await db.saveMessage(keep, 'user', 'keep me');

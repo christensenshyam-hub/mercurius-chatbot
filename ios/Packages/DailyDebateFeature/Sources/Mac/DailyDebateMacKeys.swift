@@ -50,8 +50,8 @@ extension View {
                 // follow focus never drew). Asked again after a beat it
                 // takes often, not always: when the window had no first
                 // responder SwiftUI may keep focus out of the detail column,
-                // so the keyed side's ring doesn't depend on it
-                // (`DailyDebateView.macKeyedSideRing`).
+                // and without it the ring is missing: the
+                // picked half's blue shows the side either way.
                 for _ in 0..<5 {
                     focused.wrappedValue = true
                     try? await Task.sleep(for: .milliseconds(100))

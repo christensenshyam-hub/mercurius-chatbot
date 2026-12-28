@@ -247,6 +247,9 @@ final class LegacyModeChatStore: ChatStore {
 
     func latestConversationId() -> UUID? { base.latestConversationId() }
     func latestConversationId(in mode: ChatMode) -> UUID? { base.latestConversationId(in: mode) }
+    func latestConversationId(in mode: ChatMode, where matches: (String?, Int) -> Bool) -> UUID? {
+        base.latestConversationId(in: mode, where: matches)
+    }
     func createConversation(mode: ChatMode) -> UUID { base.createConversation(mode: mode) }
     func createCurriculumConversation() -> UUID { base.createCurriculumConversation() }
     func loadMessages(conversationId: UUID) -> [StoredMessage] { base.loadMessages(conversationId: conversationId) }
@@ -261,5 +264,7 @@ final class LegacyModeChatStore: ChatStore {
     func listConversations() -> [ConversationSummary] { base.listConversations() }
     func delete(conversationId: UUID) { base.delete(conversationId: conversationId) }
     func deleteAll() { base.deleteAll() }
+    func update(_ message: StoredMessage, in conversationId: UUID) { base.update(message, in: conversationId) }
+    func setTutoring(_ tutoring: String?, for conversationId: UUID) { base.setTutoring(tutoring, for: conversationId) }
 }
 #endif

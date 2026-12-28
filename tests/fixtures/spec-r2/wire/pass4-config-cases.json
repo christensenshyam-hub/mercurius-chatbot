@@ -1,0 +1,22 @@
+{
+  "description": "Spec R2 Pass 4: GET /api/coach/config bodies the app can meet, and what it does with each. The app reads only `enabled` (CoachConfig; `version` is kept if it reads as a whole number, other keys are ignored). `expect.decodes`: the `enabled` the app reads, or null when the body is not read (an error, a non-JSON page, a malformed `enabled`). `expect.refresh`: what CoachFlag.refresh leaves cached — on, off, or keep (the last known value; a fresh install has none, which is off). With `on` the first run lands on Ask and the tab bar is Ask · Study · Progress · Learn AI (iOS); with off or nothing known, Your path and today's tabs. server-on / server-off are checked against the real server by tests/specR2Pass4WireContract.test.js; AppFeature/Tests/CoachConfigFixtureTests.swift serves every case through the real APIClient. Synthetic; never production data.",
+  "cases": [
+    { "name": "server-on", "status": 200, "body": { "enabled": true, "version": 1, "practice": { "maxItems": 10 } }, "expect": { "decodes": true, "refresh": "on" } },
+    { "name": "server-off", "status": 200, "body": { "enabled": false, "version": 1, "practice": { "maxItems": 10 } }, "expect": { "decodes": false, "refresh": "off" } },
+    { "name": "old-format-no-version", "status": 200, "body": { "enabled": true }, "expect": { "decodes": true, "refresh": "on" } },
+    { "name": "unknown-fields", "status": 200, "body": { "enabled": true, "version": 1, "practice": { "maxItems": 20, "modes": ["practice", "test"] }, "copy": { "askTitle": "What are you working on?" }, "rollout": 0.5 }, "expect": { "decodes": true, "refresh": "on" } },
+    { "name": "future-version", "status": 200, "body": { "enabled": false, "version": 2 }, "expect": { "decodes": false, "refresh": "off" } },
+    { "name": "malformed-version-string", "status": 200, "body": { "enabled": false, "version": "1" }, "expect": { "decodes": false, "refresh": "off" } },
+    { "name": "malformed-practice", "status": 200, "body": { "enabled": true, "version": 1, "practice": "ten" }, "expect": { "decodes": true, "refresh": "on" } },
+    { "name": "malformed-enabled-string", "status": 200, "body": { "enabled": "true", "version": 1 }, "expect": { "decodes": null, "refresh": "keep" } },
+    { "name": "malformed-enabled-number", "status": 200, "body": { "enabled": 1, "version": 1 }, "expect": { "decodes": null, "refresh": "keep" } },
+    { "name": "malformed-enabled-null", "status": 200, "body": { "enabled": null, "version": 1 }, "expect": { "decodes": null, "refresh": "keep" } },
+    { "name": "missing-enabled", "status": 200, "body": { "version": 1, "practice": { "maxItems": 10 } }, "expect": { "decodes": null, "refresh": "keep" } },
+    { "name": "not-an-object", "status": 200, "body": [true], "expect": { "decodes": null, "refresh": "keep" } },
+    { "name": "html-200-portal", "status": 200, "raw": "<!DOCTYPE html><html><body>Sign in to the school network</body></html>", "contentType": "text/html", "expect": { "decodes": null, "refresh": "keep" } },
+    { "name": "old-server-404", "status": 404, "body": { "error": "not_found", "reply": "That route doesn't exist." }, "expect": { "decodes": null, "refresh": "off" } },
+    { "name": "rate-limited-429", "status": 429, "body": { "error": "rate_limited", "retryAfterSec": 30 }, "expect": { "decodes": null, "refresh": "keep" } },
+    { "name": "server-error-500", "status": 500, "body": { "error": "internal" }, "expect": { "decodes": null, "refresh": "keep" } },
+    { "name": "proxy-503", "status": 503, "raw": "Service Unavailable", "contentType": "text/plain", "expect": { "decodes": null, "refresh": "keep" } }
+  ]
+}

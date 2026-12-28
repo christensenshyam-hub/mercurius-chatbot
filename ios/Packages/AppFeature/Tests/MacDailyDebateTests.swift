@@ -200,7 +200,7 @@ struct MacDailyDebateTests {
         #expect(shell.activeDebate == nil)
     }
 
-    @Test("The 7-day under-13 block (D9) takes View ▸ Daily Debate out of the Mac's menu; ⌘5 opens nothing")
+    @Test("The under-13 stop (D9) takes View ▸ Daily Debate out of the Mac's menu; ⌘5 opens nothing")
     func ageBlockHidesMenuItem() async {
         var blocked = false
         let center = makeCenter([Self.on, Self.on],

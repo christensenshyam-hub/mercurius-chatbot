@@ -30,6 +30,16 @@ struct DailyDebateReminderPlannerTests {
         #expect(ReminderPlanner.debatePlan(now: at(hour: 10), calendar: calendar, settings: nil).isEmpty)
     }
 
+    @Test("A Daily Debate reminder is Mars's, in words and picture; every other one stays Merc's")
+    @MainActor
+    func marsReminds() {
+        for line in ReminderPlanner.debateLines {
+            #expect(!line.body.split { !$0.isLetter }.contains("Merc"), "\(line.body)")
+        }
+        #expect(MercNotificationArt.host(ofReminder: "mercurius.debate.2026-12-20") == .mars)
+        #expect(MercNotificationArt.host(ofReminder: "mercurius.reminder.2026-12-20") == .merc)
+    }
+
     @Test("A short horizon: a switched-off game goes quiet within days on a device that never opens the app")
     func shortHorizon() {
         #expect(ReminderPlanner.debateHorizonDays == 3)

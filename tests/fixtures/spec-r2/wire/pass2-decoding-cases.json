@@ -1,0 +1,203 @@
+{
+  "description": "Spec R2 Pass 2 client decoding fixtures (spec §9: old and new formats, malformed metadata, unknown fields). Synthetic payloads, never production data. Read by ios/Packages/NetworkingKit/Tests/PracticeDecodingFixtureTests.swift; each case says what the iOS client must make of the payload. 'expect' lists only the fields that matter; for coach_state, event:null means the frame is ignored (the reply's 'complete' then closes the card), for items 'ids' are the items kept, for grade 'results' are the results kept, for feedback null means nothing to show (the verdict and the worked explanation still work).",
+  "coach_state": [
+    {
+      "name": "pass1 open, same question (old format: no kind, prompt, offer or invalidated)",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "replyMessageId": "m2", "cardId": "c1", "turn": 1, "status": "open", "practiceOffer": null, "token": "t1"},
+      "expect": {"event": "coachState", "status": "open", "turn": 1, "prompt": null, "kind": null, "choices": null, "offer": null, "invalidated": false, "token": "t1"}
+    },
+    {
+      "name": "pass1 explained, offer null",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 3, "status": "explained", "practiceOffer": null, "token": "t3"},
+      "expect": {"event": "coachState", "status": "explained", "offer": null, "invalidated": false}
+    },
+    {
+      "name": "pass2 open: a smaller question with two choices and its kind",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "replyMessageId": "m2", "cardId": "c1", "turn": 1, "status": "open", "prompt": "Which reactant is missing once the reaction stops?", "kind": "single_choice", "choices": [{"id": "a", "label": "Hydrogen"}, {"id": "b", "label": "Oxygen"}], "practiceOffer": null, "token": "t2"},
+      "expect": {"event": "coachState", "status": "open", "turn": 1, "prompt": "Which reactant is missing once the reaction stops?", "kind": "single_choice", "choices": ["a", "b"], "offer": null, "token": "t2"}
+    },
+    {
+      "name": "pass2 finished with the offer nested as the server sends it",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 2, "status": "finished", "practiceOffer": {"skill": {"version": 1, "subject": "Chemistry", "topic": "Stoichiometry", "skill": "Limiting reactants", "objective": "Find product yield from the starting amounts of two reactants."}}, "token": "t3"},
+      "expect": {"event": "coachState", "status": "finished", "offer": "Limiting reactants", "invalidated": false}
+    },
+    {
+      "name": "explained with the offer's fields flat",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 2, "status": "explained", "practiceOffer": {"subject": "Calculus", "topic": "Derivatives", "skill": "Chain rule", "objective": "Differentiate a composite function."}},
+      "expect": {"event": "coachState", "status": "explained", "offer": "Chain rule"}
+    },
+    {
+      "name": "Merc was wrong: invalidated drops any offer",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 1, "status": "finished", "invalidated": true, "practiceOffer": {"skill": {"version": 1, "subject": "Chemistry", "topic": "Stoichiometry", "skill": "Limiting reactants", "objective": "x"}}},
+      "expect": {"event": "coachState", "status": "finished", "invalidated": true, "offer": null}
+    },
+    {
+      "name": "invalidated on an open turn is ignored; an open turn never carries an offer",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 1, "status": "open", "invalidated": true, "practiceOffer": {"skill": {"version": 1, "subject": "Chemistry", "topic": "Stoichiometry", "skill": "Limiting reactants", "objective": "x"}}, "token": "t2"},
+      "expect": {"event": "coachState", "status": "open", "invalidated": false, "offer": null}
+    },
+    {
+      "name": "unknown fields everywhere (a leaked assessment and key included) are ignored",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 1, "status": "open", "assessment": "incorrect", "misses": 1, "key": "b", "future": {"x": [1, 2]}, "prompt": "Which reactant is missing?", "kind": "single_choice", "choices": [{"id": "a", "label": "Hydrogen", "hint": "?"}, {"id": "b", "label": "Oxygen", "correct": true}], "practiceOffer": null, "token": "t2"},
+      "expect": {"event": "coachState", "status": "open", "prompt": "Which reactant is missing?", "choices": ["a", "b"], "kind": "single_choice"}
+    },
+    {
+      "name": "an unknown kind leaves the turn to its choices",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 1, "status": "open", "prompt": "Put these in order?", "kind": "ranking", "choices": [{"id": "a", "label": "First"}, {"id": "b", "label": "Second"}], "token": "t2"},
+      "expect": {"event": "coachState", "status": "open", "kind": null, "choices": ["a", "b"]}
+    },
+    {
+      "name": "a kind that doesn't fit its choices is dropped",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 1, "status": "open", "prompt": "Why?", "kind": "short_text", "choices": [{"id": "a", "label": "One"}, {"id": "b", "label": "Two"}], "token": "t2"},
+      "expect": {"event": "coachState", "status": "open", "kind": null, "choices": ["a", "b"]}
+    },
+    {
+      "name": "malformed metadata: a mistyped offer, kind and invalidated are dropped on their own",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 2, "status": "finished", "kind": 7, "invalidated": "maybe", "practiceOffer": "Limiting reactants", "token": "t3"},
+      "expect": {"event": "coachState", "status": "finished", "offer": null, "invalidated": false, "kind": null}
+    },
+    {
+      "name": "malformed metadata: an offer without a subject is no offer",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 2, "status": "finished", "practiceOffer": {"skill": {"version": 1, "topic": "Stoichiometry", "skill": "Limiting reactants", "objective": "x"}}},
+      "expect": {"event": "coachState", "status": "finished", "offer": null}
+    },
+    {
+      "name": "an open smaller question with one choice can't be answered: ignored",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 1, "status": "open", "prompt": "Which one?", "choices": [{"id": "a", "label": "Only"}], "token": "t2"},
+      "expect": {"event": null}
+    },
+    {
+      "name": "an open turn without a token can't be answered: ignored",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 1, "status": "open"},
+      "expect": {"event": null}
+    },
+    {
+      "name": "a version this build doesn't know: ignored",
+      "payload": {"type": "coach_state", "v": 2, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 1, "status": "finished"},
+      "expect": {"event": null}
+    },
+    {
+      "name": "an unknown status: ignored",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": 1, "status": "paused", "token": "t2"},
+      "expect": {"event": null}
+    },
+    {
+      "name": "a mistyped turn: ignored",
+      "payload": {"type": "coach_state", "v": 1, "requestId": "r1", "messageId": "m1", "cardId": "c1", "turn": "1", "status": "finished"},
+      "expect": {"event": null}
+    }
+  ],
+  "practice_items": [
+    {
+      "name": "new format with the server's extra fields (skill, requested, repaired)",
+      "payload": {"items": [{"itemToken": "s1.tok-a", "itemId": "item-a", "origin": "practice", "responseType": "numeric", "question": "If 6 mol H₂ react with 5 mol O₂ to form water, how many moles of water form?", "unit": "mol H₂O", "skill": {"version": 1, "subject": "Chemistry"}, "genVersion": 1}], "short": false, "requested": 1, "repaired": false},
+      "expect": {"ids": ["item-a"], "short": false, "units": ["mol H₂O"]}
+    },
+    {
+      "name": "old format: no origin, no genVersion (read as practice)",
+      "payload": {"items": [{"itemToken": "s1.tok-a", "itemId": "item-a", "responseType": "single_choice", "question": "Which reactant limits?", "choices": [{"id": "a", "label": "H₂"}, {"id": "b", "label": "O₂"}, {"id": "c", "label": "Neither"}]}]},
+      "expect": {"ids": ["item-a"], "short": false, "origins": ["practice"]}
+    },
+    {
+      "name": "unknown fields, including a leaked key, never reach the item",
+      "payload": {"items": [{"itemToken": "s1.tok-a", "itemId": "item-a", "origin": "practice", "responseType": "single_choice", "question": "What is the derivative of cos(3x²)?", "choices": [{"id": "a", "label": "6x sin(3x²)", "weight": 1}, {"id": "b", "label": "−6x sin(3x²)"}, {"id": "c", "label": "−sin(3x²)"}], "correctId": "b", "explanation": "secret", "hint": "secret", "future": true, "genVersion": 1}], "short": false, "debug": {"x": 1}},
+      "expect": {"ids": ["item-a"], "noKey": true}
+    },
+    {
+      "name": "items this build can't show are dropped one by one; a mistyped item doesn't take the others with it",
+      "payload": {"items": [
+        {"itemToken": "s1.tok-v2", "itemId": "item-v2", "responseType": "numeric", "question": "Q?", "genVersion": 2},
+        {"itemToken": "s1.tok-st", "itemId": "item-st", "responseType": "short_text", "question": "Explain why."},
+        {"itemToken": "s1.tok-2c", "itemId": "item-2c", "responseType": "single_choice", "question": "Pick?", "choices": [{"id": "a", "label": "x"}, {"id": "b", "label": "y"}]},
+        {"itemToken": "s1.tok-un", "itemId": "item-un", "responseType": "single_choice", "question": "Pick?", "choices": [{"id": "a", "label": "x"}, {"id": "unsure", "label": "y"}, {"id": "c", "label": "z"}]},
+        {"itemToken": "s1.tok-dl", "itemId": "item-dl", "responseType": "single_choice", "question": "Pick?", "choices": [{"id": "a", "label": "x"}, {"id": "b", "label": "X"}, {"id": "c", "label": "z"}]},
+        {"itemId": "item-nt", "responseType": "numeric", "question": "No token?"},
+        {"itemToken": "s1.tok-ty", "itemId": 42, "responseType": "numeric", "question": "Mistyped id?"},
+        {"itemToken": "s1.tok-ul", "itemId": "item-ul", "responseType": "numeric", "question": "Long unit?", "unit": "a unit that is much too long to show"},
+        {"itemToken": "s1.tok-ok", "itemId": "item-ok", "origin": "practice", "responseType": "numeric", "question": "What is 7 × 8?", "genVersion": 1},
+        {"itemToken": "s1.tok-dup", "itemId": "item-ok", "responseType": "numeric", "question": "Same id again?"},
+        null
+      ], "short": true},
+      "expect": {"ids": ["item-ok"], "short": true}
+    },
+    {
+      "name": "no items array: nothing to show",
+      "payload": {"short": true},
+      "expect": {"ids": [], "short": true}
+    }
+  ],
+  "practice_grade": [
+    {
+      "name": "new format: graded with a solution object, a factual reason, the server's eligibility and unknown fields",
+      "payload": {"results": [{"submissionId": "s-1", "itemId": "item-a", "origin": "practice", "status": "graded", "correct": false, "reason": "power_of_ten", "solution": {"value": 4, "unit": "mol H₂O", "text": "4 mol H₂O"}, "explanation": "4 mol H₂O form.", "eligible": true, "firstAttempt": true, "duplicate": true, "future": 1}]},
+      "expect": {"results": [{"submissionId": "s-1", "outcome": "incorrect", "reason": "power_of_ten", "solution": "4 mol H₂O", "eligible": true}]}
+    },
+    {
+      "name": "old format: no status, a string solution",
+      "payload": {"results": [{"submissionId": "s-1", "itemId": "item-a", "correct": true, "solution": "6 mol", "explanation": "x", "eligible": true}]},
+      "expect": {"results": [{"submissionId": "s-1", "outcome": "correct", "solution": "6 mol", "eligible": true}]}
+    },
+    {
+      "name": "a bare number solution and a choice solution",
+      "payload": {"results": [{"submissionId": "s-1", "itemId": "item-a", "status": "graded", "correct": true, "solution": 6, "eligible": true}, {"submissionId": "s-2", "itemId": "item-b", "status": "graded", "correct": true, "solution": {"choiceId": "b", "label": "−6x sin(3x²)", "text": "−6x sin(3x²)"}, "eligible": false}]},
+      "expect": {"results": [{"submissionId": "s-1", "outcome": "correct", "solution": "6"}, {"submissionId": "s-2", "outcome": "correct", "solution": "−6x sin(3x²)", "eligible": false}]}
+    },
+    {
+      "name": "unclear keeps nothing about the key and is never eligible, even if a server sent them",
+      "payload": {"results": [{"submissionId": "s-1", "itemId": "item-a", "status": "unclear", "reason": "unparseable", "message": "Type one number.", "solution": "6 mol", "explanation": "secret", "eligible": true}]},
+      "expect": {"results": [{"submissionId": "s-1", "outcome": "unclear", "reason": "unparseable", "message": "Type one number.", "solution": null, "eligible": false}]}
+    },
+    {
+      "name": "an unknown status is never turned into a grade",
+      "payload": {"results": [{"submissionId": "s-1", "itemId": "item-a", "status": "pending_review", "correct": true, "solution": "6 mol", "eligible": true}]},
+      "expect": {"results": [{"submissionId": "s-1", "outcome": "unclear", "solution": null, "eligible": false}]}
+    },
+    {
+      "name": "invalid: the server can't grade the item; not a miss",
+      "payload": {"results": [{"submissionId": "s-1", "status": "invalid", "error": "item_stale", "message": "That question is too old to check now. Try a new one.", "eligible": false}]},
+      "expect": {"results": [{"submissionId": "s-1", "outcome": "invalid", "message": "That question is too old to check now. Try a new one.", "eligible": false}]}
+    },
+    {
+      "name": "malformed results are dropped one by one; a missing eligible reads as not eligible",
+      "payload": {"results": [{"itemId": "item-a", "status": "graded", "correct": true}, {"submissionId": "s-2", "status": "graded", "correct": "yes"}, {"submissionId": "s-3", "itemId": "item-c", "status": "graded", "correct": false, "reason": "off"}]},
+      "expect": {"results": [{"submissionId": "s-3", "outcome": "incorrect", "eligible": false}]}
+    }
+  ],
+  "practice_feedback": [
+    {
+      "name": "new format: an open targeted question with choices and unknown fields",
+      "payload": {"status": "open", "verdict": "The ratio step went a different way.", "question": "Which quantity runs out first?", "kind": "single_choice", "choices": [{"id": "a", "label": "Hydrogen"}, {"id": "b", "label": "Oxygen"}], "workedExplanation": null, "turn": 0, "token": "f1", "assessment": "incorrect", "key": "a"},
+      "expect": {"status": "open", "question": "Which quantity runs out first?", "choices": ["a", "b"], "token": "f1", "turn": 0, "invalidated": false}
+    },
+    {
+      "name": "an open question without a token can't be answered: nothing to show",
+      "payload": {"status": "open", "verdict": "Close.", "question": "Which one?", "turn": 0},
+      "expect": null
+    },
+    {
+      "name": "an open question with one choice: nothing to show",
+      "payload": {"status": "open", "verdict": "Close.", "question": "Which one?", "choices": [{"id": "a", "label": "Only"}], "turn": 0, "token": "f1"},
+      "expect": null
+    },
+    {
+      "name": "a closed exchange drops any question, choices and token a server left in",
+      "payload": {"status": "explained", "verdict": null, "question": "Leftover?", "choices": [{"id": "a", "label": "x"}, {"id": "b", "label": "y"}], "workedExplanation": "Step by step.", "turn": 2, "token": "f9"},
+      "expect": {"status": "explained", "question": null, "choices": [], "token": null, "workedExplanation": "Step by step."}
+    },
+    {
+      "name": "Merc found the item's key wrong: finished and invalidated",
+      "payload": {"status": "finished", "verdict": "You're right: the item itself was wrong.", "question": null, "choices": [], "workedExplanation": null, "turn": 1, "token": null, "invalidated": true},
+      "expect": {"status": "finished", "invalidated": true}
+    },
+    {
+      "name": "invalidated on an open question is ignored",
+      "payload": {"status": "open", "verdict": "Hmm.", "question": "Which one?", "turn": 1, "token": "f2", "invalidated": true},
+      "expect": {"status": "open", "invalidated": false}
+    },
+    {
+      "name": "an unknown status: nothing to show",
+      "payload": {"status": "paused", "turn": 1},
+      "expect": null
+    }
+  ]
+}

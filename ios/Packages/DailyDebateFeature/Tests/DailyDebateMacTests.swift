@@ -88,8 +88,8 @@ struct DailyDebateMacTests {
 
     @Test("Resting, a deploy, tomorrow and a failed load: a line, Try again where it helps, nothing to open")
     func lines() throws {
-        let resting = try #require(model(.resting(message: "Merc's resting.")))
-        #expect(resting.body == .line(symbol: "moon.zzz", text: "Merc's resting."))
+        let resting = try #require(model(.resting(message: "Mars is resting.")))
+        #expect(resting.body == .line(symbol: "moon.zzz", text: "Mars is resting."))
         #expect(!resting.offersRetry)
         #expect(resting.menuTarget == nil)
 

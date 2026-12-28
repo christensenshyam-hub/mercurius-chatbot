@@ -37,6 +37,7 @@ struct NightQuizSheet: View {
         .background(NightCanvas(pools: model.phase == .support ? .flat : .indigo, stars: false))
         .frame(minWidth: 480, idealWidth: 560, minHeight: 520, idealHeight: 640)
         .task { if case .loading = model.phase { await model.load() } }
+        .reportFeedbackAlert(model.reportFeedback)
     }
 
     private var topBar: some View {
@@ -153,6 +154,7 @@ struct NightQuizSheet: View {
                         .foregroundStyle(Night.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                QuizExplanationFooter(model: model, question: question)
             }
         }
         .padding(18)

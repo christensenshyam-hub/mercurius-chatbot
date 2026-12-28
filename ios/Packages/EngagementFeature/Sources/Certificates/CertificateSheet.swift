@@ -96,7 +96,8 @@ public struct CertificateSheet: View {
                             .accessibilityHidden(true)
                         // At the accessibility sizes a long name wraps in the
                         // field instead of being cut off.
-                        TextField(CertificateSheetCopy.namePrompt, text: $name,
+                        TextField("", text: $name,
+                                  prompt: Text(CertificateSheetCopy.namePrompt).foregroundStyle(BrandColor.placeholder),
                                   axis: typeSize.isAccessibilitySize ? .vertical : .horizontal)
                             .lineLimit(1...4)
                             .font(BrandFont.body)
@@ -145,6 +146,9 @@ public struct CertificateSheet: View {
                 }
             }
         }
+        // Here, not at the three places that open it (Progress, a lesson, a
+        // unit check).
+        .largerText()
         .tint(BrandAppearance.tint)
     }
 

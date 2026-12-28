@@ -163,7 +163,10 @@ main.dd :is(.dd-floor--gate, .dd-floor--note) .dd-you { min-height: 21rem; paddi
 main.dd .dd-gate p { color: var(--ink-2); }
 main.dd .dd-glist { margin: 0 0 var(--space-4); padding-left: 1.25rem; color: var(--ink-body); }
 main.dd .dd-glist li + li { margin-top: var(--space-2); }
-main.dd .dd-select {
+main.dd .dd-age-label { display: block; margin-bottom: var(--space-2); color: var(--ink); font-weight: 600; }
+main.dd .dd-gate .dd-age-err { margin-top: var(--space-2); color: var(--orange); }
+main.dd .dd-age-err:empty { display: none; }
+main.dd .dd-age {
   display: block;
   width: 100%;
   max-width: 20rem;
@@ -450,7 +453,7 @@ main.dd .dd-erase-status { padding: 0 var(--dd-pad); text-align: center; }
 /* ---- Phones and tablets: the planes stack ---- */
 @media (max-width: 599px) {
   main.dd :is(.dd-gate, .dd-floor--note, .dd-start-row, .dd-finish, .dd-again) .btn { width: 100%; }
-  main.dd .dd-select { max-width: none; } /* as wide as the button under it */
+  main.dd .dd-age { max-width: none; } /* as wide as the button under it */
   /* Every line counts above an open keyboard: his whole point should stay in view. */
   main.dd .dd-floor--play .dd-them { padding-block: 10px 6px; }
   main.dd .dd-floor--play .dd-you { padding-top: 24px; }

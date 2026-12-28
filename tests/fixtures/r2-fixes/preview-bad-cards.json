@@ -1,0 +1,79 @@
+{
+ "description": "R2 fixes, pass 2: RECONSTRUCTIONS of the bad cards the review of the R2 preview build described (mercurius-r2-fixes.md section 0). The review's exact wording is not in the repository, so these are written from its description. Never a production response.",
+ "computedValueTwice": {
+  "note": "The 2.5 card: a step-two card put the computed value (2.5) in two of its three options, one of them contradicting itself.",
+  "question": "If 5 mol H2 react with 2 mol O2 to form water, how much water forms?",
+  "answer": "**4 mol H₂O**\n\n2H₂ + O₂ → 2H₂O uses 2 mol of hydrogen for each mole of oxygen, so the oxygen runs out first.",
+  "card": {
+   "fit": "ask",
+   "item_type": "numeric",
+   "question": "How much O₂ would all 5 mol of H₂ need?",
+   "option_a": "2.5 mol, which is more than the 2 mol available",
+   "option_b": "2.5 mol, and 2.5 is less than 2, so O₂ is enough",
+   "option_c": "10 mol, twice the hydrogen",
+   "option_d": null,
+   "key": "a",
+   "misconception_a": null,
+   "misconception_b": "Compares the needed and available amounts the wrong way round",
+   "misconception_c": "Turns the ratio upside down",
+   "misconception_d": null,
+   "answer_expression": "5 / 2",
+   "answer_unit": "mol",
+   "subject": "Chemistry",
+   "topic": "Stoichiometry",
+   "skill": "Limiting reactants",
+   "objective": "Find the amount of one reactant that another needs."
+  }
+ },
+ "duplicatedProseQuestion": {
+  "note": "The answer ended by asking a question in prose, and the card under it asked the same one.",
+  "question": "Why does ice float on water?",
+  "answer": "**Ice is less dense than liquid water.**\n\nWhen water freezes, its molecules lock into an open pattern that takes up more space.\n\nSo what would happen to a full glass bottle of water left in the freezer?",
+  "card": {
+   "fit": "ask",
+   "item_type": "concept",
+   "question": "What would happen to a full glass bottle of water left in a freezer?",
+   "option_a": "It could crack as the water expands",
+   "option_b": "The water would shrink inside it",
+   "option_c": "The water would keep its volume",
+   "option_d": null,
+   "key": "a",
+   "misconception_a": null,
+   "misconception_b": "Thinks every liquid shrinks when it freezes",
+   "misconception_c": "Thinks freezing leaves volume unchanged",
+   "misconception_d": null,
+   "answer_expression": null,
+   "answer_unit": null,
+   "subject": "Chemistry",
+   "topic": "States of matter",
+   "skill": "Density of ice",
+   "objective": "Explain what happens to the volume of water when it freezes."
+  }
+ },
+ "explainSimplyGiveaway": {
+  "note": "\"Explain simply\" stated the answer to the open card and ended with an absolute claim.",
+  "question": "Why do chatbots sometimes make up fake facts?",
+  "help": "Think of the autocomplete on your phone, but much bigger. A chatbot predicts the next likely word again and again, so it isn't looking facts up in a source. That's why a chatbot never knows if something is true.",
+  "safeHelp": "Think of the autocomplete on your phone, but much bigger. It learned from a huge pile of text, and it is good at sounding right. Sounding right and being right are two different things.",
+  "card": {
+   "fit": "ask",
+   "item_type": "ai_literacy",
+   "question": "A chatbot gives you a quote with a page number. Why could the page still be wrong?",
+   "option_a": "It predicts likely words without looking up a source",
+   "option_b": "It reads an older printing of the same book",
+   "option_c": "It rounds page numbers to save memory",
+   "option_d": null,
+   "key": "a",
+   "misconception_a": null,
+   "misconception_b": "Thinks the chatbot opens the book",
+   "misconception_c": "Thinks it stores and compresses exact facts",
+   "misconception_d": null,
+   "answer_expression": null,
+   "answer_unit": null,
+   "subject": "AI literacy",
+   "topic": "Hallucination",
+   "skill": "Why AI makes things up",
+   "objective": "Explain why fluent AI text can be false."
+  }
+ }
+}

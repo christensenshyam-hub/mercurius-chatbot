@@ -140,7 +140,7 @@ The hosted policy — `marketing/privacy.html` in this repo, served at trymercur
 
 What the hosted policy must keep saying, because the app, `PrivacyInfo.xcprivacy` and the nutrition label say it too (drift is a review rejection):
 
-- Retention: messages 90 days, photos 24 hours, reports 180 days, usage/lesson rows 400 days; sessions idle for 365 days are erased.
+- Retention: messages 30 days, photos until their reply is finished (1 hour if it never comes), reports 180 days, usage/lesson rows 400 days; sessions idle for 365 days are erased.
 - Deletion: the in-app "Delete my data & start over" (Settings → Privacy) erases the session on the server under the old id, then rotates the id on the device. "Reset this device only" is the offline fallback and leaves server data in place until it ages out.
 - Under 13 is stopped on-device and the age is never stored; the disclosure names Anthropic's Claude as the model provider.
 - Lesson progress (finished and mastered lessons) is kept on the server under the session id as well as on the phone, for as long as the session exists; deleting the data or the session's idle purge removes it. _New for build 15 — `marketing/privacy.html` still says the progress checklist lives only on the phone._

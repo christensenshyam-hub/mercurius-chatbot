@@ -110,7 +110,7 @@ public enum DailyDebateReminderOffer {
 
 extension DailyDebateCenter {
     /// Today, for the reminder planner (`.off` hides every reminder,
-    /// `.unknown` leaves them as they are). `.off` while the app's 7-day
+    /// `.unknown` leaves them as they are). `.off` while the app's
     /// under-13 block holds (founder decision D9): no "today's debate is
     /// open" reminder for a device Daily Debate is shut on. Reading
     /// `isAgeBlocked` makes recording the block an observed change, so the

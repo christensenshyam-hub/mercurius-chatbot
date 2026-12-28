@@ -22,9 +22,15 @@ struct InlineMarkdownTests {
 
     @Test("Plain text, line breaks and stray symbols are unchanged")
     func plainUnchanged() {
-        for text in ["A week has 7 days.", "Line one\nLine two", "5 * 3 = 15", "Costs $5,000 (2023)"] {
+        for text in ["A week has 7 days.", "Line one\nLine two", "Costs $5,000 (2023)"] {
             #expect(String(InlineMarkdown.attributed(text).characters) == text)
         }
+    }
+
+    @Test("Formulas and math read as they do in the chat, drawn and spoken")
+    func notation() {
+        #expect(String(InlineMarkdown.attributed("**5** mol H2 and 5 * 3 = 15").characters) == "5 mol H₂ and 5 × 3 = 15")
+        #expect(InlineMarkdown.spoken("**x^2** and H2O") == "x squared and H 2 O")
     }
 
     @Test("A wrong-pick announcement reads the answer without markers")

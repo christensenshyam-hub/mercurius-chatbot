@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The single entry point for every request to the Mercurius backend.
 ///
@@ -12,12 +13,23 @@ import Foundation
 public final class APIClient: Sendable {
     let environment: APIEnvironment
     let urlSession: URLSession
+    /// The session for requests the server may work on longer than
+    /// `requestTimeout` with nothing sent meanwhile (`send(long: true)`):
+    /// idle timeout `environment.longRequestTimeout`, whole-request cap
+    /// twice that. A per-request `timeoutInterval` on `urlSession` would
+    /// leave it unclear whether the session's 30 s / 60 s limits win.
+    let longRequestSession: URLSession
     /// The one session every chat stream runs on, so a turn reuses the last
     /// turn's connection (TCP + TLS) instead of opening its own. Its
     /// delegate routes each stream's callbacks (`SSEStreamRouter`).
     let streamSession: URLSession
     let streamRouter: SSEStreamRouter
+    /// Practice job streams, with their own shorter limits
+    /// (`environment.practiceJobIdleTimeout`); the chat's stay as they are.
+    let practiceJobSession: URLSession
+    let practiceJobRouter: SSEStreamRouter
     let sessionIdentity: SessionIdentity
+    private let under13Handler = OSAllocatedUnfairLock<(@MainActor @Sendable (Bool) -> Void)?>(initialState: nil)
     /// Whether the device's network path is up (`NetworkPathMonitor`); nil
     /// until known. Injectable so tests don't depend on the host's network.
     let pathSatisfied: @Sendable () -> Bool?
@@ -50,6 +62,10 @@ public final class APIClient: Sendable {
         config.timeoutIntervalForResource = environment.requestTimeout * 2
         config.waitsForConnectivity = false
         self.urlSession = URLSession(configuration: config)
+        let longConfig = (config.copy() as? URLSessionConfiguration) ?? config
+        longConfig.timeoutIntervalForRequest = environment.longRequestTimeout
+        longConfig.timeoutIntervalForResource = environment.longRequestTimeout * 2
+        self.longRequestSession = URLSession(configuration: longConfig)
         let router = SSEStreamRouter()
         self.streamRouter = router
         self.streamSession = URLSession(
@@ -61,6 +77,18 @@ public final class APIClient: Sendable {
             delegate: router,
             delegateQueue: nil
         )
+        let jobRouter = SSEStreamRouter()
+        self.practiceJobRouter = jobRouter
+        self.practiceJobSession = URLSession(
+            configuration: Self.streamingConfiguration(
+                streamingTimeout: environment.practiceJobIdleTimeout,
+                wholeStream: environment.practiceJobIdleTimeout * 5,
+                protocolClasses: config.protocolClasses,
+                proxy: config.connectionProxyDictionary
+            ),
+            delegate: jobRouter,
+            delegateQueue: nil
+        )
         // Start watching the path now, so the first failure already knows
         // whether the device is online.
         NetworkPathMonitor.shared.start()
@@ -70,21 +98,23 @@ public final class APIClient: Sendable {
         // A session keeps its delegate until it is invalidated. Streams still
         // running finish first.
         streamSession.finishTasksAndInvalidate()
+        practiceJobSession.finishTasksAndInvalidate()
     }
 
     /// The streaming session's configuration: each stream's idle timeout
     /// (`streamingTimeout`, 60 s in production) and a whole-reply cap of four
     /// times that (240 s). The server lets a stream run up to 150 s; the cap
     /// must stay comfortably above that or a long, legitimate reply is cut
-    /// off as `.timeout`.
+    /// off as `.timeout`. `wholeStream` sets another cap (practice jobs).
     static func streamingConfiguration(
         streamingTimeout: TimeInterval,
+        wholeStream: TimeInterval? = nil,
         protocolClasses: [AnyClass]?,
         proxy: [AnyHashable: Any]?
     ) -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = streamingTimeout
-        config.timeoutIntervalForResource = streamingTimeout * 4
+        config.timeoutIntervalForResource = wholeStream ?? streamingTimeout * 4
         config.waitsForConnectivity = false
         // Disable response caching — SSE responses should never be cached,
         // and cache lookups can delay delivery.
@@ -99,6 +129,60 @@ public final class APIClient: Sendable {
         }
         if let proxy { config.connectionProxyDictionary = proxy }
         return config
+    }
+
+    // MARK: - Permission to send
+
+    /// Thrown before a request is built while `sessionIdentity` isn't
+    /// permitted: nothing reaches the server without a current agreement, or
+    /// behind the under-13 stop. `.cancelled`, so no screen shows an error.
+    func requirePermission() throws {
+        guard sessionIdentity.isPermitted else { throw APIError.cancelled }
+    }
+
+    /// Told once, on the main actor, when a chat reply's `safety` says the
+    /// student is under 13. Whichever chat it was (a lesson, a sheet, one the
+    /// student already left): by the time this runs, `sessionIdentity`
+    /// refuses IDs and requests.
+    public func onStatedUnder13(_ handler: @escaping @MainActor @Sendable (_ needsSupport: Bool) -> Void) {
+        under13Handler.withLock { $0 = handler }
+    }
+
+    /// Called where the frame is read, before the chat sees it: nothing can
+    /// slip out between the two.
+    func noteUnder13(in event: ChatStreamEvent?) {
+        switch event {
+        case .safety(let found)?: noteUnder13(found)
+        case .complete(let response)?:
+            if let kind = response.safety { noteUnder13(SafetyNotice(kind: kind)) }
+        default: return
+        }
+    }
+
+    /// The same said outside chat, in a practice topic or a typed answer:
+    /// `{error: "under_13"}`, or the crisis answer with `under13: true`.
+    private func noteUnder13(inError data: Data) {
+        guard let body = Self.errorBody(from: data) else { return }
+        if body.isCrisis {
+            noteUnder13(SafetyNotice(kind: .crisis, under13: body.under13))
+        } else if body.error == SafetyNotice.Kind.under13.rawValue {
+            noteUnder13(SafetyNotice(kind: .under13))
+        }
+    }
+
+    private func noteUnder13(_ notice: SafetyNotice) {
+        guard notice.saysUnder13 else { return }
+        sessionIdentity.forbid()
+        guard let handler = under13Handler.withLock({ $0 }) else { return }
+        Task { @MainActor in handler(notice.needsSupport) }
+    }
+
+    /// Cancel every request in flight on this client (the under-13 stop said
+    /// in chat: a reply, a card or a practice set still on its way).
+    public func cancelAllRequests() {
+        for session in [urlSession, longRequestSession, streamSession, practiceJobSession] {
+            session.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
+        }
     }
 
     // Convenience accessors used by `APIClient+Chat`.
@@ -132,9 +216,15 @@ public final class APIClient: Sendable {
         method: String,
         path: String,
         body: Body?,
-        headers: [String: String] = [:]
+        headers: [String: String] = [:],
+        long: Bool = false,
+        mapError: (@Sendable (_ statusCode: Int, _ data: Data) -> Error?)? = nil
     ) async throws -> Response {
         var request = try buildRequest(method: method, path: path)
+        // A route the server may legitimately spend longer on than
+        // `requestTimeout` (practice items: two model calls, up to 45 s)
+        // runs on `longRequestSession`.
+        if long { request.timeoutInterval = environment.longRequestTimeout }
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }
@@ -148,7 +238,7 @@ public final class APIClient: Sendable {
             }
         }
 
-        return try await perform(request: request)
+        return try await perform(request: request, session: long ? longRequestSession : urlSession, mapError: mapError)
     }
 
     // MARK: - Session id header
@@ -168,6 +258,7 @@ public final class APIClient: Sendable {
     // MARK: - Request construction
 
     private func buildRequest(method: String, path: String) throws -> URLRequest {
+        try requirePermission()
         guard let url = URL(string: path, relativeTo: environment.baseURL)?.absoluteURL else {
             throw APIError.invalidRequest(reason: "Invalid URL: \(path)")
         }
@@ -184,7 +275,11 @@ public final class APIClient: Sendable {
 
     // MARK: - Perform
 
-    private func perform<Response: Decodable>(request: URLRequest) async throws -> Response {
+    private func perform<Response: Decodable>(
+        request: URLRequest,
+        session: URLSession,
+        mapError: (@Sendable (Int, Data) -> Error?)? = nil
+    ) async throws -> Response {
         let data: Data
         let response: URLResponse
         // How far the request got, so a timeout can tell a network that
@@ -192,7 +287,7 @@ public final class APIClient: Sendable {
         let metrics = TaskMetricsRecorder()
 
         do {
-            (data, response) = try await urlSession.data(for: request, delegate: metrics)
+            (data, response) = try await session.data(for: request, delegate: metrics)
         } catch let urlError as URLError {
             throw Self.mapURLError(urlError, pathSatisfied: pathSatisfied(), phase: metrics.phase)
         } catch is CancellationError {
@@ -205,7 +300,11 @@ public final class APIClient: Sendable {
             throw APIError.unknown(underlying: "Non-HTTP response")
         }
 
-        try Self.validate(statusCode: http.statusCode, data: data)
+        // A route's own refusal codes (e.g. practice's 422 `cannot_generate`),
+        // read before the shared mapping, which keeps only the status. A
+        // crisis body still outranks everything (`validate`).
+        if !(200...299).contains(http.statusCode) { noteUnder13(inError: data) }
+        try Self.validate(statusCode: http.statusCode, data: data, mapError: mapError)
         if Self.isInterceptedPage(http, data: data) {
             throw APIError.unreachableOnThisNetwork
         }
@@ -224,6 +323,15 @@ public final class APIClient: Sendable {
     // networking layers in other packages can share the same status-code
     // → `APIError` mapping. Keeps error UX consistent across every
     // network call in the app.
+
+    /// `validate` with a route's own refusals first.
+    static func validate(statusCode: Int, data: Data, mapError: ((Int, Data) -> Error?)?) throws {
+        if let mapError, !(200...299).contains(statusCode), errorBody(from: data)?.isCrisis != true,
+           let mapped = mapError(statusCode, data) {
+            throw mapped
+        }
+        try validate(statusCode: statusCode, data: data)
+    }
 
     public static func validate(statusCode: Int, data: Data) throws {
         if (200...299).contains(statusCode) { return }
@@ -397,6 +505,8 @@ struct ErrorBody: Decodable {
     /// The server's crisis signal (`"crisis": true` on a helper route's
     /// crisis answer).
     @LenientFlag var crisis: Bool
+    /// The student also said they are under 13.
+    @LenientFlag var under13: Bool
 
     /// Whether this body is a crisis hand-off rather than an error.
     var isCrisis: Bool {

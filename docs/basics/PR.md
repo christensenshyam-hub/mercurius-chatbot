@@ -1,5 +1,10 @@
 # Basics: a separate beginner course, server side (stacked on #44)
 
+> **Spec R2 note:** this describes the 2.3.x app, where free chat is the Socratic tutor and Basics
+> learners are kept out of it. On the R2 build with coaching on (`COACH_ENABLED=1`), every learner,
+> Basics included, lands on Ask's answer-first chat (PROGRESS.md decision 13; `docs/spec-r2/DESIGN.md`
+> §8). Lessons themselves are unchanged.
+
 **Base: `fix/prompts-lessons-2026-10` (#44).** Head: `feat/basics-server`. **Deploy this server before any client that sends a Basics lesson** (the clients PR, stacked on #48, says the same). Without it, production answers a `[BASICS: …]` opener as free chat and refuses `b` ids on progress sync.
 
 ## What this is

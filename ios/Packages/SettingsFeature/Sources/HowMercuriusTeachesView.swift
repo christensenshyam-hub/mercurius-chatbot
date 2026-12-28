@@ -10,7 +10,31 @@ import DesignSystem
 /// `NavigationStack` or Done button of its own: the host's stack provides
 /// the title bar and the back button.
 public struct HowMercuriusTeachesView: View {
-    public init() {}
+    /// Spec R2 coaching is on: ordinary chats answer first. Off (the
+    /// default, and a rollback) describes the question-first tutoring
+    /// every chat then gets.
+    let answersFirst: Bool
+
+    public init(answersFirst: Bool = false) {
+        self.answersFirst = answersFirst
+    }
+
+    /// The first principle's copy, for either way of teaching.
+    static func firstPrinciple(answersFirst: Bool) -> (title: String, body: String) {
+        if answersFirst {
+            return ("Get the answer, then understand why",
+                    "Mercurius gives you the answer with a short reason, then asks one quick question about it. Answer it, skip it or ask something else. To work it out yourself first, choose Guide me first at the top of the chat.")
+        }
+        return ("Critical thinking over answers",
+                "Mercurius asks questions back before it answers. The goal is for you to learn about AI, not just from it.")
+    }
+
+    /// The third principle's copy. The Mac's Help window keeps the longer page.
+    #if os(macOS)
+    private static let homework = "Ask Mercurius to write your essay and it will redirect you to the thinking behind the task. The tutor's job is to identify what's hard and work on that with you."
+    #else
+    private static let homework = "Ask Mercurius to write your essay and it takes you back to the thinking behind it. Then it works on the hard part with you."
+    #endif
 
     public var body: some View {
         ScrollView {
@@ -19,8 +43,8 @@ public struct HowMercuriusTeachesView: View {
 
                 principle(
                     number: "01",
-                    title: "Critical thinking over answers",
-                    body: "Mercurius uses the Socratic method by default — it asks questions back before answering. The goal is for you to learn about AI, not just from it."
+                    title: Self.firstPrinciple(answersFirst: answersFirst).title,
+                    body: Self.firstPrinciple(answersFirst: answersFirst).body
                 )
                 principle(
                     number: "02",
@@ -30,10 +54,12 @@ public struct HowMercuriusTeachesView: View {
                 principle(
                     number: "03",
                     title: "Not a homework machine",
-                    body: "Ask Mercurius to write your essay and it will redirect you to the thinking behind the task. The tutor's job is to identify what's hard and work on that with you."
+                    body: Self.homework
                 )
 
+                #if os(macOS)
                 note
+                #endif
             }
             .padding(.horizontal, BrandSpacing.xl)
             .padding(.vertical, BrandSpacing.xl)
@@ -58,10 +84,12 @@ public struct HowMercuriusTeachesView: View {
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
 
+            #if os(macOS)
             Text("Three principles shape every response you'll see.")
                 .font(BrandFont.body)
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            #endif
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -91,12 +119,14 @@ public struct HowMercuriusTeachesView: View {
         .accessibilityLabel("\(title). \(body)")
     }
 
+    #if os(macOS)
     private var note: some View {
         Text("Learn AI effectively, ethically, and intelligently.")
             .font(BrandFont.caption)
             .foregroundStyle(BrandColor.textSecondary)
             .padding(.top, BrandSpacing.lg)
     }
+    #endif
 }
 
 #Preview("Light") {

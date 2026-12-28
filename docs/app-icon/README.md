@@ -1,15 +1,13 @@
 # App icon
 
-The iPhone, iPad and Mac app icon is direction **C, "Face"**: Merc's winged head on
-navy, with sparkles. It's the "App icon" on the Primary logo board of the Claude
-Design canvas "Mercurius Logo" (also Icons.dc.html, direction C), and the same art
-as the website's `marketing/assets/brand/mercurius-app-icon.svg`.
+The iPhone, iPad and Mac app icon is Merc's face, winking, on navy: the art the
+founder supplied on 2026-12-23. It replaces direction C, "Face" (2.3.1 to 2.3.2).
 
-- `mercurius-app-icon-ios.svg` is the iOS master: the website SVG without its
-  230 px corner clip, because iOS applies its own mask and needs a full-bleed,
-  opaque 1024 × 1024 image.
-- `ios/Mercurius/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png` is that
-  SVG rendered at 1024 px (headless Chrome), saved as RGB with no alpha.
+- `ios/Mercurius/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png` is the
+  master: 1024 × 1024, full-bleed, RGB with no alpha, because iOS applies its own
+  mask. There is no vector version of it yet.
+- `mercurius-app-icon-ios.svg` is the previous icon's master, kept for reference. The
+  website still uses that art (`marketing/assets/brand/mercurius-app-icon.svg`).
 - The Mac set comes from that PNG, on Apple's macOS grid (824 px plate, 185 px
   radius, soft shadow). From `ios/`:
 

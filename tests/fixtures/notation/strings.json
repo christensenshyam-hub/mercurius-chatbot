@@ -1,0 +1,18 @@
+{
+  "description": "The notation contract's shared strings (docs/r2-fixes/NOTATION.md). `raw` is how a model or a student might write it, `text` is the contract. The server test checks normalizeNotation(raw) === text; the app draws `text` on every surface for the pass 4 screenshots. Invented content.",
+  "strings": [
+    { "id": "simple-fraction", "kind": "fraction", "raw": "\\frac{3}{4} of 80 is 60.", "text": "3/4 of 80 is 60." },
+    { "id": "algebraic-fraction", "kind": "fraction", "raw": "$y = \\frac{x + 1}{2x}$", "text": "y = (x + 1)/(2x)" },
+    { "id": "quadratic-formula", "kind": "fraction", "raw": "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", "text": "x = (−b ± √(b² − 4ac))/(2a)" },
+    { "id": "polynomial", "kind": "exponent", "raw": "x^2 - 5x + 6 = 0", "text": "x² − 5x + 6 = 0" },
+    { "id": "scientific", "kind": "exponent", "raw": "6.02 x 10^23 atoms and 1.5 \\times 10^{-3} m", "text": "6.02 × 10²³ atoms and 1.5 × 10⁻³ m" },
+    { "id": "exponent-rule", "kind": "exponent", "raw": "a^m * a^n = a^(m+n), and x^(1/2) = sqrt(x)", "text": "aᵐ × aⁿ = aᵐ⁺ⁿ, and x^(1/2) = √x" },
+    { "id": "power-product", "kind": "exponent", "raw": "3x^2y^3 + 5 and 2^3^2", "text": "3x²y³ + 5 and 2^(3^2)" },
+    { "id": "units", "kind": "exponent", "raw": "a = 4 m/s^2, so F = 1200 kg \\cdot 4 m/s^2 = 4800 N", "text": "a = 4 m/s², so F = 1200 kg · 4 m/s² = 4800 N" },
+    { "id": "glucose", "kind": "formula", "raw": "6CO2 + 6H2O -> C6H12O6 + 6O2", "text": "6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂" },
+    { "id": "ammonia", "kind": "formula", "raw": "N_2 + 3H_2 \\rightleftharpoons 2NH_3", "text": "N₂ + 3H₂ ⇌ 2NH₃" },
+    { "id": "simple-ions", "kind": "ion", "raw": "Na+ + Cl- -> NaCl", "text": "Na⁺ + Cl⁻ → NaCl" },
+    { "id": "polyatomic-ions", "kind": "ion", "raw": "Ca^2+ and SO4^2- make CaSO4; NH4+ keeps its charge.", "text": "Ca²⁺ and SO₄²⁻ make CaSO₄; NH₄⁺ keeps its charge." },
+    { "id": "derivation", "kind": "derivation", "raw": "3x + 7 = 22\n3x = 22 - 7\n3x = 15\nx = 15/3 = 5", "text": "3x + 7 = 22\n\n3x = 22 − 7\n\n3x = 15\n\nx = 15/3 = 5" }
+  ]
+}

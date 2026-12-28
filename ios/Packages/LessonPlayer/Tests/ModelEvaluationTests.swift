@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import Testing
 @testable import LessonPlayer
@@ -31,6 +32,7 @@ struct ModelEvaluationTests {
                 return outcome
             },
             lessonCompleted: { _, c in rec.completions.append(c) },
+            practiceGame: PracticeGameOffer(title: "Play", detail: "") {},
             exit: { _ in },
             record: { rec.events.append($0.name + ($0.fields["error"].map { ":" + $0 } ?? "")) }
         )
@@ -54,6 +56,7 @@ struct ModelEvaluationTests {
         #expect(m.record.lastSubmission?.status == .graded(.correct))
         m.send(.advance(from: "transfer"))
         #expect(rec.completions.count == 1)
+        #expect(m.practiceGame != nil)
         #expect(rec.requests.first == EvaluationRequest(lessonId: "u1_l3", contentVersion: 1, stepId: "transfer",
                                                       rubricId: "u1_l3.transfer.v1", text: "I'd hold off and look for the study."))
     }
@@ -118,8 +121,34 @@ struct ModelEvaluationTests {
         await settle(m)
         #expect(m.record.lastSubmission?.status == .ungraded(.support))
         #expect(m.showsCrisisSupport)
+        #expect(m.practiceGame == nil, "no game for the rest of this attempt")
         #expect(rec.completions.isEmpty)
-        #expect(!rec.events.contains { $0.hasPrefix("lesson_error") })
+        #expect(rec.events == ["lesson_start", "step_viewed"], "no event from the turn")
+        #expect(m.announcement != nil, "the screen still says what happened")
+    }
+
+    @Test("A crisis in a practice message records nothing either; an answered one records both events")
+    func practiceEvents() async {
+        func play(_ outcome: PracticeOutcome) async -> (LessonPlayerModel, [LessonPlayerEvent]) {
+            var events: [LessonPlayerEvent] = []
+            let lesson = LessonCatalog.b1_l1_v1
+            var machine = LessonMachine(content: lesson, attempt: LessonAttempt(lesson: lesson, now: Fixture.t0))!
+            while machine.currentStep.activity?.isDeterministic != false { machine.passCurrent() }
+            let host = LessonPlayerHost(saveAttempt: { _ in }, evaluate: { _ in .failed(.offline) },
+                                        lessonCompleted: { _, _ in }, practice: { _ in outcome },
+                                        exit: { _ in }, record: { events.append($0) })
+            let m = LessonPlayerModel(machine: machine, host: host, resumed: false)
+            submit(m, "an invented message")
+            await settle(m)
+            return (m, events)
+        }
+        let (crisis, crisisEvents) = await play(.failed(.support))
+        #expect(crisis.showsCrisisSupport)
+        #expect(crisisEvents.map(\.name) == ["lesson_start", "step_viewed"])
+        let (_, events) = await play(.replied("I'm Merc, an AI."))
+        #expect(events.map(\.name) == ["lesson_start", "step_viewed", "answer_submitted", "feedback_shown"])
+        let (_, offline) = await play(.failed(.offline))
+        #expect(offline.map(\.name).prefix(4) == ["lesson_start", "step_viewed", "answer_submitted", "feedback_shown"])
     }
 
     @Test("Retry after a failure can succeed, and only then does the lesson complete")

@@ -226,11 +226,6 @@ struct PhotoAllowanceTests {
         #expect(MessageListView.offersExplainMore(phase: model.phase, messages: model.messages),
                 "Explain more is still offered on the reply it was offered on before")
         #expect(model.photoLimitNotice != nil, "the notice still shows over the field")
-        #expect(!ChatView.earnsEncouragement(from: .sending, to: model.phase, messages: model.messages,
-                                             photoLimitNotice: model.photoLimitNotice),
-                "no encouraging beat: no reply came")
-        #expect(ChatView.earnsEncouragement(from: .sending, to: .idle, messages: model.messages, photoLimitNotice: nil),
-                "a reply landing here would earn one")
 
         model.explainMore()
         #expect(model.phase == .sending)

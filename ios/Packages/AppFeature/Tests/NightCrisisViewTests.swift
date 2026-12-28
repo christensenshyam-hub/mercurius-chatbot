@@ -30,6 +30,7 @@ struct NightCrisisViewTests {
     /// Night's decoration and Merc: none of these may appear in the view.
     static let decoration = [
         "NightCanvas", "nightLit", "nightWash", "NightMercLamp", "MercMascot", "Merc(",
+        "CastView", "CastBadge", "CastLabel", "CastFigure", "MercStage", "MercView",
         "Gradient", "nightFont", "NightType", "NightStarField", "NightHeroSurface", "nightChrome",
         "glassEffect", "NightPrimaryButton", "NightSecondaryButton", ".animation(", "withAnimation",
     ]
@@ -41,6 +42,17 @@ struct NightCrisisViewTests {
         #expect(view.contains("struct MacCrisisNumbers"))
         for word in Self.decoration {
             #expect(!view.contains(word), "CrisisSupportView.swift uses \(word)")
+        }
+    }
+
+    @Test("The chat's help card is as plain, and uses the same links")
+    func chatCard() throws {
+        let card = Self.code(try Self.source("DesignSystem/Sources/CrisisResourcesCard.swift"))
+        #expect(card.contains("struct CrisisResourcesCard"))
+        #expect(card.contains("CrisisResourceLinks()"))
+        #expect(card.contains("MacCrisisNumbers()"))
+        for word in Self.decoration + ["tel:", "sms:", "Button("] {
+            #expect(!card.contains(word), "CrisisResourcesCard.swift uses \(word)")
         }
     }
 

@@ -107,4 +107,19 @@ describe('productDay', () => {
     assert.equal(productDay.daysEndingAt(t, 0).length, 1, 'at least the day itself');
     assert.equal(productDay.daysEndingAt(t, 'x').length, 1);
   });
+
+  test('the month: its key, its first instant and its end, across DST and a year end', () => {
+    withTz('America/Chicago');
+    for (const [now, key, start, end] of [
+      ['2026-11-20T18:00:00Z', '2026-11', '2026-11-01T05:00:00.000Z', '2026-12-01T06:00:00Z'],
+      ['2026-12-01T05:59:59Z', '2026-11', '2026-11-01T05:00:00.000Z', '2026-12-01T06:00:00Z'],
+      ['2026-12-01T06:00:00Z', '2026-12', '2026-12-01T06:00:00.000Z', '2027-01-01T06:00:00Z'],
+      ['2027-03-31T18:00:00Z', '2027-03', '2027-03-01T06:00:00.000Z', '2027-04-01T05:00:00Z'],
+    ]) {
+      const t = Date.parse(now);
+      assert.equal(productDay.monthKey(t), key, now);
+      assert.equal(iso(productDay.startOfMonthMs(t)), start, now);
+      assert.equal(productDay.secondsUntilNextMonth(t), (Date.parse(end) - t) / 1000, now);
+    }
+  });
 });

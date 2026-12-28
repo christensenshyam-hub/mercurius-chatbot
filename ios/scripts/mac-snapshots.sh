@@ -193,6 +193,8 @@ run() {
     gate-age)        window_shot "$1" "${GATE[@]}" -GateStep age -MacSnapshotDumpControls YES ;;
     gate-consent)    window_shot "$1" "${GATE[@]}" -GateStep disclosure -MacSnapshotDumpControls YES ;;
     gate-limits)     window_shot "$1" "${GATE[@]}" -GateStep limits ;;
+    # The two-screen flow's second screen (gate-age is its first).
+    gate-welcome)    window_shot "$1" "${GATE[@]}" -GateStep welcome ;;
     gate-paused)     window_shot "$1" "${GATE[@]}" -GateStep paused ;;
     gate-under13)    window_shot "$1" "${GATE[@]}" -GateStep underThirteen ;;
     gate-path)       window_shot "$1" "${GATE[@]}" -GateStep path ;;

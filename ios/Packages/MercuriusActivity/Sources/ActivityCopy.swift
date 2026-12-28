@@ -11,8 +11,9 @@ extension LearningActivityAttributes.ContentState {
 
     func headline(for phase: Phase) -> String {
         switch phase {
-        case .active:    return ActivityMetaCopy.activeHeadline(weekDone: weekDone, lessonsDone: lessonsDone)
-        case .completed: return "Streak banked"
+        case .active:    return ActivityMetaCopy.activeHeadline(weekDone: weekDone, lessonsDone: lessonsDone,
+                                                                    hasStudyDays: studyDays != nil)
+        case .completed: return ActivityMetaCopy.completedHeadline(hasStudyDays: studyDays != nil)
         case .stale:     return "Still there?"
         case .error:     return "Can't sync"
         }

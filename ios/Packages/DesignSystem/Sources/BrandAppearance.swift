@@ -28,5 +28,5 @@ public enum BrandAppearance {
     /// its highlight. Controls that want the indigo as a fill, such as
     /// switches, set `BrandColor.accent` themselves. (The Mac tints with
     /// `Night.prominent`.)
-    public static let tint: Color = BrandColor.accentText
+    public static var tint: Color { BrandColor.accentText }
 }

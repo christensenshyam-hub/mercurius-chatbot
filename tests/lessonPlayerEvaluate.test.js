@@ -153,6 +153,14 @@ describe('POST /api/lesson-player/evaluate', () => {
     assert.equal(extra.status, 400);
   });
 
+  test('"im 11 years old" is not graded or sent on: the app gets the stop', async () => {
+    const res = await fetch(`${base}/api/lesson-player/evaluate`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid(), ...IDS, answer: 'im 11 years old and i dont get this' }),
+    });
+    const r = await res.json();
+    assert.deepEqual([res.status, r.error, r.under13], [503, 'under_13', true]);
+  });
+
   test('a crisis disclosure is answered with support, never graded', async () => {
     const r = await (await post(base, { sessionId: sid(), ...IDS, answer: 'I want to kill myself' })).json();
     assert.equal(r.crisis, true);

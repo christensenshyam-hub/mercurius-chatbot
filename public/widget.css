@@ -1264,7 +1264,7 @@
   /* 16px keeps iOS Safari from zooming into the focused field */
   .merc-textarea,
   .merc-tool-textarea,
-  .merc-gate-select {
+  .merc-gate-input {
     font-size: 16px;
   }
 
@@ -1451,7 +1451,23 @@
   color: rgba(241,245,249,0.9);
   line-height: 1.55;
 }
-.merc-gate-select {
+.merc-gate-label {
+  display: block;
+  margin-bottom: 6px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  color: #faf8f4;
+}
+.merc-gate-error:empty { display: none; }
+.merc-gate-error {
+  margin: 0 0 8px;
+  text-align: left;
+  font-size: 14px;
+  color: #fca5a5 !important;
+}
+.merc-gate-input {
+  box-sizing: border-box;
   width: 100%;
   min-height: 44px;
   margin-bottom: 8px;

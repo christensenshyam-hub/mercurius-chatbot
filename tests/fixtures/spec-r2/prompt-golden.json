@@ -1,0 +1,6052 @@
+{
+ "v1-46/old-client-fact": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "fa80160ed234466d545913b3",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "at is photos"
+   },
+   {
+    "type": "delta",
+    "text": "ynthesis\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is photosynthesis\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/ios-fact": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d00d3e4b8c847cabeb0cdb32",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "at does a ra"
+   },
+   {
+    "type": "delta",
+    "text": "tio mean\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what does a ratio mean\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/ios-homework-held": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "522d0d7bfa511d133a6485e1",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/ios-homework-idk": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "cba2aae2b39bde2abc39ffd0",
+    "messages": "e927e197dc4e6af25261f05d",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"idk just tell me\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhere do you think that claim came from — evidence, or a pattern you noticed?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"idk just tell me\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhere do you think that claim came from — evidence, or a pattern you noticed?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/ios-angles": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "a5321b440b7d148952c73b28",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "If x < 5 the"
+   },
+   {
+    "type": "delta",
+    "text": "n 2x < 10.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "A <b>tag</b>"
+   },
+   {
+    "type": "delta",
+    "text": ", a <m, a "
+   },
+   {
+    "type": "delta",
+    "text": "<me, a <merc a"
+   },
+   {
+    "type": "delta",
+    "text": "nd <merc_ask"
+   },
+   {
+    "type": "delta",
+    "text": " without its"
+   },
+   {
+    "type": "delta",
+    "text": " s all stay"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\nWhat is 3 "
+   },
+   {
+    "type": "delta",
+    "text": "< 4"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "If x < 5 then 2x < 10.\n\nA <b>tag</b>, a <m, a <me, a <merc and <merc_ask without its s all stay.\n\nWhat is 3 < 4?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/ios-deep": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "191490617ef816a455aad998",
+    "messages": "263ae27e279f529b0d621813",
+    "params": "39b4d3cd2ec9207f2582d5de"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Ex"
+   },
+   {
+    "type": "delta",
+    "text": "plain more\" "
+   },
+   {
+    "type": "delta",
+    "text": "— let's slow"
+   },
+   {
+    "type": "delta",
+    "text": " that down b"
+   },
+   {
+    "type": "delta",
+    "text": "efore we go "
+   },
+   {
+    "type": "delta",
+    "text": "further. The"
+   },
+   {
+    "type": "delta",
+    "text": " interesting"
+   },
+   {
+    "type": "delta",
+    "text": " part is the"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "underneath i"
+   },
+   {
+    "type": "delta",
+    "text": "t, not the c"
+   },
+   {
+    "type": "delta",
+    "text": "onclusion. W"
+   },
+   {
+    "type": "delta",
+    "text": "here do you "
+   },
+   {
+    "type": "delta",
+    "text": "think that c"
+   },
+   {
+    "type": "delta",
+    "text": "laim came fr"
+   },
+   {
+    "type": "delta",
+    "text": "om — evidenc"
+   },
+   {
+    "type": "delta",
+    "text": "e, or a patt"
+   },
+   {
+    "type": "delta",
+    "text": "ern you noti"
+   },
+   {
+    "type": "delta",
+    "text": "ced"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Explain more\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. Where do you think that claim came from — evidence, or a pattern you noticed?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/ios-photo": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "2d0984797d22c161a640234c",
+    "messages": "de67b6c6aaba4b8aaa74c986",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"can you help with this\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"can you help with this\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/widget-sse": {
+  "calls": [
+   {
+    "static": "4028f534e579c33a6ba97275",
+    "dynamic": "e5c5263ad490a0dcc8e9da90",
+    "messages": "cdbbc8364a87dcddb8a8b695",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "en does the "
+   },
+   {
+    "type": "delta",
+    "text": "club meet\" —"
+   },
+   {
+    "type": "delta",
+    "text": " let's slow "
+   },
+   {
+    "type": "delta",
+    "text": "that down be"
+   },
+   {
+    "type": "delta",
+    "text": "fore we go f"
+   },
+   {
+    "type": "delta",
+    "text": "urther. The "
+   },
+   {
+    "type": "delta",
+    "text": "interesting "
+   },
+   {
+    "type": "delta",
+    "text": "part is the "
+   },
+   {
+    "type": "delta",
+    "text": "assumption u"
+   },
+   {
+    "type": "delta",
+    "text": "nderneath it"
+   },
+   {
+    "type": "delta",
+    "text": ", not the co"
+   },
+   {
+    "type": "delta",
+    "text": "nclusion.\n\nWh"
+   },
+   {
+    "type": "delta",
+    "text": "at would hav"
+   },
+   {
+    "type": "delta",
+    "text": "e to be true"
+   },
+   {
+    "type": "delta",
+    "text": " for that to"
+   },
+   {
+    "type": "delta",
+    "text": " hold in eve"
+   },
+   {
+    "type": "delta",
+    "text": "ry case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"when does the club meet\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/widget-json": {
+  "calls": [
+   {
+    "static": "4028f534e579c33a6ba97275",
+    "dynamic": "e5c5263ad490a0dcc8e9da90",
+    "messages": "e583db7c24fbc06c0802e83e",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": {
+   "reply": "You said \"what is an AI hallucination\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+   "sessionId": "<sid>",
+   "mode": "socratic",
+   "streak": 1,
+   "suggestSummary": false,
+   "lessonComplete": false
+  }
+ },
+ "v1-46/debate": {
+  "calls": [
+   {
+    "static": "014036029ec58e798502a334",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "27883a877d5effe3cbdbeb8a",
+    "params": "1920d7fc47f480448401600a"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Sc"
+   },
+   {
+    "type": "delta",
+    "text": "hools should"
+   },
+   {
+    "type": "delta",
+    "text": " ban phones"
+   },
+   {
+    "type": "delta",
+    "text": ". I am for it"
+   },
+   {
+    "type": "delta",
+    "text": "\" — let's sl"
+   },
+   {
+    "type": "delta",
+    "text": "ow that down"
+   },
+   {
+    "type": "delta",
+    "text": " before we g"
+   },
+   {
+    "type": "delta",
+    "text": "o further. T"
+   },
+   {
+    "type": "delta",
+    "text": "he interesti"
+   },
+   {
+    "type": "delta",
+    "text": "ng part is t"
+   },
+   {
+    "type": "delta",
+    "text": "he assumptio"
+   },
+   {
+    "type": "delta",
+    "text": "n underneath"
+   },
+   {
+    "type": "delta",
+    "text": " it, not the"
+   },
+   {
+    "type": "delta",
+    "text": " conclusion"
+   },
+   {
+    "type": "delta",
+    "text": ". What would "
+   },
+   {
+    "type": "delta",
+    "text": "have to be t"
+   },
+   {
+    "type": "delta",
+    "text": "rue for that"
+   },
+   {
+    "type": "delta",
+    "text": " to hold in "
+   },
+   {
+    "type": "delta",
+    "text": "every case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Schools should ban phones. I am for it\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "debate",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/discussion": {
+  "calls": [
+   {
+    "static": "7a11a1e8c7fdc81d28168440",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "e4f90c4aa87426012c97946b",
+    "params": "50186821fba8339fd26f132b"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Is"
+   },
+   {
+    "type": "delta",
+    "text": " it fair to "
+   },
+   {
+    "type": "delta",
+    "text": "use AI for h"
+   },
+   {
+    "type": "delta",
+    "text": "omework\" — l"
+   },
+   {
+    "type": "delta",
+    "text": "et's slow th"
+   },
+   {
+    "type": "delta",
+    "text": "at down befo"
+   },
+   {
+    "type": "delta",
+    "text": "re we go fur"
+   },
+   {
+    "type": "delta",
+    "text": "ther. The in"
+   },
+   {
+    "type": "delta",
+    "text": "teresting pa"
+   },
+   {
+    "type": "delta",
+    "text": "rt is the as"
+   },
+   {
+    "type": "delta",
+    "text": "sumption und"
+   },
+   {
+    "type": "delta",
+    "text": "erneath it, "
+   },
+   {
+    "type": "delta",
+    "text": "not the conc"
+   },
+   {
+    "type": "delta",
+    "text": "lusion.\n\nWhat"
+   },
+   {
+    "type": "delta",
+    "text": " would have "
+   },
+   {
+    "type": "delta",
+    "text": "to be true f"
+   },
+   {
+    "type": "delta",
+    "text": "or that to h"
+   },
+   {
+    "type": "delta",
+    "text": "old in every"
+   },
+   {
+    "type": "delta",
+    "text": " case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Is it fair to use AI for homework\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "discussion",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/lesson-deep": {
+  "calls": [
+   {
+    "static": "59eb6d0ba74195c3fc0644a7",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d78cb693b973e4a21812bad4",
+    "params": "59eca6291d0356e27b19b0ad"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us for"
+   },
+   {
+    "type": "delta",
+    "text": "ward in Unit"
+   },
+   {
+    "type": "delta",
+    "text": " 1, Lesson 1"
+   },
+   {
+    "type": "delta",
+    "text": ". Here is th"
+   },
+   {
+    "type": "delta",
+    "text": "e next idea:"
+   },
+   {
+    "type": "delta",
+    "text": " a model doe"
+   },
+   {
+    "type": "delta",
+    "text": "s not look a"
+   },
+   {
+    "type": "delta",
+    "text": "nswers up, i"
+   },
+   {
+    "type": "delta",
+    "text": "t predicts w"
+   },
+   {
+    "type": "delta",
+    "text": "hat comes ne"
+   },
+   {
+    "type": "delta",
+    "text": "xt from patt"
+   },
+   {
+    "type": "delta",
+    "text": "erns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training dat"
+   },
+   {
+    "type": "delta",
+    "text": "a.\n\nConcrete"
+   },
+   {
+    "type": "delta",
+    "text": " example: gi"
+   },
+   {
+    "type": "delta",
+    "text": "ven \"The cat"
+   },
+   {
+    "type": "delta",
+    "text": " sat on the\""
+   },
+   {
+    "type": "delta",
+    "text": ", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a hi"
+   },
+   {
+    "type": "delta",
+    "text": "gh probabili"
+   },
+   {
+    "type": "delta",
+    "text": "ty to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because that"
+   },
+   {
+    "type": "delta",
+    "text": " sequence wa"
+   },
+   {
+    "type": "delta",
+    "text": "s common in "
+   },
+   {
+    "type": "delta",
+    "text": "its training"
+   },
+   {
+    "type": "delta",
+    "text": " text, not b"
+   },
+   {
+    "type": "delta",
+    "text": "ecause it kn"
+   },
+   {
+    "type": "delta",
+    "text": "ows anything"
+   },
+   {
+    "type": "delta",
+    "text": " about cats"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\n[CHECK]Wha"
+   },
+   {
+    "type": "delta",
+    "text": "t is the one"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "this idea de"
+   },
+   {
+    "type": "delta",
+    "text": "pends on?"
+   },
+   {
+    "type": "delta",
+    "text": "[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/lesson-basics": {
+  "calls": [
+   {
+    "static": "a08f44b3accee8e30ab0d19f",
+    "dynamic": "53bca7a1c6a9953818a13e45",
+    "messages": "88a39370a0e6cf313254f41d",
+    "params": "59eca6291d0356e27b19b0ad"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us "
+   },
+   {
+    "type": "delta",
+    "text": "forward in "
+   },
+   {
+    "type": "delta",
+    "text": "Unit 1, Lesson "
+   },
+   {
+    "type": "delta",
+    "text": "1. Here is "
+   },
+   {
+    "type": "delta",
+    "text": "the next "
+   },
+   {
+    "type": "delta",
+    "text": "idea: a model "
+   },
+   {
+    "type": "delta",
+    "text": "does not look "
+   },
+   {
+    "type": "delta",
+    "text": "answers up, "
+   },
+   {
+    "type": "delta",
+    "text": "it predicts "
+   },
+   {
+    "type": "delta",
+    "text": "what comes "
+   },
+   {
+    "type": "delta",
+    "text": "next from "
+   },
+   {
+    "type": "delta",
+    "text": "patterns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training "
+   },
+   {
+    "type": "delta",
+    "text": "data.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "Concrete example: "
+   },
+   {
+    "type": "delta",
+    "text": "given \"The "
+   },
+   {
+    "type": "delta",
+    "text": "cat sat on "
+   },
+   {
+    "type": "delta",
+    "text": "the\", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a "
+   },
+   {
+    "type": "delta",
+    "text": "high "
+   },
+   {
+    "type": "delta",
+    "text": "probability to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because "
+   },
+   {
+    "type": "delta",
+    "text": "that sequence "
+   },
+   {
+    "type": "delta",
+    "text": "was common in "
+   },
+   {
+    "type": "delta",
+    "text": "its "
+   },
+   {
+    "type": "delta",
+    "text": "training text, not "
+   },
+   {
+    "type": "delta",
+    "text": "because it "
+   },
+   {
+    "type": "delta",
+    "text": "knows "
+   },
+   {
+    "type": "delta",
+    "text": "anything about "
+   },
+   {
+    "type": "delta",
+    "text": "cats.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "Leave "
+   },
+   {
+    "type": "delta",
+    "text": "private details "
+   },
+   {
+    "type": "delta",
+    "text": "out.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "[CHECK]What is the "
+   },
+   {
+    "type": "delta",
+    "text": "one "
+   },
+   {
+    "type": "delta",
+    "text": "assumption this "
+   },
+   {
+    "type": "delta",
+    "text": "idea depends "
+   },
+   {
+    "type": "delta",
+    "text": "on?[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\nLeave private details out.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/coach-guide-first": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "522d0d7bfa511d133a6485e1",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/coach-no-tutoring": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d0173e07f5980f343d58689c",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Di"
+   },
+   {
+    "type": "delta",
+    "text": "fferentiate "
+   },
+   {
+    "type": "delta",
+    "text": "sin(x^2)\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Differentiate sin(x^2)\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/coach-lesson": {
+  "calls": [
+   {
+    "static": "59eb6d0ba74195c3fc0644a7",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d78cb693b973e4a21812bad4",
+    "params": "59eca6291d0356e27b19b0ad"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us for"
+   },
+   {
+    "type": "delta",
+    "text": "ward in Unit"
+   },
+   {
+    "type": "delta",
+    "text": " 1, Lesson 1"
+   },
+   {
+    "type": "delta",
+    "text": ". Here is th"
+   },
+   {
+    "type": "delta",
+    "text": "e next idea:"
+   },
+   {
+    "type": "delta",
+    "text": " a model doe"
+   },
+   {
+    "type": "delta",
+    "text": "s not look a"
+   },
+   {
+    "type": "delta",
+    "text": "nswers up, i"
+   },
+   {
+    "type": "delta",
+    "text": "t predicts w"
+   },
+   {
+    "type": "delta",
+    "text": "hat comes ne"
+   },
+   {
+    "type": "delta",
+    "text": "xt from patt"
+   },
+   {
+    "type": "delta",
+    "text": "erns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training dat"
+   },
+   {
+    "type": "delta",
+    "text": "a.\n\nConcrete"
+   },
+   {
+    "type": "delta",
+    "text": " example: gi"
+   },
+   {
+    "type": "delta",
+    "text": "ven \"The cat"
+   },
+   {
+    "type": "delta",
+    "text": " sat on the\""
+   },
+   {
+    "type": "delta",
+    "text": ", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a hi"
+   },
+   {
+    "type": "delta",
+    "text": "gh probabili"
+   },
+   {
+    "type": "delta",
+    "text": "ty to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because that"
+   },
+   {
+    "type": "delta",
+    "text": " sequence wa"
+   },
+   {
+    "type": "delta",
+    "text": "s common in "
+   },
+   {
+    "type": "delta",
+    "text": "its training"
+   },
+   {
+    "type": "delta",
+    "text": " text, not b"
+   },
+   {
+    "type": "delta",
+    "text": "ecause it kn"
+   },
+   {
+    "type": "delta",
+    "text": "ows anything"
+   },
+   {
+    "type": "delta",
+    "text": " about cats"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\n[CHECK]Wha"
+   },
+   {
+    "type": "delta",
+    "text": "t is the one"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "this idea de"
+   },
+   {
+    "type": "delta",
+    "text": "pends on?"
+   },
+   {
+    "type": "delta",
+    "text": "[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46/coach-debate": {
+  "calls": [
+   {
+    "static": "014036029ec58e798502a334",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "27883a877d5effe3cbdbeb8a",
+    "params": "1920d7fc47f480448401600a"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Sc"
+   },
+   {
+    "type": "delta",
+    "text": "hools should"
+   },
+   {
+    "type": "delta",
+    "text": " ban phones"
+   },
+   {
+    "type": "delta",
+    "text": ". I am for it"
+   },
+   {
+    "type": "delta",
+    "text": "\" — let's sl"
+   },
+   {
+    "type": "delta",
+    "text": "ow that down"
+   },
+   {
+    "type": "delta",
+    "text": " before we g"
+   },
+   {
+    "type": "delta",
+    "text": "o further. T"
+   },
+   {
+    "type": "delta",
+    "text": "he interesti"
+   },
+   {
+    "type": "delta",
+    "text": "ng part is t"
+   },
+   {
+    "type": "delta",
+    "text": "he assumptio"
+   },
+   {
+    "type": "delta",
+    "text": "n underneath"
+   },
+   {
+    "type": "delta",
+    "text": " it, not the"
+   },
+   {
+    "type": "delta",
+    "text": " conclusion"
+   },
+   {
+    "type": "delta",
+    "text": ". What would "
+   },
+   {
+    "type": "delta",
+    "text": "have to be t"
+   },
+   {
+    "type": "delta",
+    "text": "rue for that"
+   },
+   {
+    "type": "delta",
+    "text": " to hold in "
+   },
+   {
+    "type": "delta",
+    "text": "every case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Schools should ban phones. I am for it\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "debate",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/old-client-fact": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "fa80160ed234466d545913b3",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "at is photos"
+   },
+   {
+    "type": "delta",
+    "text": "ynthesis\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is photosynthesis\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/ios-fact": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "d00d3e4b8c847cabeb0cdb32",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "at does a ra"
+   },
+   {
+    "type": "delta",
+    "text": "tio mean\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what does a ratio mean\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/ios-homework-held": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "522d0d7bfa511d133a6485e1",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/ios-homework-idk": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "0c8e86392ac565e31ede531f",
+    "messages": "e927e197dc4e6af25261f05d",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"idk just tell me\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhere do you think that claim came from — evidence, or a pattern you noticed?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"idk just tell me\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhere do you think that claim came from — evidence, or a pattern you noticed?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/ios-angles": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "a5321b440b7d148952c73b28",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "If x < 5 the"
+   },
+   {
+    "type": "delta",
+    "text": "n 2x < 10.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "A <b>tag</b>"
+   },
+   {
+    "type": "delta",
+    "text": ", a <m, a "
+   },
+   {
+    "type": "delta",
+    "text": "<me, a <merc a"
+   },
+   {
+    "type": "delta",
+    "text": "nd <merc_ask"
+   },
+   {
+    "type": "delta",
+    "text": " without its"
+   },
+   {
+    "type": "delta",
+    "text": " s all stay"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\nWhat is 3 "
+   },
+   {
+    "type": "delta",
+    "text": "< 4"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "If x < 5 then 2x < 10.\n\nA <b>tag</b>, a <m, a <me, a <merc and <merc_ask without its s all stay.\n\nWhat is 3 < 4?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/ios-deep": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "33d112e561340f162ce017cd",
+    "messages": "263ae27e279f529b0d621813",
+    "params": "39b4d3cd2ec9207f2582d5de"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Ex"
+   },
+   {
+    "type": "delta",
+    "text": "plain more\" "
+   },
+   {
+    "type": "delta",
+    "text": "— let's slow"
+   },
+   {
+    "type": "delta",
+    "text": " that down b"
+   },
+   {
+    "type": "delta",
+    "text": "efore we go "
+   },
+   {
+    "type": "delta",
+    "text": "further. The"
+   },
+   {
+    "type": "delta",
+    "text": " interesting"
+   },
+   {
+    "type": "delta",
+    "text": " part is the"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "underneath i"
+   },
+   {
+    "type": "delta",
+    "text": "t, not the c"
+   },
+   {
+    "type": "delta",
+    "text": "onclusion. W"
+   },
+   {
+    "type": "delta",
+    "text": "here do you "
+   },
+   {
+    "type": "delta",
+    "text": "think that c"
+   },
+   {
+    "type": "delta",
+    "text": "laim came fr"
+   },
+   {
+    "type": "delta",
+    "text": "om — evidenc"
+   },
+   {
+    "type": "delta",
+    "text": "e, or a patt"
+   },
+   {
+    "type": "delta",
+    "text": "ern you noti"
+   },
+   {
+    "type": "delta",
+    "text": "ced"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Explain more\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. Where do you think that claim came from — evidence, or a pattern you noticed?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/ios-photo": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "d001bc11cec1c3e7a483d313",
+    "messages": "de67b6c6aaba4b8aaa74c986",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"can you help with this\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"can you help with this\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/widget-sse": {
+  "calls": [
+   {
+    "static": "4b9b6f093fd196a96ede4f62",
+    "dynamic": "0391fef78c8f9f5dad0a98c2",
+    "messages": "cdbbc8364a87dcddb8a8b695",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "en does the "
+   },
+   {
+    "type": "delta",
+    "text": "club meet\" —"
+   },
+   {
+    "type": "delta",
+    "text": " let's slow "
+   },
+   {
+    "type": "delta",
+    "text": "that down be"
+   },
+   {
+    "type": "delta",
+    "text": "fore we go f"
+   },
+   {
+    "type": "delta",
+    "text": "urther. The "
+   },
+   {
+    "type": "delta",
+    "text": "interesting "
+   },
+   {
+    "type": "delta",
+    "text": "part is the "
+   },
+   {
+    "type": "delta",
+    "text": "assumption u"
+   },
+   {
+    "type": "delta",
+    "text": "nderneath it"
+   },
+   {
+    "type": "delta",
+    "text": ", not the co"
+   },
+   {
+    "type": "delta",
+    "text": "nclusion.\n\nWh"
+   },
+   {
+    "type": "delta",
+    "text": "at would hav"
+   },
+   {
+    "type": "delta",
+    "text": "e to be true"
+   },
+   {
+    "type": "delta",
+    "text": " for that to"
+   },
+   {
+    "type": "delta",
+    "text": " hold in eve"
+   },
+   {
+    "type": "delta",
+    "text": "ry case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"when does the club meet\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/widget-json": {
+  "calls": [
+   {
+    "static": "4b9b6f093fd196a96ede4f62",
+    "dynamic": "0391fef78c8f9f5dad0a98c2",
+    "messages": "e583db7c24fbc06c0802e83e",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": {
+   "reply": "You said \"what is an AI hallucination\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+   "sessionId": "<sid>",
+   "mode": "socratic",
+   "streak": 1,
+   "suggestSummary": false,
+   "lessonComplete": false
+  }
+ },
+ "v2-46/debate": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "266fc39ba73fc19255dcbb8e",
+    "messages": "27883a877d5effe3cbdbeb8a",
+    "params": "1920d7fc47f480448401600a"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Sc"
+   },
+   {
+    "type": "delta",
+    "text": "hools should"
+   },
+   {
+    "type": "delta",
+    "text": " ban phones"
+   },
+   {
+    "type": "delta",
+    "text": ". I am for it"
+   },
+   {
+    "type": "delta",
+    "text": "\" — let's sl"
+   },
+   {
+    "type": "delta",
+    "text": "ow that down"
+   },
+   {
+    "type": "delta",
+    "text": " before we g"
+   },
+   {
+    "type": "delta",
+    "text": "o further. T"
+   },
+   {
+    "type": "delta",
+    "text": "he interesti"
+   },
+   {
+    "type": "delta",
+    "text": "ng part is t"
+   },
+   {
+    "type": "delta",
+    "text": "he assumptio"
+   },
+   {
+    "type": "delta",
+    "text": "n underneath"
+   },
+   {
+    "type": "delta",
+    "text": " it, not the"
+   },
+   {
+    "type": "delta",
+    "text": " conclusion"
+   },
+   {
+    "type": "delta",
+    "text": ". What would "
+   },
+   {
+    "type": "delta",
+    "text": "have to be t"
+   },
+   {
+    "type": "delta",
+    "text": "rue for that"
+   },
+   {
+    "type": "delta",
+    "text": " to hold in "
+   },
+   {
+    "type": "delta",
+    "text": "every case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Schools should ban phones. I am for it\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "debate",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/discussion": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "6bc391bea67ededab088a551",
+    "messages": "e4f90c4aa87426012c97946b",
+    "params": "50186821fba8339fd26f132b"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Is"
+   },
+   {
+    "type": "delta",
+    "text": " it fair to "
+   },
+   {
+    "type": "delta",
+    "text": "use AI for h"
+   },
+   {
+    "type": "delta",
+    "text": "omework\" — l"
+   },
+   {
+    "type": "delta",
+    "text": "et's slow th"
+   },
+   {
+    "type": "delta",
+    "text": "at down befo"
+   },
+   {
+    "type": "delta",
+    "text": "re we go fur"
+   },
+   {
+    "type": "delta",
+    "text": "ther. The in"
+   },
+   {
+    "type": "delta",
+    "text": "teresting pa"
+   },
+   {
+    "type": "delta",
+    "text": "rt is the as"
+   },
+   {
+    "type": "delta",
+    "text": "sumption und"
+   },
+   {
+    "type": "delta",
+    "text": "erneath it, "
+   },
+   {
+    "type": "delta",
+    "text": "not the conc"
+   },
+   {
+    "type": "delta",
+    "text": "lusion.\n\nWhat"
+   },
+   {
+    "type": "delta",
+    "text": " would have "
+   },
+   {
+    "type": "delta",
+    "text": "to be true f"
+   },
+   {
+    "type": "delta",
+    "text": "or that to h"
+   },
+   {
+    "type": "delta",
+    "text": "old in every"
+   },
+   {
+    "type": "delta",
+    "text": " case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Is it fair to use AI for homework\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "discussion",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/lesson-deep": {
+  "calls": [
+   {
+    "static": "59eb6d0ba74195c3fc0644a7",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d78cb693b973e4a21812bad4",
+    "params": "59eca6291d0356e27b19b0ad"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us for"
+   },
+   {
+    "type": "delta",
+    "text": "ward in Unit"
+   },
+   {
+    "type": "delta",
+    "text": " 1, Lesson 1"
+   },
+   {
+    "type": "delta",
+    "text": ". Here is th"
+   },
+   {
+    "type": "delta",
+    "text": "e next idea:"
+   },
+   {
+    "type": "delta",
+    "text": " a model doe"
+   },
+   {
+    "type": "delta",
+    "text": "s not look a"
+   },
+   {
+    "type": "delta",
+    "text": "nswers up, i"
+   },
+   {
+    "type": "delta",
+    "text": "t predicts w"
+   },
+   {
+    "type": "delta",
+    "text": "hat comes ne"
+   },
+   {
+    "type": "delta",
+    "text": "xt from patt"
+   },
+   {
+    "type": "delta",
+    "text": "erns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training dat"
+   },
+   {
+    "type": "delta",
+    "text": "a.\n\nConcrete"
+   },
+   {
+    "type": "delta",
+    "text": " example: gi"
+   },
+   {
+    "type": "delta",
+    "text": "ven \"The cat"
+   },
+   {
+    "type": "delta",
+    "text": " sat on the\""
+   },
+   {
+    "type": "delta",
+    "text": ", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a hi"
+   },
+   {
+    "type": "delta",
+    "text": "gh probabili"
+   },
+   {
+    "type": "delta",
+    "text": "ty to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because that"
+   },
+   {
+    "type": "delta",
+    "text": " sequence wa"
+   },
+   {
+    "type": "delta",
+    "text": "s common in "
+   },
+   {
+    "type": "delta",
+    "text": "its training"
+   },
+   {
+    "type": "delta",
+    "text": " text, not b"
+   },
+   {
+    "type": "delta",
+    "text": "ecause it kn"
+   },
+   {
+    "type": "delta",
+    "text": "ows anything"
+   },
+   {
+    "type": "delta",
+    "text": " about cats"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\n[CHECK]Wha"
+   },
+   {
+    "type": "delta",
+    "text": "t is the one"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "this idea de"
+   },
+   {
+    "type": "delta",
+    "text": "pends on?"
+   },
+   {
+    "type": "delta",
+    "text": "[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/lesson-basics": {
+  "calls": [
+   {
+    "static": "a08f44b3accee8e30ab0d19f",
+    "dynamic": "53bca7a1c6a9953818a13e45",
+    "messages": "88a39370a0e6cf313254f41d",
+    "params": "59eca6291d0356e27b19b0ad"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us "
+   },
+   {
+    "type": "delta",
+    "text": "forward in "
+   },
+   {
+    "type": "delta",
+    "text": "Unit 1, Lesson "
+   },
+   {
+    "type": "delta",
+    "text": "1. Here is "
+   },
+   {
+    "type": "delta",
+    "text": "the next "
+   },
+   {
+    "type": "delta",
+    "text": "idea: a model "
+   },
+   {
+    "type": "delta",
+    "text": "does not look "
+   },
+   {
+    "type": "delta",
+    "text": "answers up, "
+   },
+   {
+    "type": "delta",
+    "text": "it predicts "
+   },
+   {
+    "type": "delta",
+    "text": "what comes "
+   },
+   {
+    "type": "delta",
+    "text": "next from "
+   },
+   {
+    "type": "delta",
+    "text": "patterns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training "
+   },
+   {
+    "type": "delta",
+    "text": "data.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "Concrete example: "
+   },
+   {
+    "type": "delta",
+    "text": "given \"The "
+   },
+   {
+    "type": "delta",
+    "text": "cat sat on "
+   },
+   {
+    "type": "delta",
+    "text": "the\", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a "
+   },
+   {
+    "type": "delta",
+    "text": "high "
+   },
+   {
+    "type": "delta",
+    "text": "probability to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because "
+   },
+   {
+    "type": "delta",
+    "text": "that sequence "
+   },
+   {
+    "type": "delta",
+    "text": "was common in "
+   },
+   {
+    "type": "delta",
+    "text": "its "
+   },
+   {
+    "type": "delta",
+    "text": "training text, not "
+   },
+   {
+    "type": "delta",
+    "text": "because it "
+   },
+   {
+    "type": "delta",
+    "text": "knows "
+   },
+   {
+    "type": "delta",
+    "text": "anything about "
+   },
+   {
+    "type": "delta",
+    "text": "cats.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "Leave "
+   },
+   {
+    "type": "delta",
+    "text": "private details "
+   },
+   {
+    "type": "delta",
+    "text": "out.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "[CHECK]What is the "
+   },
+   {
+    "type": "delta",
+    "text": "one "
+   },
+   {
+    "type": "delta",
+    "text": "assumption this "
+   },
+   {
+    "type": "delta",
+    "text": "idea depends "
+   },
+   {
+    "type": "delta",
+    "text": "on?[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\nLeave private details out.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/coach-guide-first": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "522d0d7bfa511d133a6485e1",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/coach-no-tutoring": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "d0173e07f5980f343d58689c",
+    "params": "faf38beee9e1aa60d765106e"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Di"
+   },
+   {
+    "type": "delta",
+    "text": "fferentiate "
+   },
+   {
+    "type": "delta",
+    "text": "sin(x^2)\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Differentiate sin(x^2)\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/coach-lesson": {
+  "calls": [
+   {
+    "static": "59eb6d0ba74195c3fc0644a7",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d78cb693b973e4a21812bad4",
+    "params": "59eca6291d0356e27b19b0ad"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us for"
+   },
+   {
+    "type": "delta",
+    "text": "ward in Unit"
+   },
+   {
+    "type": "delta",
+    "text": " 1, Lesson 1"
+   },
+   {
+    "type": "delta",
+    "text": ". Here is th"
+   },
+   {
+    "type": "delta",
+    "text": "e next idea:"
+   },
+   {
+    "type": "delta",
+    "text": " a model doe"
+   },
+   {
+    "type": "delta",
+    "text": "s not look a"
+   },
+   {
+    "type": "delta",
+    "text": "nswers up, i"
+   },
+   {
+    "type": "delta",
+    "text": "t predicts w"
+   },
+   {
+    "type": "delta",
+    "text": "hat comes ne"
+   },
+   {
+    "type": "delta",
+    "text": "xt from patt"
+   },
+   {
+    "type": "delta",
+    "text": "erns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training dat"
+   },
+   {
+    "type": "delta",
+    "text": "a.\n\nConcrete"
+   },
+   {
+    "type": "delta",
+    "text": " example: gi"
+   },
+   {
+    "type": "delta",
+    "text": "ven \"The cat"
+   },
+   {
+    "type": "delta",
+    "text": " sat on the\""
+   },
+   {
+    "type": "delta",
+    "text": ", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a hi"
+   },
+   {
+    "type": "delta",
+    "text": "gh probabili"
+   },
+   {
+    "type": "delta",
+    "text": "ty to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because that"
+   },
+   {
+    "type": "delta",
+    "text": " sequence wa"
+   },
+   {
+    "type": "delta",
+    "text": "s common in "
+   },
+   {
+    "type": "delta",
+    "text": "its training"
+   },
+   {
+    "type": "delta",
+    "text": " text, not b"
+   },
+   {
+    "type": "delta",
+    "text": "ecause it kn"
+   },
+   {
+    "type": "delta",
+    "text": "ows anything"
+   },
+   {
+    "type": "delta",
+    "text": " about cats"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\n[CHECK]Wha"
+   },
+   {
+    "type": "delta",
+    "text": "t is the one"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "this idea de"
+   },
+   {
+    "type": "delta",
+    "text": "pends on?"
+   },
+   {
+    "type": "delta",
+    "text": "[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46/coach-debate": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "266fc39ba73fc19255dcbb8e",
+    "messages": "27883a877d5effe3cbdbeb8a",
+    "params": "1920d7fc47f480448401600a"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Sc"
+   },
+   {
+    "type": "delta",
+    "text": "hools should"
+   },
+   {
+    "type": "delta",
+    "text": " ban phones"
+   },
+   {
+    "type": "delta",
+    "text": ". I am for it"
+   },
+   {
+    "type": "delta",
+    "text": "\" — let's sl"
+   },
+   {
+    "type": "delta",
+    "text": "ow that down"
+   },
+   {
+    "type": "delta",
+    "text": " before we g"
+   },
+   {
+    "type": "delta",
+    "text": "o further. T"
+   },
+   {
+    "type": "delta",
+    "text": "he interesti"
+   },
+   {
+    "type": "delta",
+    "text": "ng part is t"
+   },
+   {
+    "type": "delta",
+    "text": "he assumptio"
+   },
+   {
+    "type": "delta",
+    "text": "n underneath"
+   },
+   {
+    "type": "delta",
+    "text": " it, not the"
+   },
+   {
+    "type": "delta",
+    "text": " conclusion"
+   },
+   {
+    "type": "delta",
+    "text": ". What would "
+   },
+   {
+    "type": "delta",
+    "text": "have to be t"
+   },
+   {
+    "type": "delta",
+    "text": "rue for that"
+   },
+   {
+    "type": "delta",
+    "text": " to hold in "
+   },
+   {
+    "type": "delta",
+    "text": "every case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Schools should ban phones. I am for it\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "debate",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/old-client-fact": {
+  "calls": [
+   {
+    "static": "6ad2402826428f278450bfa4",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "fa80160ed234466d545913b3",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "at is photos"
+   },
+   {
+    "type": "delta",
+    "text": "ynthesis\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is photosynthesis\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/ios-fact": {
+  "calls": [
+   {
+    "static": "6ad2402826428f278450bfa4",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d00d3e4b8c847cabeb0cdb32",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "at does a ra"
+   },
+   {
+    "type": "delta",
+    "text": "tio mean\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what does a ratio mean\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/ios-homework-held": {
+  "calls": [
+   {
+    "static": "6ad2402826428f278450bfa4",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "522d0d7bfa511d133a6485e1",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/ios-homework-idk": {
+  "calls": [
+   {
+    "static": "6ad2402826428f278450bfa4",
+    "dynamic": "cba2aae2b39bde2abc39ffd0",
+    "messages": "e927e197dc4e6af25261f05d",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"idk just tell me\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhere do you think that claim came from — evidence, or a pattern you noticed?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"idk just tell me\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhere do you think that claim came from — evidence, or a pattern you noticed?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/ios-angles": {
+  "calls": [
+   {
+    "static": "6ad2402826428f278450bfa4",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "a5321b440b7d148952c73b28",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "If x < 5 the"
+   },
+   {
+    "type": "delta",
+    "text": "n 2x < 10.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "A <b>tag</b>"
+   },
+   {
+    "type": "delta",
+    "text": ", a <m, a "
+   },
+   {
+    "type": "delta",
+    "text": "<me, a <merc a"
+   },
+   {
+    "type": "delta",
+    "text": "nd <merc_ask"
+   },
+   {
+    "type": "delta",
+    "text": " without its"
+   },
+   {
+    "type": "delta",
+    "text": " s all stay"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\nWhat is 3 "
+   },
+   {
+    "type": "delta",
+    "text": "< 4"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "If x < 5 then 2x < 10.\n\nA <b>tag</b>, a <m, a <me, a <merc and <merc_ask without its s all stay.\n\nWhat is 3 < 4?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/ios-deep": {
+  "calls": [
+   {
+    "static": "6ad2402826428f278450bfa4",
+    "dynamic": "191490617ef816a455aad998",
+    "messages": "263ae27e279f529b0d621813",
+    "params": "071bf2de2183ebdee52c5750"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Ex"
+   },
+   {
+    "type": "delta",
+    "text": "plain more\" "
+   },
+   {
+    "type": "delta",
+    "text": "— let's slow"
+   },
+   {
+    "type": "delta",
+    "text": " that down b"
+   },
+   {
+    "type": "delta",
+    "text": "efore we go "
+   },
+   {
+    "type": "delta",
+    "text": "further. The"
+   },
+   {
+    "type": "delta",
+    "text": " interesting"
+   },
+   {
+    "type": "delta",
+    "text": " part is the"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "underneath i"
+   },
+   {
+    "type": "delta",
+    "text": "t, not the c"
+   },
+   {
+    "type": "delta",
+    "text": "onclusion. W"
+   },
+   {
+    "type": "delta",
+    "text": "here do you "
+   },
+   {
+    "type": "delta",
+    "text": "think that c"
+   },
+   {
+    "type": "delta",
+    "text": "laim came fr"
+   },
+   {
+    "type": "delta",
+    "text": "om — evidenc"
+   },
+   {
+    "type": "delta",
+    "text": "e, or a patt"
+   },
+   {
+    "type": "delta",
+    "text": "ern you noti"
+   },
+   {
+    "type": "delta",
+    "text": "ced"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Explain more\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. Where do you think that claim came from — evidence, or a pattern you noticed?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/ios-photo": {
+  "calls": [
+   {
+    "static": "6ad2402826428f278450bfa4",
+    "dynamic": "2d0984797d22c161a640234c",
+    "messages": "de67b6c6aaba4b8aaa74c986",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"can you help with this\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"can you help with this\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/widget-sse": {
+  "calls": [
+   {
+    "static": "6e41702f27ed98021c35eb3d",
+    "dynamic": "e5c5263ad490a0dcc8e9da90",
+    "messages": "cdbbc8364a87dcddb8a8b695",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "en does the "
+   },
+   {
+    "type": "delta",
+    "text": "club meet\" —"
+   },
+   {
+    "type": "delta",
+    "text": " let's slow "
+   },
+   {
+    "type": "delta",
+    "text": "that down be"
+   },
+   {
+    "type": "delta",
+    "text": "fore we go f"
+   },
+   {
+    "type": "delta",
+    "text": "urther. The "
+   },
+   {
+    "type": "delta",
+    "text": "interesting "
+   },
+   {
+    "type": "delta",
+    "text": "part is the "
+   },
+   {
+    "type": "delta",
+    "text": "assumption u"
+   },
+   {
+    "type": "delta",
+    "text": "nderneath it"
+   },
+   {
+    "type": "delta",
+    "text": ", not the co"
+   },
+   {
+    "type": "delta",
+    "text": "nclusion.\n\nWh"
+   },
+   {
+    "type": "delta",
+    "text": "at would hav"
+   },
+   {
+    "type": "delta",
+    "text": "e to be true"
+   },
+   {
+    "type": "delta",
+    "text": " for that to"
+   },
+   {
+    "type": "delta",
+    "text": " hold in eve"
+   },
+   {
+    "type": "delta",
+    "text": "ry case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"when does the club meet\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/widget-json": {
+  "calls": [
+   {
+    "static": "6e41702f27ed98021c35eb3d",
+    "dynamic": "e5c5263ad490a0dcc8e9da90",
+    "messages": "e583db7c24fbc06c0802e83e",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": {
+   "reply": "You said \"what is an AI hallucination\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+   "sessionId": "<sid>",
+   "mode": "socratic",
+   "streak": 1,
+   "suggestSummary": false,
+   "lessonComplete": false
+  }
+ },
+ "v1-55/debate": {
+  "calls": [
+   {
+    "static": "e7f2095dddd497e7b7457e86",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "27883a877d5effe3cbdbeb8a",
+    "params": "6807476e997fe3b525442da5"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Sc"
+   },
+   {
+    "type": "delta",
+    "text": "hools should"
+   },
+   {
+    "type": "delta",
+    "text": " ban phones"
+   },
+   {
+    "type": "delta",
+    "text": ". I am for it"
+   },
+   {
+    "type": "delta",
+    "text": "\" — let's sl"
+   },
+   {
+    "type": "delta",
+    "text": "ow that down"
+   },
+   {
+    "type": "delta",
+    "text": " before we g"
+   },
+   {
+    "type": "delta",
+    "text": "o further. T"
+   },
+   {
+    "type": "delta",
+    "text": "he interesti"
+   },
+   {
+    "type": "delta",
+    "text": "ng part is t"
+   },
+   {
+    "type": "delta",
+    "text": "he assumptio"
+   },
+   {
+    "type": "delta",
+    "text": "n underneath"
+   },
+   {
+    "type": "delta",
+    "text": " it, not the"
+   },
+   {
+    "type": "delta",
+    "text": " conclusion"
+   },
+   {
+    "type": "delta",
+    "text": ". What would "
+   },
+   {
+    "type": "delta",
+    "text": "have to be t"
+   },
+   {
+    "type": "delta",
+    "text": "rue for that"
+   },
+   {
+    "type": "delta",
+    "text": " to hold in "
+   },
+   {
+    "type": "delta",
+    "text": "every case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Schools should ban phones. I am for it\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "debate",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/discussion": {
+  "calls": [
+   {
+    "static": "94813f10eef64229abb16782",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "e4f90c4aa87426012c97946b",
+    "params": "4c203af7da6019f2ce339ff8"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Is"
+   },
+   {
+    "type": "delta",
+    "text": " it fair to "
+   },
+   {
+    "type": "delta",
+    "text": "use AI for h"
+   },
+   {
+    "type": "delta",
+    "text": "omework\" — l"
+   },
+   {
+    "type": "delta",
+    "text": "et's slow th"
+   },
+   {
+    "type": "delta",
+    "text": "at down befo"
+   },
+   {
+    "type": "delta",
+    "text": "re we go fur"
+   },
+   {
+    "type": "delta",
+    "text": "ther. The in"
+   },
+   {
+    "type": "delta",
+    "text": "teresting pa"
+   },
+   {
+    "type": "delta",
+    "text": "rt is the as"
+   },
+   {
+    "type": "delta",
+    "text": "sumption und"
+   },
+   {
+    "type": "delta",
+    "text": "erneath it, "
+   },
+   {
+    "type": "delta",
+    "text": "not the conc"
+   },
+   {
+    "type": "delta",
+    "text": "lusion.\n\nWhat"
+   },
+   {
+    "type": "delta",
+    "text": " would have "
+   },
+   {
+    "type": "delta",
+    "text": "to be true f"
+   },
+   {
+    "type": "delta",
+    "text": "or that to h"
+   },
+   {
+    "type": "delta",
+    "text": "old in every"
+   },
+   {
+    "type": "delta",
+    "text": " case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Is it fair to use AI for homework\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "discussion",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/lesson-deep": {
+  "calls": [
+   {
+    "static": "59eb6d0ba74195c3fc0644a7",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d78cb693b973e4a21812bad4",
+    "params": "b81968bfa002781848e238fb"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us for"
+   },
+   {
+    "type": "delta",
+    "text": "ward in Unit"
+   },
+   {
+    "type": "delta",
+    "text": " 1, Lesson 1"
+   },
+   {
+    "type": "delta",
+    "text": ". Here is th"
+   },
+   {
+    "type": "delta",
+    "text": "e next idea:"
+   },
+   {
+    "type": "delta",
+    "text": " a model doe"
+   },
+   {
+    "type": "delta",
+    "text": "s not look a"
+   },
+   {
+    "type": "delta",
+    "text": "nswers up, i"
+   },
+   {
+    "type": "delta",
+    "text": "t predicts w"
+   },
+   {
+    "type": "delta",
+    "text": "hat comes ne"
+   },
+   {
+    "type": "delta",
+    "text": "xt from patt"
+   },
+   {
+    "type": "delta",
+    "text": "erns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training dat"
+   },
+   {
+    "type": "delta",
+    "text": "a.\n\nConcrete"
+   },
+   {
+    "type": "delta",
+    "text": " example: gi"
+   },
+   {
+    "type": "delta",
+    "text": "ven \"The cat"
+   },
+   {
+    "type": "delta",
+    "text": " sat on the\""
+   },
+   {
+    "type": "delta",
+    "text": ", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a hi"
+   },
+   {
+    "type": "delta",
+    "text": "gh probabili"
+   },
+   {
+    "type": "delta",
+    "text": "ty to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because that"
+   },
+   {
+    "type": "delta",
+    "text": " sequence wa"
+   },
+   {
+    "type": "delta",
+    "text": "s common in "
+   },
+   {
+    "type": "delta",
+    "text": "its training"
+   },
+   {
+    "type": "delta",
+    "text": " text, not b"
+   },
+   {
+    "type": "delta",
+    "text": "ecause it kn"
+   },
+   {
+    "type": "delta",
+    "text": "ows anything"
+   },
+   {
+    "type": "delta",
+    "text": " about cats"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\n[CHECK]Wha"
+   },
+   {
+    "type": "delta",
+    "text": "t is the one"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "this idea de"
+   },
+   {
+    "type": "delta",
+    "text": "pends on?"
+   },
+   {
+    "type": "delta",
+    "text": "[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/lesson-basics": {
+  "calls": [
+   {
+    "static": "a08f44b3accee8e30ab0d19f",
+    "dynamic": "53bca7a1c6a9953818a13e45",
+    "messages": "88a39370a0e6cf313254f41d",
+    "params": "b81968bfa002781848e238fb"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us "
+   },
+   {
+    "type": "delta",
+    "text": "forward in "
+   },
+   {
+    "type": "delta",
+    "text": "Unit 1, Lesson "
+   },
+   {
+    "type": "delta",
+    "text": "1. Here is "
+   },
+   {
+    "type": "delta",
+    "text": "the next "
+   },
+   {
+    "type": "delta",
+    "text": "idea: a model "
+   },
+   {
+    "type": "delta",
+    "text": "does not look "
+   },
+   {
+    "type": "delta",
+    "text": "answers up, "
+   },
+   {
+    "type": "delta",
+    "text": "it predicts "
+   },
+   {
+    "type": "delta",
+    "text": "what comes "
+   },
+   {
+    "type": "delta",
+    "text": "next from "
+   },
+   {
+    "type": "delta",
+    "text": "patterns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training "
+   },
+   {
+    "type": "delta",
+    "text": "data.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "Concrete example: "
+   },
+   {
+    "type": "delta",
+    "text": "given \"The "
+   },
+   {
+    "type": "delta",
+    "text": "cat sat on "
+   },
+   {
+    "type": "delta",
+    "text": "the\", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a "
+   },
+   {
+    "type": "delta",
+    "text": "high "
+   },
+   {
+    "type": "delta",
+    "text": "probability to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because "
+   },
+   {
+    "type": "delta",
+    "text": "that sequence "
+   },
+   {
+    "type": "delta",
+    "text": "was common in "
+   },
+   {
+    "type": "delta",
+    "text": "its "
+   },
+   {
+    "type": "delta",
+    "text": "training text, not "
+   },
+   {
+    "type": "delta",
+    "text": "because it "
+   },
+   {
+    "type": "delta",
+    "text": "knows "
+   },
+   {
+    "type": "delta",
+    "text": "anything about "
+   },
+   {
+    "type": "delta",
+    "text": "cats.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "Leave "
+   },
+   {
+    "type": "delta",
+    "text": "private details "
+   },
+   {
+    "type": "delta",
+    "text": "out.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "[CHECK]What is the "
+   },
+   {
+    "type": "delta",
+    "text": "one "
+   },
+   {
+    "type": "delta",
+    "text": "assumption this "
+   },
+   {
+    "type": "delta",
+    "text": "idea depends "
+   },
+   {
+    "type": "delta",
+    "text": "on?[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\nLeave private details out.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/coach-guide-first": {
+  "calls": [
+   {
+    "static": "6ad2402826428f278450bfa4",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "522d0d7bfa511d133a6485e1",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/coach-no-tutoring": {
+  "calls": [
+   {
+    "static": "6ad2402826428f278450bfa4",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d0173e07f5980f343d58689c",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Di"
+   },
+   {
+    "type": "delta",
+    "text": "fferentiate "
+   },
+   {
+    "type": "delta",
+    "text": "sin(x^2)\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Differentiate sin(x^2)\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/coach-lesson": {
+  "calls": [
+   {
+    "static": "59eb6d0ba74195c3fc0644a7",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d78cb693b973e4a21812bad4",
+    "params": "b81968bfa002781848e238fb"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us for"
+   },
+   {
+    "type": "delta",
+    "text": "ward in Unit"
+   },
+   {
+    "type": "delta",
+    "text": " 1, Lesson 1"
+   },
+   {
+    "type": "delta",
+    "text": ". Here is th"
+   },
+   {
+    "type": "delta",
+    "text": "e next idea:"
+   },
+   {
+    "type": "delta",
+    "text": " a model doe"
+   },
+   {
+    "type": "delta",
+    "text": "s not look a"
+   },
+   {
+    "type": "delta",
+    "text": "nswers up, i"
+   },
+   {
+    "type": "delta",
+    "text": "t predicts w"
+   },
+   {
+    "type": "delta",
+    "text": "hat comes ne"
+   },
+   {
+    "type": "delta",
+    "text": "xt from patt"
+   },
+   {
+    "type": "delta",
+    "text": "erns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training dat"
+   },
+   {
+    "type": "delta",
+    "text": "a.\n\nConcrete"
+   },
+   {
+    "type": "delta",
+    "text": " example: gi"
+   },
+   {
+    "type": "delta",
+    "text": "ven \"The cat"
+   },
+   {
+    "type": "delta",
+    "text": " sat on the\""
+   },
+   {
+    "type": "delta",
+    "text": ", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a hi"
+   },
+   {
+    "type": "delta",
+    "text": "gh probabili"
+   },
+   {
+    "type": "delta",
+    "text": "ty to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because that"
+   },
+   {
+    "type": "delta",
+    "text": " sequence wa"
+   },
+   {
+    "type": "delta",
+    "text": "s common in "
+   },
+   {
+    "type": "delta",
+    "text": "its training"
+   },
+   {
+    "type": "delta",
+    "text": " text, not b"
+   },
+   {
+    "type": "delta",
+    "text": "ecause it kn"
+   },
+   {
+    "type": "delta",
+    "text": "ows anything"
+   },
+   {
+    "type": "delta",
+    "text": " about cats"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\n[CHECK]Wha"
+   },
+   {
+    "type": "delta",
+    "text": "t is the one"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "this idea de"
+   },
+   {
+    "type": "delta",
+    "text": "pends on?"
+   },
+   {
+    "type": "delta",
+    "text": "[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-55/coach-debate": {
+  "calls": [
+   {
+    "static": "e7f2095dddd497e7b7457e86",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "27883a877d5effe3cbdbeb8a",
+    "params": "6807476e997fe3b525442da5"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Sc"
+   },
+   {
+    "type": "delta",
+    "text": "hools should"
+   },
+   {
+    "type": "delta",
+    "text": " ban phones"
+   },
+   {
+    "type": "delta",
+    "text": ". I am for it"
+   },
+   {
+    "type": "delta",
+    "text": "\" — let's sl"
+   },
+   {
+    "type": "delta",
+    "text": "ow that down"
+   },
+   {
+    "type": "delta",
+    "text": " before we g"
+   },
+   {
+    "type": "delta",
+    "text": "o further. T"
+   },
+   {
+    "type": "delta",
+    "text": "he interesti"
+   },
+   {
+    "type": "delta",
+    "text": "ng part is t"
+   },
+   {
+    "type": "delta",
+    "text": "he assumptio"
+   },
+   {
+    "type": "delta",
+    "text": "n underneath"
+   },
+   {
+    "type": "delta",
+    "text": " it, not the"
+   },
+   {
+    "type": "delta",
+    "text": " conclusion"
+   },
+   {
+    "type": "delta",
+    "text": ". What would "
+   },
+   {
+    "type": "delta",
+    "text": "have to be t"
+   },
+   {
+    "type": "delta",
+    "text": "rue for that"
+   },
+   {
+    "type": "delta",
+    "text": " to hold in "
+   },
+   {
+    "type": "delta",
+    "text": "every case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Schools should ban phones. I am for it\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "debate",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/old-client-fact": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "fa80160ed234466d545913b3",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "at is photos"
+   },
+   {
+    "type": "delta",
+    "text": "ynthesis\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is photosynthesis\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/ios-fact": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "d00d3e4b8c847cabeb0cdb32",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "at does a ra"
+   },
+   {
+    "type": "delta",
+    "text": "tio mean\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what does a ratio mean\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/ios-homework-held": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "522d0d7bfa511d133a6485e1",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/ios-homework-idk": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "0c8e86392ac565e31ede531f",
+    "messages": "e927e197dc4e6af25261f05d",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"idk just tell me\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhere do you think that claim came from — evidence, or a pattern you noticed?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"idk just tell me\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhere do you think that claim came from — evidence, or a pattern you noticed?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/ios-angles": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "a5321b440b7d148952c73b28",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "If x < 5 the"
+   },
+   {
+    "type": "delta",
+    "text": "n 2x < 10.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "A <b>tag</b>"
+   },
+   {
+    "type": "delta",
+    "text": ", a <m, a "
+   },
+   {
+    "type": "delta",
+    "text": "<me, a <merc a"
+   },
+   {
+    "type": "delta",
+    "text": "nd <merc_ask"
+   },
+   {
+    "type": "delta",
+    "text": " without its"
+   },
+   {
+    "type": "delta",
+    "text": " s all stay"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\nWhat is 3 "
+   },
+   {
+    "type": "delta",
+    "text": "< 4"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "If x < 5 then 2x < 10.\n\nA <b>tag</b>, a <m, a <me, a <merc and <merc_ask without its s all stay.\n\nWhat is 3 < 4?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/ios-deep": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "33d112e561340f162ce017cd",
+    "messages": "263ae27e279f529b0d621813",
+    "params": "071bf2de2183ebdee52c5750"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Ex"
+   },
+   {
+    "type": "delta",
+    "text": "plain more\" "
+   },
+   {
+    "type": "delta",
+    "text": "— let's slow"
+   },
+   {
+    "type": "delta",
+    "text": " that down b"
+   },
+   {
+    "type": "delta",
+    "text": "efore we go "
+   },
+   {
+    "type": "delta",
+    "text": "further. The"
+   },
+   {
+    "type": "delta",
+    "text": " interesting"
+   },
+   {
+    "type": "delta",
+    "text": " part is the"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "underneath i"
+   },
+   {
+    "type": "delta",
+    "text": "t, not the c"
+   },
+   {
+    "type": "delta",
+    "text": "onclusion. W"
+   },
+   {
+    "type": "delta",
+    "text": "here do you "
+   },
+   {
+    "type": "delta",
+    "text": "think that c"
+   },
+   {
+    "type": "delta",
+    "text": "laim came fr"
+   },
+   {
+    "type": "delta",
+    "text": "om — evidenc"
+   },
+   {
+    "type": "delta",
+    "text": "e, or a patt"
+   },
+   {
+    "type": "delta",
+    "text": "ern you noti"
+   },
+   {
+    "type": "delta",
+    "text": "ced"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Explain more\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. Where do you think that claim came from — evidence, or a pattern you noticed?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/ios-photo": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "d001bc11cec1c3e7a483d313",
+    "messages": "de67b6c6aaba4b8aaa74c986",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"can you help with this\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"can you help with this\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/widget-sse": {
+  "calls": [
+   {
+    "static": "850537e4e5f52518d0126b5b",
+    "dynamic": "0391fef78c8f9f5dad0a98c2",
+    "messages": "cdbbc8364a87dcddb8a8b695",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"wh"
+   },
+   {
+    "type": "delta",
+    "text": "en does the "
+   },
+   {
+    "type": "delta",
+    "text": "club meet\" —"
+   },
+   {
+    "type": "delta",
+    "text": " let's slow "
+   },
+   {
+    "type": "delta",
+    "text": "that down be"
+   },
+   {
+    "type": "delta",
+    "text": "fore we go f"
+   },
+   {
+    "type": "delta",
+    "text": "urther. The "
+   },
+   {
+    "type": "delta",
+    "text": "interesting "
+   },
+   {
+    "type": "delta",
+    "text": "part is the "
+   },
+   {
+    "type": "delta",
+    "text": "assumption u"
+   },
+   {
+    "type": "delta",
+    "text": "nderneath it"
+   },
+   {
+    "type": "delta",
+    "text": ", not the co"
+   },
+   {
+    "type": "delta",
+    "text": "nclusion.\n\nWh"
+   },
+   {
+    "type": "delta",
+    "text": "at would hav"
+   },
+   {
+    "type": "delta",
+    "text": "e to be true"
+   },
+   {
+    "type": "delta",
+    "text": " for that to"
+   },
+   {
+    "type": "delta",
+    "text": " hold in eve"
+   },
+   {
+    "type": "delta",
+    "text": "ry case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"when does the club meet\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/widget-json": {
+  "calls": [
+   {
+    "static": "850537e4e5f52518d0126b5b",
+    "dynamic": "0391fef78c8f9f5dad0a98c2",
+    "messages": "e583db7c24fbc06c0802e83e",
+    "params": "fe57627650b31bb8c0d6bc79"
+   }
+  ],
+  "client": {
+   "reply": "You said \"what is an AI hallucination\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+   "sessionId": "<sid>",
+   "mode": "socratic",
+   "streak": 1,
+   "suggestSummary": false,
+   "lessonComplete": false
+  }
+ },
+ "v2-55/debate": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "266fc39ba73fc19255dcbb8e",
+    "messages": "27883a877d5effe3cbdbeb8a",
+    "params": "6807476e997fe3b525442da5"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Sc"
+   },
+   {
+    "type": "delta",
+    "text": "hools should"
+   },
+   {
+    "type": "delta",
+    "text": " ban phones"
+   },
+   {
+    "type": "delta",
+    "text": ". I am for it"
+   },
+   {
+    "type": "delta",
+    "text": "\" — let's sl"
+   },
+   {
+    "type": "delta",
+    "text": "ow that down"
+   },
+   {
+    "type": "delta",
+    "text": " before we g"
+   },
+   {
+    "type": "delta",
+    "text": "o further. T"
+   },
+   {
+    "type": "delta",
+    "text": "he interesti"
+   },
+   {
+    "type": "delta",
+    "text": "ng part is t"
+   },
+   {
+    "type": "delta",
+    "text": "he assumptio"
+   },
+   {
+    "type": "delta",
+    "text": "n underneath"
+   },
+   {
+    "type": "delta",
+    "text": " it, not the"
+   },
+   {
+    "type": "delta",
+    "text": " conclusion"
+   },
+   {
+    "type": "delta",
+    "text": ". What would "
+   },
+   {
+    "type": "delta",
+    "text": "have to be t"
+   },
+   {
+    "type": "delta",
+    "text": "rue for that"
+   },
+   {
+    "type": "delta",
+    "text": " to hold in "
+   },
+   {
+    "type": "delta",
+    "text": "every case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Schools should ban phones. I am for it\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "debate",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/discussion": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "6bc391bea67ededab088a551",
+    "messages": "e4f90c4aa87426012c97946b",
+    "params": "4c203af7da6019f2ce339ff8"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Is"
+   },
+   {
+    "type": "delta",
+    "text": " it fair to "
+   },
+   {
+    "type": "delta",
+    "text": "use AI for h"
+   },
+   {
+    "type": "delta",
+    "text": "omework\" — l"
+   },
+   {
+    "type": "delta",
+    "text": "et's slow th"
+   },
+   {
+    "type": "delta",
+    "text": "at down befo"
+   },
+   {
+    "type": "delta",
+    "text": "re we go fur"
+   },
+   {
+    "type": "delta",
+    "text": "ther. The in"
+   },
+   {
+    "type": "delta",
+    "text": "teresting pa"
+   },
+   {
+    "type": "delta",
+    "text": "rt is the as"
+   },
+   {
+    "type": "delta",
+    "text": "sumption und"
+   },
+   {
+    "type": "delta",
+    "text": "erneath it, "
+   },
+   {
+    "type": "delta",
+    "text": "not the conc"
+   },
+   {
+    "type": "delta",
+    "text": "lusion.\n\nWhat"
+   },
+   {
+    "type": "delta",
+    "text": " would have "
+   },
+   {
+    "type": "delta",
+    "text": "to be true f"
+   },
+   {
+    "type": "delta",
+    "text": "or that to h"
+   },
+   {
+    "type": "delta",
+    "text": "old in every"
+   },
+   {
+    "type": "delta",
+    "text": " case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Is it fair to use AI for homework\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "discussion",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/lesson-deep": {
+  "calls": [
+   {
+    "static": "59eb6d0ba74195c3fc0644a7",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d78cb693b973e4a21812bad4",
+    "params": "b81968bfa002781848e238fb"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us for"
+   },
+   {
+    "type": "delta",
+    "text": "ward in Unit"
+   },
+   {
+    "type": "delta",
+    "text": " 1, Lesson 1"
+   },
+   {
+    "type": "delta",
+    "text": ". Here is th"
+   },
+   {
+    "type": "delta",
+    "text": "e next idea:"
+   },
+   {
+    "type": "delta",
+    "text": " a model doe"
+   },
+   {
+    "type": "delta",
+    "text": "s not look a"
+   },
+   {
+    "type": "delta",
+    "text": "nswers up, i"
+   },
+   {
+    "type": "delta",
+    "text": "t predicts w"
+   },
+   {
+    "type": "delta",
+    "text": "hat comes ne"
+   },
+   {
+    "type": "delta",
+    "text": "xt from patt"
+   },
+   {
+    "type": "delta",
+    "text": "erns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training dat"
+   },
+   {
+    "type": "delta",
+    "text": "a.\n\nConcrete"
+   },
+   {
+    "type": "delta",
+    "text": " example: gi"
+   },
+   {
+    "type": "delta",
+    "text": "ven \"The cat"
+   },
+   {
+    "type": "delta",
+    "text": " sat on the\""
+   },
+   {
+    "type": "delta",
+    "text": ", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a hi"
+   },
+   {
+    "type": "delta",
+    "text": "gh probabili"
+   },
+   {
+    "type": "delta",
+    "text": "ty to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because that"
+   },
+   {
+    "type": "delta",
+    "text": " sequence wa"
+   },
+   {
+    "type": "delta",
+    "text": "s common in "
+   },
+   {
+    "type": "delta",
+    "text": "its training"
+   },
+   {
+    "type": "delta",
+    "text": " text, not b"
+   },
+   {
+    "type": "delta",
+    "text": "ecause it kn"
+   },
+   {
+    "type": "delta",
+    "text": "ows anything"
+   },
+   {
+    "type": "delta",
+    "text": " about cats"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\n[CHECK]Wha"
+   },
+   {
+    "type": "delta",
+    "text": "t is the one"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "this idea de"
+   },
+   {
+    "type": "delta",
+    "text": "pends on?"
+   },
+   {
+    "type": "delta",
+    "text": "[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/lesson-basics": {
+  "calls": [
+   {
+    "static": "a08f44b3accee8e30ab0d19f",
+    "dynamic": "53bca7a1c6a9953818a13e45",
+    "messages": "88a39370a0e6cf313254f41d",
+    "params": "b81968bfa002781848e238fb"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us "
+   },
+   {
+    "type": "delta",
+    "text": "forward in "
+   },
+   {
+    "type": "delta",
+    "text": "Unit 1, Lesson "
+   },
+   {
+    "type": "delta",
+    "text": "1. Here is "
+   },
+   {
+    "type": "delta",
+    "text": "the next "
+   },
+   {
+    "type": "delta",
+    "text": "idea: a model "
+   },
+   {
+    "type": "delta",
+    "text": "does not look "
+   },
+   {
+    "type": "delta",
+    "text": "answers up, "
+   },
+   {
+    "type": "delta",
+    "text": "it predicts "
+   },
+   {
+    "type": "delta",
+    "text": "what comes "
+   },
+   {
+    "type": "delta",
+    "text": "next from "
+   },
+   {
+    "type": "delta",
+    "text": "patterns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training "
+   },
+   {
+    "type": "delta",
+    "text": "data.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "Concrete example: "
+   },
+   {
+    "type": "delta",
+    "text": "given \"The "
+   },
+   {
+    "type": "delta",
+    "text": "cat sat on "
+   },
+   {
+    "type": "delta",
+    "text": "the\", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a "
+   },
+   {
+    "type": "delta",
+    "text": "high "
+   },
+   {
+    "type": "delta",
+    "text": "probability to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because "
+   },
+   {
+    "type": "delta",
+    "text": "that sequence "
+   },
+   {
+    "type": "delta",
+    "text": "was common in "
+   },
+   {
+    "type": "delta",
+    "text": "its "
+   },
+   {
+    "type": "delta",
+    "text": "training text, not "
+   },
+   {
+    "type": "delta",
+    "text": "because it "
+   },
+   {
+    "type": "delta",
+    "text": "knows "
+   },
+   {
+    "type": "delta",
+    "text": "anything about "
+   },
+   {
+    "type": "delta",
+    "text": "cats.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "Leave "
+   },
+   {
+    "type": "delta",
+    "text": "private details "
+   },
+   {
+    "type": "delta",
+    "text": "out.\n\n"
+   },
+   {
+    "type": "delta",
+    "text": "[CHECK]What is the "
+   },
+   {
+    "type": "delta",
+    "text": "one "
+   },
+   {
+    "type": "delta",
+    "text": "assumption this "
+   },
+   {
+    "type": "delta",
+    "text": "idea depends "
+   },
+   {
+    "type": "delta",
+    "text": "on?[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\nLeave private details out.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/coach-guide-first": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "522d0d7bfa511d133a6485e1",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"what is 4x - 3 = 25\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/coach-no-tutoring": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "d0173e07f5980f343d58689c",
+    "params": "265de29965fffd18f985bb9b"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Di"
+   },
+   {
+    "type": "delta",
+    "text": "fferentiate "
+   },
+   {
+    "type": "delta",
+    "text": "sin(x^2)\" — "
+   },
+   {
+    "type": "delta",
+    "text": "let's slow t"
+   },
+   {
+    "type": "delta",
+    "text": "hat down bef"
+   },
+   {
+    "type": "delta",
+    "text": "ore we go fu"
+   },
+   {
+    "type": "delta",
+    "text": "rther. The i"
+   },
+   {
+    "type": "delta",
+    "text": "nteresting p"
+   },
+   {
+    "type": "delta",
+    "text": "art is the a"
+   },
+   {
+    "type": "delta",
+    "text": "ssumption un"
+   },
+   {
+    "type": "delta",
+    "text": "derneath it,"
+   },
+   {
+    "type": "delta",
+    "text": " not the con"
+   },
+   {
+    "type": "delta",
+    "text": "clusion.\n\nWha"
+   },
+   {
+    "type": "delta",
+    "text": "t would have"
+   },
+   {
+    "type": "delta",
+    "text": " to be true "
+   },
+   {
+    "type": "delta",
+    "text": "for that to "
+   },
+   {
+    "type": "delta",
+    "text": "hold in ever"
+   },
+   {
+    "type": "delta",
+    "text": "y case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Differentiate sin(x^2)\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion.\n\nWhat would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/coach-lesson": {
+  "calls": [
+   {
+    "static": "59eb6d0ba74195c3fc0644a7",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "d78cb693b973e4a21812bad4",
+    "params": "b81968bfa002781848e238fb"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "Good — that "
+   },
+   {
+    "type": "delta",
+    "text": "moves us for"
+   },
+   {
+    "type": "delta",
+    "text": "ward in Unit"
+   },
+   {
+    "type": "delta",
+    "text": " 1, Lesson 1"
+   },
+   {
+    "type": "delta",
+    "text": ". Here is th"
+   },
+   {
+    "type": "delta",
+    "text": "e next idea:"
+   },
+   {
+    "type": "delta",
+    "text": " a model doe"
+   },
+   {
+    "type": "delta",
+    "text": "s not look a"
+   },
+   {
+    "type": "delta",
+    "text": "nswers up, i"
+   },
+   {
+    "type": "delta",
+    "text": "t predicts w"
+   },
+   {
+    "type": "delta",
+    "text": "hat comes ne"
+   },
+   {
+    "type": "delta",
+    "text": "xt from patt"
+   },
+   {
+    "type": "delta",
+    "text": "erns in its "
+   },
+   {
+    "type": "delta",
+    "text": "training dat"
+   },
+   {
+    "type": "delta",
+    "text": "a.\n\nConcrete"
+   },
+   {
+    "type": "delta",
+    "text": " example: gi"
+   },
+   {
+    "type": "delta",
+    "text": "ven \"The cat"
+   },
+   {
+    "type": "delta",
+    "text": " sat on the\""
+   },
+   {
+    "type": "delta",
+    "text": ", the model "
+   },
+   {
+    "type": "delta",
+    "text": "assigns a hi"
+   },
+   {
+    "type": "delta",
+    "text": "gh probabili"
+   },
+   {
+    "type": "delta",
+    "text": "ty to \"mat\" "
+   },
+   {
+    "type": "delta",
+    "text": "because that"
+   },
+   {
+    "type": "delta",
+    "text": " sequence wa"
+   },
+   {
+    "type": "delta",
+    "text": "s common in "
+   },
+   {
+    "type": "delta",
+    "text": "its training"
+   },
+   {
+    "type": "delta",
+    "text": " text, not b"
+   },
+   {
+    "type": "delta",
+    "text": "ecause it kn"
+   },
+   {
+    "type": "delta",
+    "text": "ows anything"
+   },
+   {
+    "type": "delta",
+    "text": " about cats"
+   },
+   {
+    "type": "delta",
+    "text": ".\n\n[CHECK]Wha"
+   },
+   {
+    "type": "delta",
+    "text": "t is the one"
+   },
+   {
+    "type": "delta",
+    "text": " assumption "
+   },
+   {
+    "type": "delta",
+    "text": "this idea de"
+   },
+   {
+    "type": "delta",
+    "text": "pends on?"
+   },
+   {
+    "type": "delta",
+    "text": "[/CHECK]"
+   },
+   {
+    "type": "complete",
+    "reply": "Good — that moves us forward in Unit 1, Lesson 1. Here is the next idea: a model does not look answers up, it predicts what comes next from patterns in its training data.\n\nConcrete example: given \"The cat sat on the\", the model assigns a high probability to \"mat\" because that sequence was common in its training text, not because it knows anything about cats.\n\n[CHECK]What is the one assumption this idea depends on?[/CHECK]",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-55/coach-debate": {
+  "calls": [
+   {
+    "static": "7e9636b2a4d77f02c755a971",
+    "dynamic": "266fc39ba73fc19255dcbb8e",
+    "messages": "27883a877d5effe3cbdbeb8a",
+    "params": "6807476e997fe3b525442da5"
+   }
+  ],
+  "client": [
+   {
+    "type": "delta",
+    "text": "You said \"Sc"
+   },
+   {
+    "type": "delta",
+    "text": "hools should"
+   },
+   {
+    "type": "delta",
+    "text": " ban phones"
+   },
+   {
+    "type": "delta",
+    "text": ". I am for it"
+   },
+   {
+    "type": "delta",
+    "text": "\" — let's sl"
+   },
+   {
+    "type": "delta",
+    "text": "ow that down"
+   },
+   {
+    "type": "delta",
+    "text": " before we g"
+   },
+   {
+    "type": "delta",
+    "text": "o further. T"
+   },
+   {
+    "type": "delta",
+    "text": "he interesti"
+   },
+   {
+    "type": "delta",
+    "text": "ng part is t"
+   },
+   {
+    "type": "delta",
+    "text": "he assumptio"
+   },
+   {
+    "type": "delta",
+    "text": "n underneath"
+   },
+   {
+    "type": "delta",
+    "text": " it, not the"
+   },
+   {
+    "type": "delta",
+    "text": " conclusion"
+   },
+   {
+    "type": "delta",
+    "text": ". What would "
+   },
+   {
+    "type": "delta",
+    "text": "have to be t"
+   },
+   {
+    "type": "delta",
+    "text": "rue for that"
+   },
+   {
+    "type": "delta",
+    "text": " to hold in "
+   },
+   {
+    "type": "delta",
+    "text": "every case"
+   },
+   {
+    "type": "delta",
+    "text": "?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"Schools should ban phones. I am for it\" — let's slow that down before we go further. The interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "debate",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v1-46-off/coach-off-answer-first": {
+  "calls": [
+   {
+    "static": "063983bc1301f4b52f117f31",
+    "dynamic": "e3b0c44298fc1c149afbf4c8",
+    "messages": "e3568e1c1b33f57bd3f0501a",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"If 5 mol H2 react with 2 mol O2 to form water, how much wat…\" — let's slow that down before we go further.\n\nThe interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"If 5 mol H2 react with 2 mol O2 to form water, how much wat…\" — let's slow that down before we go further.\n\nThe interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ },
+ "v2-46-off/coach-off-answer-first": {
+  "calls": [
+   {
+    "static": "c28ccd0707f7130e1015c08b",
+    "dynamic": "ad7c825ad21e3034c8cfbc3f",
+    "messages": "e3568e1c1b33f57bd3f0501a",
+    "params": "8e5eeea452319cc20ee4e06a"
+   }
+  ],
+  "client": [
+   {
+    "type": "status",
+    "state": "checking"
+   },
+   {
+    "type": "delta",
+    "text": "You said \"If 5 mol H2 react with 2 mol O2 to form water, how much wat…\" — let's slow that down before we go further.\n\nThe interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?"
+   },
+   {
+    "type": "complete",
+    "reply": "You said \"If 5 mol H2 react with 2 mol O2 to form water, how much wat…\" — let's slow that down before we go further.\n\nThe interesting part is the assumption underneath it, not the conclusion. What would have to be true for that to hold in every case?",
+    "sessionId": "<sid>",
+    "mode": "socratic",
+    "streak": 1,
+    "lessonComplete": false
+   },
+   "[DONE]"
+  ]
+ }
+}

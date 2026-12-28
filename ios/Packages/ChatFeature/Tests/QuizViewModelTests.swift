@@ -287,3 +287,28 @@ struct QuizSelectionTests {
         #expect(QuizQuestion.letter(forIndex: -1) == "A")
     }
 }
+
+// MARK: - Reporting an explanation (R2 fixes section 4 item 1)
+
+@Suite("QuizViewModel.report")
+@MainActor
+struct QuizReportTests {
+    @Test("A quiz explanation can be reported once, with its question, key and label")
+    func report() async throws {
+        let tools = FakeToolsClient()
+        tools.quizOutcome = .success(sampleQuiz())
+        let reporting = StubPracticeReporting()
+        let model = QuizViewModel(tools: tools, sessionIdProvider: { "s" }, reporting: reporting)
+        await model.load()
+        let question = sampleQuiz().questions[0]
+        #expect(model.canReport(question))
+        await model.report(question, reason: .wrong)
+        await model.report(question, reason: .wrong)
+        #expect(reporting.reports.count == 1 && !model.canReport(question))
+        let sent = try #require(reporting.reports.first)
+        #expect(sent.content == "Quiz question: Question 1\nA) a\nB) b\nC) c\nD) d\nKey: A\n"
+            + "Explanation (AI-written, not checked): Because A.")
+        #expect(sent.context.surface == "chat" && model.reportFeedback?.title == "Reported")
+        #expect(!makeQuiz().canReport(question), "nowhere to send it: not offered")
+    }
+}

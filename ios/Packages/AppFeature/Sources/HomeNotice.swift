@@ -79,7 +79,7 @@ enum HomeNotice: Equatable {
         case .streakEnded(let days):
             return "Your \(days)-day streak ended. Start a new one today?"
         case .streakReminder:
-            return "Want Merc to help you keep your streak going?"
+            return "Want a daily streak reminder?"
         case .weeklyReminders:
             return "Want Merc to remind you twice a week?"
         }
@@ -90,9 +90,9 @@ enum HomeNotice: Equatable {
         case .streakEnded:
             return nil
         case .streakReminder:
-            return "One reminder a day, only while you have a streak. You can change the time in Progress."
+            return "Only while you have a streak. Change the time in Progress."
         case .weeklyReminders:
-            return "Wednesday at 7 PM and Sunday at 6 PM. You can change this in Progress."
+            return "Wednesday 7 PM and Sunday 6 PM. Turn them off any time in Progress."
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import DesignSystem
 import SwiftUI
 
 /// How long the student has waited for the first word of Merc's reply, and
@@ -6,10 +7,11 @@ import SwiftUI
 /// "Merc is thinking…" until the server's watchdog gave up, so a held-back
 /// homework turn looked frozen (retention audit, finding 12). The line moves
 /// on twice, then stays; the first word of the reply replaces it. A reply
-/// the server holds back to check first (its `status: checking` frame, a
-/// homework or writing turn) says "Merc is checking his work…" instead, from
-/// that frame to its first word: it comes in one piece after a longer wait
-/// than usual, so the student is told why.
+/// the server holds back until it is all written (its `status: checking`
+/// frame, a homework or writing turn) says "Merc is writing…" instead, from
+/// that frame to its first word. Nothing here says Merc is checking his
+/// work: that is true only while a practice answer is audited
+/// (`PracticeView.checkingCopy`).
 ///
 /// `ChatViewModel` owns the stage (`replyWait`): it starts at "Merc is
 /// thinking…" with every new reply placeholder (every send and every Retry)
@@ -22,11 +24,11 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
     case thinking
     case stillThinking
     case takingLonger
-    /// The server is checking the reply before sending it: set by
+    /// The server holds the reply back until it is all written: set by
     /// `ChatViewModel` from the stream's `status` frame, never by the clock,
     /// and the clock doesn't move it on. Last in order, so moving to it from
     /// any thinking line is announced.
-    case checking
+    case writing
 
     /// The stages the clock moves the line through, in order.
     static let timed: [ReplyWait] = [.thinking, .stillThinking, .takingLonger]
@@ -54,10 +56,10 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
     }
 
     /// Seconds into the wait when the line moves on to this stage
-    /// (`.checking` has none: the server moves it there).
+    /// (`.writing` has none: the server moves it there).
     var startsAfter: TimeInterval {
         switch self {
-        case .thinking, .checking: return 0
+        case .thinking, .writing: return 0
         case .stillThinking: return Self.stillThinkingAfter
         case .takingLonger: return Self.takingLongerAfter
         }
@@ -69,7 +71,7 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
         case .thinking: return "Merc is thinking…"
         case .stillThinking: return "Still thinking…"
         case .takingLonger: return "Taking a little longer than usual…"
-        case .checking: return "Merc is checking his work…"
+        case .writing: return "Merc is writing…"
         }
     }
 
@@ -79,7 +81,7 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
         case .thinking: return "Merc is thinking"
         case .stillThinking: return "Merc is still thinking"
         case .takingLonger: return "Merc is taking a little longer than usual"
-        case .checking: return "Merc is checking his work"
+        case .writing: return "Merc is writing"
         }
     }
 
@@ -91,8 +93,15 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
         case .thinking: return nil
         case .stillThinking: return "Merc is still thinking."
         case .takingLonger: return "Merc is taking a little longer than usual."
-        case .checking: return "Merc is checking his work."
+        case .writing: return "Merc is writing."
         }
+    }
+
+    /// A line about Merc, about whoever is on the page instead ("Mars is
+    /// thinking…").
+    static func line(_ text: String, about speaker: CastMember) -> String {
+        guard speaker != .merc, text.hasPrefix(CastMember.merc.name) else { return text }
+        return speaker.name + text.dropFirst(CastMember.merc.name.count)
     }
 
     static func < (lhs: ReplyWait, rhs: ReplyWait) -> Bool { lhs.rawValue < rhs.rawValue }
@@ -100,10 +109,12 @@ enum ReplyWait: Int, Comparable, CaseIterable, Sendable {
     /// What VoiceOver reads on a whole reply row that is still streaming.
     /// The row's own label replaces the waiting line's, so while no word
     /// has arrived it is the stage's label (focus says what the line shows);
-    /// once words arrive it is `replying`, the row's existing label.
-    static func streamingRowLabel(for message: ChatMessage, wait: ReplyWait, replying: String) -> String {
-        guard message.content.isEmpty else { return replying }
-        return wait.accessibilityLabel
+    /// once words arrive it is `replying`, the row's existing label, or the
+    /// helper's own name.
+    static func streamingRowLabel(for message: ChatMessage, wait: ReplyWait, replying: String,
+                                  by speaker: CastMember = .merc) -> String {
+        guard message.content.isEmpty else { return speaker == .merc ? replying : "\(speaker.name) is replying" }
+        return line(wait.accessibilityLabel, about: speaker)
     }
 
     /// Whether `message` is a reply still waiting for its first word: the
@@ -133,18 +144,19 @@ extension View {
     /// Says each move of the waiting line to VoiceOver at low priority,
     /// queued behind whatever it is saying. The text change itself is not
     /// animated, so it reads the same under Reduce Motion.
-    func announcesReplyWait(_ stage: ReplyWait) -> some View {
-        modifier(ReplyWaitAnnouncer(stage: stage))
+    func announcesReplyWait(_ stage: ReplyWait, by speaker: CastMember = .merc) -> some View {
+        modifier(ReplyWaitAnnouncer(stage: stage, speaker: speaker))
     }
 }
 
 private struct ReplyWaitAnnouncer: ViewModifier {
     let stage: ReplyWait
+    let speaker: CastMember
 
     func body(content: Content) -> some View {
         content.onChange(of: stage) { old, new in
             guard new > old, let line = new.announcement else { return }
-            var spoken = AttributedString(line)
+            var spoken = AttributedString(ReplyWait.line(line, about: speaker))
             spoken.accessibilitySpeechAnnouncementPriority = .low
             AccessibilityNotification.Announcement(spoken).post()
         }

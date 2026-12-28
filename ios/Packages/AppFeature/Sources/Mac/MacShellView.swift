@@ -80,6 +80,7 @@ struct MacShellView: View {
                 shell: shell,
                 progress: env.progressStore,
                 track: env.trackStore.track,
+                courses: env.trackStore.courses,
                 onDelete: { pendingDelete = $0 }
             )
             .disabled(isGated)
@@ -196,7 +197,6 @@ struct MacShellView: View {
         } message: { _ in
             Text("It's removed from this Mac. This can't be undone.")
         }
-        .achievementToasts(env.achievementStore)
         .progressNudge(gamificationStore)
         .sheet(item: $debugCertificateSheet) { sheet in
             debugCertificateSheetView(sheet)
@@ -291,7 +291,7 @@ struct MacShellView: View {
     /// sidebar row.
     @ViewBuilder
     private func unitPath(_ unitId: String) -> some View {
-        if let track = CurriculumTrack.of(id: unitId), let unit = track.unit(withId: unitId) {
+        if let track = CurriculumTrack.of(id: unitId), env.trackStore.offers(track), let unit = track.unit(withId: unitId) {
             MacUnitPage(
                 unit: unit,
                 track: track,
@@ -474,6 +474,7 @@ struct MacShellView: View {
             // The pass that completed the course: "Get your certificate" on
             // the result, and its name sheet.
             .certificateMasterySlot(env.certificates)
+            .earnedInset(env.achievementStore)
             // The check sets the window's title, subtitle and way back.
         } else {
             MacUnitTestUnavailable(unit: unit) { shell.closeActivity() }
@@ -545,7 +546,8 @@ struct MacShellView: View {
     private func presentPendingLesson() {
         guard !isGated, let lessonId = env.pendingLessonId else { return }
         env.pendingLessonId = nil
-        guard let unit = CurriculumTrack.unit(containingLesson: lessonId),
+        guard CurriculumTrack.of(id: lessonId).map(env.trackStore.offers) ?? true,
+              let unit = CurriculumTrack.unit(containingLesson: lessonId),
               let lesson = unit.lessons.first(where: { $0.id == lessonId })
         else {
             shell.show(.today)
@@ -886,6 +888,10 @@ func settingsSheet(
         lessonAttempts: env.lessonAttempts,
         // Today's reminder offer can come back after a reset.
         homeOffers: env.reminderCardStore,
+        // Spec R2 Pass 3: the bank holds nothing on the Mac (no Study
+        // there yet), but a reset clears it all the same.
+        studyBank: env.studyBank,
+        usage: env.usage,
         // Daily Debate's on-device copy goes with the rest.
         dailyDebate: env.dailyDebate
     )

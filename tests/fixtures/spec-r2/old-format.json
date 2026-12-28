@@ -1,0 +1,11 @@
+{
+  "description": "An answer with no block in its script: the answer is the whole reply, and its card comes from the card call as for any answer.",
+  "question": "What does a ratio mean?",
+  "model": "A **ratio** compares two quantities by division, like 3 boys to 2 girls written 3:2.\n\nIt says how many of one there are for each of the other.",
+  "expect": {
+    "answerIncludes": [
+      "compares two quantities"
+    ],
+    "status": "open"
+  }
+}

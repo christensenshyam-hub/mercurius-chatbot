@@ -107,7 +107,7 @@ struct DailyDebateReminderDayTests {
         #expect(center.reminderDay(localDay: Self.fixtureDay) == .unknown)
     }
 
-    @Test("Under 13 found mid-debate (D9): the 7-day block turns the reminders off at once, and they come back when it lifts")
+    @Test("Under 13 found mid-debate (D9): the app's stop turns the reminders off at once, and they come back when it lifts")
     @MainActor
     func ageBlockTurnsRemindersOff() async throws {
         let api = FakeDebating()
@@ -132,7 +132,7 @@ struct DailyDebateReminderDayTests {
         #expect(center.reminderDay(localDay: Self.fixtureDay) == .off)
         #expect(center.reminderDay == .off)
 
-        // The 7 days are up: back to what today's answer says.
+        // The stop has gone: back to what today's answer says.
         block.active = false
         #expect(center.reminderDay(localDay: Self.fixtureDay) == .open)
     }

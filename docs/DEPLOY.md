@@ -117,7 +117,7 @@ applies) — unlike the quotas below, where `0` means refuse.
 |---|---|---|
 | `SQLITE_PATH` | SQLite file used only when `DATABASE_URL` is unset | `./mercurius.db` beside `db.js` |
 | `IMAGE_STORAGE_DRIVER` | Where uploaded images are persisted | `db` (bytes in the database). Object-storage drivers plug in via `lib/imageStore.js`. |
-| `PHOTO_REATTACH_TURNS` | How many follow-up user turns keep seeing a photo the student sent: the server re-attaches it to the turn it came with (`lib/photoReattach.js`, AUD-10), while it is under `IMAGE_RETENTION_HOURS` old (at most 24 h). Integer `0`–`20`; `0` turns re-attaching off (photos are still linked to their turn). Read once at boot. | `6` |
+| `PHOTO_REATTACH_TURNS` | How many follow-up user turns keep seeing a photo the student sent (`lib/photoReattach.js`, AUD-10). `0`: off, and a photo is deleted once its reply is finished. `1`–`20` keeps photos for `IMAGE_RETENTION_HOURS` instead, which the privacy page says we don't do. Read once at boot. | `0` |
 | `GAMIFICATION_ENABLED` | `1`/`true` activates the standby gamification tables and `/api/progression/*` | off; when off nothing gamification-related is created or served |
 
 ### Spend + safety rails
@@ -129,6 +129,7 @@ below before running more than one replica.
 | Var | Purpose | Default |
 |---|---|---|
 | `DAILY_BUDGET_USD` | Global daily Anthropic spend ceiling in US dollars, priced per call from `lib/pricing.js`. Once reached, every Claude-backed route returns `503 spend_cap` (not retryable, with `retryAfterSec` and `Retry-After`) until midnight in `STREAK_TZ`. Re-hydrated from the usage table on restart, from that midnight. `0` refuses every call. Replaces the retired `DAILY_TOKEN_CEILING`, which is no longer read. | `15` |
+| `MONTHLY_BUDGET_USD` | The same ceiling for the calendar month in `STREAK_TZ`, checked next to the daily one, with the same refusal (`503 spend_cap`; the message says "next month" and `retryAfterSec` counts down to the 1st). Re-hydrated from the usage table on restart, from the 1st. The default is ten full days at the daily default: far above a normal month, and it stops a daily cap that is hit day after day. Raise it before raising `DAILY_BUDGET_USD` for long. `0` refuses every call. Discord gets `budget_month_80` and `budget_month_100`. | `150` |
 | `CLAUDE_DISABLED` | `1`/`true` boots with all Anthropic calls disabled (503). The runtime toggle `POST /api/admin/kill-switch {"disabled":true\|false}` overrides it in seconds, no redeploy. | off |
 
 ### Per-minute rate limits (`lib/rateLimiter.js`)
@@ -148,7 +149,7 @@ of students never looks like one abusive client.
 
 ### Daily quotas + in-flight caps (`lib/quotas.js`)
 
-Per-session and per-address backstops beneath `DAILY_BUDGET_USD`, so a
+Per-session and per-address backstops beneath `DAILY_BUDGET_USD` and `MONTHLY_BUDGET_USD`, so a
 single runaway client cannot drain it for every other student. Counters
 are per product day (midnight to midnight in `STREAK_TZ`, the same day as
 the streaks and the budget) and in-memory. A tripped daily quota answers
@@ -200,7 +201,10 @@ session's `usage` rows, and those are the rows a restart reads a network's
 dollars and photos back from. So after an erasure and then a deploy or a
 crash restart the same day, the network gets back the share of
 `IP_DAILY_USD`, `IP_DAILY_IMAGES` and `IP_DAILY_IMAGE_BYTES` that the
-erased sessions used, and `DAILY_BUDGET_USD` gets back their dollars.
+erased sessions used, and so do Daily Debate's own budgets
+(`DAILY_DEBATE_BUDGET_USD`, `DAILY_DEBATE_WEB_BUDGET_USD`,
+`IP_DAILY_DEBATE_USD`). `DAILY_BUDGET_USD` and `MONTHLY_BUDGET_USD` don't:
+the erased dollars stay in a total with no ID (kind `erased`).
 Until the restart nothing changes (the counts in memory stay). It is
 bounded by the number of restarts and by `IP_DAILY_NEW_SESSIONS` (each
 erased id was a sign-up). The new-session and report counts are not
@@ -224,7 +228,7 @@ is the founder's call, and it is not done.
 | `DAILY_DEBATE_ENABLED` | Daily Debate for the apps (`/api/daily-debate/*`, docs/daily-debate/API.md). Ships off | `0` |
 | `DAILY_DEBATE_WEB_ENABLED` | Daily Debate on trymercurius.com too (needs the flag above as well; its own off switch) | `0` |
 | `DAILY_DEBATE_PRIVACY_CHECK` | Drop Merc's privacy notice when the argument holds no possible personal detail (founder's call: changes who sees the notice; docs/daily-debate/API.md 5.1) | `0` |
-| `DAILY_DEBATE_BUDGET_USD` | the day's spend on all debate calls; past it the debate rests (streak-safe) and lessons are untouched. Raise `DAILY_BUDGET_USD` by the same amount | `10` |
+| `DAILY_DEBATE_BUDGET_USD` | the day's spend on all debate calls; past it the debate rests (streak-safe) and lessons are untouched. Raise `DAILY_BUDGET_USD` by the same amount and `MONTHLY_BUDGET_USD` by about 30 times it: debate calls count in both, and at either cap lessons stop too | `10` |
 | `DAILY_DEBATE_WEB_BUDGET_USD` | the day's spend on web debate calls, inside the budget above | `5` |
 | `IP_DAILY_DEBATE_USD` | one network's debate spend per day, its own bucket (not in `IP_DAILY_USD`) | `5` |
 | `IP_DAILY_DEBATE_WEB_STARTS` | web debates one network may start per day | `3` |
@@ -232,15 +236,20 @@ is the founder's call, and it is not done.
 | `DAILY_DEBATE_RETENTION_DAYS` | Daily Debate attempts, outage days and tallies kept this long (its transcript follows `MESSAGE_RETENTION_DAYS`) | `400` |
 | `HELPER_MODEL` | model for the summarizing helpers (quiz, report card, concept map, briefing); the tutor/grader/fact-check/analyze stay on the tutor model (`TUTOR_MODEL`) | `claude-haiku-4-5` |
 | `EVAL_EXPOSE_USAGE` | eval servers only — puts settled usage on the SSE `complete` frame so `scripts/eval-pacing.mjs` can prove cache hits. Never set in production. | unset |
+| `PRACTICE_JOBS_IP_PER_MIN` | reads, streams and cancels of practice jobs per client IP per minute (creating one counts against `CHAT_IP_PER_MIN`) | `300` |
 | `SCHEDULER_ENABLED` | in-process daily digest + retention sweep (`lib/scheduler.js`); `0` disables. Off under `NODE_ENV=test`. | `1` |
 | `DIGEST_UTC_HOUR` | UTC hour after which the daily Discord digest posts once | `13` |
 | `RETENTION_UTC_HOUR` | UTC hour after which the daily retention sweep runs once | `8` |
-| `MESSAGE_RETENTION_DAYS` | chat/lesson transcripts older than this are deleted (`0`/`off` disables) | `90` |
-| `IMAGE_RETENTION_HOURS` | uploaded image bytes older than this are deleted (the photo's own turn and up to `PHOTO_REATTACH_TURNS` follow-ups are the only consumers). The image purge also runs every 5 minutes, whatever the hour, and an older image is never served or attached | `24` |
-| `REPORT_RETENTION_DAYS` | content reports older than this are deleted, open or resolved. A report quotes a student's turn verbatim, so it is not kept indefinitely; it outlives the 90-day transcript because it is the review record for a flagged reply | `180` |
+| `MESSAGE_RETENTION_DAYS` | chat/lesson transcripts older than this are deleted, every 5 minutes (`0`/`off` disables). The privacy page, the consent screens and the tutor's own words say 30 days: a longer value here makes them untrue | `30` |
+| `IMAGE_RETENTION_HOURS` | photos that never got a reply are deleted after this; an answered photo is deleted with its turn. The image purge also runs every 5 minutes, whatever the hour, and an older image is never served or attached | `1` |
+| `PRACTICE_JOB_RETENTION_HOURS` | practice sets (`practice_jobs`: sealed questions) older than this are deleted, every 5 minutes with the image purge (`0`/`off` disables) | `24` |
+| `REPORT_RETENTION_DAYS` | content reports older than this are deleted, open or resolved. A report quotes a student's turn verbatim, so it is not kept indefinitely; it outlives the 30-day transcript because it is the review record for a flagged reply | `180` |
 | `USAGE_RETENTION_DAYS` / `LESSON_EVENTS_RETENTION_DAYS` | analytics rows (no content) older than this are deleted | `400` |
 | `NETWORK_COUNT_RETENTION_DAYS` | a network's sign-up and report rows (`usage` kinds `session` / `report`: hashed address and day only) older than this are deleted. Only today's read-back after a restart needs them, and today's are never deleted, whatever the value | `2` |
 | `SESSION_RETENTION_DAYS` | sessions inactive this long are erased via the deletion cascade, 200 per sweep | `365` |
+| `USAGE_EVENTS_ENABLED` | `1`: keep the app's content-free usage counts (`docs/r2-fixes/EVENTS.md`). Off, `/api/events` answers 204 and keeps nothing. Leave it off until an adult has approved the privacy wording | off |
+| `USAGE_EVENTS_RETENTION_DAYS` | daily usage counts (day, event, detail, number; no session) older than this are deleted. The app says 90 days | `90` |
+| `EVENTS_IP_PER_MIN` | `/api/events` requests per client IP per minute, apart from the other limits | `240` |
 
 ### Removed variables
 
@@ -282,6 +291,7 @@ ADMIN_PASSWORD=<random 32 chars>
 NODE_ENV=production
 USE_UNIFIED_PROMPT=1
 DAILY_BUDGET_USD=15
+MONTHLY_BUDGET_USD=150
 DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
 IP_HASH_SALT=<random 32 chars>
 STREAK_TZ=America/New_York
@@ -381,6 +391,7 @@ and scale vertically.
 | Boot fails at once with `… but DATABASE_URL is empty` | The service lost its `DATABASE_URL` (variable deleted or the Postgres reference renamed) | Re-add `DATABASE_URL=${{Postgres.DATABASE_URL}}` in Variables and redeploy. The guard is deliberate: it stops a silent run on ephemeral SQLite |
 | `/api/health` returns 503 with `db: "error: ..."` | Postgres connection down / connection pool exhausted | Check `DATABASE_URL` validity; check Railway Postgres service health |
 | Every Claude-backed route returns 503 and Discord got a `budget_100` alert | `DAILY_BUDGET_USD` reached | Decide whether the spend is legitimate. Raise the var (restart) or wait for midnight in `STREAK_TZ`. Look at `/api/admin/events` for who spent it. |
+| The same with a `budget_month_100` alert, and the message says "next month" | `MONTHLY_BUDGET_USD` reached | Raise the var (restart), or wait for the 1st. `budget.month` in `/api/admin/stats` has the sum. |
 | Claude-backed routes return `503 restarting` for a few seconds | A deploy is draining the old replica (`DRAIN_TIMEOUT_MS`) | Expected; clients retry. If it outlasts the drain window the new replica failed its health check — read the deploy log. |
 | Every Claude-backed route returns `503 service_disabled`, no budget alert | Kill switch is on — either `CLAUDE_DISABLED` at boot or a runtime flip | `GET /api/admin/kill-switch` to confirm; `POST /api/admin/kill-switch {"disabled":false}` to re-enable |
 | Client sees `{"error":"rate_limited"}` en masse | Shared IP (school network, NAT) plus a burst of students over `API_IP_PER_MIN` / `CHAT_IP_PER_MIN` | Raise the relevant `*_PER_MIN` var for the event, then restore it. Per-session limits are unaffected. |
@@ -418,7 +429,7 @@ first deploy since July (it turns on PRs #21–#31 at once).
    Variables if it is set; `railway.toml` now sets `drainingSeconds`.
 7. Set any still-pending variables from "Running one replica" above
    (`ADMIN_PASSWORD`, `DISCORD_WEBHOOK_URL`, `IP_HASH_SALT`,
-   `DAILY_BUDGET_USD`, `STREAK_TZ`), then Redeploy once, and confirm
+   `DAILY_BUDGET_USD`, `MONTHLY_BUDGET_USD`, `STREAK_TZ`), then Redeploy once, and confirm
    the Discord `boot` alert arrives.
 
 ## Secrets hygiene

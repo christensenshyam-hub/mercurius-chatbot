@@ -1,0 +1,11 @@
+{
+  "description": "Missing information: one clarification and the \"none\" block. No card, nothing to save.",
+  "question": "how fast was the car going?",
+  "model": "Which numbers does your problem give, like the distance and the time?\n\n<merc_asks>{\"v\":1,\"kind\":\"none\"}</merc_asks>",
+  "expect": {
+    "answerIncludes": [
+      "distance and the time"
+    ],
+    "status": "none"
+  }
+}

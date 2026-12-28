@@ -15,9 +15,11 @@ let package = Package(
         .library(name: "PersistenceKit", targets: ["PersistenceKit"]),
         .library(name: "LessonInteractives", targets: ["LessonInteractives"]),
         .library(name: "LessonPlayer", targets: ["LessonPlayer"]),
+        .library(name: "Arcade", targets: ["Arcade"]),
         .library(name: "ChatFeature", targets: ["ChatFeature"]),
         .library(name: "CurriculumFeature", targets: ["CurriculumFeature"]),
         .library(name: "SettingsFeature", targets: ["SettingsFeature"]),
+        .library(name: "StudyFeature", targets: ["StudyFeature"]),
         .library(name: "EngagementFeature", targets: ["EngagementFeature"]),
         .library(name: "DailyDebateFeature", targets: ["DailyDebateFeature"]),
         .library(name: "MercuriusActivity", targets: ["MercuriusActivity"]),
@@ -40,8 +42,9 @@ let package = Package(
             // Garamond, EB Garamond), each with its OFL license. Registered
             // at runtime by BrandFontRegistrar — no UIAppFonts/project.yml
             // involvement, so the generated app target stays untouched.
-            // CertificateArt holds the mark the certificate prints.
-            resources: [.copy("Fonts"), .copy("CertificateArt")]
+            // CertificateArt holds the mark the certificate prints, CastArt
+            // the lake behind Luna.
+            resources: [.copy("Fonts"), .copy("CertificateArt"), .copy("CastArt")]
         ),
         .testTarget(
             name: "DesignSystemTests",
@@ -63,7 +66,9 @@ let package = Package(
         // MARK: PersistenceKit
         .target(
             name: "PersistenceKit",
-            dependencies: ["NetworkingKit"],
+            // DesignSystem for NotationText: History's titles and previews
+            // are cut here, and a formula has to be put right before the cut.
+            dependencies: ["DesignSystem", "NetworkingKit"],
             path: "PersistenceKit/Sources"
         ),
         .testTarget(
@@ -111,6 +116,23 @@ let package = Package(
             path: "LessonPlayer/Tests"
         ),
 
+        // MARK: Arcade
+        //
+        // Eight optional games (docs/arcade.md) in one HTML file, played
+        // offline in a WKWebView. DesignSystem only; what a finished run is
+        // worth is the host's to decide.
+        .target(
+            name: "Arcade",
+            dependencies: ["DesignSystem"],
+            path: "Arcade/Sources",
+            resources: [.copy("Page")]
+        ),
+        .testTarget(
+            name: "ArcadeTests",
+            dependencies: ["Arcade"],
+            path: "Arcade/Tests"
+        ),
+
         // MARK: ChatFeature
         .target(
             name: "ChatFeature",
@@ -151,6 +173,25 @@ let package = Package(
             name: "SettingsFeatureTests",
             dependencies: ["SettingsFeature"],
             path: "SettingsFeature/Tests"
+        ),
+
+        // MARK: StudyFeature
+        //
+        // Spec R2 Pass 3: Study and Progress over the on-device study bank
+        // (PersistenceKit/StudyBank). It reuses ChatFeature's practice engine
+        // (PracticeItemState, PracticeItemPanel, PracticeView) rather than
+        // building a second one, so it may import ChatFeature
+        // (DependencyGraphTests `allowedCrossFeatureDeps`); ChatFeature never
+        // imports it (it sees the bank through `StudyTopicSaving`).
+        .target(
+            name: "StudyFeature",
+            dependencies: ["DesignSystem", "NetworkingKit", "PersistenceKit", "ChatFeature"],
+            path: "StudyFeature/Sources"
+        ),
+        .testTarget(
+            name: "StudyFeatureTests",
+            dependencies: ["StudyFeature", "ChatFeature", "PersistenceKit", "NetworkingKit"],
+            path: "StudyFeature/Tests"
         ),
 
         // MARK: EngagementFeature
@@ -207,10 +248,12 @@ let package = Package(
                 "ChatFeature",
                 "CurriculumFeature",
                 "SettingsFeature",
+                "StudyFeature",
                 "EngagementFeature",
                 "MercuriusActivity",
                 "LessonInteractives",
                 "LessonPlayer",
+                "Arcade",
                 "DailyDebateFeature",
             ],
             path: "AppFeature/Sources"
@@ -219,7 +262,7 @@ let package = Package(
             name: "AppFeatureTests",
             dependencies: ["AppFeature", "ChatFeature", "CurriculumFeature", "EngagementFeature",
                            "NetworkingKit", "PersistenceKit", "SettingsFeature", "LessonInteractives",
-                           "LessonPlayer", "DailyDebateFeature"],
+                           "LessonPlayer", "StudyFeature", "Arcade", "DailyDebateFeature"],
             path: "AppFeature/Tests"
         ),
 

@@ -232,7 +232,7 @@ struct ReplyWaitLiveTests {
         }
         #expect(rows[0] != rows[1])
         #expect(rows[1] != rows[2])
-        #expect(rows[2] != rows[3], "checking his work")
+        #expect(rows[2] != rows[3], "held back")
         #expect(rows.map(\.replyWait) == ReplyWait.allCases)
     }
     #endif
@@ -303,11 +303,11 @@ struct RetryCountdownLiveTests {
 // Retention audit 2026-12-16, finding 1: a homework or writing reply the
 // server holds back to check streams nothing for seconds. The server says so
 // first (a `status` frame, `.status(.checking)`), and the waiting line moves
-// to "Merc is checking his work…" — a stage of the same model-driven wait,
+// to "Merc is writing…" — a stage of the same model-driven wait,
 // so the row redraws for it — until the first word replaces it. VoiceOver
-// hears it once (`ReplyWait.checking.announcement`, said on the move up).
+// hears it once (`ReplyWait.writing.announcement`, said on the move up).
 
-@Suite("Held-back reply, live: the waiting line says Merc is checking his work")
+@Suite("Held-back reply, live: the waiting line says Merc is writing")
 @MainActor
 struct HeldReplyLiveTests {
 
@@ -326,9 +326,9 @@ struct HeldReplyLiveTests {
         return (model, client, clock, placeholder)
     }
 
-    @Test("A status frame moves the waiting row to checking, the row redraws, and the first word replaces it",
+    @Test("A status frame moves the waiting row to writing, the row redraws, and the first word replaces it",
           arguments: [false, true])
-    func checkingUntilText(lessonStyle: Bool) async throws {
+    func heldUntilText(lessonStyle: Bool) async throws {
         let (model, client, clock, placeholder) = try await start()
         defer { clock.finish(); client.finish() }
         let question = try #require(model.messages.first)
@@ -337,19 +337,19 @@ struct HeldReplyLiveTests {
         #expect(atStart.replyWait == .thinking)
 
         client.send(.status(.checking))
-        await eventually("checking") { model.replyWait?.stage == .checking }
+        await eventually("writing") { model.replyWait?.stage == .writing }
         #expect(model.replyWait?.messageID == placeholder.id)
         #expect(model.phase == .sending, "still waiting for words")
-        let checking = listBubble(placeholder, model, lessonStyle: lessonStyle)
-        #expect(checking.replyWait.text == "Merc is checking his work…")
+        let held = listBubble(placeholder, model, lessonStyle: lessonStyle)
+        #expect(held.replyWait.text == "Merc is writing…")
         // The list skips rows equal to last time: this one must not be.
-        #expect(checking != atStart)
+        #expect(held != atStart)
         #expect(listBubble(question, model, lessonStyle: lessonStyle) == questionAtStart)
 
         // The clock no longer moves it on: a held reply is slow by design.
         clock.advance(by: 20)
         try await Task.sleep(for: .milliseconds(30))
-        #expect(model.replyWait?.stage == .checking)
+        #expect(model.replyWait?.stage == .writing)
 
         client.send(.delta(text: "What could you do to both sides first?"))
         await eventually("the first word") { model.messages.last?.content.isEmpty == false }
@@ -361,8 +361,8 @@ struct HeldReplyLiveTests {
         await eventually("the reply lands") { model.phase == .idle }
     }
 
-    @Test("Checking replaces a thinking line that has already moved on, and stays")
-    func checkingAfterStillThinking() async throws {
+    @Test("Writing replaces a thinking line that has already moved on, and stays")
+    func heldAfterStillThinking() async throws {
         let (model, client, clock, placeholder) = try await start()
         defer { clock.finish(); client.finish() }
         clock.advance(by: 6.1)
@@ -370,14 +370,14 @@ struct HeldReplyLiveTests {
         let at6 = listBubble(placeholder, model, lessonStyle: false)
 
         client.send(.status(.checking))
-        await eventually("checking") { model.replyWait?.stage == .checking }
-        let checking = listBubble(placeholder, model, lessonStyle: false)
-        #expect(checking != at6)
-        #expect(checking.replyWait > at6.replyWait, "a move up, so VoiceOver hears it")
+        await eventually("writing") { model.replyWait?.stage == .writing }
+        let held = listBubble(placeholder, model, lessonStyle: false)
+        #expect(held != at6)
+        #expect(held.replyWait > at6.replyWait, "a move up, so VoiceOver hears it")
 
         clock.advance(by: 10)
         try await Task.sleep(for: .milliseconds(30))
-        #expect(model.replyWait?.stage == .checking, "15 s does not override checking")
+        #expect(model.replyWait?.stage == .writing, "15 s does not override writing")
     }
 
     @Test("A status after text has started is ignored: the words already show")
@@ -392,12 +392,12 @@ struct HeldReplyLiveTests {
         #expect(model.replyWait?.stage == .thinking)
     }
 
-    @Test("A held reply that fails stops drawing checking; Retry starts at thinking")
+    @Test("A held reply that fails stops drawing writing; Retry starts at thinking")
     func failedWhileHeld() async throws {
         let (model, client, clock, _) = try await start()
         defer { clock.finish(); client.finish() }
         client.send(.status(.checking))
-        await eventually("checking") { model.replyWait?.stage == .checking }
+        await eventually("writing") { model.replyWait?.stage == .writing }
         client.send(.streamError(message: "upstream_timeout"))
         client.finish()
         await eventually("the failure") { if case .failed = model.phase { return true } else { return false } }
@@ -410,9 +410,9 @@ struct HeldReplyLiveTests {
         #expect(listBubble(second, model, lessonStyle: false).replyWait.text == "Merc is thinking…")
     }
 
-    @Test("The checking copy makes no promise it can't keep")
+    @Test("The held-back copy makes no promise it can't keep")
     func honestCopy() {
-        for line in [ReplyWait.checking.text, ReplyWait.checking.accessibilityLabel, ReplyWait.checking.announcement ?? ""] {
+        for line in [ReplyWait.writing.text, ReplyWait.writing.accessibilityLabel, ReplyWait.writing.announcement ?? ""] {
             for banned in HonestCopy.banned {
                 #expect(line.range(of: banned, options: [.regularExpression, .caseInsensitive]) == nil, "\(line) / \(banned)")
             }

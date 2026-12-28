@@ -149,6 +149,27 @@ struct InMemoryChatStoreTests {
         #expect(store.listConversations().first?.title == "New chat")
     }
 
+    @Test("A summary carries the thread's recorded tutoring style, nil when none")
+    func summaryCarriesTutoring() {
+        let store = InMemoryChatStore()
+        let legacy = store.createConversation(mode: .socratic)
+        let guided = store.createConversation(mode: .socratic)
+        store.setTutoring("guide_first", for: guided)
+        let byId = Dictionary(uniqueKeysWithValues: store.listConversations().map { ($0.id, $0) })
+        #expect(byId[legacy]?.tutoring == nil)
+        #expect(byId[guided]?.tutoring == "guide_first")
+    }
+
+    @Test("The summary preview is the latest reply as plain text")
+    func summaryPreviewIsPlain() {
+        let store = InMemoryChatStore()
+        let id = store.createConversation(mode: .socratic)
+        store.append(StoredMessage(id: UUID(), role: "assistant",
+                                   content: "**Short answer first.** It's *mostly* water.\n\n[KEY]Ice floats.[/KEY]",
+                                   createdAt: Date()), to: id)
+        #expect(store.listConversations().first?.preview == "Short answer first. It's mostly water. Ice floats.")
+    }
+
     @Test("delete(conversationId:) removes one conversation, leaves others")
     func deleteSingle() {
         let store = InMemoryChatStore()
@@ -225,6 +246,18 @@ private let isRunningUnderCI: Bool = ProcessInfo.processInfo.environment["CI"] =
 )
 @MainActor
 struct SwiftDataChatStoreTests {
+
+    @Test("Summaries carry the recorded tutoring style and a plain-text preview")
+    func summaryTutoringAndPreview() throws {
+        let store = try SwiftDataChatStore.inMemory()
+        let id = store.createConversation(mode: .socratic)
+        store.setTutoring("answer_first", for: id)
+        store.append(StoredMessage(id: UUID(), role: "assistant", content: "## Why\n- **Density** drops",
+                                   createdAt: Date()), to: id)
+        let summary = try #require(store.listConversations().first)
+        #expect(summary.tutoring == "answer_first")
+        #expect(summary.preview == "Why Density drops")
+    }
 
     @Test("Round-trips conversations and messages")
     func basicRoundTrip() throws {
@@ -349,5 +382,126 @@ struct StoredConversationSummaryTests {
         #expect(!convo([("user", "Hi")]).hasExchange)
         #expect(!convo([("user", "Hi"), ("assistant", "  ")]).hasExchange)
         #expect(!convo([("assistant", "Hello!")]).hasExchange)
+    }
+}
+
+// Chat History previews (Spec R2 bug 2026-12-20): a reply's Markdown and
+// markers showed raw ("**Short answer first.**").
+@Suite("SummaryText preview")
+struct SummaryPreviewTests {
+    private func preview(_ text: String?) -> String { SummaryText.preview(from: text) }
+
+    @Test("Inline emphasis, code ticks and links read as plain words")
+    func inline() {
+        #expect(preview("**Short answer first.**") == "Short answer first.")
+        #expect(preview("It's *mostly* __water__, _not_ ice.") == "It's mostly water, not ice.")
+        #expect(preview("Call `print(x)` then see [the docs](https://example.com).")
+                == "Call print(x) then see the docs.")
+        #expect(preview(#"A literal \*star\*"#) == "A literal *star*")
+    }
+
+    @Test("Headings, list and quote markers, fences and rules are dropped")
+    func blocks() {
+        let reply = """
+        # Short answer
+        > A quote
+        - first point
+        * second point
+        1. numbered
+        ---
+        ```swift
+        let x = 1
+        ```
+        """
+        #expect(preview(reply) == "Short answer A quote first point second point numbered let x = 1")
+    }
+
+    @Test("Card and lesson markers never show, nor a quiz's answer key")
+    func markers() {
+        #expect(preview("[KEY]Tokens are pieces of words.[/KEY] [EX]cat → c-at[/EX]")
+                == "Tokens are pieces of words. cat → c-at")
+        #expect(preview("Try this.\n[Q]Which is a token?\nA) cat\nB) dog\nANS: A\n[/Q]")
+                == "Try this. Which is a token? A) cat B) dog")
+        #expect(preview("Well done! [LESSON_COMPLETE]") == "Well done!")
+        #expect(preview("[CHECK]What do you think?[/CHECK]") == "What do you think?")
+        #expect(preview("[BASICS: Unit 1, Lesson 2] Let's begin.") == "Let's begin.")
+        #expect(preview("Yes. [SOURCE: NOAA — noaa.gov]") == "Yes.")
+        #expect(preview("Yes. [SOURCE: NOAA — noaa.gov](https://noaa.gov)") == "Yes.")
+    }
+
+    @Test("Only real markers go: all-caps link text and bracketed words stay")
+    func capsBrackets() {
+        #expect(preview("See [NASA](https://nasa.gov) today") == "See NASA today")
+        #expect(preview("Pick [A] or [B]") == "Pick [A] or [B]")
+        #expect(preview("The [FAQ] says [TODO: later]") == "The [FAQ] says [TODO: later]")
+    }
+
+    @Test("An interrupted reply's unclosed bold leaves no stray asterisks")
+    func unclosed() {
+        #expect(preview("**Short answer first.** Then **the reas") == "Short answer first. Then the reas")
+        #expect(preview("Then __the reas") == "Then the reas")
+    }
+
+    @Test("Double asterisks and underscores in code or mid-word are not stripped")
+    func strongDelimitersKept() {
+        #expect(preview("`__init__` is special") == "__init__ is special")
+        #expect(preview("Use `a**b` for powers") == "Use a**b for powers")
+        #expect(preview("In Python x**2 squares x") == "In Python x**2 squares x")
+    }
+
+    // Was "234 = 24": the notation contract turns the stars into × before
+    // Markdown can take them for emphasis, here and in the chat bubble.
+    @Test("Multiplication stars become ×, as the chat bubble draws them")
+    func multiplicationStars() {
+        #expect(preview("2*3*4 = 24") == "2 × 3 × 4 = 24")
+        #expect(preview("2 * 3 * 4 = 24") == "2 × 3 × 4 = 24")
+    }
+
+    @Test("Ordinary text is unchanged; a photo turn keeps its words")
+    func plain() {
+        #expect(preview("Why is the sky blue?") == "Why is the sky blue?")
+        #expect(preview("[Shared an image]") == "[Shared an image]")
+        #expect(preview("About -5 degrees, pages 3-5") == "About -5 degrees, pages 3-5")
+    }
+
+    @Test("Empty, whitespace and marker-only content preview as nothing")
+    func empty() {
+        #expect(preview(nil) == "")
+        #expect(preview("  \n ") == "")
+        #expect(preview("[LESSON_COMPLETE]") == "")
+    }
+
+    @Test("A long reply is cut after stripping, at the preview limit")
+    func truncation() {
+        let words = String(repeating: "word ", count: 40).trimmingCharacters(in: .whitespaces)
+        let out = preview("**" + words + "**")
+        #expect(!out.contains("*"))
+        #expect(out.hasSuffix("…"))
+        #expect(out.count == SummaryText.previewMaxLength + 1)
+    }
+
+    @Test("Only the head of a long reply is cleaned, bold cut mid-way included")
+    func longSourceIsCut() {
+        let words = String(repeating: "word ", count: 400)
+        let out = preview("**" + words + "**")
+        #expect(!out.contains("*"))
+        #expect(out.count == SummaryText.previewMaxLength + 1)
+        // A cut that drops text still says so, even when what's left is short.
+        let gap = "Intro" + String(repeating: "\n", count: SummaryText.previewSourceLimit) + "Tail"
+        #expect(preview(gap) == "Intro…")
+    }
+
+    @Test("A row reads little of a long reply, and more only when its start is mostly marks")
+    func readsLittle() {
+        // Fills the line from the first 300 characters: what comes later can't matter.
+        let words = String(repeating: "word ", count: 80)
+        #expect(preview(words + "$$") == preview(words + "\\("))
+        // 400 characters of rules and blank lines, then the words.
+        let late = String(repeating: "---\n\n", count: 80) + words
+        #expect(preview(late).hasPrefix("word word"))
+        #expect(preview(late).count == SummaryText.previewMaxLength + 1)
+        let title = SummaryText.title(from: "What is x^2 " + words)
+        #expect(title.hasPrefix("What is x² word"))
+        #expect(title.count <= SummaryText.titleMaxLength + 1)
     }
 }

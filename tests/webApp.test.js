@@ -13,6 +13,8 @@ const crypto = require('node:crypto');
 const { spawnServer } = require('./support/spawnServer');
 const { webAppEnabled, WEB_APP_FILE } = require('../lib/webApp');
 
+const Core = require('../public/widget.js');
+
 const PAGE = fs.readFileSync(WEB_APP_FILE, 'utf8');
 const WIDGET = fs.readFileSync(path.join(__dirname, '..', 'public', 'widget.js'), 'utf8');
 
@@ -67,7 +69,8 @@ describe('web/app.html', () => {
     const widget = plain(WIDGET);
     for (const line of [
       "I understand my messages are sent to Anthropic's Claude to generate replies",
-      'Our server keeps your chat messages for 90 days.',
+      'Our server keeps your chat messages for 30 days. A reply you report, with your message before it, is kept for 180 days.',
+      "Anthropic keeps what we send it for up to 30 days, or longer if it is flagged for breaking Anthropic's rules or the law requires it.",
       "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together.",
       "It can be wrong. Check important claims against a real source.",
       "It isn't a counselor, doctor or lawyer.",
@@ -76,7 +79,31 @@ describe('web/app.html', () => {
       assert.ok(widget.includes(line), `widget: ${line}`);
       assert.ok(PAGE.includes(line), `page: ${line}`);
     }
+    // Both say it is an AI for as long as the chat is open.
+    assert.ok(PAGE.includes('Merc is an AI and can make mistakes.') && WIDGET.includes('An AI to help you think, not think for you'));
     assert.ok(PAGE.includes('MIN_AGE = 13') && PAGE.includes('AGE_BLOCK_DAYS = 7'));
+  });
+
+  test('the age screen is an empty field like the widget\'s: no choices, no hint of a cutoff, the same error', () => {
+    const screen = PAGE.slice(PAGE.indexOf('if (step === "age")'), PAGE.indexOf('if (step === "underThirteen")'));
+    assert.ok(screen.includes('How old are you?') && screen.includes('id="ageIn"') && screen.includes('autocomplete="off"'));
+    assert.doesNotMatch(screen, /<select|<option|type="number"|placeholder|\bvalue=|\bmin=|older|younger|under|at least|13|18/i);
+    assert.doesNotMatch(PAGE, /or younger|or older/);
+    assert.ok(PAGE.includes(`const AGE_ERROR = "${Core.AGE_ERROR}";`));
+  });
+
+  test('both pages read a typed age the same way', () => {
+    const own = PAGE.match(/^function parseAge\(typed\) \{\n[\s\S]*?\n\}$/m);
+    assert.ok(own, 'web/app.html has parseAge');
+    const pageParse = new Function(`${own[0]}; return parseAge;`)();
+    const cases = [['1', 1], ['12', 12], ['13', 13], ['120', 120], [' 15 \n', 15], ['015', 15], ['\u0661\u0665', 15],
+      ['\u06F1\u06F2', 12], ['\u0967\u096C', 16], ['\uFF12\uFF10', 20], ['\u200F15\u200E', 15],
+      ['', null], [' ', null], ['0', null], ['121', null], ['300', null], ['-5', null], ['12.5', null], ['12,5', null],
+      ['twelve', null], ['1 5', null], ['9'.repeat(40), null], [null, null], [undefined, null]];
+    for (const [typed, age] of cases) {
+      assert.equal(Core.parseAge(typed), age, `widget: ${JSON.stringify(typed)}`);
+      assert.equal(pageParse(typed), age, `page: ${JSON.stringify(typed)}`);
+    }
   });
 
   test('talks only to this server\'s own API', () => {

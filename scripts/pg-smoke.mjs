@@ -172,13 +172,13 @@ await step('A1 load the 2026-07-25 production schema + July-era rows', async () 
   await db.queryRaw('INSERT INTO images (id, session_id, content_type, file_name, size_bytes, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['julyimg' + hex(8), JULY.sid, 'image/png', null, 3, Buffer.from([1, 2, 3]), t]);
 });
 
-const EXPECTED_TABLES = ['sessions', 'messages', 'events', 'images', 'reports', 'lesson_events', 'settings', 'usage', 'curriculum_progress', 'daily_stats',
+const EXPECTED_TABLES = ['sessions', 'messages', 'events', 'images', 'reports', 'lesson_events', 'settings', 'usage', 'curriculum_progress', 'daily_stats', 'practice_jobs', 'usage_event_counts',
   'daily_debate_attempts', 'daily_debate_rounds', 'daily_debate_outages', 'daily_debate_tallies'];
 const EXPECTED_INDEXES = [
   'idx_messages_session', 'idx_messages_session_kind', 'idx_sessions_leaderboard', 'idx_images_session',
   'idx_reports_created', 'idx_lesson_events_ts', 'idx_lesson_events_session', 'idx_usage_ts', 'idx_usage_session',
   'idx_sessions_last_active', 'idx_reports_session', 'idx_messages_timestamp', 'idx_curriculum_progress_session',
-  'idx_images_created', 'idx_daily_stats_start',
+  'idx_images_created', 'idx_daily_stats_start', 'idx_practice_jobs_running', 'idx_practice_jobs_created',
   'idx_daily_debate_attempts_puzzle', 'idx_daily_debate_attempts_started', 'idx_daily_debate_rounds_claimed',
 ];
 
@@ -195,7 +195,7 @@ async function assertCurrentSchema() {
   const img = await columns('images');
   for (const c of ['turn_key', 'turn_anchor', 'turn_reply']) assert.ok(img.has(c), `images.${c} added`);
   const use = await columns('usage');
-  for (const c of ['answered', 'bytes', 'first_token_ms', 'held_back']) assert.ok(use.has(c), `usage.${c} added`);
+  for (const c of ['answered', 'bytes', 'first_token_ms', 'held_back', 'call_type', 'prompt_version', 'effort', 'thinking', 'max_tokens', 'request_id', 'ttft_ms', 'first_event_ms', 'thinking_tokens', 'stop_reason', 'validation', 'retry_count', 'sdk_retries', 'device_hash']) assert.ok(use.has(c), `usage.${c} added`);
   const ses = await columns('sessions');
   for (const c of ['difficulty_level', 'struggled_topics', 'streak', 'last_session_date', 'total_session_count', 'display_name']) {
     assert.ok(ses.has(c), `sessions.${c} present`);
@@ -429,6 +429,15 @@ await step('C5 usage ledger: recordUsage / sumCostSince (spend-cap hydrate) / se
   assert.equal(await db.recordUsage({ session_id: S, ip_hash: 'h1', route: '/api/chat', kind: 'lesson', cost_usd: 0.0075, status: 'ok' }), true, 'snake_case keys');
   assert.equal(await db.recordUsage({ sessionId: S, route: '/api/quiz', kind: 'helper', costUsd: 0, status: 'error', errorKind: 'overloaded' }), true);
   assert.equal(await db.recordUsage({}), true, 'defaults fill the NOT NULL columns');
+  // The call log's columns, read back (its own session, as C14 counts S).
+  const L = newSid('calllog');
+  const logged = {
+    call_type: 'practice_items', prompt_version: '0123abcd', effort: 'low', thinking: 'adaptive', max_tokens: 2400, request_id: 'req_smoke',
+    ttft_ms: 900, first_event_ms: 300, thinking_tokens: 120, stop_reason: 'end_turn', validation: 'short', retry_count: 1, sdk_retries: 2, device_hash: 'feedfacefeedface',
+  };
+  assert.equal(await db.recordUsage({ session_id: L, route: '/api/practice/items', kind: 'helper', status: 'ok', ...logged }), true);
+  const [back] = await db.queryRaw(`SELECT ${Object.keys(logged).join(', ')} FROM usage WHERE session_id = ?`, [L]);
+  assert.deepEqual({ ...back }, logged, 'the call log columns round-trip');
   // The boot-time hydrate's query. server.js passes the start of the
   // STREAK_TZ day; any window start exercises the same SQL.
   const spent = await db.sumCostSince(midnight);
@@ -694,6 +703,16 @@ await step('C9 getAdminStats({ days: 7 }) + daily snapshot: product days, activi
   await db.deleteSession(R);
 });
 
+await step('C9b usage event counts: one statement adds, typed, purged by day', async () => {
+  await db.addUsageEventCounts('2026-01-05', [{ event: 'first_open', detail: '', n: 2 }, { event: 'active_week', detail: 'since=0', n: 1 }]);
+  await db.addUsageEventCounts('2026-01-05', [{ event: 'first_open', detail: '', n: 3 }]);
+  const [row] = await db.queryRaw("SELECT n FROM usage_event_counts WHERE day = ? AND event = 'first_open'", ['2026-01-05']);
+  assert.equal(Number(row.n), 5);
+  const purged = await db.purgeUsageEventsBefore(Date.parse('2026-01-06T01:00:00Z'));
+  assertNum(purged, 'purgeUsageEventsBefore');
+  assert.equal(purged, 2);
+});
+
 await step('C10 curriculum progress: forward-only upsert, downgrade refused, version rises, concurrent pushes', async () => {
   const P = newSid('prog');
   await db.ensureSession(P);
@@ -769,6 +788,52 @@ await step('C11 gamification (flag path): ensureGamificationSchema / progression
   assert.equal(Number(p2.current_streak), 1);
 });
 
+await step('C11b practice_jobs: idempotent insert, lease claims, conditional writes, purge, FK after an erase', async () => {
+  const J = newSid('job');
+  await db.ensureSession(J);
+  const make = (sessionId, jobId, requestId, o = {}) => db.createPracticeJob({ jobId, sessionId, requestId, requested: 2, request: '{"mode":"practice"}', owner: 'one', leaseUntil: 2000, deadlineAt: 9000, now: 1000, ...o });
+  assert.equal(await make(J, 'job_a', 'request-a'), true);
+  assert.equal(await make(J, 'job_b', 'request-a'), false, 'one job per request');
+  const row = await db.findPracticeJob(J, 'request-a');
+  assert.equal(row.job_id, 'job_a');
+  for (const k of ['lease_until', 'deadline_at', 'created_at', 'updated_at']) assertNum(row[k], `practice_jobs.${k}`);
+
+  // Two processes at once: exactly one gets a lease that is over; nobody gets
+  // one that isn't.
+  assert.equal(await db.claimPracticeJob('job_a', 'two', 1500, 3500), false);
+  assert.deepEqual(await db.idlePracticeJobs(1500, 10), []);
+  assert.deepEqual(await db.idlePracticeJobs(2500, 10), ['job_a']);
+  const claims = await Promise.all([db.claimPracticeJob('job_a', 'two', 2500, 4500), db.claimPracticeJob('job_a', 'three', 2500, 4500)]);
+  assert.equal(claims.filter(Boolean).length, 1);
+  const owner = claims[0] ? 'two' : 'three';
+  const save = (who) => db.savePracticeJob('job_a', who, { items: '[{"index":0}]', dropped: '[]', turnUsed: true, leaseUntil: 5000, now: 2600 });
+  assert.equal(await save('one'), false, 'the process that lost the lease writes nothing');
+  assert.equal(await save(owner), true);
+  assert.equal(await db.renewPracticeJob('job_a', 'one', 6000), false);
+  assert.equal(await db.renewPracticeJob('job_a', owner, 6000), true);
+  assert.equal(await db.releasePracticeJob('job_a', owner, true), true);
+  assert.equal(await db.claimPracticeJob('job_a', 'four', 2700, 6000), true, 'a released lease is free at once');
+  assert.equal(await db.finishPracticeJob('job_a', owner, { status: 'done', error: null, crisis: false, now: 2800 }), false);
+  assert.equal(await db.finishPracticeJob('job_a', 'four', { status: 'done', error: null, crisis: false, now: 2800 }), true);
+  const done = await db.getPracticeJob('job_a');
+  assert.deepEqual([done.status, done.request, Number(done.turn_used), done.items], ['done', null, 1, '[{"index":0}]'], 'what was asked for is cleared');
+  assert.equal(await db.cancelPracticeJob('job_a', J, 2900), false, 'a finished job stays as it ended');
+
+  assert.equal(await make(J, 'job_c', 'request-c'), true);
+  assert.equal(await db.cancelPracticeJob('job_c', S, 2900), false, "another session can't cancel it");
+  assert.equal(await db.cancelPracticeJob('job_c', J, 2900), true);
+  assert.equal(await save('one'), false);
+  assert.equal(await db.purgePracticeJobsBefore(1000), 0);
+  const purged = await db.purgePracticeJobsBefore(1001);
+  assertNum(purged, 'purgePracticeJobsBefore');
+  assert.equal(purged, 2);
+
+  await db.deleteSession(J);
+  await assert.rejects(make(J, 'job_d', 'request-d'), 'FK refuses a job for an erased session');
+  assert.equal(await count('practice_jobs', 'session_id = ?', [J]), 0);
+  assert.equal(await make(S, 'job_e', 'request-e'), true, "C14's receipt counts it");
+});
+
 await step('C12 scrubLegacyNames: nulls legacy names, reports a numeric count', async () => {
   await db.queryRaw('UPDATE sessions SET display_name = ? WHERE session_id = ?', ['Bob', S]);
   const n = await db.scrubLegacyNames();
@@ -793,11 +858,12 @@ await step('C14 deleteSession: full cascade receipt (incl. gamification tables),
   assert.equal(d.reports, 3);
   assert.equal(d.usage, 3);
   assert.equal(d.lesson_events, 2);
+  assert.equal(d.practice_jobs, 1);
   assert.equal(d.progression, 1);
   assert.equal(d.xp_ledger, 3);
   assert.equal(d.sessions, 1);
   assert.ok(!('student_memory' in d), 'no student_memory table left to probe');
-  for (const t of ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'progression', 'xp_ledger', 'sessions']) {
+  for (const t of ['messages', 'images', 'reports', 'usage', 'lesson_events', 'curriculum_progress', 'practice_jobs', 'progression', 'xp_ledger', 'sessions']) {
     assert.equal(await count(t, 'session_id = ?', [S]), 0, `${t} empty for the erased session`);
   }
   const again = await db.deleteSession(S);

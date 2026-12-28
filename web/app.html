@@ -241,7 +241,10 @@ body { margin: 0; }
 .filter { margin: 4px 6px 6px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; width: calc(100% - 12px); }
 .ages.one { grid-template-columns: 1fr; }
 .item.more { color: var(--accentText); font-size: 13px; }
-.sel { width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--lineStrong); background: var(--hover); color: var(--ink); font: inherit; }
+.ageLabel { text-align: left; font-weight: 600; }
+.gateCard .ageErr { text-align: left; font-size: 14px; color: var(--bad); }
+.gateCard .ageErr:empty { display: none; }
+.field { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--lineStrong); background: var(--hover); color: var(--ink); font: inherit; }
 .glist { text-align: left; margin: 0; padding-left: 1.2em; color: var(--ink2); line-height: 1.5; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; }
 .gcheck { display: flex; gap: 10px; align-items: flex-start; text-align: left; font-size: 14px; color: var(--ink); background: var(--hover); border: 1px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer; }
 .gcheck input { margin-top: 3px; accent-color: #6366F1; }
@@ -283,7 +286,7 @@ body { margin: 0; }
         <textarea id="input" rows="1" placeholder="Ask Merc anything" aria-label="Message Merc" maxlength="4000"></textarea>
         <button class="iconbtn send" id="sendBtn" type="submit" aria-label="Send" disabled><svg class="i" viewBox="0 0 24 24" style="stroke-width:2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </div>
-      <p class="note">Merc can make mistakes. Check important facts with a trusted source.</p>
+      <p class="note">Merc is an AI and can make mistakes. Check important facts with a trusted source.</p>
     </form>
     <div class="chips" id="chips"></div>
   </main>
@@ -320,7 +323,7 @@ const UNITS = [{"number":"01","title":"How AI Actually Works","lessons":[{"id":"
 // ── Storage (same keys as the club widget, so consent and the anonymous id carry over) ──
 const K = { session: "merc_session_id", consent: "merc_consent_version", ageBlock: "merc_age_blocked_at",
   chats: "merc_web_chats", progress: "merc_web_progress", mode: "merc_web_mode" };
-const CONSENT_VERSION = 1, MIN_AGE = 13, AGE_CHOICES = [12, 13, 14, 15, 16, 17, 18], AGE_BLOCK_DAYS = 7;
+const CONSENT_VERSION = 1, MIN_AGE = 13, AGE_BLOCK_DAYS = 7;
 const PRIVACY_URL = "https://trymercurius.com/privacy";
 const CRISIS_LINE = "If you're in crisis, call or text 988, or text HOME to 741741.";
 const ls = {
@@ -558,18 +561,49 @@ async function startLesson(id) {
 }
 
 // ── First-run gate (the club widget's approved steps and words) ──
+// public/widget.js Core.parseAge: a whole number from 1 to 120, or null.
+function parseAge(typed) {
+  var zeros = [0x30, 0x660, 0x6F0, 0x966, 0x9E6, 0xFF10];
+  var text = String(typed === null || typed === undefined ? '' : typed)
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').trim();
+  if (!text) return null;
+  var age = 0;
+  for (var i = 0; i < text.length; i++) {
+    var digit = -1;
+    for (var z = 0; z < zeros.length; z++) {
+      var d = text.charCodeAt(i) - zeros[z];
+      if (d >= 0 && d <= 9) digit = d;
+    }
+    if (digit < 0) return null;
+    age = age * 10 + digit;
+    if (age > 120) return null;
+  }
+  return age >= 1 ? age : null;
+}
+const AGE_ERROR = "Enter your age as a number.";
+function submitAge() {
+  const age = parseAge($("#ageIn").value);
+  if (age === null) { showAgeError(true); $("#ageIn").focus(); }
+  else if (age >= MIN_AGE) showGate("disclosure");
+  else { ls.del(K.consent); ls.set(K.ageBlock, String(Date.now())); showGate("underThirteen"); }
+}
+function showAgeError(on) {
+  $("#ageErr").textContent = on ? AGE_ERROR : "";
+  if (on) $("#ageIn").setAttribute("aria-invalid", "true"); else $("#ageIn").removeAttribute("aria-invalid");
+}
 let gateStep = "meet";
 function gateHTML(step) {
   if (step === "meet") return `<img src="${IMG.wave}" alt="Merc waving"><h2 id="gateTitle" tabindex="-1">Welcome to Mercurius</h2>
     <p>Your AI literacy tutor. Mercurius asks questions back instead of handing you answers, so you learn how AI works, and when not to trust it.</p>
     <div class="ages one"><button type="button" class="go" data-gate="continue">Continue</button></div>`;
   if (step === "age") return `<h2 id="gateTitle" tabindex="-1">How old are you?</h2><p>Checked in this browser only. Your age isn't saved or sent anywhere.</p>
-    <label class="sr" for="ageSel">Your age</label><select id="ageSel" class="sel"><option value="" selected disabled>Select your age</option>${AGE_CHOICES.map((a) => `<option value="${a}">${a <= 12 ? "12 or younger" : a >= 18 ? "18 or older" : a}</option>`).join("")}</select>
+    <label class="ageLabel" for="ageIn">Your age</label><input id="ageIn" class="field" type="text" inputmode="numeric" maxlength="8" autocomplete="off" aria-describedby="ageErr">
+    <p class="ageErr" id="ageErr" role="alert"></p>
     <div class="ages one"><button type="button" class="go" data-gate="age" disabled id="ageGo">Continue</button></div>`;
   if (step === "underThirteen") return `<h2 id="gateTitle" tabindex="-1">Mercurius is for ages 13 and up</h2>
     <p>Come back when you're 13. This browser stays blocked for ${AGE_BLOCK_DAYS} days. Your age itself isn't saved. If it's a mistake, ask a teacher or parent.</p>`;
   if (step === "disclosure") return `<h2 id="gateTitle" tabindex="-1">Before you start</h2><p>Here's exactly what happens with what you type.</p>
-    <ul class="glist"><li>Your messages, and anything you paste into the tools, are sent through our server to Anthropic's Claude to generate replies. Our server keeps your chat messages for 90 days.</li>
+    <ul class="glist"><li>Your messages, and anything you paste into the tools, are sent through our server to Anthropic's Claude to generate replies. Our server keeps your chat messages for 30 days. A reply you report, with your message before it, is kept for 180 days. Anthropic keeps what we send it for up to 30 days, or longer if it is flagged for breaking Anthropic's rules or the law requires it.</li>
     <li>There's no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together.</li>
     <li>Your chats are saved in this browser. On a shared computer, choose Delete my data in the sidebar when you're done.</li></ul>
     <p><a href="${PRIVACY_URL}" target="_blank" rel="noopener noreferrer">Read the privacy policy</a></p>
@@ -585,14 +619,21 @@ function gateHTML(step) {
 function showGate(step) { gateStep = step; $("#gateCard").innerHTML = gateHTML(step); $("#gate").hidden = false; $("#gateTitle")?.focus(); }
 function openGate() { showGate(ageBlocked() ? "underThirteen" : (ls.get(K.session) ? "age" : "meet")); }
 $("#gateCard").addEventListener("change", (e) => {
-  if (e.target.id === "ageSel") $("#ageGo").disabled = !e.target.value;
   if (e.target.id === "consentCheck") $("#agreeGo").disabled = !e.target.checked;
+});
+$("#gateCard").addEventListener("input", (e) => {
+  if (e.target.id === "ageIn") { $("#ageGo").disabled = !e.target.value.trim(); showAgeError(false); }
+});
+$("#gateCard").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.isComposing || e.target.id !== "ageIn") return;
+  e.preventDefault();
+  if (e.target.value.trim()) submitAge();
 });
 $("#gateCard").addEventListener("click", (e) => {
   const b = e.target.closest("[data-gate]"); if (!b) return;
   const a = b.dataset.gate;
   if (a === "continue") showGate("age");
-  else if (a === "age") { const age = +$("#ageSel").value; if (age >= MIN_AGE) showGate("disclosure"); else { ls.del(K.consent); ls.set(K.ageBlock, String(Date.now())); showGate("underThirteen"); } }
+  else if (a === "age") submitAge();
   else if (a === "agree" && $("#consentCheck").checked) showGate("limits");
   else if (a === "notNow") { ls.del(K.consent); showGate("paused"); }
   else if (a === "review") showGate("disclosure");
@@ -628,7 +669,7 @@ document.addEventListener("click", async (e) => {
       const prev = [...chat.messages.slice(0, i)].reverse().find((m) => m.role === "user");
       try { const res = await fetch(`${API}/api/report`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: sessionId(), content: plain.slice(0, 10000), userMessage: prev?.content?.slice(0, 4000) }) });
-        toast(res.ok ? "Thanks. A person will review this reply." : "Couldn't send the report. Try again later."); } catch { toast("Couldn't send the report. Try again later."); }
+        toast(res.ok ? "Thanks. Your report was sent." : "Couldn't send the report. Try again later."); } catch { toast("Couldn't send the report. Try again later."); }
     }
     return;
   }

@@ -1,3 +1,4 @@
+import Arcade
 import SwiftUI
 import StoreKit
 import DesignSystem
@@ -10,6 +11,7 @@ import PersistenceKit
 import SettingsFeature
 import EngagementFeature
 import LessonPlayer
+import StudyFeature
 
 /// The TabView host. Owns the selected-tab binding and, crucially, a
 /// single shared `ChatViewModel` so switching tabs doesn't wipe the
@@ -26,8 +28,9 @@ import LessonPlayer
 ///   because the user model is "common actions live in the bottom
 ///   bar."
 /// - Settings stays as a sheet accessible from the Chat tab's
-///   header; a leading Home button in the chat header returns the
-///   user to the branded `HomeView`.
+///   header. With answer first off, Home in the chat's More menu and on
+///   the learning path returns the user to `HomeView`; with it on there is
+///   no Home, and the empty Ask chat says its greeting and next step.
 struct AppShellView: View {
 
     // MARK: - Dependencies (from AppEnvironment)
@@ -41,7 +44,7 @@ struct AppShellView: View {
     let reminderStore: ReminderStore
     let progress: CurriculumProgressStore
     let progressSync: CurriculumProgressSync
-    /// The learner's course (Basics or the Deep dive) and Basics text size.
+    /// The learner's course (Basics or the Deep dive).
     let trackStore: CurriculumTrackStore
     let lastActivityStore: LastActivityStore
     let reviewPromptStore: ReviewPromptStore
@@ -53,16 +56,25 @@ struct AppShellView: View {
     /// the shell is up.
     @Binding var pendingLessonId: String?
 
+    /// A tab a link asked for while the shell is already up
+    /// (`mercurius://session` → the learning path). Selected and cleared
+    /// here. With Spec R2 a launch enters the shell on Ask at once, so the
+    /// link can arrive after `initialTab` was read.
+    @Binding var requestedTab: Tab?
+
     /// A stop to open as soon as the shell is up — the first-run flow's
     /// "Start Lesson 1", or Home's next-stop CTA. Presented exactly once
     /// (see `presentInitialStopIfNeeded`).
     let initialLesson: Lesson?
     let initialUnitTest: CurriculumFeature.Unit?
 
-    /// Called when the user taps the Home button in the chat header.
+    /// Called when the user taps the Home button in the chat header or the
+    /// learning path's bar, with the tab they left (`Tab.homeReturn`).
     /// `AppEntryView` wires this to flip `hasEnteredApp` back to
-    /// false, which returns the user to `HomeView`.
-    let onGoHome: @MainActor () -> Void
+    /// false, which returns the user to `HomeView`, whose Done button
+    /// brings them back to that tab. Nil where there is no Home
+    /// (`AppEntryView.homeIsGone`): no button, and Ask greets instead.
+    let onGoHome: (@MainActor (Tab) -> Void)?
 
     /// Called by Settings when the user withdraws the data-use agreement.
     /// `AppEntryView` wires this to reset `consentVersion`, which re-mounts
@@ -106,6 +118,12 @@ struct AppShellView: View {
     /// Daily Debate, opened from the Curriculum header's entry.
     @State private var debateTarget: DailyDebateTarget?
 
+    /// The open lesson's game, over the lesson, which keeps its place.
+    @State private var activeGame: ArcadeGame?
+
+    /// The whole Arcade, from the learning path.
+    @State private var showArcade = false
+
     /// "Ask Merc" from the player: the live tutor in a sheet over the lesson.
     @State private var showAskMerc = false
 
@@ -134,15 +152,49 @@ struct AppShellView: View {
     /// mid-lesson can take the "Streak ends in" countdown off the card.
     @State private var activityLessonId: String?
 
+    /// Raw values are stored (`LastActivityStore.lastTab`) and kept: `chat`
+    /// is Ask and `curriculum` is Learn AI under Spec R2 (PROGRESS.md
+    /// decision 11), so a resume from an older build lands in the same place.
     enum Tab: String, Hashable {
         case chat
         case history       // action: present chat-history sheet
         case newChat       // action: startNewConversation()
         case curriculum
+        /// Spec R2 Pass 3: saved topics, reviews, tests, topic practice.
+        case study
+        /// Spec R2 Pass 3: independent results (the AI-literacy hub is a
+        /// link inside it).
+        case progress
 
         /// A real destination (not an action tab) — the only tabs worth
         /// reopening on a later launch.
-        var isDestination: Bool { self == .chat || self == .curriculum }
+        var isDestination: Bool {
+            switch self {
+            case .chat, .curriculum, .study, .progress: return true
+            case .history, .newChat: return false
+            }
+        }
+
+        /// Shown only with the Spec R2 tab bar.
+        var needsStudyTabs: Bool { self == .study || self == .progress }
+
+        /// The tab Home's Done button returns to when Home was opened from
+        /// this one: itself, or Chat/Ask for an action tab (which is never
+        /// a place to land).
+        var homeReturn: Tab { isDestination ? self : .chat }
+    }
+
+    /// Spec R2 Pass 3 (spec §4): Ask · Study · Progress · Learn AI while
+    /// coaching is on, and also while saved study data exists (so a server
+    /// switch-off never hides what the student saved; practice then says it
+    /// isn't available). Otherwise today's Chat · History · New Chat ·
+    /// Curriculum, unchanged.
+    private var showsStudyTabs: Bool {
+        Self.showsStudyTabs(coachOn: env.coachFlag.isOn, hasSavedStudy: env.studyBank.hasSavedData)
+    }
+
+    static func showsStudyTabs(coachOn: Bool, hasSavedStudy: Bool) -> Bool {
+        coachOn || hasSavedStudy
     }
 
     init(
@@ -160,10 +212,11 @@ struct AppShellView: View {
         reviewPromptStore: ReviewPromptStore,
         scheduler: NotificationScheduler,
         pendingLessonId: Binding<String?>,
+        requestedTab: Binding<Tab?> = .constant(nil),
         initialTab: Tab = .chat,
         initialLesson: Lesson? = nil,
         initialUnitTest: CurriculumFeature.Unit? = nil,
-        onGoHome: @escaping @MainActor () -> Void,
+        onGoHome: (@MainActor (Tab) -> Void)?,
         onConsentWithdrawn: (@MainActor () -> Void)? = nil
     ) {
         self.apiClient = apiClient
@@ -180,6 +233,7 @@ struct AppShellView: View {
         self.reviewPromptStore = reviewPromptStore
         self.scheduler = scheduler
         self._pendingLessonId = pendingLessonId
+        self._requestedTab = requestedTab
         self.initialLesson = initialLesson
         self.initialUnitTest = initialUnitTest
         self.onGoHome = onGoHome
@@ -196,46 +250,40 @@ struct AppShellView: View {
     /// streak stamp, a progress revision, every scene-phase change) — each
     /// would hydrate a thread from SwiftData and throw it away.
     private var chatModel: ChatViewModel {
-        chatModelHolder.resolve {
-            ChatViewModel(
+        chatModelHolder.resolve { [env, apiClient] in
+            let model = ChatViewModel(
                 apiClient: apiClient,
                 sessionIdentity: sessionIdentity,
                 store: chatStore,
                 streakStore: streakStore,
                 achievementStore: achievementStore
             )
+            // Spec R2: answer first + "Merc asks", while the switch is on.
+            // New ordinary chats start with the student's explicit choice
+            // in Settings, else answer first.
+            let flag = env.coachFlag
+            model.configureCoach(
+                isEnabled: { flag.isOn },
+                tutoringDefault: { TutoringPreferenceStore.storedDefault(in: UserDefaultsPreferenceStore()) },
+                retrier: apiClient,
+                helper: apiClient
+            )
+            // Spec R2 Pass 3: eligible new questions' skills reach the
+            // on-device study bank, only once the student opted in.
+            model.configureStudy(env.studyBank)
+            // R2 fixes, section 8 items 1 and 2.
+            model.configureCommitFirst(isOn: env.r2Flags.isOn(.commitFirst))
+            model.configureYourTurn(isOn: env.r2Flags.isOn(.yourTurnDefault))
+            // Spec R2 §10: local pilot events (device only, no ids).
+            model.configureTelemetry(env.coachTelemetry)
+            return model
         }
     }
 
     // MARK: - Body
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            chatTab
-                .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                .tag(Tab.chat)
-
-            // The History tab is an action — the body just mirrors
-            // the chat tab's content so the visual transition during
-            // tap-then-revert doesn't flash empty. The sheet
-            // attached below the TabView is what the user actually
-            // sees once `showChatHistory` flips on.
-            chatTab
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-                .tag(Tab.history)
-
-            // Same pattern: action tab. `square.and.pencil` is the
-            // standard iOS "compose / new" symbol — recognizable.
-            chatTab
-                .tabItem { Label("New Chat", systemImage: "square.and.pencil") }
-                .tag(Tab.newChat)
-
-            // "Lessons" for a Basics learner (plain words, review
-            // 2026-10-22); the Deep dive keeps "Curriculum".
-            curriculumTab
-                .tabItem { Label(trackStore.track == .basics ? BasicsPathCopy.title : "Curriculum", systemImage: "book") }
-                .tag(Tab.curriculum)
-        }
+        tabView
         // The selected tab's icon and label, and the text buttons below:
         // Night's readable indigo. The fill indigo drew the selected label
         // at 3.2:1 on its highlight.
@@ -245,10 +293,20 @@ struct AppShellView: View {
             recordTab(newValue)
         }
         .onAppear {
+            env.studyLauncher.noteProgress(env.studyLoop)
+            // A resumed Study/Progress tab needs the Spec R2 tab bar.
+            if selectedTab.needsStudyTabs, !showsStudyTabs { selectedTab = .chat }
             recordTab(selectedTab)
             presentInitialStopIfNeeded()
             presentPendingLesson()
+            selectRequestedTab()
         }
+        .onChange(of: requestedTab) { _, _ in selectRequestedTab() }
+        .onChange(of: showsStudyTabs) { _, shown in
+            if !shown, selectedTab.needsStudyTabs { selectedTab = .chat }
+        }
+        // Study and Progress start sessions; one presenter for both tabs.
+        .studySheets(env.studyLauncher)
         // A reminder tapped while the shell is already up.
         .onChange(of: pendingLessonId) { _, _ in presentPendingLesson() }
         #if os(iOS) || os(macOS)
@@ -260,7 +318,7 @@ struct AppShellView: View {
         // this TabView out of the window, so an onDisappear would clear the
         // flag right as the lesson opens. The debate only quiets banners:
         // `isShellCovered` (review prompt, link routing) leaves it out.
-        .onChange(of: Self.quietsBanners(shellCovered: isShellCovered, debateOpen: debateTarget != nil),
+        .onChange(of: Self.quietsBanners(shellCovered: isShellCovered || isPracticing, debateOpen: debateTarget != nil),
                   initial: true) { _, quiet in
             NotificationRouter.shared.isInLesson = quiet
         }
@@ -275,6 +333,8 @@ struct AppShellView: View {
         // The lesson's first reply confirms today's streak: a card that was
         // counting down to the streak's end drops the countdown (AUD-37).
         .onChange(of: streakStore.lastUpdatedAt) { _, _ in refreshRunningLearningActivity() }
+        .modifier(EffortRows(loop: env.studyLoop, achievements: achievementStore,
+                             isShown: selectedTab == .chat && env.r2Flags.isOn(.effortRewards)))
         // A started lesson opens in its OWN full-screen curriculum window — not
         // the chat tab, not a new mode. The starter prompt is sent behind the
         // scenes (see CurriculumLessonView / ChatViewModel.beginLesson).
@@ -290,16 +350,28 @@ struct AppShellView: View {
         .onChange(of: env.pendingDailyDebate) { _, _ in presentPendingDailyDebate() }
         .onChange(of: env.dailyDebate.isVisible) { _, _ in presentPendingDailyDebate() }
         .onChange(of: isShellCovered) { _, _ in presentPendingDailyDebate() }
+        .onChange(of: isPracticing) { _, _ in presentPendingDailyDebate() }
         .fullScreenCover(item: $activeLesson, onDismiss: lessonWindowDismissed) { lesson in
             lessonCover(lesson)
+                .fullScreenCover(item: $activeGame) { game in
+                    ArcadeScreen(startingAt: game, sections: .current(progress: progress, tracks: trackStore),
+                                 doneLabel: "Done. Back to the lesson.", onDone: { activeGame = nil })
+                }
+        }
+        // Its XP stays in the Arcade: account XP is off, and only the server
+        // grants it, for moves it lists (a game isn't one). Playing completes
+        // no lesson. A reward later takes `onFinish` (docs/arcade.md).
+        .fullScreenCover(isPresented: $showArcade, onDismiss: presentReviewPromptIfDue) {
+            ArcadeScreen(sections: .current(progress: progress, tracks: trackStore),
+                         doneLabel: "Done. Back to your lessons.", onDone: { showArcade = false })
         }
         // On the same host as the lesson window, so the celebration's "Take
         // the Unit N check" can hand over without switching tabs.
         .fullScreenCover(item: $activeUnitTest, onDismiss: unitTestDismissed) { unit in
             unitTestCover(for: unit)
-                // Same as the lesson cover: Unit Master is awarded while this
-                // cover is up, so its toast needs a presenter in this layer.
-                .achievementToasts(achievementStore)
+                // Unit Master is awarded here, where there is no thread to
+                // put its row in.
+                .earnedInset(achievementStore)
                 // The pass that completed the course: "Get your certificate"
                 // on the result, and its name sheet over the check.
                 .certificateMasterySlot(env.certificates)
@@ -327,7 +399,9 @@ struct AppShellView: View {
                     },
                     onDelete: { id in
                         chatModel.deleteConversation(id: id)
-                    }
+                    },
+                    coach: chatModel.coachEnabled,
+                    newChatTutoring: chatModel.newChatTutoring
                 )
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -336,6 +410,7 @@ struct AppShellView: View {
                     }
                 }
             }
+            .largerText()
             .tint(BrandAppearance.tint)
         }
         .sheet(isPresented: $showProgress) {
@@ -351,12 +426,11 @@ struct AppShellView: View {
                 onDailyDebateEnabled: { env.dailyDebate.noteReminderTurnedOn() },
                 onDone: { showProgress = false }
             )
+            .largerText()
             // Its Done button reads in Night's indigo; the reminder
             // switches tint themselves.
             .tint(BrandAppearance.tint)
         }
-        // Achievement-unlocked toasts surface over the whole shell.
-        .achievementToasts(achievementStore)
         // Brief, factual progress nudges (standby; inert unless the feature is on).
         .progressNudge(gamificationStore)
         // The launch hold already pulled progress; this catches up a shell
@@ -365,6 +439,80 @@ struct AppShellView: View {
             chatModel.configureGamification(store: gamificationStore, provider: apiClient)
             await progressSync.pullOnLaunch()
             await refreshGamificationOnLaunch()
+        }
+    }
+
+    /// Study days are on and there is a Progress tab: it holds everything the
+    /// hub sheet does, so nothing opens the sheet.
+    private var hasOneProgress: Bool { showsStudyTabs && env.r2Flags.isOn(.studyDays) }
+
+    @ViewBuilder private var progressTab: some View {
+        if hasOneProgress {
+            LoopProgressView(launcher: env.studyLauncher, loop: env.studyLoop,
+                             showsEffort: env.r2Flags.isOn(.effortRewards)) {
+                ProgressHubSections(
+                    streakStore: streakStore, achievementStore: achievementStore, reminderStore: reminderStore,
+                    scheduler: scheduler, gamificationStore: gamificationStore,
+                    nextLessonId: progress.nextLessonId(in: trackStore.track), certificates: env.certificates,
+                    showsDailyDebate: env.dailyDebate.isVisible,
+                    onDailyDebateEnabled: { env.dailyDebate.noteReminderTurnedOn() })
+            }
+        } else {
+            StudyProgressView(
+                launcher: env.studyLauncher,
+                onOpenAILiteracy: { showProgress = true },
+                showsEffort: env.r2Flags.isOn(.effortRewards),
+                // The streak lives here, not in the chat's header.
+                barItem: AnyView(StreakChip(streakStore: streakStore, inNavigationBar: true,
+                                            action: { showProgress = true }))
+            )
+        }
+    }
+
+    /// The tab bar. With Spec R2 on: Ask, Study, Progress, Learn AI.
+    /// Otherwise the earlier four items. History and New chat are in the
+    /// chat's header with either.
+    private var tabView: some View {
+        TabView(selection: $selectedTab) {
+            if showsStudyTabs {
+                chatTab
+                    .tabItem { Label("Ask", systemImage: "bubble.left.and.text.bubble.right") }
+                    .tag(Tab.chat)
+                StudyView(launcher: env.studyLauncher)
+                    .largerText()
+                    .tabItem { Label(StudyCopy.studyTitle, systemImage: "books.vertical") }
+                    .tag(Tab.study)
+                progressTab
+                    .largerText()
+                    .tabItem { Label(StudyCopy.progressTitle, systemImage: "chart.bar.xaxis") }
+                    .tag(Tab.progress)
+                curriculumTab
+                    .tabItem { Label(CurriculumView<EmptyView>.tabTitle, systemImage: "book") }
+                    .tag(Tab.curriculum)
+            } else {
+                chatTab
+                    .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+                    .tag(Tab.chat)
+
+                // The History tab is an action — the body just mirrors
+                // the chat tab's content so the visual transition during
+                // tap-then-revert doesn't flash empty. The sheet
+                // attached below the TabView is what the user actually
+                // sees once `showChatHistory` flips on.
+                chatTab
+                    .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                    .tag(Tab.history)
+
+                // Same pattern: action tab. `square.and.pencil` is the
+                // standard iOS "compose / new" symbol — recognizable.
+                chatTab
+                    .tabItem { Label("New Chat", systemImage: "square.and.pencil") }
+                    .tag(Tab.newChat)
+
+                curriculumTab
+                    .tabItem { Label(CurriculumView<EmptyView>.tabTitle, systemImage: "book") }
+                    .tag(Tab.curriculum)
+            }
         }
     }
 
@@ -393,10 +541,11 @@ struct AppShellView: View {
     private func presentPendingLesson() {
         guard let lessonId = pendingLessonId else { return }
         pendingLessonId = nil
-        let delay = Self.pendingLessonDelay(closingUnitTest: activeUnitTest != nil, fromTab: selectedTab)
+        let delay = Self.pendingLessonDelay(closingCover: activeUnitTest != nil || activeGame != nil || showArcade, fromTab: selectedTab)
         selectedTab = .curriculum
         // Either course: a Basics reminder or link names a `b` id.
-        guard let unit = CurriculumTrack.unit(containingLesson: lessonId),
+        guard CurriculumTrack.of(id: lessonId).map(trackStore.offers) ?? true,
+              let unit = CurriculumTrack.unit(containingLesson: lessonId),
               let lesson = unit.lessons.first(where: { $0.id == lessonId }),
               progress.isLessonUnlocked(lesson, in: unit),
               activeLesson?.id != lessonId
@@ -407,6 +556,8 @@ struct AppShellView: View {
         showProgress = false
         chatSheetsDismissToken += 1
         activeUnitTest = nil
+        activeGame = nil
+        showArcade = false
         Task { @MainActor in
             try? await Task.sleep(for: delay)
             handleStartLesson(lesson)
@@ -416,9 +567,30 @@ struct AppShellView: View {
     /// How long `presentPendingLesson` waits before presenting. A sheet
     /// ChatView presented (Settings, the quiz) hangs off the Chat tab's
     /// content, not this TabView, so its close has to finish first, like a
-    /// unit check's. From the Curriculum tab no such sheet can be up.
-    static func pendingLessonDelay(closingUnitTest: Bool, fromTab: Tab) -> Duration {
-        closingUnitTest || fromTab != .curriculum ? .milliseconds(600) : .milliseconds(250)
+    /// unit check's or a game's. From the Curriculum tab no such sheet can be up.
+    static func pendingLessonDelay(closingCover: Bool, fromTab: Tab) -> Duration {
+        closingCover || fromTab != .curriculum ? .milliseconds(600) : .milliseconds(250)
+    }
+
+    /// Select the tab a link asked for (a destination only), then clear it.
+    private func selectRequestedTab() {
+        guard let request = requestedTab else { return }
+        requestedTab = nil
+        guard let tab = Self.tab(forRequest: request, showsStudyTabs: showsStudyTabs) else { return }
+        if tab == .study {
+            // A tapped reminder: nothing may cover the review it is about. A
+            // lesson stays; Study is behind it when it closes.
+            showChatHistory = false
+            showProgress = false
+            chatSheetsDismissToken += 1
+        }
+        selectedTab = tab
+    }
+
+    /// The tab a link's request selects: a destination this tab bar has.
+    static func tab(forRequest tab: Tab, showsStudyTabs: Bool) -> Tab? {
+        guard tab.isDestination, !tab.needsStudyTabs || showsStudyTabs else { return nil }
+        return tab
     }
 
     /// Remember the destination tab for the cold-launch resume.
@@ -459,7 +631,7 @@ struct AppShellView: View {
         case .newChat:
             chatModel.startNewConversation()
             selectedTab = oldValue == .newChat ? .chat : oldValue
-        case .chat, .curriculum:
+        case .chat, .curriculum, .study, .progress:
             break
         }
     }
@@ -476,7 +648,9 @@ struct AppShellView: View {
                                   streakStore, achievementStore, progress, progressSync,
                                   reminderStore, scheduler, onConsentWithdrawn,
                                   certificates = env.certificates, lessonAttempts = env.lessonAttempts,
-                                  homeOffers = env.reminderCardStore, dailyDebate = env.dailyDebate] in
+                                  homeOffers = env.reminderCardStore, studyBank = env.studyBank,
+                                  reviews = env.reviewPlan, usage = env.usage,
+                                  showsStudy = showsStudyTabs, dailyDebate = env.dailyDebate] in
                 AnyView(
                     SettingsSheet(
                         sessionIdentity: sessionIdentity,
@@ -503,62 +677,124 @@ struct AppShellView: View {
                         lessonAttempts: lessonAttempts,
                         // Home's reminder offers can come back after a reset.
                         homeOffers: homeOffers,
+                        // Spec R2 Pass 3: erased with the rest.
+                        studyBank: studyBank,
+                        reviews: reviews,
+                        usage: usage,
+                        showsStudySettings: showsStudy,
                         // Daily Debate's cached state and drafts.
                         dailyDebate: dailyDebate
                     )
                 )
             },
-            headerAccessory: {
-                AnyView(StreakChip(streakStore: streakStore, action: { showProgress = true }))
-            },
-            onGoHome: onGoHome,
-            dismissSheetsToken: chatSheetsDismissToken
+            onShowHistory: { showChatHistory = true },
+            onNewChat: { [chatModel] in chatModel.startNewConversation() },
+            // The R2 tab bar has a Progress tab.
+            onShowProgress: openProgressFromChat,
+            onGoHome: goHome,
+            askNextStep: askGreeting,
+            dismissSheetsToken: chatSheetsDismissToken,
+            isCovered: showChatHistory || showProgress
+        )
+    }
+
+    private var goHome: (@MainActor () -> Void)? {
+        onGoHome.map { go in { go(selectedTab.homeReturn) } }
+    }
+
+    /// What Home said, for the empty Ask chat, where there is no Home.
+    private var askGreeting: (@MainActor () -> AskNextStep?)? {
+        guard onGoHome == nil else { return nil }
+        return { nextStepInAsk }
+    }
+
+    private var nextStepInAsk: AskNextStep {
+        let review = env.studyLauncher.readyReview
+        let home = HomeState.build(streak: 0, progress: progress, track: trackStore.track, movesPastPendingCheck: true)
+        let next = AskNext.decide(review: review.map { ($0.line, $0.title) }, home: home,
+                                  hour: Calendar.current.component(.hour, from: Date()))
+        return AskNextStep(line: next.line, actionTitle: next.title, actionHint: next.hint) {
+            switch next.go {
+            case .review: review?.start()
+            case .path: openFromAsk(home)
+            case .ask: break
+            }
+        }
+    }
+
+    /// The next stop opens over the learning path, as it did from Home.
+    private func openFromAsk(_ home: HomeState) {
+        if home.primarySwitchesToDeepDive { trackStore.choose(.deepDive) }
+        selectedTab = .curriculum
+        switch home.primaryStop {
+        case .lesson(let lesson): handleStartLesson(lesson)
+        case .unitTest(let unit): handleStartUnitTest(unit)
+        case nil: break
+        }
+    }
+
+    private var openProgressFromChat: (@MainActor () -> Void)? {
+        guard !showsStudyTabs else { return nil }
+        return { showProgress = true }
+    }
+
+    /// The path's bar: the one in-app way into Daily Debate outside Home (plan
+    /// decision 8; it hides itself while the server says off), then Home.
+    private var pathBarItems: AnyView? {
+        guard pathHomeButton != nil || env.dailyDebate.isVisible else { return nil }
+        return AnyView(HStack(spacing: BrandSpacing.sm) {
+            DailyDebateEntryButton(center: env.dailyDebate,
+                                   spellsOutTitle: trackStore.track == .basics) { debateTarget = .today }
+            if let pathHomeButton { pathHomeButton }
+        })
+    }
+
+    /// The path's Home button, where there is a Home. It sits in the
+    /// navigation bar, as the chat header's controls do, not in an extra row
+    /// of chrome above the switch (that row cost ~60 pt).
+    private var pathHomeButton: AnyView? {
+        guard let goHome else { return nil }
+        return AnyView(
+            Button(action: goHome) {
+                // Basics keeps the word as well as the house: plain, labelled
+                // buttons for beginners (docs/basics/CLIENTS.md). A toolbar
+                // shows a Label's icon alone (on iOS 26 even with
+                // .titleAndIcon), so Basics spells the pair out.
+                if trackStore.track == .basics {
+                    HStack(spacing: 6) {
+                        Image(systemName: "house")
+                        Text("Home")
+                    }
+                } else {
+                    Label("Home", systemImage: "house")
+                }
+            }
+            .accessibilityLabel("Home")
+            .accessibilityHint("Return to the Mercurius home screen")
+            // A bar has a fixed height: cap the word like the streak
+            // chip, and offer the long-press magnifier above the cap.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .accessibilityShowsLargeContentViewer()
         )
     }
 
     private var curriculumTab: some View {
+        // This tab, Study and Progress set `.brandTheme(.merc)` inside their own
+        // stacks. Set out here as well, it would cancel that one.
         CurriculumView(
             progress: progress,
             // The "Basics | Deep dive" switch; the path follows the choice.
             tracks: trackStore,
             onStartLesson: handleStartLesson,
             onStartUnitTest: handleStartUnitTest,
-            // The path's controls sit in the navigation bar, as the chat
-            // header's do, not in an extra row of chrome above the switch
-            // (that row cost ~60 pt, and with XP and level off it showed a
-            // streak and a lone chevron). The streak opens Progress, like
-            // the chat's chip, on the Deep dive only: Basics shows no
-            // streak (BEGINNER_GUIDE §2.5). Home is on both.
-            leadingBarItem: trackStore.track == .deepDive
-                ? AnyView(StreakChip(streakStore: streakStore, inNavigationBar: true, action: { showProgress = true }))
-                : nil,
-            // Basics keeps the word as well as the house: plain, labelled
-            // buttons for beginners (docs/basics/CLIENTS.md). A toolbar
-            // shows a Label's icon alone (on iOS 26 even with
-            // .titleAndIcon), so Basics spells the pair out.
-            trailingBarItem: AnyView(HStack(spacing: BrandSpacing.sm) {
-                // The one in-app way into Daily Debate (plan decision 8);
-                // hidden while the server says off.
-                DailyDebateEntryButton(center: env.dailyDebate,
-                                       spellsOutTitle: trackStore.track == .basics) { debateTarget = .today }
-                Button(action: onGoHome) {
-                    if trackStore.track == .basics {
-                        HStack(spacing: 6) {
-                            Image(systemName: "house")
-                            Text("Home")
-                        }
-                    } else {
-                        Label("Home", systemImage: "house")
-                    }
-                }
-                .accessibilityLabel("Home")
-                .accessibilityHint("Return to the Mercurius home screen")
-                // A bar has a fixed height: cap the word like the streak
-                // chip, and offer the long-press magnifier above the cap.
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                .accessibilityShowsLargeContentViewer()
-            }),
-            topBar: { EmptyView() }
+            trailingBarItem: pathBarItems,
+            topBar: {
+                #if os(iOS)
+                PracticeGameButton(PracticeGameOffer(title: "Arcade", detail: "Eight optional games about how AI works.") {
+                    showArcade = true
+                }, style: .row, identifier: "path.arcade")
+                #endif
+            }
         )
     }
 
@@ -567,6 +803,7 @@ struct AppShellView: View {
     /// Curriculum tapped a unit's test → present it full-screen. All lessons
     /// in the unit are already complete — the row is locked otherwise.
     private func handleStartUnitTest(_ unit: CurriculumFeature.Unit) {
+        progress.markUsed(CurriculumTrack.of(id: unit.id))
         lastActivityStore.touch()
         activeUnitTest = unit
     }
@@ -647,6 +884,8 @@ struct AppShellView: View {
         progress.markOpened(lesson.id)
         lastActivityStore.touch()
         activePlayer = makePlayerLaunch(for: lesson)
+        // A tapped reminder can swap the lesson under its game.
+        activeGame = nil
         activeLesson = lesson
     }
 
@@ -709,6 +948,7 @@ struct AppShellView: View {
                 }
             },
             askMerc: { _ in showAskMerc = true },
+            practiceGame: practiceGame(for: lesson),
             practice: { [apiClient, sessionIdentity, chatStore, streakStore, achievementStore] request in
                 await LessonPlayerPractice.send(request) {
                     ChatViewModel(apiClient: apiClient, sessionIdentity: sessionIdentity, store: chatStore,
@@ -724,6 +964,13 @@ struct AppShellView: View {
                                             streakStore: streakStore, achievementStore: achievementStore)
             }
         )
+    }
+
+    /// The lesson's optional game, when it has one.
+    private func practiceGame(for lesson: Lesson) -> PracticeGameOffer? {
+        ArcadeGame.forLesson(lesson.id).map { game in
+            PracticeGameOffer(title: "Play \(game.title)", detail: game.practiceLine) { activeGame = game }
+        }
     }
 
     /// The celebration's primary button: the next lesson swaps into this
@@ -792,14 +1039,21 @@ struct AppShellView: View {
         Self.isShellCovered(
             lessonOpen: activeLesson != nil,
             unitTestOpen: activeUnitTest != nil,
-            unitTestQueued: queuedUnitTest != nil)
+            unitTestQueued: queuedUnitTest != nil,
+            arcadeOpen: showArcade)
     }
 
-    /// A lesson or unit check covers the shell, or a check is queued to
+    /// A lesson, unit check or the Arcade covers the shell, or a check is queued to
     /// open as the lesson window closes. Gates the review prompt and, via
     /// `NotificationRouter.isInLesson`, reminder banners.
-    static func isShellCovered(lessonOpen: Bool, unitTestOpen: Bool, unitTestQueued: Bool) -> Bool {
-        lessonOpen || unitTestOpen || unitTestQueued
+    static func isShellCovered(lessonOpen: Bool, unitTestOpen: Bool, unitTestQueued: Bool, arcadeOpen: Bool = false) -> Bool {
+        lessonOpen || unitTestOpen || unitTestQueued || arcadeOpen
+    }
+
+    /// A review or practice sheet is up (`studySheets`). Holds banners and the
+    /// Daily Debate link; the review prompt has its own rules.
+    private var isPracticing: Bool {
+        env.studyLauncher.activeSession != nil || env.studyLauncher.singleSkill != nil
     }
 
     /// Reminder banners wait in the list while the shell is covered or the
@@ -810,12 +1064,13 @@ struct AppShellView: View {
     }
 
     /// Open today's debate for a tapped Daily Debate reminder. Waits while a
-    /// lesson or unit check is open rather than pulling the student out;
+    /// lesson, unit check or practice is open rather than pulling the student out;
     /// closes the chat's sheets first, as a lesson link does.
     private func presentPendingDailyDebate() {
         guard env.pendingDailyDebate else { return }
         switch DailyDebateLinkRoute.resolve(gateShowing: false, visible: env.dailyDebate.isVisible,
-                                            answered: env.dailyDebate.today != nil, covered: isShellCovered) {
+                                            answered: env.dailyDebate.today != nil,
+                                            covered: isShellCovered || isPracticing) {
         case .wait: return
         case .drop: env.pendingDailyDebate = false
         case .open:
@@ -1059,6 +1314,7 @@ struct AppShellView: View {
         state.weekDone = week.done
         state.weekGoal = week.goal
         state.streakAtRisk = atRisk
+        if env.r2Flags.isOn(.studyDays) { state.studyDays = env.studyLoop.week.count }
         return state
     }
 #endif
@@ -1097,12 +1353,10 @@ struct AppShellView: View {
     /// (the chat, in its current mode, unchanged) in a sheet above it.
     @ViewBuilder
     private func playerCover(_ launch: PlayerLaunch, lesson: Lesson) -> some View {
-        let isBasics = BasicsCurriculum.isBasicsId(lesson.id)
         LessonPlayerView(model: launch.model)
             .id(launch.model.machine.attempt.attemptId)
-            .readingSizeFloor(isBasics ? trackStore.basicsReadingSize : .standard)
             .certificateLessonSlot(env.certificates, onDeepDive: deepDiveFromBasics)
-            .achievementToasts(achievementStore)
+            .earnedInset(achievementStore)
             .sheet(isPresented: $showAskMerc) {
                 AskMercSheet(onClose: { showAskMerc = false }) {
                     ChatView(
@@ -1166,7 +1420,8 @@ struct AppShellView: View {
             completedInUnit: parentUnit.map { progress.completedCount(in: $0) } ?? 0,
             totalInUnit: parentUnit?.lessons.count ?? 0,
             nextStop: next.map(Self.celebrationStop),
-            basics: isBasics ? Self.basicsOptions(for: lesson.id, tracks: trackStore) : nil
+            basics: isBasics ? Self.basicsOptions(for: lesson.id) : nil,
+            practiceGame: practiceGame(for: lesson)
         )
         // The completion that finished AI Basics: "You finished AI Basics"
         // on the complete screen, and the certificate's name sheet over the
@@ -1176,13 +1431,6 @@ struct AppShellView: View {
         // (new ChatViewModel + re-run of `beginOrResume`), not reuse this
         // one's @State. Keying on the lesson id forces that re-identity.
         .id(lesson.id)
-        // Basics: the learner's text size (a floor; a bigger system size wins).
-        .readingSizeFloor(isBasics ? trackStore.basicsReadingSize : .standard)
-        // Toasts need a presenter in THIS layer too: the cover renders
-        // above the shell's presenter, so awards fired while the lesson
-        // window is up (Explorer, streak milestones) would otherwise
-        // auto-clear unseen behind it.
-        .achievementToasts(achievementStore)
     }
 
     /// The Basics certificate card's "Take the Deep dive": the Deep dive
@@ -1196,17 +1444,10 @@ struct AppShellView: View {
         }
     }
 
-    /// What a Basics lesson shows beyond the reused lesson screen: the text
-    /// size and its one-time offer, and "Try this today" for the completion.
-    @MainActor
-    static func basicsOptions(for lessonId: String, tracks: CurriculumTrackStore) -> BasicsLessonOptions {
-        BasicsLessonOptions(
-            readingSize: tracks.basicsReadingSize,
-            offersReadingSize: !tracks.readingSizeOfferHandled,
-            onChooseReadingSize: { tracks.setBasicsReadingSize($0) },
-            onDismissReadingSizeOffer: { tracks.markReadingSizeOfferHandled() },
-            wrapUp: basicsWrapUp(for: lessonId)
-        )
+    /// What a Basics lesson shows beyond the reused lesson screen: "Try this
+    /// today" for the completion.
+    static func basicsOptions(for lessonId: String) -> BasicsLessonOptions {
+        BasicsLessonOptions(wrapUp: basicsWrapUp(for: lessonId))
     }
 
     /// "Try this today" for a Basics lesson, with its message when it quotes one.

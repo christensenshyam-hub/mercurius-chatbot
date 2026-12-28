@@ -28,7 +28,7 @@ public enum ReminderEnabler {
         streakStore: StreakStore?,
         nextLessonId: String? = nil
     ) async -> Bool {
-        guard await scheduler.requestPermission() else { return false }
+        guard await scheduler.requestPermission(forDailyDebate: kind == .dailyDebate) else { return false }
         switch kind {
         case .weekly: store.weeklyEnabled = true
         case .daily: store.enabled = true
@@ -62,7 +62,7 @@ public enum ReminderEnabler {
         streakStore: StreakStore?,
         nextLessonId: String? = nil
     ) async -> Bool {
-        guard await scheduler.requestPermission() else { return false }
+        guard await scheduler.requestPermission(forDailyDebate: true) else { return false }
         store.debateHour = min(max(hour, 0), 23)
         store.debateMinute = min(max(minute, 0), 59)
         store.debateEnabled = true

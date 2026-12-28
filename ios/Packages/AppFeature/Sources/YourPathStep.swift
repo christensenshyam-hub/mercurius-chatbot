@@ -25,6 +25,8 @@ struct YourPathStep: View {
     /// Start the chosen course's first lesson.
     let onStart: (CurriculumTrack) -> Void
     let onJustChat: () -> Void
+    /// The courses to choose from (`BasicsAccess`).
+    var courses: [CurriculumTrack] = YourPathCopy.order
 
     /// The Reminders card's inset on iOS, so the two cards' text shares one
     /// edge. The Mac keeps its tighter rows.
@@ -43,9 +45,9 @@ struct YourPathStep: View {
         ) {
             VStack(alignment: .leading, spacing: BrandSpacing.lg) {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(YourPathCopy.order, id: \.self) { track in
+                    ForEach(courses, id: \.self) { track in
                         courseRow(track)
-                        if track != YourPathCopy.order.last {
+                        if track != courses.last {
                             Divider().padding(.leading, Self.rowInset)
                         }
                     }
@@ -59,20 +61,22 @@ struct YourPathStep: View {
                 // One plain switch, no streak: it sits next to the Basics
                 // choice, and Basics has no streak (review 2026-10-22). The
                 // daily streak reminder is in the Progress hub.
-                RemindersSection(
-                    store: reminderStore,
-                    scheduler: scheduler,
-                    streakStore: streakStore,
-                    nextLessonId: MercuriusCurriculum.units.first?.lessons.first?.id,
-                    plain: true
-                )
+                if !scheduler.isRetired {
+                    RemindersSection(
+                        store: reminderStore,
+                        scheduler: scheduler,
+                        streakStore: streakStore,
+                        nextLessonId: MercuriusCurriculum.units.first?.lessons.first?.id,
+                        plain: true
+                    )
+                }
 
                 BrandButton("Just chat instead", style: .ghost, action: onJustChat)
                     .accessibilityIdentifier("onboarding.justChat")
             }
             .padding(.top, BrandSpacing.sm)
         } cta: {
-            ForEach(YourPathCopy.order, id: \.self) { track in
+            ForEach(courses, id: \.self) { track in
                 DuoButton(YourPathCopy.title(track), style: .primary) { onStart(track) }
                     .accessibilityHint(YourPathCopy.hint(track))
                     .accessibilityIdentifier(YourPathCopy.identifier(track))
@@ -133,7 +137,12 @@ enum YourPathCopy {
     static func detail(_ track: CurriculumTrack) -> String {
         switch track {
         case .basics: return "New to AI chatbots? Learn the basics, one small step at a time."
-        case .deepDive: return "Already use AI? Learn how it works, where it goes wrong, and how to think about it."
+        case .deepDive:
+            #if os(macOS)
+            return "Already use AI? Learn how it works, where it goes wrong, and how to think about it."
+            #else
+            return "Already use AI? Learn how it works and where it goes wrong."
+            #endif
         }
     }
 

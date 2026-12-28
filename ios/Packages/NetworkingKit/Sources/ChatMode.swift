@@ -11,10 +11,11 @@ public enum ChatMode: String, CaseIterable, Sendable, Identifiable, Codable {
 
     public var id: String { rawValue }
 
-    /// User-facing display name.
+    /// User-facing display name. An ordinary (`socratic`) chat that answers
+    /// first is called by its style instead (`TutoringStyle.displayName`).
     public var displayName: String {
         switch self {
-        case .socratic: return "Socratic"
+        case .socratic: return TutoringStyle.guideFirst.displayName
         case .debate: return "Debate"
         case .discussion: return "Discussion"
         }
@@ -24,7 +25,7 @@ public enum ChatMode: String, CaseIterable, Sendable, Identifiable, Codable {
     public var blurb: String {
         switch self {
         case .socratic: return "Questions that push your thinking."
-        case .debate: return "Mercurius argues a position. Your move."
+        case .debate: return "Mars argues a position. Your move."
         case .discussion: return "Your reasoning, scored."
         }
     }

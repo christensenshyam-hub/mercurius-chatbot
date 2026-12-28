@@ -11,7 +11,7 @@ struct ReportFeedbackTests {
     func sent() {
         let feedback = ReportFeedback(.sent)
         #expect(feedback.title == "Reported")
-        #expect(feedback.message == "Thanks — we'll review this response.")
+        #expect(feedback.message == "Thanks. Your report was sent.")
     }
 
     @Test("A failed report shows the reason it failed", arguments: [

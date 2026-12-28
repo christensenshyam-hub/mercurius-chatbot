@@ -1,5 +1,9 @@
 # TestFlight launch playbook
 
+> **Spec R2 note:** the beta copy below ("Guided, not given", Socratic by default) describes the
+> 2.3.x app. For the R2 release see `docs/spec-r2/launch/` (store copy, website copy, launch
+> checklist).
+
 Once-through guide for getting Mercurius AI into TestFlight. Numbered
 so you can resume mid-way if you stop. Anything that says "I'll do it"
 means I already did it — that step is done.

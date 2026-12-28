@@ -43,4 +43,13 @@ enum LaunchResume {
     static func tab(store: LastActivityStore, gateShows: Bool, now: Date = Date()) -> AppShellView.Tab? {
         tab(isRecent: store.isWithin(window, now: now), lastTab: store.lastTab, gateShows: gateShows)
     }
+
+    /// Where a cold launch opens: the recent tab (`tab`), else — Spec R2
+    /// Pass 4 (spec §4: "land on Ask"), while the R2 tab bar shows — Ask,
+    /// else nil for Home. Never around the gate: with the gate showing the
+    /// launch opens on it, and the entry view routes from there.
+    static func coldLaunchTab(resume: AppShellView.Tab?, gateShows: Bool, landsOnAsk: Bool) -> AppShellView.Tab? {
+        guard !gateShows else { return nil }
+        return resume ?? (landsOnAsk ? .chat : nil)
+    }
 }

@@ -64,6 +64,28 @@ actor FakeDebating: DailyDebating {
     }
 }
 
+/// Records every report, and fails with `failure` when it is set.
+actor FakeReporting: Reporting {
+    struct Sent: Equatable {
+        let content: String
+        let reason: ReportReason
+        let userMessage: String?
+        let context: ReportContext
+        let sessionId: String
+    }
+    private(set) var sent: [Sent] = []
+    var failure: APIError?
+
+    init(failure: APIError? = nil) { self.failure = failure }
+
+    func reportResponse(content: String, reason: ReportReason, userMessage: String?, context: ReportContext,
+                        sessionId: String) async throws {
+        if let failure { throw failure }
+        sent.append(Sent(content: content, reason: reason, userMessage: userMessage, context: context,
+                         sessionId: sessionId))
+    }
+}
+
 enum Fixture {
     static let puzzle = DailyDebatePuzzle(
         number: 14, topicId: "grades-replaced-feedback",
@@ -101,7 +123,7 @@ enum Fixture {
         let tiles = tilesSoFar + [tile]
         let complete = tiles.count == 5
         return .scored(
-            round: DailyDebateRound(round: round, argument: argument, rebuttal: "Merc says \(round)", tile: tile,
+            round: DailyDebateRound(round: round, argument: argument, rebuttal: "Mars says \(round)", tile: tile,
                                     reason: "Reason \(round)"),
             attempt: DailyDebateAttemptSummary(puzzleNumber: 14, status: complete ? .complete : .inProgress,
                                                tiles: tiles, nextRound: complete ? nil : tiles.count + 1,
@@ -119,14 +141,15 @@ enum Fixture {
     }
 
     @MainActor
-    static func center(_ api: FakeDebating, store: DailyDebateStore? = nil,
-                       ageBlock: FakeAgeBlock? = nil) -> DailyDebateCenter {
-        DailyDebateCenter(api: api, store: store ?? Self.store(), sessionId: { "session-under-test" },
-                          timeZone: { "America/Chicago" }, ageBlock: ageBlock?.block ?? .none)
+    static func center(_ api: FakeDebating, store: DailyDebateStore? = nil, reporting: Reporting? = nil,
+                       ageBlock: FakeAgeBlock? = nil,
+                       mayCount: @escaping @MainActor () -> Bool = { true }) -> DailyDebateCenter {
+        DailyDebateCenter(api: api, reporting: reporting, store: store ?? Self.store(), sessionId: { "session-under-test" },
+                          timeZone: { "America/Chicago" }, ageBlock: ageBlock?.block ?? .none, mayCount: mayCount)
     }
 }
 
-/// The app's 7-day under-13 block, in memory.
+/// The app's under-13 stop, in memory.
 @MainActor
 final class FakeAgeBlock {
     var active: Bool

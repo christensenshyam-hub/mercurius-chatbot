@@ -11,7 +11,7 @@ public enum DailyDebateTile: String, Codable, Sendable, CaseIterable {
     case gray
 }
 
-/// The side of the motion the student argues. Merc argues the other one.
+/// The side of the motion the student argues. Mars argues the other one.
 public enum DailyDebateSide: String, Codable, Sendable, CaseIterable {
     case `for`
     case against
@@ -61,7 +61,7 @@ public struct DailyDebatePuzzle: Codable, Equatable, Sendable {
     /// Past the last scheduled topic: label it "Rematch".
     public let rematch: Bool
     public let rematchOf: Int?
-    /// Keyed by MERC's side.
+    /// Keyed by MARS's side (`mercSide` on the wire).
     public let opening: Opening
 
     public init(number: Int, topicId: String, title: String, teaser: String,
@@ -75,7 +75,7 @@ public struct DailyDebatePuzzle: Codable, Equatable, Sendable {
         self.opening = opening
     }
 
-    /// Merc's round-0 message once the student picked `studentSide`.
+    /// Mars's round-0 message once the student picked `studentSide`.
     public func opener(studentSide: DailyDebateSide) -> String {
         studentSide.other == .for ? opening.for : opening.against
     }
@@ -342,7 +342,7 @@ public struct DailyDebateStartResult: Codable, Equatable, Sendable {
 
 /// What `POST /api/daily-debate/round` answered.
 public enum DailyDebateRoundOutcome: Equatable, Sendable {
-    /// A tile, a reason and Merc's rebuttal (maybe the fixed fallback).
+    /// A tile, a reason and Mars's rebuttal (maybe the fixed fallback).
     case scored(round: DailyDebateRound, attempt: DailyDebateAttemptSummary)
     /// Read as a crisis: nothing stored, the round not used.
     case crisis(message: String, round: Int)

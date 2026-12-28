@@ -21,14 +21,21 @@ public struct MacSettingsView: View {
 
     public var body: some View {
         Group {
-            if ConsentGate.needsGate(storedVersion: consentVersion) {
-                beforeConsent
+            if env.gate.ageLock.isStopped {
+                // With the parent's note, when this Mac still holds an ID.
+                MacSettingsMessage(text: GateDraftCopy.stopTitle + ".") {
+                    if let id = env.gate.idKeptBehindStop { StopParentNote(id: id) }
+                }
+            } else if ConsentGate.needsGate(storedVersion: consentVersion) {
+                MacSettingsMessage(text: "Settings open once you've finished setting up Mercurius in the main window.") {
+                    EmptyView()
+                }
             } else {
                 MacSettingsPanes(env: env, onConsentWithdrawn: {
                     // Recorded here too: with the main window closed there
                     // is no entry view to do it, and the next window must
                     // open on the gate.
-                    consentVersion = 0
+                    env.gate.withdrawConsent()
                     env.macShell.onConsentWithdrawn?()
                 })
             }
@@ -36,18 +43,34 @@ public struct MacSettingsView: View {
         .preferredColorScheme(BrandAppearance.colorScheme)
         .tint(Night.prominent)
     }
+}
 
-    private var beforeConsent: some View {
-        VStack(spacing: BrandSpacing.md) {
-            NightMercLamp(.idle, size: 64)
-            Text("Settings open once you've finished setting up Mercurius in the main window.")
-                .nightFont(.body)
-                .foregroundStyle(Night.ink)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+/// The window while Settings can't open: one line, and room for a note. It
+/// opens tall enough for both, and scrolls if the window is ever shorter
+/// (it doesn't always follow content that changes while it is open).
+private struct MacSettingsMessage<Note: View>: View {
+    let text: String
+    @ViewBuilder let note: Note
+
+    private static var shortest: CGFloat { 240 }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: BrandSpacing.md) {
+                NightMercLamp(.idle, size: 64)
+                Text(text)
+                    .nightFont(.body)
+                    .foregroundStyle(Night.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                note
+            }
+            .padding(BrandSpacing.xl)
+            .frame(maxWidth: .infinity, minHeight: Self.shortest)
         }
-        .padding(BrandSpacing.xl)
-        .frame(width: 420, height: 240)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 420)
+        .frame(minHeight: Self.shortest)
         .background(NightCanvas(pools: .indigo, stars: false))
     }
 }

@@ -181,6 +181,12 @@ struct BasicsCopyTests {
         }
     }
 
+    @Test("The back button names the screen it goes back to")
+    func backNamesTheScreen() {
+        #expect(BasicsCopy.back == "Learn AI")
+        #expect(BasicsCopy.backAccessibility == "Back to Learn AI. Your place is saved.")
+    }
+
     @Test("A Basics unit label: its name, its eyebrow, and on the Mac its code (\"BASICS UNIT 2\" → 2.3)")
     func unitLabel() {
         #if os(macOS)

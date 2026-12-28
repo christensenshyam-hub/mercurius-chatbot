@@ -127,6 +127,20 @@
       }
     },
     {
+      "name" : "Arcade",
+      "settings" : [
+
+      ],
+      "targets" : [
+        "Arcade"
+      ],
+      "type" : {
+        "library" : [
+          "automatic"
+        ]
+      }
+    },
+    {
       "name" : "ChatFeature",
       "settings" : [
 
@@ -161,6 +175,20 @@
       ],
       "targets" : [
         "SettingsFeature"
+      ],
+      "type" : {
+        "library" : [
+          "automatic"
+        ]
+      }
+    },
+    {
+      "name" : "StudyFeature",
+      "settings" : [
+
+      ],
+      "targets" : [
+        "StudyFeature"
       ],
       "type" : {
         "library" : [
@@ -329,6 +357,12 @@
       "dependencies" : [
         {
           "byName" : [
+            "DesignSystem",
+            null
+          ]
+        },
+        {
+          "byName" : [
             "NetworkingKit",
             null
           ]
@@ -455,6 +489,59 @@
       "name" : "LessonPlayerTests",
       "packageAccess" : true,
       "path" : "LessonPlayer/Tests",
+      "resources" : [
+
+      ],
+      "settings" : [
+
+      ],
+      "type" : "test"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "DesignSystem",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "Arcade",
+      "packageAccess" : true,
+      "path" : "Arcade/Sources",
+      "resources" : [
+        {
+          "path" : "Page",
+          "rule" : {
+            "copy" : {
+
+            }
+          }
+        }
+      ],
+      "settings" : [
+
+      ],
+      "type" : "regular"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "Arcade",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "ArcadeTests",
+      "packageAccess" : true,
+      "path" : "Arcade/Tests",
       "resources" : [
 
       ],
@@ -649,6 +736,88 @@
       "name" : "SettingsFeatureTests",
       "packageAccess" : true,
       "path" : "SettingsFeature/Tests",
+      "resources" : [
+
+      ],
+      "settings" : [
+
+      ],
+      "type" : "test"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "DesignSystem",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "NetworkingKit",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "PersistenceKit",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "ChatFeature",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "StudyFeature",
+      "packageAccess" : true,
+      "path" : "StudyFeature/Sources",
+      "resources" : [
+
+      ],
+      "settings" : [
+
+      ],
+      "type" : "regular"
+    },
+    {
+      "dependencies" : [
+        {
+          "byName" : [
+            "StudyFeature",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "ChatFeature",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "PersistenceKit",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "NetworkingKit",
+            null
+          ]
+        }
+      ],
+      "exclude" : [
+
+      ],
+      "name" : "StudyFeatureTests",
+      "packageAccess" : true,
+      "path" : "StudyFeature/Tests",
       "resources" : [
 
       ],
@@ -885,6 +1054,12 @@
         },
         {
           "byName" : [
+            "StudyFeature",
+            null
+          ]
+        },
+        {
+          "byName" : [
             "EngagementFeature",
             null
           ]
@@ -904,6 +1079,12 @@
         {
           "byName" : [
             "LessonPlayer",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "Arcade",
             null
           ]
         },
@@ -981,6 +1162,18 @@
         {
           "byName" : [
             "LessonPlayer",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "StudyFeature",
+            null
+          ]
+        },
+        {
+          "byName" : [
+            "Arcade",
             null
           ]
         },

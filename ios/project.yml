@@ -19,8 +19,8 @@ settings:
     # App Store hardening if Apple ever requires it for iOS (currently
     # only a warning, not a rejection).
     ENABLE_USER_SCRIPT_SANDBOXING: NO
-    MARKETING_VERSION: "2.3.2"
-    CURRENT_PROJECT_VERSION: "19"
+    MARKETING_VERSION: "2.3.3"
+    CURRENT_PROJECT_VERSION: "20"
     DEVELOPMENT_TEAM: "TMBPRHZYW2"
   configs:
     # Pin signing per configuration. Debug stays on automatic (Xcode handles
@@ -143,6 +143,12 @@ targets:
           NSAllowsArbitraryLoads: false
         # App Store Connect category. Drives where users discover us.
         LSApplicationCategoryType: public.app-category.education
+        # Spec R2: Ask's camera button snaps a problem (the system camera,
+        # UIImagePickerController). The photo goes through the same upload,
+        # limits and 24-hour server retention as a library pick; nothing is
+        # saved to the photo library. The library picker itself
+        # (PhotosPicker) still needs no permission.
+        NSCameraUsageDescription: Mercurius uses the camera so you can snap a homework problem and ask about it. Photos are only sent when you send them.
         # Learning-session Live Activity (lock screen + Dynamic Island).
         NSSupportsLiveActivities: true
         # Deep links: mercurius://session (Live Activity tap → learning
@@ -277,7 +283,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
         LSApplicationCategoryType: public.app-category.education
-        # mercurius://lesson/<id> opens that lesson (AppEntryView.onOpenURL).
+        # mercurius://lesson/<id> opens that lesson (RootView.onOpenURL).
         CFBundleURLTypes:
           - CFBundleURLName: com.mayoailiteracy.mercurius.native
             CFBundleURLSchemes:

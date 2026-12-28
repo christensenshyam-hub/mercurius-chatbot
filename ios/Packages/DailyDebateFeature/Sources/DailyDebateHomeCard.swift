@@ -208,7 +208,7 @@ public struct DailyDebateHomeCard: View {
     }
 }
 
-/// "Next debate in 5h 42m", counted down once a second on the monotonic
+/// "Next debate in 05:42:10", counted down once a second on the monotonic
 /// clock from the server's `nextInSec`.
 struct DailyDebateCountdownText: View {
     let center: DailyDebateCenter
@@ -225,25 +225,30 @@ struct DailyDebateCountdownText: View {
 
 /// Countdown wording.
 enum DailyDebateCountdown {
-    /// "Next debate in 5:42:10"; "at midnight" when unknown.
+    /// "Next debate in 05:42:10"; "at midnight" when unknown.
     static func line(seconds: Int?) -> String {
         guard let seconds else { return DailyDebateCopy.nextDebateSoon }
         return "\(DailyDebateCopy.nextDebate) \(clock(seconds))"
     }
 
+    /// Two digits each, as on the website.
     static func clock(_ seconds: Int) -> String {
         let s = max(0, seconds)
-        return String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+        return String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
     }
 
-    /// "Next debate in 5 hours 42 minutes" for VoiceOver (no ticking seconds).
+    /// "Next debate in 5 hours, 42 minutes" for VoiceOver (no ticking seconds).
     static func spoken(seconds: Int?) -> String {
         guard let seconds else { return DailyDebateCopy.nextDebateSoon }
+        return "\(DailyDebateCopy.nextDebate) \(time(seconds))"
+    }
+
+    static func time(_ seconds: Int) -> String {
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60
         var parts: [String] = []
         if hours > 0 { parts.append(hours == 1 ? "1 hour" : "\(hours) hours") }
         if minutes > 0 || hours == 0 { parts.append(minutes == 1 ? "1 minute" : "\(minutes) minutes") }
-        return "\(DailyDebateCopy.nextDebate) \(parts.joined(separator: " "))"
+        return parts.joined(separator: ", ")
     }
 }

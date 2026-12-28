@@ -1,5 +1,8 @@
 # Mercurius web design system
 
+> **Spec R2 note:** visual rules are unchanged; mode copy that calls Socratic the default (around the
+> mode-card guidance) is superseded for the R2 release by `docs/spec-r2/launch/website-copy.md`.
+
 The look of trymercurius.com after the revamp: the dark navy world of the
 Instagram Reels ads and the new logo, adapted for a mobile-first website that
 meets WCAG 2.1 AA. Every rule below cites the board it comes from. Values

@@ -11,17 +11,25 @@ public final class MessageRecord {
     public var content: String
     public var createdAt: Date
 
+    /// Spec R2: versioned JSON about the message that isn't its text (the
+    /// server's message id, an answer's "Merc asks" card, a card reply's
+    /// binding). Optional and additive: records from before it read as nil
+    /// (SwiftData lightweight migration; `SwiftDataUpgradeTests`).
+    public var meta: Data?
+
     public var conversation: ConversationRecord?
 
     public init(
         id: UUID = UUID(),
         role: String,
         content: String,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        meta: Data? = nil
     ) {
         self.id = id
         self.role = role
         self.content = content
         self.createdAt = createdAt
+        self.meta = meta
     }
 }

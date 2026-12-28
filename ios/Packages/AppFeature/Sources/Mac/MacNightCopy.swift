@@ -1,6 +1,8 @@
 #if os(macOS)
 import Foundation
+import ChatFeature
 import CurriculumFeature
+import NetworkingKit
 
 /// Every new or changed line of UI text the Mac's Night Studio screens in
 /// AppFeature say (SPEC.md §6), in one place so `NightCopyTests` can hold it
@@ -108,7 +110,7 @@ enum MacNightCopy {
 
     static let thinkHint = "Opens a new chat with this question ready to send."
     /// The card's own call to action, on its eyebrow row.
-    static let thinkAction = "Ask Merc"
+    static func thinkAction(_ mode: ChatMode) -> String { "Ask \(mode.host.name)" }
     static let thinkHelp = "Open a new chat with this question in the message box. Nothing is sent until you send it."
 
     // MARK: The hero
