@@ -24,6 +24,8 @@ public final class DailyDebateCenter {
     public private(set) var isActive = false
 
     @ObservationIgnored let api: DailyDebating
+    /// Where "Report response" goes (nil in tests that don't report).
+    @ObservationIgnored let reporting: Reporting?
     @ObservationIgnored let store: DailyDebateStore
     @ObservationIgnored let sessionId: @MainActor () throws -> String
     @ObservationIgnored let timeZone: @MainActor () -> String
@@ -65,12 +67,14 @@ public final class DailyDebateCenter {
     static let staleAfter: Duration = .seconds(60)
 
     public init(api: DailyDebating,
+                reporting: Reporting? = nil,
                 store: DailyDebateStore,
                 sessionId: @escaping @MainActor () throws -> String,
                 timeZone: @escaping @MainActor () -> String = { TimeZone.current.identifier },
                 clock: ContinuousClock = ContinuousClock(),
                 ageBlock: DailyDebateAgeBlock = .none) {
         self.api = api
+        self.reporting = reporting
         self.store = store
         self.sessionId = sessionId
         self.timeZone = timeZone

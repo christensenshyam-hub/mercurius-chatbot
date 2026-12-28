@@ -86,6 +86,16 @@ enum DailyDebateCopy {
     static let close = "Close"
     static let crisisClose = "Back to the debate"
 
+    // Reporting a line of Merc's (the chat's words)
+    static let report = "Report response"
+    static func reportAction(_ reason: ReportReason) -> String { "\(report): \(reason.title)" }
+    static let reported = "Reported"
+    static let reportThanks = "Thanks. We'll review this response."
+    static let reportNotSent = "Couldn't send report"
+    static let reportUnavailable = "Reporting isn't available right now."
+    static let reportFailed = "Couldn't send report. Try again."
+    static let ok = "OK"
+
     // Mac (Today's card, the game in the detail column)
     static let macResultHelp = "See your result"
     /// The card's buttons' tooltips, by what each opens.

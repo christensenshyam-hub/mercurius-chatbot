@@ -12,6 +12,10 @@ public struct DailyDebateView: View {
     private let onClose: () -> Void
 
     @State private var showStats = false
+    /// How the last report went. Kept after the alert goes, so its text holds
+    /// still while it animates out.
+    @State private var reportOutcome: DailyDebateReportOutcome?
+    @State private var showReportOutcome = false
     @FocusState private var composerFocused: Bool
     #if os(macOS)
     /// The side the arrow keys picked (Return takes it).
@@ -70,6 +74,7 @@ public struct DailyDebateView: View {
         }
         .tint(BrandAppearance.tint)
         .task { await model.load() }
+        .reportOutcomeAlert(reportOutcome, isPresented: $showReportOutcome)
         .sheet(isPresented: $showStats) {
             DailyDebateStatsView(stats: center.stats ?? .empty, onClose: { showStats = false })
                 #if os(macOS)
@@ -156,11 +161,18 @@ public struct DailyDebateView: View {
         case .debating:
             debate
         case .result:
-            DailyDebateResultView(model: model, center: center, onShowStats: { showStats = true })
+            DailyDebateResultView(model: model, center: center, onShowStats: { showStats = true }, onReport: report)
         case .blocked(let message):
             stateMessage(message, mercState: .sleep, retry: nil)
         case .failed(let message):
             stateMessage(message, mercState: .thinking) { Task { await model.retryLoad() } }
+        }
+    }
+
+    private func report(_ line: DailyDebateReportable, reason: ReportReason) {
+        Task {
+            reportOutcome = await model.report(line, reason: reason)
+            showReportOutcome = true
         }
     }
 
@@ -308,12 +320,16 @@ public struct DailyDebateView: View {
                         .padding(.bottom, BrandSpacing.xs)
 
                     if let opener = model.opener {
-                        MercLine(text: opener)
+                        MercLine(text: opener) { report(DailyDebateReportable(opener), reason: $0) }
                     }
                     ForEach(model.attempt?.rounds ?? []) { round in
                         StudentLine(text: round.argument)
-                        RoundVerdict(round: round, animate: round.round == model.revealedRound && !reduceMotion)
-                        MercLine(text: round.rebuttal)
+                        RoundVerdict(round: round, animate: round.round == model.revealedRound && !reduceMotion) {
+                            report(DailyDebateReportable(round.reason, answering: round.argument), reason: $0)
+                        }
+                        MercLine(text: round.rebuttal) {
+                            report(DailyDebateReportable(round.rebuttal, answering: round.argument), reason: $0)
+                        }
                     }
                     if let pending = model.pendingArgument {
                         StudentLine(text: pending)
@@ -520,6 +536,7 @@ public struct DailyDebateView: View {
 /// Merc's line, with his small badge.
 private struct MercLine: View {
     let text: String
+    let onReport: (ReportReason) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: BrandSpacing.sm) {
@@ -532,10 +549,12 @@ private struct MercLine: View {
                 .padding(BrandSpacing.md)
                 .background(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
                     .fill(BrandColor.assistantBubble))
+                .reportMenu(onReport)
             Spacer(minLength: BrandSpacing.xl)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(DailyDebateCopy.mercSpeaker): \(text)")
+        .reportActions(onReport)
     }
 }
 
@@ -565,6 +584,7 @@ private struct StudentLine: View {
 private struct RoundVerdict: View {
     let round: DailyDebateRound
     let animate: Bool
+    let onReport: (ReportReason) -> Void
     @State private var flipped = false
 
     var body: some View {
@@ -600,10 +620,12 @@ private struct RoundVerdict: View {
                 .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
                     .strokeBorder(BrandColor.border, lineWidth: 1))
         )
+        .reportMenu(onReport)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             "\(DailyDebateCopy.roundLabel(round.round)): \(DebateTilePalette.spokenName(round.tile.kind)). "
                 + round.reason + (round.noticeMessage.map { " \($0)" } ?? ""))
+        .reportActions(onReport)
     }
 }
 

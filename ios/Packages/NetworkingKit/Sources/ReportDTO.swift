@@ -23,8 +23,8 @@ public enum ReportReason: String, Codable, CaseIterable, Sendable {
 /// server's strict `context` object: only these keys, and optional ones are
 /// omitted from the JSON (never `null`) when nil.
 ///
-/// - `surface`: `"chat"` or `"lesson"`.
-/// - `mode`: the chat mode's raw value (≤ 32 chars).
+/// - `surface`: `"chat"` or `"lesson"` (the server refuses anything else).
+/// - `mode`: the chat mode's raw value, or `daily_debate` (≤ 32 chars).
 /// - `lessonId`: the curriculum lesson, on the lesson surface (≤ 64 chars).
 /// - `appVersion`: `CFBundleShortVersionString` (≤ 32 chars).
 public struct ReportContext: Codable, Sendable, Equatable {
