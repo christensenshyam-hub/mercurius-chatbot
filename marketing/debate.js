@@ -16,6 +16,11 @@
  * No cookies (fetch omits credentials), no third-party scripts, no analytics:
  * the only counts are the API's anonymous tallies.
  *
+ * The look is a face-off (docs/marketing-site.md, "Daily Debate"): Merc's side,
+ * the student's side, the topic and tiles between them, and only the current
+ * turn under them. Everything is written in its final state the moment the
+ * server answers; the motion is laid over it and stops at the first key or tap.
+ *
  * Testing: on a local host only, ?api=http://localhost:PORT points the page at
  * a local server (docs/marketing-site.md, "Daily Debate").
  */
@@ -158,15 +163,14 @@
     return svg;
   }
   function tileItem(tile, round, extraClass) {
-    if (!tile) return h('li', { class: `dd-tile dd-tile--empty${extraClass ? ' ' + extraClass : ''}` }, h('span', { class: 'sr-only', text: `Round ${round}: not played yet` }));
+    if (!tile) return h('li', { class: `dd-tile dd-tile--empty${extraClass ? ' ' + extraClass : ''}` }, h('span', { class: 'dd-tile-n', 'aria-hidden': 'true', text: String(round) }), h('span', { class: 'sr-only', text: `Round ${round}: not played yet` }));
     return h('li', { class: `dd-tile dd-tile--${tile}${extraClass ? ' ' + extraClass : ''}` }, tileGlyph(tile), h('span', { class: 'sr-only', text: `Round ${round}: ${TILE_NAME[tile]}` }));
   }
-  function renderTiles(list, tiles, { showEmpty = true, popLast = false } = {}) {
+  function renderTiles(list, tiles, { now = 0, popLast = false } = {}) {
     const t = cleanTiles(tiles);
     const items = [];
     for (let i = 0; i < ROUNDS; i++) {
-      if (!showEmpty && !t[i]) break;
-      items.push(tileItem(t[i], i + 1, popLast && i === t.length - 1 ? 'dd-tile--new' : ''));
+      items.push(tileItem(t[i], i + 1, popLast && i === t.length - 1 ? 'dd-tile--new' : !t[i] && now === i + 1 ? 'dd-tile--now' : ''));
     }
     list.replaceChildren(...items);
   }
@@ -178,6 +182,8 @@
     attempt: null,      // { puzzleNumber, side, mercSide, status, tiles, nextRound, rounds, score, wellDone, tryTomorrow }
     side: null,         // picked, not yet started
     pending: null,      // { round, text } while a round is out
+    starting: null,     // a token while /start is out: the side can't change, and Delete my data drops it
+    calm: false,        // a crisis answer is showing: Merc neutral, nothing moves
     result: null,       // the finished attempt's summary { number, tiles, score, streak, ... }
     afterGate: null,    // what to do once the gate passes
     viewedSent: false,
@@ -191,8 +197,90 @@
     for (const v of VIEWS) $(v).hidden = v !== id;
     // Delete my data stays reachable whenever this browser holds an id (an age block included).
     $('dd-erase-row').hidden = !existingSession() || id === 'dd-loading';
+    // debate.css lets the site header scroll away on a small screen while playing.
+    document.body.classList.toggle('is-playing', id === 'dd-play');
+    // The board and the result carry the name themselves; the page's h1 stays for screen readers.
+    document.querySelector('.dd-head').classList.toggle('sr-only', id === 'dd-play' || id === 'dd-done');
+    fitRows();
   }
-  function thinking(on) { $('dd-merc').classList.toggle('is-thinking', Boolean(on)); }
+
+  // ── Merc and motion ──────────────────────────────────────────────────────
+  // One drawing of Merc on the page: he moves into the slot of the view on
+  // screen. Play has two, and debate.css shows one: the floor's, beside his
+  // bubble, or the board's small one where there is no room (a short phone, an
+  // open keyboard, very large text, a crisis answer).
+  const WIDE = window.matchMedia('(min-width: 56.25em)'); // debate.css's one breakpoint
+  const PHONE = window.matchMedia('(max-width: 599px)');
+  const TOUCH = window.matchMedia('(hover: none) and (pointer: coarse)');
+  function placeMerc() {
+    const merc = $('dd-merc');
+    const slots = [...document.querySelectorAll('.dd-view:not([hidden]) [data-merc-slot]')];
+    const slot = slots.find((x) => x.getClientRects().length) || slots[0];
+    if (slot && merc.parentNode !== slot) slot.append(merc);
+  }
+  /** While a phone's keyboard is up, his point and the box need the room he stands in. */
+  function setTyping(on) { $('dd-play').classList.toggle('is-typing', on && PHONE.matches); placeMerc(); }
+  // Words that outgrow their half stack the row (200% text on a phone).
+  // Measured, because a phone can enlarge the words without any media query
+  // changing. The board's height goes to the stylesheet, so a row that takes
+  // focus is never scrolled to a place under the board.
+  function fitRows() {
+    const row = document.querySelector('.dd-side-row'), play = $('dd-play'), board = document.querySelector('.dd-board');
+    row.classList.remove('is-stacked'); play.classList.remove('is-stacked');
+    row.classList.toggle('is-stacked', [...row.querySelectorAll('.dd-side-name')].some((w) => w.offsetWidth + 24 > w.parentNode.offsetWidth));
+    play.classList.toggle('is-stacked', [...board.querySelectorAll('.dd-corner > span')].some((w) => w.offsetWidth > w.parentNode.offsetWidth + 6));
+    placeMerc();
+    play.style.setProperty('--dd-board', `${getComputedStyle(board).position === 'sticky' ? board.offsetHeight : 0}px`);
+  }
+  window.addEventListener('resize', fitRows);
+  if (typeof ResizeObserver === 'function') {
+    const words = new ResizeObserver(fitRows);
+    for (const w of document.querySelectorAll('.dd-side-name, .dd-corner-side, .dd-board')) words.observe(w);
+  }
+  /** neutral, ready, thinking, green, yellow, gray or finish (debate.css draws them). */
+  function pose(name) { $('dd-merc').dataset.pose = name; }
+  function thinking(on) { $('dd-merc').classList.toggle('is-thinking', Boolean(on)); if (on) pose('thinking'); }
+
+  // The three short sequences. `stop` puts back anything a sequence holds, so
+  // ending one early (a key, a tap, the next view) always lands on the final state.
+  const MOTION = ['is-entering', 'is-landing', 'is-reveal'];
+  let motion = null;
+  function endMotion() {
+    if (!motion) return;
+    const m = motion; motion = null;
+    clearTimeout(m.timer);
+    $('dd-app').classList.remove(...MOTION);
+    if (m.stop) m.stop();
+  }
+  function startMotion(name, ms, stop) {
+    endMotion();
+    if (reduceMotion() || document.hidden) return false;
+    $('dd-app').classList.add(name);
+    motion = { stop, timer: setTimeout(endMotion, ms) };
+    return true;
+  }
+  for (const e of ['keydown', 'pointerdown']) document.addEventListener(e, endMotion, { capture: true, passive: true });
+
+  /** Your argument becomes its tile: the sent bubble's shape flies from `from` to round `n`'s slot. */
+  function flyToTile(from, n) {
+    const tile = $('dd-play-tiles').children[n - 1];
+    if (!from || !tile || !tile.animate) return null;
+    const to = tile.getBoundingClientRect();
+    const box = (r, radius) => ({ transform: `translate(${r.left}px, ${r.top}px)`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: radius });
+    const ghost = h('div', { class: 'dd-ghost', 'aria-hidden': 'true' });
+    $('dd-play').append(ghost);
+    ghost.animate([box(from, '20px'), box(to, '10px')], { duration: 320, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'forwards' }).onfinish = () => ghost.remove();
+    return ghost;
+  }
+  // A new step or view starts at its top. Focusing its heading isn't enough:
+  // iOS Safari leaves the page where the last step was scrolled to.
+  function toTop() { window.scrollTo({ top: 0, behavior: 'instant' }); }
+  // The board to the top of the page (under the site header while that is pinned).
+  function toBoard() {
+    const header = document.querySelector('.site-header');
+    const pinned = header && getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
+    window.scrollTo({ top: $('dd-play').getBoundingClientRect().top + window.scrollY - pinned, behavior: 'instant' });
+  }
   function setMeta(text) { $('dd-meta').textContent = text; }
   function metaFor(p) {
     if (!p) return 'One topic a day. Five rounds against Merc.';
@@ -203,9 +291,15 @@
   // See-your-result row) into view first, as little as needed, so the newest
   // verdict or alert just above it stays in view too. Focusing with
   // preventScroll alone left the focused box below the fold after each round.
+  // On a touch screen the box's label takes focus instead of the box, so the
+  // keyboard doesn't open over Merc's answer: tap the box to type.
+  // There the label is also all that must be on screen: restTurn() has already
+  // shown as much of the box as fits under Merc's answer. Beside a crisis
+  // answer nothing scrolls: the support copy comes first.
   function focusInView(el, block) {
-    const b = block || el;
-    if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    if (el === $('dd-input') && TOUCH.matches) el = $('dd-round-label');
+    const b = TOUCH.matches && el === $('dd-round-label') ? el : block || el;
+    if (b.scrollIntoView && !S.calm) b.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
     el.focus({ preventScroll: true });
   }
 
@@ -247,7 +341,7 @@
   // `next`: the countdown line's words ("Opens in" / "Next debate in"), for the
   // notes that wait for a midnight; the caller starts the countdown into #dd-note-countdown.
   function note(title, text, { retry = false, app = true, finish = null, next = null } = {}) {
-    stopCountdown(); thinking(false);
+    stopCountdown(); thinking(false); pose('neutral');
     $('dd-note-title').textContent = title;
     $('dd-note-text').textContent = text;
     $('dd-note-next').hidden = !next;
@@ -272,7 +366,8 @@
 
   // ── Load ─────────────────────────────────────────────────────────────────
   async function load({ focus = false } = {}) {
-    stopCountdown();
+    stopCountdown(); endMotion();
+    S.calm = false;
     clearTimeout(S.loadingTimer); clearTimeout(S.slowTimer);
     $('dd-loading-text').textContent = "Loading today's debate…";
     S.loadingTimer = setTimeout(() => show('dd-loading'), LOADING_DELAY_MS);
@@ -281,11 +376,11 @@
     const r = await api('/api/daily-debate/today', { session: send });
     clearTimeout(S.loadingTimer); clearTimeout(S.slowTimer);
 
-    if (r.network) { noteLoadFailed(); if (focus) $('dd-note-title').focus(); return; }
+    if (r.network) { noteLoadFailed(); if (focus) { toTop(); $('dd-note-title').focus(); } return; }
     // An API without Daily Debate yet (404), or one that says it is off: coming soon.
     if (r.status === 404 || (r.ok && r.data && r.data.enabled === false)) { noteOff(); return; }
     if (r.status === 400 && r.data && r.data.error === 'invalid_session') { ls.del(K.session); return load({ focus }); }
-    if (!r.ok || !r.data) { noteLoadFailed(); if (focus) $('dd-note-title').focus(); return; }
+    if (!r.ok || !r.data) { noteLoadFailed(); if (focus) { toTop(); $('dd-note-title').focus(); } return; }
 
     const t = r.data;
     S.today = t;
@@ -372,7 +467,13 @@
   function showGate(step, { focus = true } = {}) {
     gateStep = step;
     $('dd-gate-card').replaceChildren(...gateNodes(step));
+    // Today's topic beside the steps: what the steps lead to. Never for under 13 or when paused.
+    const topic = step !== 'underThirteen' && step !== 'paused' && S.today && S.puzzle ? S.puzzle.title : '';
+    $('dd-gate-topic').hidden = !topic;
+    $('dd-gate-topic-text').textContent = topic || '';
+    pose(topic ? 'ready' : 'neutral');
     show('dd-gate');
+    if (focus) toTop();
     const t = $('dd-gate-title'); if (t && focus) t.focus();
   }
   function openGate(then, { focus = true } = {}) {
@@ -393,6 +494,7 @@
     const input = $('dd-input'); input.value = ''; input.dataset.k = '';
     $('dd-thread').replaceChildren(); $('dd-done-thread').replaceChildren();
     $('dd-live').textContent = ''; alertBox('');
+    clearTurn();
     S.attempt = null; S.result = null; S.today = null; S.pending = null;
     showUnderThirteen();
   }
@@ -433,10 +535,8 @@
     $('dd-topic').textContent = p.title;
     $('dd-teaser').textContent = p.teaser || '';
     $('dd-teaser').hidden = !p.teaser;
-    S.side = null;
-    for (const b of document.querySelectorAll('.dd-side')) b.setAttribute('aria-pressed', 'false');
-    $('dd-start').disabled = true;
-    $('dd-pick-status').textContent = '';
+    setSide(null);
+    pose('ready');
     const open = S.today && S.today.openAttempt;
     $('dd-open').hidden = !open;
     if (open) {
@@ -445,44 +545,63 @@
     }
     show('dd-pick');
     markViewed();
-    if (focus) $('dd-topic').focus();
+    if (focus) { toTop(); $('dd-topic').focus(); }
+  }
+  // Picking fills your half, turns its word italic and sends Merc to the other
+  // half (debate.css). Start appears with the first pick; its place is kept for it.
+  function setSide(side) {
+    S.side = side;
+    for (const x of document.querySelectorAll('.dd-side')) x.setAttribute('aria-pressed', String(x.dataset.side === side));
+    document.querySelector('.dd-side-row').dataset.picked = side || '';
+    $('dd-start').disabled = !side;
+    $('dd-start-row').classList.toggle('is-waiting', !side);
+    $('dd-pick-status').textContent = side ? sideLine(side, side === 'for' ? 'against' : 'for') : '';
   }
   document.querySelector('.dd-side-row').addEventListener('click', (e) => {
-    const b = e.target.closest('.dd-side'); if (!b) return;
-    S.side = b.dataset.side;
-    for (const x of document.querySelectorAll('.dd-side')) x.setAttribute('aria-pressed', String(x === b));
-    $('dd-start').disabled = false;
+    const b = e.target.closest('.dd-side'); if (!b || S.starting) return; // the side being started is the one that locks
+    setSide(b.dataset.side);
+    // Start and "One try a day" come up from below the fold, as little as needed; focus stays on the half.
+    document.querySelector('.dd-go').scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
   });
   $('dd-start').addEventListener('click', () => { if (S.side && S.puzzle) start(S.puzzle.number, S.side); });
   const finishOpen = () => { const o = S.today && S.today.openAttempt; if (o) start(o.puzzleNumber, o.side); };
   $('dd-open-finish').addEventListener('click', finishOpen);
   $('dd-note-finish').addEventListener('click', finishOpen);
 
+  const startBtns = [$('dd-start'), $('dd-open-finish'), $('dd-note-finish')];
+  function endStart() {
+    S.starting = null;
+    startBtns.forEach((b) => { b.disabled = false; });
+    $('dd-start').disabled = !S.side;
+  }
   async function start(number, side) {
     if (!consented()) { openGate(() => start(number, side)); return; }
-    const btns = [$('dd-start'), $('dd-open-finish'), $('dd-note-finish')];
+    if (S.starting) return;
+    // As in sendRound(): one id for every try, and nothing after Delete my data.
+    const id = sessionId(), mine = S.starting = {};
     // The status line of the card the button is on (the pick card, or a note offering Finish #N).
     const status = $('dd-note').hidden ? $('dd-pick-status') : $('dd-note-status');
-    btns.forEach((b) => { b.disabled = true; });
+    startBtns.forEach((b) => { b.disabled = true; });
     status.textContent = 'Starting…';
     let r;
     for (let tries = 0; ; tries++) {
       r = await api('/api/daily-debate/start', {
         method: 'POST', timeout: TODAY_TIMEOUT_MS,
-        body: { sessionId: sessionId(), puzzleNumber: number, side, client: 'web', consentVersion: CONSENT_VERSION },
+        body: { sessionId: id, puzzleNumber: number, side, client: 'web', consentVersion: CONSENT_VERSION },
       });
       const wait = r.data && r.data.error === 'restarting' ? 5 : r.timeout ? 1 : 0;
-      if (!r.ok && wait && tries < 2) { await sleep(wait * 1000); continue; }
-      break;
+      if (S.starting !== mine || r.ok || !wait || tries >= 2) break;
+      await sleep(wait * 1000);
+      if (S.starting !== mine) break;
     }
-    btns.forEach((b) => { b.disabled = false; });
-    $('dd-start').disabled = !S.side;
+    if (S.starting !== mine) return;
+    endStart();
     status.textContent = '';
     if (r.ok && r.data && r.data.attempt) {
       S.attempt = r.data.attempt; S.puzzle = r.data.puzzle || S.puzzle; setMeta(metaFor(S.puzzle));
       if (S.today && S.today.openAttempt && S.today.openAttempt.puzzleNumber !== number) S.today.openAttempt = null;
       if (S.attempt.status === 'complete') showDone();
-      else if (S.attempt.status === 'in_progress') showPlay({ focus: true });
+      else if (S.attempt.status === 'in_progress') { showPlay({ focus: true }); startMotion('is-entering', 900); }
       else load({ focus: true });
       return;
     }
@@ -495,7 +614,7 @@
       const outage = d.error === 'resting' && d.streakSafe;
       // Full: no "Get the app" button. The App Store version doesn't have Daily Debate yet.
       note(outage ? "Merc's resting" : 'Full for today', d.message || 'Daily Debate is full for today. Come back tomorrow.', { app: Boolean(outage) });
-      $('dd-note-title').focus();
+      toTop(); $('dd-note-title').focus();
       return;
     }
     status.textContent = d.message || 'Something went wrong. Try again.';
@@ -503,36 +622,82 @@
 
   // ── Play ─────────────────────────────────────────────────────────────────
   function mercSideOf(a) { return a.mercSide || (a.side === 'for' ? 'against' : 'for'); }
-  function bubble(who, text, extra) {
-    return h('li', { class: `bubble bubble--${who === 'merc' ? 'merc' : 'student'} dd-bubble${extra ? ' ' + extra : ''}` },
+  function bubble(who, text, { tag = 'li' } = {}) {
+    return h(tag, { class: `bubble bubble--${who === 'merc' ? 'merc' : 'student'} dd-bubble` },
       h('span', { class: 'sr-only', text: who === 'merc' ? 'Merc: ' : 'You: ' }), h('span', { class: 'dd-bubble-text', text }));
   }
-  function verdict(r) {
+  function verdict(r, { tag = 'li' } = {}) {
     const tile = cleanTiles([r.tile])[0] || 'yellow';
-    return h('li', { class: `dd-verdict dd-verdict--${tile}` },
+    return h(tag, { class: 'dd-verdict' },
       h('span', { class: `dd-tile dd-tile--${tile} dd-tile--sm`, 'aria-hidden': 'true' }, tileGlyph(tile)),
       h('div', { class: 'dd-verdict-text' },
         h('p', null, h('strong', { text: `Round ${r.round}: ${TILE_NAME[tile]}. ` }), document.createTextNode(r.reason || '')),
         r.noticeMessage ? h('p', { class: 'dd-notice', text: r.noticeMessage }) : null));
   }
-  function threadNodes(attempt, puzzle, { pending = null } = {}) {
+  function openingOf(attempt, puzzle) { return (puzzle && puzzle.opening ? puzzle.opening[mercSideOf(attempt)] : null) || ''; }
+  /** The whole debate in order, for "Read your debate". */
+  function threadNodes(attempt, puzzle) {
     const nodes = [];
-    const opening = puzzle && puzzle.opening ? puzzle.opening[mercSideOf(attempt)] : null;
+    const opening = openingOf(attempt, puzzle);
     if (opening) nodes.push(bubble('merc', opening));
     for (const r of attempt.rounds || []) {
       if (r.argument) nodes.push(bubble('student', r.argument));
       if (r.rebuttal) nodes.push(bubble('merc', r.rebuttal));
       nodes.push(verdict(r));
     }
-    if (pending) {
-      nodes.push(bubble('student', pending.text));
-      // A plain list item: #dd-live announces "Merc is thinking." once (sendRound).
-      nodes.push(h('li', { class: 'bubble bubble--merc dd-bubble dd-typing' },
-        h('span', { class: 'dd-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
-        h('span', { class: 'sr-only', text: 'Merc is thinking.' }),
-        h('span', { class: 'dd-slow', hidden: true, text: 'Still thinking. Your connection might be slow.' })));
-    }
     return nodes;
+  }
+  /** Merc's side of this turn: the last verdict, then the point to answer (round 1: his opening). */
+  function turnNodes(attempt, puzzle) {
+    const last = (attempt.rounds || []).at(-1);
+    const point = last ? last.rebuttal : openingOf(attempt, puzzle);
+    return [last ? verdict(last, { tag: 'div' }) : null, point ? bubble('merc', point, { tag: 'div' }) : null].filter(Boolean);
+  }
+  function typingNode() {
+    // Plain text here: #dd-live announces "Merc is thinking." once (sendRound).
+    return h('div', { class: 'bubble bubble--merc dd-bubble dd-typing' },
+      h('span', { class: 'dd-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+      h('span', { class: 'sr-only', text: 'Merc is thinking.' }),
+      h('span', { class: 'dd-slow', hidden: true, text: 'Still thinking. Your connection might be slow.' }));
+  }
+  /**
+   * Earlier rounds, newest first, one closed row each: the point you were
+   * answering, your argument, and the verdict. Merc's newest reply is on his
+   * side already, except after a crisis answer, which has the page to itself:
+   * then that point waits here in a row of its own.
+   */
+  function rowNodes(attempt, puzzle, { withPoint = false } = {}) {
+    const rows = [];
+    let point = openingOf(attempt, puzzle);
+    const row = (tile, label, said, body) => h('li', null, h('details', { class: 'dd-row' },
+      h('summary', null, tile, h('strong', { text: label }), said ? h('span', { class: 'dd-row-said', text: said }) : null),
+      h('div', { class: 'dd-row-body' }, body)));
+    for (const r of attempt.rounds || []) {
+      const tile = cleanTiles([r.tile])[0] || 'yellow';
+      rows.unshift(row(h('span', { class: `dd-tile dd-tile--${tile} dd-tile--sm` }, tileGlyph(tile), h('span', { class: 'sr-only', text: TILE_NAME[tile] })), `Round ${r.round}`, r.argument, [
+        point ? bubble('merc', point, { tag: 'div' }) : null,
+        r.argument ? bubble('student', r.argument, { tag: 'div' }) : null,
+        verdict(r, { tag: 'div' })]));
+      point = r.rebuttal || '';
+    }
+    // After round 5 the last argument and its verdict are still on the planes.
+    if (attempt.status === 'complete') rows.shift();
+    if (withPoint && point && attempt.status === 'in_progress') rows.unshift(row(null, 'The point to answer', null, [bubble('merc', point, { tag: 'div' })]));
+    return rows;
+  }
+  /** Your sent argument, in the box's place while Merc answers (and after round 5). */
+  function setSent(text) {
+    $('dd-sent').replaceChildren(...(text ? [h('span', { class: 'sr-only', text: 'You: ' }), document.createTextNode(text)] : []));
+    $('dd-sent').hidden = !text;
+  }
+  /** Forget everything of a debate the play view shows. */
+  function clearTurn() {
+    endMotion();
+    $('dd-live').textContent = ''; alertBox('');
+    $('dd-app').classList.remove('is-calm'); $('dd-play').classList.remove('is-crisis');
+    $('dd-turn').replaceChildren(); setSent('');
+    $('dd-play-tiles').replaceChildren(); $('dd-done-tiles').replaceChildren();
+    for (const id of ['dd-play-topic', 'dd-play-side', 'dd-merc-side', 'dd-you-side', 'dd-well', 'dd-try']) $(id).textContent = '';
   }
   function draftKey(a) { return a ? `${a.puzzleNumber}:${a.nextRound}` : ''; }
   function loadDraft(a) {
@@ -541,26 +706,40 @@
   function saveDraft(a, text) { if (!a) return; if (text) ls.set(K.draft, JSON.stringify({ k: draftKey(a), t: text })); else ls.del(K.draft); }
 
   function showPlay({ focus = false, popLast = false } = {}) {
-    stopCountdown(); thinking(false);
+    stopCountdown(); thinking(false); setTyping(false);
     const a = S.attempt, p = S.puzzle;
     $('dd-play-topic').textContent = p ? p.title : '';
     $('dd-play-side').textContent = sideLine(a.side, mercSideOf(a));
-    renderTiles($('dd-play-tiles'), a.tiles, { popLast });
-    $('dd-thread').replaceChildren(...threadNodes(a, p));
-    $('dd-alert').hidden = true;
+    $('dd-merc-side').textContent = SIDE_NAME[mercSideOf(a)] || '';
+    $('dd-you-side').textContent = SIDE_NAME[a.side] || '';
     const finished = a.status === 'complete';
+    const calm = S.calm, last = (a.rounds || []).at(-1);
+    $('dd-app').classList.toggle('is-calm', calm);
+    // Merc's pose depends on the last tile and nothing else (neutral beside a crisis answer).
+    pose(calm ? 'neutral' : last ? cleanTiles([last.tile])[0] || 'yellow' : 'ready');
+    renderTiles($('dd-play-tiles'), a.tiles, { popLast, now: finished || calm ? 0 : a.nextRound });
+    $('dd-play').style.setProperty('--dd-hold', '0px');
+    $('dd-turn').replaceChildren(...(calm ? [] : turnNodes(a, p)));
+    $('dd-play').classList.toggle('is-crisis', calm);
+    $('dd-thread').replaceChildren(...rowNodes(a, p, { withPoint: calm }));
+    $('dd-earlier').hidden = !$('dd-thread').children.length;
+    setSent(finished && last ? last.argument : '');
+    $('dd-alert').hidden = true;
     $('dd-form').hidden = finished || a.status !== 'in_progress';
     $('dd-finish').hidden = !finished;
     if (!finished && a.status === 'in_progress') {
       $('dd-round-label').textContent = `Round ${a.nextRound} of ${ROUNDS}: your argument`;
       const input = $('dd-input');
       input.disabled = false;
+      input.rows = calm ? 1 : 2; // a lower box leaves more of the support copy above a phone's keyboard
       if (!input.value || input.dataset.k !== draftKey(a)) input.value = loadDraft(a);
       input.dataset.k = draftKey(a);
       updateCount();
     }
     show('dd-play');
+    growBox();
     markViewed();
+    if (focus) restTurn();
     if (focus) { if (finished) focusInView($('dd-see-result'), $('dd-finish')); else focusInView($('dd-input'), $('dd-form')); }
   }
   let lastAnnounced = null;
@@ -575,7 +754,66 @@
     if (mark !== null && mark !== lastAnnounced) { lastAnnounced = mark; $('dd-live').textContent = mark === 0 ? 'Character limit reached.' : `${left} characters left.`; }
     if (mark === null) lastAnnounced = null;
   }
-  $('dd-input').addEventListener('input', () => { updateCount(); saveDraft(S.attempt, $('dd-input').value); });
+  // The box grows with its text (debate.css, field-sizing); where a browser
+  // can't do that yet, its height follows its content here.
+  const GROWS = Boolean(window.CSS && CSS.supports && CSS.supports('field-sizing', 'content'));
+  function growBox() {
+    if (GROWS) return;
+    const input = $('dd-input');
+    input.style.height = 'auto';
+    if (input.value) input.style.height = `${input.scrollHeight}px`;
+  }
+  // Typing on a phone. iOS moves the visible part of the page, not the page,
+  // when its keyboard opens (--dd-vv keeps the board at the top of what is
+  // visible), and it scrolls a tapped box toward the middle, which would push
+  // Merc's point away. So once the keyboard has settled, put the turn back:
+  // the board on top, the point under it, the whole box above the keyboard.
+  // Only while the box has focus and the page isn't zoomed.
+  const VV = window.visualViewport;
+  const typing = () => document.activeElement === $('dd-input') && !WIDE.matches && (!VV || Math.abs(VV.scale - 1) < 0.01);
+  function pinBoard() { $('dd-play').style.setProperty('--dd-vv', `${VV && typing() ? Math.max(0, Math.round(VV.offsetTop)) : 0}px`); }
+  // The whole box, with its Send button, above the bottom of what is visible.
+  // In page coordinates on purpose: with its keyboard up, iOS measures rects
+  // from the visible part, so adding offsetTop would count the scroll twice.
+  function showBox(el = $('dd-box'), most = Infinity) {
+    const bottom = VV ? VV.pageTop + VV.height : window.scrollY + window.innerHeight;
+    const over = Math.min(most, el.getBoundingClientRect().bottom + window.scrollY - (bottom - 10)); // room for its focus ring
+    if (over > 0) window.scrollBy({ top: over, behavior: 'instant' });
+  }
+  // Where a turn comes to rest, reached in one move: the board on top, then down
+  // only as far as the next control needs. See your result always ends up on
+  // screen. On a touch screen the box doesn't push his answer under the board:
+  // the first line stays, and a tap brings the box up.
+  function restTurn() {
+    toBoard();
+    if (S.calm) return;
+    if (!$('dd-finish').hidden) { showBox($('dd-finish')); return; }
+    if (!TOUCH.matches) { showBox($('dd-form')); return; }
+    const board = document.querySelector('.dd-board'), first = $('dd-turn').firstElementChild;
+    const under = getComputedStyle(board).position === 'sticky' ? board.getBoundingClientRect().bottom : 0;
+    showBox($('dd-box'), first ? first.getBoundingClientRect().top - under : Infinity);
+  }
+  let settling = null, later = [], landedAt = 0;
+  function settleTurn() {
+    clearTimeout(settling); later.forEach(clearTimeout);
+    settling = setTimeout(() => {
+      if (typing() && TOUCH.matches) setTyping(true); // not on focus itself: the page would move under the finger
+      if (typing()) { toBoard(); showBox(); }
+      else if (Date.now() - landedAt < 1500 && !$('dd-play').hidden) restTurn();
+      pinBoard();
+    }, 120);
+    // Safari's small address strip slides in above the keyboard a little later.
+    later = [500, 1000].map((ms) => setTimeout(() => { if (typing()) { showBox(); pinBoard(); } }, ms));
+  }
+  // An answer can land while the keyboard is still closing, so the first scroll
+  // measured a shorter screen: go once more when it is gone, unless the reader
+  // has touched the page since.
+  function landTurn() { if (TOUCH.matches) { landedAt = Date.now(); settleTurn(); } }
+  for (const e of ['touchstart', 'pointerdown', 'wheel']) document.addEventListener(e, () => { landedAt = 0; later.forEach(clearTimeout); }, { capture: true, passive: true });
+  if (VV) { VV.addEventListener('resize', settleTurn); VV.addEventListener('scroll', pinBoard); }
+  $('dd-input').addEventListener('focus', () => { if (TOUCH.matches) settleTurn(); });
+  $('dd-input').addEventListener('blur', pinBoard);
+  $('dd-input').addEventListener('input', () => { growBox(); showBox(); updateCount(); saveDraft(S.attempt, $('dd-input').value); });
   $('dd-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('dd-form').requestSubmit ? $('dd-form').requestSubmit() : sendRound(); }
   });
@@ -597,35 +835,48 @@
     if (text.length > MAX_CHARS) { alertBox(`Keep it under ${MAX_CHARS} characters.`); return; }
     const round = a.nextRound;
     S.pending = { round, text };
+    // The box becomes the sent bubble in the same place, and Merc's side keeps
+    // its height while he thinks, so nothing jumps. Plain on purpose: this may
+    // be the moment before a crisis answer.
+    const hold = $('dd-exchange').offsetHeight;
     input.disabled = true; $('dd-send').disabled = true; alertBox('');
     $('dd-form').hidden = true;
-    $('dd-thread').replaceChildren(...threadNodes(a, S.puzzle, { pending: S.pending }));
-    thinking(true);
+    S.calm = false; $('dd-app').classList.remove('is-calm'); $('dd-play').classList.remove('is-crisis');
+    setSent(text);
+    $('dd-play').style.setProperty('--dd-hold', `${hold}px`);
+    $('dd-turn').replaceChildren(typingNode());
+    setTyping(false); thinking(true);
     $('dd-live').textContent = 'Merc is thinking.';
-    const typing = $('dd-thread').querySelector('.dd-typing');
-    if (typing && typing.scrollIntoView) typing.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    toBoard(); showBox($('dd-sent'));
+    focusInView($('dd-sent'));
     const slow = setTimeout(() => {
-      const s = $('dd-thread').querySelector('.dd-slow');
+      const s = $('dd-turn').querySelector('.dd-slow');
       if (s) { s.hidden = false; $('dd-live').textContent = s.textContent; }
     }, SLOW_MS);
 
+    // Delete my data can come while a round is out: every try uses the id it
+    // began with (asking again would make a new one), and nothing is sent after it.
+    const id = sessionId(), mine = S.pending;
     let r;
     for (let tries = 0; ; tries++) {
       r = await api('/api/daily-debate/round', {
         method: 'POST', timeout: ROUND_TIMEOUT_MS,
-        body: { sessionId: sessionId(), puzzleNumber: a.puzzleNumber, round, argument: text, client: 'web' },
+        body: { sessionId: id, puzzleNumber: a.puzzleNumber, round, argument: text, client: 'web' },
       });
       const d = r.data || {};
       // A resend is always safe (the server returns a done round as stored).
       const retryable = r.timeout || d.error === 'in_flight' || d.error === 'restarting' || d.error === 'busy';
       const wait = Math.min(MAX_AUTO_WAIT_SEC, Number(d.retryAfterSec) > 0 ? Number(d.retryAfterSec) : 2);
-      if (!r.ok && retryable && tries < 3) { await sleep(wait * 1000); continue; }
-      break;
+      if (S.pending !== mine || r.ok || !retryable || tries >= 3) break;
+      await sleep(wait * 1000);
+      if (S.pending !== mine) break;
     }
     clearTimeout(slow);
+    if (S.pending !== mine) return; // deleted: don't draw it, or touch the next debate
     thinking(false);
     S.pending = null;
     input.disabled = false;
+    if (S.attempt !== a) return;
     handleRound(r, round, text);
   }
 
@@ -633,6 +884,7 @@
     const a = S.attempt, input = $('dd-input');
     const d = r.data || {};
     const restore = (msg, kind, keep = text) => { showPlay(); input.value = keep; updateCount(); alertBox(msg, kind); focusInView(input, $('dd-form')); };
+    const fail = (msg) => { restore(msg); landTurn(); };
 
     if (r.ok && d.outcome === 'scored') {
       const rr = { round: d.round, argument: d.argument, rebuttal: d.rebuttal, tile: d.tile, reason: d.reason, fallback: d.fallback, notice: d.notice, noticeMessage: d.noticeMessage };
@@ -643,19 +895,28 @@
       a.nextRound = s.nextRound === undefined ? a.nextRound + 1 : s.nextRound;
       if (a.status === 'complete') { a.score = s.score; a.wellDone = s.wellDone; a.tryTomorrow = s.tryTomorrow; a.currentStreak = s.currentStreak; a.bestStreak = s.bestStreak; }
       input.value = ''; saveDraft(a, ''); input.dataset.k = '';
+      const from = $('dd-sent').getBoundingClientRect();
+      let ghost = null;
+      const moving = startMotion('is-landing', 1500, () => { if (ghost) ghost.remove(); });
       showPlay({ popLast: true });
+      restTurn();
+      if (moving) ghost = flyToTile(from, rr.round);
       const tile = TILE_NAME[rr.tile] || 'Yellow';
       $('dd-live').textContent = `Round ${rr.round}: ${tile}. ${rr.reason || ''} Merc says: ${rr.rebuttal || ''}${rr.noticeMessage ? ' ' + rr.noticeMessage : ''}`;
-      // The new verdict sits just above the form (or the result button), so both end up in view.
+      // restTurn() has put the control on screen already, so this only moves focus.
       if (a.status === 'complete') focusInView($('dd-see-result'), $('dd-finish'));
       else focusInView(input, $('dd-form'));
+      landTurn();
       return;
     }
     if (r.ok && d.outcome === 'crisis') {
       // Keep the support copy, not the message: no draft and an empty box, so a
       // reload (or the next person on a shared computer) never gets it back.
       saveDraft(a, ''); input.value = '';
+      endMotion(); S.calm = true;
       restore(d.message || CRISIS_LINE, 'crisis', '');
+      toBoard(); // the support copy first, right under the board
+      landTurn();
       return;
     }
     if (r.ok && d.outcome === 'under13') {
@@ -667,7 +928,7 @@
       return;
     }
     if (r.network) {
-      restore(offline() ? "You're offline. Your argument is still here: send it again when you're back online."
+      fail(offline() ? "You're offline. Your argument is still here: send it again when you're back online."
         : r.timeout ? "Merc didn't answer in time. Your argument is still here: send it again."
           : "Couldn't reach Merc. Your argument is still here: check your connection and send it again.");
       return;
@@ -676,17 +937,23 @@
     if (d.error === 'no_attempt' || d.error === 'out_of_order' || d.error === 'closed') { load({ focus: true }); return; }
     if (d.error === 'round_limit') {
       showPlay(); alertBox(d.message || "This debate can't take any more arguments today. A new one starts tomorrow.");
-      input.value = ''; input.disabled = true; $('dd-send').disabled = true; return;
+      input.value = ''; input.disabled = true; $('dd-send').disabled = true;
+      focusInView($('dd-round-label'), $('dd-form')); return;
     }
-    if (d.error === 'invalid_request') { restore(`Arguments need 1 to ${MAX_CHARS} characters.`); return; }
-    restore(d.message || "Merc couldn't answer that one. Your argument is still here: try sending it again.");
+    if (d.error === 'invalid_request') { fail(`Arguments need 1 to ${MAX_CHARS} characters.`); return; }
+    fail(d.message || "Merc couldn't answer that one. Your argument is still here: try sending it again.");
   }
 
   // ── Done ─────────────────────────────────────────────────────────────────
   async function showDone({ focus = false, refresh = false } = {}) {
     if (refresh) {
+      const go = $('dd-see-result'), label = go.textContent, before = S.attempt;
+      if (go.getAttribute('aria-disabled') === 'true') return;
+      go.setAttribute('aria-disabled', 'true'); go.textContent = 'Getting your result…';
       // Fresh stats, streak and countdown from the server.
       const r = await api('/api/daily-debate/today', { session: true });
+      go.removeAttribute('aria-disabled'); go.textContent = label;
+      if (S.attempt !== before) return; // deleted meanwhile
       if (r.ok && r.data && r.data.enabled !== false) {
         S.today = r.data;
         if (r.data.attempt && r.data.attempt.puzzleNumber === S.attempt.puzzleNumber) S.attempt = r.data.attempt;
@@ -697,7 +964,9 @@
     const streak = Number.isInteger(a.currentStreak) ? a.currentStreak : (stats ? stats.currentStreak : 0);
     S.result = { number: a.puzzleNumber, tiles: cleanTiles(a.tiles), score: a.score, streak };
     $('dd-done-eyebrow').textContent = `Daily Debate #${a.puzzleNumber}`;
-    $('dd-score').textContent = String(a.score);
+    const score = $('dd-score'), finalScore = String(a.score);
+    score.textContent = finalScore; score.classList.remove('is-counted');
+    // The real score is the heading's name from the start; the number that counts up is decoration.
     $('dd-score-heading').setAttribute('aria-label', `Score: ${a.score} out of 100`);
     renderTiles($('dd-done-tiles'), a.tiles);
     $('dd-well').textContent = a.wellDone || '';
@@ -714,9 +983,29 @@
     $('dd-next').hidden = !isToday;
     $('dd-play-today').hidden = isToday || !t.canStart;
     if (isToday) startCountdown(t.nextInSec, $('dd-countdown')); else stopCountdown();
+    thinking(false); pose('finish'); // the same for every score
     show('dd-done');
     markViewed();
+    if (refresh) { toTop(); reveal(a.score, score); }
     if (focus) $('dd-score-heading').focus();
+  }
+  // Once, after "See your result": the tiles turn over one by one, the score
+  // counts up, Merc reacts. A reload or a second visit shows it finished.
+  function reveal(target, el) {
+    let frame = 0;
+    const settle = () => { cancelAnimationFrame(frame); el.style.removeProperty('min-width'); el.textContent = String(target); el.classList.add('is-counted'); pose('finish'); };
+    if (!startMotion('is-reveal', 2600, settle)) return;
+    // Room for the final number while it counts, so "/100" and Merc stay where they will end up.
+    el.style.setProperty('min-width', `${el.offsetWidth}px`);
+    pose('neutral'); el.textContent = '0';
+    const t0 = performance.now(), wait = 1150, length = 800;
+    const tick = (now) => {
+      const t = Math.min(1, Math.max(0, (now - t0 - wait) / length));
+      if (t >= 1) { settle(); return; }
+      el.textContent = String(Math.round(target * (1 - (1 - t) ** 3)));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
   }
   function renderStats(stats) {
     const dl = $('dd-stats');
@@ -865,13 +1154,17 @@
     }
     if (!ok) { $('dd-erase-status').textContent = "Couldn't reach the server, so nothing was deleted. Try again."; return; }
     [K.session, K.consent, K.draft].forEach(ls.del);
-    S.attempt = null; S.result = null; S.today = null;
-    $('dd-input').value = '';
+    S.attempt = null; S.result = null; S.today = null; S.pending = null; endStart();
+    $('dd-input').value = ''; $('dd-input').dataset.k = '';
+    $('dd-thread').replaceChildren(); $('dd-done-thread').replaceChildren(); clearTurn();
     $('dd-erase-status').textContent = 'Deleted from this browser and the server.';
     load({ focus: true });
   });
 
   // ── Boot ─────────────────────────────────────────────────────────────────
+  // The page is drawn from the server's answer, so a scroll position from before
+  // a reload means nothing here (it could open on the footer): start at the top.
+  try { history.scrollRestoration = 'manual'; } catch (e) { /* older browsers */ }
   $('dd-note-retry').addEventListener('click', () => load({ focus: true }));
   $('dd-play-today-btn').addEventListener('click', () => load({ focus: true }));
   window.addEventListener('online', () => { if (!$('dd-note').hidden && !$('dd-note-retry').hidden) load(); });

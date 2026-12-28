@@ -438,7 +438,9 @@ never computes the puzzle number, the score or the streak.
 - **Files:** `debate.html` (the page; its head, header and footer come from
   `build-site-chrome.mjs` like every page), `debate.js` (everything inside
   `#dd-app`), `debate.css` (every rule scoped to `main.dd`; loaded only here,
-  so no other page changes). `/debate` is a `_redirects` clean-URL rewrite.
+  so no other page changes). `/debate` is a `_redirects` clean-URL rewrite. Bump
+  `DEBATE_CSS_V` and `DEBATE_JS_V` in `build-site-chrome.mjs` together with the
+  `?v=` numbers when either file changes.
 - **A normal public page:** canonical `https://trymercurius.com/debate`, in the
   header nav, the phone menu, the footer (`NAV` and `FOOTER` in
   `build-site-chrome.mjs`) and `sitemap.xml`. `tests/marketingDebate.test.js`
@@ -495,13 +497,55 @@ never computes the puzzle number, the score or the streak.
   approved words; the same test checks them.
 - **Flow:** topic and teaser, For or Against (locked once started), then five
   rounds: a 400-character box with a live count and "One or two sentences works
-  best.", Merc's typing dots and a gently bobbing Merc while he answers
-  ("Still thinking. Your connection might be slow." after 8 s), then the tile
-  (with a shape, not only a colour) and the reason; privacy notices and crisis
-  copy are shown verbatim. The result: five tiles, the score, "You did well",
-  "Try tomorrow", the debate streak, a countdown to the next one (a monotonic
-  clock, then `/today` again), stats and the transcript. An earlier unfinished
-  debate offers "Finish #N" first.
+  best.", Merc's typing dots while he answers ("Still thinking. Your connection
+  might be slow." after 8 s), then the tile (with a shape, not only a colour) and
+  the reason; privacy notices and crisis copy are shown verbatim. The result: five
+  tiles, the score, "You did well", "Try tomorrow", the debate streak, a countdown
+  to the next one (a monotonic clock, then `/today` again), stats and the
+  transcript. An earlier unfinished debate offers "Finish #N" first.
+- **The look: a face-off.** Two planes and one slanted seam on every screen:
+  Merc's violet on the left or top (`--plane-merc`), the student's blue on the
+  right or bottom (`--plane-you`). They sit side by side from `56.25em` and stack
+  below it (in em, so large text gets the stacked layout too; `WIDE` in
+  `debate.js` must match). Picking a half fills it blue and Merc walks to the
+  other one. In play the board (topic, both sides, five numbered slots) sticks to
+  the top, only the current exchange is drawn under it, and older rounds wait as
+  closed rows in "Earlier rounds". The sent argument takes the box's place while
+  Merc thinks, then becomes that round's tile.
+- **Merc** is one inline SVG (`#dd-merc`, ids prefixed `ddm-`) that `placeMerc()`
+  moves into the visible view's `[data-merc-slot]`; `data-pose` picks the face. Play
+  has two slots and `debate.css` shows one: the floor's, beside his bubble, or the
+  board's small head on a short phone, above an open keyboard (`is-typing`), at
+  very large text and beside a crisis answer. In play the pose is the last
+  returned tile (`green`, `yellow`, `gray`), or `ready` and `thinking`; the result
+  is always `finish`, whatever the score. Don't tie it to anything else, or add
+  numbers the server doesn't send (health, odds, who is ahead).
+- **A crisis answer is calm.** `S.calm` is set before the play view is redrawn:
+  Merc is neutral, `.is-calm` turns off every animation and transition, no slot is
+  highlighted, his last point moves to a closed row, and the support copy sits
+  right under the board, which is not pinned then, so it can't cover the copy. It
+  lasts until the next argument is sent or the page is loaded again.
+- **Motion** is laid over the finished state, never the way to it: the DOM is
+  final first, then `startMotion()` adds `is-entering`, `is-landing` or
+  `is-reveal` for a moment. A key or a tap ends it. It doesn't start under reduced
+  motion or in a hidden tab, and all of `debate.css`'s animations and transitions
+  are inside one `prefers-reduced-motion: no-preference` block. Merc bobs and the
+  dots pulse only while he is answering. The score's real value is the heading's
+  label from the start; the number that counts up is hidden from screen readers.
+- **Phones:** while playing on a small screen the site header stops sticking
+  (`body.is-playing`), so the board can. After a round, focus goes to the box's
+  label on a touch screen, so the keyboard doesn't cover the answer. iOS scrolls a
+  tapped box toward the middle and moves the visible part of the page under its
+  keyboard, so `settleTurn()` puts the board, his point and the whole box back.
+  `restTurn()` is the one place a turn comes to rest; don't add a second scroll.
+  Measure in page coordinates there (`visualViewport.pageTop`): with the keyboard
+  open, Safari's rects already include the offset. Check changes in a real iOS
+  Safari, not only in Chrome's phone sizes.
+- **Large text:** `fitRows()` measures the side names and stacks the picker's
+  halves and the board (`is-stacked`) when a name outgrows its half. A phone can
+  enlarge the words without any media query changing, so em queries aren't enough.
+- **CSP:** no `style` attributes, in the page or from the script (custom
+  properties go through `element.style.setProperty`).
 - **Resume:** a reload picks up today's attempt from the server; the unsent
   argument is kept in `localStorage` (`merc_dd_draft`) per puzzle and round.
   Resends after a timeout, `in_flight`, `busy` or `restarting` are automatic
@@ -523,8 +567,6 @@ never computes the puzzle number, the score or the streak.
   page's own CSP meta tag allows only this site, Google Fonts and the production
   API (no loopback hosts). No
   cookies (`credentials: 'omit'`), no third-party scripts, no analytics.
-- **Motion:** Merc bobs and the dots pulse only while Merc is answering, a new
-  tile flips in; all off under `prefers-reduced-motion` (the site-wide rule).
 - **Local testing (no model spend):** run the API with the mock model (the
   command in API.md §12, a free port, `DAILY_DEBATE_WEB_ENABLED=1`), serve the
   site with `node scripts/serve-debate-local.mjs 8160` (it adds
