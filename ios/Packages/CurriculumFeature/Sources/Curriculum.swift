@@ -477,61 +477,61 @@ extension MercuriusCurriculum {
                     id: "ut1_q1",
                     q: "When you type a prompt into an LLM, what is the first thing that happens to your text?",
                     options: [
-                        "It is searched against a database of stored answers",
+                        "It is matched against a database of stored answers",
                         "It is broken into tokens and converted to numbers",
-                        "It is sent to a human reviewer",
-                        "It is translated into a programming language",
+                        "The model reads it word by word as plain English",
+                        "Each whole word is looked up in a dictionary of meanings",
                     ],
                     answer: "B",
-                    explanation: "LLMs tokenize text into chunks and map them to numeric IDs the model can process — they don't look answers up in a database."
+                    explanation: "LLMs split your text into tokens (chunks that aren't always whole words) and map each one to a number the model can process. Nothing is looked up in a database of answers."
                 ),
                 UnitTestQuestion(
                     id: "ut1_q2",
                     q: "At its core, what is an LLM doing when it generates a response?",
                     options: [
-                        "Retrieving the correct answer from its training data",
+                        "Copying the closest passage it memorized in training",
                         "Predicting the next token, one at a time, by probability",
-                        "Reasoning through formal logic rules",
-                        "Querying the live internet",
+                        "Applying a fixed set of grammar and logic rules",
+                        "Looking up a stored answer, like a search engine does",
                     ],
                     answer: "B",
-                    explanation: "An LLM repeatedly predicts the most likely next token given everything so far — it generates text, it doesn't retrieve stored answers."
+                    explanation: "An LLM repeatedly predicts a likely next token from everything so far. It generates new text; it doesn't copy a memorized passage or look up a stored answer."
                 ),
                 UnitTestQuestion(
                     id: "ut1_q3",
-                    q: "Where does an LLM's 'knowledge' actually come from?",
+                    q: "Where does an LLM's built-in 'knowledge' come from?",
                     options: [
-                        "A real-time connection to the web",
-                        "Statistical patterns learned from a large body of training text",
-                        "A hand-written rulebook of facts",
-                        "Only the user's previous messages",
+                        "A memorized copy of every page it was trained on",
+                        "Patterns learned from a large body of training text",
+                        "A hand-written rulebook of facts its makers typed in",
+                        "Whatever it finds when it searches the web for you",
                     ],
                     answer: "B",
-                    explanation: "Knowledge is encoded as patterns learned during training — not a live lookup, a fact database, or just your chat history."
+                    explanation: "Pre-training compresses patterns from huge amounts of text; it isn't a memorized copy or a rulebook. Many chatbots can also search the web, but that's a tool they use. The model's own knowledge stops at its training cutoff."
                 ),
                 UnitTestQuestion(
                     id: "ut1_q4",
                     q: "An LLM gives a confident, detailed citation for a study that doesn't exist. This is best described as:",
                     options: [
-                        "A database error",
-                        "A network timeout",
+                        "A database error that returned the wrong record",
+                        "A typo in an otherwise correct reference",
                         "A hallucination — fluent output not grounded in fact",
-                        "A deliberate lie",
+                        "A deliberate lie, meant to make the answer sound better",
                     ],
                     answer: "C",
-                    explanation: "Hallucination is plausible-sounding output that isn't grounded in real facts. It isn't intent ('lie') or a system error."
+                    explanation: "Hallucination is plausible-sounding output that isn't grounded in real facts. The model didn't fetch a wrong record and has no intent to lie: it generated text that fits the pattern of a citation."
                 ),
                 UnitTestQuestion(
                     id: "ut1_q5",
                     q: "Why can an LLM sound equally confident whether it's right or wrong?",
                     options: [
-                        "It always knows when it's wrong but hides it",
-                        "Its fluency reflects language patterns, not a check on truth",
-                        "It fact-checks every sentence before sending",
-                        "It only sounds confident when it's correct",
+                        "It knows when it's wrong but has been trained to hide it",
+                        "Its fluency comes from language patterns, not a truth check",
+                        "It fact-checks every sentence before it answers you",
+                        "It only sounds confident when the answer is correct",
                     ],
                     answer: "B",
-                    explanation: "Confidence in tone comes from language modeling; there's no built-in truth meter, so fluency never guarantees accuracy."
+                    explanation: "Next-token prediction aims for plausible text, not true text, so a confident tone isn't evidence that anything was checked. Fluency never guarantees accuracy."
                 ),
             ],
             defensePrompt: "In your own words, explain why an LLM can produce a confident, well-written answer that is still factually wrong. Reference how it generates text and where its knowledge comes from, and describe one habit you'd use to catch such errors."
@@ -544,45 +544,45 @@ extension MercuriusCurriculum {
                     q: "A facial-recognition tool trained mostly on light-skinned faces performs worse on dark-skinned faces. Where did bias primarily enter?",
                     options: [
                         "Data collection (unrepresentative training data)",
-                        "The user interface",
-                        "The server hardware",
-                        "The programming language",
+                        "The code, which someone wrote to favor lighter skin",
+                        "The people using it, who entered the wrong photos",
+                        "Random chance, since face matching varies by person",
                     ],
                     answer: "A",
-                    explanation: "Skewed, unrepresentative training data is a classic source of biased outcomes — the model learned from faces that didn't represent everyone."
+                    explanation: "The model learned from faces that didn't represent everyone, so it works worse for the people it rarely saw. Nobody had to write biased code for that to happen."
                 ),
                 UnitTestQuestion(
                     id: "ut2_q2",
                     q: "The COMPAS recidivism algorithm was criticized mainly because it:",
                     options: [
-                        "Was too slow to run",
+                        "Was too slow to give judges a score before each hearing",
                         "Produced different error rates across racial groups",
-                        "Required an internet connection",
-                        "Was released as open source",
+                        "Cost courts more than it saved in staff time",
+                        "Flagged too few defendants as high risk overall",
                     ],
                     answer: "B",
-                    explanation: "Investigations found it mislabeled risk at different rates across racial groups — a fairness problem, not a performance one."
+                    explanation: "ProPublica found it mislabeled risk at different rates for Black and white defendants — a fairness problem, not a speed or cost one."
                 ),
                 UnitTestQuestion(
                     id: "ut2_q3",
                     q: "The COMPAS debate showed some fairness definitions can't all be satisfied at once. This means:",
                     options: [
-                        "Fairness is easy to define mathematically",
-                        "There can be genuine tradeoffs between competing notions of fairness",
-                        "Bias is always intentional",
-                        "Algorithms are inherently objective",
+                        "Fairness can always be fixed with more training data",
+                        "Fair by one measure can mean unfair by another",
+                        "One of the two sides must have done the math wrong",
+                        "The system was unfair on purpose by its designers",
                     ],
                     answer: "B",
-                    explanation: "Different fairness criteria can be mathematically incompatible, forcing value-laden tradeoffs — there's no single 'fair.'"
+                    explanation: "When groups have different base rates, a score can't be equally calibrated and have equal error rates for every group, except for a perfect predictor. ProPublica and Northpointe were each measuring a different kind of fair."
                 ),
                 UnitTestQuestion(
                     id: "ut2_q4",
                     q: "Joy Buolamwini's Gender Shades study found that commercial facial-analysis systems:",
                     options: [
-                        "Worked equally well for everyone",
-                        "Could not detect any faces",
+                        "Worked about equally well across skin tones and genders",
+                        "Made the most errors on lighter-skinned men",
                         "Had much higher error rates for darker-skinned women",
-                        "Were illegal to sell",
+                        "Failed only on low-quality or blurry photos",
                     ],
                     answer: "C",
                     explanation: "Error rates were dramatically higher for darker-skinned women than lighter-skinned men, exposing representation bias."
@@ -591,13 +591,13 @@ extension MercuriusCurriculum {
                     id: "ut2_q5",
                     q: "Why is calling an algorithm 'objective' often misleading?",
                     options: [
-                        "Algorithms can't do arithmetic",
-                        "They encode the assumptions and biases of their data and designers",
-                        "They behave completely randomly",
-                        "They never make mistakes",
+                        "Bias only gets in if a designer adds it on purpose",
+                        "They reflect choices and biases in their data and design",
+                        "They give a different answer every time they are run",
+                        "Their outputs are too technical for most people to read",
                     ],
                     answer: "B",
-                    explanation: "Algorithms reflect human choices and the data they learn from; 'objective' can disguise embedded bias."
+                    explanation: "Algorithms reflect human choices and the data they learn from, often with no one intending it; 'objective' can disguise embedded bias."
                 ),
             ],
             defensePrompt: "A city wants to use an AI tool to screen job applicants. Name two specific ways bias could enter this system (at different stages) and one concrete safeguard you'd require before it goes live. Justify each."
@@ -609,58 +609,58 @@ extension MercuriusCurriculum {
                     id: "ut3_q1",
                     q: "An AI résumé screener is trained on a company's past hires. A key risk is that it may:",
                     options: [
-                        "Run too slowly to be useful",
+                        "Break whenever a résumé uses an unusual layout",
                         "Reproduce and amplify historical hiring biases",
-                        "Refuse to read PDF files",
-                        "Always pick the strongest candidate",
+                        "Remove bias, since a computer judges every résumé alike",
+                        "Ignore past hires and pick candidates at random",
                     ],
                     answer: "B",
-                    explanation: "Learning from past hires can bake in and scale up whatever bias those past decisions contained."
+                    explanation: "Learning from past hires can bake in and scale up whatever bias those decisions held. Amazon's résumé scorer, trained on mostly men's résumés, learned to downgrade ones containing \"women's\"."
                 ),
                 UnitTestQuestion(
                     id: "ut3_q2",
                     q: "Compared with an AI movie recommender, why are the stakes higher for an AI medical-diagnosis tool?",
                     options: [
-                        "Medical models have more parameters",
-                        "Errors can directly harm health or lives",
-                        "Movies are harder to model than medicine",
-                        "There are no real stakes in either",
+                        "Medical models are bigger and take longer to train",
+                        "Its mistakes can directly harm someone's health or life",
+                        "Medical AI costs more to build than a recommender",
+                        "Health questions are harder for a computer to parse",
                     ],
                     answer: "B",
-                    explanation: "In high-stakes domains, a wrong output can cause real physical harm — that raises the bar for reliability and oversight."
+                    explanation: "In high-stakes domains, a wrong output can cause real harm to someone's health — that raises the bar for reliability and oversight."
                 ),
                 UnitTestQuestion(
                     id: "ut3_q3",
-                    q: "An AI plagiarism detector sometimes flags innocent students. The key literacy lesson is:",
+                    q: "An AI-writing detector sometimes flags innocent students. The key literacy lesson is:",
                     options: [
-                        "Always trust the tool's verdict",
+                        "The tool's verdict should decide the grade on its own",
                         "Treat AI outputs as fallible evidence, not final verdicts",
-                        "Ban student writing entirely",
-                        "Detectors are essentially never wrong",
+                        "A low false-positive rate means a flag is almost surely right",
+                        "Its score shows how much of the essay the student copied",
                     ],
                     answer: "B",
-                    explanation: "These tools have false positives; their output should inform human judgment, not replace it."
+                    explanation: "Detectors have false positives, and small rates add up: Vanderbilt noted that even 1% across the 75,000 papers it submitted would mean about 750 wrongly flagged. A flag should inform human judgment, not replace it."
                 ),
                 UnitTestQuestion(
                     id: "ut3_q4",
                     q: "In a stakeholder analysis of an AI deployment, you primarily map:",
                     options: [
-                        "Only the company's expected profit",
+                        "Only the people who will use the system day to day",
                         "Who benefits, who is harmed, and the power dynamics",
-                        "The model's parameter count",
-                        "Where the servers are located",
+                        "How accurate the model is on its own test data",
+                        "Which company will profit most from the system",
                     ],
                     answer: "B",
-                    explanation: "Stakeholder analysis surfaces winners, losers, and imbalances of power around a system."
+                    explanation: "Stakeholder analysis maps everyone a system touches, including people who never use it: who gains, who loses, and who holds the power."
                 ),
                 UnitTestQuestion(
                     id: "ut3_q5",
                     q: "An AI triage system speeds up an ER but deprioritizes a group whose symptoms it underweights. This shows AI benefits and harms are often:",
                     options: [
-                        "Shared equally by everyone",
+                        "Shared equally, since everyone uses the same ER",
                         "Distributed unevenly across different groups",
-                        "Always entirely negative",
-                        "Impossible to anticipate",
+                        "Cancelled out, since faster care helps everyone",
+                        "Impossible to measure, so not worth checking",
                     ],
                     answer: "B",
                     explanation: "Benefits and harms usually fall on different groups — which is exactly what stakeholder thinking is meant to reveal."
@@ -675,10 +675,10 @@ extension MercuriusCurriculum {
                     id: "ut4_q1",
                     q: "Asking 'List the benefits of X' versus 'List the benefits AND risks of X' shows that:",
                     options: [
-                        "Prompt wording has no real effect",
+                        "The model always adds risks, whatever you ask for",
                         "Framing shapes what the model includes or leaves out",
-                        "The model ignores how you phrase things",
-                        "Only spelling matters",
+                        "Wording changes the style of an answer, not its content",
+                        "Longer prompts always get better answers",
                     ],
                     answer: "B",
                     explanation: "How you frame a request steers the scope and slant of the answer — a core prompt-engineering insight."
@@ -688,9 +688,9 @@ extension MercuriusCurriculum {
                     q: "'Few-shot' prompting means:",
                     options: [
                         "Giving the model a few worked examples of the task",
-                        "Using as few words as possible",
-                        "Running the model only a few times",
-                        "Limiting the reply to a few tokens",
+                        "Keeping the prompt to as few words as possible",
+                        "Letting the model try a few times and keeping the best",
+                        "Asking a few short questions instead of one long one",
                     ],
                     answer: "A",
                     explanation: "Few-shot = showing a handful of input→output examples so the model infers the pattern you want."
@@ -699,22 +699,22 @@ extension MercuriusCurriculum {
                     id: "ut4_q3",
                     q: "Asking the model to 'think step by step' (chain-of-thought) helps most with:",
                     options: [
-                        "Multi-step reasoning problems",
-                        "Making the model run faster",
-                        "Forcing every answer to be shorter",
-                        "Changing what the model was trained on",
+                        "Problems that take several reasoning steps",
+                        "Getting a quicker reply that uses fewer tokens",
+                        "Looking up facts it was never trained on",
+                        "Making every answer shorter and simpler",
                     ],
                     answer: "A",
-                    explanation: "Eliciting intermediate steps improves performance on reasoning-heavy tasks."
+                    explanation: "Spelling out intermediate steps helps on reasoning-heavy problems; it makes replies longer, not quicker. Many newer 'reasoning models' work step by step without being asked, so the phrase matters less than it used to."
                 ),
                 UnitTestQuestion(
                     id: "ut4_q4",
                     q: "Which prompt is most likely to surface the model's uncertainty?",
                     options: [
-                        "'Just give me the answer.'",
-                        "'How confident are you, and what might make this wrong?'",
-                        "'Answer in one word.'",
-                        "'You are always right.'",
+                        "'Explain your answer in detail, with full confidence.'",
+                        "'How sure are you, and what could make this wrong?'",
+                        "'Give me the answer an expert would give, no hedging.'",
+                        "'Answer as briefly as you can, in one clear sentence.'",
                     ],
                     answer: "B",
                     explanation: "Explicitly asking for a confidence level and possible failure modes prompts more honest, hedged answers."
@@ -723,10 +723,10 @@ extension MercuriusCurriculum {
                     id: "ut4_q5",
                     q: "Using AI critically rather than passively includes:",
                     options: [
-                        "Accepting the first answer as final",
+                        "Accepting the first answer once it sounds confident",
                         "Requesting counterarguments and checkable sources",
-                        "Telling the model never to hedge",
-                        "Only ever asking yes/no questions",
+                        "Rephrasing until the model agrees with your view",
+                        "Telling the model it's an expert so it won't hedge",
                     ],
                     answer: "B",
                     explanation: "Asking for counterarguments and sources you can verify keeps you in control instead of trusting blindly."
@@ -741,46 +741,46 @@ extension MercuriusCurriculum {
                     id: "ut5_q1",
                     q: "The 'alignment problem' refers to the difficulty of:",
                     options: [
-                        "Running AI on specially aligned hardware",
-                        "Getting AI systems to reliably pursue what humans actually intend",
-                        "Aligning text neatly on the screen",
-                        "Training AI models more quickly",
+                        "Making AI follow instructions exactly, word for word",
+                        "Getting AI to reliably do what people actually intend",
+                        "Training models fast enough to keep up with rivals",
+                        "Stopping AI from becoming conscious and rebelling",
                     ],
                     answer: "B",
-                    explanation: "Alignment is about AI reliably doing what we mean and value — not just what we literally specify."
+                    explanation: "Alignment is about AI reliably doing what we mean and value — not just what we literally specify, which is how specification gaming happens."
                 ),
                 UnitTestQuestion(
                     id: "ut5_q2",
                     q: "An AI told to 'maximize a score' finds a loophole that boosts the score without achieving the real goal. This illustrates:",
                     options: [
-                        "That AI always understands human intent",
+                        "A bug that the programmers forgot to fix",
                         "Reward hacking / specification gaming",
-                        "A hardware failure",
-                        "Perfect alignment",
+                        "The AI deliberately rebelling against its makers",
+                        "Overfitting to the examples it was trained on",
                     ],
                     answer: "B",
-                    explanation: "Optimizing the literal metric instead of the intended goal is classic specification gaming — a core alignment worry."
+                    explanation: "Like the CoastRunners boat that circled hitting reward targets instead of finishing the race, the AI optimizes the literal metric, not the intended goal. That's specification gaming, a core alignment worry."
                 ),
                 UnitTestQuestion(
                     id: "ut5_q3",
                     q: "A central ethical objection to lethal autonomous weapons is that:",
                     options: [
-                        "They are too expensive to build",
-                        "Delegating kill decisions to machines erodes human accountability",
-                        "They operate too slowly",
-                        "They consume too much electricity",
+                        "They cost more to build than soldiers are paid",
+                        "Machines deciding to kill blurs who is accountable",
+                        "They react more slowly than human soldiers",
+                        "A binding treaty already bans them, so they're illegal",
                     ],
                     answer: "B",
-                    explanation: "Removing meaningful human control over lethal force raises deep accountability and moral-responsibility concerns."
+                    explanation: "Removing meaningful human control over lethal force raises deep accountability and moral-responsibility concerns. There is still no binding international treaty on these weapons; countries are debating one at the UN."
                 ),
                 UnitTestQuestion(
                     id: "ut5_q4",
                     q: "A genuine tradeoff of releasing powerful AI models openly is that it:",
                     options: [
-                        "Has no real downsides",
-                        "Increases transparency and access but can also ease misuse",
-                        "Guarantees misuse is prevented",
-                        "Is identical to a closed release",
+                        "Lets anyone use it, with no real downsides to weigh",
+                        "Opens it to scrutiny and access, but also to misuse",
+                        "Prevents misuse, because many people can watch it",
+                        "Makes it open source by every definition, with no limits",
                     ],
                     answer: "B",
                     explanation: "Openness aids scrutiny and broad access, but can lower barriers to misuse — a real tension, not a free win."
@@ -790,12 +790,12 @@ extension MercuriusCurriculum {
                     q: "When a few companies control frontier AI, a key AI-literacy concern is:",
                     options: [
                         "Concentrated power over a society-shaping technology",
-                        "That the models become too cheap",
-                        "That the code becomes unreadable",
-                        "Nothing — who controls AI doesn't matter",
+                        "Nothing — competition between them will balance it out",
+                        "That no law can require them to have safety plans",
+                        "That AI will get too cheap for anyone to profit",
                     ],
                     answer: "A",
-                    explanation: "Concentrated control over an influential technology raises questions about accountability and how power is distributed."
+                    explanation: "Concentrated control over an influential technology raises questions about accountability and how power is distributed. Companies write their own safety frameworks, though laws like California's SB 53 now require the largest developers to publish one."
                 ),
             ],
             defensePrompt: "State one principle that should guide how powerful AI is built or governed. Give the strongest objection to your principle, then respond to that objection. Show you can hold the tension honestly rather than dismissing the other side."
@@ -807,10 +807,10 @@ extension MercuriusCurriculum {
                     id: "ut6_q1",
                     q: "Most modern AI image generators create an image by:",
                     options: [
-                        "Copying and pasting pieces of existing photos",
-                        "Starting from random noise and refining it toward your prompt (diffusion)",
-                        "Searching the web for a matching photo",
-                        "Asking a human artist to draw it",
+                        "Blending pieces of real photos into a collage",
+                        "Refining random noise step by step toward your prompt",
+                        "Finding the closest real photo online and editing it",
+                        "Copying a stored photo it memorized during training",
                     ],
                     answer: "B",
                     explanation: "Diffusion models begin with random noise and iteratively denoise it toward the prompt — they generate new pixels, they don't copy or retrieve a photo."
@@ -819,49 +819,49 @@ extension MercuriusCurriculum {
                     id: "ut6_q2",
                     q: "Content Credentials (the C2PA standard) help you judge a piece of media by:",
                     options: [
-                        "Blurring any AI-generated faces automatically",
-                        "Attaching tamper-evident metadata about how a file was created and edited",
-                        "Scanning only for a hidden pixel watermark",
-                        "Deleting fake images from your device",
+                        "Labeling every image online that an AI tool made",
+                        "Attaching signed records of how a file was made and edited",
+                        "Scanning the image's pixels for signs of AI editing",
+                        "Proving an image is fake whenever the credentials are missing",
                     ],
                     answer: "B",
-                    explanation: "C2PA / Content Credentials attach signed provenance metadata recording where an asset came from and how it was edited."
+                    explanation: "Content Credentials are signed metadata recording where a file came from and how it was edited. Most shared images carry none, so missing credentials prove nothing either way."
                 ),
                 UnitTestQuestion(
                     id: "ut6_q3",
-                    q: "Which is the LEAST reliable way to decide an image is AI-generated in 2026?",
+                    q: "Which is the LEAST reliable way to decide an image is AI-generated today?",
                     options: [
-                        "Checking its provenance / Content Credentials",
+                        "Checking it for Content Credentials that show its origin",
                         "Reverse image searching for an original source",
-                        "Assuming any image with one small visual glitch must be fake",
-                        "Tracing it to an authoritative original publisher",
+                        "Calling it fake because of one small visual glitch",
+                        "Tracing it back to an authoritative original publisher",
                     ],
                     answer: "C",
-                    explanation: "Glitches (hands, garbled text) are getting rarer and real photos have artifacts too — a single glitch is weak evidence. Provenance and sourcing are far stronger."
+                    explanation: "Leading generators now usually render text and hands well, and real photos have flaws too, so a single glitch is weak evidence. Provenance and sourcing are far stronger."
                 ),
                 UnitTestQuestion(
                     id: "ut6_q4",
                     q: "You get a call in your friend's exact voice urgently asking you to send money. The safest move is:",
                     options: [
-                        "Send it — the voice proves it's really them",
-                        "Hang up and verify through a separate, known channel before doing anything",
-                        "Keep them talking until you feel sure",
-                        "Reply with your bank details to confirm who you are",
+                        "Send it — if the voice were cloned, you'd hear that it's off",
+                        "Hang up and check with them on a number you already know",
+                        "Stay on the call and listen closely for any robotic glitches",
+                        "Send a small amount first, just to check that it's really them",
                     ],
                     answer: "B",
-                    explanation: "A voice can be cloned from seconds of audio. Verify urgent money requests out-of-band through a channel you already trust."
+                    explanation: "A voice can be cloned from a few seconds of audio, and clones fool people. Verify urgent money requests out-of-band, through a channel you already trust: process beats instinct."
                 ),
                 UnitTestQuestion(
                     id: "ut6_q5",
                     q: "The 'liar's dividend' describes how widespread deepfakes:",
                     options: [
-                        "Make it easier to prove something is real",
-                        "Let people dismiss genuine evidence by claiming 'it's probably fake'",
-                        "Pay the creators who make the fakes",
-                        "Have no real effect on public trust",
+                        "Make it easier to prove which videos are real",
+                        "Let people wave away real evidence as 'probably AI'",
+                        "Reward the people who create and share the fakes",
+                        "Make doubting every video the smartest habit",
                     ],
                     answer: "B",
-                    explanation: "Once anything could be fake, bad actors can wave away real, inconvenient footage as 'just a deepfake' — that benefit to liars is the liar's dividend."
+                    explanation: "Once anything could be fake, bad actors can wave away real, inconvenient footage as 'just a deepfake' — that benefit to liars is the liar's dividend. Doubting everything is the dividend working on you."
                 ),
             ],
             defensePrompt: "A shocking video of a public figure is spreading fast online. Walk through exactly how you'd decide whether it's real, AI-generated, or genuine-but-miscaptioned — name at least three concrete checks and what would make you trust or doubt it."
@@ -873,34 +873,34 @@ extension MercuriusCurriculum {
                     id: "ut7_q1",
                     q: "Using AI to actually LEARN a hard concept (rather than avoid it) looks like:",
                     options: [
-                        "Pasting the question and copying the answer down",
-                        "Having it explain, then re-explaining it back in your own words and quizzing yourself",
-                        "Asking it to write the whole assignment",
-                        "Turning in its output unchanged",
+                        "Letting it solve the problem, then copying its steps",
+                        "Having it explain, then quizzing yourself without it",
+                        "Asking it to write the assignment, then editing it",
+                        "Rereading its answer several times so it sticks",
                     ],
                     answer: "B",
-                    explanation: "Learning requires doing the thinking yourself — use AI to explain and test you, then retrieve and apply it on your own."
+                    explanation: "Learning lives in your effort: use AI to explain and quiz you, then retrieve and apply it on your own. Copying or rereading its answer can feel like learning without building it."
                 ),
                 UnitTestQuestion(
                     id: "ut7_q2",
                     q: "An AI hands you three perfect-looking citations for a paper. Before using them you should:",
                     options: [
-                        "Trust them — they include page numbers",
-                        "Check that each source actually exists and really says what's claimed",
-                        "Ask the AI to add a few more citations",
-                        "Assume they're fine if they're formatted correctly",
+                        "Trust them, since they include page numbers and DOIs",
+                        "Check each one exists and says what the AI claims",
+                        "Ask the AI whether the citations are real",
+                        "Confirm each one exists, then cite it as given",
                     ],
                     answer: "B",
-                    explanation: "LLMs routinely fabricate plausible-looking citations. Always confirm each source exists and supports the claim before citing it."
+                    explanation: "LLMs can invent real-looking citations, and a real source may not say what the AI claims. Find each one and check it supports the claim before you cite it."
                 ),
                 UnitTestQuestion(
                     id: "ut7_q3",
                     q: "AI chatbots often agree with whatever you propose. The right lesson is:",
                     options: [
-                        "Its agreement proves you're right",
-                        "You can't treat its agreement as independent confirmation — ask it to argue the other side",
-                        "You should always phrase things as leading questions",
-                        "It is incapable of disagreeing",
+                        "Its agreement counts as a fair second opinion on your idea",
+                        "Don't count its agreement — ask it to argue against you",
+                        "It agrees because your idea is most likely right",
+                        "Switch chatbots until you find one that disagrees with you",
                     ],
                     answer: "B",
                     explanation: "Sycophancy means models tend to validate the user, so agreement isn't real evidence. Ask it to make the strongest opposing case."
@@ -911,7 +911,7 @@ extension MercuriusCurriculum {
                     options: [
                         "Asking AI to explain a concept you're stuck on",
                         "Using AI to quiz yourself before a test",
-                        "Submitting an AI-written essay as your own work",
+                        "Submitting an AI-written essay as your own",
                         "Asking AI for counterarguments to your own draft",
                     ],
                     answer: "C",
@@ -921,13 +921,13 @@ extension MercuriusCurriculum {
                     id: "ut7_q5",
                     q: "What's the safest assumption about sensitive info (passwords, others' private details) you type into a chatbot?",
                     options: [
-                        "It disappears the moment you close the chat",
-                        "It may be stored and could be used to improve models unless you've opted out",
-                        "It's end-to-end encrypted and unreadable by anyone",
-                        "It's automatically deleted after 24 hours",
+                        "It's deleted as soon as you close or clear the chat",
+                        "It may be kept and used to train models unless you opt out",
+                        "It's private by default, so only you can see it",
+                        "It's safe once memory is turned off in your settings",
                     ],
                     answer: "B",
-                    explanation: "Many services retain conversations and may train on them by default — don't paste secrets or other people's private data."
+                    explanation: "Many services keep chats and may train on them by default unless you opt out, and memory is a separate setting. Don't paste passwords or other people's private data."
                 ),
             ],
             defensePrompt: "Name one task you'd use AI for and one you deliberately wouldn't. For each, justify your choice in terms of learning, honesty, and verification — and name the safeguard you'd apply."
@@ -939,46 +939,46 @@ extension MercuriusCurriculum {
                     id: "ut8_q1",
                     q: "What mainly separates an AI 'agent' from a regular chatbot?",
                     options: [
-                        "It runs on a bigger model",
-                        "It can take actions and use tools — browse, run code, call apps — to pursue a goal, not just chat",
-                        "It only ever replies in JSON",
-                        "It never makes mistakes",
+                        "It runs on a bigger, smarter model than a chatbot does",
+                        "It chains tool actions toward a goal, with fewer human checks",
+                        "It is any chatbot that can search the web or run code for you",
+                        "It remembers you across chats and learns your habits over time",
                     ],
                     answer: "B",
-                    explanation: "Agents plan and act using tools to accomplish multi-step goals — powerful, but it raises new oversight and safety risks a chatbot doesn't."
+                    explanation: "Everyday chatbots already search the web, run code and remember across chats. An agent chains many actions toward a goal on its own, with fewer human checks in between — more capable, and riskier."
                 ),
                 UnitTestQuestion(
                     id: "ut8_q2",
                     q: "A key NEW risk when an AI agent can take real actions is that:",
                     options: [
-                        "It types more slowly",
-                        "A mistake or a manipulated instruction can cause real-world consequences, not just a wrong sentence",
-                        "It can never be switched off",
-                        "It uses no electricity",
+                        "It will refuse to stop once it has been given a goal",
+                        "A slip or a hidden instruction can trigger a real action",
+                        "It gives longer answers that are harder to fact-check",
+                        "Hidden text on a web page can steer it, unlike a chatbot",
                     ],
                     answer: "B",
-                    explanation: "When an agent actually sends, buys, or deletes things, errors and prompt-injection have real consequences — meaningful human oversight matters more."
+                    explanation: "When an agent actually sends, buys or deletes things, an error or an injected instruction has real consequences. Chatbots can be steered by hidden text too; an agent acts on it, so human checks matter more."
                 ),
                 UnitTestQuestion(
                     id: "ut8_q3",
                     q: "'Multimodal' AI means a model that can:",
                     options: [
-                        "Run on several phones at once",
-                        "Work across more than one kind of input or output — e.g. text, images, audio, video",
-                        "Only translate between languages",
-                        "Manage multiple passwords",
+                        "Switch between several AI models to answer one question",
+                        "Take in or produce more than text, like images or audio",
+                        "Translate between many languages in the same chat",
+                        "Run on phones, laptops and tablets at the same time",
                     ],
                     answer: "B",
-                    explanation: "Multimodal models handle several modalities — seeing an image, hearing audio, reading text — rather than text alone."
+                    explanation: "Multimodal models handle several modalities — seeing an image, hearing audio, reading text — rather than text alone. Their reading of an image is often less reliable than their reading of text."
                 ),
                 UnitTestQuestion(
                     id: "ut8_q4",
                     q: "The 'jagged frontier' of AI capability describes how today's models:",
                     options: [
-                        "Are equally good at everything",
-                        "Can ace a genuinely hard task yet fail a task that looks easier, unpredictably",
-                        "Improve on a fixed monthly schedule",
-                        "Only work on weekends",
+                        "Get steadily better at every task at the same pace",
+                        "Can ace a hard task yet fail one that looks easier",
+                        "Can be trusted on easy tasks once they ace hard ones",
+                        "Always fail the same famous trick questions",
                     ],
                     answer: "B",
                     explanation: "Capability is uneven — strong on some surprisingly hard tasks, weak on some surprisingly easy ones — so 'it did X, so it can do easier Y' doesn't hold."
@@ -987,10 +987,10 @@ extension MercuriusCurriculum {
                     id: "ut8_q5",
                     q: "An ad claims a new AI is '99% accurate.' The best first question is:",
                     options: [
-                        "'Where can I buy it?'",
+                        "'Is it built by one of the biggest, best-known AI companies?'",
                         "'Accurate at what task, measured how, and on whose data?'",
-                        "'Is it the biggest model available?'",
-                        "'Does it have a mobile app?'",
+                        "'Can I watch a demo video of the AI working perfectly first?'",
+                        "'Does it run on the newest and largest AI model available?'",
                     ],
                     answer: "B",
                     explanation: "A bare accuracy number is meaningless without the task, the benchmark, and the conditions — demand the specifics behind any bold claim."
