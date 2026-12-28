@@ -26,6 +26,21 @@ struct LessonShareCard: View {
         self.progressLine = Self.progressLine(unitLabel: unitLabel, lessonNumber: lessonNumber)
     }
 
+    /// Where the share points: the App Store page via the site. No query
+    /// string, no names, nothing that tracks who shared.
+    static let getURL = "https://trymercurius.com/get"
+
+    /// The words sent with the picture, so the link is one tap away in
+    /// Messages and mail (the picture's printed URL can't be tapped).
+    static func shareMessage(lessonTitle: String) -> String {
+        "I just finished “\(lessonTitle)” in Mercurius, an AI literacy tutor. \(getURL)"
+    }
+
+    /// The share sheet's subject line (mail).
+    static func shareSubject(lessonTitle: String) -> String {
+        "Lesson complete · \(lessonTitle)"
+    }
+
     /// The host passes the header's uppercase label ("UNIT 01"); the card
     /// reads in sentence case.
     static func progressLine(unitLabel: String?, lessonNumber: Int?) -> String? {

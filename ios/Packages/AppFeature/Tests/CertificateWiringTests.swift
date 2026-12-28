@@ -163,3 +163,24 @@ struct CertificateWiringTests {
         #expect(center.status(.basics)?.lastMetAt == progress.completedAt("b1_l3"))
     }
 }
+
+@Suite("Lesson-complete accessory slot")
+@MainActor
+struct LessonSlotAccessoryTests {
+    private let offer = FirstFinishOffer(lessonId: "b5_l4", notice: .weeklyReminders, showsDayOne: false)
+
+    @Test("AI Basics' certificate wins over the first-finish offer")
+    func certificateWins() {
+        #expect(CertificateLessonSlot.accessory(earned: .basics, offer: offer, offerPhase: .offered)
+                == .certificate(.basics))
+    }
+
+    @Test("The offer fills the slot while it stands, and leaves it empty once closed")
+    func offerPhases() {
+        #expect(CertificateLessonSlot.accessory(earned: nil, offer: offer, offerPhase: .offered) == .reminder(offer))
+        #expect(CertificateLessonSlot.accessory(earned: nil, offer: offer, offerPhase: .asking) == .reminder(offer))
+        #expect(CertificateLessonSlot.accessory(earned: nil, offer: offer, offerPhase: .set) == .reminder(offer))
+        #expect(CertificateLessonSlot.accessory(earned: nil, offer: offer, offerPhase: .closed) == nil)
+        #expect(CertificateLessonSlot.accessory(earned: nil, offer: nil, offerPhase: .offered) == nil)
+    }
+}

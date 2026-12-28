@@ -33,6 +33,11 @@ public struct LessonCompleteOverlay: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// What this completion unlocked, under the headline (the host's slot).
     @Environment(\.lessonCompleteAccessory) private var accessory
+    /// This week's count after the completion (the host's; nil on Basics
+    /// and wherever the host doesn't say): the Deep dive's week row.
+    @Environment(\.nightLessonWeek) private var week
+    /// The week ring has lit this lesson's arc (it starts from `before`).
+    @State private var weekRingLit = false
 
     #if os(macOS)
     /// The Mac's card rises a little as it fades in, rather than sliding up
@@ -198,6 +203,9 @@ public struct LessonCompleteOverlay: View {
                 .accessibilityLabel(accessibilitySummary)
 
                 if let accessory { accessory }
+                if let week, Self.showsWeekRow(week: week, hasAccessory: accessory != nil) {
+                    weekRow(week)
+                }
                 if let upNextLabel { upNext(upNextLabel) }
                 buttons
             }
@@ -205,6 +213,63 @@ public struct LessonCompleteOverlay: View {
             .padding(.top, BrandSpacing.lg)
             .padding(.bottom, BrandSpacing.xxl)
             .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - The week
+
+    /// The Deep dive's week row shows when the host passed the week, and
+    /// not beside an accessory (the first finish's reminder offer): one
+    /// thing under the headline keeps the sheet within an iPhone SE's
+    /// height, and the offer's own "Day 1" row says where the student is.
+    static func showsWeekRow(week: NightLessonWeek?, hasAccessory: Bool) -> Bool {
+        week != nil && !hasAccessory
+    }
+
+    /// 0…1 of the ring for `done` of `goal`.
+    static func weekFraction(done: Int, goal: Int) -> Double {
+        guard goal > 0 else { return 0 }
+        return min(1, Double(max(done, 0)) / Double(goal))
+    }
+
+    /// A 36 pt ring (Home's week ring, larger) lighting this lesson's arc as
+    /// the sheet lands, from `before` to `done` (still under Reduce Motion),
+    /// beside "1 of 3 this week" and the stopping cue.
+    private func weekRow(_ week: NightLessonWeek) -> some View {
+        let lit = weekRingLit || reduceMotion ? week.done : week.before
+        return HStack(spacing: BrandSpacing.md) {
+            ZStack {
+                // The empty track: Night's hairline, as on Home's ring.
+                Circle()
+                    .stroke(BrandColor.border, lineWidth: 4)
+                Circle()
+                    .trim(from: 0, to: Self.weekFraction(done: lit, goal: week.goal))
+                    .stroke(BrandGradient.mercHorizontal, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 36, height: 36)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: lit)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(LessonWeekCopy.weekHeadline(done: week.done, goal: week.goal))
+                    .font(BrandFont.roundedBodyEmphasized)
+                    .monospacedDigit()
+                    .foregroundStyle(BrandColor.text)
+                Text(LessonWeekCopy.weekDetail(done: week.done, goal: week.goal))
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: 420)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(LessonWeekCopy.accessibilityLabel(week))
+        .accessibilityIdentifier("lessonComplete.week")
+        .task {
+            guard !reduceMotion, !weekRingLit else { return }
+            // Once the sheet has landed (`animateIn`).
+            try? await Task.sleep(for: .milliseconds(500))
+            weekRingLit = true
+        }
     }
 
     // MARK: - Basics
@@ -446,7 +511,9 @@ public struct LessonCompleteOverlay: View {
         case .ready(let item, let preview):
             ShareLink(
                 item: item,
-                preview: SharePreview("Lesson complete · \(lessonTitle)", image: preview)
+                subject: Text(LessonShareCard.shareSubject(lessonTitle: lessonTitle)),
+                message: Text(LessonShareCard.shareMessage(lessonTitle: lessonTitle)),
+                preview: SharePreview(LessonShareCard.shareSubject(lessonTitle: lessonTitle), image: preview)
             ) {
                 shareLabel
             }
