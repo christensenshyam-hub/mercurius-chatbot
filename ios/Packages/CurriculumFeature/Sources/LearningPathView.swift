@@ -34,6 +34,8 @@ struct LearningPathView: View {
     /// shown for a moment at the bottom of the path.
     @State private var lockedHint: String?
     @State private var lockedHintTask: Task<Void, Never>?
+    /// The next stop the path last scrolled to (nil inside: none left).
+    @State private var openedAt: String??
 
     var body: some View {
         // Compute the frontier once per render; threaded into each node.
@@ -91,6 +93,10 @@ struct LearningPathView: View {
                 }
                 .animation(reduceMotion ? .linear(duration: 0.15) : .easeOut(duration: 0.2), value: lockedHint)
                 .onAppear {
+                    // Back from a cover or another tab with the same stop next:
+                    // the path stays where the student left it.
+                    guard openedAt != .some(current) else { return }
+                    openedAt = .some(current)
                     // Basics opens at its header while the one-time text-size
                     // offer waits there, so the learner sees it first.
                     let opening = track == .basics && unitId == nil && tracks?.offersReadingSize == true

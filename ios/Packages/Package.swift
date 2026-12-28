@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "PersistenceKit", targets: ["PersistenceKit"]),
         .library(name: "LessonInteractives", targets: ["LessonInteractives"]),
         .library(name: "LessonPlayer", targets: ["LessonPlayer"]),
+        .library(name: "Arcade", targets: ["Arcade"]),
         .library(name: "ChatFeature", targets: ["ChatFeature"]),
         .library(name: "CurriculumFeature", targets: ["CurriculumFeature"]),
         .library(name: "SettingsFeature", targets: ["SettingsFeature"]),
@@ -109,6 +110,23 @@ let package = Package(
             name: "LessonPlayerTests",
             dependencies: ["LessonPlayer"],
             path: "LessonPlayer/Tests"
+        ),
+
+        // MARK: Arcade
+        //
+        // Eight optional games (docs/arcade.md) in one HTML file, played
+        // offline in a WKWebView. DesignSystem only; what a finished run is
+        // worth is the host's to decide.
+        .target(
+            name: "Arcade",
+            dependencies: ["DesignSystem"],
+            path: "Arcade/Sources",
+            resources: [.copy("Page")]
+        ),
+        .testTarget(
+            name: "ArcadeTests",
+            dependencies: ["Arcade"],
+            path: "Arcade/Tests"
         ),
 
         // MARK: ChatFeature
@@ -211,6 +229,7 @@ let package = Package(
                 "MercuriusActivity",
                 "LessonInteractives",
                 "LessonPlayer",
+                "Arcade",
                 "DailyDebateFeature",
             ],
             path: "AppFeature/Sources"
@@ -219,7 +238,7 @@ let package = Package(
             name: "AppFeatureTests",
             dependencies: ["AppFeature", "ChatFeature", "CurriculumFeature", "EngagementFeature",
                            "NetworkingKit", "PersistenceKit", "SettingsFeature", "LessonInteractives",
-                           "LessonPlayer", "DailyDebateFeature"],
+                           "LessonPlayer", "Arcade", "DailyDebateFeature"],
             path: "AppFeature/Tests"
         ),
 

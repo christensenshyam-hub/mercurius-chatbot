@@ -116,6 +116,9 @@ private let contentModules: [String: Set<String>] = [
     // The lesson player pilot: storage, network and telemetry are injected by
     // AppFeature, so the player's own module reaches nothing but DesignSystem.
     "LessonPlayer": ["DesignSystem"],
+    // The games: a bundled page in a web view that can load nothing else.
+    // Rewards are AppFeature's.
+    "Arcade": ["DesignSystem"],
 ]
 
 /// Composition root. Only this module is allowed to fan out across

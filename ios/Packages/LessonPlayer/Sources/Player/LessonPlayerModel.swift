@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import Observation
 
@@ -50,6 +51,8 @@ public struct LessonPlayerHost {
     public var lessonCompleted: (LessonContent, CompletionRecord) -> Void
     /// Open the live tutor without leaving the lesson.
     public var askMerc: ((AskMercContext) -> Void)?
+    /// The lesson's optional game, offered once the lesson is complete.
+    public var practiceGame: PracticeGameOffer?
     /// Send a practice message to the live tutor and return its reply.
     public var practice: (PracticeRequest) async -> PracticeOutcome
     /// The learner left: `finished` is true from the finish step, false for
@@ -63,6 +66,7 @@ public struct LessonPlayerHost {
         evaluate: @escaping (EvaluationRequest) async -> EvaluationOutcome,
         lessonCompleted: @escaping (LessonContent, CompletionRecord) -> Void,
         askMerc: ((AskMercContext) -> Void)? = nil,
+        practiceGame: PracticeGameOffer? = nil,
         practice: @escaping (PracticeRequest) async -> PracticeOutcome = { _ in .failed(.unavailable) },
         exit: @escaping (_ finished: Bool) -> Void,
         record: @escaping (LessonPlayerEvent) -> Void = { _ in }
@@ -71,6 +75,7 @@ public struct LessonPlayerHost {
         self.evaluate = evaluate
         self.lessonCompleted = lessonCompleted
         self.askMerc = askMerc
+        self.practiceGame = practiceGame
         self.practice = practice
         self.exit = exit
         self.record = record
@@ -129,6 +134,11 @@ public final class LessonPlayerModel {
     public var step: LessonStep { machine.currentStep }
     public var record: StepRecord { machine.currentRecord }
     public var canAskMerc: Bool { host.askMerc != nil }
+    /// Not in an attempt where an answer brought up the crisis sheet.
+    public var practiceGame: PracticeGameOffer? {
+        let supported = machine.attempt.records.values.contains { $0.submissions.contains { $0.status == .ungraded(.support) } }
+        return supported ? nil : host.practiceGame
+    }
 
     // MARK: Actions
 

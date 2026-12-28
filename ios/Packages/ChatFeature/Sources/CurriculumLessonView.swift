@@ -62,6 +62,11 @@ public struct CurriculumLessonView: View {
     /// on the leading edge, the practice-line chip, Copy on replies, the
     /// text-size offer and "Try this today". nil is the Deep dive, unchanged.
     private let basics: BasicsLessonOptions?
+    /// The lesson's optional game (iPhone and iPad), on the intro and under
+    /// the header. Nil where the lesson has none.
+    private let practiceGame: PracticeGameOffer?
+    /// A thread with a crisis line in it offers no game.
+    @State private var crisisIndex = LessonCrisisIndex()
 
     @State private var model: ChatViewModel
     @State private var didBegin = false
@@ -133,7 +138,8 @@ public struct CurriculumLessonView: View {
         nextStop: LessonCompleteOverlay.NextStop? = nil,
         onCelebrationDismissed: (() -> Void)? = nil,
         onRegisterStop: ((@escaping @MainActor () -> Void) -> Void)? = nil,
-        basics: BasicsLessonOptions? = nil
+        basics: BasicsLessonOptions? = nil,
+        practiceGame: PracticeGameOffer? = nil
     ) {
         self.lessonId = lessonId
         self.unitLabel = unitLabel
@@ -155,6 +161,7 @@ public struct CurriculumLessonView: View {
         self.onCelebrationDismissed = onCelebrationDismissed
         self.onRegisterStop = onRegisterStop
         self.basics = basics
+        self.practiceGame = practiceGame
         // Fresh lessons open on the speech-bubble intro; resumed ones skip it.
         _showIntro = State(initialValue: resumeConversationId == nil)
         // Seed the de-dupe high-water mark, CLAMPED to the current count. This
@@ -208,6 +215,12 @@ public struct CurriculumLessonView: View {
                 // (subtitle) and the way back (`macToolbar`).
                 header
                 Divider().overlay(BrandColor.border)
+                // Not under the intro, which has its own; it steps aside
+                // while the student types.
+                if let practiceGame, !showIntro, !composerFocused, crisisIndex.guardedReplies(in: model.messages).isEmpty {
+                    PracticeGameButton(practiceGame, style: .row)
+                    Divider().overlay(BrandColor.border)
+                }
                 #endif
 
                 MessageListView(
@@ -826,6 +839,11 @@ public struct CurriculumLessonView: View {
                                 // His art is clear at the top: tuck it into the
                                 // tail room so the bubble sits just above his head.
                                 .padding(.top, 14 - Self.introBubbleTailRoom)
+                            }
+                            if let practiceGame {
+                                PracticeGameButton(practiceGame)
+                                    .padding(.horizontal, 24)
+                                    .padding(.vertical, BrandSpacing.md)
                             }
                         }
                         // One group, centred in the space like the Mac's intro

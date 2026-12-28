@@ -244,7 +244,8 @@ struct StepBody: View {
                 ActivityStepView(model: model, step: step, activity: activity, record: record, headingFocused: headingFocused,
                                  scrollToFeedback: scrollToFeedback)
             case .finish(let finish):
-                FinishStepView(finish: finish, completion: model.machine.attempt.completion, headingFocused: headingFocused)
+                FinishStepView(finish: finish, completion: model.machine.attempt.completion, headingFocused: headingFocused,
+                               practiceGame: model.practiceGame)
             }
             // Activity steps put the depth row in ActivityStepView, beside the hint chip.
             if step.activity == nil, !step.depth.isEmpty || model.canAskMerc {
@@ -349,6 +350,7 @@ struct FinishStepView: View {
     let finish: FinishContent
     let completion: CompletionRecord?
     var headingFocused: AccessibilityFocusState<Bool>.Binding
+    var practiceGame: PracticeGameOffer?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var celebrated = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -403,6 +405,10 @@ struct FinishStepView: View {
             }
             .accessibilityElement(children: .combine)
             .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(4))
+            if let practiceGame {
+                PracticeGameButton(practiceGame)
+                    .arrival(true, rise: 12, reduceMotion: reduceMotion, delay: arrives(5))
+            }
         }
         .haptic(.success, trigger: celebrated) { _, new in new }
         .onAppear {
