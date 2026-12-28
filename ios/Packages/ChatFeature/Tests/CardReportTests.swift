@@ -87,6 +87,6 @@ struct CardReportTests {
 
     @Test("The AI label says it plainly")
     func aiLabel() {
-        #expect(AILabel.copy == "Merc is an AI")
+        #expect(AILabel.copy(.merc) == "Merc is an AI")
     }
 }

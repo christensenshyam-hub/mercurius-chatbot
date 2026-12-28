@@ -45,6 +45,7 @@ struct DailyDebateReminderCard: View {
     let onDecline: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @FaceOffSettings private var settings
 
     var body: some View {
         switch phase {
@@ -61,32 +62,38 @@ struct DailyDebateReminderCard: View {
             HStack(alignment: .top, spacing: BrandSpacing.sm) {
                 Image(systemName: "bell.fill")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(BrandColor.accent)
+                    .foregroundStyle(FaceOff.periwinkle)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Copy.title)
-                        .font(BrandFont.roundedBodyEmphasized)
-                        .foregroundStyle(BrandColor.text)
+                        .debateText(17, .semibold)
+                        .foregroundStyle(FaceOff.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(Copy.detail)
-                        .font(BrandFont.caption)
-                        .foregroundStyle(BrandColor.textSecondary)
+                        .debateText()
+                        .foregroundStyle(FaceOff.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
             }
             DatePicker(Copy.timeLabel, selection: $time, displayedComponents: .hourAndMinute)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.text)
+                .debateText()
+                .foregroundStyle(FaceOff.ink)
                 .disabled(phase != .offered)
                 .accessibilityIdentifier("dailyDebate.reminderOffer.time")
             let buttons = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: BrandSpacing.xs))
                 : AnyLayout(HStackLayout(spacing: BrandSpacing.sm))
             buttons {
-                BrandButton(Copy.accept, style: .primary, isEnabled: phase == .offered, action: onAccept)
+                Button(Copy.accept, action: onAccept)
+                    .buttonStyle(FaceOffButtonStyle(.primary))
+                    .faceOffFocusRing(Capsule())
+                    .disabled(phase != .offered)
                     .accessibilityIdentifier("dailyDebate.reminderOffer.accept")
-                BrandButton(Copy.notNow, style: .ghost, isEnabled: phase == .offered, action: onDecline)
+                Button(Copy.notNow, action: onDecline)
+                    .buttonStyle(FaceOffButtonStyle(.outline))
+                    .faceOffFocusRing(Capsule())
+                    .disabled(phase != .offered)
                     .accessibilityIdentifier("dailyDebate.reminderOffer.dismiss")
             }
         }
@@ -94,10 +101,10 @@ struct DailyDebateReminderCard: View {
         .frame(maxWidth: 420, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                .fill(BrandColor.background)
+                .fill(FaceOff.night)
                 .overlay(
                     RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                        .strokeBorder(BrandColor.border, lineWidth: 1)
+                        .strokeBorder(FaceOff.line(settings.increasedContrast), lineWidth: 1)
                 )
         )
         .accessibilityIdentifier("dailyDebate.reminderOffer")
@@ -105,8 +112,8 @@ struct DailyDebateReminderCard: View {
 
     private func note(_ text: String, systemImage: String, id: String) -> some View {
         Label(text, systemImage: systemImage)
-            .font(BrandFont.roundedCaption)
-            .foregroundStyle(BrandColor.textSecondary)
+            .debateText()
+            .foregroundStyle(FaceOff.ink2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 420)
             .accessibilityIdentifier(id)

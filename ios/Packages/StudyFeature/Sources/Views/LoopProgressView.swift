@@ -59,6 +59,8 @@ public struct LoopProgressView<Extras: View>: View {
             .mercWindow()
             .background(BrandColor.background)
             .navigationTitle(StudyCopy.progressTitle)
+            // Merc's, whatever the chat behind wears (see CurriculumView).
+            .brandTheme(.merc)
         }
         .mercStage(merc)
         .mercSkipsOnTouch(merc)

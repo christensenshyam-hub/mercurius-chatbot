@@ -84,6 +84,8 @@ public struct StudyView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(BrandColor.background)
             .navigationTitle(StudyCopy.studyTitle)
+            // Merc's, whatever the chat behind wears (see CurriculumView).
+            .brandTheme(.merc)
         }
         .sheet(isPresented: $showBuildTest) {
             BuildTestView(bank: bank, initialSubject: buildSubject, available: available) { subject, topic, count, feedback in
@@ -95,6 +97,7 @@ public struct StudyView: View {
             } onCancel: {
                 showBuildTest = false
             }
+            .largerText()
         }
         .confirmationDialog(StudyCopy.discardTitle, isPresented: Binding(
             get: { pendingDiscard != nil }, set: { if !$0 { pendingDiscard = nil } }), titleVisibility: .visible) {
@@ -212,10 +215,6 @@ public struct StudyView: View {
 
     private var chooseTopic: some View {
         section(StudyCopy.chooseTopicTitle) {
-            Text(StudyCopy.chooseTopicHint)
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                 Text(StudyCopy.topicLabel)
                     .font(BrandFont.caption)
@@ -414,11 +413,13 @@ private struct StudySheets: ViewModifier {
                     },
                     onClose: { launcher.activeSession = nil })
                 .id(active.id)
+                .largerText()
                 .tint(BrandColor.accentText)
             }
             .sheet(item: $launcher.singleSkill) { launch in
                 PracticeView(model: launcher.makePracticeModel(for: launch),
                              dismissAction: { launcher.singleSkill = nil })
+                .largerText()
                 .tint(BrandColor.accentText)
             }
     }

@@ -1,12 +1,12 @@
 import Foundation
 
-/// How Mina, Mars or Sol holds themselves in one frame.
+/// How Mina, Mars, Sol or Luna holds themselves in one frame.
 struct CastPose: Equatable, Sendable {
     /// Seconds of their breathing, cape and motes. A still picture keeps one
     /// value.
     var time = 0.0
-    /// Mina's hand to her glasses, Mars's open hand and shield, Sol's perk.
-    /// 0 to 1.
+    /// Mina's hand to her glasses, Mars's open hand and shield, Sol's perk,
+    /// Luna's raised star. 0 to 1.
     var gesture = 0.0
     /// -1 to 1, to the viewer's right and down.
     var lookX = 0.0
@@ -20,8 +20,19 @@ struct CastPose: Equatable, Sendable {
     var open = 0.0
     /// Sol's eyes as happy arcs.
     var joy = 0.0
-    /// A glint on Mina's lens, 0 to 1.
+    /// A glint on Mina's lens or in Luna's star, 0 to 1.
     var glint = 0.0
+    /// Luna, listening: -1 to 1, how far she lifts (in the design's units),
+    /// and how far her ponytail swings (degrees).
+    var sway = 0.0
+    var bob = 0.0
+    var hair = 0.0
+    /// Mars, in Daily Debate: up in the design's units, leaning about his
+    /// soles (degrees), shorter and wider, and his shield in front of him.
+    var hop = 0.0
+    var lean = 0.0
+    var squash = 0.0
+    var guarding = 0.0
 
     static let still = CastPose()
 
@@ -43,6 +54,13 @@ struct CastPose: Equatable, Sendable {
         p.open = to(a.open, b.open, head)
         p.joy = to(a.joy, b.joy, eyes)
         p.glint = to(a.glint, b.glint, eyes)
+        p.sway = to(a.sway, b.sway, head)
+        p.bob = to(a.bob, b.bob, head)
+        p.hair = to(a.hair, b.hair, head)
+        p.hop = to(a.hop, b.hop, hand)
+        p.lean = to(a.lean, b.lean, hand)
+        p.squash = to(a.squash, b.squash, hand)
+        p.guarding = to(a.guarding, b.guarding, hand)
         return p
     }
 }

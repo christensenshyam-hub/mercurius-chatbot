@@ -3,10 +3,10 @@ import NetworkingKit
 
 // "Report response" in Daily Debate (App Store Guideline 1.2): the same menu,
 // reasons and endpoint (`POST /api/report`) as a chat or lesson reply, on
-// everything Merc writes here: his opener, each rebuttal, each round's reason
+// everything Mars writes here: his opener, each rebuttal, each round's reason
 // and the two coaching lines.
 
-/// One thing Merc wrote, and the argument it answered (nil for the opener and
+/// One thing Mars wrote, and the argument it answered (nil for the opener and
 /// the coaching lines).
 struct DailyDebateReportable: Equatable, Sendable {
     let content: String
@@ -25,7 +25,7 @@ public enum DailyDebateReportOutcome: Equatable, Sendable {
 }
 
 extension DailyDebateGameModel {
-    /// Report a line of Merc's. The surface is `chat`, since the server takes
+    /// Report a line of Mars's. The surface is `chat`, since the server takes
     /// only `chat` and `lesson`; the mode says it was Daily Debate.
     func report(_ line: DailyDebateReportable, reason: ReportReason) async -> DailyDebateReportOutcome {
         guard let reporting = center.reporting, !isStopped else {

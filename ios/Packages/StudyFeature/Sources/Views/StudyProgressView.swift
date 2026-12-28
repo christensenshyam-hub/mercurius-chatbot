@@ -81,6 +81,8 @@ public struct StudyProgressView: View {
                     ToolbarItem(placement: .primaryAction) { barItem }
                 }
             }
+            // Merc's, whatever the chat behind wears (see CurriculumView).
+            .brandTheme(.merc)
         }
     }
 

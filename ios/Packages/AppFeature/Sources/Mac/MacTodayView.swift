@@ -432,7 +432,7 @@ struct MacTodayView: View {
                         .layoutPriority(1)
                     Spacer(minLength: 0)
                     HStack(spacing: 4) {
-                        Text(MacNightCopy.thinkAction)
+                        Text(MacNightCopy.thinkAction(chatMode))
                         Image(systemName: "arrow.right")
                     }
                     .nightFont(.calloutStrong)

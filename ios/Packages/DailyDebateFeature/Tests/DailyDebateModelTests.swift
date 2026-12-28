@@ -188,7 +188,7 @@ struct DailyDebateGameTests {
         return model
     }
 
-    @Test("A new debate starts on the side pick; the opener is Merc's other side")
+    @Test("A new debate starts on the side pick; the opener is Mars's other side")
     func pickSide() async {
         let api = FakeDebating()
         let model = await game(api)

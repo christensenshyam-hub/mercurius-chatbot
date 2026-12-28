@@ -123,7 +123,7 @@ enum Fixture {
         let tiles = tilesSoFar + [tile]
         let complete = tiles.count == 5
         return .scored(
-            round: DailyDebateRound(round: round, argument: argument, rebuttal: "Merc says \(round)", tile: tile,
+            round: DailyDebateRound(round: round, argument: argument, rebuttal: "Mars says \(round)", tile: tile,
                                     reason: "Reason \(round)"),
             attempt: DailyDebateAttemptSummary(puzzleNumber: 14, status: complete ? .complete : .inProgress,
                                                tiles: tiles, nextRound: complete ? nil : tiles.count + 1,

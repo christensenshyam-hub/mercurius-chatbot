@@ -647,6 +647,8 @@ struct AppEntryView: View {
                     ? AnyView(DailyDebateHomeCard(center: env.dailyDebate) { debateTarget = $0 })
                     : nil
             )
+            // Before the cover: Daily Debate keeps its own sizes.
+            .largerText()
             .fullScreenCover(item: $debateTarget) { target in
                 DailyDebateView(center: env.dailyDebate, target: target) { debateTarget = nil }
             }

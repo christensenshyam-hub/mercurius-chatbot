@@ -42,8 +42,9 @@ let package = Package(
             // Garamond, EB Garamond), each with its OFL license. Registered
             // at runtime by BrandFontRegistrar — no UIAppFonts/project.yml
             // involvement, so the generated app target stays untouched.
-            // CertificateArt holds the mark the certificate prints.
-            resources: [.copy("Fonts"), .copy("CertificateArt")]
+            // CertificateArt holds the mark the certificate prints, CastArt
+            // the lake behind Luna.
+            resources: [.copy("Fonts"), .copy("CertificateArt"), .copy("CastArt")]
         ),
         .testTarget(
             name: "DesignSystemTests",

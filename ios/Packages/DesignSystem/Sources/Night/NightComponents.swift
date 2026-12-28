@@ -354,7 +354,6 @@ public struct NightMercLamp: View {
     private let mood: MercMood
     private let activity: MercActivity
     private let antics: Bool
-    @Environment(\.colorScheme) private var scheme
     @NightSettings private var night
 
     /// `activity`: what Merc is doing (thinking while a reply is on its way).
@@ -371,15 +370,48 @@ public struct NightMercLamp: View {
 
     public var body: some View {
         ZStack {
-            if !night.increasedContrast {
-                Circle()
-                    .fill(RadialGradient(colors: [Night.lumen.opacity(scheme == .dark ? 0.5 : 0.3), Night.lumen.opacity(0)],
-                                         center: .center, startRadius: 0, endRadius: size * 0.62))
-                    .frame(width: size * 1.24, height: size * 1.24)
-                    .offset(y: size * 0.04)
-            }
+            NightLampLight(size: size)
             MercMascot(state, size: size, mood: mood, activity: activity, idleLife: !night.reduceMotion,
                        idleAntics: antics && !night.reduceMotion, pokeable: antics)
+        }
+        .frame(width: size * 1.24, height: size * 1.24)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The lamp itself: a soft light of `lumen`, none under Increase Contrast.
+private struct NightLampLight: View {
+    let size: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    @NightSettings private var night
+
+    var body: some View {
+        if !night.increasedContrast {
+            Circle()
+                .fill(RadialGradient(colors: [Night.lumen.opacity(scheme == .dark ? 0.5 : 0.3), Night.lumen.opacity(0)],
+                                     center: .center, startRadius: 0, endRadius: size * 0.62))
+                .frame(width: size * 1.24, height: size * 1.24)
+                .offset(y: size * 0.04)
+        }
+    }
+}
+
+/// Luna or Mars in the same lamp, where Merc would have it.
+public struct NightCastLamp: View {
+    private let member: CastMember
+    private let cue: CastCue
+    private let size: CGFloat
+
+    public init(_ member: CastMember, _ cue: CastCue, size: CGFloat) {
+        self.member = member
+        self.cue = cue
+        self.size = size
+    }
+
+    public var body: some View {
+        ZStack {
+            NightLampLight(size: size)
+            CastView(member, cue, visible: size)
         }
         .frame(width: size * 1.24, height: size * 1.24)
         .accessibilityHidden(true)

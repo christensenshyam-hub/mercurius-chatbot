@@ -67,10 +67,10 @@ struct DailyDebateShareTests {
 
     @Test("Countdown wording")
     func countdown() {
-        #expect(DailyDebateCountdown.line(seconds: 20530) == "Next debate in 5:42:10")
+        #expect(DailyDebateCountdown.line(seconds: 20530) == "Next debate in 05:42:10")
         #expect(DailyDebateCountdown.line(seconds: nil) == "Next debate at midnight")
-        #expect(DailyDebateCountdown.spoken(seconds: 20530) == "Next debate in 5 hours 42 minutes")
+        #expect(DailyDebateCountdown.spoken(seconds: 20530) == "Next debate in 5 hours, 42 minutes")
         #expect(DailyDebateCountdown.spoken(seconds: 59) == "Next debate in 0 minutes")
-        #expect(DailyDebateCountdown.clock(-5) == "0:00:00")
+        #expect(DailyDebateCountdown.clock(-5) == "00:00:00")
     }
 }

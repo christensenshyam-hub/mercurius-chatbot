@@ -221,7 +221,7 @@ struct HomeState: Equatable {
 
     var chatActionHint: String {
         lastChat == nil ? "Opens a free-form conversation with the tutor"
-            : "Reopens your last conversation with Merc"
+            : "Reopens your last conversation"
     }
 
     var primaryActionHint: String {
@@ -271,7 +271,7 @@ struct HomeState: Equatable {
         if track == .basics { return basicsGreeting(hour: hour) }
         let (hello, line) = pathLine(hour: hour)
         if streak > 1 {
-            return "Day \(streak) — let's keep your streak alive! \(line)"
+            return "Day \(streak) of your streak. \(line)"
         }
         return [hello, line].compactMap { $0 }.joined(separator: " ")
     }

@@ -23,11 +23,18 @@ public struct HowMercuriusTeachesView: View {
     static func firstPrinciple(answersFirst: Bool) -> (title: String, body: String) {
         if answersFirst {
             return ("Get the answer, then understand why",
-                    "Ask a question or snap a photo and Mercurius gives you the answer with a short reason, then asks one quick question about how it works. Answer it, skip it or ask something else. Want to work it out yourself first? Choose Guide me first at the top of the chat.")
+                    "Mercurius gives you the answer with a short reason, then asks one quick question about it. Answer it, skip it or ask something else. To work it out yourself first, choose Guide me first at the top of the chat.")
         }
         return ("Critical thinking over answers",
                 "Mercurius asks questions back before it answers. The goal is for you to learn about AI, not just from it.")
     }
+
+    /// The third principle's copy. The Mac's Help window keeps the longer page.
+    #if os(macOS)
+    private static let homework = "Ask Mercurius to write your essay and it will redirect you to the thinking behind the task. The tutor's job is to identify what's hard and work on that with you."
+    #else
+    private static let homework = "Ask Mercurius to write your essay and it takes you back to the thinking behind it. Then it works on the hard part with you."
+    #endif
 
     public var body: some View {
         ScrollView {
@@ -47,10 +54,12 @@ public struct HowMercuriusTeachesView: View {
                 principle(
                     number: "03",
                     title: "Not a homework machine",
-                    body: "Ask Mercurius to write your essay and it will redirect you to the thinking behind the task. The tutor's job is to identify what's hard and work on that with you."
+                    body: Self.homework
                 )
 
+                #if os(macOS)
                 note
+                #endif
             }
             .padding(.horizontal, BrandSpacing.xl)
             .padding(.vertical, BrandSpacing.xl)
@@ -75,10 +84,12 @@ public struct HowMercuriusTeachesView: View {
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
 
+            #if os(macOS)
             Text("Three principles shape every response you'll see.")
                 .font(BrandFont.body)
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            #endif
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -108,12 +119,14 @@ public struct HowMercuriusTeachesView: View {
         .accessibilityLabel("\(title). \(body)")
     }
 
+    #if os(macOS)
     private var note: some View {
         Text("Learn AI effectively, ethically, and intelligently.")
             .font(BrandFont.caption)
             .foregroundStyle(BrandColor.textSecondary)
             .padding(.top, BrandSpacing.lg)
     }
+    #endif
 }
 
 #Preview("Light") {

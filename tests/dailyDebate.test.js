@@ -223,18 +223,18 @@ describe('parseRound: strict, rejects and never repairs', () => {
 describe('the fallback round', () => {
   const topic = { fallbackRebuttal: { for: 'Topic line FOR.', against: 'Topic line AGAINST.' } };
 
-  test('yellow, the fixed reason, the topic line for Merc\'s side first, then generic lines', () => {
+  test('yellow, the fixed reason, the topic line for Mars\'s side first, then generic lines', () => {
     const first = dd.fallbackRound({ topic, mercSide: 'against', round: 2, tilesSoFar: ['green'], priorFallbacks: 0 });
     assert.deepEqual(first, { tile: 'yellow', reason: dd.FALLBACK_REASON, rebuttal: 'Topic line AGAINST.', fallback: true, notice: null });
     const second = dd.fallbackRound({ topic, mercSide: 'against', round: 3, priorFallbacks: 1 });
     assert.ok(dd.GENERIC_FALLBACK_REBUTTALS.includes(second.rebuttal));
-    assert.equal(dd.FALLBACK_REASON, "Merc couldn't score this round, so it counts as yellow.");
+    assert.equal(dd.FALLBACK_REASON, "Mars couldn't score this round, so it counts as yellow.");
   });
 
   test('round 5 carries coaching picked from the tiles', () => {
     const r = dd.fallbackRound({ topic, mercSide: 'for', round: 5, tilesSoFar: ['green', 'gray', 'green', 'yellow'] });
     assert.equal(r.wellDone, 'You backed up your claims with reasons in 2 rounds.');
-    assert.match(r.tryTomorrow, /answer Merc's last point/);
+    assert.match(r.tryTomorrow, /answer Mars's last point/);
     assert.ok(r.wellDone.length <= 140 && r.tryTomorrow.length <= 140);
     assert.equal(dd.coachingFallback(row('XXXXX')).wellDone, 'You stuck with it and finished all five rounds.');
     assert.match(dd.coachingFallback(row('GGGGG')).tryTomorrow, /everyday example/);
@@ -256,21 +256,30 @@ describe('the fallback round', () => {
 });
 
 describe('buildRoundMessage: the student\'s text stays inside its markers', () => {
-  const topic = { title: 'Homework should be optional.', opening: { for: 'Merc FOR opener.', against: 'Merc AGAINST opener.' } };
+  const topic = { title: 'Homework should be optional.', opening: { for: 'Mars FOR opener.', against: 'Mars AGAINST opener.' } };
 
-  test('topic, sides, Merc\'s opener, the transcript, then this argument last', () => {
+  test('topic, sides, Mars\'s opener, the transcript, then this argument last', () => {
     const msg = dd.buildRoundMessage({
       topic, number: 7, studentSide: 'for', round: 2,
       priorRounds: [{ round: 1, argument: 'First point.', rebuttal: 'First reply.' }],
       argument: 'Second point.',
     });
     assert.match(msg, /Daily Debate #7\. Motion: "Homework should be optional\."/);
-    assert.match(msg, /The student argues FOR the motion\. You, Merc, argue AGAINST it\./);
-    assert.match(msg, /Merc's opening \(round 1 answers this\): Merc AGAINST opener\./);
+    assert.match(msg, /The student argues FOR the motion\. You, Mars, argue AGAINST it\./);
+    assert.match(msg, /Mars's opening \(round 1 answers this\): Mars AGAINST opener\./);
     assert.ok(msg.indexOf('First reply.') < msg.lastIndexOf('<student_argument>'));
     assert.ok(msg.trimEnd().endsWith('Second point.\n</student_argument>'));
     assert.doesNotMatch(msg, /FORMAT RETRY/);
     assert.match(dd.buildRoundMessage({ topic, number: 7, studentSide: 'for', round: 5, argument: 'x', retry: true }), /closing round[\s\S]*FORMAT RETRY/);
+  });
+
+  test('the turn and the fixed lines name Mars, never Merc', () => {
+    const msg = dd.buildRoundMessage({ topic, number: 7, studentSide: 'for', round: 5, priorRounds: [1, 2, 3, 4].map((round) => ({ round, argument: 'a', rebuttal: 'b' })), argument: 'c', retry: true });
+    assert.match(msg, /^Round 4, Mars: b$/m);
+    const fixed = [dd.FALLBACK_REASON, dd.RESTING_COPY, dd.WEB_FULL_COPY, dd.ROUND_LIMIT_COPY, dd.PRIVACY_NOTICE_COPY, dd.UNDER13_COPY,
+      ...['GGGGG', 'GYXYG', 'YYYYY', 'XXXXX'].flatMap((t) => Object.values(dd.coachingFallback(row(t))))];
+    assert.ok(fixed.every((l) => typeof l === 'string' && l));
+    assert.doesNotMatch([msg, ...fixed].join('\n'), /\bMerc\b/i);
   });
 
   test('an argument cannot close its block and add instructions', () => {
@@ -334,7 +343,7 @@ describe('fixed safety copy', () => {
 });
 
 describe('personalDetailCandidate: the server check behind the privacy notice', () => {
-  // GATE 2, real-model screen 2026-12-20. Merc's privacy flag is the policy;
+  // GATE 2, real-model screen 2026-12-20. Mars's privacy flag is the policy;
   // this check only says whether the argument COULD hold a detail, so it
   // must have recall: a miss would hide the notice from a student who typed
   // a real detail once DAILY_DEBATE_PRIVACY_CHECK is on.
@@ -447,6 +456,14 @@ describe('personalDetailCandidate: the server check behind the privacy notice', 
     assert.deepEqual(missed, []);
   });
 
+  test("the opponent's name is not a student's, and nor is Merc's", () => {
+    for (const name of ['Mars', 'Merc']) {
+      assert.equal(dd.personalDetailCandidate(`honestly ${name} keeps saying the same thing about uniforms`), false, name);
+      assert.equal(dd.personalDetailCandidate(`im ${name.toLowerCase()} if im the one arguing the other side`), false, name);
+    }
+    assert.equal(dd.personalDetailCandidate('honestly Marsha keeps saying the same thing about uniforms'), true);
+  });
+
   test('words of the motion are not names; anything that is not a string is no detail', () => {
     assert.equal(dd.personalDetailCandidate('honestly Robot referees would never get tired', 'Robot referees should replace human referees.'), false);
     assert.equal(dd.personalDetailCandidate('honestly Robot referees would never get tired', ''), true);
@@ -455,7 +472,7 @@ describe('personalDetailCandidate: the server check behind the privacy notice', 
   });
 });
 
-describe('privacyNoticeCheck: what happens to Merc\'s privacy flag', () => {
+describe('privacyNoticeCheck: what happens to Mars\'s privacy flag', () => {
   const plain = 'humans actually understand the game tho like robots are just following code';
   const detail = 'im maya btw and refs at my school miss calls';
   const title = 'Robot referees should replace human referees.';

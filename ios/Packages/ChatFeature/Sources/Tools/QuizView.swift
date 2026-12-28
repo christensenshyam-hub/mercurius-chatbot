@@ -39,6 +39,8 @@ public struct QuizView: View {
                     }
                 }
             }
+            // Some of these are only as wide as their words.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(BrandColor.background)
             .navigationTitle("Quiz")
 #if os(iOS)

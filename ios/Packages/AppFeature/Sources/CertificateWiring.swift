@@ -232,6 +232,7 @@ struct CertificateDebugHost: View {
             NavigationStack {
                 CertificatesListView(center: env.certificates)
             }
+            .largerText()
             .tint(BrandAppearance.tint)
         case .hub:
             ProgressHubView(
@@ -242,6 +243,7 @@ struct CertificateDebugHost: View {
                 certificates: env.certificates,
                 onDone: {}
             )
+            .largerText()
             .tint(BrandAppearance.tint)
         case .card:
             if let unit = MercuriusCurriculum.units.last, let test = MercuriusCurriculum.unitTest(for: unit.id) {

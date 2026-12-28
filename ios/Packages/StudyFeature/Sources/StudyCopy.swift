@@ -28,7 +28,7 @@ public enum StudyCopy {
     public static let startersTitle = "Starter topics"
     public static let startersNote = "Written by Mercurius to get you started. Not official exam content and not a full course."
     public static let manageLabel = "Manage saved topics"
-    public static let emptyStudy = "Nothing saved yet. Choose a topic below, or ask Merc a question and save its topic for practice."
+    public static let emptyStudy = "Nothing saved yet. Choose a topic, or save one from a chat with Merc."
     public static let unavailable = "Practice isn't available right now. Your saved topics and results are still here."
     public static let notSavingNote = "Topics aren't being saved, so practice results last only until you close the app."
     public static let turnOnSaving = "Save topics"
@@ -97,7 +97,6 @@ public enum StudyCopy {
     public static let notAnswered = "Not answered"
     public static let notGraded = "Not graded"
     public static let unansweredWarning = "Questions you skip aren't counted either way."
-    public static let testNote = "Test: answers are checked when you submit."
 
     public static func loading(count: Int) -> String {
         "Writing \(count) fresh \(count == 1 ? "question" : "questions")…"
@@ -131,7 +130,7 @@ public enum StudyCopy {
     public static let limitedEvidence = "Limited evidence"
     public static let worthRevisitingTitle = "Worth revisiting"
     public static let bySubjectTitle = "Your results"
-    public static let progressExplainer = "Only your first answer on a fresh practice or test question counts here. Homework questions and replies to Merc's questions don't."
+    public static let progressExplainer = "Only your first answer to a fresh practice or test question counts here. Homework and replies to Merc don't."
     public static let progressEmpty = "Your first answer to a fresh practice question shows up here."
     public static let aiLiteracyLink = "AI literacy progress"
     public static let aiLiteracyDetail = "Streak, lessons, certificates and badges"

@@ -192,7 +192,7 @@ function display(d){
  const item=course[idx],online=action>=0&&d>.83;
  box(c,16,100,400,105,19,'#0a1a39','#81d9db',1.5);
  for(let x of [31,401])for(let y of [115,190])el(c,x,y,2.2,2.2,'#5d90b5');
- label('INCOMING MESSAGE',216,128,12,mint);
+ label('INCOMING MESSAGE',216,/*WAS 128,12*/126,19/*NOW*/,mint);
  label(item[0],216,164,24,white,355,'Fraunces');
  if(!online){
   wrap(c,action<0?1:1-S(d,.47,.81),()=>{
@@ -203,7 +203,7 @@ function display(d){
     box(c,0,5-down,b.w,b.h,18,j?'#ab6c36':'#277f88');box(c,0,0,b.w,b.h,18,col,j?'#fff6c8':'#d0ffee',1.5);
     if(j)aerial(35,39,1.04,sea);else lock(35,39,1.04,sea,col);
     label(j?'Post':'Lock',112,30,22,sea,122);
-    label(j?'Public feed':'Private vault',112,55,14,sea,135);c.restore()
+    label(j?'Public feed':'Private vault',/*WAS 112,55,14*/116,56,19/*NOW*/,sea,135);c.restore()
    })
   })
  }else wrap(c,S(d,.83,1),()=>{

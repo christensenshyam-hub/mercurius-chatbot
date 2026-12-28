@@ -53,7 +53,8 @@ enum ArcadeEvent: Equatable {
 }
 
 /// One visit to the Arcade: whether the page is up, the student's sound
-/// choices, and which runs have already given a result.
+/// choices and place in the curriculum, and which runs have already given a
+/// result.
 @MainActor
 @Observable
 final class ArcadeSession {
@@ -61,25 +62,35 @@ final class ArcadeSession {
 
     /// Where the visit starts; nil is the menu.
     let start: ArcadeGame?
+    /// What the question games ask about, for the whole visit; nil leaves
+    /// them their own questions.
+    let sections: ArcadeSections?
     private(set) var load = Load.loading
     private(set) var isMuted: Bool
     private(set) var playsMusic: Bool
     @ObservationIgnored private var game: ArcadeGame?
     @ObservationIgnored private var recorded: Set<String> = []
 
-    init(start: ArcadeGame?, isMuted: Bool, playsMusic: Bool) {
+    init(start: ArcadeGame?, sections: ArcadeSections? = nil, isMuted: Bool, playsMusic: Bool) {
         self.start = start
+        self.sections = sections
         self.isMuted = isMuted
         self.playsMusic = playsMusic
     }
 
     /// Runs before the page: its messages reach the app, and it is told the
-    /// sound choices.
+    /// sound choices and the student's section.
     var startScript: String {
         """
         window.addEventListener('mercurius-arcade',e=>window.webkit.messageHandlers.arcade.postMessage(e.detail));
         window.arcadeStart={muted:\(isMuted),music:\(playsMusic)};
+        \(sectionsScript)
         """
+    }
+
+    private var sectionsScript: String {
+        guard let sections, let json = try? JSONEncoder().encode(sections) else { return "" }
+        return "window.arcadeStart.sections=\(String(decoding: json, as: UTF8.self));"
     }
 
     /// The result, the one time a run finishes with a score its rules allow.

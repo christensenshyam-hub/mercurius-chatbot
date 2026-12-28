@@ -29,6 +29,9 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 
 const { spawnServer } = require('./support/spawnServer');
+// Safety core rule 2 may use the chat's own name (founder, 2026-12-27). Taken
+// out here, so the test still proves nothing else in a prefix moved.
+const CHAT_NAME = ' (or the name under YOUR NAME IN THIS CHAT, when there is one)';
 const { MODES_BUTTONS, MODES_MENU } = require('../lib/coach/prompt');
 
 const GOLDEN = path.join(__dirname, 'fixtures', 'spec-r2', 'prompt-golden.json');
@@ -165,7 +168,8 @@ async function run(server, scenario) {
   const norm = JSON.parse(JSON.stringify(client).split(sessionId).join('<sid>').split(body.imageId || '\u0000').join('<img>'));
   // The menu's line, put back to the buttons' line, must give today's bytes.
   const staticOf = (c) => {
-    const text = c.system && c.system[0] ? c.system[0].text : c.system;
+    const sent = c.system && c.system[0] ? c.system[0].text : c.system;
+    const text = typeof sent === 'string' ? sent.replace(CHAT_NAME, '') : sent;
     if (!scenario.coachFacts) return text;
     assert.equal(text.split(MODES_MENU).length, 2, `${marker}: the mode menu is named once`);
     assert.ok(!text.includes(MODES_BUTTONS), `${marker}: the old buttons are not named`);

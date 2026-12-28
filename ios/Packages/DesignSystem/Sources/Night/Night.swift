@@ -13,52 +13,59 @@ import AppKit
 ///
 /// Every colour follows the window's appearance, and Increase Contrast
 /// (§2.1): each token is an `NSColor` whose provider picks one of four
-/// values (`NightPalette`).
+/// values (`NightPalette`). Those that follow the front screen's theme
+/// (`BrandTheme`) are read at draw time: a view that keeps one in a constant
+/// keeps the theme it was made in.
 public enum Night {
     // MARK: Surfaces
 
     /// The canvas at the top of a detail screen.
-    public static let canvasTop = color(NightPalette.canvasTop)
+    public static var canvasTop: Color { Hue.canvasTop.front }
     /// The canvas at the bottom (a little deeper).
-    public static let canvasBottom = color(NightPalette.canvasBottom)
+    public static var canvasBottom: Color { Hue.canvasBottom.front }
     /// A lit surface: cards, the check, the complete card.
-    public static let surface = color(NightPalette.surface)
+    public static var surface: Color { Hue.surface.front }
     /// One step up: answer rows, inner wells.
-    public static let surfaceRaised = color(NightPalette.surfaceRaised)
+    public static var surfaceRaised: Color { Hue.surfaceRaised.front }
     /// The sidebar's opaque fill where it isn't system glass.
-    public static let sidebar = color(NightPalette.sidebar)
+    public static var sidebar: Color { Hue.sidebar.front }
     /// Strokes, separators, unlit segments (translucent).
     public static let hairline = color(NightPalette.hairline)
     /// `hairline` flattened over `surface` (opaque).
-    public static let border = color(NightPalette.border)
+    public static var border: Color { Hue.border.front }
 
     // MARK: Text
 
-    public static let ink = color(NightPalette.ink)
-    public static let ink2 = color(NightPalette.ink2)
+    public static var ink: Color { Hue.ink.front }
+    public static var ink2: Color { Hue.ink2.front }
     /// Captions and metadata only.
-    public static let ink3 = color(NightPalette.ink3)
+    public static var ink3: Color { Hue.ink3.front }
     /// Eyebrows, links, selected glyphs, the focus ring.
-    public static let accentText = color(NightPalette.accentText)
+    public static var accentText: Color { Hue.accentText.front }
     public static let successText = color(NightPalette.successText)
     public static let errorText = color(NightPalette.errorText)
 
     // MARK: Fills and light
 
-    public static let accent = color(NightPalette.accent)
-    public static let violet = color(NightPalette.violet)
+    public static var accent: Color { Hue.accent.front }
+    public static var violet: Color { Hue.accentLight.front }
+    static var accentDark: Color { Hue.accentDark.front }
+    static var userBubbleTop: Color { Hue.userBubbleTop.front }
+    static var userBubbleBottom: Color { Hue.userBubbleBottom.front }
+    static var spark: Color { Hue.spark.front }
+    static var gradientStops: [Color] { Hue.gradient.map(\.front) }
     /// The lamp: glows, lit edges, washes.
-    public static let lumen = color(NightPalette.lumen)
+    public static var lumen: Color { Hue.lumen.front }
     public static let success = color(NightPalette.success)
     public static let error = color(NightPalette.error)
     /// The one prominent button per screen.
-    public static let prominent = color(NightPalette.prominent)
-    public static let prominentHover = color(NightPalette.prominentHover)
-    public static let prominentPressed = color(NightPalette.prominentPressed)
+    public static var prominent: Color { Hue.prominent.front }
+    public static var prominentHover: Color { Hue.prominentHover.front }
+    public static var prominentPressed: Color { Hue.prominentPressed.front }
     /// A text field's boundary.
-    public static let fieldStroke = color(NightPalette.fieldStroke)
+    public static var fieldStroke: Color { Hue.fieldStroke.front }
     /// Keyboard focus.
-    public static let focusRing = accentText
+    public static var focusRing: Color { accentText }
 
     /// The hero's three stops. Only `NightHeroSurface` draws them.
     static let heroStops: [Color] = NightPalette.hero.map(color)
@@ -199,6 +206,32 @@ public enum Night {
 
     // MARK: Building colours
 
+    /// The tokens that follow the theme, each colour made once.
+    private enum Hue {
+        static let canvasTop = NightTheme.canvasTop.map(color)
+        static let canvasBottom = NightTheme.canvasBottom.map(color)
+        static let surface = NightTheme.surface.map(color)
+        static let surfaceRaised = NightTheme.surfaceRaised.map(color)
+        static let sidebar = NightTheme.sidebar.map(color)
+        static let border = NightTheme.border.map(color)
+        static let ink = NightTheme.ink.map(color)
+        static let ink2 = NightTheme.ink2.map(color)
+        static let ink3 = NightTheme.ink3.map(color)
+        static let accentText = NightTheme.accentText.map(color)
+        static let accent = NightTheme.accent.map(color)
+        static let accentLight = NightTheme.accentLight.map(color)
+        static let accentDark = NightTheme.accentDark.map(color)
+        static let userBubbleTop = NightTheme.userBubbleTop.map(color)
+        static let userBubbleBottom = NightTheme.userBubbleBottom.map(color)
+        static let spark = NightTheme.spark.map(color)
+        static let lumen = NightTheme.lumen.map(color)
+        static let prominent = NightTheme.prominent.map(color)
+        static let prominentHover = NightTheme.prominentHover.map(color)
+        static let prominentPressed = NightTheme.prominentPressed.map(color)
+        static let fieldStroke = NightTheme.fieldStroke.map(color)
+        static let gradient = NightTheme.gradient.map { $0.map(color) }
+    }
+
     /// A token as a SwiftUI colour that follows the drawing appearance.
     static func color(_ quad: NightPalette.Quad) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -284,5 +317,10 @@ public struct NightSettings: DynamicProperty {
             reduceMotion: reduceMotion || Night.debugReduceMotion
         )
     }
+}
+
+private extension Themed where Value == Color {
+    /// This token in the front screen's theme.
+    var front: Color { self[FrontBrandTheme.shared.theme] }
 }
 #endif

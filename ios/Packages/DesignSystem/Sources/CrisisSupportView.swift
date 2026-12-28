@@ -161,9 +161,26 @@ public struct CrisisSupportView: View {
             // The screen just replaced what the student was doing; say so.
             AccessibilityNotification.Announcement(Self.heading).post()
         }
+        // Help looks the same in every mode.
+        .brandScreen(.merc)
     }
 
     private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }
+}
+
+/// Help looks the same in every mode: Merc's colours, whoever has the chat.
+/// On the iPhone `brandTheme(.merc)` says so; the Mac's tokens are the
+/// window's, so there these are Night's own values.
+enum HelpColor {
+    #if os(macOS)
+    static let text = Night.color(NightPalette.ink)
+    static let textSecondary = Night.color(NightPalette.ink2)
+    static let surface = Night.color(NightPalette.surface)
+    static let border = Night.color(NightPalette.border)
+    static let accentText = Night.color(NightPalette.accentText)
+    #else
+    static let text = BrandColor.text
+    #endif
 }
 
 #if os(macOS)
@@ -218,11 +235,11 @@ public struct MacCrisisNumbers: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(Self.lines.enumerated()), id: \.element.id) { index, line in
                 if index > 0 {
-                    Divider().overlay(BrandColor.border)
+                    Divider().overlay(HelpColor.border)
                 }
                 row(line)
             }
-            Divider().overlay(BrandColor.border)
+            Divider().overlay(HelpColor.border)
             Label {
                 Text(Self.linksNote)
                     .fixedSize(horizontal: false, vertical: true)
@@ -231,15 +248,15 @@ public struct MacCrisisNumbers: View {
                     .accessibilityHidden(true)
             }
             .font(BrandFont.body)
-            .foregroundStyle(BrandColor.textSecondary)
+            .foregroundStyle(HelpColor.textSecondary)
             .padding(BrandSpacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(BrandColor.surface)
+        .background(HelpColor.surface)
         .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                .stroke(BrandColor.border, lineWidth: 1)
+                .stroke(HelpColor.border, lineWidth: 1)
         )
     }
 
@@ -250,18 +267,18 @@ public struct MacCrisisNumbers: View {
                     if let lead = line.lead {
                         Text(lead)
                             .font(BrandFont.bodyEmphasized)
-                            .foregroundStyle(BrandColor.text)
+                            .foregroundStyle(HelpColor.text)
                     }
                     // Selectable, so it can be read off, selected and
                     // copied however the student likes.
                     Text(line.number)
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(BrandColor.text)
+                        .foregroundStyle(HelpColor.text)
                         .textSelection(.enabled)
                     Text(line.detail)
                         .font(BrandFont.body)
-                        .foregroundStyle(BrandColor.textSecondary)
+                        .foregroundStyle(HelpColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .ignore)
@@ -300,7 +317,7 @@ public struct MacCrisisNumbers: View {
                 }
             }
             .font(BrandFont.bodyEmphasized)
-            .foregroundStyle(BrandColor.accentText)
+            .foregroundStyle(HelpColor.accentText)
             .macPointingHand()
         }
         .padding(BrandSpacing.lg)

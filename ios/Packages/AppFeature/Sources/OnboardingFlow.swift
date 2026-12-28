@@ -170,6 +170,8 @@ struct OnboardingFlow: View {
 
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Inside `.id`: a leaving step keeps its size.
+                .largerText(steps: Self.textSteps(for: shownStep))
                 #if os(macOS)
                 // Reduce Motion: a crossfade, no slide.
                 .transition(night.reduceMotion ? .opacity : .asymmetric(
@@ -207,6 +209,19 @@ struct OnboardingFlow: View {
         .tint(BrandAppearance.tint)
         #endif
         .onAppear { OnboardingTelemetry.gateShown(mode: mode == .full ? "full" : "gateOnly") }
+    }
+
+    /// How far a step's text goes up (`largerText`). One step up, the age
+    /// question leaves no room for Merc, where First Light lands, and the
+    /// under-13 stop pushes "call 911" off a 320-point screen: both keep their
+    /// size. The agreement doesn't fit a 375x667 iPhone one step up, so
+    /// `WelcomeStep` raises its own words where they fit.
+    static func textSteps(for step: Step) -> Int {
+        switch step {
+        case .age, .welcome, .underThirteen: return 0
+        case .path: return 2
+        default: return 1
+        }
     }
 
     /// The stop covers whatever step the flow was on.

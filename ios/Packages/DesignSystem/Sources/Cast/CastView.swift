@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Mina, Mars or Sol on a page without a `mercStage`. Decoration: it takes no
+/// Mina, Mars, Sol or Luna on a page without a `mercStage`. Decoration: it takes no
 /// touch and VoiceOver doesn't stop on it, so the words beside it have to say
 /// who is speaking (`CastMember.name`).
 ///
@@ -11,6 +11,8 @@ public struct CastView: View {
     private let visible: CGFloat
     private let play: Int
     private let isResting: Bool
+    private let isOver: Bool
+    private let headOnly: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -22,14 +24,18 @@ public struct CastView: View {
 
     /// `visible`: how tall they are. `play`: raise it to start the same cue
     /// over. `isResting`: someone else has the page, so they are a picture:
-    /// one at a time performs.
+    /// one at a time performs. `isOver`: they have played this cue already, so
+    /// they arrive in the pose it ends in. `headOnly`: the page shows their
+    /// head and nothing else, so the face says it all.
     public init(_ member: CastMember, _ cue: CastCue, visible: CGFloat = MercSpec.size(.asking).target, play: Int = 0,
-                isResting: Bool = false) {
+                isResting: Bool = false, isOver: Bool = false, headOnly: Bool = false) {
         self.member = member
         self.cue = cue
         self.visible = visible
         self.play = play
         self.isResting = isResting
+        self.isOver = isOver
+        self.headOnly = headOnly
     }
 
     /// The room they take on the page. A gesture may reach a little past it.
@@ -41,7 +47,8 @@ public struct CastView: View {
         #if DEBUG
         if MercDebug.reduceMotion || MercDebug.motionOff { return true }
         #endif
-        return reduceMotion
+        // Beside help lines nothing moves.
+        return reduceMotion || cue == .debate(.calm)
     }
 
     private var isActive: Bool {
@@ -59,7 +66,8 @@ public struct CastView: View {
             CastFigureView(figure: CastFigure(
                 member: member, x: Double(width) / 2, feet: Double(visible),
                 height: actor.height(Double(visible), now: now, isStill: isStill),
-                moment: actor.moment(member, isResting ? .ready : cue, play: play, now: now, isStill: isStill, rests: isResting)))
+                moment: actor.moment(member, isResting ? .ready : cue, play: play, now: now, isStill: isStill, rests: isResting,
+                                     isOver: isOver, headOnly: headOnly)))
         }
         // Without a stage nobody hands the place over: they fade in, and leave
         // with their row.
@@ -96,6 +104,27 @@ public struct CastView: View {
     }
 }
 
+/// One of them holding a cue, as a picture: for an image that is rendered and
+/// shared, where nothing moves. Drawn to the soles, like `CastView`.
+public struct CastPicture: View {
+    private let member: CastMember
+    private let cue: CastCue
+    private let visible: CGFloat
+
+    public init(_ member: CastMember, _ cue: CastCue, visible: CGFloat) {
+        self.member = member
+        self.cue = cue
+        self.visible = visible
+    }
+
+    public var body: some View {
+        let width = CastView.width(visible: visible, member)
+        CastFigureView(figure: CastFigure(member: member, x: width / 2, feet: visible, height: visible,
+                                          moment: CastActing.still(member, cue)))
+            .frame(width: width, height: visible, alignment: .topLeading)
+    }
+}
+
 /// The still face beside an earlier line, and in small places.
 public struct CastBadge: View {
     private let member: CastMember
@@ -126,6 +155,9 @@ public struct CastBadge: View {
                 case .sol:
                     pen.move(size * 0.5, size * 0.5)
                     SolArt.draw(pen, height: size * 0.92, pose: .still, glow: 0)
+                case .luna:
+                    pen.move(size * 0.46, size * 1.66)
+                    LunaArt.draw(pen, height: size * 1.66, pose: .still)
                 }
             }
             .frame(width: size, height: size)
@@ -161,10 +193,14 @@ struct CastFigureView: View, Equatable {
             var pen = CastPen(context)
             pen.move(side / 2 + h * figure.moment.shift.width, h * (1 + Self.reach) + h * figure.moment.shift.height)
             let pose = figure.moment.pose
+            if pose.hop != 0 { pen.move(0, -h * pose.hop / 280) }
+            if pose.lean != 0 { pen.turn(pose.lean) }
+            if pose.squash != 0 { pen.scale(1 + pose.squash, 1 - pose.squash) }
             switch figure.member {
             case .merc: break
             case .mina: MinaArt.draw(pen, height: h, pose: pose)
             case .mars: MarsArt.draw(pen, height: h, pose: pose)
+            case .luna: LunaArt.draw(pen, height: h, pose: pose)
             case .sol:
                 pen.move(0, -h / 2)
                 SolArt.draw(pen, height: h, pose: pose, glow: 0.7)

@@ -71,6 +71,10 @@ public struct CurriculumView<TopBar: View>: View {
                 }
             }
 #endif
+            // The path keeps Merc's colors, whatever the chat behind wears and
+            // while Daily Debate slides up over it. Inside the stack, and only
+            // here: the stack doesn't pass it on.
+            .brandTheme(.merc)
         }
     }
 

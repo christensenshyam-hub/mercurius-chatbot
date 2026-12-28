@@ -231,7 +231,7 @@ public struct ChatHistoryView: View {
 
     private var emptyTitle: String {
         if isSearching { return "No chats match your search" }
-        return filter.map { "No \($0) chats yet" } ?? "No previous chats yet"
+        return filter.map { "No \($0) chats yet" } ?? "No chats yet"
     }
 
     private var emptySubtitle: String {

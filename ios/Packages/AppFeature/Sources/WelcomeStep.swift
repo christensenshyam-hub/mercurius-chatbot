@@ -58,6 +58,13 @@ struct WelcomeStep: View {
     private var pinned: some View {
         VStack(spacing: BrandSpacing.sm) {
             ViewThatFits(in: .vertical) {
+                #if !os(macOS)
+                // Larger words win over a larger Merc, wherever the whole
+                // agreement still fits. An iPhone SE keeps its size.
+                page(.full).largerText(steps: 1)
+                page(.short).largerText(steps: 1)
+                if !isLarge { page(.beside).largerText(steps: 1) }
+                #endif
                 page(.full)
                 page(.short)
                 if !isLarge { page(.beside) }

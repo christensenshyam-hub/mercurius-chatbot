@@ -625,8 +625,15 @@ struct CoachCardPassTwoTests {
         #expect(ChatAnnouncement.helpChange(from: [:], to: [id: .support]) == nil, "support speaks for itself")
     }
 
-    @Test("Guide me first keeps Merc's line above a new thread")
+    @Test("Guide me first keeps Merc's line above a new thread, and no other mode shows it")
     func introLine() {
         #expect(MessageListView.introLine == "Let’s sharpen this question together.")
+        #expect(MessageListView.introLine(for: .socratic, answersFirst: false) == MessageListView.introLine)
+        #expect(MessageListView.introLine(for: .socratic, answersFirst: true) == nil, "Ask answers")
+        for mode in ChatMode.allCases where mode != .socratic {
+            for answersFirst in [false, true] {
+                #expect(MessageListView.introLine(for: mode, answersFirst: answersFirst) == nil, "\(mode)")
+            }
+        }
     }
 }

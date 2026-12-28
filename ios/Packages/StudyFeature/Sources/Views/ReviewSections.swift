@@ -55,6 +55,7 @@ struct ReviewSections: View {
         }
         .sheet(item: $editing) { draft in
             TestDateSheet(reviews: reviews, draft: draft) { editing = nil }
+                .largerText()
         }
     }
 

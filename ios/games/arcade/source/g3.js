@@ -125,7 +125,7 @@ function sign(d){
   el(c,x,y,3,3,'#c98c56');el(c,x-.4,y-.8,2,1.8,'#edbe78')
  }
  box(c,158,87,116,32,14,'#532444','#ffc468',2);
- label('AI CLAIM',216,103,13,'#ffdd90');
+ label('AI CLAIM',216,103,/*WAS 13*/19/*NOW*/,'#ffdd90');
  label(card[0],216,153,26,ink,345,'Fraunces');
  label(card[1],216,185,26,ink,347,'Fraunces');
  c.restore();
@@ -142,7 +142,7 @@ function choices(d){
   });return
  }
  wrap(c,move<0?1:1-S(d,.24,.69),()=>{
-  label('Dodge bias. Catch fair claims.',216,607,17,cream);
+  label('Dodge bias. Catch fair claims.',216,607,/*WAS 17*/19/*NOW*/,cream);
   for(let i=0;i<2;i++){
    let {x,y,w,h}=btns[i],dy=move===i?5:0;
    c.save();c.translate(x,y+dy);
@@ -158,7 +158,7 @@ function choices(d){
    }
    c.restore();
    label(i?'Catch':'Dodge',111,33,23,ink,110);
-   label(i?'Fair claim':'Biased claim',111,59,14,ink,132);
+   label(i?'Fair claim':'Biased claim',/*WAS 111,59,14*/115,59,19/*NOW*/,ink,132);
    c.restore()
   }
  })

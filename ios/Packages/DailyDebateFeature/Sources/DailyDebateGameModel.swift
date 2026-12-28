@@ -33,7 +33,7 @@ public final class DailyDebateGameModel {
     public private(set) var stage: Stage = .loading
     public private(set) var puzzle: DailyDebatePuzzle?
     public private(set) var attempt: DailyDebateAttempt?
-    /// A round is on its way to Merc.
+    /// A round is on its way to Mars.
     public private(set) var isSending = false
     /// It has taken long enough to say so (`slowAfter`).
     public private(set) var isSlow = false
@@ -54,6 +54,12 @@ public final class DailyDebateGameModel {
     public private(set) var bestStreak: Int?
     /// A start is on its way (a side was tapped).
     public private(set) var isStarting = false
+    /// What went wrong last, for the screen's own words: behind `.blocked` or
+    /// `.failed`, or behind `sendError`. Nil when `/today` itself gave the
+    /// reason (`center.today` has it).
+    private(set) var failure: DailyDebateFailure?
+    /// `.blocked` with the under-13 copy: the words, and no character.
+    private(set) var isUnderThirteen = false
 
     /// The text being written for the open round. Kept on the device per
     /// (puzzle, round) and capped at the server's limit.
@@ -140,7 +146,7 @@ public final class DailyDebateGameModel {
         return String(text[..<end])
     }
 
-    /// Merc's opener for the side the student took.
+    /// Mars's opener for the side the student took.
     public var opener: String? {
         guard let puzzle, let side = studentSide else { return nil }
         return puzzle.opener(studentSide: side)
@@ -163,15 +169,18 @@ public final class DailyDebateGameModel {
         // The app's under-13 stop (a reminder or a link can still open the
         // game): the under-13 copy, and nothing sent.
         guard !center.isAgeBlocked else {
+            isUnderThirteen = true
             stage = .blocked(message: DailyDebateFailure.under13Fallback)
             return
         }
         stage = .loading
+        failure = nil
         switch target {
         case .today, .todayOverEarlier:
             if forceRefresh || center.today == nil || center.failure != nil { await center.refresh() }
             guard !isStopped else { return }
             guard let today = center.today else {
+                failure = center.failure
                 stage = .failed(message: center.failure?.userMessage ?? DailyDebateCopy.loadFailed)
                 return
             }
@@ -217,6 +226,7 @@ public final class DailyDebateGameModel {
     func adopt(_ attempt: DailyDebateAttempt) {
         guard !isStopped else { return }
         self.attempt = attempt
+        failure = nil
         center.didUpdate(attempt: attempt, epoch: epoch)
         switch attempt.status {
         case .complete:
@@ -227,6 +237,7 @@ public final class DailyDebateGameModel {
             }
             stage = .debating
         case .closed:
+            failure = .closed(attempt: nil)
             stage = .blocked(message: DailyDebateFailure.closed(attempt: nil).userMessage)
         }
     }
@@ -237,6 +248,15 @@ public final class DailyDebateGameModel {
     /// through an idempotent `/start` with its own side.
     public func finishEarlier() async {
         guard case .finishFirst(let earlier, _) = stage, !isStarting else { return }
+        puzzle = nil
+        stage = .loading
+        await start(number: earlier.puzzleNumber, side: earlier.side)
+    }
+
+    /// "Finish #N" on a screen that says today's can't be played (resting,
+    /// full, come back tomorrow): the same request as `finishEarlier()`.
+    func finishOpenAttempt() async {
+        guard let earlier = center.today?.openAttempt, !isStarting else { return }
         puzzle = nil
         stage = .loading
         await start(number: earlier.puzzleNumber, side: earlier.side)
@@ -280,6 +300,7 @@ public final class DailyDebateGameModel {
     }
 
     private func handleStartFailure(_ failure: DailyDebateFailure) {
+        self.failure = failure
         switch failure {
         case .notLive, .closed:
             stage = .blocked(message: failure.userMessage)
@@ -293,6 +314,16 @@ public final class DailyDebateGameModel {
             stage = .blocked(message: failure.userMessage)
         case .outOfOrder, .inFlight, .restarting, .busy, .rateLimited, .transport:
             stage = .failed(message: failure.userMessage)
+        }
+    }
+
+    /// A start failed after it may have reached the server, which then keeps
+    /// the side it was sent with.
+    var mayHaveStarted: Bool {
+        guard case .failed = stage, case .transport(let error)? = failure else { return false }
+        switch error {
+        case .timeout, .connectionLost, .server, .decoding, .invalidModelOutput, .unknown: return true
+        default: return false
         }
     }
 
@@ -320,6 +351,7 @@ public final class DailyDebateGameModel {
         isSending = true
         isSlow = false
         sendError = nil
+        failure = nil
         notice = nil
         pendingArgument = argument
         let slowTask = Task { [slowAfter, sleep] in
@@ -400,11 +432,13 @@ public final class DailyDebateGameModel {
             center.didSeeUnderThirteen(puzzleNumber: attempt.puzzleNumber)
             notice = nil
             crisisMessage = nil
+            isUnderThirteen = true
             stage = .blocked(message: message)
         }
     }
 
     private func handleRoundFailure(_ failure: DailyDebateFailure, round: Int, sessionId: String) async {
+        self.failure = failure
         switch failure {
         case .outOfOrder, .noAttempt:
             // Out of step (another device tab, a resend that already landed):
@@ -438,6 +472,7 @@ public final class DailyDebateGameModel {
             adopt(result.attempt)
         } catch let failure as DailyDebateFailure {
             guard !isStopped else { return }
+            self.failure = failure
             sendError = failure.userMessage
         } catch {
             guard !isStopped else { return }

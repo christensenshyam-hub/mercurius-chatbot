@@ -63,6 +63,10 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
     /// Who the reply is shown under.
     var speaker: CastMember { needsSupport ? .merc : helper ?? .merc }
 
+    /// Who the Mac shows: Luna in her Discussion, Mars in his Debate, and Merc
+    /// for everyone else (docs/merc-motion/CAST.md).
+    var nightSpeaker: CastMember { speaker == .luna || speaker == .mars ? speaker : .merc }
+
     /// The client request this reply belongs to. In memory only: late
     /// frames from an older request never land on a newer reply.
     var requestId: String?

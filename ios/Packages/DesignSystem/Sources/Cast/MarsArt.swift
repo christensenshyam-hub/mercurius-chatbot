@@ -15,7 +15,8 @@ enum MarsArt {
     /// The middle of his shield, from his soles, for a body of `height`.
     static func shield(_ pose: CastPose, height: Double) -> CGPoint {
         let f = pose.time * 3.77, s = height / 280
-        return CGPoint(x: s * (53 + 1.5 * sin(f - 0.45)), y: s * (-85 + rise(pose) + 2.2 * sin(f - 0.95) - 6 * pose.gesture))
+        return CGPoint(x: s * (53 + 1.5 * sin(f - 0.45) - 31 * pose.guarding),
+                       y: s * (-85 + rise(pose) + 2.2 * sin(f - 0.95) - 6 * pose.gesture - 21 * pose.guarding))
     }
 
     /// Draws him with his soles at the pen's origin.
@@ -47,8 +48,8 @@ enum MarsArt {
 
         // The shield comes after the shoulder.
         pen.saved {
-            $0.move(53 + 1.5 * sin(f - 0.45), 195 + 2.2 * sin(f - 0.95) - 6 * g)
-            $0.turn(7 + 1.3 * sin(f) - g * 9)
+            $0.move(53 + 1.5 * sin(f - 0.45) - 31 * pose.guarding, 195 + 2.2 * sin(f - 0.95) - 6 * g - 21 * pose.guarding)
+            $0.turn(7 + 1.3 * sin(f) - g * 9 - 13 * pose.guarding)
             $0.oval(0, 2, 36, 37, Pen.color(0xA73736))
             $0.oval(0, 0, 36, 37, gold(-33, 34))
             $0.oval(0, 0, 29, 30, Pen.linear(-12, -24, 12, 24, 0xFF7151, 0xEA3041, 0xA2134C))

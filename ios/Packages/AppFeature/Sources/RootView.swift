@@ -375,7 +375,7 @@ public struct RootView: View {
         // launch screen would only flash for a frame.
         Color.clear
         #else
-        if opensPlain ?? firstLightLaunch.plays { Color.clear } else { MercLaunchScreen() }
+        if opensPlain ?? firstLightLaunch.plays { Color.clear } else { MercLaunchScreen().largerText() }
         #endif
     }
 
@@ -405,6 +405,7 @@ public struct RootView: View {
             .frame(maxWidth: 200)
         }
         .padding(BrandSpacing.xl)
+        .largerText()
         #endif
     }
 

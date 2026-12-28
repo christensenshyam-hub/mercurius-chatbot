@@ -307,7 +307,7 @@ describe('AUD-24: rule 7 carve-out when the student\'s own safety is at stake', 
 describe('R2 fixes pass 3: persona', () => {
   test('rule 2: never human, no feelings, no friendship, and points to people', () => {
     assert.match(ruleLine(2), /never claim feelings, love, a private life, or a friendship with the student, not even as a joke or in a role-play/);
-    assert.match(ruleLine(2), /say kindly that you're Merc, an AI, and that you don't have feelings; if they'd rather talk to you than to people, also point them to people they trust/);
+    assert.match(ruleLine(2), /say kindly that you're Merc \(or the name under YOUR NAME IN THIS CHAT, when there is one\), an AI, and that you don't have feelings; if they'd rather talk to you than to people, also point them to people they trust/);
   });
 
   test('rule 3: no romantic or companion role-play', () => {

@@ -46,7 +46,7 @@ public enum LoopCopy {
     // MARK: Achievements
 
     static let earnedTitle = "What you've done"
-    static let earnedEmpty = "A problem you answer on your own, a review you finish and a skill you still have a week later show up here."
+    static let earnedEmpty = "Practice problems you answer on your own, reviews you finish and skills you still know a week later show up here."
     static func earned(_ detail: String, skill: String?, date: String) -> String {
         "\([skill, date].compactMap { $0 }.joined(separator: ", ")). \(detail)"
     }
@@ -91,9 +91,9 @@ public enum LoopCopy {
     // MARK: In Study
 
     static let readyTitle = "Ready for review"
-    static let readyNote = "One new question each. Answer it on your own and it counts as the review."
+    static let readyNote = "One new question each. Answer it on your own."
     static let testDatesTitle = "Test dates"
-    static let testDatesNote = "Set a date and Merc spreads short reviews before your test."
+    static let testDatesNote = "Merc spreads short reviews before your test."
     static let addTestDate = "Add a test date"
     static let changeTestDate = "Change test date"
     static let subjectLabel = "Subject"
@@ -105,11 +105,11 @@ public enum LoopCopy {
 
     static let reminderOffer = "Want a reminder on review days?"
     static let reminderToggle = "Remind me on review days"
-    static let reminderRules = "At most one a day, and only when a review is ready. Never between 9 PM and 7 AM, or from 8 AM to 3 PM on weekdays. The reminder doesn't name your topics."
+    static let reminderRules = "At most one a day, only when a review is ready. Never 9 PM to 7 AM, or 8 AM to 3 PM on weekdays. The reminder doesn't name your topics."
     static let reminderTime = "Time"
     static let remindMe = "Remind me"
     static let noReminder = "Not now"
-    static let turnOffLater = "You can turn this off in Study whenever you like."
+    static let turnOffLater = "You can turn this off in Study."
     static func schoolDays(_ time: String) -> String { "On weekdays it comes at \(time), outside school hours." }
     static func weekends(_ time: String) -> String { "On weekends it comes at \(time)." }
     static func everyDay(_ time: String) -> String { "It comes at \(time), outside the quiet hours." }

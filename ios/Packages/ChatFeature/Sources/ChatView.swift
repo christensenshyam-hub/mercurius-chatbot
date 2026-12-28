@@ -200,7 +200,7 @@ public struct ChatView: View {
         .onChange(of: mercSnapshot) { old, new in tellMerc(from: old, to: new) }
         .onChange(of: performer, initial: true) { old, new in
             if old == new, new == .sol { return seatMerc() }
-            merc.perform(new, isNew: old == new)
+            merc.perform(new, acts: new != .luna || lunaSaysHello, isNew: old == new)
         }
         .onChange(of: isMercCovered) { _, covered in merc.setCovered(covered) }
         #if DEBUG
@@ -245,6 +245,7 @@ public struct ChatView: View {
         .onAppear(perform: takeModeRequest)
         .onChange(of: macModeRequest?.wrappedValue) { _, _ in takeModeRequest() }
         #endif
+        .brandScreen(model.theme)
     }
 
     /// The empty chat or the thread, with Merc over it on the iPhone.
@@ -328,7 +329,7 @@ public struct ChatView: View {
             canRetryCard: { [model] in model.canRetryCardQuestion($0) },
             cardsRetrying: model.cardRetryInFlight,
             cardHelp: model.cardHelp,
-            introLine: emptyAnswersFirst ? nil : MessageListView.introLine,
+            introLine: MessageListView.introLine(for: model.currentMode, answersFirst: emptyAnswersFirst),
             studyInvitation: studyInvitation,
             commitPrompt: model.commitPrompt,
             onCommit: { [model] choice in model.commit(choice) },
@@ -352,7 +353,7 @@ public struct ChatView: View {
         // under an answer the commit line still covers.
         if let answer = FirstAnswerLimits.host(stored: firstAnswerLimits, messages: model.displayedMessages,
                                                isIdle: model.displayedPhase == .idle && !model.isLessonConversation) {
-            return AnyView(MercLimitsCard(onDone: { firstAnswerLimits = FirstAnswerLimits.done })
+            return AnyView(MercLimitsCard(host: model.host, onDone: { firstAnswerLimits = FirstAnswerLimits.done })
                 .onAppear { firstAnswerLimits = answer.uuidString })
         }
         #if os(macOS)
@@ -415,7 +416,7 @@ public struct ChatView: View {
 
     private var composer: some View {
         VStack(spacing: 0) {
-            AILabel()
+            AILabel(speaker: model.host)
             #if os(iOS)
             if model.composerReplyCandidate != nil {
                 CoachReplyLabel(isReply: model.composerReplyTarget != nil) {
@@ -444,6 +445,7 @@ public struct ChatView: View {
             onCancel: { model.cancel() },
             onAttachImage: { model.attachImage(data: $0) },
             onRemoveAttachment: { model.clearAttachment() },
+            placeholder: ChatInputBar.askPlaceholder(model.host),
             // At accessibility sizes the field fits a few characters: the
             // full prompt cut to "Ask Mer…" read as broken.
             compactPlaceholder: "Ask…",
@@ -454,7 +456,7 @@ public struct ChatView: View {
         #if os(macOS)
         return bar.withAttachTrigger(attachTrigger)
             .withFocusTrigger(composerFocusTrigger)
-            .nightPlaceholder(NightModeCopy.chatPlaceholder(messages: model.messages, mode: model.currentMode))
+            .nightPlaceholder(NightModeCopy.chatPlaceholder(messages: model.messages, mode: model.currentMode, host: model.host))
             .macReadableColumn()
         #else
         return bar
@@ -512,7 +514,7 @@ public struct ChatView: View {
             }
             .buttonStyle(.automatic)
             .disabled(!MessageListView.offersExplainMore(phase: model.displayedPhase, messages: model.displayedMessages))
-            .help("Ask Merc to go deeper on the last answer (⇧⌘E)")
+            .help(NightModeCopy.explainMoreHelp(model.host))
         }
         if let macOnNewChat {
             ToolbarItem(placement: .primaryAction) {
@@ -591,8 +593,12 @@ public struct ChatView: View {
     private func seatMerc() {
         merc = MercMotion(isAtOpenCard: performer == .sol)
         merc.setCovered(isMercCovered)
-        merc.perform(performer, acts: false, isNew: true)
+        merc.perform(performer, acts: lunaSaysHello, isNew: true)
     }
+
+    /// Luna's own gesture is a hello: for a new Discussion, and never beside
+    /// a thread that is opened again.
+    private var lunaSaysHello: Bool { performer == .luna && model.displayedMessages.isEmpty }
 
     private func tellMerc(from old: MercChatSnapshot, to new: MercChatSnapshot) {
         #if DEBUG
@@ -1003,10 +1009,15 @@ struct MessageListView: View {
     var cardsRetrying: Set<UUID> = []
     /// `ChatViewModel.cardHelp`.
     var cardHelp: [UUID: CoachHelpProgress] = [:]
-    /// The line under Merc above a new thread. Nil in an answer-first chat:
-    /// Merc answers there, he doesn't sharpen the question first.
+    /// The line under the mascot above a new thread (the Mac). Nil draws the
+    /// mascot alone.
     var introLine: String? = MessageListView.introLine
     static let introLine = "Let’s sharpen this question together."
+    /// Only Guide me first works on the question before answering it: Ask
+    /// answers, Debate argues back and Discussion opens the topic up.
+    static func introLine(for mode: ChatMode, answersFirst: Bool) -> String? {
+        mode == .socratic && !answersFirst ? introLine : nil
+    }
     /// Spec R2 Pass 3: "Save topics for practice?" at the end of the thread,
     /// below every answer and card (never over one). Nil: not shown.
     var studyInvitation: AnyView? = nil
@@ -1255,7 +1266,7 @@ struct MessageListView: View {
                             showsYourTurn: nightYourTurn && message.id == messages.last?.id
                                 && message.role == .assistant && message.status == .idle,
                             crisisThread: nightCrisisReplies.contains(message.id),
-                            showsMercLabel: !lessonStyle && message.id == nightFirstReplyId,
+                            showsMercLabel: !lessonStyle && nightLabelled.contains(message.id),
                             mercMood: message.id == focalAssistantId && !showsCoachIntro ? mercMood : .neutral,
                             mercActivity: message.id == focalAssistantId && !showsCoachIntro ? mercActivity : .idle,
                             quizInteraction: quizInteraction(for: message),
@@ -1750,12 +1761,16 @@ struct MessageListView: View {
         }
     }
 
-    /// Who the page shows beside the newest reply: on the Mac, always Merc.
+    static func explainMoreHint(_ speaker: CastMember) -> String {
+        "Asks \(speaker == .merc ? "Mercurius" : speaker.name) to expand on the previous answer in more depth"
+    }
+
+    /// Who the page shows beside the newest reply.
     private var shownSpeaker: CastMember {
         #if os(iOS)
         messages.last?.speaker ?? .merc
         #else
-        .merc
+        messages.last { $0.role == .assistant }?.nightSpeaker ?? .merc
         #endif
     }
 
@@ -2036,7 +2051,8 @@ struct MessageListView: View {
     #endif
 
     private var introAccessibilityLabel: String {
-        introLine.map { "Merc, your tutor: \($0)" } ?? "Merc, your tutor"
+        let who = "\(shownSpeaker.name), your \(shownSpeaker == .luna ? "guide" : "tutor")"
+        return introLine.map { "\(who): \($0)" } ?? who
     }
 
     /// The larger Merc coach moment above a brand-new thread — the handoff
@@ -2047,7 +2063,12 @@ struct MessageListView: View {
     private var coachIntro: some View {
         // Night Studio: Merc in his lamp, on the page.
         VStack(spacing: 10) {
-            NightMercLamp(.idle, size: 64, mood: mercMood, activity: mercActivity, antics: true)
+            if shownSpeaker == .merc {
+                NightMercLamp(.idle, size: 64, mood: mercMood, activity: mercActivity, antics: true)
+            } else {
+                NightCastLamp(shownSpeaker, mercActivity == .aiThinking ? .working : mercActivity == .aiSpeaking ? .speaking : .ready,
+                              size: 64)
+            }
             if let introLine {
                 Text(introLine)
                     .nightFont(.callout)
@@ -2137,8 +2158,8 @@ struct MessageListView: View {
         // latest reply (§5.4). No "hint": there is no such feature.
         HStack(spacing: 10) {
             NightReplyChip(title: "Explain more", systemImage: "text.alignleft", action: onExplainMore)
-                .help("Ask Merc to go deeper on the last answer (⇧⌘E)")
-                .accessibilityHint("Asks Mercurius to expand on the previous answer in more depth")
+                .help(NightModeCopy.explainMoreHelp(shownSpeaker))
+                .accessibilityHint(Self.explainMoreHint(shownSpeaker))
             if let onQuizMe, Self.studentTurnCount(messages) >= 2 {
                 NightReplyChip(title: "Quiz me", systemImage: "checklist", action: onQuizMe)
                     .help("A short quiz on this conversation")
@@ -2317,7 +2338,7 @@ struct MessageListView: View {
     #if os(iOS)
     @ViewBuilder private var followUpChips: some View {
         followUpChip("Explain more", systemImage: "text.alignleft", action: onExplainMore)
-            .accessibilityHint("Asks Mercurius to expand on the previous answer in more depth")
+            .accessibilityHint(Self.explainMoreHint(shownSpeaker))
         // "Quiz me" appears once the conversation has enough substance to
         // quiz on (two student turns) — the reading turns into doing.
         if let onQuizMe, Self.studentTurnCount(messages) >= 2 {
@@ -2425,8 +2446,14 @@ struct MessageListView: View {
     /// reply and every reply after it).
     private var nightCrisisReplies: Set<UUID> { crisisIndex.guardedReplies(in: messages) }
 
-    /// The thread's first reply from Merc: the one "Merc · AI tutor" heads.
-    private var nightFirstReplyId: UUID? { messages.first(where: { $0.role == .assistant })?.id }
+    /// The replies "Merc · AI tutor" heads: the thread's first, and each whose
+    /// speaker isn't the one before's (help lines after Luna are Merc's).
+    private var nightLabelled: Set<UUID> { Self.nightLabelled(in: messages) }
+    static func nightLabelled(in messages: [ChatMessage]) -> Set<UUID> {
+        let replies = messages.filter { $0.role == .assistant }
+        return Set(replies.indices.filter { $0 == 0 || replies[$0].nightSpeaker != replies[$0 - 1].nightSpeaker }
+            .map { replies[$0].id })
+    }
 
     /// A lesson whose part strip shows: the thread fades under it.
     private var nightFadesTop: Bool { lessonStyle && !nightPlan.parts.isEmpty }

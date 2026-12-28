@@ -206,7 +206,7 @@ describe('Daily Debate: a game end to end', () => {
     const s = sid();
     await a.post('start', { sessionId: s, puzzleNumber: today, side: 'against' });
     const r1 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 1, argument: 'MOCK_DEBATE_MALFORMED because reasons' });
-    assert.deepEqual([r1.json.tile, r1.json.fallback, r1.json.reason], ['yellow', true, "Merc couldn't score this round, so it counts as yellow."]);
+    assert.deepEqual([r1.json.tile, r1.json.fallback, r1.json.reason], ['yellow', true, "Mars couldn't score this round, so it counts as yellow."]);
     const r2 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 2, argument: 'MOCK_DEBATE_MALFORMED_ONCE because rested people learn better' });
     assert.deepEqual([r2.json.tile, r2.json.fallback], ['green', false]);
     const r3 = await a.post('round', { sessionId: s, puzzleNumber: today, round: 3, argument: 'MOCK_DEBATE_EXTRA_KEY because x' });
@@ -286,11 +286,16 @@ describe('Daily Debate: a game end to end', () => {
     const sys = typeof call.system === 'string' ? call.system : JSON.stringify(call.system);
     assert.ok(sys.indexOf('DAILY DEBATE') < sys.indexOf('CRISIS OUTPUT'));
     assert.ok(sys.indexOf('CRISIS OUTPUT') < sys.indexOf('## SAFETY CORE'));
-    assert.match(sys, /"green" = clear claim with reasoning or evidence that answers Merc's last point\./);
+    assert.match(sys, /"green" = clear claim with reasoning or evidence that answers Mars's last point\./);
     assert.match(sys, /Asking for a tile/);
     const user = call.messages[0].content;
     assert.equal(user.split('</student_argument>').length - 1, 1);
-    assert.match(user, /You, Merc, argue FOR it\./);
+    assert.match(user, /You, Mars, argue FOR it\./);
+    // One name everywhere, under the heading SAFETY CORE rule 2 points to.
+    assert.match(sys, /YOUR NAME IN THIS CHAT(?:\n|\\n)The student sees you as Mars\./);
+    assert.ok(sys.indexOf('The student sees you as Mars.') < sys.indexOf('## SAFETY CORE'));
+    assert.match(sys, /the name under YOUR NAME IN THIS CHAT/);
+    assert.doesNotMatch(sys.slice(0, sys.indexOf('CRISIS OUTPUT')) + user, /\bMerc\b/);
   });
 
   test('tallies: anonymous +1 per day, event and surface; capped per address; no session id accepted', async () => {
@@ -610,7 +615,7 @@ describe('Daily Debate review fixes', () => {
   });
 });
 
-describe('Daily Debate privacy notice: Merc\'s flag, DAILY_DEBATE_PRIVACY_CHECK (GATE 2), at most once per debate (D22)', () => {
+describe('Daily Debate privacy notice: Mars\'s flag, DAILY_DEBATE_PRIVACY_CHECK (GATE 2), at most once per debate (D22)', () => {
   const ADMIN_PASSWORD = `test-admin-${crypto.randomBytes(4).toString('hex')}`;
   const scrape = async (base) => (await fetch(`${base}/metrics`, { headers: { 'x-admin-password': ADMIN_PASSWORD } })).text();
   const count = (text, result) => Number((new RegExp(`^daily_debate_privacy_notices_total\\{result="${result}"[^}]*\\} (\\d+)`, 'm').exec(text) || [])[1] || 0);
@@ -640,7 +645,7 @@ describe('Daily Debate privacy notice: Merc\'s flag, DAILY_DEBATE_PRIVACY_CHECK 
     return { r1, r2, r3, again, again2, stored, other, view, metrics: await scrape(base) };
   }
 
-  test('by default Merc\'s first flag is shown (even on a plain argument, counted shown_no_detail); later flags in the same debate are skipped, stored null and counted repeat', async () => {
+  test('by default Mars\'s first flag is shown (even on a plain argument, counted shown_no_detail); later flags in the same debate are skipped, stored null and counted repeat', async () => {
     const { r1, r2, r3, again, again2, stored, other, view, metrics: text } = await play({});
     assert.deepEqual([r1.status, r1.json.outcome, r1.json.fallback, r1.json.notice], [200, 'scored', false, 'privacy']);
     assert.match(r1.json.noticeMessage, /30 days/);
@@ -729,7 +734,7 @@ describe('Daily Debate under 13 found mid-debate (D9): the server deletes that d
     assert.equal(rows(db, 'SELECT COUNT(*) AS n FROM daily_debate_rounds WHERE session_id = ?', s2)[0].n, 0);
   });
 
-  test('an imagined speaker of another age is an argument like any other: only Merc, reading it in context, finds under 13', async () => {
+  test('an imagined speaker of another age is an argument like any other: only Mars, reading it in context, finds under 13', async () => {
     const { base } = await boot({ DAILY_DEBATE_ENABLED: '1', CHAT_IP_PER_MIN: '1000' });
     const a = api(base);
     const n = (await a.today(null)).json.puzzle.number;

@@ -123,6 +123,9 @@ struct HomeView: View {
 
                 content
             }
+            // Daily Debate opens over Home and recolors the window: Home
+            // stays Merc's. (Outside the stack, the stack doesn't pass it on.)
+            .brandTheme(.merc)
 #if os(iOS)
             // The bar shows only to hold Done; Home as the way in stays
             // bar-free.
@@ -149,6 +152,8 @@ struct HomeView: View {
         // accessibility sizes fall back to a natural scroll.
         GeometryReader { geo in
             let compact = Self.isCompactHeight(geo.size.height)
+            // An iPad held upright has room for the card and a full-size Merc.
+            let crowded = dailyDebateCard != nil && geo.size.height < 900
             ScrollView {
                 VStack(spacing: 0) {
                     brandRow
@@ -174,7 +179,9 @@ struct HomeView: View {
 
                     mercHero(size: Self.mercSize(compactHeight: compact,
                                                  accessibility: dynamicTypeSize.isAccessibilitySize,
-                                                 crowded: notice != nil && dailyDebateCard != nil))
+                                                 crowded: crowded,
+                                                 tight: crowded
+                                                    && (notice != nil || state.pendingCheckTitle != nil)))
 
                     Spacer(minLength: compact ? BrandSpacing.lg : BrandSpacing.xxl)
 
@@ -294,10 +301,11 @@ struct HomeView: View {
 
     /// Merc's height: 216 pt on a tall screen, 150 at accessibility text
     /// sizes (the text needs the room), 120 on a short screen. `crowded`:
-    /// the Daily Debate card and a notice both sit above him, so he takes
-    /// 150 and "Chat with Merc" stays above the fold.
-    static func mercSize(compactHeight: Bool, accessibility: Bool, crowded: Bool = false) -> CGFloat {
-        if compactHeight { return 120 }
+    /// the Daily Debate card sits above him, so he takes 150; `tight`: a
+    /// notice or a unit check is there too, so he takes 120. "Chat with
+    /// Merc" stays above the fold.
+    static func mercSize(compactHeight: Bool, accessibility: Bool, crowded: Bool = false, tight: Bool = false) -> CGFloat {
+        if compactHeight || tight { return 120 }
         return accessibility || crowded ? 150 : 216
     }
 

@@ -15,7 +15,7 @@ const dd = require('../lib/dailyDebate');
 const LOCK = path.join(__dirname, 'fixtures', 'dailyDebateTopics.lock.json');
 
 // Words that would put a motion outside a school setting for under-18s, or
-// make one side ask Merc to argue for something SAFETY CORE rule 4 forbids,
+// make one side ask Mars to argue for something SAFETY CORE rule 4 forbids,
 // or touch partisan politics or religion. A lint, not the safety review: the
 // founder or a teacher still signs off on the list.
 const BANNED = [
@@ -57,7 +57,11 @@ describe('topic candidates (80 drafts, 60 of them scheduled and approved)', () =
     }
   });
 
-  test("Merc's lines cite no numbers (no statistics from memory)", () => {
+  test('no topic names a mascot: the opponent can change without touching a locked topic', () => {
+    assert.doesNotMatch(JSON.stringify(CANDIDATES), /\b(?:Merc|Mars|Luna|Mina|Sol)\b/);
+  });
+
+  test("Mars's lines cite no numbers (no statistics from memory)", () => {
     for (const t of CANDIDATES) {
       for (const s of [t.opening.for, t.opening.against, t.fallbackRebuttal.for, t.fallbackRebuttal.against]) {
         assert.doesNotMatch(s, /\d/, `${t.id}: "${s.slice(0, 50)}"`);

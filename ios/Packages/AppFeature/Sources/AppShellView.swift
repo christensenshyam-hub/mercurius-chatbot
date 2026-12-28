@@ -354,14 +354,16 @@ struct AppShellView: View {
         .fullScreenCover(item: $activeLesson, onDismiss: lessonWindowDismissed) { lesson in
             lessonCover(lesson)
                 .fullScreenCover(item: $activeGame) { game in
-                    ArcadeScreen(startingAt: game, doneLabel: "Done. Back to the lesson.", onDone: { activeGame = nil })
+                    ArcadeScreen(startingAt: game, sections: .current(progress: progress, tracks: trackStore),
+                                 doneLabel: "Done. Back to the lesson.", onDone: { activeGame = nil })
                 }
         }
         // Its XP stays in the Arcade: account XP is off, and only the server
         // grants it, for moves it lists (a game isn't one). Playing completes
         // no lesson. A reward later takes `onFinish` (docs/arcade.md).
         .fullScreenCover(isPresented: $showArcade, onDismiss: presentReviewPromptIfDue) {
-            ArcadeScreen(doneLabel: "Done. Back to your lessons.", onDone: { showArcade = false })
+            ArcadeScreen(sections: .current(progress: progress, tracks: trackStore),
+                         doneLabel: "Done. Back to your lessons.", onDone: { showArcade = false })
         }
         // On the same host as the lesson window, so the celebration's "Take
         // the Unit N check" can hand over without switching tabs.
@@ -408,6 +410,7 @@ struct AppShellView: View {
                     }
                 }
             }
+            .largerText()
             .tint(BrandAppearance.tint)
         }
         .sheet(isPresented: $showProgress) {
@@ -423,6 +426,7 @@ struct AppShellView: View {
                 onDailyDebateEnabled: { env.dailyDebate.noteReminderTurnedOn() },
                 onDone: { showProgress = false }
             )
+            .largerText()
             // Its Done button reads in Night's indigo; the reminder
             // switches tint themselves.
             .tint(BrandAppearance.tint)
@@ -475,9 +479,11 @@ struct AppShellView: View {
                     .tabItem { Label("Ask", systemImage: "bubble.left.and.text.bubble.right") }
                     .tag(Tab.chat)
                 StudyView(launcher: env.studyLauncher)
+                    .largerText()
                     .tabItem { Label(StudyCopy.studyTitle, systemImage: "books.vertical") }
                     .tag(Tab.study)
                 progressTab
+                    .largerText()
                     .tabItem { Label(StudyCopy.progressTitle, systemImage: "chart.bar.xaxis") }
                     .tag(Tab.progress)
                 curriculumTab
@@ -773,6 +779,8 @@ struct AppShellView: View {
     }
 
     private var curriculumTab: some View {
+        // This tab, Study and Progress set `.brandTheme(.merc)` inside their own
+        // stacks. Set out here as well, it would cancel that one.
         CurriculumView(
             progress: progress,
             // The "Basics | Deep dive" switch; the path follows the choice.
@@ -795,6 +803,7 @@ struct AppShellView: View {
     /// Curriculum tapped a unit's test → present it full-screen. All lessons
     /// in the unit are already complete — the row is locked otherwise.
     private func handleStartUnitTest(_ unit: CurriculumFeature.Unit) {
+        progress.markUsed(CurriculumTrack.of(id: unit.id))
         lastActivityStore.touch()
         activeUnitTest = unit
     }

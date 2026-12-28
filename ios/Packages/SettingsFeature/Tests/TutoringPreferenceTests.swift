@@ -3,7 +3,7 @@ import Foundation
 @testable import SettingsFeature
 import NetworkingKit
 
-/// Spec R2: "Start new chats with" is the only explicit tutoring preference.
+/// Spec R2: "New chats" is the only explicit tutoring preference.
 @Suite("Tutoring preference")
 @MainActor
 struct TutoringPreferenceTests {

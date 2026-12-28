@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Draws the vector art of Mina, Mars and Sol. Coordinates are the design's
+/// Draws the vector art of Mina, Mars, Sol and Luna. Coordinates are the design's
 /// own: 280 units tall with the soles at the bottom, or 180 for Sol about his
 /// middle.
 struct CastPen {

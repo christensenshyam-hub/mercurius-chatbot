@@ -218,7 +218,7 @@ public final class NotificationScheduler {
     }
 
     /// Build the notification content: title, Merc-voiced body, the lesson
-    /// link, and the rendered Merc pose tile as an image attachment (banner +
+    /// link, and the rendered pose tile (Merc's, or Mars's for a debate) as an image attachment (banner +
     /// expanded view). Attachment failures degrade to a text-only notification.
     private func content(
         for reminder: ReminderPlanner.PlannedReminder,
@@ -237,7 +237,7 @@ public final class NotificationScheduler {
         if let cached = tiles[reminder.pose] {
             data = cached
         } else {
-            data = MercNotificationArt.pngData(for: reminder.pose)
+            data = MercNotificationArt.pngData(for: reminder.pose, of: MercNotificationArt.host(ofReminder: reminder.id))
             tiles[reminder.pose] = data ?? Data()
         }
         if let data, !data.isEmpty {

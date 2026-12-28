@@ -43,7 +43,7 @@ struct ChatInputBar: View {
     /// What the empty field says. Free chat invites a question; a lesson
     /// passes its own ("Type your answer…"), since there Merc is the one
     /// asking (AUD-44).
-    var placeholder: String = "Ask Mercurius…"
+    var placeholder: String = ChatInputBar.askPlaceholder(.merc)
     /// A shorter placeholder for accessibility sizes, where the field fits
     /// only a few characters ("Type yo…", even "Your an…", at AX5 on an
     /// SE). Nil keeps
@@ -74,6 +74,11 @@ struct ChatInputBar: View {
 
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The free chat's: by name with Luna or Mars.
+    static func askPlaceholder(_ host: CastMember) -> String {
+        "Ask \(host == .merc ? "Mercurius" : host.name)…"
+    }
 
     /// The placeholder for this text size.
     static func placeholder(_ placeholder: String, compact: String?, at size: DynamicTypeSize) -> String {
@@ -161,7 +166,7 @@ struct ChatInputBar: View {
                     .lineLimit(1...max(1, maxLines))
                     .font(BrandFont.body)
                     .foregroundStyle(BrandColor.text)
-                    .tint(BrandColor.accent)
+                    .tint(BrandColor.spark)
                     .padding(.vertical, 10)
                     .padding(.horizontal, BrandSpacing.md)
                     .background(BrandColor.surfaceElevated)

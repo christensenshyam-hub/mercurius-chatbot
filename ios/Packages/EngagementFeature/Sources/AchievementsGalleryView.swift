@@ -6,6 +6,9 @@ import PersistenceKit
 public struct AchievementsGalleryView: View {
     private let store: AchievementStore
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Grows with the text, so a title such as "Committed" keeps its word
+    /// whole: fewer badges a row at the larger sizes.
+    @ScaledMetric(relativeTo: .body) private var minimumBadge: CGFloat = 92
 
     public init(store: AchievementStore) {
         self.store = store
@@ -28,7 +31,7 @@ public struct AchievementsGalleryView: View {
             return Array(repeating: GridItem(.flexible(), spacing: BrandSpacing.md, alignment: .top),
                          count: count)
         }
-        return [GridItem(.adaptive(minimum: 92), spacing: BrandSpacing.md, alignment: .top)]
+        return [GridItem(.adaptive(minimum: minimumBadge), spacing: BrandSpacing.md, alignment: .top)]
     }
 
     public var body: some View {

@@ -164,11 +164,11 @@ public final class SettingsViewModel {
     /// unaffected. Only surfaced in the UI when `GamificationFlag.clientEnabled`.
     public let nudgeStore: NudgePreferenceStore = NudgePreferenceStore()
 
-    /// Spec R2: how new ordinary chats start ("Start new chats with").
+    /// Spec R2: how new ordinary chats start ("New chats").
     public let tutoringStore: TutoringPreferenceStore = TutoringPreferenceStore()
 
     /// Spec R2 coaching is on for this build and server (`CoachFlag`): the
-    /// "Start new chats with" choice shows, and "How Mercurius teaches"
+    /// "New chats" choice shows, and "How Mercurius teaches"
     /// describes answer-first. Set by the host; off keeps today's screen.
     public var coachAvailable = false
 
@@ -246,7 +246,7 @@ public final class SettingsViewModel {
         set { themeStore.theme = newValue }
     }
 
-    /// The "Start new chats with" picker. Choosing either value makes it an
+    /// The "New chats" picker. Choosing either value makes it an
     /// explicit preference.
     public var tutoringDefault: TutoringStyle {
         get { tutoringStore.effectiveDefault }

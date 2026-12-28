@@ -27,6 +27,9 @@ const stories=[
   ['Rough bark covered','the tree’s',['nest','trunk','roots'],1,'Think of the central stem.','Now “bark” means a protective layer.']
  ]
 ];
+/*HOST+*/
+{const deck=sectionDeck('token-rush',round);if(deck)stories.splice(0,stories.length,deck.map(({row:[a,b,right,x,y,,hint,why]},i)=>{const at=[1,0,2,1][i];return [a,b,at===0?[right,x,y]:at===1?[x,right,y]:[x,y,right],at,hint,why]}))}
+/*+HOST*/
 const set=stories[round%stories.length].map((row,i)=>{
  const r=round?((round+2*i+Math.floor(round/4))%3):0;
  return {a:row[0],b:row[1],words:row[2].slice(r).concat(row[2].slice(0,r)),correct:(row[3]+3-r)%3,hint:row[4],why:row[5]}
@@ -112,7 +115,7 @@ function panel(ok,bad,d){
  const left=(hit<0?remain():max(0,7-(at-entry))),clock=!limit(),color=left<=3?coral:solar;
  box(c,20,97,392,150,21,'#080C2F77');
  box(c,20,92,392,150,21,'#151D4D','#585B9A',1.4);
- text('PREDICT THE NEXT WORD',39,119,11.3,mist,700,'left',256,'Inter',1.15);
+ text('PREDICT THE NEXT WORD',39,/*WAS 119,11.3*/118,19/*NOW*/,mist,700,'left',/*WAS 256*/294/*NOW*/,'Inter',/*WAS 1.15*/.5/*NOW*/);
  el(c,370,131,27,27,'#090F37');
  arc(370,131,23.7,'#343967',4);
  if(clock)arc(370,131,23.7,color,4,max(.001,left/7));
@@ -135,9 +138,9 @@ function button(i,ok,bad,d){
  const bg=selected?(ok?mint:coral):white;
  box(c,x-60,y+7,120,79,17,selected?(ok?'#20796F':'#A94C55'):'#7778A6');
  box(c,x-60,y,120,79,17,bg);
- mid(q().words[i],x,y+31,17.6,navy,700,108);
- box(c,x-15,y+49,30,19,7,selected?'#FFFFFF99':'#E6E6F8');
- mid(String(i+1),x,y+58,11.8,'#35386B')
+ mid(q().words[i],x,y+31,/*WAS 17.6,navy,700,108*/19,navy,700,110/*NOW*/);
+ box(c,/*WAS x-15,y+49,30,19*/x-16,y+48,32,24/*NOW*/,7,selected?'#FFFFFF99':'#E6E6F8');
+ mid(String(i+1),x,/*WAS y+58,11.8*/y+60,19/*NOW*/,'#35386B')
 }
 function draw(now,dt){
  t=now;
@@ -173,7 +176,7 @@ function draw(now,dt){
  if(limit()){a=penalty?'Try another word.':'No rush. Try this clue.';b=q().hint}
  if(ok){a=r===3?'Likely doesn’t mean certain.':'Boost!   +'+(limit()?5:10)+' XP';b=q().why}
  mid(a,216,689,21.5,ok?mint:limit()?solar:white,700,395,'Fraunces',-.35);
- mid(b,216,723,15.3,mist,400,394)
+ /*WAS mid(b,216,723,15.3,mist,400,394)*/api.lines(b,216,729,19,mist,400,394)/*NOW*/
 }
-function hintText(){const a=q();return a.a+' '+a.b+'. Pick the likely next word.'+(limit()?' '+a.hint:'')}
+function hintText(){const a=q();return a.a+' '+a.b+/*HOST+*/' …'+/*+HOST*/'. Pick the likely next word.'+(limit()?' '+a.hint:'')}
 return {draw,tap,controls,demo,hintText}

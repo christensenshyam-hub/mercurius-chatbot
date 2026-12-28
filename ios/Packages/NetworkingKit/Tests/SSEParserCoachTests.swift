@@ -243,6 +243,16 @@ struct ChatRequestCoachBodyTests {
         #expect(json["capabilities"] as? [String] == ClientCapabilities.current)
     }
 
+    @Test("A reply shown as Luna's or Mars's says so with one token and nothing else",
+          arguments: [(\ChatRequestOptions.showsLuna, "luna_v1"), (\ChatRequestOptions.showsMars, "mars_v1")])
+    func castBody(_ shows: WritableKeyPath<ChatRequestOptions, Bool> & Sendable, _ token: String) throws {
+        var options = ChatRequestOptions(requestId: "req-12345678")
+        options[keyPath: shows] = true
+        let json = try body(options)
+        #expect(Set(json.keys) == ["messages", "sessionId", "responseMode", "capabilities"])
+        #expect(json["capabilities"] as? [String] == ClientCapabilities.current + [token])
+    }
+
     @Test("With coach_v1: capability, request id, tutoring, directive and a card reply")
     func coachBody() throws {
         let reply = CoachReplyPayload(messageId: "m17", cardId: "c17", turn: 0, submissionId: "sub-1",
@@ -264,7 +274,7 @@ struct ChatRequestCoachBodyTests {
 
     @Test("Capability tokens stay within the server's limits")
     func capabilityTokens() {
-        let tokens = ClientCapabilities.tokens(coach: true)
+        let tokens = ClientCapabilities.tokens(coach: true, luna: true, mars: true)
         #expect(tokens.count <= 16)
         for token in tokens {
             #expect(token.count <= 32)

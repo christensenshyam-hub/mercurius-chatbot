@@ -143,16 +143,16 @@ function draw(t,dt){
  box(c,17,451,398,23,11,'#271E46');
  c.save();c.translate(0,14*(1-S(d,0,.36)));
  if(!res){
-  mid(scene[0],216,482,24,cream,700,380,'Fraunces',-.6);
-  mid(scene[1],216,518,17,cream,500,380);mid(scene[2],216,541,17,cream,500,380);
-  mid(scene[3],216,564,15.7,pink,700,385);
+  mid(scene[0],216,/*WAS 482*/480/*NOW*/,24,cream,700,380,'Fraunces',-.6);
+  mid(scene[1],216,/*WAS 518,17*/511,19/*NOW*/,cream,500,380);mid(scene[2],216,/*WAS 541,17*/533,19/*NOW*/,cream,500,380);
+  mid(scene[3],216,/*WAS 564,15.7*/558,19/*NOW*/,pink,700,385);
   for(let i=0;i<2;i++){
    let y=580+83*i,accent=i?pink:sky;
    box(c,25,y+4,382,64,17,'#0F112D');box(c,25,y,382,64,17,lin(c,25,y,25,y+64,i?'#4D2D53':'#22395A',i?'#412448':'#233153'),accent,1.8);
-   box(c,41,y+16,33,32,10,accent);mid(i?'B':'A',57.5,y+32,16,navy);text(scene[i+4][0],88,y+32,16.8,cream,700,'left',300)
+   box(c,41,y+16,33,32,10,accent);mid(i?'B':'A',57.5,y+32,/*WAS 16*/19/*NOW*/,navy);/*WAS text(scene[i+4][0],88,y+32,16.8,cream,700,'left',300)*/api.lines(scene[i+4][0],88,y+32,19,cream,700,308,'left')/*NOW*/
   }
  }else{
-  mid('BROADCAST COMPLETE',216,516,12,sky,700,389,'Inter',1.8);
+  mid('BROADCAST COMPLETE',216,516,/*WAS 12*/19/*NOW*/,sky,700,389,'Inter',1.8);
   mid(res[1],216,565,30,won?cream:pink,700,380,'Fraunces',-.65);
   mid(res[2],216,616,19.6,cream,500,377);mid(res[3],216,644,19.6,cream,500,377);
   for(let j=0;j<26;j++){let h=4+18*(.54+.4*sin(j*.68+t*7));box(c,115+j*8,700-h*.5,4,h,2,j%2?sky:pink)}

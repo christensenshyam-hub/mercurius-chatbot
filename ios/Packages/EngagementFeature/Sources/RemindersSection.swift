@@ -80,7 +80,11 @@ public struct RemindersSection: View {
     /// The words on the switches.
     enum Copy {
         static let weeklyTitle = "Weekly nudges (Wed & Sun)"
+        #if os(macOS)
         static let weeklyDetail = "Sunday at 6 PM and Wednesday at 7 PM. None once you've done two lessons that week."
+        #else
+        static let weeklyDetail = "Wednesday 7 PM and Sunday 6 PM. None after two lessons that week."
+        #endif
         static let dailyTitle = "Daily streak reminder"
         static let dailyDetail = "Only while you have a streak going."
         static let plainTitle = "Remind me to practice"

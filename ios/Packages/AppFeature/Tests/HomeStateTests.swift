@@ -165,7 +165,7 @@ struct HomeStateTests {
     @Test("A live streak leads the greeting, then the next stop's line; a 1-day streak doesn't")
     func streakGreeting() {
         #expect(build(makeStore(), streak: 4).greeting(hour: 9)
-                == "Day 4 — let's keep your streak alive! Your first lesson is ready when you are.")
+                == "Day 4 of your streak. Your first lesson is ready when you are.")
         #expect(build(makeStore(), streak: 1).greeting(hour: 9).hasPrefix("Good morning!"))
         #expect(build(makeStore(), streak: -3).streak == 0)
     }
@@ -175,13 +175,13 @@ struct HomeStateTests {
         let store = makeStore()
         store.markOpened(unit1.lessons[0].id)
         #expect(build(store, streak: 6).greeting(hour: 15)
-                == "Day 6 — let's keep your streak alive! Let's pick up “\(unit1.lessons[0].title)”.")
+                == "Day 6 of your streak. Let's pick up “\(unit1.lessons[0].title)”.")
 
         let goalMet = makeStore()
         goalMet.markCompleted(unit1.lessons[0].id)
         goalMet.markCompleted(unit1.lessons[1].id)
         #expect(build(goalMet, streak: 3).greeting(hour: 19)
-                == "Day 3 — let's keep your streak alive! This week's goal is done — anything more is a bonus.")
+                == "Day 3 of your streak. This week's goal is done — anything more is a bonus.")
 
         let finished = makeStore()
         for unit in MercuriusCurriculum.units {
@@ -189,7 +189,7 @@ struct HomeStateTests {
             finished.markUnitMastered(unit.id)
         }
         #expect(build(finished, streak: 9).greeting(hour: 9)
-                == "Day 9 — let's keep your streak alive! You've finished the whole path. Chat with me any time to go deeper.")
+                == "Day 9 of your streak. You've finished the whole path. Chat with me any time to go deeper.")
         // Without a streak every line reads exactly as before.
         #expect(build(store).greeting(hour: 15) == "Welcome back! Let's pick up “\(unit1.lessons[0].title)”.")
     }
@@ -336,7 +336,7 @@ struct HomeStateTests {
         #expect(state.chatActionTitle == "Pick up your last chat")
         #expect(state.lastChatCaption == "“Why do chatbots make things up?”")
         #expect(state.chatActionAccessibilityLabel == "Pick up your last chat: Why do chatbots make things up?")
-        #expect(state.chatActionHint == "Reopens your last conversation with Merc")
+        #expect(state.chatActionHint == "Reopens your last conversation")
 
         let untitled = build(makeStore(), lastChat: HomeState.LastChat(id: UUID(), title: nil))
         #expect(untitled.chatActionTitle == "Pick up your last chat")
@@ -436,8 +436,10 @@ struct HomeShortScreenTests {
         #expect(HomeView.mercSize(compactHeight: false, accessibility: true) == 150)
         #expect(HomeView.mercSize(compactHeight: true, accessibility: false) == 120)
         #expect(HomeView.mercSize(compactHeight: true, accessibility: true) == 120)
-        // The Daily Debate card and a notice together: Merc gives up the room.
+        // The Daily Debate card, and a notice or a unit check with it: Merc
+        // gives up the room.
         #expect(HomeView.mercSize(compactHeight: false, accessibility: false, crowded: true) == 150)
+        #expect(HomeView.mercSize(compactHeight: false, accessibility: false, crowded: true, tight: true) == 120)
         #expect(HomeView.mercSize(compactHeight: true, accessibility: false, crowded: true) == 120)
     }
 }

@@ -138,6 +138,6 @@ struct GreetingBubbleTests {
 
         let five = HomeState.build(streak: 5, progress: store).greeting(hour: 15)
         #expect(bubble.follow(five, bubbleShown: true) == .crossfade)
-        #expect(bubble.shown == "Day 5 — let's keep your streak alive! Your next lesson is waiting.")
+        #expect(bubble.shown == "Day 5 of your streak. Your next lesson is waiting.")
     }
 }

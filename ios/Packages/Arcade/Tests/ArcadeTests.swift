@@ -109,6 +109,22 @@ struct ArcadeTests {
         #expect(session.startScript.contains("{muted:true,music:false}"))
     }
 
+    @Test("The page is told the student's section before it runs, and again if it starts over")
+    func sections() throws {
+        let session = ArcadeSession(start: .tokenRush, sections: ArcadeSections(now: ["u1_l2"], before: ["u1_l1"]),
+                                    isMuted: false, playsMusic: true)
+        func told() throws -> [String: [String]] {
+            let line = try #require(session.startScript.split(separator: "\n").first { $0.hasPrefix("window.arcadeStart.sections=") })
+            let json = line.dropFirst("window.arcadeStart.sections=".count).dropLast()
+            return try JSONDecoder().decode([String: [String]].self, from: Data(json.utf8))
+        }
+        #expect(session.startScript.contains("window.arcadeStart={muted:false,music:true};"))
+        #expect(try told() == ["now": ["u1_l2"], "before": ["u1_l1"]])
+        session.restart()
+        #expect(try told() == ["now": ["u1_l2"], "before": ["u1_l1"]])
+        #expect(!self.session().startScript.contains("sections"))
+    }
+
     @Test("A page that never opens anything counts as failed; one that did does not")
     func loading() {
         let silent = session()

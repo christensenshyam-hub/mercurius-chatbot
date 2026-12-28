@@ -14,6 +14,12 @@ const bank=[
  ['A graph shows a rise from 10 to 12. AI says it doubled. Your call?',['Check the numbers','Publish the AI summary'],0,'Doubling 10 would give 20.'],
  ['Which request gives a clearer audience?',['“Explain this better.”','“Explain it to a fifth grader.”'],1,'An audience helps set the difficulty.']
 ];
+/*HOST+*/
+// The round's five, in order: idx() starts at round*5, which is always row 0.
+{const deck=sectionDeck('battle-merc',api.round);if(deck){bank.splice(0,bank.length,...deck.map(({q,row,side})=>{
+ const [ask,right,wrong,why]=q||['Fill the gap: '+row[0]+' '+row[1]+' …',row[2],row[3],row[7]];
+ return [ask,side?[wrong,right]:[right,wrong],side,why]}))}}
+/*+HOST*/
 let t=0,step=0,player=0,rival=0,chosen=null,since=0,began=0,bell=-1,done=false;
 const idx=()=> (step+api.round*5)%bank.length;
 const rows=()=>bank[idx()];
@@ -76,7 +82,7 @@ function owl(x,y,winner,loss){
 }
 function counter(x,name,score,color){
  box(c,x-67,97,134,80,20,'#100F36A6','#FFFFFF30',1);
- mid(name,x,118,15.7,color,700);
+ mid(name,x,118,/*WAS 15.7*/19/*NOW*/,color,700);
  for(let j=0;j<3;j++){let a=x-33+33*j;el(c,a,149,11,11,'#121436');if(j<score){el(c,a,149,9,9,color);star(c,a,149,6,'#FFFDE6',0)}else{el(c,a,149,6.7,6.7,'#3C3766')}}
 }
 function draw(now,dt){
@@ -112,7 +118,7 @@ function draw(now,dt){
   let k=clamp((d-.12*i%0.2)/1.3);wrap(c,sin(PI*k),()=>el(c,(win?92:340)+sin(i*29)*100*k,323-300*k+320*k*k-70*k*cos(i*3),2.6,4.2,i%2?gold:aqua,i*50+t*123))
  }
  const banner=show?(win?'Your point!':chosen<0?'Time’s up. Merc scores!':'Merc scores!'):'First to three  ·  Beat the buzzer';
- mid(banner,216,418,16.3,show?(win?aqua:gold):gold,700,390);
+ mid(banner,216,418,/*WAS 16.3*/19/*NOW*/,show?(win?aqua:gold):gold,700,390);
  const q=s.split(' ');let best=1;
  for(let i=1;i<q.length;i++){if(Math.abs(q.slice(0,i).join(' ').length-s.length/2)<Math.abs(q.slice(0,best).join(' ').length-s.length/2))best=i}
  const l=s.length<35?[s]:[q.slice(0,best).join(' '),q.slice(best).join(' ')];
@@ -121,10 +127,10 @@ function draw(now,dt){
   const y=538+78*i,correct=show&&i===k,miss=show&&chosen===i&&!correct;
   box(c,23,y+4,386,63,17,'#080F2D');box(c,23,y,386,63,17,correct?'#125448':miss?'#713653':'#252D58',correct?aqua:miss?pink:'#5365A8',1.6);
   el(c,53,y+31.5,15,15,correct?aqua:miss?pink:'#414F8C');
-  mid(correct?'✓':miss?'×':i===0?'A':'B',53,y+31.4,16,correct||miss?dark:milk);
-  text(v,82,y+31,17.2,milk,700,'left',310)
+  mid(correct?'✓':miss?'×':i===0?'A':'B',53,y+31.4,/*WAS 16*/19/*NOW*/,correct||miss?dark:milk);
+  /*WAS text(v,82,y+31,17.2,milk,700,'left',310)*/api.lines(v,82,y+31,19,milk,700,310,'left')/*NOW*/
  });
- mid(show?why:'Answer before time runs out or Merc scores.',216,717,15,show?milk:pale,show?700:400,387)
+ /*WAS mid*/api.lines/*NOW*/(show?why:'Answer before time runs out or Merc scores.',216,/*WAS 717,15*/723,19/*NOW*/,show?milk:pale,show?700:400,387)
 }
 function hintText(){return rows()[0]+(chosen===null?' First to three. Answer in eight seconds.':' '+rows()[3])}
 return {draw,tap,controls,demo,hintText};

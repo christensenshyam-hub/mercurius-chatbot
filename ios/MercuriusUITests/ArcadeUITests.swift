@@ -1,7 +1,9 @@
 import XCTest
 
 /// The Arcade in the real web view: every game played to its end by tapping,
-/// from the learning path and from a lesson, and back.
+/// from the learning path and from a lesson, and back. Two lessons count as
+/// done, so Catch Merc, Prompt Builder, Token Rush and Battle Merc ask about
+/// the third (`u1_l3` in ios/games/arcade/source/questions.json).
 final class ArcadeUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
@@ -64,13 +66,13 @@ final class ArcadeUITests: XCTestCase {
     }
 
     @MainActor func testCatchMercAndPromptBuilder() {
-        play([("Catch Merc", ["10-second sprint", "Jump up to A storm", "Jump up to Three points", "Jump down to Overtime", "Jump up to Novels"], "40 XP"),
-              ("Prompt Builder", ["Quiz me", "on ionic bonds.", "Let me try first.", "Electrons"], "40 of 40 XP")])
+        play([("Catch Merc", ["10-second sprint", "Jump up to Frozen", "Jump up to Words", "Jump down to Magical", "Jump down to Rooms"], "40 XP"),
+              ("Prompt Builder", ["Quiz me", "on hallucination.", "Let me try first.", "wrong"], "40 of 40 XP")])
     }
 
     @MainActor func testBiasBusterAndTokenRush() {
         play([("Bias Buster", ["Dodge", "Catch", "Dodge", "Catch"], "40 of 40 XP"),
-              ("Token Rush", ["ball", "water", "wings", "wood"], "40 of 40 XP")])
+              ("Token Rush", ["wrong", "likely", "cases", "unverified"], "40 of 40 XP")])
     }
 
     @MainActor func testPrivacyPatrolAndFactDetective() {
@@ -80,7 +82,7 @@ final class ArcadeUITests: XCTestCase {
 
     @MainActor func testEthicsAdventureAndBattleMerc() {
         play([("Ethics Adventure", ["Ask Kai about an AI intro", "Make a separate live intro", "Say the intro is AI-generated"], "30 of 30 XP"),
-              ("Battle Merc", ["The original passage", "“Give one hint, then wait.”", "Your student ID"], "30 of 30 XP")])
+              ("Battle Merc", ["A hallucination", "wrong", "likely"], "30 of 30 XP")])
     }
 
     // The other routes: clocks run out, wrong answers, replays, no clock.
@@ -101,10 +103,10 @@ final class ArcadeUITests: XCTestCase {
     @MainActor func testCatchMercClockPracticeAndReplay() {
         let app = open("Catch Merc")
         tap(app, "Untimed practice")
-        expect(app, "Jump up to A storm", "practice never started")
+        expect(app, "Jump up to Frozen", "practice never started")
         Thread.sleep(forTimeInterval: 11.5)
         shot(app, "e-practice-after-11s")
-        for jump in ["Jump up to A storm", "Jump down to Overtime", "Jump up to Novels"] { tap(app, jump) }
+        for jump in ["Jump up to Frozen", "Jump down to Magical", "Jump down to Rooms"] { tap(app, jump) }
         expect(app, "Change mode", "practice never finished")
         shot(app, "f-practice-end")
         tap(app, "Play again")
@@ -128,11 +130,11 @@ final class ArcadeUITests: XCTestCase {
         shot(app, "h-lost-on-the-buzzer")
         tap(app, "Back to arcade")
         tap(app, "Token Rush")
-        expect(app, "ball", "no first sentence")
+        expect(app, "wrong", "no first sentence")
         Thread.sleep(forTimeInterval: 8.5)
         shot(app, "i-token-clue")
-        tap(app, "ball")
-        expect(app, "water", "the clue didn't lead on")
+        tap(app, "wrong")
+        expect(app, "likely", "the clue didn't lead on")
     }
 
     /// A wrong answer says why, then the game goes on.
@@ -152,7 +154,7 @@ final class ArcadeUITests: XCTestCase {
         tap(app, "Pause")
         tap(app, "Back to arcade")
         tap(app, "Battle Merc")
-        for wrong in ["How confident it sounds", "“Write my whole solution.”"] { tap(app, wrong) }
+        for wrong in ["A network timeout", "frozen"] { tap(app, wrong) }
         Thread.sleep(forTimeInterval: 1.2)
         shot(app, "l-battle-wrong")
         expect(app, "Play again", "Battle Merc never finished", timeout: 50)

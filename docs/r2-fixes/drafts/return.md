@@ -76,9 +76,9 @@ crisis card itself does not depend on it.
 
 | Claim | What makes it true |
 |---|---|
-| "One new question each. Answer it on your own and it counts as the review." | `StudyLauncher.review` starts one generated question; `SkillEvidence` counts only a first answer without a hint or a shown solution |
-| "At most one a day, and only when a review is ready." | `ReviewReminderPlanner`, `ReviewReminderLog`; `ReviewPlanModelTests.neverQuiet` runs weeks of random use against a fake notification center |
-| "Never between 9 PM and 7 AM, or from 8 AM to 3 PM on weekdays." | `ReviewReminder.init` refuses such a time. Every weekday counts as a school day: the app knows no holidays |
+| "One new question each. Answer it on your own." | `StudyLauncher.review` starts one generated question; `SkillEvidence` counts only a first answer without a hint or a shown solution |
+| "At most one a day, only when a review is ready." | `ReviewReminderPlanner`, `ReviewReminderLog`; `ReviewPlanModelTests.neverQuiet` runs weeks of random use against a fake notification center |
+| "Never 9 PM to 7 AM, or 8 AM to 3 PM on weekdays." | `ReviewReminder.init` refuses such a time. Every weekday counts as a school day: the app knows no holidays |
 | "Ready now: …", "Next up: …" and "Check due" in Progress | `LoopProgress` reads the saved dates (`ReviewPlanModel.tests`), the same as Study's list and the reminders. "Review done" does too (`StudyLoopStore.tests`) |
 | "The reminder doesn't name your topics." | `ReviewReminder.title` and `.body` are fixed: "Merc", "A short review is ready whenever you'd like it." |
 | "A test date you set, and the time you pick for reminders, are kept on this device and never sent to us." (Privacy choices) | `ReviewPlanFile`, a file on the device; no request carries it. A count, "a test date was set", goes out without the date or subject, if counts are on |

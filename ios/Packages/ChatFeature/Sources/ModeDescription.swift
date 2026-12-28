@@ -49,7 +49,7 @@ extension ModeDescription {
         .debate: ModeDescription(
             mode: .debate,
             title: "Debate",
-            purpose: "Mercurius argues back. You take a side, it pushes the other.",
+            purpose: "Mars argues back. You take a side, he pushes the other.",
             whenToUse: "Use this when you want to stress-test an argument or practice defending a position.",
             example: "AI will take all our jobs — change my mind.",
             footnote: nil
@@ -57,7 +57,7 @@ extension ModeDescription {
         .discussion: ModeDescription(
             mode: .discussion,
             title: "Discussion",
-            purpose: "Mercurius treats you as an intellectual peer — exploring ideas together, not teaching you.",
+            purpose: "Luna treats you as an intellectual peer — exploring ideas together, not teaching you.",
             whenToUse: "Use this when you want a thoughtful conversation, not a lecture.",
             example: "What does it mean for a machine to 'understand' something?",
             footnote: nil

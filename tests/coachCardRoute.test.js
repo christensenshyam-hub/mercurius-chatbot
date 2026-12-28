@@ -247,7 +247,7 @@ describe('the answer call', () => {
     const [mine, theirs] = [sid(), sid()];
     await stream(servers.main, payload(mine, ask()));
     await stream(servers.main, { ...payload(theirs, ask()), tutoring: 'guide_first' });
-    const pick = (r) => [r.call_type, r.model, r.effort, r.thinking, /^answer-1\./.test(r.prompt_version)];
+    const pick = (r) => [r.call_type, r.model, r.effort, r.thinking, /^answer-2\./.test(r.prompt_version)];
     assert.deepEqual(pick((await ledger(servers.main, mine, 2))[0]), ['answer', 'claude-sonnet-5-5', 'medium', 'between_tools', true]);
     assert.deepEqual(pick((await ledger(servers.main, theirs, 1))[0]), ['answer', 'claude-sonnet-4-6', null, 'default', false]);
   });

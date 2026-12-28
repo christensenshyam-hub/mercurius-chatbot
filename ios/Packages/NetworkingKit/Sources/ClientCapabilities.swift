@@ -27,9 +27,16 @@ public enum ClientCapabilities {
     /// app with it off is answered exactly as before.
     public static let coachV1 = "coach_v1"
 
+    /// luna_v1: this reply is shown as Luna's (a Discussion), and mars_v1: as
+    /// Mars's (a Debate). Declared per request, so the model has a name only
+    /// where the student sees it; a server that doesn't know the token
+    /// ignores it.
+    public static let lunaV1 = "luna_v1"
+    public static let marsV1 = "mars_v1"
+
     /// The tokens for one chat request.
-    public static func tokens(coach: Bool) -> [String] {
-        coach ? current + [coachV1] : current
+    public static func tokens(coach: Bool, luna: Bool = false, mars: Bool = false) -> [String] {
+        current + (coach ? [coachV1] : []) + (luna ? [lunaV1] : []) + (mars ? [marsV1] : [])
     }
 
     /// This build's platform token.

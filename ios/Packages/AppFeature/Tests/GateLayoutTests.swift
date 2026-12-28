@@ -116,4 +116,11 @@ struct GateCopyTests {
         #expect(!DisclosureStep.pinsConsentToggle(at: .accessibility5))
     }
 
+    @Test("The age question and the under-13 stop keep their size; the agreement raises its own words where they fit")
+    func gateTextSteps() {
+        for step in OnboardingFlow.Step.allCases {
+            let keepsSize = [.welcome, .age, .underThirteen].contains(step)
+            #expect(OnboardingFlow.textSteps(for: step) == (keepsSize ? 0 : step == .path ? 2 : 1), "\(step)")
+        }
+    }
 }

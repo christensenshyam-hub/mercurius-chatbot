@@ -81,7 +81,7 @@ describe('what each route writes', () => {
     assert.equal(card.trace_id, row.trace_id);
     assert.ok(row.max_tokens > 0 && row.ttft_ms >= 0 && row.first_event_ms <= row.ttft_ms);
     assert.ok(row.first_token_ms != null, 'the student-side time is still there');
-    assert.match(row.prompt_version, /^answer-1\.[0-9a-f]{8}$/);
+    assert.match(row.prompt_version, /^answer-2\.[0-9a-f]{8}$/);
     assert.match(card.prompt_version, /^card-5\.[0-9a-f]{8}$/);
     assert.match(row.device_hash, /^[0-9a-f]{16}$/);
   });

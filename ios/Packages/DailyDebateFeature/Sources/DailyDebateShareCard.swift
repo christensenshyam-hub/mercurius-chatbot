@@ -8,13 +8,15 @@ import AppKit
 #endif
 
 /// The picture a student can share after a Daily Debate: a 4:5 card (540×675
-/// pt, rendered at 2x → 1080×1350 px), the `LessonShareCard` pattern.
+/// pt, rendered at 2x → 1080×1350 px), the website's own (`paintCard` in its
+/// `marketing/debate.js`), line for line.
 ///
-/// It shows the number, the tiles, the score, the debate streak, a still
-/// celebrating Merc and the short link: never the topic, the side or a word
-/// the student wrote. Everything is pinned so the PNG is the same on every
-/// device: fixed colours (adaptive tokens resolve against the renderer's
-/// traits, not the app's), the fixed tile colours, the rounded system face.
+/// It shows the number, the tiles, the score, the debate streak, Mars
+/// cheering (still, and the same for every score) and the short link: never
+/// the topic, the side or a word the student wrote. Everything is pinned so
+/// the PNG is the same on every device: fixed colours (adaptive tokens
+/// resolve against the renderer's traits, not the app's), the fixed tile
+/// colours, the system serif where the website has its own.
 struct DailyDebateShareCard: View {
     static let pointSize = CGSize(width: 540, height: 675)
     static let renderScale: CGFloat = 2
@@ -24,61 +26,64 @@ struct DailyDebateShareCard: View {
     let score: Int
     let streak: Int
 
-    private static let ink = Color.white
-    /// The panel behind the tiles: Night's dark surface, fixed (the tile
-    /// contrast test checks the fills against it).
-    private static let panel = Color(red: 0x12 / 255, green: 0x16 / 255, blue: 0x41 / 255)
-
     var body: some View {
-        ZStack {
-            Rectangle().fill(BrandGradient.merc)
-
-            VStack(spacing: 0) {
-                Text("DAILY DEBATE #\(number)")
-                    .font(.system(size: 21, weight: .heavy, design: .rounded))
-                    .tracking(3)
-                    .foregroundStyle(Self.ink.opacity(0.92))
-                    .padding(.top, 48)
-
-                ZStack {
-                    Circle()
-                        .fill(Self.ink.opacity(0.14))
-                        .frame(width: 200, height: 200)
-                    Merc(state: .celebrate, size: 170, ambient: false)
-                        .offset(y: 4)
+        ZStack(alignment: .top) {
+            FaceOff.night
+            Circle()
+                .fill(RadialGradient(stops: Self.glow, center: .center, startRadius: 0, endRadius: 210))
+                .frame(width: 420, height: 420)
+                .position(x: 270, y: 150)
+            Circle()
+                .stroke(FaceOff.hex(0x1C2A66), lineWidth: 1.5)
+                .frame(width: 380, height: 380)
+                .position(x: 570, y: -30)
+            // His picture is 230 by 320 with air around him: 0.635 of it.
+            CastPicture(.mars, .debate(.finish), visible: 280 * 0.635)
+                .position(x: 270, y: 20 + 304 * 0.635 - 140 * 0.635)
+            line(Text("Mercurius \(DailyDebateCopy.name)").font(.system(size: 32, weight: .bold, design: .serif))
+                .foregroundStyle(FaceOff.ink), baseline: 250)
+            line(Text("#\(number)").font(.system(size: 32, weight: .semibold, design: .serif).italic())
+                .foregroundStyle(FaceOff.periwinkle), baseline: 290)
+            HStack(spacing: 12) {
+                ForEach(Array(tiles.enumerated()), id: \.offset) { _, tile in
+                    RoundedRectangle(cornerRadius: 13)
+                        .fill(DebateTilePalette.fill(tile.kind))
+                        .overlay {
+                            ShareMark(kind: tile.kind)
+                                .stroke(DebateTilePalette.ink, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                        }
+                        .frame(width: 75, height: 75)
                 }
-                .padding(.top, 18)
-
-                VStack(spacing: 18) {
-                    DebateTileRow(tiles.kinds, size: 62, spacing: 12)
-                    Text("\(score)/100")
-                        .font(.system(size: 56, weight: .black, design: .rounded))
-                        .foregroundStyle(Self.ink)
-                    if streak > 0 {
-                        Text("🔥 \(DailyDebateCopy.streak(streak))")
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
-                            .foregroundStyle(Self.ink.opacity(0.9))
-                    }
-                }
-                .padding(.vertical, 26)
-                .padding(.horizontal, 30)
-                .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Self.panel))
-                .padding(.top, 18)
-
-                Spacer(minLength: 12)
-
-                Text("trymercurius.com/get")
-                    .font(.system(size: 19, weight: .heavy, design: .rounded))
-                    .foregroundStyle(BrandColor.mercViolet)
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 11)
-                    .background(Capsule().fill(Self.ink))
-                    .padding(.bottom, 40)
             }
+            .padding(.top, 325)
+            line(Text("\(score)").font(.system(size: 75, weight: .bold, design: .serif)).foregroundStyle(FaceOff.ink)
+                + Text(DailyDebateCopy.scoreOf).font(.system(size: 32, weight: .semibold, design: .serif))
+                .foregroundStyle(FaceOff.ink2), baseline: 505)
+            if streak > 0 {
+                line(Text(DailyDebateCopy.debateStreak(streak)).font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(FaceOff.gold), baseline: 550)
+            }
+            line(Text("trymercurius.com/get").font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(FaceOff.ink2), baseline: 625)
         }
         .frame(width: Self.pointSize.width, height: Self.pointSize.height)
+        .clipped()
         .environment(\.colorScheme, .dark)
         .environment(\.dynamicTypeSize, .large)
+    }
+
+    /// The website's light: orange at 0.45 to red at 0.12, then to nothing. Its
+    /// canvas mixes a colour and its opacity apart where SwiftUI mixes them
+    /// together (browner), so the steps between are written out.
+    private static let glow: [Gradient.Stop] = (0...20).map { step in
+        let place = Double(step) / 20, mix = min(place / 0.6, 1)
+        let color = Color(red: (255 - 49 * mix) / 255, green: (106 - 77 * mix) / 255, blue: (61 + 24 * mix) / 255)
+        return .init(color: color.opacity(place < 0.6 ? 0.45 - 0.33 * mix : 0.3 * (1 - place)), location: place)
+    }
+
+    /// A centred line of words standing on `baseline`.
+    private func line(_ text: Text, baseline: CGFloat) -> some View {
+        text.alignmentGuide(.top) { $0[.firstTextBaseline] - baseline }
     }
 
     // MARK: - Rendering
@@ -111,6 +116,24 @@ struct DailyDebateShareCard: View {
         #else
         return nil
         #endif
+    }
+}
+
+/// The website's marks, stroke for stroke: a check, a dash, a cross.
+private struct ShareMark: Shape {
+    let kind: DebateTileKind
+
+    func path(in rect: CGRect) -> Path {
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.midX + x, y: rect.midY + y) }
+        return Path { path in
+            switch kind {
+            case .green: path.addLines([at(-18, 1.5), at(-5.5, 14), at(20, -13)])
+            case .yellow: path.addLines([at(-17, 0), at(17, 0)])
+            case .gray:
+                path.addLines([at(-12, -12), at(12, 12)])
+                path.addLines([at(12, -12), at(-12, 12)])
+            }
+        }
     }
 }
 

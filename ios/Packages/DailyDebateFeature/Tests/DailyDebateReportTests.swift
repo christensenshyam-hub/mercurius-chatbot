@@ -3,7 +3,7 @@ import Foundation
 import NetworkingKit
 @testable import DailyDebateFeature
 
-/// "Report response" on Merc's lines (App Store Guideline 1.2).
+/// "Report response" on Mars's lines (App Store Guideline 1.2).
 @MainActor
 @Suite("Reporting a line in Daily Debate")
 struct DailyDebateReportTests {

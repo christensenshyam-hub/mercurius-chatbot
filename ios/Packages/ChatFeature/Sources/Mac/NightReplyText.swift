@@ -2,6 +2,7 @@
 import Foundation
 import AppKit
 import CoreGraphics
+import DesignSystem
 import NetworkingKit
 
 // Night Studio on the Mac (SPEC.md §5.3–§5.4): how Merc's reply text is read
@@ -876,7 +877,8 @@ enum NightCheckKeys {
 
 // MARK: - Who the tutor is
 
-/// The tutor is Merc on every Mac screen; "Mercurius" is the app's name only
+/// The tutor is Merc on every Mac screen but a Discussion, which is Luna's,
+/// and a Debate, which is Mars's; "Mercurius" is the app's name only
 /// (the window title, Settings, the consent text). The iPhone's shared
 /// strings that call the tutor "Mercurius" are overridden here, for the Mac
 /// only (`ModeDescription` itself is unchanged).
@@ -885,19 +887,21 @@ public enum NightModeCopy {
     public static func purpose(_ mode: ChatMode) -> String {
         switch mode {
         case .socratic: return "Merc asks questions back instead of handing you the answer."
-        case .debate: return "Merc argues back. You take a side, he pushes the other."
-        case .discussion: return "Merc treats you as an intellectual peer — exploring ideas together, not teaching you."
+        case .debate: return "Mars argues back. You take a side, he pushes the other."
+        case .discussion: return "Luna treats you as an intellectual peer — exploring ideas together, not teaching you."
         }
     }
 
     /// The free chat's composer: "Ask Merc…", or "Your answer…" when Merc's
     /// latest reply ends on the Your turn card.
-    static let askPlaceholder = "Ask Merc…"
+    static func askPlaceholder(_ host: CastMember) -> String { "Ask \(host.name)…" }
     static let answerPlaceholder = "Your answer…"
 
-    static func chatPlaceholder(messages: [ChatMessage], mode: ChatMode) -> String {
-        NightYourTurn.latestReplyAsks(messages, mode: mode) ? answerPlaceholder : askPlaceholder
+    static func chatPlaceholder(messages: [ChatMessage], mode: ChatMode, host: CastMember = .merc) -> String {
+        NightYourTurn.latestReplyAsks(messages, mode: mode) ? answerPlaceholder : askPlaceholder(host)
     }
+
+    static func explainMoreHelp(_ host: CastMember) -> String { "Ask \(host.name) to go deeper on the last answer (⇧⌘E)" }
 }
 
 // MARK: - Copy
@@ -948,23 +952,27 @@ enum NightReplyCopy {
     static let checkPlaceholder = "Or answer in your own words…"
 
     // Sources
-    static let sourceCitedBy = "Cited by Merc"
-    static func sourceCaption(domain: String?) -> String {
-        domain.map { "\(sourceCitedBy) · \($0)" } ?? sourceCitedBy
+    static func sourceCaption(domain: String?, by speaker: CastMember = .merc) -> String {
+        let cited = "Cited by \(speaker.name)"
+        return domain.map { "\(cited) · \($0)" } ?? cited
     }
-    static let sourceHelp = "Merc picked this source. Open it and check that it says what Merc says."
-    static let sourceInertHelp = "Merc named this source without an address to open."
-    static func sourceAccessibility(_ source: NightSource, opens: Bool) -> String {
+    static func sourceHelp(by speaker: CastMember = .merc) -> String {
+        "\(speaker.name) picked this source. Open it and check that it says what \(speaker.name) says."
+    }
+    static func sourceInertHelp(by speaker: CastMember = .merc) -> String {
+        "\(speaker.name) named this source without an address to open."
+    }
+    static func sourceAccessibility(_ source: NightSource, opens: Bool, by speaker: CastMember = .merc) -> String {
         let place = source.domain.map { ", \($0)" } ?? ""
         let title = source.label.isEmpty ? "" : source.label
         let opening = opens ? " Opens in your browser." : ""
-        return "Source Merc cited: \(title.isEmpty ? (source.domain ?? "") : title + place).\(opening)"
+        return "Source \(speaker.name) cited: \(title.isEmpty ? (source.domain ?? "") : title + place).\(opening)"
     }
 
     // Who is speaking
-    static let merc = "Merc"
-    static let aiTutor = "AI tutor"
-    static let mercAccessibility = "Merc, AI tutor."
+    /// Luna is no tutor: she talks a question through.
+    static func role(_ speaker: CastMember) -> String { speaker == .luna ? "AI guide" : "AI tutor" }
+    static func speakerAccessibility(_ speaker: CastMember) -> String { "\(speaker.name), \(role(speaker))." }
     static func studentAccessibility(_ text: String) -> String { "You: \(text)" }
 }
 #endif

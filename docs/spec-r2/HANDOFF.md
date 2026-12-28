@@ -29,7 +29,8 @@ evidence of real-model accuracy, card quality or speed.
 2. "Got it" opens **Ask** ("What are you working on? Type a question or snap a photo. I'll give you the
    answer, then ask one quick question about how it works.") with one tappable example. No course choice,
    no reminders prompt. The tab bar is **Ask · Study · Progress · Learn AI**.
-3. A question (typed or photographed) gets the **answer first**, then one "Merc asks" card under it:
+3. A question (typed or photographed) gets the **answer first** (a problem with several steps of working
+   shows the working and ends on the bold result, since 2026-12-28), then one "Merc asks" card under it:
    a short reasoning question with 2–4 choices, "I'm not sure", "Show steps", "Explain simply",
    "Practice this" and "Move on". Nothing has to be tapped: the composer is always free, and the next
    question just works. Ignoring a card costs nothing and is never counted as a failure.
@@ -69,8 +70,9 @@ path.
 
 Server (`server.js` is the Railway service; the key is used only through `lib/claudeCall.js`):
 - `lib/coach/` — `config.js` (switch + `GET /api/coach/config`), `routing.js` + `intent.js` (which turns
-  get a card), `prompt.js` (answer-first prompt built from today's prompt by exact swaps; Guide me first
-  and old clients are byte-identical to 398206b, pinned by `tests/specR2PromptGolden.test.js`),
+  get a card), `prompt.js` (answer-first prompt built from today's prompt by exact swaps; the cached
+  prompts of Guide me first and old clients are byte-identical to 398206b, pinned by
+  `tests/specR2PromptGolden.test.js`; Guide me first also gets `lib/fitNote.js` after them),
   `cutStage.js` (cuts the card block out of the stream), `card.js` (strict validator), `token.js` (signed
   card state, no new tables), `frames.js` (follow-up decisions, metric labels), `outcome.js`, `dedupe.js`.
 - `lib/practice/` — item writing (keys sealed in a token), `grade.js` + `numeric.js` (deterministic
@@ -207,7 +209,8 @@ character counter.
   `HOMEWORK_THINKING`, `SESSION_PER_MIN` (default 10/min, shared by chat and practice: a fast student can
   meet a 429 inside a minute), `COACH_RETRY_MAX`. No new tables, no migration.
 - **Compatibility**: shipped 2.3.x apps, the web widget, `/app`, lessons, Basics, Debate, Discussion,
-  Quiz me, certificates: unchanged (old clients' prompts and frames are byte-identical to 398206b).
+  Quiz me, certificates: unchanged (old clients' cached prompts and frames are byte-identical to 398206b;
+  since 2026-12-28 their free chats get fewer of the per-turn writing reminders, `lib/homeworkGuard.js`).
 - **Data**: card replies are chat messages (90 days, already declared). Practice requests send skill
   labels, a typed topic and, for "Practice this", the student's question to the server and Anthropic; the
   server keeps no practice text (24 h in-memory duplicate guard, erased by Delete my data). Saved topics

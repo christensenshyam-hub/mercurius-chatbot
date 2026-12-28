@@ -12,14 +12,25 @@ Built against `docs/daily-debate/API.md`. The Mac (PR E) reuses everything in `D
 | Shared state, card states, countdown, game, screens, share | `DailyDebateFeature/Sources/*` |
 | Wiring | `AppEnvironment.dailyDebate`, `AppEntryView` (activation after consent, Home card, cover), `HomeView` (`dailyDebateCard` slot), `AppShellView` (Curriculum header entry, cover), `SettingsSheet` / `MacShellView` (reset) |
 
+## The screens
+
+They are the website's face-off (its `marketing/debate.html`, `.css` and `.js`), state for state: Mars's half and the student's, the board with the tiles over them, then the rounds before.
+
+- Colours are the website's, fixed (`FaceOff`), whoever has the app's theme. Sizes are the website's too, each growing with Dynamic Type; the system serif stands in for Fraunces.
+- `DebatePick` (a tap on a half picks it, Start sends it), `DebateBoard`, `DebatePlay` (a round), `DebateTurn` (bubbles, verdicts, earlier rounds), `DebateNote` (resting, full, restarting, come back tomorrow, not loaded), `DailyDebateResultView`, `DailyDebateShareCard`.
+- 900 points or wider the halves stand side by side; under that Mars's is on top. With the keyboard up only his head is there, on the board.
+- `DailyDebateCopy` has the website's words. A failed start stays on the picker with the side kept; a failed round keeps the argument in the box.
+- Left out on purpose: the website's "Get the app" buttons and its "Delete my data" link (the app has its own).
+
 ## Rules the client keeps
 
 - No request before consent (`AppEnvironment.dailyDebateMayLoad`); none under `-UITests` unless `-DailyDebateDemo`.
 - Hidden unless the server said `enabled: true` at least once (a dark feature never shows an error card). An `enabled: false` answer also clears the device copy.
 - The puzzle number, tiles, score and streak are the server's. The countdown is `nextInSec` counted on `ContinuousClock`, refetched at zero and on foreground.
-- A round that times out, hits `in_flight` or `restarting` is resent by itself (twice), then Retry. The draft stays until the server scores the round.
+- A round that times out, hits `in_flight` or `restarting` is resent by itself (twice), then the reason shows over the box and Send is the retry. The draft stays until the server scores the round.
 - Crisis shows the app's `CrisisSupportView`; under-13, the privacy notice and the round limit show the server's fixed copy.
 - Under 13 found mid-debate (founder decision D9, 2026-12-20): the game shows the server's under-13 `message` in place of the debate (the blocked screen, Close only; same copy), raises the app's under-13 stop (`AgeLock`, handed in as `DailyDebateAgeBlock`; the same as when it is said in chat, with no time limit) and forgets the debate's drafts and transcript on the device (`DailyDebateStore.forgetTranscript`; the tiles stay, as on the server, which deletes that debate's messages: API.md §5.3 on #151). The stop screen covers the whole app. While it is up, the card and the Curriculum entry are hidden, no Daily Debate request is sent, and a game opened anyway (a reminder, a link) shows the under-13 copy (`DailyDebateFailure.under13Fallback`). An under-13 age at the gate shuts Daily Debate the same way.
+- Everything Mars writes can be reported (App Store Guideline 1.2): long-press his opener, a rebuttal, a round's reason or a coaching line on the result, then "Report response" and a reason (`DailyDebateReport.swift`; the same reasons as VoiceOver actions). It is the chat's `POST /api/report`, with the argument the line answered, `surface: "chat"` and `mode: "daily_debate"`. The alert says "Reported" only once the server has answered.
 - Share text: `DailyDebateShare.text` takes only the number, tiles, score and streak.
 
 ## Driving it on the mock server (no model spend)

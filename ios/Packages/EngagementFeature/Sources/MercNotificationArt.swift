@@ -12,6 +12,9 @@ import AppKit
 /// draws, on a brand-gradient tile so the thumbnail reads as intentional
 /// artwork rather than a floating cutout. `ambient: false` pins the static
 /// baseline pose, so output is deterministic.
+///
+/// A Daily Debate reminder shows Mars instead, on his side of the game's own
+/// colour: he is the one who argues there.
 @MainActor
 enum MercNotificationArt {
 
@@ -19,23 +22,30 @@ enum MercNotificationArt {
     /// at 3x for banner crispness. The art is deterministic, so each tile is
     /// rendered once per process: reminders are re-planned on every app
     /// switch and after every reply.
-    static func pngData(for pose: ReminderPlanner.Pose, size: CGFloat = 220) -> Data? {
-        let key = TileKey(pose: pose, size: size)
+    static func pngData(for pose: ReminderPlanner.Pose, of host: CastMember = .merc, size: CGFloat = 220) -> Data? {
+        let key = TileKey(pose: pose, host: host, size: size)
         if let cached = renderedTiles[key] { return cached }
-        let data = render(pose, size: size)
+        let data = render(pose, of: host, size: size)
         if let data { renderedTiles[key] = data }
         return data
     }
 
+    /// Whose picture a reminder carries.
+    static func host(ofReminder id: String) -> CastMember {
+        id.hasPrefix(ReminderPlanner.debateIdPrefix) ? .mars : .merc
+    }
+
     private struct TileKey: Hashable {
         let pose: ReminderPlanner.Pose
+        let host: CastMember
         let size: CGFloat
     }
 
     private static var renderedTiles: [TileKey: Data] = [:]
 
-    private static func render(_ pose: ReminderPlanner.Pose, size: CGFloat) -> Data? {
-        let renderer = ImageRenderer(content: tile(for: pose, size: size))
+    private static func render(_ pose: ReminderPlanner.Pose, of host: CastMember, size: CGFloat) -> Data? {
+        let renderer = ImageRenderer(content: host == .mars ? AnyView(marsTile(for: pose, size: size))
+            : AnyView(tile(for: pose, size: size)))
         renderer.scale = 3
         #if os(iOS)
         return renderer.uiImage?.pngData()
@@ -66,6 +76,24 @@ enum MercNotificationArt {
                 .offset(y: size * 0.02)
         }
         .frame(width: size, height: size)
+    }
+
+    private static func marsTile(for pose: ReminderPlanner.Pose, size: CGFloat) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+                .fill(Color(red: 0x42 / 255, green: 0x16 / 255, blue: 0x2A / 255))
+            CastPicture(.mars, marsCue(for: pose), visible: size * 0.78)
+        }
+        .frame(width: size, height: size)
+    }
+
+    private static func marsCue(for pose: ReminderPlanner.Pose) -> CastCue {
+        switch pose {
+        case .thinking:          return .debate(.working)
+        case .happy, .celebrate: return .debate(.finish)
+        case .wave:              return .debate(.speaking)
+        case .sleep:             return .ready
+        }
     }
 
     private static func mercState(for pose: ReminderPlanner.Pose) -> MercState {

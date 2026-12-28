@@ -164,10 +164,10 @@ public struct SettingsView: View {
         }
     }
 
-    /// Spec R2: the explicit "Start new chats with" preference.
+    /// Spec R2: the explicit "New chats" preference.
     private var chatsSection: some View {
         Section {
-            Picker("Start new chats with", selection: $model.tutoringDefault) {
+            Picker("New chats", selection: $model.tutoringDefault) {
                 ForEach(TutoringStyle.allCases, id: \.self) { style in
                     Text(TutoringPreferenceStore.title(for: style)).tag(style)
                 }
@@ -222,8 +222,8 @@ public struct SettingsView: View {
     }
 
     static let tutoringFooter =
-        "Answer first: Merc gives the answer, then asks one quick question about how it works. "
-        + "Guide me first: Merc helps you work it out before showing the answer. "
+        "Answer first: the answer, then one quick question about it. "
+        + "Guide me first: help working it out before the answer. "
         + "To switch one chat, tap its mode at the top of that chat."
 
     @ViewBuilder
@@ -280,6 +280,11 @@ public struct SettingsView: View {
                 showDeleteConfirm = true
             } label: {
                 HStack {
+                    // The icon tells it from Mars's links, whose orange is
+                    // near this red.
+                    Image(systemName: "trash")
+                        .foregroundStyle(BrandColor.errorText)
+                        .accessibilityHidden(true)
                     Text("Delete my data & start over")
                         // The readable red: the system red on white is
                         // 3.57:1 (AUD-21). 6.5:1 light, 6.2:1 dark.

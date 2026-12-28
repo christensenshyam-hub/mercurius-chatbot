@@ -9,7 +9,8 @@ struct CastMappingTests {
         #expect(CastMember.performing(.general) == .merc)
         #expect(CastMember.performing(.evidence) == .mina)
         #expect(CastMember.performing(.debate) == .mars)
-        for task in [CastTask.general, .evidence, .debate] {
+        #expect(CastMember.performing(.discussion) == .luna)
+        for task in [CastTask.general, .evidence, .debate, .discussion] {
             #expect(CastMember.performing(task, showsHint: true) == .sol)
             #expect(CastMember.performing(task, showsHint: true, isQuiet: true) == .merc)
         }
@@ -17,7 +18,7 @@ struct CastMappingTests {
 
     @Test("A name and nothing after it")
     func names() {
-        #expect(CastMember.allCases.map(\.name) == ["Merc", "Mina", "Mars", "Sol"])
+        #expect(CastMember.allCases.map(\.name) == ["Merc", "Mina", "Mars", "Sol", "Luna"])
     }
 
     @Test("The outlines parse to closed shapes of the design's size")
@@ -30,7 +31,7 @@ struct CastMappingTests {
 @Suite("The cast: acting")
 struct CastActingTests {
     private static let cues: [CastCue] = [.ready, .act, .working, .speaking, .kind, .pleased]
-    private static let helpers: [CastMember] = [.mina, .mars, .sol]
+    private static let helpers: [CastMember] = [.mina, .mars, .sol, .luna]
 
     @Test("A gesture ends where listening begins, so its end is not a jump")
     func endsAtRest() {
@@ -65,9 +66,58 @@ struct CastActingTests {
         #expect(zip(sparks, sparks.dropFirst()).allSatisfy { $1.x >= $0.x && $1.y >= $0.y })
     }
 
+    /// LunaKit's `LunaPose.rest(for:)`: hand, tilt and eyes, for each picture
+    /// in its Poses.png. Its ponytail angles are drawn from -2.3.
+    @Test("Luna holds the design's six poses")
+    func lunaPoses() {
+        func holds(_ p: CastPose, _ hand: Double, _ tilt: Double, _ x: Double, _ y: Double, _ hair: Double) -> Bool {
+            zip([p.gesture, p.tilt, p.lookX, p.lookY, p.hair - 2.3], [hand, tilt, x, y, hair]).allSatisfy { abs($0 - $1) < 0.02 }
+        }
+        let still = { CastActing.still(.luna, $0).pose }
+        #expect(holds(still(.act), 0.19, 2, 0.25, 0, -2.3), "welcome")
+        #expect(holds(still(.ready), 0, 0, 0, 0, -2.3), "listening")
+        #expect(holds(still(.working), 0.5, -4, -1, 0.9, -3.8), "thinking")
+        #expect(holds(still(.speaking), 0.7, 6, 0.7, 0.1, -4.4), "replying")
+        #expect(holds(still(.kind), 0.36, 8, 0.25, 0, -3.4), "reflection")
+        #expect(holds(.still, 0, 0, 0, 0, -2.3), "history")
+    }
+
+    @Test("Luna takes every opinion alike: the same quiet reflection, and one smile, for hello")
+    func lunaIsNeutral() {
+        for t in stride(from: 0, to: 4, by: 0.05) {
+            #expect(CastActing.moment(.luna, .kind, t: t, now: t) == CastActing.moment(.luna, .pleased, t: t, now: t))
+            for cue in Self.cues where cue != .act { #expect(CastActing.moment(.luna, cue, t: t, now: t).pose.open == 0) }
+        }
+        #expect(CastActing.moment(.luna, .act, t: 0.42, now: 0).pose.open > 0.6)
+    }
+
+    @Test("Luna's lake is in the package")
+    func lake() throws {
+        let picture = try #require(LunaLake.picture)
+        #expect(picture.width == 1404 && picture.height == 1230)
+    }
+
+    @Test("Daily Debate's cues are Mars's alone, and no other cue makes anyone hop, lean, squash or guard")
+    func debateCues() {
+        for member in CastMember.allCases where member != .mars && member != .merc {
+            for beat in DebateBeat.allCases {
+                #expect(CastActing.still(member, .debate(beat)) == CastActing.still(member, .ready), "\(member) \(beat)")
+            }
+        }
+        for cue in Self.cues {
+            for t in stride(from: 0.0, to: 4, by: 0.1) {
+                let p = CastActing.moment(.mars, cue, t: t, now: t).pose
+                #expect([p.hop, p.lean, p.squash, p.guarding] == [0, 0, 0, 0], "\(cue) at \(t)")
+            }
+        }
+        // He takes a gray tile as kindly as in a chat: no smile bigger than
+        // for a green one.
+        #expect(CastActing.still(.mars, .debate(.gray)).pose.smile <= CastActing.still(.mars, .debate(.green)).pose.smile)
+    }
+
     @Test("Nobody grins at a miss")
     func missIsNotMocked() {
-        for member in Self.helpers where member != .sol {
+        for member in Self.helpers where member != .sol && member != .luna {
             let p = CastActing.moment(member, .kind, t: 1, now: 0).pose
             #expect(p.smile < 0.7 && p.open == 0 && p.joy == 0 && p.blink >= 0.2)
         }
@@ -118,7 +168,7 @@ struct CastActingTests {
 
     /// `CastView` stops drawing half a second after they are told to rest:
     /// what they show then is what stays.
-    @Test("Told to rest mid-gesture, they are at rest in half a second, eyes open", arguments: [CastMember.mina, .mars, .sol])
+    @Test("Told to rest mid-gesture, they are at rest in half a second, eyes open", arguments: [CastMember.mina, .mars, .sol, .luna])
     func rests(_ member: CastMember) {
         for tap in stride(from: 0.1, to: 6, by: 0.05) {
             let actor = CastActor()
@@ -227,15 +277,15 @@ struct CastStageTests {
         #expect(sol.frame(state, cast: turn(.merc, from: .sol, at: 1), map: next, now: 1.02, reduceMotion: false, lowPower: false).cast.isEmpty)
     }
 
-    @Test("Their size follows the event: 56 waiting, 46 speaking, on the ground of the place")
-    func sizes() throws {
+    @Test("Their size follows the event: 56 waiting, 46 speaking, on the ground of the place", arguments: [CastMember.mars, .luna])
+    func sizes(_ member: CastMember) throws {
         for (event, visible) in [(MercEvent.firstTokenWait, 56.0), (.streaming(tick: 1), 46)] {
             var state = MercMotionState(now: 0)
             _ = state.apply(event, MercContext(now: 0))
             let performer = MercPerformer()
             var last: CastFigure?
             for i in 0..<60 {
-                last = performer.frame(state, cast: turn(.mars, from: nil, at: 0), map: map(), now: Double(i) / 60, reduceMotion: false, lowPower: false).cast.first
+                last = performer.frame(state, cast: turn(member, from: nil, at: 0), map: map(), now: Double(i) / 60, reduceMotion: false, lowPower: false).cast.first
             }
             let f = try #require(last)
             #expect(abs(f.height - visible) < 0.1 && f.feet == 260 && f.x == 58)

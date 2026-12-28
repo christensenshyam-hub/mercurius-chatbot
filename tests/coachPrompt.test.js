@@ -42,6 +42,47 @@ describe('v2 answer-first variant', () => {
     assert.ok(v.includes('<example mode="ASK">'));
   });
 
+  // Change 3: "answer first" on every message, a thanks included, read like a form.
+  test('the reply fits the message: the new section comes first, and answer first is for a question with an answer', () => {
+    const rules = prompt.ANSWER_FIRST_RULES;
+    assert.ok(rules.startsWith('FIT THE REPLY TO THE MESSAGE\n'));
+    const fit = rules.slice(0, rules.indexOf('\n\nANSWER FIRST\n'));
+    for (const line of [
+      /^- Something with a clear answer .*: open with the answer in a sentence or two, then explain\./m,
+      /^- A follow-up on your last reply .*don't open with it again\..* no longer than the one it simplifies\.$/m,
+      /^- Feedback on their own writing: .*not a grade\..*the one change that would help most, and stop there/m,
+      /^- An opinion or an open question .*there is no correct result to lead with\./m,
+      /^- A thanks, a hello or a goodbye: one short, friendly line\./m,
+    ]) assert.match(fit, line);
+    // Everywhere else the prompt used to ask for the answer first on every reply.
+    assert.match(v, /\nASK:\nThe app's default\. Read what the message is, then fit the reply to it/);
+    assert.match(v, /\n6\. When the reply is finished, stop, with no question of your own/);
+    assert.match(v, /\n4\. Did the reply fit this message/);
+    assert.ok(!v.includes('Did I answer first'));
+    assert.ok(v.includes('<example mode="ASK_FOLLOW_UP">') && v.includes('<example mode="ASK_THANKS">'));
+    assert.match(prompt.noCardNote('greeting'), /One short, friendly line is enough/);
+    assert.doesNotMatch(prompt.noCardNote('greeting'), /as you normally would/);
+    assert.match(prompt.directNote('explain_simply'), /don't repeat the result first/);
+  });
+
+  // Real replies, 2026-12-28: with "answer first", 9 of 16 problems with several
+  // steps opened with a wrong number and 2 more broke off mid-line; with the
+  // working first, none of 18 did.
+  test('several steps of working: the working first and the bold result last; a simple one still opens with the answer', () => {
+    const rule = /^- A problem that takes several steps of working \([^)]*\): the working comes first, short, one step per line, and the result comes last, in bold\. .*A quick calculation or a simple equation still opens with the answer\.$/m;
+    assert.match(prompt.ANSWER_FIRST_RULES, rule);
+    assert.match(prompt.ANSWER_FIRST_RULES, /the answer, verdict or central claim comes first, .*\(a problem with several steps of working is the exception, above\)/);
+    assert.match(prompt.ANSWER_FIRST_RULES, /Never state a result before you have worked it out/);
+    // Said the same way wherever the shape is named: the model note and, with the flag off, the mode rules.
+    assert.match(prompt.answerFirstNotes(SONNET_55_NOTES), /An answer they asked for puts the result first, .*a problem with several steps of working puts the result last/);
+    assert.match(prompt.answerFirstQualityPrefix(), /the first line carries it, then one to three short sentences .* A problem with several steps of working goes the other way: the steps first, one per line, and the result on the last line\./);
+    assert.match(prompt.answerFirstQualityPrefix(), /When they asked for an answer, lead with it \(a problem with several steps of working shows the working first\)/);
+    // "Just the answer" is short, not guessed: 1 of 12 opened wrong before this line, 0 of 24 after.
+    assert.match(prompt.directNote('just_answer'), /at most one short line of reason\. When the answer takes several steps to work out, that line is the working and goes first, so the bold answer under it is worked out and not guessed\. Give exactly that now/);
+    // The simple example opens with its bold answer.
+    assert.match(v, /<example mode="ASK">\n[^\n]*\nAssistant: \*\*x = 7\*\*/);
+  });
+
   test('drops every withholding rule it replaces', () => {
     for (const phrase of WITHHOLDING) assert.ok(!v.includes(phrase), phrase);
     assert.ok(!v.includes(STUDENT_WORK_RULES));

@@ -137,7 +137,7 @@ struct ModeSelectorView: View {
             Text(selection.title)
         }
         .accessibilityLabel(Self.menuTitle(for: selection))
-        .accessibilityHint("Shows the ways Merc can chat")
+        .accessibilityHint("Shows the ways to chat")
         .accessibilityIdentifier(Self.menuIdentifier)
     }
 

@@ -261,9 +261,17 @@ public final class ChatViewModel {
     var isLessonConversation: Bool { onLessonComplete != nil }
 
     /// Whose task this chat is (`CastMember.performing`). The mode says so; a
-    /// message never does. Discussion has no part that is marked as the other
-    /// side, so it stays with Merc.
-    var castTask: CastTask { currentMode == .debate && !isLessonConversation ? .debate : .general }
+    /// message never does. A lesson is the lesson's, whatever the mode.
+    var castTask: CastTask { isLessonConversation ? .general : currentMode.castTask }
+
+    /// The chat's colours are its mode's, whoever steps in for one turn.
+    var theme: BrandTheme { BrandTheme(CastMember.performing(castTask)) }
+
+    /// Whose name this chat's own words say (`ChatCast.host`).
+    var host: CastMember {
+        ChatCast.host(of: castTask, in: displayedMessages,
+                      isQuiet: MercChatSnapshot.isQuiet(displayedMessages) || isClosedForAge)
+    }
 
     /// Who the next reply is shown under, nil for Merc.
     private var nextHelper: CastMember? {
@@ -428,7 +436,7 @@ public final class ChatViewModel {
         // The card already shows where it stands, so the composer is free.
         if last.isCoachReply, interruptedCardReply(last) == nil { return }
         holdRetry(for: nil)
-        phase = .failed(reason: "Merc's reply was interrupted.", isRetryable: true)
+        phase = .failed(reason: "\(host.name)'s reply was interrupted.", isRetryable: true)
     }
 
     /// Rebuild one persisted record as a renderable message. Unknown roles
@@ -2806,6 +2814,10 @@ public final class ChatViewModel {
 
         do {
             markCommit(.requestStarted, for: assistantId)
+            var options = options
+            let speaker = messages.first { $0.id == assistantId }?.speaker
+            options.showsLuna = speaker == .luna
+            options.showsMars = speaker == .mars
             let stream = chatClient.streamChat(
                 messages: history,
                 sessionId: sessionId,

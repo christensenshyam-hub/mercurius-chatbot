@@ -17,13 +17,18 @@ The four modes the user sees in the pill row:
 
 - **Socratic** — guides through questions; one strong question per turn,
   at most one new idea of setup, hints that escalate progressively. The
-  question is always the last line. The default for clients without Spec R2
+  question is the last line while a step is left for the student (see the
+  note below the list). The default for clients without Spec R2
   (shipped iOS 2.3.x, the widget, `/app`) and for every client while
   `COACH_ENABLED` is off; in the Spec R2 app it is the "Guide me first" pill.
 - **Ask (answer first, Spec R2)** — the default for new ordinary chats in a
-  `coach_v1` client: the answer and the shortest useful reason first, then
-  one "Merc asks" reasoning question as an inline card (never in the visible
-  text). Prompt: `lib/coach/prompt.js` (`ANSWER_FIRST_RULES`, `MODE_RULES_ASK`,
+  `coach_v1` client. A question with a clear answer gets the answer and the
+  shortest useful reason first; a problem with several steps of working gets
+  the working first and the result last, in bold; a follow-up, feedback, an
+  opinion or a thanks starts from what the student said (`FIT THE REPLY TO
+  THE MESSAGE`). Then one "Merc asks" reasoning question as an inline card
+  (never in the visible text) where one fits. Prompt: `lib/coach/prompt.js`
+  (`ANSWER_FIRST_RULES`, `MODE_RULES_ASK`,
   the block grammar); routing and contract: `docs/spec-r2/DESIGN.md`,
   `docs/spec-r2/API.md`.
 - **Direct** — plain, efficient answers. Answers only what was asked, no
@@ -35,6 +40,12 @@ The four modes the user sees in the pill row:
 - **Discussion** — conversational, balanced; surfaces tradeoffs rather
   than verdicts; pulls ONE tension per turn and ends with one open
   follow-up, not a conclusion.
+
+The closing question, Debate's four lines and Discussion's scores are for the
+messages they fit. In an app that shows Mars or Luna, and in "Guide me first"
+from the second message on, `lib/fitNote.js` says so in the dynamic block: a
+quick fact, "explain that more simply", feedback, "what do you think" and a
+thanks get their own shape. Older apps, the widget and `/app` don't get it.
 
 These modes are persisted server-side and never silently mutate. A
 conversation started in Debate stays in Debate.

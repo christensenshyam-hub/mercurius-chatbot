@@ -146,6 +146,9 @@ public struct CertificateSheet: View {
                 }
             }
         }
+        // Here, not at the three places that open it (Progress, a lesson, a
+        // unit check).
+        .largerText()
         .tint(BrandAppearance.tint)
     }
 

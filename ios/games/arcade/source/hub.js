@@ -41,10 +41,10 @@ function seal(c,n,x,y,r,t) {
 function musicSwitch(c,api,x,y,w,music){
  const col=music?'#90F0D5':'#D2D8F5';
  box(c,x,y,w,42,18,music?'#1C3C49':'#29345A',music?'#38827C':'#485681',1);
- c.save();c.translate(x+w/2-36,y+21);
+ c.save();c.translate(x+w/2-/*WAS 36*/44/*NOW*/,y+21);
  path(c,'M-6 5V-7L5 -9V3M-6 -4L5 -6',null,col,2);
  el(c,-8,5,3.5,2.6,col);el(c,3,3,3.5,2.6,col);c.restore();
- api.mid(music?'Music on':'Music off',x+w/2+13,y+21,14,col)
+ api.mid(music?'Music on':'Music off',x+w/2+/*WAS 13*/14/*NOW*/,y+21,/*WAS 14*/19/*NOW*/,col)
 }
 function hub(c,api,quiet,t,records,music){
  const {text,mid}=api;
@@ -55,9 +55,9 @@ function hub(c,api,quiet,t,records,music){
   el(c,x,y,.85,.85,'#F2F4FF58')
  }
  for(const [x,y,s] of [[256,51,6],[382,83,4],[261,144,4],[388,17,4],[210,27,3]])star(c,x,y,s+.95*sin(t*3+y),'#FBE0A6');
- text('M E R C U R I U S',23,47,13,'#FEDA8F',700,'left',192);
+ /*WAS text('M E R C U R I U S',23,47,13,'#FEDA8F',700,'left',192);*//*NOW*/
  text('Arcade',20,99,55,'#FFF9EF',700,'left',213,'Fraunces',-2.5);
- text('Pick a game to play.',24,150,16,'#D3DEFF',400);
+ text('Pick a game to play.',24,150,/*WAS 16*/19/*NOW*/,'#D3DEFF',400);
  el(c,322,181,67,9,'#1C2047');el(c,322,177,62,9,'#636ECD');
  const high=8*sin(t*2.9);
  poseMerc(c,322,176-high*.35,154,{t,wave:pulse(t%5,.04,.35,1.56,1.89),intro:1,look:sin(t*1.6)*.3,turn:-.39});
@@ -66,26 +66,26 @@ function hub(c,api,quiet,t,records,music){
  for(let i=1;i<=8;i++){
   let y=203+125*Math.floor((i-1)/2),x=16+205*((i-1)%2),tone=library[i][2];
   uiPanel(c,x,y,195,113,lin(c,x,y,x+178,y+120,'#262F61','#1C254A'),'#384679');
-  seal(c,i,x+31,y+31,22,t);text('0'+i,x+63,y+31,12.7,tone,700,'left',49,'Inter',.8);
+  /*WAS seal(c,i,x+31,y+31,22,t);text('0'+i,x+63,y+31,12.7,tone,700,'left',49,'Inter',.8);*/seal(c,i,x+29,y+24,18,t);/*NOW*/
   if(records[i]){
-   complete++;box(c,x+106,y+19,76,24,12,'#14203B');mid(records[i].score+' XP',x+144,y+31,12.8,'#91F3CD')
+   complete++;box(c,x+106,/*WAS y+19*/y+12/*NOW*/,76,24,12,'#14203B');mid(records[i].score+' XP',x+144,/*WAS y+31,12.8*/y+24,18/*NOW*/,'#91F3CD')
   }else path(c,'M'+(x+167)+' '+(y+25)+'l6 6l-6 6',null,'#A0B2E1',2.3);
-  text(library[i][0],x+14,y+71,18.3,'#FFF7EF',700,'left',169,'Inter',-.55);
-  text(library[i][1],x+14,y+94,13.3,'#BDCAF0',400,'left',169,'Inter',-.20);
+  text(library[i][0],x+14,/*WAS y+71,18.3*/y+53,20/*NOW*/,'#FFF7EF',700,'left',169,'Inter',-.55);
+  /*WAS text(library[i][1],x+14,y+94,13.3,'#BDCAF0',400,'left',169,'Inter',-.20);*/api.lines(library[i][1],x+14,y+85,19,'#BDCAF0',400,169,'left',21);/*NOW*/
  }
- text(complete+' of 8 played this session',22,731,13.6,'#ACBDE8',400);
+ /*WAS text(complete+' of 8 played this session',22,731,13.6,'#ACBDE8',400);*//*NOW*/
  musicSwitch(c,api,269,710,141,music);
 }
 function pausedPage(c,api,n,music,muted){
  box(c,0,0,432,768,0,'#050B24D6');
  uiPanel(c,22,154,388,501,'#192249','#495787');
- api.mid(library[n][0],216,245,17,library[n][2]);
+ api.mid(library[n][0],216,245,/*WAS 17*/19/*NOW*/,library[n][2]);
  api.mid('Paused',216,294,39,'#FFFFFF',700,380,'Fraunces');
  uiButton(c,api,343,'Resume');
  uiButton(c,api,417,'Restart run',false);
- api.mid('Back to arcade',216,525,17,'#C2CFFA');
+ api.mid('Back to arcade',216,525,/*WAS 17*/19/*NOW*/,'#C2CFFA');
  musicSwitch(c,api,45,576,157,music);
  box(c,229,576,157,42,18,'#29345A','#485681',1);
- drawVolume(c,265,597,muted);
- api.mid(muted?'Unmute all':'Mute all',322,597,14,'#F6F6FA')
+ drawVolume(c,/*WAS 265*/253/*NOW*/,597,muted);
+ api.mid(muted?'Unmute all':'Mute all',/*WAS 322,597,14*/324,597,19/*NOW*/,'#F6F6FA')
 }

@@ -23,7 +23,7 @@ struct ModeDescriptionSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var performer: CastMember { .performing(description.mode == .debate ? .debate : .general) }
+    private var performer: CastMember { description.mode.host }
 
     var body: some View {
         #if os(macOS)

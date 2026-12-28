@@ -10,7 +10,7 @@ public protocol DailyDebating: Sendable {
     /// Pick a side. Idempotent: an existing attempt comes back unchanged.
     func startDailyDebate(sessionId: String, puzzleNumber: Int, side: DailyDebateSide,
                           timeZone: String) async throws -> DailyDebateStartResult
-    /// One argument → one tile, a reason, Merc's rebuttal. Safe to resend.
+    /// One argument → one tile, a reason, Mars's rebuttal. Safe to resend.
     func submitDailyDebateRound(sessionId: String, puzzleNumber: Int, round: Int, argument: String,
                                 timeZone: String) async throws -> DailyDebateRoundOutcome
     /// An anonymous daily total. Fire and forget: never throws, never retried.

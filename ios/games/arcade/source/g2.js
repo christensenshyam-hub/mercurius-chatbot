@@ -9,6 +9,9 @@ const jobs=[
  ['photosynthesis','biology','What gas do plants take in','for photosynthesis?','Carbon dioxide','Oxygen','Plants use carbon dioxide to make sugars.'],
  ['Roman history','history','Which city was the original','capital of the Roman Empire?','Rome','Athens','Rome was the original imperial capital.']
 ];
+/*HOST+*/
+{const deck=sectionDeck('prompt-builder',round);if(deck){const {row:[a,b,right,wrong,,,,why],about}=deck[0];jobs.splice(0,jobs.length,[about,'AI',a,b+' …',right,wrong,why])}}
+/*+HOST*/
 const job=jobs[round%jobs.length], cards=[
   ['Quiz me','Summarize','Pick a task','Which one makes you recall an answer?'],
   ['on '+job[0]+'.','on '+job[1]+'.','Name the topic','Narrow it to '+job[0]+'.'],
@@ -19,7 +22,7 @@ const right=[1,0,1,0].map((n,i)=>(n+(round>>i%3)+(round%3===2?i:0))%2);
 let t=0,phase='choose',step=0,chosen=-1,at=0,entry=-4,err=false,score=0,travel=0,done=false,landed=false,sent=false;
 const cx=[115,317],stamp=[[37,192,117],[161,192,231],[37,237,247]],names=['Task','Topic','Rule'];
 const demo=[[3.5,317,513],[7.65,115,514],[11.65,316,515],[17.4,109,513]];
-const label=(s,x,y,a='left',col=teal)=>text(s,x,y,10.8,col,700,a,325,'Inter',1.25);
+const label=(s,x,y,a='left',col=teal)=>text(s,x,y,/*WAS 10.8*/19/*NOW*/,col,700,a,325,'Inter',1.25);
 const current=()=>cards[step];
 const value=i=>current()[+(i!==right[step])];
 api.progress(1,4);
@@ -76,7 +79,7 @@ function piece(x,y,w,h,s,active,filled,op=1){
   c.save();if(!filled)c.setLineDash([4,3]);
   box(c,x,y,w,h,9,filled?'#C7ECDC':active?'#FFEEB0':'#EFE6CC',filled?'#7FC6B4':active?'#C88238':'#C9B995',1.3);
   c.restore();
-  mid(s,x+w*.5,y+h*.5,filled?16.5:14.8,filled?teal:active?'#7B4D0E':'#796B51',700,w-12);
+  mid(s,x+w*.5,y+h*.5,filled?/*WAS 16.5:14.8*/19:19/*NOW*/,filled?teal:active?'#7B4D0E':'#796B51',700,w-12);
  })
 }
 function page(d,valid){
@@ -86,9 +89,9 @@ function page(d,valid){
   box(c,x-5,79,10,24,4,'#B8753E');box(c,x-3,79,6,20,3,'#F7BA64')
  }
  if(step<3){
-  label('YOUR GOAL',216,111,'center','#936025');
-  mid('Quiz me on '+job[0]+'.',216,135,20.2,ink,700,350,'Fraunces',-.5);
-  mid('Keep the answers hidden.',216,158,16,ink,400);
+  label('YOUR GOAL',216,/*WAS 111*/106/*NOW*/,'center','#936025');
+  mid('Quiz me on '+job[0]+'.',216,/*WAS 135*/131/*NOW*/,20.2,ink,700,350,'Fraunces',-.5);
+  mid('Keep the answers hidden.',216,/*WAS 158,16*/156,19/*NOW*/,ink,400);
   line(c,37,179,394,179,1.2,'#D6C7A6');
   for(let i=0;i<3;i++){
    const [x,y,w]=stamp[i],got=i<step||valid&&i===step&&d>=1.19;
@@ -98,11 +101,11 @@ function page(d,valid){
    el(c,365,254,12,12,'#178770');path(c,'M359 254l5 5 8 -10',null,paper,2.5)
   }
  }else{
-  label('YOUR PROMPT',216,111,'center','#936025');
-  mid('Quiz me on '+job[0]+'. Let me try first.',216,137,16,teal,700,354);
-  line(c,37,163,394,163,1.2,'#D6C7A6');
-  label('MERC’S QUESTION',216,184,'center','#936025');
-  mid(job[2],216,217,19.6,ink,700,355,'Fraunces',-.4);mid(job[3],216,245,19.6,ink,700,357,'Fraunces',-.4)
+  label('YOUR PROMPT',216,/*WAS 111*/106/*NOW*/,'center','#936025');
+  /*WAS mid('Quiz me on '+job[0]+'. Let me try first.',216,137,16,teal,700,354);*/mid('Quiz me on '+job[0]+'.',216,130,19,teal,700,354);mid('Let me try first.',216,152,19,teal,700,354);/*NOW*/
+  line(c,37,/*WAS 163,394,163*/172,394,172/*NOW*/,1.2,'#D6C7A6');
+  label('MERC’S QUESTION',216,/*WAS 184*/192/*NOW*/,'center','#936025');
+  mid(job[2],216,/*WAS 217*/220/*NOW*/,19.6,ink,700,355,'Fraunces',-.4);mid(job[3],216,/*WAS 245*/247/*NOW*/,19.6,ink,700,357,'Fraunces',-.4)
  }
 }
 function crate(i,x,y,selected,good){
@@ -113,7 +116,7 @@ function crate(i,x,y,selected,good){
  box(c,-93,-2,186,8,3,'#FFCD78');
  box(c,-85,9,170,51,6,fill,selected?(good?'#0F9F77':'#BC583F'):'#9C6038',2);
  for(let a of [-1,1])for(let h of [4,66])el(c,81*a,h,2.25,2.25,'#824735');
- mid(value(i),0,34,17,ink,700,157);
+ /*WAS mid(value(i),0,34,17,ink,700,157);*/api.lines(value(i),0,34,19,ink,700,157,'center',21);/*NOW*/
  c.restore()
 }
 function controls(){
@@ -168,10 +171,10 @@ function draw(now,dt){
  }
  if(move&&d>.6&&ok){
   mid(step===3?'You got it!':step===2?'Your quiz is ready.':'Added!',216,647,24,sea,700,386,'Fraunces',-.5);
-  mid(step===3?job[6]:'+'+(err?5:10)+' XP',216,686,16.3,paper,700,380);
+  /*WAS mid*/api.lines/*NOW*/(step===3?job[6]:'+'+(err?5:10)+' XP',216,/*WAS 686,16.3*/690,19/*NOW*/,paper,700,380);
  }else{
   mid(err?'Try again':current()[2],216,647,24,err?gold:paper,700,380,'Fraunces',-.6);
-  mid(err?current()[3]:step===3?'Tap the answer crate.':'Tap a crate to collect its words.',216,685,16,err?paper:'#C6E9DF',400,388);
+  /*WAS mid*/api.lines/*NOW*/(err?current()[3]:step===3?'Tap the answer crate.':'Tap a crate to collect its words.',216,/*WAS 685,16*/690,19/*NOW*/,err?paper:'#C6E9DF',400,388);
  }
 }
 function hintText(){return (step===3?job[2]+' '+job[3]:'Quiz me on '+job[0]+'. Hide the answers. '+current()[2])+ (err?' '+current()[3]:'')}

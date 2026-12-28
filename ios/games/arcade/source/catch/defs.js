@@ -74,7 +74,7 @@ function platform(x,y,str,mode=0,upper=false,floorW=172){
  box(c,-w/2+4,3,w-8,54,9,'#633E5E');box(c,-w/2+5,0,w-10,53,8,lin(c,0,1,0,54,light,base),'#FFE2AD',2.5);
  box(c,-w/2,1,w,12,5,'#B3695E');box(c,-w/2,-2,w,10,4,'#FFCF91');box(c,-w/2,-3,w,5,3,'#FFFFE3');
  for(let j of [-1,1])el(c,j*(w/2-15),32,1.7,1.7,'#FFD184');
- center(str,0,31,18.3,'#fff',700,w-44);
+ center(str,0,31,/*WAS 18.3*/19/*NOW*/,'#fff',700,w-44);
  if(mode===0){let by=upper?.01:0;c.save();trans(-w/2-10,30,1);path(c,upper?'M-13 4L-7 -3L0 4':'M-13 -3L-7 4L0 -3',null,'#15264B',5);path(c,upper?'M-13 4L-7 -3L0 4':'M-13 -3L-7 4L0 -3',null,cream,2.7);c.restore()}
  c.restore()
 }

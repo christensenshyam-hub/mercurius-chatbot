@@ -44,6 +44,7 @@ struct DeleteFailureAlert: ViewModifier {
                     },
                     onCancel: { confirming = nil }
                 )
+                .largerText()
             }
     }
 }

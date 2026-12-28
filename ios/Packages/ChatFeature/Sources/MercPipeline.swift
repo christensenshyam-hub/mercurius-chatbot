@@ -137,6 +137,20 @@ struct MercChatSnapshot: Equatable {
     }
 }
 
+extension ChatMode {
+    /// Whose task a chat in this mode is.
+    var castTask: CastTask {
+        switch self {
+        case .socratic: return .general
+        case .debate: return .debate
+        case .discussion: return .discussion
+        }
+    }
+
+    /// Whose a new chat in this mode is.
+    public var host: CastMember { .performing(castTask) }
+}
+
 /// Who stands on the chat's stage.
 enum ChatCast {
     /// Beside a reply stands whoever said it: a debate from before there was a
@@ -145,6 +159,15 @@ enum ChatCast {
         let owner = CastMember.performing(task, showsHint: RequestedClue.shows(in: messages), isQuiet: isQuiet)
         guard !isQuiet, owner != .sol, let reply = messages.last(where: { $0.role == .assistant }) else { return owner }
         return reply.speaker
+    }
+
+    /// Whose name the chat's own words say ("… is an AI", the message box):
+    /// Luna's in her Discussion, Mars's in his Debate, and Merc's everywhere
+    /// else. A chat from before them keeps Merc's until its next reply.
+    static func host(of task: CastTask, in messages: [ChatMessage], isQuiet: Bool) -> CastMember {
+        let owner = CastMember.performing(task, isQuiet: isQuiet)
+        guard owner != .merc else { return .merc }
+        return messages.last { $0.role == .assistant }?.speaker ?? owner
     }
 }
 

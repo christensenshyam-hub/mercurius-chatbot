@@ -84,6 +84,7 @@ public struct SavedTopicsView: View {
             } onCancel: {
                 editing = nil
             }
+            .largerText()
         }
     }
 

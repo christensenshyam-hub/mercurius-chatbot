@@ -54,8 +54,8 @@ struct DailyDebateCardTests {
     @Test("Resting shows the server's copy; restarting has its own state")
     func resting() {
         let resting = resolve(live: Fixture.today(canStart: false, available: false, reason: "resting",
-                                                  message: "Merc's resting, back soon. Your streak is safe today."))
-        #expect(resting.content == .resting(message: "Merc's resting, back soon. Your streak is safe today."))
+                                                  message: "Mars is resting, back soon. Your streak is safe today."))
+        #expect(resting.content == .resting(message: "Mars is resting, back soon. Your streak is safe today."))
         #expect(resolve(live: Fixture.today(canStart: false, available: false, reason: "restarting")).content
                 == .restarting)
         // A finished debate still shows its result while resting.

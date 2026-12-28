@@ -137,7 +137,12 @@ enum YourPathCopy {
     static func detail(_ track: CurriculumTrack) -> String {
         switch track {
         case .basics: return "New to AI chatbots? Learn the basics, one small step at a time."
-        case .deepDive: return "Already use AI? Learn how it works, where it goes wrong, and how to think about it."
+        case .deepDive:
+            #if os(macOS)
+            return "Already use AI? Learn how it works, where it goes wrong, and how to think about it."
+            #else
+            return "Already use AI? Learn how it works and where it goes wrong."
+            #endif
         }
     }
 

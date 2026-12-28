@@ -197,7 +197,19 @@ function design(c,round=0){
  function mid(str,x,y,size=17,color='#fff',weight=700,maxWidth=400,family='Inter',letterSpacing=-.25){
    text(str,x,y,size,color,weight,'center',maxWidth,family,letterSpacing)
  }
- return {state,text,mid,round,sfx:()=>{},canvas:makeCanvas,progress(step,total){state.step=step;state.total=total},end(o){if(!state.final)state.final=o}};
+/*HOST+*/
+ // A line too long for its size takes two, about the same middle, not smaller type.
+ function lines(str,x,y,size,color,weight=700,maxWidth=400,align='center',gap=size*1.16){
+  const words=String(str).split(' '),part=(i,j)=>words.slice(i,j).join(' ');
+  c.save();c.font=weight+' '+size+'px Inter, sans-serif';c.letterSpacing='-0.25px';
+  const wide=(i,j)=>c.measureText(part(i,j)).width,longer=i=>max(wide(0,i),wide(i));let k=0;
+  if(wide(0)>maxWidth)for(let i=1;i<words.length;i++)if(!k||longer(i)<longer(k))k=i;
+  c.restore();
+  if(!k)return text(str,x,y,size,color,weight,align,maxWidth);
+  text(part(0,k),x,y-gap/2,size,color,weight,align,maxWidth);text(part(k),x,y+gap/2,size,color,weight,align,maxWidth)
+ }
+/*+HOST*/
+ return {state,text,mid,/*HOST+*/lines,/*+HOST*/round,sfx:()=>{},canvas:makeCanvas,progress(step,total){state.step=step;state.total=total},end(o){if(!state.final)state.final=o}};
 }
 function drawVolume(c,x,y,quiet){
  c.save();c.translate(x,y);path(c,'M-11 -3H-7L-1 -9V9L-7 3H-11Z','#FFF6DC');
@@ -208,7 +220,7 @@ function toolbar(c,api,n,quiet){
  c.save();box(c,0,0,432,76,0,'#111837');line(c,0,75.6,432,75.6,1,'#FFFFFF29');
  box(c,14,16,44,44,15,'#26305A');box(c,30,31,4,15,2,'#EDF3FF');box(c,38,31,4,15,2,'#EDF3FF');
  api.text(library[n][0],73,38,22,'#FFF9ED',700,'left',208,'Fraunces',-.6);
- if(info.total){box(c,291,22,67,32,16,'#222D53');api.mid(info.step+' / '+info.total,324.5,38,14,library[n][2],700,54)}
+ if(info.total){box(c,291,22,67,32,16,'#222D53');api.mid(info.step+' / '+info.total,324.5,38,/*WAS 14*/19/*NOW*/,library[n][2],700,54)}
  drawVolume(c,393,38,quiet);c.restore()
 }
 function touchFeedback(c,x,y,p){
@@ -224,25 +236,53 @@ function uiButton(c,api,y,label,primary=true,width=344){
  const x=(432-width)/2;
  box(c,x,y+5,width,57,16,primary?'#A86326':'#101532');
  box(c,x,y,width,57,16,primary?'#FFD57A':'#333E70',primary?'#FFE9A8':'#6275AD',1.2);
- api.mid(label,216,y+28,17.5,primary?'#362449':'#F5F4FF');
+ api.mid(label,216,y+28,/*WAS 17.5*/19/*NOW*/,primary?'#362449':'#F5F4FF');
 }
 function award(c,api,n,r,d){
  const {mid}=api,good=r.score>=r.max*.5;
  box(c,0,0,432,768,0,lin(c,0,0,0,768,'#101435','#282D68','#111530'));
  el(c,216,304,203,196,rg(c,216,304,219,'#8662E184','#798DFF20','#5659BE00'));
  for(let i=0;i<39;i++){const x=24+(91*i)%391,y=93+((i*193)%307);star(c,x,y,2+1.6*sin(i+d*2.4),'#FFF3C597',.14)}
- mid('M E R C U R I U S',216,57,12,'#E4E5FF');
+ mid('M E R C U R I U S',216,57,/*WAS 12*/19/*NOW*/,'#E4E5FF');
  mid(library[n][0],216,97,24,library[n][2],700,375,'Fraunces',-.45);
  el(c,216,391,94,12,'#080D2E90');el(c,216,385,102,13,'#6477CE');el(c,216,381,103,13,'#AFBFFF');
  const lift=good?30*sin(PI*clamp((d-.13)/.65)):0;
  poseMerc(c,216,380-lift,223,{t:d,cheer:good?pulse(d,.07,.24,1.42,1.7):0,wave:pulse(d%3,1.65,1.87,2.45,2.8),flying:lift/90,intro:1})
  if(good)for(let j=0;j<36;j++){let p=clamp((d-.06*(j%6))/1.6);wrap(c,sin(PI*p),()=>el(c,216+sin(j*8)*(.3+p)*189,315-p*(610+130*cos(j*7))+680*p*p,2.5,5,['#F8A374','#93F1CD','#FAEAB8','#CCA6F8'][j%4],132*d+32*j))}
  mid(r.title,216,441,32,'#FFF9EB',700,389,'Fraunces',-.75);
- mid(r.detail,216,482,16,'#E5E7FF',400,385);
+ /*WAS mid(r.detail,216,482,16,'#E5E7FF',400,385);*/api.lines(r.detail,216,485,19,'#E5E7FF',400,385);/*NOW*/
  mid(r.score+' / '+r.max+' XP',216,533,23,library[n][2]);
  uiButton(c,api,592,'Play again');uiButton(c,api,665,'Back to arcade',false)
 }
 
+/*HOST+*/
+// The section the student is on (window.arcadeStart.sections, lesson ids from
+// the app), as each game's own rows. No section, or none with questions: null,
+// and the game keeps its own deck.
+const sectionPool={"u1_l1":{"about":"tokenization","lines":[["AI splits your","words into","tokens","photos","colors","Your words","They’re small chunks of text.","GPT-4 knows about 100,000 of them."],["Each token becomes","a long list of","numbers","pictures","songs","Each token","A computer needs something it can do math on.","That list is called an embedding."],["If many words fit, AI’s","confidence is","low","blue","salty","Many words","What’s the opposite of high?","If only one word fits, it’s high."],["After “cash”, the word","“bank” is about","money","rivers","boats","Cash","What do people keep in a bank?","Attention to earlier words sorts it out."]],"quiz":[["How does an AI come up with its reply?","It predicts one token at a time","It looks up a saved answer","It isn’t a search engine."]]},"u1_l2":{"about":"training data","lines":[["A model’s training","data has a cutoff","date","price","speed","Training data","It’s a day on the calendar.","Its built-in knowledge stops there."],["Common Crawl is an","archive of web","pages","videos","cameras","Common Crawl","What do you open in a web browser?","It’s a major source of training text."],["AI trains on web text,","books and","code","smells","dreams","Books","Programmers write it.","That first stage is called pre-training."],["RLHF trains an AI with","human","feedback","hair","furniture","RLHF","It’s people saying which answer is better.","It turned GPT-3 into an assistant."]],"quiz":[["Where does an LLM's 'knowledge' actually come from?","Statistical patterns learned from a large body of training text","A real-time connection to the web","It isn’t a live lookup or a rulebook."]]},"u1_l3":{"about":"hallucination","lines":[["Confident writing","can still be","wrong","frozen","edible","Confident","What’s the opposite of right?","Fluent isn’t the same as accurate."],["AI picks words that","sound","likely","magical","foreign","Words","It means “probably so.”","Likely isn’t the same as true."],["ChatGPT once invented","court","cases","rooms","jokes","ChatGPT","A judge hears them.","The lawyers who cited them were fined."],["No source found? The","claim is","unverified","false","proven","No source","It hasn’t been confirmed yet.","It isn’t proven fake either."]],"quiz":[["An AI cites a study that doesn’t exist. What is that called?","A hallucination","A network timeout","It sounds right but isn’t based on fact."]]},"u1_l4":{"of":["u1_l1","u1_l2","u1_l3"]},"u2_l1":{"about":"bias","lines":[["Bias can enter","through the","data","window","screen","Bias","AI learns from it.","Some groups may be missing from it."],["Many ImageNet photos","came from the","US","sun","future","ImageNet","Think of a country in North America.","China and India supplied far fewer."],["Bias can depend on who","uses the","tool","stairs","spoon","Who uses","It’s another word for the AI product.","That’s called deployment bias."],["The goal an AI is given","can add","bias","sugar","glitter","The goal","It means unfairly leaning one way.","That’s called algorithmic bias."]],"quiz":[["Why is calling an algorithm 'objective' often misleading?","They encode the assumptions and biases of their data and designers","They never make mistakes","“Objective” can hide built-in bias."]]},"u2_l2":{"about":"COMPAS","lines":[["COMPAS predicts who","may","reoffend","graduate","apply","COMPAS","It means to commit a crime again.","It labels people higher or lower risk."],["ProPublica studied","one Florida","county","school","beach","ProPublica","Broward is one of these.","Its 2016 report covered Broward County."],["COMPAS was judged by","two fairness","tests","hats","boats","COMPAS","They’re ways to check something.","Its maker chose one. ProPublica chose another."],["Fairness has more","than one","meaning","price","flavor","Fairness","There are several ways to define it.","They can’t always all be met at once."]],"quiz":[["The COMPAS recidivism algorithm was criticized mainly because it:","Produced different error rates across racial groups","Was too slow to run","It was a fairness problem, not a speed one."]]},"u2_l3":{"about":"facial recognition","lines":[["Gender Shades tested","face","software","paint","masks","Gender Shades","You see it in a mirror.","It checked three commercial systems."],["Faces in training data","can shape","accuracy","music","weather","Training data","It’s how often the tool gets it right.","In Gender Shades, errors reached 34.7 percent."],["Clearview scraped","photos from","websites","phones","books","Photos","They’re made of web pages.","Some privacy regulators have fined it."],["Top face software had","smaller error","gaps","boxes","screens","Face software","Think of the space between two scores.","NIST reported this in 2019."]],"quiz":[["What did the Gender Shades study find about face software?","More errors for darker-skinned women","It worked equally well for everyone","The training faces didn’t match everyone."]]},"u2_l4":{"of":["u2_l1","u2_l2","u2_l3"]},"u3_l1":{"about":"AI in hiring","lines":[["Amazon’s tool learned","from old","résumés","movies","menus","Amazon","You send one when you apply for a job.","Most of those résumés were from men."],["Illinois AI interviews","need","consent","payment","music","Illinois","It means saying yes first.","Applicants must also be told about the AI."],["NYC hiring tools need","a yearly bias","audit","vote","party","Yearly","It’s an independent check.","The results get a public summary."],["HireVue stopped using","facial","analysis","masks","cream","HireVue","It means studying something closely.","There was a complaint about it in 2019."]],"quiz":[["A résumé tool learns from past hires. What’s the risk?","It repeats past hiring bias","It refuses to read PDF files","Past choices can carry bias."]]},"u3_l2":{"about":"healthcare","lines":[["DermaSensor helps","doctors check","skin","eyes","teeth","Doctors","It’s the outside of your body.","It helps refer. It doesn’t diagnose."],["False alarms can cause","alert","fatigue","speed","joy","False alarms","It means getting worn out.","Epic’s sepsis tool had many of them."],["Epic’s tool once missed","most sepsis","cases","meals","trains","Epic","Think of patients with sepsis.","One hospital tested it on its own patients."],["One tool used cost to","stand in for","need","age","height","Cost","It’s what a patient requires.","It underrated Black patients’ needs."]],"quiz":[["Why are the stakes high for a medical AI tool?","Errors can directly harm health or lives","Medical models have more parameters","A wrong output can hurt someone."]]},"u3_l3":{"about":"education","lines":[["AI detectors can flag","honest","students","pencils","lockers","Detectors","They write the essays.","That’s called a false positive."],["Vanderbilt turned off","its AI","detector","printer","elevator","Vanderbilt","It’s the tool that flags essays.","Even 1 percent wrong is hundreds of papers."],["Detectors misread essays","by English","learners","kings","teachers","Detectors","They’re still studying the language.","On average, 61 percent got flagged as AI."],["An AI detector’s score","is not","proof","homework","music","Score","It would settle the question for good.","It should inform a person’s judgment."]],"quiz":[["An AI detector flags an essay. How should a teacher treat it?","As evidence that can be wrong","As the final verdict","Detectors have false positives."]]},"u3_l4":{"of":["u3_l1","u3_l2","u3_l3"],"quiz":[["In a stakeholder analysis of an AI deployment, you primarily map:","Who benefits, who is harmed, and the power dynamics","Only the company's expected profit","It shows who wins, who loses and who decides."]]},"u4_l1":{"about":"framing","lines":[["A vague prompt gets a","vague","answer","sandwich","haircut","Prompt","What’s the opposite of clear?","The AI can’t tell what you meant."],["With prompts, it’s","garbage in, garbage","out","can","truck","Garbage in","It’s the opposite of in.","What you type shapes what you get."],["“Act as a coach” gives","the AI a","role","score","nap","A coach","An actor plays one.","That’s called role prompting."],["A good prompt is","clear and","specific","secret","silent","Clear","It means full of exact details.","Vague prompts leave too much open."]],"quiz":[["Asking for benefits AND risks changes the answer. Why?","Framing shapes what’s included","Only spelling matters","How you ask steers the answer."]]},"u4_l2":{"about":"prompting techniques","lines":[["Some models reason","without being","asked","fed","painted","Some models","No one has to tell them to.","They work things out on their own."],["With no examples, a","prompt is","zero-shot","illegal","broken","No examples","You gave it no examples at all.","Zero-shot means you show none."],["“Think step by step”","raised an AI’s","score","lunch","socks","Step by step","You get one on a test.","On a 2022 math test, it went from 18 to 79 percent."],["Examples help pin down","the","format","weather","teacher","Examples","It’s the shape of the answer.","That’s called few-shot prompting."]],"quiz":[["'Few-shot' prompting means:","Giving the model a few worked examples of the task","Using as few words as possible","The model picks up the pattern you show."],["Asking the model to 'think step by step' (chain-of-thought) helps most with:","Multi-step reasoning problems","Making the model run faster","It helps when a task needs reasoning."]]},"u4_l3":{"about":"uncertainty","lines":[["Ask the AI to name its","answer’s","limits","pets","shoes","Ask the AI","They’re the things it doesn’t cover.","Every answer leaves something out."],["Some prompts push AI to","sound too","sure","salty","tall","Some prompts","It means having no doubts.","Ask for its doubts instead."],["Ask AI for the other","side of an","argument","envelope","orange","Other side","Two sides might have one.","Counterarguments test the first answer."],["Ask for sources you","can","check","paint","eat","Sources","It means to look for yourself.","Then you don’t have to trust blindly."]],"quiz":[["Which prompt is most likely to surface the model's uncertainty?","'How confident are you, and what might make this wrong?'","'Just give me the answer.'","It asks the model to show its doubts."]]},"u4_l4":{"of":["u4_l1","u4_l2","u4_l3"]},"u5_l1":{"about":"alignment","lines":[["A racing AI scored by","going in","circles","reverse","silence","Scored","Think of a shape with no corners.","It never finished the race."],["A robot arm faked","its","grasp","speed","name","Robot arm","It means holding on tight.","It only looked like it held the object."],["Human values are hard","to turn into","math","soup","paint","Human values","Think of numbers and formulas.","That’s part of why alignment is hard."],["Winning by loophole is","reward","hacking","sleeping","baking","Loophole","It means finding a sneaky way in.","It’s also called specification gaming."]],"quiz":[["The 'alignment problem' refers to the difficulty of:","Getting AI systems to reliably pursue what humans actually intend","Training AI models more quickly","It means doing what we really mean."]]},"u5_l2":{"about":"lethal AI","lines":[["Iron Dome can target","incoming","rockets","storms","trains","Iron Dome","They’re fired into the air.","People supervise it."],["Stop Killer Robots","began in","2013","1913","1613","Killer Robots","This century, not an earlier one.","It’s a campaign about these weapons."],["AI weapons still have","no binding","treaty","color","anthem","Weapons","Countries sign one.","Countries are still debating one."],["The killer robot debate","is over human","control","hair","music","Debate","It means being in charge.","Who should decide to use force?"]],"quiz":[["A central ethical objection to lethal autonomous weapons is that:","Delegating kill decisions to machines erodes human accountability","They operate too slowly","Critics want people to stay responsible."]]},"u5_l3":{"about":"open vs. closed AI","lines":[["You can download","Llama’s","weights","recipes","boots","Download","They’re the numbers a model learned.","Its license still has restrictions."],["Llama is open-weight,","not open","source","air","late","Open-weight","It’s the word for code anyone can use.","Its license doesn’t meet that definition."],["California law requires","a safety","framework","helmet","dance","California","It’s a written plan to follow.","Only the largest AI developers need one."],["Some labs wrote their","own safety","policies","songs","movies","Some labs","They’re written rules.","Those policies are voluntary."]],"quiz":[["A genuine tradeoff of releasing powerful AI models openly is that it:","Increases transparency and access but can also ease misuse","Has no real downsides","It’s a real tradeoff, not a free win."],["When a few companies control frontier AI, a key AI-literacy concern is:","Concentrated power over a society-shaping technology","That the models become too cheap","It raises questions about accountability."]]},"u5_l4":{"of":["u5_l1","u5_l2","u5_l3"]},"u6_l1":{"about":"synthetic media","lines":[["AI can turn typed words","into moving","video","soup","furniture","Typed words","You watch it on a screen.","It makes new frames, not stitched clips."],["AI images aren’t cut","from real","photos","cheese","cloth","AI images","A camera takes them.","They’re generated from noise."],["Voice cloning needs","only seconds of","audio","sleep","rain","Seconds","It’s something you hear.","One model claimed 3 seconds in 2023."],["Modern AI can draw","normal","hands","smells","gravity","Modern AI","They used to have extra fingers.","Extra fingers aren’t a safe clue now."]],"quiz":[["How do most AI image tools make a picture?","They refine random noise","They search for a photo","That’s called diffusion."]]},"u6_l2":{"about":"suspicious images","lines":[["Content Credentials","show a file’s","origin","weight","taste","Credentials","It’s where something began.","They’re signed, and they list edits too."],["Missing photo","credentials prove","nothing","fakery","everything","Missing","It’s the opposite of something.","Screenshots usually strip them."],["Reverse image search","can find the","source","soup","weather","Image search","It’s where the image first came from.","Do it after you look for credentials."],["“Count the fingers”","no longer","works","rhymes","sings","Fingers","It means it still does the job.","Old tells like that are fading."]],"quiz":[["What should you check first on a suspicious image?","Where it came from","How the hands look","Clues inside the picture can fool you."]]},"u6_l3":{"about":"deepfakes","lines":[["Families can agree on","a code","word","dance","hat","Families","You say it out loud.","A cloned voice won’t know it."],["Scam calls often feel","very","urgent","sleepy","musical","Scam calls","It means “do it right now.”","Slow down and check first."],["A firm lost money after","a scam video","call","game","store","A firm","People could see and hear the “CFO.”","The “CFO” on it was a deepfake."],["A cloned voice may","not sound","fake","edible","purple","Cloned voice","What’s the opposite of real?","So trust your plan, not your ears."]],"quiz":[["A friend’s voice urgently asks for money. What’s safest?","Hang up and check another way","Send it, since you know the voice","A voice can be cloned from seconds of audio."]]},"u6_l4":{"about":"misinformation","lines":[["Fake images spread","during breaking","news","bread","glass","Fake images","It’s what reporters cover.","Check the source before you share."],["A 2024 robocall copied","Biden’s","voice","face","jacket","Robocall","You hear it on the phone.","It urged people not to vote in a primary."],["Believing nothing is","also a","trap","sport","snack","Nothing","It’s something you fall into.","Don’t swing to “everything is fake.”"],["Fakes wear away our","shared","truth","lunch","umbrella","Fakes","What’s the opposite of a lie?","Trusting all or nothing both do harm."]],"quiz":[["The 'liar's dividend' describes how widespread deepfakes:","Let people dismiss genuine evidence by claiming 'it's probably fake'","Have no real effect on public trust","Liars gain when anything could be fake."]]},"u6_l5":{"of":["u6_l1","u6_l2","u6_l3","u6_l4"]},"u7_l1":{"about":"learning with AI","lines":[["Real learning lives in","your own","effort","chatbot","backpack","Learning","It means trying hard.","It isn’t in the AI’s output."],["Have AI give hints,","not","answers","snacks","rides","Hints","You should find these yourself.","In one study, that avoided an exam drop."],["Letting AI do the","thinking is","offloading","studying","sleeping","Thinking","You hand the work to something else.","It skips the hard part you learn from."],["Finishing isn’t the","same as","learning","sleeping","swimming","Finishing","It’s why you study.","AI can finish work you never learned."]],"quiz":[["Which request helps you learn?","“Explain why I got this wrong.”","“Just give me the answer.”","You still do the thinking."]]},"u7_l2":{"about":"fact-finding","lines":[["AI is a starting point,","not a","source","toy","holiday","Starting","You cite one in a report.","Cite the source, never the AI."],["AI tends to agree with","your","framing","lunch","shoes","Agree","It’s how you worded the question.","Ask it to argue against you."],["Open the link and","check what it","says","weighs","eats","The link","You want to know its message.","It may not say what the AI claimed."],["What an AI knows","can be out of","date","milk","breath","An AI knows","Old news is like this.","Check when the facts are from."]],"quiz":[["AI gives you three perfect citations. What now?","Check that each source exists","Trust the page numbers","Looking perfect doesn’t make them real."]]},"u7_l3":{"about":"writing with AI","lines":[["AI feedback on a draft","is usually","fine","bad","invisible","Feedback","It’s another word for okay.","Check your class’s rules first, though."],["Check your own class’s","AI","policy","playlist","weather","Class","It’s a set of rules.","School rules differ a lot."],["Keep your own voice","and","argument","printer","pencil","Voice","It’s the point your essay makes.","The ideas should stay yours."],["A reworded AI draft","isn’t your","thinking","printer","weather","Reworded","It happens in your own head.","New words don’t make it your idea."]],"quiz":[["Which one is most likely to count as cheating?","Handing in an AI-written essay","Asking AI to quiz you","It passes off AI’s work as your own."]]},"u7_l4":{"about":"privacy","lines":[["Never give a chatbot","your","password","question","joke","Chatbot","You use it to log in.","Keep other people’s private info out too."],["Your chats may be used","to train AI","models","horses","pilots","Chats","ChatGPT runs on one of these.","Look for a setting that turns it off."],["Samsung staff gave","ChatGPT secret","code","maps","soup","Samsung","Programmers write it.","The company then limited staff AI use."],["Memory can carry over","old chat","details","snacks","songs","Memory","They’re small facts about you.","ChatGPT and Claude both offer it."]],"quiz":[["You type a secret into a chatbot. What’s the safest guess?","It may be stored","It’s gone when you close it","Treat what you type as if it’s kept."]]},"u7_l5":{"of":["u7_l1","u7_l2","u7_l3","u7_l4"]},"u8_l1":{"about":"AI agents","lines":[["An AI agent has tools","and a","loop","face","cape","Tools","It keeps going around.","It plans, acts, observes and repeats."],["An agent’s small errors","can add","up","milk","sugar","Small errors","It’s the opposite of down.","Each step builds on the one before."],["Hidden text can steer","an AI","agent","elevator","orchard","Hidden text","It uses tools to get things done.","That’s called prompt injection."],["More autonomy brings","more","risk","snow","sugar","Autonomy","Things could go wrong.","It brings more capability too."]],"quiz":[["What sets an AI agent apart from a chatbot?","It chains actions toward a goal","It never makes mistakes","It works with fewer human checks."]]},"u8_l2":{"about":"multimodal AI","lines":[["AI can look at a photo of","your","homework","dreams","thoughts","A photo","Your teacher gives it to you.","That’s multimodal AI: more than text."],["AI can misread words in","an","image","oven","elbow","Misread","It’s another word for a picture.","Its image reading is often less reliable."],["An image can hide","a secret","prompt","sandwich","door","An image","It tells an AI what to do.","That can trick the AI reading it."],["You can point your","camera and","ask","sneeze","dance","Camera","You want to know something.","The AI can look and answer."]],"quiz":[["What can “multimodal” AI work with?","Text, images, audio and video","Many passwords at once","It goes beyond text alone."]]},"u8_l3":{"about":"jagged frontier","lines":[["AI’s uneven skill is a","jagged","frontier","pillow","sandwich","Uneven","It’s an edge you explore.","It’s great at some things, bad at others."],["On one task, AI users","were right less","often","purple","salty","AI users","It means many times.","That task was outside what AI does well."],["With AI, some tasks got","25 percent","faster","taller","louder","Some tasks","What’s the opposite of slower?","Those were tasks that suit AI."],["AI once miscounted the","r’s in","strawberry","Tuesday","banana","The r’s","It’s a red fruit.","Newer models usually get that right."]],"quiz":[["AI aces a hard task. Will it ace an easier one?","Not always","Yes, every time","Its skills are uneven."]]},"u8_l4":{"about":"AI claims","lines":[["A polished demo isn’t a","reliable","product","breakfast","neighbor","Demo","It’s something you can buy and use.","Ask how it works in daily use."],["“PhD-level AI” is often a","marketing","claim","cake","cat","Marketing","It’s something an ad says is true.","Ask what was tested, and how."],["Test data can leak","into","training","space","soup","Test data","It’s how a model learns.","That’s benchmark contamination."],["AI tools change, so","stay","skeptical","asleep","seated","Tools","It means you keep asking questions.","It’s the skill that lasts."]],"quiz":[["An AI ad says “99% accurate.” What do you ask first?","At what task, and on whose data?","Where can I buy it?","The number means little without that."]]},"u8_l5":{"of":["u8_l1","u8_l2","u8_l3","u8_l4"]},"b1_l1":{"about":"AI chatbots","lines":[["To find web pages, use","a search","engine","party","dog","Web pages","It gives you a list of links.","A chatbot writes its own answer."],["A chatbot guesses what","fits, word by","word","boat","phone","Guesses","Sentences are made of them.","That’s how it makes each answer."],["A chatbot learned from","lots of","writing","swimming","gardening","Learned","You’re reading some now.","It learned from a huge amount of it."],["ChatGPT, Claude and","Gemini are","chatbots","planets","songs","Gemini","Merc is one of these.","Copilot is another one."]],"quiz":[["Who writes a chatbot’s answers?","A computer program","A person at the company","No one is typing back to you."]]},"b1_l2":{"about":"AI chatbots","lines":[["Chatbots are best","with","words","hammers","plumbing","Best","You read and write them.","Think drafts, lists and ideas."],["In an AI draft, you decide","what to","keep","eat","wear","You decide","It’s the opposite of throwing away.","The chatbot only gives a first try."],["You can ask the same","thing five","ways","dogs","cups","Same thing","There’s more than one way to do it.","Chatbots never get tired."],["Read it yourself before","you hit","send","mute","snooze","Read it","Think of the last button on an email.","You’re the one sending it."]],"quiz":[["Which job is a chatbot best at?","Writing a first draft of a thank-you note","Telling you your exact bank balance today","It can’t see your bank account."]]},"b1_l3":{"about":"AI mistakes","lines":[["February has 30 days?","That’s an AI","mistake","poem","party","February","It’s something that’s wrong.","It has 28 days, or 29 in a leap year."],["Chatbots can make","things","up","later","sideways","Chatbots","It’s the opposite of down.","They can still sound sure."],["Check what matters","somewhere","else","loud","pink","Check","Try another place.","Try an official site or an expert."],["An airline bot gave a","wrong refund","rule","pilot","sandwich","Airline","It tells you what’s allowed.","The airline had to pay the difference."]],"quiz":[["A chatbot sounds very sure. What does that tell you?","Nothing for sure","The answer must be true","A sure-sounding answer can be wrong."]]},"b2_l1":{"about":"asking questions","lines":[["Talk to AI like a","helpful","librarian","toaster","parrot","Helpful","They help you find things.","You don’t need special words."],["Never give a password","to get","help","soup","taller","A password","It’s why you ask a question.","Leave account numbers out too."],["Ask about something","real in your","life","soup","sock","Something","It’s what you do every day.","That’s how you see if it helps."],["Tap the microphone","if you’d rather","talk","swim","nap","Microphone","You do it with your voice.","Your words show up as text."]],"quiz":[["Do you need special computer words to talk to a chatbot?","No. Plain everyday words work, even with typos.","Yes. You must spell everything correctly.","It usually understands typos."]]},"b2_l2":{"about":"follow-ups","lines":[["The same chat can","recall what you","said","ate","wore","Same chat","You told it something earlier.","So you can steer the next answer."],["The first answer is only","a first","try","snow","flight","Answer","You can always do another.","Then say what you want changed."],["Answer too long? Ask for","short","sentences","socks","songs","Too long","Each one ends with a period.","Or ask for one step at a time."],["Don’t pretend you","already","understood","slept","ate","Pretend","It means you got it.","“What do you mean?” is a good question."]],"quiz":[["The answer uses words you don’t know. What next?","Ask for plain words","Type the same question again","It can say the same idea more simply."]]},"b2_l3":{"about":"privacy","lines":[["Safe to share? Think","of a","postcard","sandwich","unicorn","Share","You mail it with no envelope.","Not for a postcard? Then don’t type it."],["Never share a","one-time","code","joke","recipe","Never share","It’s often six numbers.","That’s the code a company texts you."],["Get AI help without your","account","number","hat","birthday","AI help","It’s printed on your bill.","Leave private details out."],["Companies usually save","your","chats","shoes","lunch","Companies","They’re your messages with the bot.","Look for the privacy settings."]],"quiz":[["Which one is safe to type into a chatbot?","\"How do I make a strong password I can remember?\"","\"Is Rosebud1952 a strong password?\"","The other one gives away a password."]]},"b2_l4":{"about":"fake calls","lines":[["AI can copy a","loved one’s","voice","recipe","shoes","Loved one","You hear it on the phone.","A short recording is enough."],["The name on your phone","can be","fake","asleep","edible","On your phone","What’s the opposite of real?","Callers can change the name you see."],["Pick a code word with","your","family","printer","toaster","Code word","They’re the people close to you.","If a caller can’t say it, hang up."],["Scammers often ask for","gift","cards","horses","baskets","Scammers","You buy them at a store.","They also want you to keep it secret."]],"quiz":[["A call sounds like family and begs for cash. What first?","Hang up and call them back","Ask the caller for a number","Use a number you already know."]]},"b3_l1":{"about":"prompts","lines":[["A general question gets","a general","answer","haircut","store","Question","It’s what comes after a question.","Add details to get a better one."],["The message you type is","called a","prompt","ticket","stamp","Message","It’s what you type to an AI.","Details make it work better."],["Say who it’s for and","any","limits","jokes","puddles","Who it’s for","They tell it how far to go.","Like time, money or how long."],["A chatbot fills any gaps","with","guesses","water","sand","Any gaps","It does this when it doesn’t know.","So add the details yourself."]],"quiz":[["Which message will get the most useful answer?","\"Give me 3 dinners for two people, nothing spicy, ready in 30 minutes.\"","\"Dinner ideas\"","It says who, how many and how long."]]},"b3_l2":{"about":"helpful details","lines":[["Tell the chatbot about","your","situation","elbow","elevator","Tell","It’s what’s going on for you.","It only knows what you tell it."],["Leave out your","street","address","music","fair","Leave out","It says where you live.","Share the situation, not who you are."],["Your city is enough to","ask about","weather","ghosts","shoes","Your city","Will it rain today?","It doesn’t need your street."],["A new detail can change","the","answer","channel","locks","Detail","It’s what the chatbot gives back.","So add one that matters."]],"quiz":[["Which detail is helpful and safe to share?","“I have a sunny balcony.”","My full name","It helps, and it isn’t private."]]},"b3_l3":{"about":"honest answers","lines":[["Chatbots tend to","agree with","you","rain","spoons","Agree","Who is typing the question?","Even the companies that make them say so."],["Before you start, ask","what could go","wrong","fishing","upstairs","Before you start","It means having problems.","Then you get more than praise."],["Ask “why?” to get","the","reasons","dishes","tickets","Why","They answer “why?”","You want more than the answer."],["If AI agrees, that doesn’t","prove you’re","right","tall","early","AI agrees","What’s the opposite of wrong?","A yes from a chatbot is easy to get."]],"quiz":[["You want an honest answer, not agreement. Which question works best?","\"What are the downsides of this idea?\"","\"This is a great idea, right?\"","The other one only asks for agreement."]]},"b4_l1":{"about":"emails","lines":[["Say how your email","should","sound","taste","smell","Email","Think of its tone.","Friendly, polite or firm."],["First copy the email.","Then tap","paste","sneeze","dance","The email","It drops the words in a new spot.","Read it over before you send it."],["Say who it’s to and","what you","want","ate","baked","Who it’s to","It’s your reason for writing.","Then say how it should sound."],["You fill in the parts","in","brackets","pajamas","pencil","Fill in","They look like [ this ].","Like [your name]."]],"quiz":[["The chatbot wrote your email. What’s next?","Read it and fix it first","Send it as written","You’re the one sending it."]]},"b4_l2":{"about":"confusing letters","lines":[["Ask what a letter means","and what to","do","sing","paint","A letter","It’s the next step you take.","Some letters need nothing from you."],["Share only the part","that is","confusing","musical","edible","Only the part","It’s hard to understand.","Cover your name and numbers first."],["A deductible is money","you","pay","find","grow","Money","It comes out of your wallet.","After that, the plan pays its share."],["Call the number printed","on your","card","lawn","fridge","The number","It’s in your wallet.","Not one from a surprise call."]],"quiz":[["You want AI help with a health plan letter. What do you cover?","Your name and ID numbers","The confusing words","The chatbot doesn’t need those."]]},"b4_l3":{"about":"meal plans","lines":[["Say how many people","you’re","feeding","racing","painting","How many","They’re sitting down to eat.","Add your time and any foods to avoid."],["Tell AI what your guests","can’t","eat","sing","drive","Your guests","You do it at dinner.","One guest might be vegetarian."],["Ask for steps or a","shopping","list","nap","song","Steps","You take it to the store.","Say what shape you want."],["AI can cut a recipe","down to","size","music","bed","Recipe","You want less of it.","Like 12 servings down to 4."]],"quiz":[["An AI recipe, and a friend has a nut allergy. What do you do?","Check every label yourself","Trust the recipe","Tell the AI about the allergy too."]]},"b4_l4":{"about":"sharing a photo","lines":[["Send a plant photo and","ask AI for its","name","phone","lunch","Plant photo","It’s what the plant is called.","It’s for fun, not for food or pets."],["Don’t trust AI to pick","safe","mushrooms","clouds","hats","Don’t trust","They grow in the woods.","Never eat one because AI named it."],["A chatbot can misread","a","photo","spoon","sofa","Misread","You take one with a camera.","So don’t rely on it for food or pets."],["Ask AI to teach you one","step at a","time","beach","bakery","One step","Take it slowly.","Then ask it to quiz you."]],"quiz":[["What do you check before you send a photo?","That nothing private shows","That the whole room shows","Mail, cards and screens can give you away."]]},"b5_l1":{"about":"checking answers","lines":[["The more it matters, the","more you","check","sing","jump","Matters","It means to make sure.","Medicine, money and legal facts matter most."],["Many government sites","end in",".gov",".pizza",".fun","Government","It’s short for “government.”","Official sites are a good place to check."],["Birthday ideas don’t","need","checking","water","sleep","Birthday","You do this to be sure of a fact.","Medicine and money facts do."],["AI is a start, never","the final","word","pickle","button","A start","It’s the last thing said.","Check somewhere else you trust."]],"quiz":[["Which AI answer most needs double-checking?","Whether two of your medicines are safe to take together","A list of fun board games","A mix-up there could hurt you."]]},"b5_l2":{"about":"health questions","lines":[["AI can explain a hard","medical","word","van","sock","AI can explain","You’d find it in a dictionary.","Then ask your doctor what it means for you."],["Ask before you stop","any","medicine","song","parade","Ask","A pharmacist gives it out.","Your pharmacist can tell you."],["For legal questions, see","a","lawyer","baker","barber","Legal","This person knows the law.","A legal aid office can help too."],["A person should help","you","decide","sneeze","snore","A person","You’re making a choice.","AI can help you prepare."]],"quiz":[["What’s a good way to use AI for a health worry?","List questions for your doctor","Let it pick your medicine","AI is good for getting ready."]]},"b5_l3":{"about":"AI scams","lines":[["Scammers push you to","act","now","silly","sideways","Scammers","They don’t want you to wait.","Pressure is a warning sign. Slow down."],["Perfect spelling can still","be a","scam","lion","cloud","Perfect spelling","It’s a trick to take your money.","AI can write scam texts with no typos."],["Paid a scammer? Stop","and call your","bank","cousin","dentist","Stop","It’s where you keep your money.","Being targeted is not your fault."],["A scam video can fake a","famous","person","sandwich","cloud","Scam video","An actor or a singer is one.","That’s called a deepfake."]],"quiz":[["A pop-up says to call about a virus. What do you do?","Close it without calling","Call and ask for proof","Any “proof” comes from the scammer."]]},"b5_l4":{"about":"chatbot apps","lines":[["Some free trials turn into","weekly","charges","parties","storms","Free trials","They take money from your card.","Check the cost before you say yes."],["New topic? Start a","new","chat","band","garden","New topic","It’s where you talk to the AI.","Old details can mix into new answers."],["Anthropic is the maker","of","Claude","Gemini","Copilot","Anthropic","It’s also a person’s first name.","Check the maker’s name on any app."],["Don’t pay a caller to","set up","AI","tents","chairs","A caller","It’s what this whole course is about.","Ask someone you trust instead."]],"quiz":[["Where’s the safest place to get a chatbot app?","The official app store","A link in a text","Check the maker’s name too."]]}};
+const sectionMix=Math.random();
+function sectionDeck(game,round){
+ const told=(window.arcadeStart||{}).sections||{},ids=v=>Array.isArray(v)?v.filter(id=>Object.hasOwn(sectionPool,id)):[];
+ const now=ids(told.now),before=ids(told.before),quizzes=game==='battle-merc',need={'catch-merc':3,'prompt-builder':1,'token-rush':4,'battle-merc':5}[game];
+ const rows=list=>{
+  const all=[...new Set(list.flatMap(id=>[id,...(sectionPool[id].of||[])]))].map(id=>sectionPool[id]);
+  const lines=all.flatMap(s=>(s.lines||[]).map(row=>({row,about:s.about}))),quiz=all.flatMap(s=>(s.quiz||[]).map(q=>({q})));
+  const out=quizzes?quiz.concat(lines):lines;
+  if(all.length<2)return out;
+  // Several lessons at once (a review, a finished course): a new mix each visit.
+  let seed=Math.floor(sectionMix*233280);const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+  for(let i=out.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[out[i],out[j]]=[out[j],out[i]]}
+  return out
+ };
+ for(const list of [now,...before.map(id=>[id])]){
+  const deck=rows(list);if(deck.length<need)continue;
+  // A battle often ends after three, so its next one starts three on.
+  const from=round*(quizzes?3:need);
+  return Array.from({length:need},(_,i)=>({...deck[(from+i)%deck.length],side:+'0110100'[(round*3+i)%7]}))
+ }
+ return null
+}
+/*+HOST*/
 function seal(c,n,x,y,r,t) {
  c.save();c.translate(x,y);c.scale(r/32,r/32);
  const tone=library[n][2],dk='#151537',white='#fff9ec';
@@ -286,10 +326,10 @@ function seal(c,n,x,y,r,t) {
 function musicSwitch(c,api,x,y,w,music){
  const col=music?'#90F0D5':'#D2D8F5';
  box(c,x,y,w,42,18,music?'#1C3C49':'#29345A',music?'#38827C':'#485681',1);
- c.save();c.translate(x+w/2-36,y+21);
+ c.save();c.translate(x+w/2-/*WAS 36*/44/*NOW*/,y+21);
  path(c,'M-6 5V-7L5 -9V3M-6 -4L5 -6',null,col,2);
  el(c,-8,5,3.5,2.6,col);el(c,3,3,3.5,2.6,col);c.restore();
- api.mid(music?'Music on':'Music off',x+w/2+13,y+21,14,col)
+ api.mid(music?'Music on':'Music off',x+w/2+/*WAS 13*/14/*NOW*/,y+21,/*WAS 14*/19/*NOW*/,col)
 }
 function hub(c,api,quiet,t,records,music){
  const {text,mid}=api;
@@ -300,9 +340,9 @@ function hub(c,api,quiet,t,records,music){
   el(c,x,y,.85,.85,'#F2F4FF58')
  }
  for(const [x,y,s] of [[256,51,6],[382,83,4],[261,144,4],[388,17,4],[210,27,3]])star(c,x,y,s+.95*sin(t*3+y),'#FBE0A6');
- text('M E R C U R I U S',23,47,13,'#FEDA8F',700,'left',192);
+ /*WAS text('M E R C U R I U S',23,47,13,'#FEDA8F',700,'left',192);*//*NOW*/
  text('Arcade',20,99,55,'#FFF9EF',700,'left',213,'Fraunces',-2.5);
- text('Pick a game to play.',24,150,16,'#D3DEFF',400);
+ text('Pick a game to play.',24,150,/*WAS 16*/19/*NOW*/,'#D3DEFF',400);
  el(c,322,181,67,9,'#1C2047');el(c,322,177,62,9,'#636ECD');
  const high=8*sin(t*2.9);
  poseMerc(c,322,176-high*.35,154,{t,wave:pulse(t%5,.04,.35,1.56,1.89),intro:1,look:sin(t*1.6)*.3,turn:-.39});
@@ -311,28 +351,28 @@ function hub(c,api,quiet,t,records,music){
  for(let i=1;i<=8;i++){
   let y=203+125*Math.floor((i-1)/2),x=16+205*((i-1)%2),tone=library[i][2];
   uiPanel(c,x,y,195,113,lin(c,x,y,x+178,y+120,'#262F61','#1C254A'),'#384679');
-  seal(c,i,x+31,y+31,22,t);text('0'+i,x+63,y+31,12.7,tone,700,'left',49,'Inter',.8);
+  /*WAS seal(c,i,x+31,y+31,22,t);text('0'+i,x+63,y+31,12.7,tone,700,'left',49,'Inter',.8);*/seal(c,i,x+29,y+24,18,t);/*NOW*/
   if(records[i]){
-   complete++;box(c,x+106,y+19,76,24,12,'#14203B');mid(records[i].score+' XP',x+144,y+31,12.8,'#91F3CD')
+   complete++;box(c,x+106,/*WAS y+19*/y+12/*NOW*/,76,24,12,'#14203B');mid(records[i].score+' XP',x+144,/*WAS y+31,12.8*/y+24,18/*NOW*/,'#91F3CD')
   }else path(c,'M'+(x+167)+' '+(y+25)+'l6 6l-6 6',null,'#A0B2E1',2.3);
-  text(library[i][0],x+14,y+71,18.3,'#FFF7EF',700,'left',169,'Inter',-.55);
-  text(library[i][1],x+14,y+94,13.3,'#BDCAF0',400,'left',169,'Inter',-.20);
+  text(library[i][0],x+14,/*WAS y+71,18.3*/y+53,20/*NOW*/,'#FFF7EF',700,'left',169,'Inter',-.55);
+  /*WAS text(library[i][1],x+14,y+94,13.3,'#BDCAF0',400,'left',169,'Inter',-.20);*/api.lines(library[i][1],x+14,y+85,19,'#BDCAF0',400,169,'left',21);/*NOW*/
  }
- text(complete+' of 8 played this session',22,731,13.6,'#ACBDE8',400);
+ /*WAS text(complete+' of 8 played this session',22,731,13.6,'#ACBDE8',400);*//*NOW*/
  musicSwitch(c,api,269,710,141,music);
 }
 function pausedPage(c,api,n,music,muted){
  box(c,0,0,432,768,0,'#050B24D6');
  uiPanel(c,22,154,388,501,'#192249','#495787');
- api.mid(library[n][0],216,245,17,library[n][2]);
+ api.mid(library[n][0],216,245,/*WAS 17*/19/*NOW*/,library[n][2]);
  api.mid('Paused',216,294,39,'#FFFFFF',700,380,'Fraunces');
  uiButton(c,api,343,'Resume');
  uiButton(c,api,417,'Restart run',false);
- api.mid('Back to arcade',216,525,17,'#C2CFFA');
+ api.mid('Back to arcade',216,525,/*WAS 17*/19/*NOW*/,'#C2CFFA');
  musicSwitch(c,api,45,576,157,music);
  box(c,229,576,157,42,18,'#29345A','#485681',1);
- drawVolume(c,265,597,muted);
- api.mid(muted?'Unmute all':'Mute all',322,597,14,'#F6F6FA')
+ drawVolume(c,/*WAS 265*/253/*NOW*/,597,muted);
+ api.mid(muted?'Unmute all':'Mute all',/*WAS 322,597,14*/324,597,19/*NOW*/,'#F6F6FA')
 }
 
 // Standalone host: one loop and one active scene. XP stays in memory.
@@ -719,7 +759,7 @@ function platform(x,y,str,mode=0,upper=false,floorW=172){
  box(c,-w/2+4,3,w-8,54,9,'#633E5E');box(c,-w/2+5,0,w-10,53,8,lin(c,0,1,0,54,light,base),'#FFE2AD',2.5);
  box(c,-w/2,1,w,12,5,'#B3695E');box(c,-w/2,-2,w,10,4,'#FFCF91');box(c,-w/2,-3,w,5,3,'#FFFFE3');
  for(let j of [-1,1])el(c,j*(w/2-15),32,1.7,1.7,'#FFD184');
- center(str,0,31,18.3,'#fff',700,w-44);
+ center(str,0,31,/*WAS 18.3*/19/*NOW*/,'#fff',700,w-44);
  if(mode===0){let by=upper?.01:0;c.save();trans(-w/2-10,30,1);path(c,upper?'M-13 4L-7 -3L0 4':'M-13 -3L-7 4L0 -3',null,'#15264B',5);path(c,upper?'M-13 4L-7 -3L0 4':'M-13 -3L-7 4L0 -3',null,cream,2.7);c.restore()}
  c.restore()
 }
@@ -743,6 +783,11 @@ const state=z=>{st=z;epoch=t;focusChoice=-1};
 function race(sprint){
  order=all.slice(course%3*3,course%3*3+3);course++;
  if(course>1){order=order.map((r,i)=>((course+i)%2)?{...r,k:1-r.k,opt:[...r.opt].reverse()}:r)}
+/*HOST+*/
+ {const deck=sectionDeck('catch-merc',api.round+course-1),cap=s=>s[0].toUpperCase()+s.slice(1),single=s=>s.replace(/“/g,'‘').replace(/”/g,'’');
+ if(deck)order=deck.map(({row:[a,b,right,wrong,,keep,,why],side},i)=>({src:a+' '+b+' '+right+'.',says:'“'+single(a+' '+b+' '+wrong)+'.”',
+  opt:side?[cap(keep),cap(wrong)]:[cap(wrong),cap(keep)],k:side,hint:['Check how the source line ends.','Does the source line end that way?','Compare the last words of each line.'][i],why}))}
+/*+HOST*/
  mode=sprint?'sprint':'practice';n=catches=score=perfect=0;mistake=false;grace=false;hint='';route=-1;state('start');sounds('tap');
 }
 function question(){
@@ -791,7 +836,7 @@ function textPanel(x,y,w,h,fill,edge){
 }
 function cloudButton(x,y,w,h,text,primary=true){
  box(c,x,y+5,w,h,17,primary?'#B5672E':'#111437');box(c,x,y,w,h,17,primary?'#FFD068':'#323D77',primary?'#FFE397':'#53639A',1.6);
- center(text,x+w*.5,y+h*.5,18,primary?'#362449':cream,700,w-35)
+ center(text,x+w*.5,y+h*.5,/*WAS 18*/19/*NOW*/,primary?'#362449':cream,700,w-35)
 }
 function title(y,sz){
  big('Catch Merc',y+4,sz,'#263379');big('Catch Merc',y,sz,'#fff8e5')
@@ -833,9 +878,9 @@ function soundIcon(){
 function menu(){
  const a=t-epoch;
  hills(0);flutterLeaves();box(c,0,0,432,248,0,lin(c,0,0,0,245,'#12204610','#182B5F74','#11142C00'));
- small('MERCURIUS',216,54,'#FFF1BD','center',12);title(114,53);
- center('Spot the detail Merc made up.',216,164,18,cream,700,390);
- center('Jump to its platform.',216,189,18,cream,700,390);
+ small('MERCURIUS',216,54,'#FFF1BD','center',/*WAS 12*/19/*NOW*/);title(114,53);
+ center('Spot the detail Merc made up.',216,164,/*WAS 18*/19/*NOW*/,cream,700,390);
+ center('Jump to its platform.',216,189,/*WAS 18*/19/*NOW*/,cream,700,390);
  soundIcon();
  field(-95,500,620);plant(8,498,1.9,t);plant(406,497,1.35,t+4);plant(374,499,.9,t+2);
  bannerPole(52,496,t);
@@ -843,7 +888,7 @@ function menu(){
  el(c,216,500,70-bounce*15,9,'#492A5A50');
  poseMerc(c,216,501-27*bounce,221,{t,wave,intro:1,phase:0});
  box(c,0,510,432,258,0,lin(c,0,518,0,570,'#0D1D4200','#141939'));
- small('3 CROSSINGS',216,562,'#E7E7FC','center',11);
+ small('3 CROSSINGS',216,562,'#E7E7FC','center',/*WAS 11*/19/*NOW*/);
  cloudButton(25,587,382,60,'10-second sprint');
  cloudButton(25,670,382,57,'Untimed practice',false)
 }
@@ -857,23 +902,23 @@ function uiTop(){
  center('Catch Merc',139,40,22,cream,700,135,'Fraunces',-.5);
  for(let j=0;j<3;j++){let x=232+34*j;
   el(c,x,40,13.3,13.3,j<catches?sea:'#10173D80');
-  if(j<catches)checkmark(x,40,'#124A57',.78);else{if(j===n)ring(x,40,12.7,gold,1.7);center(String(j+1),x,40,12.5,cream)}
+  if(j<catches)checkmark(x,40,'#124A57',.78);else{if(j===n)ring(x,40,12.7,gold,1.7);center(String(j+1),x,40,/*WAS 12.5*/19/*NOW*/,cream)}
  }
  if(st==='win'||st==='dash'){
-  animScroll(353,39,.78);word('+'+(mode==='sprint'&&!grace&&!mistake?15:10),370,39,15,cream)
+  animScroll(353,39,.78);word('+'+(mode==='sprint'&&!grace&&!mistake?15:10),370,39,/*WAS 15*/19/*NOW*/,cream)
  }else if(timed){
   let col=remain<=3?'#FFA38B':gold;
   el(c,383,41,24,24,'#171D47');ring(383,41,21.5,'#6A6282',3.5);ring(383,41,21.5,col,3.6,max(.001,remain/10));
-  center(String(Math.ceil(remain-.00001)),383,41,17,col)
+  center(String(Math.ceil(remain-.00001)),383,41,/*WAS 17*/19/*NOW*/,col)
  }else center('∞',383,40,29,cream)
  let a=st==='dash'?1-S(s,.12,.5):st==='start'?S(s,.59,1):1;
  wrap(c,a,()=>{
-  textPanel(20,79,392,139,'#FFF9E8','#FFFDF4');
-  small('SOURCE',38,100,'#455DB0');
-  word(i.src,38,125,17.1,ink,'left',700,355);
-  line(c,39,147,391,147,1,'#D6CFC2');
-  small('MERC’S RECAP',38,167,'#7536A7');
-  word(i.says,38,191,17,ink,'left',700,355)
+  textPanel(/*WAS 20,79,392,139*/20,72,392,160/*NOW*/,'#FFF9E8','#FFFDF4');
+  small('SOURCE',38,/*WAS 100,'#455DB0'*/90,'#455DB0','left',19/*NOW*/);
+  /*WAS word(i.src,38,125,17.1,ink,'left',700,355);*/api.lines(i.src,38,123,19,ink,700,355,'left',21);/*NOW*/
+  line(c,/*WAS 39,147,391,147*/39,152,391,152/*NOW*/,1,'#D6CFC2');
+  small('MERC’S RECAP',38,/*WAS 167,'#7536A7'*/168,'#7536A7','left',19/*NOW*/);
+  /*WAS word(i.says,38,191,17,ink,'left',700,355)*/api.lines(i.says,38,201,19,ink,700,355,'left',21)/*NOW*/
  })
 }
 function hudBottom(){
@@ -884,7 +929,7 @@ function hudBottom(){
  wrap(c,al,()=>{
   box(c,0,629,432,139,0,lin(c,0,629,0,696,'#10173800','#111637EE'));
   center(sub,216,691,20.2,success?sea:help?gold:cream,700,389);
-  center(sent,216,724,15.4,'#E2E8FF',400,395)
+  /*WAS center(sent,216,724,15.4,'#E2E8FF',400,395)*/api.lines(sent,216,729,19,'#E2E8FF',400,395)/*NOW*/
  })
 }
 function jumpY(j){return j===0?423:585}
@@ -966,9 +1011,9 @@ function courseView(){
 }
 function finish(){
  const d=t-epoch;hills(330+3*gap);box(c,0,0,432,263,0,lin(c,0,0,0,260,'#12204610','#182B5F98','#11142C00'));field(-191,567,980);plant(27,565,1.68,t);plant(403,565,1.7,t);bannerPole(66,564,t);
- small('COURSE COMPLETE',216,53,'#FFEDA5','center',12);title(111,46);
+ small('COURSE COMPLETE',216,53,'#FFEDA5','center',/*WAS 12*/19/*NOW*/);title(111,46);
  center('3 catches    ·    '+score+' XP',216,164,21,cream);
- center(perfect+' of 3 caught before the clue',216,196,16,cream,700);
+ center(perfect+' of 3 caught before the clue',216,196,/*WAS 16*/19/*NOW*/,cream,700);
  let joy=pulse((d+.11)%3,.05,.27,1.12,1.4),high=35*pulseAt((d+.12)%3,.66);
  el(c,216,565,64-high*.35,8,'#6B25475D');
  poseMerc(c,216,566-high,207,{t,cheer:joy,wave:pulse(d%3,1.56,1.87,2.53,2.94),intro:1,flying:high/120});
@@ -1046,6 +1091,9 @@ const jobs=[
  ['photosynthesis','biology','What gas do plants take in','for photosynthesis?','Carbon dioxide','Oxygen','Plants use carbon dioxide to make sugars.'],
  ['Roman history','history','Which city was the original','capital of the Roman Empire?','Rome','Athens','Rome was the original imperial capital.']
 ];
+/*HOST+*/
+{const deck=sectionDeck('prompt-builder',round);if(deck){const {row:[a,b,right,wrong,,,,why],about}=deck[0];jobs.splice(0,jobs.length,[about,'AI',a,b+' …',right,wrong,why])}}
+/*+HOST*/
 const job=jobs[round%jobs.length], cards=[
   ['Quiz me','Summarize','Pick a task','Which one makes you recall an answer?'],
   ['on '+job[0]+'.','on '+job[1]+'.','Name the topic','Narrow it to '+job[0]+'.'],
@@ -1056,7 +1104,7 @@ const right=[1,0,1,0].map((n,i)=>(n+(round>>i%3)+(round%3===2?i:0))%2);
 let t=0,phase='choose',step=0,chosen=-1,at=0,entry=-4,err=false,score=0,travel=0,done=false,landed=false,sent=false;
 const cx=[115,317],stamp=[[37,192,117],[161,192,231],[37,237,247]],names=['Task','Topic','Rule'];
 const demo=[[3.5,317,513],[7.65,115,514],[11.65,316,515],[17.4,109,513]];
-const label=(s,x,y,a='left',col=teal)=>text(s,x,y,10.8,col,700,a,325,'Inter',1.25);
+const label=(s,x,y,a='left',col=teal)=>text(s,x,y,/*WAS 10.8*/19/*NOW*/,col,700,a,325,'Inter',1.25);
 const current=()=>cards[step];
 const value=i=>current()[+(i!==right[step])];
 api.progress(1,4);
@@ -1113,7 +1161,7 @@ function piece(x,y,w,h,s,active,filled,op=1){
   c.save();if(!filled)c.setLineDash([4,3]);
   box(c,x,y,w,h,9,filled?'#C7ECDC':active?'#FFEEB0':'#EFE6CC',filled?'#7FC6B4':active?'#C88238':'#C9B995',1.3);
   c.restore();
-  mid(s,x+w*.5,y+h*.5,filled?16.5:14.8,filled?teal:active?'#7B4D0E':'#796B51',700,w-12);
+  mid(s,x+w*.5,y+h*.5,filled?/*WAS 16.5:14.8*/19:19/*NOW*/,filled?teal:active?'#7B4D0E':'#796B51',700,w-12);
  })
 }
 function page(d,valid){
@@ -1123,9 +1171,9 @@ function page(d,valid){
   box(c,x-5,79,10,24,4,'#B8753E');box(c,x-3,79,6,20,3,'#F7BA64')
  }
  if(step<3){
-  label('YOUR GOAL',216,111,'center','#936025');
-  mid('Quiz me on '+job[0]+'.',216,135,20.2,ink,700,350,'Fraunces',-.5);
-  mid('Keep the answers hidden.',216,158,16,ink,400);
+  label('YOUR GOAL',216,/*WAS 111*/106/*NOW*/,'center','#936025');
+  mid('Quiz me on '+job[0]+'.',216,/*WAS 135*/131/*NOW*/,20.2,ink,700,350,'Fraunces',-.5);
+  mid('Keep the answers hidden.',216,/*WAS 158,16*/156,19/*NOW*/,ink,400);
   line(c,37,179,394,179,1.2,'#D6C7A6');
   for(let i=0;i<3;i++){
    const [x,y,w]=stamp[i],got=i<step||valid&&i===step&&d>=1.19;
@@ -1135,11 +1183,11 @@ function page(d,valid){
    el(c,365,254,12,12,'#178770');path(c,'M359 254l5 5 8 -10',null,paper,2.5)
   }
  }else{
-  label('YOUR PROMPT',216,111,'center','#936025');
-  mid('Quiz me on '+job[0]+'. Let me try first.',216,137,16,teal,700,354);
-  line(c,37,163,394,163,1.2,'#D6C7A6');
-  label('MERC’S QUESTION',216,184,'center','#936025');
-  mid(job[2],216,217,19.6,ink,700,355,'Fraunces',-.4);mid(job[3],216,245,19.6,ink,700,357,'Fraunces',-.4)
+  label('YOUR PROMPT',216,/*WAS 111*/106/*NOW*/,'center','#936025');
+  /*WAS mid('Quiz me on '+job[0]+'. Let me try first.',216,137,16,teal,700,354);*/mid('Quiz me on '+job[0]+'.',216,130,19,teal,700,354);mid('Let me try first.',216,152,19,teal,700,354);/*NOW*/
+  line(c,37,/*WAS 163,394,163*/172,394,172/*NOW*/,1.2,'#D6C7A6');
+  label('MERC’S QUESTION',216,/*WAS 184*/192/*NOW*/,'center','#936025');
+  mid(job[2],216,/*WAS 217*/220/*NOW*/,19.6,ink,700,355,'Fraunces',-.4);mid(job[3],216,/*WAS 245*/247/*NOW*/,19.6,ink,700,357,'Fraunces',-.4)
  }
 }
 function crate(i,x,y,selected,good){
@@ -1150,7 +1198,7 @@ function crate(i,x,y,selected,good){
  box(c,-93,-2,186,8,3,'#FFCD78');
  box(c,-85,9,170,51,6,fill,selected?(good?'#0F9F77':'#BC583F'):'#9C6038',2);
  for(let a of [-1,1])for(let h of [4,66])el(c,81*a,h,2.25,2.25,'#824735');
- mid(value(i),0,34,17,ink,700,157);
+ /*WAS mid(value(i),0,34,17,ink,700,157);*/api.lines(value(i),0,34,19,ink,700,157,'center',21);/*NOW*/
  c.restore()
 }
 function controls(){
@@ -1205,10 +1253,10 @@ function draw(now,dt){
  }
  if(move&&d>.6&&ok){
   mid(step===3?'You got it!':step===2?'Your quiz is ready.':'Added!',216,647,24,sea,700,386,'Fraunces',-.5);
-  mid(step===3?job[6]:'+'+(err?5:10)+' XP',216,686,16.3,paper,700,380);
+  /*WAS mid*/api.lines/*NOW*/(step===3?job[6]:'+'+(err?5:10)+' XP',216,/*WAS 686,16.3*/690,19/*NOW*/,paper,700,380);
  }else{
   mid(err?'Try again':current()[2],216,647,24,err?gold:paper,700,380,'Fraunces',-.6);
-  mid(err?current()[3]:step===3?'Tap the answer crate.':'Tap a crate to collect its words.',216,685,16,err?paper:'#C6E9DF',400,388);
+  /*WAS mid*/api.lines/*NOW*/(err?current()[3]:step===3?'Tap the answer crate.':'Tap a crate to collect its words.',216,/*WAS 685,16*/690,19/*NOW*/,err?paper:'#C6E9DF',400,388);
  }
 }
 function hintText(){return (step===3?job[2]+' '+job[3]:'Quiz me on '+job[0]+'. Hide the answers. '+current()[2])+ (err?' '+current()[3]:'')}
@@ -1343,7 +1391,7 @@ function sign(d){
   el(c,x,y,3,3,'#c98c56');el(c,x-.4,y-.8,2,1.8,'#edbe78')
  }
  box(c,158,87,116,32,14,'#532444','#ffc468',2);
- label('AI CLAIM',216,103,13,'#ffdd90');
+ label('AI CLAIM',216,103,/*WAS 13*/19/*NOW*/,'#ffdd90');
  label(card[0],216,153,26,ink,345,'Fraunces');
  label(card[1],216,185,26,ink,347,'Fraunces');
  c.restore();
@@ -1360,7 +1408,7 @@ function choices(d){
   });return
  }
  wrap(c,move<0?1:1-S(d,.24,.69),()=>{
-  label('Dodge bias. Catch fair claims.',216,607,17,cream);
+  label('Dodge bias. Catch fair claims.',216,607,/*WAS 17*/19/*NOW*/,cream);
   for(let i=0;i<2;i++){
    let {x,y,w,h}=btns[i],dy=move===i?5:0;
    c.save();c.translate(x,y+dy);
@@ -1376,7 +1424,7 @@ function choices(d){
    }
    c.restore();
    label(i?'Catch':'Dodge',111,33,23,ink,110);
-   label(i?'Fair claim':'Biased claim',111,59,14,ink,132);
+   label(i?'Fair claim':'Biased claim',/*WAS 111,59,14*/115,59,19/*NOW*/,ink,132);
    c.restore()
   }
  })
@@ -1463,6 +1511,9 @@ const stories=[
   ['Rough bark covered','the tree’s',['nest','trunk','roots'],1,'Think of the central stem.','Now “bark” means a protective layer.']
  ]
 ];
+/*HOST+*/
+{const deck=sectionDeck('token-rush',round);if(deck)stories.splice(0,stories.length,deck.map(({row:[a,b,right,x,y,,hint,why]},i)=>{const at=[1,0,2,1][i];return [a,b,at===0?[right,x,y]:at===1?[x,right,y]:[x,y,right],at,hint,why]}))}
+/*+HOST*/
 const set=stories[round%stories.length].map((row,i)=>{
  const r=round?((round+2*i+Math.floor(round/4))%3):0;
  return {a:row[0],b:row[1],words:row[2].slice(r).concat(row[2].slice(0,r)),correct:(row[3]+3-r)%3,hint:row[4],why:row[5]}
@@ -1548,7 +1599,7 @@ function panel(ok,bad,d){
  const left=(hit<0?remain():max(0,7-(at-entry))),clock=!limit(),color=left<=3?coral:solar;
  box(c,20,97,392,150,21,'#080C2F77');
  box(c,20,92,392,150,21,'#151D4D','#585B9A',1.4);
- text('PREDICT THE NEXT WORD',39,119,11.3,mist,700,'left',256,'Inter',1.15);
+ text('PREDICT THE NEXT WORD',39,/*WAS 119,11.3*/118,19/*NOW*/,mist,700,'left',/*WAS 256*/294/*NOW*/,'Inter',/*WAS 1.15*/.5/*NOW*/);
  el(c,370,131,27,27,'#090F37');
  arc(370,131,23.7,'#343967',4);
  if(clock)arc(370,131,23.7,color,4,max(.001,left/7));
@@ -1571,9 +1622,9 @@ function button(i,ok,bad,d){
  const bg=selected?(ok?mint:coral):white;
  box(c,x-60,y+7,120,79,17,selected?(ok?'#20796F':'#A94C55'):'#7778A6');
  box(c,x-60,y,120,79,17,bg);
- mid(q().words[i],x,y+31,17.6,navy,700,108);
- box(c,x-15,y+49,30,19,7,selected?'#FFFFFF99':'#E6E6F8');
- mid(String(i+1),x,y+58,11.8,'#35386B')
+ mid(q().words[i],x,y+31,/*WAS 17.6,navy,700,108*/19,navy,700,110/*NOW*/);
+ box(c,/*WAS x-15,y+49,30,19*/x-16,y+48,32,24/*NOW*/,7,selected?'#FFFFFF99':'#E6E6F8');
+ mid(String(i+1),x,/*WAS y+58,11.8*/y+60,19/*NOW*/,'#35386B')
 }
 function draw(now,dt){
  t=now;
@@ -1609,9 +1660,9 @@ function draw(now,dt){
  if(limit()){a=penalty?'Try another word.':'No rush. Try this clue.';b=q().hint}
  if(ok){a=r===3?'Likely doesn’t mean certain.':'Boost!   +'+(limit()?5:10)+' XP';b=q().why}
  mid(a,216,689,21.5,ok?mint:limit()?solar:white,700,395,'Fraunces',-.35);
- mid(b,216,723,15.3,mist,400,394)
+ /*WAS mid(b,216,723,15.3,mist,400,394)*/api.lines(b,216,729,19,mist,400,394)/*NOW*/
 }
-function hintText(){const a=q();return a.a+' '+a.b+'. Pick the likely next word.'+(limit()?' '+a.hint:'')}
+function hintText(){const a=q();return a.a+' '+a.b+/*HOST+*/' …'+/*+HOST*/'. Pick the likely next word.'+(limit()?' '+a.hint:'')}
 return {draw,tap,controls,demo,hintText}
 
 },
@@ -1810,7 +1861,7 @@ function display(d){
  const item=course[idx],online=action>=0&&d>.83;
  box(c,16,100,400,105,19,'#0a1a39','#81d9db',1.5);
  for(let x of [31,401])for(let y of [115,190])el(c,x,y,2.2,2.2,'#5d90b5');
- label('INCOMING MESSAGE',216,128,12,mint);
+ label('INCOMING MESSAGE',216,/*WAS 128,12*/126,19/*NOW*/,mint);
  label(item[0],216,164,24,white,355,'Fraunces');
  if(!online){
   wrap(c,action<0?1:1-S(d,.47,.81),()=>{
@@ -1821,7 +1872,7 @@ function display(d){
     box(c,0,5-down,b.w,b.h,18,j?'#ab6c36':'#277f88');box(c,0,0,b.w,b.h,18,col,j?'#fff6c8':'#d0ffee',1.5);
     if(j)aerial(35,39,1.04,sea);else lock(35,39,1.04,sea,col);
     label(j?'Post':'Lock',112,30,22,sea,122);
-    label(j?'Public feed':'Private vault',112,55,14,sea,135);c.restore()
+    label(j?'Public feed':'Private vault',/*WAS 112,55,14*/116,56,19/*NOW*/,sea,135);c.restore()
    })
   })
  }else wrap(c,S(d,.83,1),()=>{
@@ -1970,18 +2021,18 @@ function token(x,i){
   box(c,-20,-17,39,38,3,'#fff3d2');box(c,-15,-13,29,23,1,'#83bfe6');
   el(c,6,-7,4,4,'#fff7c7');path(c,'M-15 10L-6 -6L2 4L9 -1L14 10Z','#47868d');line(c,-13,15,7,15,2,'#b58164')
  }
- c.restore();textC(item().clues[i][0],0,28,13.5,cream,700,99);
+ c.restore();textC(item().clues[i][0],0,28,/*WAS 13.5*/16.5/*NOW*/,cream,700,99);
  if(has){el(c,42,-37,10,10,mint);path(c,'M37 -37l4 4l6 -8',null,'#143d41',2.3)}
  c.restore()
 }
 function btn(x,y,w,h,s,color=yellow){
- box(c,x,y+4,w,h,14,'#623b47');box(c,x,y,w,h,14,color);textC(s,x+w/2,y+h/2,16,plum,700,w-12)
+ box(c,x,y+4,w,h,14,'#623b47');box(c,x,y,w,h,14,color);textC(s,x+w/2,y+h/2,/*WAS 16*/w<200?18:19/*NOW*/,plum,700,w-12)
 }
 function draw(now,dt){
  t=now;c.save();c.lineJoin='round';c.lineCap='round';archive();
  const f=item(),arr=f.clues,move=U(t,last,last+.54),travel=Math.sin(Math.PI*move),xx=xNow(),dir=x1<x0?-1:1,win=t-endTime;
  box(c,38,90,356,101,16,'#703c42');box(c,38,86,356,101,16,lin(c,20,86,26,187,'#ffefd0','#ffdeb1'),'#ffc979',2);
- textC('AI CLAIM   /   CASE 0'+(n+1),216,106,11,'#914748',700,270);
+ textC('AI CLAIM   /   CASE 0'+(n+1),216,/*WAS 106,11*/105,19/*NOW*/,'#914748',700,270);
  f.claim.forEach((s,i)=>textC(s,216,134+i*25,20.4,plum,700,302,true));
  if(seen===0){path(c,'M55 122l-9 9l9 9 M377 122l9 9l-9 9',null,'#91534b',3)}
  spots.forEach((x,i)=>token(x,i));
@@ -2002,28 +2053,28 @@ function draw(now,dt){
  if(mode===0){
    if(sel<0){
     textC('Search the archive',216,561,28,cream,700,370,true);
-    textC('Tap the three files above Merc.',216,608,18,'#ffda98');
-    textC('Find the best evidence, then check the claim.',216,640,16,'#e0c9d4',400,366);
-    textC('Use the arrows to change cases.',216,707,13,'#d1b4c4',500)
+    textC('Tap the three files above Merc.',216,608,/*WAS 18*/19/*NOW*/,'#ffda98');
+    /*WAS textC('Find the best evidence, then check the claim.',216,640,16,'#e0c9d4',400,366);*/api.lines('Find the best evidence, then check the claim.',216,650,19,'#e0c9d4',400,366);/*NOW*/
+    textC('Use the arrows to change cases.',216,707,/*WAS 13*/19/*NOW*/,'#d1b4c4',500)
    }else{
-    textC(cl[0].toUpperCase()+'    /    '+count+' OF 3 FOUND',216,549,12.5,yellow);
+    textC(cl[0].toUpperCase()+'    /    '+count+' OF 3 FOUND',216,/*WAS 549,12.5*/547,19/*NOW*/,yellow);
     textC(cl[1],216,591,19.5,cream,700,382);textC(cl[2],216,620,19.5,cream,700,382);
     if(seen===7)btn(36,677,360,54,'Weigh the evidence');
-    else textC(count===2?'Find the last file.':'Choose another file.',216,697,16,mint)
+    else textC(count===2?'Find the last file.':'Choose another file.',216,697,/*WAS 16*/19/*NOW*/,mint)
    }
  }else if(mode===1){
    textC('Which source carries the most weight?',216,554,20,cream,700,389,true);
-   textC('Tap a file above Merc.',216,589,17,'#fcd9c1',500);
-   if(warn)textC(warn,216,634,16,'#ffb688',700,380);
+   textC('Tap a file above Merc.',216,589,/*WAS 17*/19/*NOW*/,'#fcd9c1',500);
+   if(warn)textC(warn,216,634,/*WAS 16*/19/*NOW*/,'#ffb688',700,380);
    btn(36,680,360,51,'Review clues','#d8c3eb')
  }else if(mode===2){
-   textC('BEST SOURCE    /    '+arr[f.key][0].toUpperCase(),216,539,12,mint);
-   textC(arr[f.key][1],216,574,17.5,cream,700,380);textC(arr[f.key][2],216,599,17.5,cream,700,380);
-   textC(warn||'How does the AI claim hold up?',216,641,16.5,warn?'#ffb688':yellow);
+   textC('BEST SOURCE    /    '+arr[f.key][0].toUpperCase(),216,539,/*WAS 12*/19/*NOW*/,mint);
+   textC(arr[f.key][1],216,574,/*WAS 17.5*/19/*NOW*/,cream,700,380);textC(arr[f.key][2],216,599,/*WAS 17.5*/19/*NOW*/,cream,700,380);
+   textC(warn||'How does the AI claim hold up?',216,641,/*WAS 16.5*/19/*NOW*/,warn?'#ffb688':yellow);
    answers.forEach((s,i)=>btn(spots[i]-65,674,130,58,s))
  }else{
    textC('Case closed',216,564,30,mint,700,390,true);
-   textC('VERDICT    /    '+answers[f.verdict].toUpperCase(),216,611,14,yellow);
+   textC('VERDICT    /    '+answers[f.verdict].toUpperCase(),216,611,/*WAS 14*/19/*NOW*/,yellow);
    f.reason.forEach((s,i)=>textC(s,216,665+i*27,19,cream,700,382))
  }
  c.restore();
@@ -2179,16 +2230,16 @@ function draw(t,dt){
  box(c,17,451,398,23,11,'#271E46');
  c.save();c.translate(0,14*(1-S(d,0,.36)));
  if(!res){
-  mid(scene[0],216,482,24,cream,700,380,'Fraunces',-.6);
-  mid(scene[1],216,518,17,cream,500,380);mid(scene[2],216,541,17,cream,500,380);
-  mid(scene[3],216,564,15.7,pink,700,385);
+  mid(scene[0],216,/*WAS 482*/480/*NOW*/,24,cream,700,380,'Fraunces',-.6);
+  mid(scene[1],216,/*WAS 518,17*/511,19/*NOW*/,cream,500,380);mid(scene[2],216,/*WAS 541,17*/533,19/*NOW*/,cream,500,380);
+  mid(scene[3],216,/*WAS 564,15.7*/558,19/*NOW*/,pink,700,385);
   for(let i=0;i<2;i++){
    let y=580+83*i,accent=i?pink:sky;
    box(c,25,y+4,382,64,17,'#0F112D');box(c,25,y,382,64,17,lin(c,25,y,25,y+64,i?'#4D2D53':'#22395A',i?'#412448':'#233153'),accent,1.8);
-   box(c,41,y+16,33,32,10,accent);mid(i?'B':'A',57.5,y+32,16,navy);text(scene[i+4][0],88,y+32,16.8,cream,700,'left',300)
+   box(c,41,y+16,33,32,10,accent);mid(i?'B':'A',57.5,y+32,/*WAS 16*/19/*NOW*/,navy);/*WAS text(scene[i+4][0],88,y+32,16.8,cream,700,'left',300)*/api.lines(scene[i+4][0],88,y+32,19,cream,700,308,'left')/*NOW*/
   }
  }else{
-  mid('BROADCAST COMPLETE',216,516,12,sky,700,389,'Inter',1.8);
+  mid('BROADCAST COMPLETE',216,516,/*WAS 12*/19/*NOW*/,sky,700,389,'Inter',1.8);
   mid(res[1],216,565,30,won?cream:pink,700,380,'Fraunces',-.65);
   mid(res[2],216,616,19.6,cream,500,377);mid(res[3],216,644,19.6,cream,500,377);
   for(let j=0;j<26;j++){let h=4+18*(.54+.4*sin(j*.68+t*7));box(c,115+j*8,700-h*.5,4,h,2,j%2?sky:pink)}
@@ -2217,6 +2268,12 @@ const bank=[
  ['A graph shows a rise from 10 to 12. AI says it doubled. Your call?',['Check the numbers','Publish the AI summary'],0,'Doubling 10 would give 20.'],
  ['Which request gives a clearer audience?',['“Explain this better.”','“Explain it to a fifth grader.”'],1,'An audience helps set the difficulty.']
 ];
+/*HOST+*/
+// The round's five, in order: idx() starts at round*5, which is always row 0.
+{const deck=sectionDeck('battle-merc',api.round);if(deck){bank.splice(0,bank.length,...deck.map(({q,row,side})=>{
+ const [ask,right,wrong,why]=q||['Fill the gap: '+row[0]+' '+row[1]+' …',row[2],row[3],row[7]];
+ return [ask,side?[wrong,right]:[right,wrong],side,why]}))}}
+/*+HOST*/
 let t=0,step=0,player=0,rival=0,chosen=null,since=0,began=0,bell=-1,done=false;
 const idx=()=> (step+api.round*5)%bank.length;
 const rows=()=>bank[idx()];
@@ -2279,7 +2336,7 @@ function owl(x,y,winner,loss){
 }
 function counter(x,name,score,color){
  box(c,x-67,97,134,80,20,'#100F36A6','#FFFFFF30',1);
- mid(name,x,118,15.7,color,700);
+ mid(name,x,118,/*WAS 15.7*/19/*NOW*/,color,700);
  for(let j=0;j<3;j++){let a=x-33+33*j;el(c,a,149,11,11,'#121436');if(j<score){el(c,a,149,9,9,color);star(c,a,149,6,'#FFFDE6',0)}else{el(c,a,149,6.7,6.7,'#3C3766')}}
 }
 function draw(now,dt){
@@ -2315,7 +2372,7 @@ function draw(now,dt){
   let k=clamp((d-.12*i%0.2)/1.3);wrap(c,sin(PI*k),()=>el(c,(win?92:340)+sin(i*29)*100*k,323-300*k+320*k*k-70*k*cos(i*3),2.6,4.2,i%2?gold:aqua,i*50+t*123))
  }
  const banner=show?(win?'Your point!':chosen<0?'Time’s up. Merc scores!':'Merc scores!'):'First to three  ·  Beat the buzzer';
- mid(banner,216,418,16.3,show?(win?aqua:gold):gold,700,390);
+ mid(banner,216,418,/*WAS 16.3*/19/*NOW*/,show?(win?aqua:gold):gold,700,390);
  const q=s.split(' ');let best=1;
  for(let i=1;i<q.length;i++){if(Math.abs(q.slice(0,i).join(' ').length-s.length/2)<Math.abs(q.slice(0,best).join(' ').length-s.length/2))best=i}
  const l=s.length<35?[s]:[q.slice(0,best).join(' '),q.slice(best).join(' ')];
@@ -2324,10 +2381,10 @@ function draw(now,dt){
   const y=538+78*i,correct=show&&i===k,miss=show&&chosen===i&&!correct;
   box(c,23,y+4,386,63,17,'#080F2D');box(c,23,y,386,63,17,correct?'#125448':miss?'#713653':'#252D58',correct?aqua:miss?pink:'#5365A8',1.6);
   el(c,53,y+31.5,15,15,correct?aqua:miss?pink:'#414F8C');
-  mid(correct?'✓':miss?'×':i===0?'A':'B',53,y+31.4,16,correct||miss?dark:milk);
-  text(v,82,y+31,17.2,milk,700,'left',310)
+  mid(correct?'✓':miss?'×':i===0?'A':'B',53,y+31.4,/*WAS 16*/19/*NOW*/,correct||miss?dark:milk);
+  /*WAS text(v,82,y+31,17.2,milk,700,'left',310)*/api.lines(v,82,y+31,19,milk,700,310,'left')/*NOW*/
  });
- mid(show?why:'Answer before time runs out or Merc scores.',216,717,15,show?milk:pale,show?700:400,387)
+ /*WAS mid*/api.lines/*NOW*/(show?why:'Answer before time runs out or Merc scores.',216,/*WAS 717,15*/723,19/*NOW*/,show?milk:pale,show?700:400,387)
 }
 function hintText(){return rows()[0]+(chosen===null?' First to three. Answer in eight seconds.':' '+rows()[3])}
 return {draw,tap,controls,demo,hintText};

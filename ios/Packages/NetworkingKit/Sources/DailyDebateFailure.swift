@@ -91,17 +91,17 @@ public enum DailyDebateFailure: Error, Equatable, Sendable {
         case .resting(let message, _), .roundLimit(let message), .dailyLimit(let message):
             return message
         case .inFlight:
-            return "Merc is still answering. Try again in a moment."
+            return "Mars is still answering. Try again in a moment."
         case .restarting:
             return "Mercurius is restarting. Try again in a few seconds."
         case .busy:
-            return "Merc is busy right now. Try again in a minute."
+            return "Mars is busy right now. Try again in a minute."
         case .rateLimited:
             return "Too many requests at once. Try again in a moment."
         case .invalidRequest:
             return "Something about that didn't go through. Try again."
         case .transport(.timeout):
-            return "Merc took too long to answer. Try again: your argument is saved."
+            return "Mars took too long to answer. Try again: your argument is saved."
         case .transport(let error):
             return error.userFacingMessage
         }
@@ -125,7 +125,7 @@ public enum DailyDebateFailure: Error, Equatable, Sendable {
         case (409, "in_flight"): return .inFlight(retryAfter: body?.retryAfterSec ?? 3)
         case (410, "closed"): return .closed(attempt: body?.attempt)
         case (503, "resting"):
-            return .resting(message: message ?? "Merc's resting, back soon.",
+            return .resting(message: message ?? "Mars is resting, back soon.",
                             streakSafe: body?.streakSafe ?? false)
         case (503, "restarting"): return .restarting(retryAfter: body?.retryAfterSec ?? 5)
         case (503, "busy"): return .busy(retryAfter: body?.retryAfterSec ?? 60)

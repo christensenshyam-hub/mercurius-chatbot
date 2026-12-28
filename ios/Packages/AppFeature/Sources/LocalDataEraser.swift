@@ -64,7 +64,7 @@ struct LocalDataEraser {
         certificates?.reset()
         dailyDebate?.reset()
         // Saved topics, practice results, unfinished sessions and the saving
-        // choice, and the explicit "Start new chats with" choice.
+        // choice, and the explicit "New chats" choice.
         reviews?.eraseAll()
         studyBank?.eraseAll()
         // Which of them had their laurel today.

@@ -357,6 +357,9 @@ public struct ChatRequestOptions: Equatable, Sendable {
     public var coach: CoachReplyPayload?
     /// A card that was open when this was asked. Never with `coach`.
     public var openCard: OpenCardPayload?
+    /// Declare `luna_v1` or `mars_v1`: the reply is shown as Luna's or Mars's.
+    public var showsLuna = false
+    public var showsMars = false
 
     public init(requestId: String? = nil, coachCapable: Bool = false, tutoring: TutoringStyle? = nil,
                 directive: CoachDirective? = nil, coach: CoachReplyPayload? = nil,

@@ -114,6 +114,8 @@ const cardTapReply = require('./lib/coach/tap');
 const { requestHelp, HELP_RULES } = require('./lib/coach/help');
 const { scrubCoachText } = require('./lib/coach/cutStage');
 const safetyField = require('./lib/safetyField');
+const { castNameNote } = require('./lib/castName');
+const { fitNote } = require('./lib/fitNote');
 const { disclosesDanger, dangerWords, refusalIsCrisis } = require('./lib/dangerWords');
 const { saysUnder13, answersUnder13, under13Thread, dropUnder13Turns, isStopReply, UNDER_13_COPY } = require('./lib/underThirteen');
 const coachFrames = require('./lib/coach/frames');
@@ -2840,6 +2842,7 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       deep: responseMode === 'deep',
       calmTieIn: modelRequest.usesBetweenTools(chosenModel),
       calcCheck: modelRequest.usesBetweenTools(chosenModel),
+      drafts: effectiveMode === 'SOCRATIC',
     });
 
   // Spec R2: an answer-first turn's dynamic note replaces the Socratic
@@ -2916,6 +2919,23 @@ app.post('/api/chat', chatLimiter, validate(ChatRequest, { endpoint: '/api/chat'
       turnNote,
     ].filter(Boolean).join('\n\n');
   }
+  // Luna's name in Discussion, Mars's in Debate, for an app that shows them.
+  dynamicText = [dynamicText, castNameNote({ capabilities, effectiveMode, isWidget, inDanger })].filter(Boolean).join('\n\n');
+  // What a closing question, a labelled argument and a score are for.
+  dynamicText = [dynamicText, fitNote({
+    capabilities,
+    effectiveMode,
+    policy: coachRoute.policy,
+    isWidget,
+    // The answer guard's reading too: a reply right after a safety turn.
+    unsafe: inDanger || Boolean(crisisSignal(latestText)) || needsSafetyBudget(latestText) || homeworkGuard.safetyTurn(latestText, {
+      prior: routePrior,
+      priorReply: routePriorReply ? coachTextOf(routePriorReply) : '',
+      problem: routeFirst,
+    }),
+    deep: responseMode === 'deep',
+    replied: clientMessages.some((m) => m && m.role === 'assistant'),
+  })].filter(Boolean).join('\n\n');
   // The structured safety field, in every mode, for a client that reads it.
   if (wantsSafety) dynamicText = [dynamicText, safetyField.SAFETY_FIELD_NOTE].filter(Boolean).join('\n\n');
   // The meeting + blog material is only fetched for widget free chat, and is

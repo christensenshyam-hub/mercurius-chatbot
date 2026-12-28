@@ -25,7 +25,7 @@ public enum ChatMode: String, CaseIterable, Sendable, Identifiable, Codable {
     public var blurb: String {
         switch self {
         case .socratic: return "Questions that push your thinking."
-        case .debate: return "Mercurius argues a position. Your move."
+        case .debate: return "Mars argues a position. Your move."
         case .discussion: return "Your reasoning, scored."
         }
     }

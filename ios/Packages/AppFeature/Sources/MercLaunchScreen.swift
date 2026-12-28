@@ -23,11 +23,11 @@ struct MercLaunchScreen: View {
     @State private var tip = MercLaunchScreen.tips.randomElement() ?? ""
 
     private static let tips = [
-        "Tip: AI can sound confident and still be wrong — verify big claims.",
-        "Tip: The better your question, the better the answer.",
-        "Tip: LLMs predict words. Understanding them is your job.",
-        "Tip: Ask AI to show its reasoning, not just its answer.",
-        "Did you know? Merc is named for Mercury, the messenger god.",
+        "AI can sound confident and still be wrong. Check big claims.",
+        "The better your question, the better the answer.",
+        "LLMs predict words. Understanding them is your job.",
+        "Ask AI to show its reasoning, not just its answer.",
+        "Merc is named for Mercury, the messenger god.",
     ]
 
     var body: some View {

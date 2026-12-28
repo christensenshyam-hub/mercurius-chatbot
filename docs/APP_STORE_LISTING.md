@@ -55,7 +55,7 @@ not advertise anything else):
   until the student turns them on. Finished lessons and passed units are
   saved to our server under the session id.
 - From 2.3.3 (20), and only while the server's `DAILY_DEBATE_ENABLED` switch is
-  on: **Daily Debate**, one topic a day, five rounds against Merc, a score out
+  on: **Daily Debate**, one topic a day, five rounds against Mars, a score out
   of 100, one try a day. It has its own opt-in daily reminder and its own
   streak. 2.3.2 and earlier don't have it.
 - Photos can be attached to a message and are sent through our server to
@@ -173,9 +173,9 @@ from 2.3.2) — 217 words / 1,057 characters. The first three bullets are true
 only while the server's `DAILY_DEBATE_ENABLED` switch is on, so turn it on before
 this version goes to review, or cut those bullets and the first line:
 ```
-Mercurius 2.3.3 adds Daily Debate, a short debate with Merc every day.
+Mercurius 2.3.3 adds Daily Debate, a short debate with Mars every day.
 
-• New: Daily Debate. There is one topic a day. Pick a side, and Merc argues the other one. You play five rounds. Each round gets a green, yellow or gray square, and at the end you see a score out of 100, one thing you did well and one thing to try tomorrow. Find it on Home or at the top of your lesson path.
+• New: Daily Debate. There is one topic a day. Pick a side, and Mars argues the other one. You play five rounds. Each round gets a green, yellow or gray square, and at the end you see a score out of 100, one thing you did well and one thing to try tomorrow. Find it on Home or at the top of your lesson path.
 • You can share your result. It shows your squares, score and streak, never the topic or what you wrote.
 • You can get a reminder for the debate once a day, at a time you pick. It is off until you turn it on, and it skips days you have already played.
 • Home now takes you to your next lesson even when a unit check is waiting, can reopen your last chat, and points you to the Deep dive when you finish the Basics.
@@ -332,7 +332,7 @@ MODES
 Socratic (default, asks guiding questions), Discussion (scored reflection) and Debate (argue a side against the tutor): pills atop the chat.
 
 DAILY DEBATE (new)
-Open it from the card on Home, or the speech-bubble button atop the Curriculum tab. One topic a day: pick For or Against, then argue five short rounds, each scored by Merc. One try a day; to play again, use Settings → "Delete my data & start over".
+Open it from the card on Home, or the speech-bubble button atop the Curriculum tab. One topic a day: pick For or Against, then argue five short rounds, each scored by Mars. One try a day; to play again, use Settings → "Delete my data & start over".
 
 PHOTOS
 The photo button left of the message field opens the system photo picker (no library permission needed); the photo goes through our server to Claude.
@@ -434,7 +434,7 @@ Do these in order. Tick each one.
 
 **Daily Debate (before Submit for Review, and all through review)**
 - [ ] `DAILY_DEBATE_ENABLED` is on in Railway, and the app shows the Daily Debate card on Home. With it off the reviewer sees no trace of the feature the What's New and the notes describe. (`DAILY_DEBATE_WEB_ENABLED` is only the website's game.)
-- [ ] A long-press on a line of Merc's in the debate offers "Report response", and the report shows in the admin queue ([`REVIEW_REHEARSAL.md`](REVIEW_REHEARSAL.md), step 25).
+- [ ] A long-press on a line of Mars's in the debate offers "Report response", and the report shows in the admin queue ([`REVIEW_REHEARSAL.md`](REVIEW_REHEARSAL.md), step 25).
 - [ ] If Daily Debate stays off for this version: cut the first line and the first three bullets of the What's New, the DAILY DEBATE paragraph and "Daily Debate included" from the notes.
 
 **App Store Connect → 2.3.3**
@@ -631,7 +631,7 @@ IMAGES
 In a chat or lesson: the image button left of the message field (opens a file panel), dragging an image onto the window, or pasting one. The image goes through our server to Claude with the message.
 
 DAILY DEBATE
-Today shows a Daily Debate card (also View → Daily Debate, Command-5). One topic a day: pick For or Against, then argue five short rounds, each scored by Merc. One try a day; to play again, use "Delete My Data & Start Over…" in Settings.
+Today shows a Daily Debate card (also View → Daily Debate, Command-5). One topic a day: pick For or Against, then argue five short rounds, each scored by Mars. One try a day; to play again, use "Delete My Data & Start Over…" in Settings.
 
 REPORTING A REPLY (Guideline 1.2)
 Right-click (or Control-click) any tutor reply, Daily Debate included → Report response → choose a reason. Reports go to our server for review. There is no user-to-user content anywhere in the app.

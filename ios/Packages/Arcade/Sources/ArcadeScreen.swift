@@ -23,14 +23,16 @@ public struct ArcadeScreen: View {
     static let mutedKey = "arcade.muted"
     static let musicOffKey = "arcade.musicOff"
 
-    /// `doneLabel` is what VoiceOver says for Done: where it leads.
-    public init(startingAt game: ArcadeGame? = nil, doneLabel: String,
+    /// `sections` is what the question games ask about, read once for the
+    /// visit. `doneLabel` is what VoiceOver says for Done: where it leads.
+    public init(startingAt game: ArcadeGame? = nil, sections: ArcadeSections? = nil, doneLabel: String,
                 onFinish: @escaping (ArcadeResult) -> Void = { _ in }, onDone: @escaping () -> Void) {
         self.doneLabel = doneLabel
         self.onFinish = onFinish
         self.onDone = onDone
         let defaults = UserDefaults.standard
-        _session = State(initialValue: ArcadeSession(start: game, isMuted: defaults.bool(forKey: Self.mutedKey),
+        _session = State(initialValue: ArcadeSession(start: game, sections: sections,
+                                                     isMuted: defaults.bool(forKey: Self.mutedKey),
                                                      playsMusic: !defaults.bool(forKey: Self.musicOffKey)))
     }
 
@@ -50,6 +52,8 @@ public struct ArcadeScreen: View {
         .onChange(of: session.playsMusic) { _, music in isMusicOff = !music }
         .accessibilityAction(.escape, onDone)
         .preferredColorScheme(.dark)
+        // Merc's place, whichever chat it was opened over.
+        .brandScreen(.merc)
     }
 
     /// Above the page's stage, so it covers no control of the page's.

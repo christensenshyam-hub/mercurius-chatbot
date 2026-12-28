@@ -25,7 +25,7 @@ public struct CrisisResourcesCard: View {
         VStack(alignment: .leading, spacing: BrandSpacing.md) {
             Text(CrisisCardCopy.heading)
                 .font(BrandFont.bodyEmphasized)
-                .foregroundStyle(BrandColor.text)
+                .foregroundStyle(HelpColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("crisis.card")
@@ -36,11 +36,13 @@ public struct CrisisResourcesCard: View {
             #endif
             Text(CrisisCardCopy.trustedAdult)
                 .font(BrandFont.body)
-                .foregroundStyle(BrandColor.text)
+                .foregroundStyle(HelpColor.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+        // Help looks the same in every mode (`HelpColor`).
+        .brandTheme(.merc)
     }
 }
 

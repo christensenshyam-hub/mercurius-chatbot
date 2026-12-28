@@ -1,13 +1,16 @@
 import SwiftUI
 import DesignSystem
 
-/// "Merc is an AI", always on screen in a chat, in a row of its own above the
-/// message box so it never covers anything. DRAFT wording, kept here only.
+/// "Merc is an AI" (Luna in a Discussion, Mars in a Debate), always on screen
+/// in a chat, in a row of its own above the message box so it never covers
+/// anything. DRAFT wording, kept here only.
 struct AILabel: View {
-    static let copy = "Merc is an AI"
+    var speaker = CastMember.merc
+
+    static func copy(_ speaker: CastMember) -> String { "\(speaker.name) is an AI" }
 
     var body: some View {
-        Text(Self.copy)
+        Text(Self.copy(speaker))
             .font(BrandFont.caption)
             .foregroundStyle(BrandColor.textSecondary)
             .multilineTextAlignment(.center)

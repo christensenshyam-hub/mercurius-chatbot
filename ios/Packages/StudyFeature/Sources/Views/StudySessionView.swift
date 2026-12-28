@@ -184,9 +184,6 @@ struct StudySessionView: View {
 
     private var testNavigation: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-            Text(StudyCopy.testNote)
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
             HStack(spacing: BrandSpacing.sm) {
                 if model.index > 0 {
                     BrandButton(StudyCopy.previousQuestion, style: .secondary) { model.goBack() }

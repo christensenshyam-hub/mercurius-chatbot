@@ -3,7 +3,10 @@ import SwiftUI
 /// "What Merc can't do": its words and its card, shared by the first-run
 /// screen, the card under the first answer, and Settings.
 public enum MercLimits {
-    public static let title = "What Merc can't do"
+    public static let title = title(.merc)
+    /// Under a first answer from Luna or Mars, their name; every other word is
+    /// the same.
+    public static func title(_ host: CastMember) -> String { "What \(host.name) can't do" }
     /// The rows, in order. Pinned by GateCopyTests.
     public static let rows: [(symbol: String, text: String)] = [
         ("exclamationmark.triangle",
@@ -19,13 +22,17 @@ public enum MercLimits {
 
 /// The rows, on a card. `onDone` nil: no button (Settings).
 public struct MercLimitsCard: View {
+    private let host: CastMember
     private let onDone: (() -> Void)?
 
-    public init(onDone: (() -> Void)? = nil) { self.onDone = onDone }
+    public init(host: CastMember = .merc, onDone: (() -> Void)? = nil) {
+        self.host = host
+        self.onDone = onDone
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.md) {
-            Text(MercLimits.title)
+            Text(MercLimits.title(host))
                 .font(BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .accessibilityAddTraits(.isHeader)

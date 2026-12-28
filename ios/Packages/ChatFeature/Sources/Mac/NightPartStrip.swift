@@ -155,7 +155,7 @@ struct NightModeSwitcher: View {
         .allowsHitTesting(isEnabled)
         .accessibilityLabel(mode.displayName)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(isEnabled ? "Switches the chat to \(mode.displayName)" : "Available when Merc has finished replying")
+        .accessibilityHint(isEnabled ? "Switches the chat to \(mode.displayName)" : "Available when the reply is finished")
     }
 }
 
@@ -177,6 +177,8 @@ struct NightModeMenu: View {
             }
         }
         .pickerStyle(.menu)
+        // Its label is text; the window's tint is a fill for white words.
+        .tint(Night.accentText)
         .labelsHidden()
         .fixedSize()
         .disabled(!isEnabled)

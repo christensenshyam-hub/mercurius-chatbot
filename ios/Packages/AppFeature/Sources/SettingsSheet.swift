@@ -4,6 +4,7 @@ import PersistenceKit
 import ChatFeature
 import CurriculumFeature
 import DailyDebateFeature
+import DesignSystem
 import EngagementFeature
 import SettingsFeature
 import StudyFeature
@@ -64,6 +65,7 @@ struct SettingsSheet: View {
 
     var body: some View {
         SettingsView(model: makeModel(dismiss: { [dismiss] in dismiss() }), dismissAction: { dismiss() })
+            .largerText()
     }
 
     /// The view model with the host's reset wiring (split out of `body` so
@@ -117,7 +119,7 @@ struct SettingsSheet: View {
             // recreate the old session's progress on the server.
             progressSync.cancelPending()
         }
-        // Spec R2: the "Start new chats with" choice and the answer-first
+        // Spec R2: the "New chats" choice and the answer-first
         // copy show only while coaching is on.
         model.coachAvailable = chatModel.coachEnabled
         model.showsStreak = streakStore.showsStreak

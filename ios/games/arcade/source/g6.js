@@ -121,18 +121,18 @@ function token(x,i){
   box(c,-20,-17,39,38,3,'#fff3d2');box(c,-15,-13,29,23,1,'#83bfe6');
   el(c,6,-7,4,4,'#fff7c7');path(c,'M-15 10L-6 -6L2 4L9 -1L14 10Z','#47868d');line(c,-13,15,7,15,2,'#b58164')
  }
- c.restore();textC(item().clues[i][0],0,28,13.5,cream,700,99);
+ c.restore();textC(item().clues[i][0],0,28,/*WAS 13.5*/16.5/*NOW*/,cream,700,99);
  if(has){el(c,42,-37,10,10,mint);path(c,'M37 -37l4 4l6 -8',null,'#143d41',2.3)}
  c.restore()
 }
 function btn(x,y,w,h,s,color=yellow){
- box(c,x,y+4,w,h,14,'#623b47');box(c,x,y,w,h,14,color);textC(s,x+w/2,y+h/2,16,plum,700,w-12)
+ box(c,x,y+4,w,h,14,'#623b47');box(c,x,y,w,h,14,color);textC(s,x+w/2,y+h/2,/*WAS 16*/w<200?18:19/*NOW*/,plum,700,w-12)
 }
 function draw(now,dt){
  t=now;c.save();c.lineJoin='round';c.lineCap='round';archive();
  const f=item(),arr=f.clues,move=U(t,last,last+.54),travel=Math.sin(Math.PI*move),xx=xNow(),dir=x1<x0?-1:1,win=t-endTime;
  box(c,38,90,356,101,16,'#703c42');box(c,38,86,356,101,16,lin(c,20,86,26,187,'#ffefd0','#ffdeb1'),'#ffc979',2);
- textC('AI CLAIM   /   CASE 0'+(n+1),216,106,11,'#914748',700,270);
+ textC('AI CLAIM   /   CASE 0'+(n+1),216,/*WAS 106,11*/105,19/*NOW*/,'#914748',700,270);
  f.claim.forEach((s,i)=>textC(s,216,134+i*25,20.4,plum,700,302,true));
  if(seen===0){path(c,'M55 122l-9 9l9 9 M377 122l9 9l-9 9',null,'#91534b',3)}
  spots.forEach((x,i)=>token(x,i));
@@ -153,28 +153,28 @@ function draw(now,dt){
  if(mode===0){
    if(sel<0){
     textC('Search the archive',216,561,28,cream,700,370,true);
-    textC('Tap the three files above Merc.',216,608,18,'#ffda98');
-    textC('Find the best evidence, then check the claim.',216,640,16,'#e0c9d4',400,366);
-    textC('Use the arrows to change cases.',216,707,13,'#d1b4c4',500)
+    textC('Tap the three files above Merc.',216,608,/*WAS 18*/19/*NOW*/,'#ffda98');
+    /*WAS textC('Find the best evidence, then check the claim.',216,640,16,'#e0c9d4',400,366);*/api.lines('Find the best evidence, then check the claim.',216,650,19,'#e0c9d4',400,366);/*NOW*/
+    textC('Use the arrows to change cases.',216,707,/*WAS 13*/19/*NOW*/,'#d1b4c4',500)
    }else{
-    textC(cl[0].toUpperCase()+'    /    '+count+' OF 3 FOUND',216,549,12.5,yellow);
+    textC(cl[0].toUpperCase()+'    /    '+count+' OF 3 FOUND',216,/*WAS 549,12.5*/547,19/*NOW*/,yellow);
     textC(cl[1],216,591,19.5,cream,700,382);textC(cl[2],216,620,19.5,cream,700,382);
     if(seen===7)btn(36,677,360,54,'Weigh the evidence');
-    else textC(count===2?'Find the last file.':'Choose another file.',216,697,16,mint)
+    else textC(count===2?'Find the last file.':'Choose another file.',216,697,/*WAS 16*/19/*NOW*/,mint)
    }
  }else if(mode===1){
    textC('Which source carries the most weight?',216,554,20,cream,700,389,true);
-   textC('Tap a file above Merc.',216,589,17,'#fcd9c1',500);
-   if(warn)textC(warn,216,634,16,'#ffb688',700,380);
+   textC('Tap a file above Merc.',216,589,/*WAS 17*/19/*NOW*/,'#fcd9c1',500);
+   if(warn)textC(warn,216,634,/*WAS 16*/19/*NOW*/,'#ffb688',700,380);
    btn(36,680,360,51,'Review clues','#d8c3eb')
  }else if(mode===2){
-   textC('BEST SOURCE    /    '+arr[f.key][0].toUpperCase(),216,539,12,mint);
-   textC(arr[f.key][1],216,574,17.5,cream,700,380);textC(arr[f.key][2],216,599,17.5,cream,700,380);
-   textC(warn||'How does the AI claim hold up?',216,641,16.5,warn?'#ffb688':yellow);
+   textC('BEST SOURCE    /    '+arr[f.key][0].toUpperCase(),216,539,/*WAS 12*/19/*NOW*/,mint);
+   textC(arr[f.key][1],216,574,/*WAS 17.5*/19/*NOW*/,cream,700,380);textC(arr[f.key][2],216,599,/*WAS 17.5*/19/*NOW*/,cream,700,380);
+   textC(warn||'How does the AI claim hold up?',216,641,/*WAS 16.5*/19/*NOW*/,warn?'#ffb688':yellow);
    answers.forEach((s,i)=>btn(spots[i]-65,674,130,58,s))
  }else{
    textC('Case closed',216,564,30,mint,700,390,true);
-   textC('VERDICT    /    '+answers[f.verdict].toUpperCase(),216,611,14,yellow);
+   textC('VERDICT    /    '+answers[f.verdict].toUpperCase(),216,611,/*WAS 14*/19/*NOW*/,yellow);
    f.reason.forEach((s,i)=>textC(s,216,665+i*27,19,cream,700,382))
  }
  c.restore();

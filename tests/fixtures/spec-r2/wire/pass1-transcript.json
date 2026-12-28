@@ -452,7 +452,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "**Short answer first.** For \"Just show me the steps\", the result follows from one decisive step.\n\nThat step is what makes the answer work.\n\nStep 1: set it up.\nStep 2: work it through."
+          "text": "Sample reply to \"Just show me the steps\".\n\nThe test server wrote this, so it doesn't answer the question.\n\nStep 1: set it up.\nStep 2: work it through."
         },
         {
           "type": "answer_done",
@@ -468,7 +468,7 @@
         },
         {
           "type": "complete",
-          "reply": "**Short answer first.** For \"Just show me the steps\", the result follows from one decisive step.\n\nThat step is what makes the answer work.\n\nStep 1: set it up.\nStep 2: work it through.",
+          "reply": "Sample reply to \"Just show me the steps\".\n\nThe test server wrote this, so it doesn't answer the question.\n\nStep 1: set it up.\nStep 2: work it through.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,
@@ -1164,7 +1164,7 @@
       "frames": [
         {
           "type": "delta",
-          "text": "**Short answer first.** For \"Show me the steps\", the result follows from one decisive step.\n\nThat step is what makes the answer work.\n\nStep 1: set it up.\nStep 2: work it through."
+          "text": "Sample reply to \"Show me the steps\".\n\nThe test server wrote this, so it doesn't answer the question.\n\nStep 1: set it up.\nStep 2: work it through."
         },
         {
           "type": "answer_done",
@@ -1180,7 +1180,7 @@
         },
         {
           "type": "complete",
-          "reply": "**Short answer first.** For \"Show me the steps\", the result follows from one decisive step.\n\nThat step is what makes the answer work.\n\nStep 1: set it up.\nStep 2: work it through.",
+          "reply": "Sample reply to \"Show me the steps\".\n\nThe test server wrote this, so it doesn't answer the question.\n\nStep 1: set it up.\nStep 2: work it through.",
           "sessionId": "{{sid}}",
           "mode": "socratic",
           "streak": 1,

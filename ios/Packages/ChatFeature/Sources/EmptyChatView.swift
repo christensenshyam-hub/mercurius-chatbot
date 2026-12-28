@@ -42,6 +42,8 @@ struct EmptyChatView: View {
     var mercActivity: MercActivity = .idle
     /// Night Studio: the chat's mode, whose purpose the intro says.
     var nightModeValue: ChatMode = .socratic
+    /// Who the Mac shows here: Luna in a Discussion, Mars in a Debate.
+    private var nightHost: CastMember { nightModeValue.host }
 
     /// This empty chat for `mode` (the Mac's Night intro says its purpose).
     func nightMode(_ mode: ChatMode, merc: MercMascotState) -> EmptyChatView {
@@ -82,8 +84,18 @@ struct EmptyChatView: View {
         ScrollView {
             VStack(spacing: Night.Space.section) {
                 VStack(spacing: 10) {
-                    NightMercLamp(introState, size: 72, mood: mercMood, activity: mercActivity, antics: true)
-                    Text(lead?.title ?? "Hi, I'm Merc")
+                    switch nightHost {
+                    case .luna:
+                        CastView(.luna, .act, visible: 72)
+                            .standsAtLunaLake(width: 240, isWholePage: false)
+                            .padding(.top, 32)
+                            .padding(.bottom, LunaLake.shore(240) - 10)
+                    case .mars:
+                        NightCastLamp(.mars, .act, size: 72)
+                    default:
+                        NightMercLamp(introState, size: 72, mood: mercMood, activity: mercActivity, antics: true)
+                    }
+                    Text(lead?.title ?? "Hi, I'm \(nightHost.name)")
                         .nightFont(.title)
                         .foregroundStyle(Night.ink)
                         .multilineTextAlignment(.center)
@@ -96,7 +108,7 @@ struct EmptyChatView: View {
                 }
                 VStack(spacing: 10) {
                     ForEach(suggestions, id: \.self) { prompt in
-                        NightSuggestionRow(prompt: prompt) { onSuggestion(prompt) }
+                        NightSuggestionRow(prompt: prompt, host: nightHost) { onSuggestion(prompt) }
                     }
                     if showsHint {
                         ChatInputHint(onDismiss: onDismissHint)
@@ -132,7 +144,7 @@ struct EmptyChatView: View {
                     if compact {
                         compactIntro
                     } else {
-                        intro
+                        intro(width: geo.size.width)
                     }
 
                     if let nextStep { AskNextStepView(step: nextStep) }
@@ -173,12 +185,16 @@ struct EmptyChatView: View {
     #endif
 
     /// Branded intro coach — Merc, the tutor, greeting the learner.
-    private var intro: some View {
-        VStack(spacing: BrandSpacing.md) {
-            mascot(size: MercSpec.artHeight(.landing))
+    private func intro(width: CGFloat) -> some View {
+        // The largest text needs the room, as a short screen does.
+        let lake = performer == .luna && !dynamicTypeSize.isAccessibilitySize ? width : nil
+        return VStack(spacing: BrandSpacing.md) {
+            mascot(size: MercSpec.artHeight(.landing), lake: lake)
+                .padding(.top, lake == nil ? 0 : BrandSpacing.lg)
+                .padding(.bottom, lake.map { LunaLake.shore(min($0, LunaLake.maxWidth)) - BrandSpacing.md } ?? 0)
 
             VStack(spacing: 4) {
-                if performer != .merc { CastLabel(performer) }
+                if saysWho { CastLabel(performer) }
                 greeting
                     .multilineTextAlignment(.center)
                 Text(theirs?.purpose ?? lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.stackedSubtitle))
@@ -196,7 +212,7 @@ struct EmptyChatView: View {
             mascot(size: 84)
 
             VStack(alignment: .leading, spacing: 4) {
-                if performer != .merc { CastLabel(performer) }
+                if saysWho { CastLabel(performer) }
                 greeting
                 Text(theirs?.purpose ?? lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.subtitle))
                     .font(BrandFont.caption)
@@ -210,18 +226,29 @@ struct EmptyChatView: View {
 
     /// A helper doesn't say hello as Merc: their chat opens with the words
     /// that explain it.
-    private var theirs: ModeDescription? { performer == .mars ? .description(for: .debate) : nil }
+    private var theirs: ModeDescription? {
+        switch performer {
+        case .mars: return .description(for: .debate)
+        case .luna: return .description(for: .discussion)
+        default: return nil
+        }
+    }
+
+    /// The name over the title, unless the title has it ("Hi, I'm Luna").
+    private var saysWho: Bool { performer != .merc && performer != .luna }
 
     /// Whose chat it is, before anything is said (`ChatViewModel.castTask`).
     private var performer: CastMember { merc?.cast.member ?? .merc }
 
     @ViewBuilder
-    private func mascot(size: CGFloat) -> some View {
+    private func mascot(size: CGFloat, lake: CGFloat? = nil) -> some View {
         if let merc {
-            Color.clear
+            let place = Color.clear
                 .frame(width: size * 160 / 180, height: size)
                 .mercSpot(.home, fit: .fill)
-                .background { MercGlow(height: size) }
+            Group {
+                if let lake { place.standsAtLunaLake(width: lake, isWholePage: lake <= LunaLake.maxWidth) } else { place.background { MercGlow(height: size) } }
+            }
                 .contentShape(Rectangle())
                 .onLongPressGesture { merc.send(.longPressed) }
                 .accessibilityHidden(true)
@@ -232,7 +259,8 @@ struct EmptyChatView: View {
     }
 
     private var greeting: some View {
-        Text(theirs?.title ?? lead?.title ?? (answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc"))
+        Text(performer == .luna ? "Hi, I'm Luna"
+            : theirs?.title ?? lead?.title ?? (answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc"))
             .font(.system(.title2, design: .rounded).weight(.heavy))
             .foregroundStyle(BrandColor.text)
             .fixedSize(horizontal: false, vertical: true)
@@ -248,7 +276,7 @@ private struct SuggestionButton: View {
         Button(action: action) {
             HStack(spacing: BrandSpacing.sm) {
                 Rectangle()
-                    .fill(BrandColor.accent)
+                    .fill(BrandColor.spark)
                     .frame(width: 3)
                 Text(prompt)
                     .font(BrandFont.body)
@@ -274,6 +302,7 @@ private struct SuggestionButton: View {
 /// trailing arrow. A click sends it, as the iPhone's chip does.
 private struct NightSuggestionRow: View {
     let prompt: String
+    let host: CastMember
     let action: () -> Void
 
     var body: some View {
@@ -298,7 +327,7 @@ private struct NightSuggestionRow: View {
         }
         .buttonStyle(NightCardButtonStyle(cornerRadius: Night.Radius.row))
         .nightFocusRing(RoundedRectangle(cornerRadius: Night.Radius.row, style: .continuous))
-        .help("Send this to Merc")
+        .help("Send this to \(host.name)")
         .accessibilityLabel(prompt)
     }
 }
