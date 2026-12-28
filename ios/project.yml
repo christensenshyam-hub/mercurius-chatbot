@@ -151,6 +151,18 @@ targets:
           - CFBundleURLName: com.mayoailiteracy.mercurius.native
             CFBundleURLSchemes:
               - mercurius
+        # Home Screen quick actions (long-press the icon). The types must
+        # match AppFeature's `ShortcutAction` (AppShortcutRouting.swift);
+        # AppShortcutRoutingTests checks they do. The same two actions are
+        # App Shortcuts (Spotlight, Siri, Shortcuts) in
+        # Mercurius/App/MercuriusShortcuts.swift.
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: com.mayoailiteracy.mercurius.native.shortcut.continueLesson
+            UIApplicationShortcutItemTitle: Continue my lesson
+            UIApplicationShortcutItemIconSymbolName: book
+          - UIApplicationShortcutItemType: com.mayoailiteracy.mercurius.native.shortcut.chatWithMerc
+            UIApplicationShortcutItemTitle: Chat with Merc
+            UIApplicationShortcutItemIconSymbolName: bubble.left.and.bubble.right
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mayoailiteracy.mercurius.native
