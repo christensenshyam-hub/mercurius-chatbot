@@ -271,6 +271,8 @@ public struct CurriculumLessonView: View {
                     .padding(.top, BrandSpacing.xs)
                     #if os(macOS)
                     .macReadableColumn()
+                    #else
+                    .padReadingColumn()
                     #endif
                     .transition(.opacity)
                 }
@@ -584,7 +586,8 @@ public struct CurriculumLessonView: View {
                               : (basics == nil ? "Type your answer…" : BasicsCopy.placeholder))
             .macReadableColumn()
         #else
-        return bar
+        // iPad: under the lesson's column, not across the whole screen.
+        return bar.padReadingColumn()
         #endif
     }
 
