@@ -18,8 +18,8 @@ marketing/
 │                       #   (an HTML phone playing a real recorded lesson, Merc, one
 │                       #   statement beat), 01 "Try it" interactive (#demo), 02 the three
 │                       #   modes (#modes), 03 app screenshots (#app), what you get
-│                       #   (#inside), proof band, the way in to Daily Debate (#debate),
-│                       #   six reels (#reels), "Want more?" links,
+│                       #   (#inside), 05 the cast (#cast), 06 proof band, the way in to
+│                       #   Daily Debate (#debate), six reels (#reels), "Want more?" links,
 │                       #   end card (#cta, with a QR on computers)
 ├── reels.html          # "Reels" (/reels; /ads and /ads.html 301 here): every reel, grouped
 │                       #   by category, with captions
@@ -39,6 +39,9 @@ marketing/
 ├── lenis.js            # Lenis (smooth wheel scrolling, desktop story sizes), vendored
 │                       #   with its MIT licence prepended (scripts/vendor-gsap.mjs)
 ├── motion.js           # Homepage only: every scroll timeline (gated by gsap.matchMedia)
+├── cast.js             # Merc, Mina, Mars and Sol, drawn and moved on canvas: the homepage's
+│                       #   #cast, Sol on the 404 page (docs/marketing-home-v2.md, 5b) and
+│                       #   Mars on /debate ("Daily Debate" below)
 ├── intro.js            # Homepage only: Merc's opening shot (docs/merc-intro.md) and the
 │                       #   rig API that poses him; the first deferred script, no GSAP.
 │                       #   Its go/no-go is an inline head gate written by
@@ -48,7 +51,9 @@ marketing/
 │   │                        #   Merc (merc.svg + the 7 layers in merc/, merc-avatar.svg;
 │   │                        #   merc.svg is the source of the hero's rigged Merc, written
 │   │                        #   into index.html by scripts/build-merc-rig.mjs),
-│   │                        #   favicons, apple-touch-icon, og-card.png (1200×630)
+│   │                        #   favicons, apple-touch-icon, og-card.png (1200×630);
+│   │                        #   cast/*.svg, the cast's stills, written from cast.js by
+│   │                        #   scripts/build-cast.mjs
 │   ├── app/                 # App screenshots: v2/*.webp (720×1560, Dec 2026 captures,
 │   │                        #   the homepage's #app), no names on screen;
 │   │                        #   app-store-qr.svg (trymercurius.com/get). The Nov 2026
@@ -429,7 +434,7 @@ source file names and internal notes.
 
 ## Daily Debate (`/debate`, Dec 2026)
 
-Daily Debate on the web: one topic a day, five rounds against Merc, a tile
+Daily Debate on the web: one topic a day, five rounds against Mars, a tile
 and a one-sentence reason after each round, a score, a debate streak and a
 spoiler-free share line. The game is the server's (`docs/daily-debate/API.md`
 is the contract, built in PR A); this page only shows what the API says and
@@ -447,7 +452,8 @@ never computes the puzzle number, the score or the streak.
   fails if any of them is lost, or if `noindex` comes back.
 - **On the homepage:** `section#debate`, after the numbered chapters and before
   the reels: what it is, one button ("Play today's debate"), and a drawn card of
-  tiles marked "Example". Static HTML and CSS (`home.css`, `.db-*`): it fetches
+  tiles marked "Example", with Mars's still standing on it (the picture `#cast`
+  has already loaded). Static HTML and CSS (`home.css`, `.db-*`): it fetches
   nothing and works without JS; at story sizes `motion.js` gives it the page's
   text grammar and the chapter indicator leaves as it comes up. It isn't right
   under `#demo` because the film's phone comes up from there into `#modes`. What each colour means
@@ -480,7 +486,7 @@ never computes the puzzle number, the score or the streak.
   replaces the web app's three disclosure lines that don't fit it (tools,
   chats saved in this browser, a sidebar) and its paused line:
   "Your arguments are sent through our server to Anthropic's Claude to score
-  them and write Merc's replies. Our server keeps your debate messages for 90
+  them and write Mars's replies. Our server keeps your debate messages for 90
   days, and your side, tiles and score for 400 days." / "There's no account.
   Mercurius uses an anonymous ID stored in this browser to keep your debates
   together. Your device's time zone is sent so a new debate starts at your
@@ -497,31 +503,59 @@ never computes the puzzle number, the score or the streak.
   approved words; the same test checks them.
 - **Flow:** topic and teaser, For or Against (locked once started), then five
   rounds: a 400-character box with a live count and "One or two sentences works
-  best.", Merc's typing dots while he answers ("Still thinking. Your connection
+  best.", Mars's typing dots while he answers ("Still thinking. Your connection
   might be slow." after 8 s), then the tile (with a shape, not only a colour) and
   the reason; privacy notices and crisis copy are shown verbatim. The result: five
   tiles, the score, "You did well", "Try tomorrow", the debate streak, a countdown
   to the next one (a monotonic clock, then `/today` again), stats and the
   transcript. An earlier unfinished debate offers "Finish #N" first.
 - **The look: a face-off.** Two planes and one slanted seam on every screen:
-  Merc's violet on the left or top (`--plane-merc`), the student's blue on the
-  right or bottom (`--plane-you`). They sit side by side from `56.25em` and stack
+  Mars's dark red on the left or top (`--plane-mars`), the student's blue on the
+  right or bottom (`--plane-you`). The red is wine, far from the crisis box's
+  orange outline and from the tiles; small words on it are warmed (`--ink-2`,
+  `--ink-3`, `--periwinkle` set again on `.dd-them`) and pass AA, over his glow too. They sit side by side from `56.25em` and stack
   below it (in em, so large text gets the stacked layout too; `WIDE` in
-  `debate.js` must match). Picking a half fills it blue and Merc walks to the
+  `debate.js` must match). Picking a half fills it blue and Mars hops to the
   other one. In play the board (topic, both sides, five numbered slots) sticks to
   the top, only the current exchange is drawn under it, and older rounds wait as
   closed rows in "Earlier rounds". The sent argument takes the box's place while
-  Merc thinks, then becomes that round's tile.
-- **Merc** is one inline SVG (`#dd-merc`, ids prefixed `ddm-`) that `placeMerc()`
-  moves into the visible view's `[data-merc-slot]`; `data-pose` picks the face. Play
-  has two slots and `debate.css` shows one: the floor's, beside his bubble, or the
-  board's small head on a short phone, above an open keyboard (`is-typing`), at
-  very large text and beside a crisis answer. In play the pose is the last
-  returned tile (`green`, `yellow`, `gray`), or `ready` and `thinking`; the result
-  is always `finish`, whatever the score. Don't tie it to anything else, or add
-  numbers the server doesn't send (health, odds, who is ahead).
+  Mars thinks, then becomes that round's tile.
+- **Mars is the opponent the page draws and names**, by name only, as in the app
+  (founder, 2026-12-24). Merc is still the site's and the app's own character, and
+  the server's: the privacy
+  page and some server strings (`RESTING_COPY`, `FALLBACK_REASON`, the coaching
+  fallback, `in_flight`) still say Merc. Those need the founder's or the server's
+  change, not this page's. That is why the page's own title over the resting
+  message is "Daily Debate is resting".
+- **How he is drawn.** One `<img id="dd-mars">` (`assets/brand/cast/mars.svg`) that
+  `cast.js` moves on a canvas over it. `placeMars()` puts the pair in the visible
+  view's `[data-mars-slot]`, so there is never a second one. Play has two slots and
+  `debate.css` shows one: the floor's, beside his bubble, or the board's small head
+  on a short phone, above an open keyboard (`is-typing`), at very large text and
+  beside a crisis answer. `pose()` names a cue in `cast.js` (`act.mars`): `ready`;
+  `cross`, two hops to the side you didn't pick; `speaking`, his opening;
+  `listening`, from the first letter you type, his eyes along the line; `working`;
+  then the last returned tile and nothing else: `green` (up he jumps, arm out,
+  laughing), `yellow` (his shield comes up and he looks over it), `gray` (he leans
+  in, hand open, never a frown). `finish` is one cheer for every score. A reaction
+  plays once, as its tile lands; a reload or an error only puts him back in its
+  pose. Don't tie him to anything else, or add numbers the server doesn't send
+  (health, odds, who is ahead).
+- **When he holds still.** Under reduced motion each cue is one picture of how it
+  ends (`holds`, `Figure.hold()`). `calm`, beside a crisis answer and on the under-13
+  and paused screens, is one picture with a quiet face for everyone (the tilt
+  levels a mouth drawn at a slant, so he doesn't look doubtful). The still `<img>`
+  has a grin, so without the canvas he isn't shown there at all.
+- **The debate never depends on him.** `debate.js` loads before `cast.js`: he is the
+  still until `marsIn()`, and joins in the pose the page has reached. `tellMars()`
+  and `cast.js`'s own `paint()` and frame loop catch anything that fails, and the
+  still takes over. `showPlay()` writes the alert first, so the support copy is up
+  before Mars is touched. `check-cast.mjs` breaks him three ways to prove it.
+- **In the board's small slot** only his head shows, so `headOnly()` drops the hop,
+  lean, arm and shield, and gives yellow (looks away, flat mouth) and gray (looks
+  down, soft smile) faces of their own.
 - **A crisis answer is calm.** `S.calm` is set before the play view is redrawn:
-  Merc is neutral, `.is-calm` turns off every animation and transition, no slot is
+  Mars is `calm`, `.is-calm` turns off every animation and transition, no slot is
   highlighted, his last point moves to a closed row, and the support copy sits
   right under the board, which is not pinned then, so it can't cover the copy. It
   lasts until the next argument is sent or the page is loaded again.
@@ -529,8 +563,9 @@ never computes the puzzle number, the score or the streak.
   final first, then `startMotion()` adds `is-entering`, `is-landing` or
   `is-reveal` for a moment. A key or a tap ends it. It doesn't start under reduced
   motion or in a hidden tab, and all of `debate.css`'s animations and transitions
-  are inside one `prefers-reduced-motion: no-preference` block. Merc bobs and the
-  dots pulse only while he is answering. The score's real value is the heading's
+  are inside one `prefers-reduced-motion: no-preference` block. Mars keeps
+  moving and the dots pulse only while he is answering; anything else he does is
+  over within five seconds, the result's two cues together (`goesOn`). The score's real value is the heading's
   label from the start; the number that counts up is hidden from screen readers.
 - **Phones:** while playing on a small screen the site header stops sticking
   (`body.is-playing`), so the board can. After a round, focus goes to the box's
@@ -554,7 +589,7 @@ never computes the puzzle number, the score or the streak.
   `https://trymercurius.com/get`; never the topic, the side or anything typed).
   "Share result" uses the system share sheet where there is one, else copies;
   "Copy result" always copies; "Share image" draws a 1080×1350 PNG on a canvas
-  (the night ground, the violet glow, Merc, the tiles, the score, the streak,
+  (the night ground, a warm glow, Mars cheering, the tiles, the score, the streak,
   `trymercurius.com/get`) and shares it as a file or saves it. Each tap is one
   anonymous `shared` tally; a page load is at most one `viewed` tally, sent
   when the debate itself (picker, play or result) is shown, so only after the
@@ -590,7 +625,7 @@ never computes the puzzle number, the score or the streak.
 The `<head>`, site header, footer and trailing `<script>` tags are the same
 on every page and are written by `scripts/build-site-chrome.mjs` (each page
 keeps its own title, description and canonical URL; overrides are in the
-script). Change them there, bump `CSS_V`/`JS_V`/`ADS_V`/`TOKENIZER_V` (`/debate`: `DEBATE_CSS_V`/`DEBATE_JS_V`; and the
+script). Change them there, bump `CSS_V`/`JS_V`/`ADS_V`/`TOKENIZER_V` (`/debate`: `DEBATE_CSS_V`/`DEBATE_JS_V`; the cast: `CAST_V`; and the
 homepage's `HOME_CSS_V`/`MOTION_V`/`INTRO_V`/`GSAP_V`/`SCROLLTRIGGER_V`/`LENIS_V`) when a file changes,
 then:
 

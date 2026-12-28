@@ -846,8 +846,8 @@ source and must not be edited; restyle it only from `styles.css`
   white text stays above 4.5:1.
 - **Chapter numeral** (`.ch-num`): Fraunces 600, up to 7 rem, periwinkle at
   52% (3.3:1 on `--night` and `--night-deep`; white at 70% on the proof
-  band), `aria-hidden`. 01 to 05: `#demo`, `#modes`, `#app`, `#inside`,
-  proof.
+  band), `aria-hidden`. 01 to 06: `#demo`, `#modes`, `#app`, `#inside`,
+  `#cast`, proof.
 - **Statement beat** (`.hero-statement`): Fraunces 700 at up to 6.75 rem,
   the deck's line with its italic periwinkle turn ("*right.*"), over a pool
   of night with the hero phone sunk, dimmed to 12% and then faded out;

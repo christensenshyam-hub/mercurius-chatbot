@@ -6,7 +6,8 @@
 //   node scripts/build-site-chrome.mjs --check   # exit 1 if any page's shared parts drift from this file
 //
 // A page keeps its own <title>, description, canonical and Open Graph/Twitter text (read from the
-// page itself) unless OVERRIDES sets them here. Bump CSS_V / JS_V / ADS_V / TOKENIZER_V / DEBATE_CSS_V / DEBATE_JS_V (and the
+// page itself) unless OVERRIDES sets them here. Bump CSS_V / JS_V / ADS_V / TOKENIZER_V / DEBATE_CSS_V / DEBATE_JS_V /
+// CAST_V (and the
 // homepage's HOME_CSS_V / MOTION_V / INTRO_V / GSAP_V / SCROLLTRIGGER_V / LENIS_V) when the file changes so
 // returning visitors don't get a cached copy.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -18,18 +19,22 @@ const CHECK = process.argv.includes('--check');
 
 const STORE = 'https://apps.apple.com/app/id6773192313';
 const SITE = 'https://trymercurius.com';
-const CSS_V = '23';
+const CSS_V = '24';
 const JS_V = '12';
 const ADS_V = '3';
 const TOKENIZER_V = '1';
 // /debate only: Daily Debate on the web (docs/marketing-site.md, "Daily Debate").
-const DEBATE_CSS_V = '2';
-const DEBATE_JS_V = '4';
+const DEBATE_CSS_V = '3';
+const DEBATE_JS_V = '6';
 // Homepage only: its scroll film (home.css, motion.js) and the self-hosted libraries it runs on
 // (gsap.js + scrolltrigger.js, and lenis.js for smooth wheel scrolling on desktop; all vendored by
 // scripts/vendor-gsap.mjs, and each version is its library's release).
-const HOME_CSS_V = '7';
-const MOTION_V = '6';
+const HOME_CSS_V = '8';
+const MOTION_V = '7';
+// The cast (marketing/cast.js): the homepage's #cast, Mars on /debate, Sol on
+// the 404 page. After a change there, run scripts/build-cast.mjs too.
+const CAST_V = '2';
+const CAST_PAGES = new Set(['index.html', '404.html', 'debate.html']);
 // Homepage only: Merc's opening shot (docs/merc-intro.md). INTRO_GATE is its inline head script: it
 // decides before the first paint whether the shot plays (html.intro: home.css draws the curtain).
 // It plays only where it can start promptly: no shot on a connection Chrome's Network Information
@@ -261,7 +266,9 @@ function scripts(page) {
   s.push(`  <script src="/script.js?v=${JS_V}" defer></script>`);
   if (page === 'index.html') s.push(`  <script src="/tokenizer.js?v=${TOKENIZER_V}" defer></script>`);
   if (REEL_PAGES.has(page)) s.push(`  <script src="/ads.js?v=${ADS_V}" defer></script>`);
+  // Before cast.js: a debate doesn't wait for the drawing of Mars (debate.js, marsIn).
   if (page === DEBATE) s.push(`  <script src="/debate.js?v=${DEBATE_JS_V}" defer></script>`);
+  if (CAST_PAGES.has(page)) s.push(`  <script src="/cast.js?v=${CAST_V}" defer></script>`);
   // The homepage's scroll film: GSAP core, ScrollTrigger, Lenis, then the timelines (defer keeps the order).
   if (page === 'index.html') {
     s.push(`  <script src="/gsap.js?v=${GSAP_V}" defer></script>`,

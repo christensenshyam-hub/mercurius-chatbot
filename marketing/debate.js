@@ -1,6 +1,6 @@
 /* Daily Debate on the web (trymercurius.com/debate).
  *
- * One topic a day, five rounds against Merc, a tile after each round, a share
+ * One topic a day, five rounds against Mars, a tile after each round, a share
  * line at the end. The rules live on the server (docs/daily-debate/API.md);
  * this page only shows what the server says: it never computes the puzzle
  * number, the score or the streak.
@@ -11,12 +11,12 @@
  * as the founder approved them for /debate (2026-12-20); CONSENT_VERSION
  * stays 1 (localStorage is per site, and no one agreed on this site before).
  *
- * Safety: every string from the server (topics, Merc's replies, reasons,
+ * Safety: every string from the server (topics, Mars's replies, reasons,
  * notices) is set with textContent. This file never writes HTML from a string.
  * No cookies (fetch omits credentials), no third-party scripts, no analytics:
  * the only counts are the API's anonymous tallies.
  *
- * The look is a face-off (docs/marketing-site.md, "Daily Debate"): Merc's side,
+ * The look is a face-off (docs/marketing-site.md, "Daily Debate"): Mars's side,
  * the student's side, the topic and tiles between them, and only the current
  * turn under them. Everything is written in its final state the moment the
  * server answers; the motion is laid over it and stops at the first key or tap.
@@ -96,10 +96,10 @@
     return `PT${Math.floor(s / 3600)}H${Math.floor((s % 3600) / 60)}M${s % 60}S`;
   }
 
-  /** "You picked For. Merc argues Against." (the side buttons' words). */
+  /** "You picked For. Mars argues Against." (the side buttons' words). */
   function sideLine(side, mercSide) {
     const name = (x) => SIDE_NAME[x] || '';
-    return `You picked ${name(side)}. Merc argues ${name(mercSide)}.`;
+    return `You picked ${name(side)}. Mars argues ${name(mercSide)}.`;
   }
 
   function streakLine(n) {
@@ -183,7 +183,7 @@
     side: null,         // picked, not yet started
     pending: null,      // { round, text } while a round is out
     starting: null,     // a token while /start is out: the side can't change, and Delete my data drops it
-    calm: false,        // a crisis answer is showing: Merc neutral, nothing moves
+    calm: false,        // a crisis answer is showing: Mars neutral, nothing moves
     result: null,       // the finished attempt's summary { number, tiles, score, streak, ... }
     afterGate: null,    // what to do once the gate passes
     viewedSent: false,
@@ -204,22 +204,45 @@
     fitRows();
   }
 
-  // ── Merc and motion ──────────────────────────────────────────────────────
-  // One drawing of Merc on the page: he moves into the slot of the view on
+  // ── Mars and motion ──────────────────────────────────────────────────────
+  // One Mars on the page, a still that cast.js moves: he goes into the slot of the view on
   // screen. Play has two, and debate.css shows one: the floor's, beside his
   // bubble, or the board's small one where there is no room (a short phone, an
   // open keyboard, very large text, a crisis answer).
   const WIDE = window.matchMedia('(min-width: 56.25em)'); // debate.css's one breakpoint
   const PHONE = window.matchMedia('(max-width: 599px)');
   const TOUCH = window.matchMedia('(hover: none) and (pointer: coarse)');
-  function placeMerc() {
-    const merc = $('dd-merc');
-    const slots = [...document.querySelectorAll('.dd-view:not([hidden]) [data-merc-slot]')];
+  // The debate never waits for him or depends on him: cast.js comes after this file,
+  // and if it is late, missing or broken, he is the still (and nobody, beside a
+  // crisis answer: the still grins. debate.css).
+  let mars = null;
+  function marsOut() {
+    mars = null;
+    const him = $('dd-mars'), canvas = him.parentNode.querySelector('canvas');
+    if (canvas) canvas.remove();
+    him.style.visibility = '';
+  }
+  function tellMars(what, ...how) {
+    if (!mars) return;
+    try { mars[what](...how); } catch (e) { marsOut(); console.error(e); }
+  }
+  function marsIn() {
+    if (mars || !window.Cast) return;
+    try { mars = window.Cast.figure($('dd-mars'), 'mars', { holds: true, air: 40 }); } catch (e) { marsOut(); console.error(e); return; }
+    // He joins in where the page is now.
+    const now = $('dd-mars').dataset.pose;
+    placeMars();
+    if (now === 'calm') tellMars('hold', now); else if (now) tellMars('cue', now, { done: now !== 'working' });
+  }
+  function placeMars() {
+    const him = $('dd-mars').parentNode;
+    const slots = [...document.querySelectorAll('.dd-view:not([hidden]) [data-mars-slot]')];
     const slot = slots.find((x) => x.getClientRects().length) || slots[0];
-    if (slot && merc.parentNode !== slot) slot.append(merc);
+    if (slot && him.parentNode !== slot) slot.append(him);
+    tellMars('fit', { head: Boolean(slot && slot.classList.contains('dd-slot--bar')) });
   }
   /** While a phone's keyboard is up, his point and the box need the room he stands in. */
-  function setTyping(on) { $('dd-play').classList.toggle('is-typing', on && PHONE.matches); placeMerc(); }
+  function setTyping(on) { $('dd-play').classList.toggle('is-typing', on && PHONE.matches); placeMars(); }
   // Words that outgrow their half stack the row (200% text on a phone).
   // Measured, because a phone can enlarge the words without any media query
   // changing. The board's height goes to the stylesheet, so a row that takes
@@ -229,7 +252,7 @@
     row.classList.remove('is-stacked'); play.classList.remove('is-stacked');
     row.classList.toggle('is-stacked', [...row.querySelectorAll('.dd-side-name')].some((w) => w.offsetWidth + 24 > w.parentNode.offsetWidth));
     play.classList.toggle('is-stacked', [...board.querySelectorAll('.dd-corner > span')].some((w) => w.offsetWidth > w.parentNode.offsetWidth + 6));
-    placeMerc();
+    placeMars();
     play.style.setProperty('--dd-board', `${getComputedStyle(board).position === 'sticky' ? board.offsetHeight : 0}px`);
   }
   window.addEventListener('resize', fitRows);
@@ -237,9 +260,19 @@
     const words = new ResizeObserver(fitRows);
     for (const w of document.querySelectorAll('.dd-side-name, .dd-corner-side, .dd-board')) words.observe(w);
   }
-  /** neutral, ready, thinking, green, yellow, gray or finish (debate.css draws them). */
-  function pose(name) { $('dd-merc').dataset.pose = name; }
-  function thinking(on) { $('dd-merc').classList.toggle('is-thinking', Boolean(on)); if (on) pose('thinking'); }
+  /**
+   * What he is doing (cast.js): ready, cross, speaking, listening, working,
+   * green, yellow, gray, finish or calm. `again` plays the same one once more,
+   * `done` goes straight to how it ends, `goesOn` is the end of the moment before it.
+   * Calm is one picture: nothing moves.
+   */
+  function pose(name, { again = false, ...how } = {}) {
+    const at = $('dd-mars').dataset;
+    if (at.pose === name && !again) return;
+    at.pose = name;
+    if (name === 'calm') tellMars('hold', name);
+    else { tellMars('cue', name, how); tellMars('lookAt', 0, 0, how); }
+  }
 
   // The three short sequences. `stop` puts back anything a sequence holds, so
   // ending one early (a key, a tap, the next view) always lands on the final state.
@@ -283,8 +316,8 @@
   }
   function setMeta(text) { $('dd-meta').textContent = text; }
   function metaFor(p) {
-    if (!p) return 'One topic a day. Five rounds against Merc.';
-    return p.rematch && p.rematchOf ? `#${p.number} · Rematch of #${p.rematchOf}` : `#${p.number} · Five rounds against Merc`;
+    if (!p) return 'One topic a day. Five rounds against Mars.';
+    return p.rematch && p.rematchOf ? `#${p.number} · Rematch of #${p.rematchOf}` : `#${p.number} · Five rounds against Mars`;
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Focus a control and keep it on screen: scroll its block (the form, or the
@@ -292,9 +325,9 @@
   // verdict or alert just above it stays in view too. Focusing with
   // preventScroll alone left the focused box below the fold after each round.
   // On a touch screen the box's label takes focus instead of the box, so the
-  // keyboard doesn't open over Merc's answer: tap the box to type.
+  // keyboard doesn't open over Mars's answer: tap the box to type.
   // There the label is also all that must be on screen: restTurn() has already
-  // shown as much of the box as fits under Merc's answer. Beside a crisis
+  // shown as much of the box as fits under Mars's answer. Beside a crisis
   // answer nothing scrolls: the support copy comes first.
   function focusInView(el, block) {
     if (el === $('dd-input') && TOUCH.matches) el = $('dd-round-label');
@@ -341,7 +374,7 @@
   // `next`: the countdown line's words ("Opens in" / "Next debate in"), for the
   // notes that wait for a midnight; the caller starts the countdown into #dd-note-countdown.
   function note(title, text, { retry = false, app = true, finish = null, next = null } = {}) {
-    stopCountdown(); thinking(false); pose('neutral');
+    stopCountdown(); pose('ready');
     $('dd-note-title').textContent = title;
     $('dd-note-text').textContent = text;
     $('dd-note-next').hidden = !next;
@@ -356,7 +389,7 @@
     show('dd-note');
   }
   function noteOff() {
-    setMeta('One topic a day. Five rounds against Merc.');
+    setMeta('One topic a day. Five rounds against Mars.');
     note('Daily Debate is coming soon', 'Until it opens here, try Mercurius in the app.');
   }
   function noteLoadFailed() {
@@ -386,7 +419,7 @@
     S.today = t;
 
     if (t.reason === 'not_started') {
-      setMeta('One topic a day. Five rounds against Merc.');
+      setMeta('One topic a day. Five rounds against Mars.');
       note('Daily Debate starts soon', 'The first debate isn\'t open yet. Until then, try Mercurius in the app.', { next: 'Opens in' });
       startCountdown(t.nextInSec, $('dd-note-countdown'));
       return;
@@ -408,7 +441,7 @@
         return;
       }
       // The server's own copy: it only says the streak is safe when it is.
-      note(t.streakSafe ? "Merc's resting" : 'Full for today', t.message || 'Daily Debate is resting. Come back soon.', { finish: t.openAttempt, app: Boolean(t.streakSafe) });
+      note(t.streakSafe ? 'Daily Debate is resting' : 'Full for today', t.message || 'Daily Debate is resting. Come back soon.', { finish: t.openAttempt, app: Boolean(t.streakSafe) });
       return;
     }
     if (!t.puzzle) { noteOff(); return; }
@@ -444,7 +477,7 @@
       h('p', { text: `Come back when you're 13. This browser stays blocked for ${AGE_BLOCK_DAYS} days. Your age itself isn't saved. If it's a mistake, ask a teacher or parent.` })];
     if (step === 'disclosure') return [title('Before you start'), h('p', { text: "Here's exactly what happens with what you type." }),
       h('ul', { class: 'dd-glist' },
-        h('li', { text: "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days." }),
+        h('li', { text: "Your arguments are sent through our server to Anthropic's Claude to score them and write Mars's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days." }),
         h('li', { text: "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored." }),
         h('li', { text: "On a shared computer, choose Delete my data at the bottom of this page when you're done." })),
       h('p', null, h('a', { href: PRIVACY_URL, target: '_blank', rel: 'noopener noreferrer', text: 'Read the privacy policy' })),
@@ -471,7 +504,7 @@
     const topic = step !== 'underThirteen' && step !== 'paused' && S.today && S.puzzle ? S.puzzle.title : '';
     $('dd-gate-topic').hidden = !topic;
     $('dd-gate-topic-text').textContent = topic || '';
-    pose(topic ? 'ready' : 'neutral');
+    pose(topic ? 'ready' : 'calm');
     show('dd-gate');
     if (focus) toTop();
     const t = $('dd-gate-title'); if (t && focus) t.focus();
@@ -479,10 +512,9 @@
   function openGate(then, { focus = true } = {}) {
     stopCountdown();
     S.afterGate = then || null;
-    thinking(false);
     showGate(ageBlocked() ? 'underThirteen' : (existingSession() ? 'age' : 'meet'), { focus });
   }
-  function showUnderThirteen({ focus = true } = {}) { stopCountdown(); setMeta('One topic a day. Five rounds against Merc.'); showGate('underThirteen', { focus }); }
+  function showUnderThirteen({ focus = true } = {}) { stopCountdown(); setMeta('One topic a day. Five rounds against Mars.'); showGate('underThirteen', { focus }); }
   // Under 13, from the age step or a mid-debate `under13` answer: forget
   // consent, block this browser for 7 days, and keep nothing of a debate here:
   // the unsent draft, the box, the threads and the last announcement on the
@@ -547,15 +579,22 @@
     markViewed();
     if (focus) { toTop(); $('dd-topic').focus(); }
   }
-  // Picking fills your half, turns its word italic and sends Merc to the other
+  // Picking fills your half, turns its word italic and sends Mars to the other
   // half (debate.css). Start appears with the first pick; its place is kept for it.
   function setSide(side) {
+    const moves = Boolean(side) && side !== S.side;
     S.side = side;
     for (const x of document.querySelectorAll('.dd-side')) x.setAttribute('aria-pressed', String(x.dataset.side === side));
     document.querySelector('.dd-side-row').dataset.picked = side || '';
     $('dd-start').disabled = !side;
     $('dd-start-row').classList.toggle('is-waiting', !side);
     $('dd-pick-status').textContent = side ? sideLine(side, side === 'for' ? 'against' : 'for') : '';
+    if (moves) pose('cross', { again: true });
+  }
+  // He looks at the half you are thinking about.
+  for (const x of document.querySelectorAll('.dd-side')) {
+    for (const e of ['pointerenter', 'focus']) x.addEventListener(e, () => tellMars('lookAt', x.dataset.side === 'for' ? -0.9 : 0.9, -0.5));
+    for (const e of ['pointerleave', 'blur']) x.addEventListener(e, () => tellMars('lookAt', 0, 0));
   }
   document.querySelector('.dd-side-row').addEventListener('click', (e) => {
     const b = e.target.closest('.dd-side'); if (!b || S.starting) return; // the side being started is the one that locks
@@ -601,19 +640,22 @@
       S.attempt = r.data.attempt; S.puzzle = r.data.puzzle || S.puzzle; setMeta(metaFor(S.puzzle));
       if (S.today && S.today.openAttempt && S.today.openAttempt.puzzleNumber !== number) S.today.openAttempt = null;
       if (S.attempt.status === 'complete') showDone();
-      else if (S.attempt.status === 'in_progress') { showPlay({ focus: true }); startMotion('is-entering', 900); }
+      else if (S.attempt.status === 'in_progress') {
+        showPlay({ focus: true }); startMotion('is-entering', 900);
+        if (!(S.attempt.rounds || []).length) pose('speaking', { again: true }); // his opening
+      }
       else load({ focus: true });
       return;
     }
     const d = r.data || {};
-    if (r.network) { status.textContent = offline() ? "You're offline. Connect, then press Start again." : "Couldn't reach Merc. Check your connection and try again."; return; }
+    if (r.network) { status.textContent = offline() ? "You're offline. Connect, then press Start again." : "Couldn't reach Mars. Check your connection and try again."; return; }
     if (d.error === 'disabled') { noteOff(); return; }
     if (d.error === 'consent_required') { ls.del(K.consent); openGate(() => start(number, side)); return; }
     if (d.error === 'not_live') { load({ focus: true }); return; }
     if (d.error === 'resting' || d.error === 'daily_limit') {
       const outage = d.error === 'resting' && d.streakSafe;
       // Full: no "Get the app" button. The App Store version doesn't have Daily Debate yet.
-      note(outage ? "Merc's resting" : 'Full for today', d.message || 'Daily Debate is full for today. Come back tomorrow.', { app: Boolean(outage) });
+      note(outage ? 'Daily Debate is resting' : 'Full for today', d.message || 'Daily Debate is full for today. Come back tomorrow.', { app: Boolean(outage) });
       toTop(); $('dd-note-title').focus();
       return;
     }
@@ -623,8 +665,8 @@
   // ── Play ─────────────────────────────────────────────────────────────────
   function mercSideOf(a) { return a.mercSide || (a.side === 'for' ? 'against' : 'for'); }
   function bubble(who, text, { tag = 'li' } = {}) {
-    return h(tag, { class: `bubble bubble--${who === 'merc' ? 'merc' : 'student'} dd-bubble` },
-      h('span', { class: 'sr-only', text: who === 'merc' ? 'Merc: ' : 'You: ' }), h('span', { class: 'dd-bubble-text', text }));
+    return h(tag, { class: `bubble bubble--${who === 'mars' ? 'merc' : 'student'} dd-bubble` },
+      h('span', { class: 'sr-only', text: who === 'mars' ? 'Mars: ' : 'You: ' }), h('span', { class: 'dd-bubble-text', text }));
   }
   function verdict(r, { tag = 'li' } = {}) {
     const tile = cleanTiles([r.tile])[0] || 'yellow';
@@ -639,30 +681,30 @@
   function threadNodes(attempt, puzzle) {
     const nodes = [];
     const opening = openingOf(attempt, puzzle);
-    if (opening) nodes.push(bubble('merc', opening));
+    if (opening) nodes.push(bubble('mars', opening));
     for (const r of attempt.rounds || []) {
       if (r.argument) nodes.push(bubble('student', r.argument));
-      if (r.rebuttal) nodes.push(bubble('merc', r.rebuttal));
+      if (r.rebuttal) nodes.push(bubble('mars', r.rebuttal));
       nodes.push(verdict(r));
     }
     return nodes;
   }
-  /** Merc's side of this turn: the last verdict, then the point to answer (round 1: his opening). */
+  /** Mars's side of this turn: the last verdict, then the point to answer (round 1: his opening). */
   function turnNodes(attempt, puzzle) {
     const last = (attempt.rounds || []).at(-1);
     const point = last ? last.rebuttal : openingOf(attempt, puzzle);
-    return [last ? verdict(last, { tag: 'div' }) : null, point ? bubble('merc', point, { tag: 'div' }) : null].filter(Boolean);
+    return [last ? verdict(last, { tag: 'div' }) : null, point ? bubble('mars', point, { tag: 'div' }) : null].filter(Boolean);
   }
   function typingNode() {
-    // Plain text here: #dd-live announces "Merc is thinking." once (sendRound).
+    // Plain text here: #dd-live announces "Mars is thinking." once (sendRound).
     return h('div', { class: 'bubble bubble--merc dd-bubble dd-typing' },
       h('span', { class: 'dd-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
-      h('span', { class: 'sr-only', text: 'Merc is thinking.' }),
+      h('span', { class: 'sr-only', text: 'Mars is thinking.' }),
       h('span', { class: 'dd-slow', hidden: true, text: 'Still thinking. Your connection might be slow.' }));
   }
   /**
    * Earlier rounds, newest first, one closed row each: the point you were
-   * answering, your argument, and the verdict. Merc's newest reply is on his
+   * answering, your argument, and the verdict. Mars's newest reply is on his
    * side already, except after a crisis answer, which has the page to itself:
    * then that point waits here in a row of its own.
    */
@@ -675,17 +717,17 @@
     for (const r of attempt.rounds || []) {
       const tile = cleanTiles([r.tile])[0] || 'yellow';
       rows.unshift(row(h('span', { class: `dd-tile dd-tile--${tile} dd-tile--sm` }, tileGlyph(tile), h('span', { class: 'sr-only', text: TILE_NAME[tile] })), `Round ${r.round}`, r.argument, [
-        point ? bubble('merc', point, { tag: 'div' }) : null,
+        point ? bubble('mars', point, { tag: 'div' }) : null,
         r.argument ? bubble('student', r.argument, { tag: 'div' }) : null,
         verdict(r, { tag: 'div' })]));
       point = r.rebuttal || '';
     }
     // After round 5 the last argument and its verdict are still on the planes.
     if (attempt.status === 'complete') rows.shift();
-    if (withPoint && point && attempt.status === 'in_progress') rows.unshift(row(null, 'The point to answer', null, [bubble('merc', point, { tag: 'div' })]));
+    if (withPoint && point && attempt.status === 'in_progress') rows.unshift(row(null, 'The point to answer', null, [bubble('mars', point, { tag: 'div' })]));
     return rows;
   }
-  /** Your sent argument, in the box's place while Merc answers (and after round 5). */
+  /** Your sent argument, in the box's place while Mars answers (and after round 5). */
   function setSent(text) {
     $('dd-sent').replaceChildren(...(text ? [h('span', { class: 'sr-only', text: 'You: ' }), document.createTextNode(text)] : []));
     $('dd-sent').hidden = !text;
@@ -697,7 +739,7 @@
     $('dd-app').classList.remove('is-calm'); $('dd-play').classList.remove('is-crisis');
     $('dd-turn').replaceChildren(); setSent('');
     $('dd-play-tiles').replaceChildren(); $('dd-done-tiles').replaceChildren();
-    for (const id of ['dd-play-topic', 'dd-play-side', 'dd-merc-side', 'dd-you-side', 'dd-well', 'dd-try']) $(id).textContent = '';
+    for (const id of ['dd-play-topic', 'dd-play-side', 'dd-mars-side', 'dd-you-side', 'dd-well', 'dd-try']) $(id).textContent = '';
   }
   function draftKey(a) { return a ? `${a.puzzleNumber}:${a.nextRound}` : ''; }
   function loadDraft(a) {
@@ -705,18 +747,20 @@
   }
   function saveDraft(a, text) { if (!a) return; if (text) ls.set(K.draft, JSON.stringify({ k: draftKey(a), t: text })); else ls.del(K.draft); }
 
-  function showPlay({ focus = false, popLast = false } = {}) {
-    stopCountdown(); thinking(false); setTyping(false);
+  function showPlay({ focus = false, popLast = false, alert = [''] } = {}) {
+    alertBox(...alert); // first: whatever else goes wrong, a crisis answer is on the page
+    stopCountdown(); setTyping(false);
     const a = S.attempt, p = S.puzzle;
     $('dd-play-topic').textContent = p ? p.title : '';
     $('dd-play-side').textContent = sideLine(a.side, mercSideOf(a));
-    $('dd-merc-side').textContent = SIDE_NAME[mercSideOf(a)] || '';
+    $('dd-mars-side').textContent = SIDE_NAME[mercSideOf(a)] || '';
     $('dd-you-side').textContent = SIDE_NAME[a.side] || '';
     const finished = a.status === 'complete';
     const calm = S.calm, last = (a.rounds || []).at(-1);
     $('dd-app').classList.toggle('is-calm', calm);
-    // Merc's pose depends on the last tile and nothing else (neutral beside a crisis answer).
-    pose(calm ? 'neutral' : last ? cleanTiles([last.tile])[0] || 'yellow' : 'ready');
+    // His reaction depends on the last tile and nothing else (none beside a crisis
+    // answer). He plays it once, as the tile lands; after that he is just in its pose.
+    pose(calm ? 'calm' : last ? cleanTiles([last.tile])[0] || 'yellow' : 'speaking', popLast ? { again: true, wait: 0.42 } : { done: true });
     renderTiles($('dd-play-tiles'), a.tiles, { popLast, now: finished || calm ? 0 : a.nextRound });
     $('dd-play').style.setProperty('--dd-hold', '0px');
     $('dd-turn').replaceChildren(...(calm ? [] : turnNodes(a, p)));
@@ -724,7 +768,6 @@
     $('dd-thread').replaceChildren(...rowNodes(a, p, { withPoint: calm }));
     $('dd-earlier').hidden = !$('dd-thread').children.length;
     setSent(finished && last ? last.argument : '');
-    $('dd-alert').hidden = true;
     $('dd-form').hidden = finished || a.status !== 'in_progress';
     $('dd-finish').hidden = !finished;
     if (!finished && a.status === 'in_progress') {
@@ -766,7 +809,7 @@
   // Typing on a phone. iOS moves the visible part of the page, not the page,
   // when its keyboard opens (--dd-vv keeps the board at the top of what is
   // visible), and it scrolls a tapped box toward the middle, which would push
-  // Merc's point away. So once the keyboard has settled, put the turn back:
+  // Mars's point away. So once the keyboard has settled, put the turn back:
   // the board on top, the point under it, the whole box above the keyboard.
   // Only while the box has focus and the page isn't zoomed.
   const VV = window.visualViewport;
@@ -813,7 +856,14 @@
   if (VV) { VV.addEventListener('resize', settleTurn); VV.addEventListener('scroll', pinBoard); }
   $('dd-input').addEventListener('focus', () => { if (TOUCH.matches) settleTurn(); });
   $('dd-input').addEventListener('blur', pinBoard);
-  $('dd-input').addEventListener('input', () => { growBox(); showBox(); updateCount(); saveDraft(S.attempt, $('dd-input').value); });
+  // From the first letter he listens, and his eyes go along the line with yours.
+  // Beside a crisis answer he stays as he is.
+  function hear() {
+    if (S.calm) return;
+    pose('listening');
+    tellMars('lookAt', ($('dd-input').value.length % 36) / 30 - 0.6, 0);
+  }
+  $('dd-input').addEventListener('input', () => { hear(); growBox(); showBox(); updateCount(); saveDraft(S.attempt, $('dd-input').value); });
   $('dd-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('dd-form').requestSubmit ? $('dd-form').requestSubmit() : sendRound(); }
   });
@@ -835,7 +885,7 @@
     if (text.length > MAX_CHARS) { alertBox(`Keep it under ${MAX_CHARS} characters.`); return; }
     const round = a.nextRound;
     S.pending = { round, text };
-    // The box becomes the sent bubble in the same place, and Merc's side keeps
+    // The box becomes the sent bubble in the same place, and Mars's side keeps
     // its height while he thinks, so nothing jumps. Plain on purpose: this may
     // be the moment before a crisis answer.
     const hold = $('dd-exchange').offsetHeight;
@@ -845,8 +895,8 @@
     setSent(text);
     $('dd-play').style.setProperty('--dd-hold', `${hold}px`);
     $('dd-turn').replaceChildren(typingNode());
-    setTyping(false); thinking(true);
-    $('dd-live').textContent = 'Merc is thinking.';
+    setTyping(false); pose('working');
+    $('dd-live').textContent = 'Mars is thinking.';
     toBoard(); showBox($('dd-sent'));
     focusInView($('dd-sent'));
     const slow = setTimeout(() => {
@@ -873,7 +923,6 @@
     }
     clearTimeout(slow);
     if (S.pending !== mine) return; // deleted: don't draw it, or touch the next debate
-    thinking(false);
     S.pending = null;
     input.disabled = false;
     if (S.attempt !== a) return;
@@ -883,7 +932,7 @@
   function handleRound(r, round, text) {
     const a = S.attempt, input = $('dd-input');
     const d = r.data || {};
-    const restore = (msg, kind, keep = text) => { showPlay(); input.value = keep; updateCount(); alertBox(msg, kind); focusInView(input, $('dd-form')); };
+    const restore = (msg, kind, keep = text) => { $('dd-live').textContent = ''; showPlay({ alert: [msg, kind] }); input.value = keep; updateCount(); focusInView(input, $('dd-form')); };
     const fail = (msg) => { restore(msg); landTurn(); };
 
     if (r.ok && d.outcome === 'scored') {
@@ -902,7 +951,7 @@
       restTurn();
       if (moving) ghost = flyToTile(from, rr.round);
       const tile = TILE_NAME[rr.tile] || 'Yellow';
-      $('dd-live').textContent = `Round ${rr.round}: ${tile}. ${rr.reason || ''} Merc says: ${rr.rebuttal || ''}${rr.noticeMessage ? ' ' + rr.noticeMessage : ''}`;
+      $('dd-live').textContent = `Round ${rr.round}: ${tile}. ${rr.reason || ''} Mars says: ${rr.rebuttal || ''}${rr.noticeMessage ? ' ' + rr.noticeMessage : ''}`;
       // restTurn() has put the control on screen already, so this only moves focus.
       if (a.status === 'complete') focusInView($('dd-see-result'), $('dd-finish'));
       else focusInView(input, $('dd-form'));
@@ -929,19 +978,19 @@
     }
     if (r.network) {
       fail(offline() ? "You're offline. Your argument is still here: send it again when you're back online."
-        : r.timeout ? "Merc didn't answer in time. Your argument is still here: send it again."
-          : "Couldn't reach Merc. Your argument is still here: check your connection and send it again.");
+        : r.timeout ? "Mars didn't answer in time. Your argument is still here: send it again."
+          : "Couldn't reach Mars. Your argument is still here: check your connection and send it again.");
       return;
     }
     if (d.error === 'disabled') { noteOff(); return; }
     if (d.error === 'no_attempt' || d.error === 'out_of_order' || d.error === 'closed') { load({ focus: true }); return; }
     if (d.error === 'round_limit') {
-      showPlay(); alertBox(d.message || "This debate can't take any more arguments today. A new one starts tomorrow.");
+      showPlay({ alert: [d.message || "This debate can't take any more arguments today. A new one starts tomorrow."] });
       input.value = ''; input.disabled = true; $('dd-send').disabled = true;
       focusInView($('dd-round-label'), $('dd-form')); return;
     }
     if (d.error === 'invalid_request') { fail(`Arguments need 1 to ${MAX_CHARS} characters.`); return; }
-    fail(d.message || "Merc couldn't answer that one. Your argument is still here: try sending it again.");
+    fail(d.message || "Mars couldn't answer that one. Your argument is still here: try sending it again.");
   }
 
   // ── Done ─────────────────────────────────────────────────────────────────
@@ -983,21 +1032,21 @@
     $('dd-next').hidden = !isToday;
     $('dd-play-today').hidden = isToday || !t.canStart;
     if (isToday) startCountdown(t.nextInSec, $('dd-countdown')); else stopCountdown();
-    thinking(false); pose('finish'); // the same for every score
+    pose('finish', { done: true }); // the same for every score
     show('dd-done');
     markViewed();
     if (refresh) { toTop(); reveal(a.score, score); }
     if (focus) $('dd-score-heading').focus();
   }
   // Once, after "See your result": the tiles turn over one by one, the score
-  // counts up, Merc reacts. A reload or a second visit shows it finished.
+  // counts up, Mars cheers. A reload or a second visit shows it finished.
   function reveal(target, el) {
     let frame = 0;
-    const settle = () => { cancelAnimationFrame(frame); el.style.removeProperty('min-width'); el.textContent = String(target); el.classList.add('is-counted'); pose('finish'); };
+    const settle = () => { cancelAnimationFrame(frame); el.style.removeProperty('min-width'); el.textContent = String(target); el.classList.add('is-counted'); pose('finish', { goesOn: true }); };
     if (!startMotion('is-reveal', 2600, settle)) return;
-    // Room for the final number while it counts, so "/100" and Merc stay where they will end up.
+    // Room for the final number while it counts, so "/100" and Mars stay where they will end up.
     el.style.setProperty('min-width', `${el.offsetWidth}px`);
-    pose('neutral'); el.textContent = '0';
+    pose('ready'); tellMars('lookAt', -0.8, -1); el.textContent = '0'; // he watches the tiles turn
     const t0 = performance.now(), wait = 1150, length = 800;
     const tick = (now) => {
       const t = Math.min(1, Math.max(0, (now - t0 - wait) / length));
@@ -1073,7 +1122,7 @@
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + hgt, r); ctx.arcTo(x + w, y + hgt, x, y + hgt, r);
     ctx.arcTo(x, y + hgt, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
-  /** The share image: 1080×1350, the brand's night, Merc, the tiles, the score. No topic, side or typed text. */
+  /** The share image: 1080×1350, the brand's night, Mars, the tiles, the score. No topic, side or typed text. */
   async function drawImage(res) {
     const W = 1080, H = 1350;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -1082,11 +1131,14 @@
     const display = '"Fraunces", Georgia, serif', body = '"Inter", system-ui, -apple-system, Arial, sans-serif';
     ctx.fillStyle = '#0A1130'; ctx.fillRect(0, 0, W, H);
     const glow = ctx.createRadialGradient(W / 2, 300, 0, W / 2, 300, 420);
-    glow.addColorStop(0, 'rgba(138, 92, 255, 0.45)'); glow.addColorStop(0.6, 'rgba(91, 61, 240, 0.12)'); glow.addColorStop(1, 'rgba(91, 61, 240, 0)');
+    glow.addColorStop(0, 'rgba(255, 106, 61, 0.45)'); glow.addColorStop(0.6, 'rgba(206, 29, 85, 0.12)'); glow.addColorStop(1, 'rgba(206, 29, 85, 0)');
     ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#1C2A66'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(W + 60, -60, 380, 0, Math.PI * 2); ctx.stroke();
-    const merc = await loadImage('/assets/brand/merc.svg');
-    if (merc) ctx.drawImage(merc, W / 2 - 120, 110, 240, 300);
+    // Cheering, as on the result: the same for every score.
+    ctx.save(); ctx.translate(W / 2 - 146, 40); ctx.scale(1.27, 1.27);
+    if (window.Cast) window.Cast.picture(ctx, 'mars', 'finish');
+    else { const him = await loadImage('/assets/brand/cast/mars.svg'); if (him) ctx.drawImage(him, 0, 0, 230, 320); }
+    ctx.restore();
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#F5F7FF'; ctx.font = `700 64px ${display}`;
     ctx.fillText('Mercurius Daily Debate', W / 2, 500);
@@ -1164,6 +1216,9 @@
   // ── Boot ─────────────────────────────────────────────────────────────────
   // The page is drawn from the server's answer, so a scroll position from before
   // a reload means nothing here (it could open on the footer): start at the top.
+  marsIn();
+  const cast = document.querySelector('script[src^="/cast.js"]');
+  if (cast) cast.addEventListener('load', marsIn);
   try { history.scrollRestoration = 'manual'; } catch (e) { /* older browsers */ }
   $('dd-note-retry').addEventListener('click', () => load({ focus: true }));
   $('dd-play-today-btn').addEventListener('click', () => load({ focus: true }));

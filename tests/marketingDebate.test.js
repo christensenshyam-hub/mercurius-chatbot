@@ -11,6 +11,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
 const SITE = path.join(ROOT, 'marketing');
@@ -47,8 +48,14 @@ test('the homepage section: one button to /debate, example tiles labelled as an 
   assert.doesNotMatch(band, /ch-num/);
   assert.deepEqual([...band.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map((m) => [m[1], m[2]]),
     [['/debate.html', 'Play today&rsquo;s debate']]);
-  assert.doesNotMatch(band, /<script|<button|<img|<iframe|https?:/, 'nothing to fetch or run');
+  // One picture: Mars's still, which the cast section above has already loaded. It says nothing on its own.
+  assert.deepEqual([...band.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]),
+    ['<img class="db-mars" src="/assets/brand/cast/mars.svg" alt="" width="230" height="320" loading="lazy" decoding="async" />']);
+  assert.ok(home.indexOf('src="/assets/brand/cast/mars.svg"') < home.indexOf(band), 'loaded by #cast first');
+  assert.doesNotMatch(band, /<script|<button|<iframe|https?:/, 'nothing to fetch or run');
   const text = band.replace(/<[^>]*>/g, ' ').replace(/&rsquo;/g, '\'').replace(/\s+/g, ' ');
+  assert.ok(text.includes('Mars argues the other side'));
+  assert.doesNotMatch(text, /\bMerc\b/, 'the opponent is Mars');
   for (const l of ['One topic a day.', 'Pick a side.', 'five rounds', 'A new topic opens at midnight.', 'Free, no account.', 'Ages 13 and up.']) {
     assert.ok(text.includes(l), `says: ${l}`);
   }
@@ -153,7 +160,7 @@ test('the gate is the web app\'s: same constants and its wording, but for the ap
   // sidebar) are replaced by the founder-approved /debate wording (2026-12-20).
   const replaced = [
     ["Your messages, and anything you paste into the tools, are sent through our server to Anthropic's Claude to generate replies. Our server keeps your chat messages for 90 days.",
-      "Your arguments are sent through our server to Anthropic's Claude to score them and write Merc's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days."],
+      "Your arguments are sent through our server to Anthropic's Claude to score them and write Mars's replies. Our server keeps your debate messages for 90 days, and your side, tiles and score for 400 days."],
     ["There's no account. Mercurius uses an anonymous ID stored in this browser to keep your chats together.",
       "There's no account. Mercurius uses an anonymous ID stored in this browser to keep your debates together. Your device's time zone is sent so a new debate starts at your midnight; it isn't stored."],
     ["Your chats are saved in this browser. On a shared computer, choose Delete my data in the sidebar when you're done.",
@@ -217,8 +224,8 @@ test('countdown and tiles', () => {
 });
 
 test('the side line uses the side buttons\' words', () => {
-  assert.equal(helpers.sideLine('for', 'against'), 'You picked For. Merc argues Against.');
-  assert.equal(helpers.sideLine('against', 'for'), 'You picked Against. Merc argues For.');
+  assert.equal(helpers.sideLine('for', 'against'), 'You picked For. Mars argues Against.');
+  assert.equal(helpers.sideLine('against', 'for'), 'You picked Against. Mars argues For.');
 });
 
 test('consent first: no viewed tally, no session id and no side picker before the gate passes', () => {
@@ -241,9 +248,9 @@ test('the countdown stops whenever the gate or the picker takes over, and on eve
   }
 });
 
-test('Merc thinking is one announcement through #dd-live, not a status role on a list item', () => {
+test('Mars thinking is one announcement through #dd-live, not a status role on a list item', () => {
   assert.doesNotMatch(js, /dd-typing', role:/);
-  assert.match(js, /\$\('dd-live'\)\.textContent = 'Merc is thinking\.';/);
+  assert.match(js, /\$\('dd-live'\)\.textContent = 'Mars is thinking\.';/);
 });
 
 test('the off state: coming soon, with the /get link, and no POST while off', () => {
@@ -263,8 +270,8 @@ test('the gate takes focus only after an action, not on the first page load', ()
 });
 
 test('a dropped connection mid-round keeps the argument and says what happened', () => {
-  assert.match(js, /r\.timeout \? "Merc didn't answer in time\. Your argument is still here: send it again\."/);
-  assert.match(js, /"Couldn't reach Merc\. Your argument is still here: check your connection and send it again\."/);
+  assert.match(js, /r\.timeout \? "Mars didn't answer in time\. Your argument is still here: send it again\."/);
+  assert.match(js, /"Couldn't reach Mars\. Your argument is still here: check your connection and send it again\."/);
 });
 
 test('under 13 found mid-debate (D9): the 7-day block, and nothing of that debate kept in this browser', () => {
@@ -317,7 +324,9 @@ test('a crisis reply keeps the support copy but not the message: no draft, an em
   assert.match(branch, /restore\(d\.message \|\| CRISIS_LINE, 'crisis', ''\);/);
   assert.ok(branch.indexOf("saveDraft(a, '')") < branch.indexOf('restore('), 'the draft goes before showPlay() could reload it');
   // restore() puts back what it is given (the argument by default, nothing after a crisis).
-  assert.match(js, /const restore = \(msg, kind, keep = text\) => \{ showPlay\(\); input\.value = keep;/);
+  assert.match(js, /const restore = \(msg, kind, keep = text\) => \{ \$\('dd-live'\)\.textContent = ''; showPlay\(\{ alert: \[msg, kind\] \}\); input\.value = keep;/);
+  // The support copy is written before anything else is drawn, Mars included.
+  assert.match(body('showPlay'), /^\s*alertBox\(\.\.\.alert\);/);
 });
 
 test('the control that takes focus after a round is scrolled into view, not left below the fold', () => {
@@ -330,7 +339,7 @@ test('the control that takes focus after a round is scrolled into view, not left
   assert.equal((js.match(/preventScroll: true/g) || []).length, 1);
   // After a scored round, after restore() (errors, crisis), and on showPlay({ focus }).
   assert.match(js, /if \(a\.status === 'complete'\) focusInView\(\$\('dd-see-result'\), \$\('dd-finish'\)\);\n\s+else focusInView\(input, \$\('dd-form'\)\);/);
-  assert.match(js, /alertBox\(msg, kind\); focusInView\(input, \$\('dd-form'\)\); \};/);
+  assert.match(js, /input\.value = keep; updateCount\(\); focusInView\(input, \$\('dd-form'\)\); \};/);
   assert.match(js, /if \(focus\) \{ if \(finished\) focusInView\(\$\('dd-see-result'\), \$\('dd-finish'\)\); else focusInView\(\$\('dd-input'\), \$\('dd-form'\)\); \}/);
   // The old pattern (scroll the last thread item, then focus the box below it) is gone.
   assert.doesNotMatch(js, /lastElementChild;\n\s+if \(last && last\.scrollIntoView\)/);
@@ -352,6 +361,11 @@ test('the "starts soon" and "come back tomorrow" notes show the countdown; other
 // ── The face-off redesign (2026-12-25) ────────────────────────────────────
 
 const css = read('debate.css');
+const cast = read('cast.js');
+// The acting itself, loaded as scripts/build-cast.mjs loads it.
+const box = {};
+vm.runInNewContext(cast, box);
+const { CastCore } = box;
 const main = (/<main id="main"[\s\S]*?<\/main>/.exec(page) || [''])[0];
 /** The body of a top-level function of debate.js. */
 const body = (name) => (new RegExp(`\\n  (?:async )?function ${name}\\([^\\n]*\\) \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(js) || [])[1] || '';
@@ -362,33 +376,65 @@ test('no style attributes or <style> blocks, in the page or from the script (the
   assert.doesNotMatch(js, /setAttribute\(\s*['"`]style|cssText|createElement\(['"`]style|\{[^}\n]*\bstyle:/);
 });
 
-test('one Merc on the page: inline art with its own ids, hidden from screen readers, moved between slots', () => {
-  assert.equal(main.split('id="dd-merc"').length - 1, 1);
-  assert.match(main, /<svg class="dd-merc" id="dd-merc" data-pose="neutral"[^>]*aria-hidden="true"/);
+test('one Mars on the page: a still that cast.js moves, hidden from screen readers, moved between slots', () => {
+  assert.equal(page.split('cast/mars.svg').length - 1, 1);
+  assert.match(main, /<span class="dd-mars" aria-hidden="true"><img id="dd-mars" src="\/assets\/brand\/cast\/mars\.svg" alt="" width="230" height="320" \/><\/span>/);
+  // One figure, made once; he is put in a slot, never copied into one.
+  assert.equal((js.match(/Cast\.figure\(/g) || []).length, 1);
+  assert.match(body('placeMars'), /him\.parentNode !== slot\) slot\.append\(him\);/);
+  assert.doesNotMatch(js, /cloneNode/);
+  assert.doesNotMatch(main + css, /dd-merc|m-wing/, 'the inline Merc is gone');
   const ids = [...page.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(ids).size, ids.length, 'no id twice');
-  for (const [, ref] of main.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(ref), `gradient ${ref} exists`);
   // Every view he appears in has a slot; play has one for a phone and one for a wide screen.
   for (const v of ['dd-note', 'dd-gate', 'dd-pick', 'dd-done']) {
     const at = main.indexOf(`id="${v}"`);
     const next = main.indexOf('class="dd-view', at + 1);
-    assert.match(main.slice(at, next === -1 ? undefined : next), /data-merc-slot/, v);
+    assert.match(main.slice(at, next === -1 ? undefined : next), /data-mars-slot/, v);
   }
-  assert.match(main, /data-merc-slot="phone"/);
-  assert.match(main, /data-merc-slot="wide"/);
+  assert.match(main, /data-mars-slot="phone"/);
+  assert.match(main, /data-mars-slot="wide"/);
   // The script and the stylesheet switch layout at the same width.
   assert.match(js, /matchMedia\('\(min-width: 56\.25em\)'\)/);
   assert.match(css, /@media \(min-width: 56\.25em\) \{/);
 });
 
-test('Merc reacts to the returned tile and nothing else, and every pose the script asks for is drawn', () => {
-  assert.match(body('showPlay'), /pose\(calm \? 'neutral' : last \? cleanTiles\(\[last\.tile\]\)\[0\] \|\| 'yellow' : 'ready'\);/);
-  for (const p of ['ready', 'thinking', 'green', 'yellow', 'gray', 'finish']) assert.ok(css.includes(`[data-pose="${p}"]`), p);
+test('Mars reacts to the returned tile and nothing else, and cast.js draws every pose the script asks for', () => {
+  assert.match(body('showPlay'), /pose\(calm \? 'calm' : last \? cleanTiles\(\[last\.tile\]\)\[0\] \|\| 'yellow' : 'speaking', /);
+  // He plays it once, as the tile lands. A reload or an error only puts him back in its pose.
+  assert.match(body('showPlay'), /popLast \? \{ again: true, wait: 0\.42 \} : \{ done: true \}\);/);
+  assert.equal((js.match(/popLast: true/g) || []).length, 1);
+  const POSES = ['cross', 'speaking', 'listening', 'working', 'green', 'yellow', 'gray', 'finish', 'calm'];
+  for (const p of POSES) assert.ok(cast.includes(`case '${p}':`), `cast.js acts ${p}`);
+  for (const [, p] of js.matchAll(/pose\('([a-z]+)'/g)) assert.ok(p === 'ready' || POSES.includes(p), `a pose cast.js has: ${p}`);
+  // The three tiles differ by more than his face: arm out, shield up, leaning in.
+  const [green, yellow, gray] = ['green', 'yellow', 'gray'].map((t) => ({ ...CastCore.POSE, ...CastCore.act.mars(t, 60, 0) }));
+  assert.ok(green.gesture > 1 && green.open > 0.5 && yellow.gesture === 0 && gray.gesture < 0.6);
+  assert.ok(yellow.guard === 1 && green.guard <= 0 && gray.guard <= 0);
+  assert.ok(gray.lean > 4 && green.lean === 0 && yellow.lean === 0);
+  assert.ok(gray.smile > 0.5, 'gray is never a frown');
+  // In the board's small slot only his head shows, so there the face alone differs.
+  const [g1, y1, n1] = [['green', green], ['yellow', yellow], ['gray', gray]].map(([t, p]) => CastCore.headOnly(t, p));
+  for (const p of [g1, y1, n1]) assert.deepEqual([p.guard, p.gesture, p.lean, p.hop], [0, 0, 0, 0], 'no shield, hand or lean cut off by its edge');
+  assert.ok(g1.open > 0.5 && y1.open === 0 && n1.open === 0, 'only green laughs');
+  assert.ok(y1.lookX < 0 && n1.lookX > 0 && y1.tilt < 0 && n1.tilt > 0 && n1.lookY === 1, 'yellow looks away, gray looks down');
+  assert.ok(n1.smile > 0.5);
   // The same finish for every score.
-  assert.match(body('showDone'), /pose\('finish'\);/);
+  assert.match(body('showDone'), /pose\('finish', \{ done: true \}\);/);
   assert.doesNotMatch(js, /pose\([^)]*score/);
   // Nothing invented: no health, no odds, no one "winning".
   assert.doesNotMatch(main + js, /\bwinning\b|\blosing\b|health bar|\bHP\b|you're ahead/i);
+});
+
+test('the opponent is Mars, by name only, in the consent line too; Merc is named nowhere', () => {
+  // Words a student can meet: the page without its comments, and the script's strings.
+  const words = page.replace(/<!--[\s\S]*?-->/g, '').replace(/og:image:alt"[^>]*>/, '');
+  assert.doesNotMatch(words, /\bMerc\b/);
+  const code = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  assert.doesNotMatch(code, /\bMerc\b/);
+  assert.match(main, /<span class="dd-corner-who">Mars<\/span>/);
+  assert.doesNotMatch(words + code, /Mars(?:\s*[·,:|(-]\s*|\s+the\s+)(?:Debate|debater|opponent|sparring)/i, 'no role after the name');
+  assert.match(page, /name="description" content="One topic a day, five rounds against Mars\./);
 });
 
 test('a crisis answer: no reaction, no motion, nothing to argue with beside the support copy', () => {
@@ -406,6 +452,16 @@ test('a crisis answer: no reaction, no motion, nothing to argue with beside the 
   // The landing motion starts only for a scored round.
   assert.equal((js.match(/startMotion\('is-landing'/g) || []).length, 1);
   assert.match(js, /if \(r\.ok && d\.outcome === 'scored'\) \{[\s\S]*?startMotion\('is-landing'[\s\S]*?return;\n    \}\n    if \(r\.ok && d\.outcome === 'crisis'\)/);
+  // Mars: one picture with a quiet face. Not a cue, so nothing plays, and typing doesn't set him off.
+  assert.match(body('pose'), /if \(name === 'calm'\) tellMars\('hold', name\);\n\s+else \{/);
+  assert.match(body('hear'), /^\s*if \(S\.calm\) return;/);
+  assert.match(cast, /step\(dt\) \{\n\s+if \(this\.held\) return false;/, 'a held figure is never stepped');
+  assert.deepEqual({ ...CastCore.act.mars('calm', 0, 0) }, { ...CastCore.act.mars('calm', 60, 60) });
+  // The tilt levels his mouth, which is drawn at a slant: upright he looks doubtful.
+  assert.deepEqual(Object.keys(CastCore.act.mars('calm', 0, 0)), ['smile', 'tilt'], 'no arm, no lean, no look');
+  assert.ok(CastCore.act.mars('calm', 0, 0).smile < 0.3, 'and no grin');
+  // His still does grin, so without the canvas he isn't there at all.
+  assert.match(css, /main\.dd \.dd-mars:has\(> \[data-pose="calm"\]:last-child\) \{ visibility: hidden; \}/);
   // It lasts until the next argument goes out, or a fresh load.
   assert.match(body('sendRound'), /S\.calm = false;/);
   assert.match(body('load'), /S\.calm = false;/);
@@ -420,6 +476,9 @@ test('reduced motion: every animation and transition is opt-in, and the script s
   assert.deepEqual((rest.match(/(?:^|[\s{;])(?:animation|transition)[a-z-]*:[^;}]*/g) || []).map((x) => x.trim().replace(/^[{;]\s*/, '')),
     ['animation: none !important', 'transition: none !important']);
   assert.match(body('startMotion'), /if \(reduceMotion\(\) \|\| document\.hidden\) return false;/);
+  // Mars takes a pose as one picture (cast.js, hold), and is never stepped.
+  assert.match(js, /Cast\.figure\(\$\('dd-mars'\), 'mars', \{ holds: true, air: 40 \}\)/);
+  assert.match(cast, /if \(!still\.matches\) go\(\); else if \(this\.holds\) this\.hold\(name\);/);
   // The ghost flies only inside a sequence that started, and the counting score needs one too.
   assert.match(js, /if \(moving\) ghost = flyToTile\(from, rr\.round\);/);
   assert.match(body('reveal'), /if \(!startMotion\('is-reveal', 2600, settle\)\) return;/);
@@ -445,7 +504,7 @@ test('nothing of a deleted or blocked debate is left on the page', () => {
   // A crisis answer leaves no trace either: not the copy, not its colours, not the last announcement.
   assert.match(clear, /\$\('dd-live'\)\.textContent = ''; alertBox\(''\);/);
   assert.match(clear, /\$\('dd-app'\)\.classList\.remove\('is-calm'\); \$\('dd-play'\)\.classList\.remove\('is-crisis'\);/);
-  for (const id of ['dd-turn', 'dd-play-tiles', 'dd-play-topic', 'dd-play-side', 'dd-merc-side', 'dd-you-side', 'dd-well', 'dd-try']) assert.ok(clear.includes(`'${id}'`), id);
+  for (const id of ['dd-turn', 'dd-play-tiles', 'dd-play-topic', 'dd-play-side', 'dd-mars-side', 'dd-you-side', 'dd-well', 'dd-try']) assert.ok(clear.includes(`'${id}'`), id);
   assert.match(clear, /setSent\(''\);/);
   assert.match(body('blockUnderThirteen'), /clearTurn\(\);/);
   assert.match(js, /\$\('dd-done-thread'\)\.replaceChildren\(\); clearTurn\(\);\n\s+\$\('dd-erase-status'\)\.textContent = 'Deleted/);
