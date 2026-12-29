@@ -113,6 +113,27 @@ struct WhiteContrastTests {
         }
     }
 
+    @Test("A finished stop's check reads on its disc, and the disc's lip and Increase Contrast's edge on the page", arguments: [false, true])
+    func finishedStop(increasedContrast: Bool) {
+        // The path is Merc's, whoever the host is.
+        let c = Case(host: .merc, increasedContrast: increasedContrast)
+        let pairs: [(String, BrandToken, BrandToken)] = [
+            ("the check", .accentDark, .pathDone), ("the lip", .pathDoneLip, .background),
+            ("a locked stop's lock", .textSecondary, .surfaceElevated),
+            ("a course begun, on its track", .accentText, .accentSoft),
+        ]
+        for (name, over, under) in pairs {
+            let ratio = c.contrast(over, under)
+            #expect(ratio >= 3, "\(name) is \(BrandContrastTests.ratio(ratio)):1")
+        }
+        let white = BrandContrastTests.contrast(Shade(0xFFFFFF), c.shade(.pathDone))
+        #expect(white < 3, "why the check isn't white")
+        for host in CastMember.allCases {
+            let other = Case(host: host, increasedContrast: increasedContrast)
+            #expect(other.raw(.pathDone) == c.raw(.pathDone) && other.raw(.pathDoneLip) == c.raw(.pathDoneLip))
+        }
+    }
+
     @Test("Only Sol's button needs an edge, and his yellow is never a mark")
     func solsYellow() {
         for c in Self.cases {

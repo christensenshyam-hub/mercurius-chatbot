@@ -33,6 +33,9 @@ struct MercCoachCard: View {
     var opens = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    #endif
     @State private var mercState: MercState = .idle
     // The Mac has no Dynamic Type; its eyebrow stays legible at 11 pt.
     #if os(macOS)
@@ -75,6 +78,56 @@ struct MercCoachCard: View {
     }
     #else
     var body: some View {
+        Group {
+            if look == .white { whiteCard } else { classicCard }
+        }
+        // Copy snaps (no muddy text overlap); the liveliness comes from Merc's
+        // own pop motion, which already honors Reduce Motion.
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(performer == .merc ? "Your coach, Mercurius. \(displayLine)" : "\(performer.name). \(displayLine)")
+        .onAppear {
+            // Welcome wave only when no reaction is driving the card.
+            guard reaction == nil, !reduceMotion else { return }
+            mercState = .wave
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) {
+                mercState = .idle
+            }
+        }
+    }
+
+    private static let whiteHeight: CGFloat = 84
+
+    /// No panel: the coach stands on the page beside his line, in his own
+    /// colours (Mina's in her lessons, on this card only).
+    private var whiteCard: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            if performer == .merc {
+                MercMascot(expression, size: MercSpec.artHeight(visible: Self.whiteHeight), emphasis: .softGlow,
+                           mood: reaction?.mood ?? .neutral, activity: reaction?.activity ?? liveActivity,
+                           idleAntics: true, pokeable: true)
+                    .accessibilityHidden(true)
+            } else {
+                CastView(performer, cue, visible: Self.whiteHeight)
+            }
+            VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                Text(eyebrow)
+                    .brandType(.hostName)
+                    .foregroundStyle(eyebrowColor)
+                Text(displayLine)
+                    .brandType(.reading)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // A short line stands at his shoulder, not at his feet.
+            .frame(maxWidth: .infinity, minHeight: Self.whiteHeight, alignment: .leading)
+        }
+        .padding(.horizontal, BrandSpacing.xl)
+        .padding(.top, BrandSpacing.md)
+        .padding(.bottom, BrandSpacing.xs)
+        .brandHelper(performer == .merc ? nil : performer)
+    }
+
+    private var classicCard: some View {
         HStack(alignment: .center, spacing: BrandSpacing.md) {
             // Large + softGlow so the coach reads cleanly on the dark surface.
             // Idle antics + poke keep the coach alive between lesson turns
@@ -125,18 +178,6 @@ struct MercCoachCard: View {
         .padding(.horizontal, BrandSpacing.lg)
         .padding(.top, BrandSpacing.sm)
         .padding(.bottom, BrandSpacing.xs)
-        // Copy snaps (no muddy text overlap); the liveliness comes from Merc's
-        // own pop motion, which already honors Reduce Motion.
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(performer == .merc ? "Your coach, Mercurius. \(displayLine)" : "\(performer.name). \(displayLine)")
-        .onAppear {
-            // Welcome wave only when no reaction is driving the card.
-            guard reaction == nil, !reduceMotion else { return }
-            mercState = .wave
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) {
-                mercState = .idle
-            }
-        }
     }
 
     #endif

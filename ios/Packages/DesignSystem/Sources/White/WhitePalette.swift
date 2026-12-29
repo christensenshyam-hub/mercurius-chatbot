@@ -83,6 +83,14 @@ enum WhitePalette {
     static let errorSoft = Pair(0xFDECEC)
     static let reward = Pair(0x8A5200, 0x633A00)
 
+    // MARK: The learning path, Merc's in every host
+
+    /// A finished stop, and the path walked so far. White on it is 2.18:1, so
+    /// its check is the pressed violet.
+    static let pathDone = Pair(0xB9A3F7)
+    /// The disc's lip: 3:1 on the page, which the fill isn't.
+    static let pathDoneLip = Pair(0x9B80EA, 0x6D3BE8)
+
     // MARK: The host's
 
     static let accentText = Hosted(merc: Pair(0x6D3BE8, 0x4F22BD), mars: Pair(0xCF1F43, 0x94102B),
@@ -189,6 +197,9 @@ extension BrandToken {
     static let accentSoft = accentWash(0.12)
     static let onAccent = BrandToken(White.onAccent, night: same(0xFFFFFF))
     static let accentButtonEdge = BrandToken(White.buttonEdge, night: same(NightPalette.Shade(0xFFFFFF, alpha: 0)))
+
+    static let pathDone = BrandToken(White.pathDone, night: NightTheme.accent)
+    static let pathDoneLip = BrandToken(White.pathDoneLip, night: NightTheme.accentDark)
 
     static let userBubbleTop = BrandToken(White.accentSoft, night: NightTheme.userBubbleTop)
     static let userBubbleBottom = BrandToken(White.accentSoft, night: NightTheme.userBubbleBottom)

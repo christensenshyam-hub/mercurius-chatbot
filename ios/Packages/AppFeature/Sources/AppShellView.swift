@@ -117,6 +117,16 @@ struct AppShellView: View {
     /// experience can't change while the window is up.
     @State private var activePlayer: PlayerLaunch?
 
+    #if os(iOS)
+    /// Over the lesson's window as it comes up, on white (`LessonCurtain`).
+    @State private var curtain: LessonCurtainRun?
+    @State private var window = WindowHolder()
+    @Environment(\.brandLook) private var look
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    #endif
+
     /// Daily Debate, opened from the Curriculum header's entry.
     @State private var debateTarget: DailyDebateTarget?
 
@@ -293,6 +303,8 @@ struct AppShellView: View {
         .tint(BrandAppearance.tint)
         #if os(iOS)
         .handoffCover(handoff)
+        .background(WindowReader(holder: window))
+        .onChange(of: scenePhase) { _, phase in if phase != .active { curtain = nil } }
         .onChange(of: isShellCovered || isPracticing || debateTarget != nil) { _, covered in
             if covered { handoff.interrupt() }
         }
@@ -363,6 +375,11 @@ struct AppShellView: View {
         .onChange(of: isPracticing) { _, _ in presentPendingDailyDebate() }
         .fullScreenCover(item: $activeLesson, onDismiss: lessonWindowDismissed) { lesson in
             lessonCover(lesson)
+                .overlay {
+                    if let curtain {
+                        LessonCurtainView(run: curtain) { self.curtain = nil }.id(curtain.id)
+                    }
+                }
                 .fullScreenCover(item: $activeGame) { game in
                     ArcadeScreen(startingAt: game, sections: .current(progress: progress, tracks: trackStore),
                                  doneLabel: "Done. Back to the lesson.", onDone: { activeGame = nil })
@@ -798,9 +815,11 @@ struct AppShellView: View {
             progress: progress,
             // The "Basics | Deep dive" switch; the path follows the choice.
             tracks: trackStore,
-            onStartLesson: handleStartLesson,
+            onStartLesson: { handleStartLesson($0) },
             onStartUnitTest: handleStartUnitTest,
             trailingBarItem: pathBarItems,
+            onStartLessonFrom: { handleStartLesson($0, from: $1) },
+            isCovered: Self.coversPath(lesson: activeLesson, unitTest: activeUnitTest),
             topBar: {
                 #if os(iOS)
                 PracticeGameButton(PracticeGameOffer(title: "Arcade", detail: "Eight optional games about how AI works.") {
@@ -888,7 +907,8 @@ struct AppShellView: View {
     /// Curriculum tapped a lesson → open it in its own full-screen window
     /// (`.fullScreenCover` on `activeLesson`). The starter prompt is sent behind
     /// the scenes by `CurriculumLessonView`; the main chat tab is untouched.
-    private func handleStartLesson(_ lesson: Lesson) {
+    /// `disc`: the tapped stop, in global points, when the path opened it.
+    private func handleStartLesson(_ lesson: Lesson, from disc: CGRect? = nil) {
         // Open-only. The lesson is NOT complete on open — it becomes "in
         // progress" once its conversation is created (the lesson view's
         // `onStarted` callback records the resume mapping), and only flips to
@@ -899,8 +919,34 @@ struct AppShellView: View {
         activePlayer = makePlayerLaunch(for: lesson)
         // A tapped reminder can swap the lesson under its game.
         activeGame = nil
+        #if os(iOS)
+        // Before the window is up: after, this is a picture of the lesson.
+        if raiseCurtain(from: disc) {
+            var atOnce = Transaction()
+            atOnce.disablesAnimations = true
+            withTransaction(atOnce) { activeLesson = lesson }
+            return
+        }
+        #endif
         activeLesson = lesson
     }
+
+    #if os(iOS)
+    /// Puts the page's picture up for the lesson that is about to open over
+    /// it. False when the window should slide in as the system does.
+    private func raiseCurtain(from disc: CGRect?) -> Bool {
+        guard let kind = LessonCurtain.kind(look: look, isUp: activeLesson != nil, origin: disc,
+                                            isStill: reduceMotion || voiceOver),
+              let picture = window.picture() else { return false }
+        let run = LessonCurtainRun(kind: kind, picture: picture)
+        curtain = run
+        Task {
+            try? await Task.sleep(for: .seconds(LessonCurtain.limit))
+            if curtain?.id == run.id { curtain = nil }
+        }
+        return true
+    }
+    #endif
 
     // MARK: - Lesson player (pilot)
 
@@ -968,6 +1014,7 @@ struct AppShellView: View {
                                   streakStore: streakStore, achievementStore: achievementStore)
                 }
             },
+            unitShare: Self.unitShare(for: lesson, in: parentUnit(of: lesson.id), progress: progress),
             exit: { _ in activeLesson = nil },
             record: { [apiClient, sessionIdentity, streakStore, achievementStore] event in
                 LessonPlayerTelemetry.shared.record(event)
@@ -978,6 +1025,20 @@ struct AppShellView: View {
             },
             handoffs: .init(hasMet: { ModeDescriptionStore.hasMet($0) }, markMet: { ModeDescriptionStore.markMet($0) })
         )
+    }
+
+    /// The path is behind a window, and its motion waits for the way back.
+    static func coversPath(lesson: Lesson?, unitTest: CurriculumFeature.Unit?) -> Bool { lesson != nil || unitTest != nil }
+
+    /// How far through its unit the learner is, from before this lesson to
+    /// whenever it is asked. Nil for Basics, whose finish stays quiet.
+    static func unitShare(for lesson: Lesson, in unit: CurriculumFeature.Unit?,
+                          progress: CurriculumProgressStore) -> (@MainActor () -> UnitShare?)? {
+        guard !BasicsCurriculum.isBasicsId(lesson.id), let unit else { return nil }
+        let before = progress.completedCount(in: unit)
+        return {
+            UnitShare(before: before, done: progress.completedCount(in: unit), total: unit.lessons.count)
+        }
     }
 
     /// The lesson's optional game, when it has one.
@@ -1012,6 +1073,9 @@ struct AppShellView: View {
         // The course-complete card goes with the lesson that earned it, by
         // any way out (the certificate stays in Progress ▸ Certificates).
         env.certificates.justEarned = nil
+        #if os(iOS)
+        curtain = nil
+        #endif
         guard activeLesson == nil else { return }
         activePlayer = nil
         showAskMerc = false

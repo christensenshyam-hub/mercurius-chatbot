@@ -204,7 +204,7 @@ struct MessageBubbleView: View {
 
             if message.role == .assistant { Spacer(minLength: lessonStyle ? 48 : 0) }
         }
-        .padding(.top, roomOverTurn)
+        .padding(.top, roomOverTurn(segment))
         .padding(.horizontal, BrandSpacing.lg)
         // A settled lesson reply is a container: each paragraph run, card and
         // [Q] option is its own stop, and the options stay real buttons.
@@ -226,9 +226,13 @@ struct MessageBubbleView: View {
     }
 
     /// White free chat: a turn starts with the student's words, a little
-    /// further from the reply over them than a reply is from its question.
-    private var roomOverTurn: CGFloat {
-        look == .white && message.role == .user && !lessonStyle ? BrandSpacing.sm : 0
+    /// further from the reply over them than a reply is from its question. In
+    /// a lesson it is Merc's words that the page opens on, and his name needs
+    /// some air under the header.
+    private func roomOverTurn(_ segment: Segment) -> CGFloat {
+        guard look == .white else { return 0 }
+        let opensHere = lessonStyle ? message.role == .assistant && !segment.isTail : message.role == .user
+        return opensHere ? BrandSpacing.sm : 0
     }
 
     private var offersFlag: Bool { showsReport && Self.offersReport(message) }
@@ -310,18 +314,26 @@ struct MessageBubbleView: View {
     }
 
     /// "● Merc" sender line above the lesson bubble (green dot + soft ring).
-    private var presenceLine: some View {
-        HStack(spacing: 7) {
-            Circle()
-                .fill(BrandColor.success)
-                .frame(width: 7, height: 7)
-                .background(Circle().fill(BrandColor.successWash(0.18)).frame(width: 13, height: 13))
+    /// On white the name alone, in his colour.
+    @ViewBuilder private var presenceLine: some View {
+        if look == .white {
             Text("Merc")
-                .font(.system(size: 11.5, weight: .heavy, design: .playful))
-                .foregroundStyle(BrandColor.textSecondary)
+                .brandType(.hostName)
+                .foregroundStyle(BrandColor.accentText)
+                .accessibilityHidden(true)
+        } else {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(BrandColor.success)
+                    .frame(width: 7, height: 7)
+                    .background(Circle().fill(BrandColor.successWash(0.18)).frame(width: 13, height: 13))
+                Text("Merc")
+                    .font(.system(size: 11.5, weight: .heavy, design: .playful))
+                    .foregroundStyle(BrandColor.textSecondary)
+            }
+            .padding(.leading, 4)
+            .accessibilityHidden(true)
         }
-        .padding(.leading, 4)
-        .accessibilityHidden(true)
     }
 
     /// The lesson bubble: white/elevated surface, soft shadow, 8/24 corners, and
@@ -344,15 +356,17 @@ struct MessageBubbleView: View {
                     case .head(let half), .tail(let half): return half
                     }
                 }()
-                VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                VStack(alignment: .leading, spacing: look == .white ? BrandSpacing.lg : BrandSpacing.sm) {
                     ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                         blockView(block, isOpen: isStreaming && index == blocks.count - 1)
                     }
                 }
             }
         }
-        .padding(.vertical, BrandSpacing.md)
-        .padding(.horizontal, BrandSpacing.lg)
+        // On white his words stand on the page, at the margin, as in Ask: the
+        // fill is the page's own.
+        .padding(.vertical, look == .white ? BrandSpacing.xs : BrandSpacing.md)
+        .padding(.horizontal, look == .white ? 0 : BrandSpacing.lg)
         .frame(maxWidth: Self.assistantMeasureCap, alignment: .leading)
         .background(BrandColor.surface, in: lessonAssistantShape)
         // No shadow on the iPhone: it is dark only, and Night Studio casts
@@ -458,7 +472,7 @@ struct MessageBubbleView: View {
     private func calloutCard(_ text: String) -> some View {
         if let onCheckTap {
             Button(action: onCheckTap) { calloutContent(text) }
-                .buttonStyle(.plain)
+                .pressStyle(on: look)
                 .accessibilityLabel("Question: \(InlineMarkdown.spoken(text))")
                 .accessibilityHint("Double-tap to answer")
         } else {
@@ -477,15 +491,14 @@ struct MessageBubbleView: View {
             Text(InlineMarkdown.attributed(text))
                 .font(replyFont(size: bodyFontSize, weight: .semibold))
                 .lineSpacing(bodyFontSize * ReplyMarkdownStyling.lineSpacingEm)
-                .foregroundStyle(BrandColor.accentText)
+                .foregroundStyle(look == .white ? BrandColor.text : BrandColor.accentText)
                 .multilineTextAlignment(.leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 13)
-        .padding(.horizontal, 14)
-        .background(BrandColor.accentWash(0.10),
-                    in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        .padding(.horizontal, look == .white ? BrandSpacing.lg : 14)
+        .modifier(CalloutSurface(isTappable: onCheckTap != nil))
     }
 
     /// The reply's own face (the system's) at an explicit size and weight,
@@ -632,8 +645,8 @@ struct MessageBubbleView: View {
             .padding(.horizontal, statusInset)
     }
 
-    /// On white the free chat's lines under a reply start where its words do.
-    private var statusInset: CGFloat { look == .white && !lessonStyle ? 0 : BrandSpacing.sm }
+    /// On white the lines under a reply start where its words do.
+    private var statusInset: CGFloat { look == .white ? 0 : BrandSpacing.sm }
 
     /// Under a cut-off reply the student answered anyway: a quiet note, not
     /// an error — the conversation carried on from here.
@@ -703,6 +716,24 @@ extension MessageBubbleView: Equatable {
             && lhs.interactiveAfter == rhs.interactiveAfter
             && lhs.interactiveCard == rhs.interactiveCard
             && lhs.replyWait == rhs.replyWait
+    }
+}
+
+/// On white a question to tap has a control's edge; one to read is a soft
+/// card.
+private struct CalloutSurface: ViewModifier {
+    let isTappable: Bool
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look != .white {
+            content.background(BrandColor.accentWash(0.10),
+                               in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        } else if isTappable {
+            content.controlSurface()
+        } else {
+            content.quietCard()
+        }
     }
 }
 

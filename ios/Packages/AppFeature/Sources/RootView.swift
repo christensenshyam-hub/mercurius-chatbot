@@ -594,9 +594,9 @@ private struct ChatPreviewHost: View {
 /// DEBUG host for `-UnitTestPreview`: Unit 1's test, driven to a stage for
 /// screenshots with no network call. `-UnitTestStage partial` picks three
 /// answers (the submit button's "Answer all 5 · 3/5"); `review` answers
-/// every question, the first one wrong, and submits; `mastered` and
-/// `almost` reach the result screen through a canned grade. With no stage
-/// it opens untouched.
+/// every question, the first one wrong, and submits; `written` stops at the
+/// written question; `mastered` and `almost` reach the result screen through a
+/// canned grade. With no stage it opens untouched.
 struct UnitTestPreviewHost: View {
     @State private var model: UnitTestViewModel
     private let stage: String?
@@ -631,13 +631,11 @@ struct UnitTestPreviewHost: View {
                     model.continueAfterQuiz()
                     model.defenseAnswer = "DEBUG preview answer."
                     await model.submitDefense()
-                #if os(macOS)
                 case "written":
-                    // The written question, not yet answered (Mac shots).
+                    // The written question, not yet answered.
                     for question in model.questions { model.select(question.answer, for: question.id) }
                     model.submitQuiz()
                     model.continueAfterQuiz()
-                #endif
                 default:
                     break
                 }

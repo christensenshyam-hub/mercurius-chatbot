@@ -153,6 +153,23 @@ public enum BrandColor {
     public static let accentSoft = token(.accentSoft)
     #endif
 
+    /// A finished stop on the white learning path, and the line walked so far.
+    /// Its check is `accentDark`: white is too pale on it. Drawn on white only;
+    /// at night and on the Mac it is `accent`.
+    #if os(macOS)
+    public static var pathDone: Color { accent }
+    #else
+    public static let pathDone = token(.pathDone)
+    #endif
+
+    /// The lip under a finished stop, 3:1 on the page. At night and on the
+    /// Mac it is `accentDark`.
+    #if os(macOS)
+    public static var pathDoneLip: Color { accentDark }
+    #else
+    public static let pathDoneLip = token(.pathDoneLip)
+    #endif
+
     // MARK: Tints
 
     // `opacity` is today's, for the Mac and the night look; the white look

@@ -55,6 +55,9 @@ public struct LessonPlayerHost {
     public var practiceGame: PracticeGameOffer?
     /// Send a practice message to the live tutor and return its reply.
     public var practice: (PracticeRequest) async -> PracticeOutcome
+    /// How much of the unit is done, before this lesson and now. Nil where the
+    /// finish stays quiet (Basics).
+    public var unitShare: (@MainActor () -> UnitShare?)?
     /// The learner left: `finished` is true from the finish step, false for
     /// "finish for now".
     public var exit: (_ finished: Bool) -> Void
@@ -70,6 +73,7 @@ public struct LessonPlayerHost {
         askMerc: ((AskMercContext) -> Void)? = nil,
         practiceGame: PracticeGameOffer? = nil,
         practice: @escaping (PracticeRequest) async -> PracticeOutcome = { _ in .failed(.unavailable) },
+        unitShare: (@MainActor () -> UnitShare?)? = nil,
         exit: @escaping (_ finished: Bool) -> Void,
         record: @escaping (LessonPlayerEvent) -> Void = { _ in },
         handoffs: LessonHandoffs = .none
@@ -80,6 +84,7 @@ public struct LessonPlayerHost {
         self.askMerc = askMerc
         self.practiceGame = practiceGame
         self.practice = practice
+        self.unitShare = unitShare
         self.exit = exit
         self.record = record
         self.handoffs = handoffs
@@ -143,6 +148,8 @@ public final class LessonPlayerModel {
     public var canAskMerc: Bool { host.askMerc != nil }
     /// Not in an attempt where an answer brought up the crisis sheet.
     public var practiceGame: PracticeGameOffer? { broughtUpSupport ? nil : host.practiceGame }
+    /// Nor any celebration of the unit.
+    public var unitShare: UnitShare? { broughtUpSupport ? nil : host.unitShare?() }
     /// An answer in this attempt brought up the crisis sheet, or it is up now.
     var broughtUpSupport: Bool {
         showsCrisisSupport

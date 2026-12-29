@@ -5,11 +5,14 @@ import SwiftUI
 public struct PracticeGameOffer {
     public let title: String
     public let detail: String
+    /// The game's own small picture, on the white card. Nil: a controller.
+    public let picture: Image?
     public let play: () -> Void
 
-    public init(title: String, detail: String, play: @escaping () -> Void) {
+    public init(title: String, detail: String, picture: Image? = nil, play: @escaping () -> Void) {
         self.title = title
         self.detail = detail
+        self.picture = picture
         self.play = play
     }
 }
@@ -36,6 +39,71 @@ public struct PracticeGameButton: View {
     }
 
     public var body: some View {
+        button
+            // The slim row keeps the reading space it sits above.
+            .dynamicTypeSize(...(style == .card ? DynamicTypeSize.accessibility5 : .accessibility1))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(offer.title)
+            .accessibilityHint(offer.detail)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier(identifier)
+    }
+
+    @ViewBuilder private var button: some View {
+        #if os(iOS)
+        if look == .white, style == .card { whiteCard } else { classicButton }
+        #else
+        classicButton
+        #endif
+    }
+
+    #if os(iOS)
+    /// White with a grey edge: Sol's cream alone would be lost on the page, so
+    /// it is behind the picture only.
+    private var whiteCard: some View {
+        Button(action: offer.play) {
+            HStack(spacing: 14) {
+                tile
+                    .frame(width: 56, height: 56)
+                    .background(BrandColor.accentSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous))
+                    .brandHelper(.sol)
+                VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                    Text(offer.title)
+                        .brandType(.button)
+                        .foregroundStyle(BrandColor.text)
+                    Text(offer.detail)
+                        .font(BrandFont.caption)
+                        .foregroundStyle(BrandColor.textSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward")
+                    .font(BrandFont.caption.weight(.semibold))
+                    .foregroundStyle(BrandColor.textSecondary)
+            }
+            .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity, minHeight: 80)
+            .controlSurface(radius: BrandRadius.card)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(BrandPressStyle())
+    }
+
+    @ViewBuilder private var tile: some View {
+        if let picture = offer.picture {
+            picture.resizable().scaledToFill()
+        } else {
+            Image(systemName: "gamecontroller.fill")
+                // The tile doesn't grow with the text, so neither does this.
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(BrandColor.accentText)
+        }
+    }
+    #endif
+
+    private var classicButton: some View {
         Button(action: offer.play) {
             HStack(spacing: BrandSpacing.md) {
                 Image(systemName: "gamecontroller.fill")
@@ -76,12 +144,5 @@ public struct PracticeGameButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // The slim row keeps the reading space it sits above.
-        .dynamicTypeSize(...(style == .card ? DynamicTypeSize.accessibility5 : .accessibility1))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(offer.title)
-        .accessibilityHint(offer.detail)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier(identifier)
     }
 }

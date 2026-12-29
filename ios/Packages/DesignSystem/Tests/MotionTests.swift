@@ -26,6 +26,8 @@ struct MotionTests {
         let bob: Animation = .easeInOut(duration: 0.7).repeatForever(autoreverses: true)
         #expect(Motion.ambientPulse == pulse)
         #expect(Motion.ambientBob == bob)
+        let breath: Animation = .easeInOut(duration: 0.63).repeatForever(autoreverses: true)
+        #expect(Motion.ambientBreath == breath)
     }
 
     @Test("Without Reduce Motion, every form returns the animation itself")

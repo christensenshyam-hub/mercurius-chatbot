@@ -10,8 +10,10 @@ import DesignSystem
 public struct UnitTestView: View {
     @State private var model: UnitTestViewModel
     @Environment(\.brandLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var reportedMastery = false
     @State private var merc = MercMotion(isOffstage: true)
+    @FocusState private var isWriting: Bool
     #if os(macOS)
     /// The question the keyboard answers (A–D, 1–4); Tab, ↑ and ↓ move it.
     @FocusState private var focusedQuestion: String?
@@ -66,11 +68,14 @@ public struct UnitTestView: View {
                 #endif
                 ScrollViewReader { proxy in
                     ScrollView {
-                        content
-                            .padding(.horizontal, BrandSpacing.lg)
-                            .padding(.vertical, BrandSpacing.lg)
+                        page
+                            .padding(.horizontal, isWhite ? BrandSpacing.xl : BrandSpacing.lg)
+                            .padding(.vertical, isWhite ? BrandSpacing.xl : BrandSpacing.lg)
                             // The Mac's reading column, centred in a wide window.
                             .macReadableColumn()
+                            // The white page's.
+                            .frame(maxWidth: isWhite ? WhitePathMetrics.columnWidth : nil)
+                            .frame(maxWidth: isWhite ? .infinity : nil)
                     }
                     #if os(macOS)
                     // The question the keyboard moved to comes into view.
@@ -115,41 +120,104 @@ public struct UnitTestView: View {
         #endif
     }
 
+    /// The white page. Support keeps its own layout in every look.
+    private var isWhite: Bool {
+        #if os(iOS)
+        look == .white && model.phase != .support
+        #else
+        false
+        #endif
+    }
+
+    /// White at the accessibility sizes: the title opens the page and scrolls
+    /// away with it, and the header, which can't, keeps to one size (the
+    /// lesson header's rule).
+    private var titleOpensPage: Bool { isWhite && dynamicTypeSize.isAccessibilitySize }
+
+    @ViewBuilder private var page: some View {
+        if titleOpensPage {
+            VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                unitTitle
+                    .fixedSize(horizontal: false, vertical: true)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    // The header's label says it.
+                    .accessibilityHidden(true)
+                content
+            }
+        } else {
+            content
+        }
+    }
+
     // MARK: - Header
+
+    private var unitTitle: some View {
+        Text(model.unit.title)
+            .brandType(.question, night: BrandFont.subheading)
+            .foregroundStyle(BrandColor.text)
+    }
 
     private var header: some View {
         // Done sits on the title's baseline, as a nav bar lines up its button.
-        HStack(alignment: .lastTextBaseline, spacing: BrandSpacing.md) {
+        // On white it is a capsule, and centres on both lines.
+        HStack(alignment: isWhite ? .center : .lastTextBaseline, spacing: BrandSpacing.md) {
             // On the support screen the test is set aside: no unit/test
             // title, just the way out, so the hotlines sit higher.
             if model.phase != .support {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("UNIT \(model.unit.number) · UNIT TEST")
-                        .font(BrandFont.caption)
-                        .tracking(1.2)
-                        .foregroundStyle(BrandColor.accentText)
-                    Text(model.unit.title)
-                        .font(BrandFont.subheading)
-                        .foregroundStyle(BrandColor.text)
+                    let place = "UNIT \(model.unit.number) · UNIT TEST"
+                    eyebrow(place)
+                        .accessibilityLabel(titleOpensPage ? "\(place), \(model.unit.title)" : place)
+                    if !titleOpensPage { unitTitle }
                 }
                 // One heading for VoiceOver's rotor (AUD-49).
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: BrandSpacing.sm)
-            Button { onExit() } label: {
-                Text("Done")
-                    .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(BrandColor.accentText)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Done. Exit unit test.")
+            doneButton
+                .accessibilityLabel("Done. Exit unit test.")
         }
-        .padding(.horizontal, BrandSpacing.lg)
+        .padding(.horizontal, isWhite ? BrandSpacing.xl : BrandSpacing.lg)
         .padding(.top, BrandSpacing.md)
         .padding(.bottom, BrandSpacing.sm)
+        .dynamicTypeSize(...(titleOpensPage ? DynamicTypeSize.accessibility2 : .accessibility5))
+    }
+
+    @ViewBuilder private var doneButton: some View {
+        if isWhite {
+            Button { onExit() } label: {
+                Text("Done")
+                    .font(BrandFont.caption.weight(.semibold))
+                    .foregroundStyle(BrandColor.text)
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 44)
+                    .controlSurface(radius: 22, style: .circular)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(BrandPressStyle())
+        } else {
+            plainDone
+        }
+    }
+
+    private var plainDone: some View {
+        Button { onExit() } label: {
+            Text("Done")
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(BrandColor.accentText)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The small line over a title.
+    private func eyebrow(_ text: String) -> some View {
+        Text(text)
+            .brandType(.label, night: BrandFont.caption)
+            .tracking(isWhite ? 0 : 1.2)
+            .foregroundStyle(isWhite ? BrandColor.label : BrandColor.accentText)
     }
 
     @ViewBuilder private var content: some View {
@@ -178,9 +246,9 @@ public struct UnitTestView: View {
     // MARK: - Quiz phase
 
     private var quizPhase: some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+        VStack(alignment: .leading, spacing: isWhite ? BrandSpacing.xxl : BrandSpacing.lg) {
             Text("Answer all \(model.mcqTotal) questions, then submit. You need \(model.mcqCorrectNeeded) of \(model.mcqTotal) correct to move on.")
-                .font(BrandFont.body)
+                .brandType(.reading, night: BrandFont.body)
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -189,9 +257,9 @@ public struct UnitTestView: View {
             }
 
             if model.quizSubmitted {
-                VStack(spacing: BrandSpacing.sm) {
+                VStack(spacing: isWhite ? BrandSpacing.lg : BrandSpacing.sm) {
                     Text("You got \(model.mcqScore) of \(model.mcqTotal) correct.")
-                        .font(BrandFont.bodyEmphasized)
+                        .brandType(.button, night: BrandFont.bodyEmphasized)
                         .foregroundStyle(BrandColor.text)
                     primaryButton(model.mcqPassed ? "Continue to the written question" : "See results",
                                   submitsWithCommandReturn: true) {
@@ -213,12 +281,12 @@ public struct UnitTestView: View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             // An eyebrow like 'WRITTEN DEFENSE': caps carry the tracking.
             Text("Question \(index + 1) of \(model.mcqTotal)")
-                .font(BrandFont.caption)
+                .brandType(.label, night: BrandFont.caption)
                 .textCase(.uppercase)
-                .tracking(1.2)
-                .foregroundStyle(BrandColor.textSecondary)
+                .tracking(isWhite ? 0 : 1.2)
+                .foregroundStyle(BrandColor.label)
             Text(question.q)
-                .font(BrandFont.bodyEmphasized)
+                .brandType(.button, night: BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -229,45 +297,46 @@ public struct UnitTestView: View {
             }
 
             if model.quizSubmitted {
-                Text(question.explanation)
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
+                explanation(question.explanation)
             }
         }
-        .padding(BrandSpacing.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.surface)
-        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
-        // An edge on white only, where the card and the page are one colour.
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
+        // White has no card round a question: its rows have edges.
+        .modifier(UnitTestCard(style: .bare))
         .id(question.id)
+    }
+
+    @ViewBuilder private func explanation(_ text: String) -> some View {
+        let words = Text(text)
+            .brandType(.reading, night: BrandFont.body)
+            .foregroundStyle(BrandColor.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+        if isWhite {
+            words
+                .padding(.vertical, 18)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+                .padding(.top, BrandSpacing.xs)
+        } else {
+            words.padding(.top, 2)
+        }
     }
 
     // MARK: - Defense phase
 
     private var defensePhase: some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.md) {
-            Text("WRITTEN DEFENSE")
-                .font(BrandFont.caption)
-                .tracking(1.2)
-                .foregroundStyle(BrandColor.accentText)
+        VStack(alignment: .leading, spacing: isWhite ? BrandSpacing.lg : BrandSpacing.md) {
+            eyebrow("WRITTEN DEFENSE")
             Text("Nice — \(model.mcqScore)/\(model.mcqTotal) on the quiz. One written question left, graded by Mercurius.")
-                .font(BrandFont.body)
+                .brandType(.reading, night: BrandFont.body)
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text(model.test.defensePrompt)
-                .font(BrandFont.bodyEmphasized)
+                .brandType(.button, night: BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(BrandSpacing.md)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(BrandColor.surface)
-                .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
-                // An edge on white only, where the card and the page are one colour.
-                .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
+                .modifier(UnitTestCard(style: .soft))
 
             TextEditor(text: Binding(get: { model.defenseAnswer }, set: { model.defenseAnswer = $0 }))
                 .font(BrandFont.body)
@@ -289,12 +358,8 @@ public struct UnitTestView: View {
                 }
                 .accessibilityLabel("Your written answer")
                 .padding(BrandSpacing.sm)
-                .background(look == .white ? BrandColor.surface : BrandColor.surfaceElevated)
-                .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
-                .overlay(
-                    RoundedRectangle(cornerRadius: BrandRadius.md)
-                        .stroke(BrandColor.controlEdge, lineWidth: 1)
-                )
+                .modifier(AnswerField(isFocused: isWriting))
+                .focused($isWriting)
                 .disabled(model.isGrading)
 
             if let note = model.defenseLengthNote {
@@ -347,7 +412,7 @@ public struct UnitTestView: View {
             }
 
             Text(passed ? "Unit mastered" : "Almost there")
-                .font(BrandFont.title)
+                .brandType(.lessonTitle, night: BrandFont.title)
                 .foregroundStyle(BrandColor.text)
                 .accessibilityAddTraits(.isHeader)
 
@@ -367,12 +432,7 @@ public struct UnitTestView: View {
                     resultRow(label: "Written defense", detail: "Not reached", ok: false)
                 }
             }
-            .padding(BrandSpacing.md)
-            .frame(maxWidth: .infinity)
-            .background(BrandColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
-            // An edge on white only, where the card and the page are one colour.
-            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
+            .modifier(UnitTestCard(style: .plain))
 
             if passed, let masteryAccessory {
                 masteryAccessory
@@ -396,14 +456,11 @@ public struct UnitTestView: View {
                 if model.offersRetake {
                     primaryButton("Retake test") { model.retake() }
                 }
-                Button { onExit() } label: {
-                    Text("Done")
-                        .font(BrandFont.bodyEmphasized)
-                        .foregroundStyle(BrandColor.accentText)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+                if isWhite {
+                    BrandButton("Done", style: .ghost) { onExit() }
+                } else {
+                    plainDone
                 }
-                .buttonStyle(.plain)
             }
         }
         .frame(maxWidth: .infinity)
@@ -418,16 +475,21 @@ public struct UnitTestView: View {
     }
 
     private func resultRow(label: String, detail: String, ok: Bool) -> some View {
-        HStack(spacing: BrandSpacing.sm) {
+        // Large words side by side break into columns of a few letters.
+        let isStacked = titleOpensPage
+        let words = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: BrandSpacing.sm))
+        return HStack(alignment: isStacked ? .firstTextBaseline : .center, spacing: BrandSpacing.sm) {
             Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
                 .foregroundStyle(ok ? BrandColor.successText : BrandColor.errorText)
-            Text(label)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.text)
-            Spacer()
-            Text(detail)
-                .font(BrandFont.body)
-                .foregroundStyle(BrandColor.textSecondary)
+            words {
+                Text(label)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.text)
+                if !isStacked { Spacer() }
+                Text(detail)
+                    .font(BrandFont.body)
+                    .foregroundStyle(BrandColor.textSecondary)
+            }
         }
         // "Quiz, 4/5, passed": the mark's meaning in words, not colour.
         .accessibilityElement(children: .combine)
@@ -440,28 +502,108 @@ public struct UnitTestView: View {
     /// on a quiet card, not the whole button faded to half (AUD-22).
     /// `submitsWithCommandReturn`: on the Mac, ⌘Return presses it (the
     /// quiz's submit, the written answer's submit).
+    @ViewBuilder
     private func primaryButton(_ title: String, enabled: Bool = true, submitsWithCommandReturn: Bool = false,
                                action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(BrandFont.bodyEmphasized)
-                .foregroundStyle(enabled ? BrandColor.onAccent : BrandColor.textSecondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, BrandSpacing.md)
-                .padding(.vertical, BrandSpacing.sm)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(enabled ? BrandColor.accent : BrandColor.surfaceElevated)
-                .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
-                .overlay(
-                    RoundedRectangle(cornerRadius: BrandRadius.md)
-                        .stroke(enabled ? Color.clear : BrandColor.border, lineWidth: 1)
-                )
+        if isWhite {
+            BrandButton(title, isEnabled: enabled, action: action)
+        } else {
+            Button(action: action) {
+                Text(title)
+                    .font(BrandFont.bodyEmphasized)
+                    .foregroundStyle(enabled ? BrandColor.onAccent : BrandColor.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, BrandSpacing.md)
+                    .padding(.vertical, BrandSpacing.sm)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(enabled ? BrandColor.accent : BrandColor.surfaceElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: BrandRadius.md)
+                            .stroke(enabled ? Color.clear : BrandColor.border, lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
     }
 
     private func announce(_ line: String) {
         AccessibilityNotification.Announcement(line).post()
+    }
+}
+
+/// The unit test's panels: one card at night, and three kinds on white, where
+/// a card and the page are one colour.
+private struct UnitTestCard: ViewModifier {
+    enum Style {
+        /// No panel.
+        case bare
+        /// The host's soft fill.
+        case soft
+        /// A hairline.
+        case plain
+    }
+
+    let style: Style
+
+    @Environment(\.brandLook) private var look
+
+    @ViewBuilder func body(content: Content) -> some View {
+        #if os(iOS)
+        if look == .white { white(content) } else { classic(content) }
+        #else
+        classic(content)
+        #endif
+    }
+
+    @ViewBuilder private func white(_ content: Content) -> some View {
+        let padded = content.padding(.vertical, 18).padding(.horizontal, 20).frame(maxWidth: .infinity, alignment: .leading)
+        switch style {
+        case .bare: content.frame(maxWidth: .infinity, alignment: .leading)
+        case .soft: padded.quietCard()
+        case .plain: padded.hairlineCard()
+        }
+    }
+
+    private func classic(_ content: Content) -> some View {
+        content
+            .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(BrandColor.surface)
+            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+    }
+}
+
+/// Round the written answer.
+private struct AnswerField: ViewModifier {
+    let isFocused: Bool
+
+    @Environment(\.brandLook) private var look
+
+    @ViewBuilder func body(content: Content) -> some View {
+        #if os(iOS)
+        if look == .white {
+            let shape = RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous)
+            content
+                .background(BrandColor.surface, in: shape)
+                .overlay(shape.strokeBorder(isFocused ? BrandColor.accentText : BrandColor.controlEdge,
+                                            lineWidth: isFocused ? 1.5 : 1))
+        } else {
+            classic(content)
+        }
+        #else
+        classic(content)
+        #endif
+    }
+
+    private func classic(_ content: Content) -> some View {
+        content
+            .background(BrandColor.surfaceElevated)
+            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.md)
+                    .stroke(BrandColor.controlEdge, lineWidth: 1)
+            )
     }
 }

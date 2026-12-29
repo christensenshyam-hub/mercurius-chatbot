@@ -19,6 +19,11 @@ public struct CurriculumView<TopBar: View>: View {
     let unitId: String?
     let onStartLesson: (Lesson) -> Void
     let onStartUnitTest: (Unit) -> Void
+    /// In place of `onStartLesson` for a tap on the iPhone's path: also where
+    /// the lesson's disc is, in global points.
+    let onStartLessonFrom: ((Lesson, CGRect) -> Void)?
+    /// A lesson or a unit test is open over the path (`LearningPathView`).
+    let isCovered: Bool
     let topBar: TopBar
     /// The learner's course choice. With a store the path shows the
     /// "Basics | Deep dive" switch and follows it; without one it is the
@@ -38,8 +43,12 @@ public struct CurriculumView<TopBar: View>: View {
         onStartUnitTest: @escaping (Unit) -> Void,
         leadingBarItem: AnyView? = nil,
         trailingBarItem: AnyView? = nil,
+        onStartLessonFrom: ((Lesson, CGRect) -> Void)? = nil,
+        isCovered: Bool = false,
         @ViewBuilder topBar: () -> TopBar
     ) {
+        self.onStartLessonFrom = onStartLessonFrom
+        self.isCovered = isCovered
         self.leadingBarItem = leadingBarItem
         self.trailingBarItem = trailingBarItem
         self.progress = progress
@@ -90,7 +99,9 @@ public struct CurriculumView<TopBar: View>: View {
             unitId: unitId,
             track: track,
             onStartLesson: onStartLesson,
-            onStartUnitTest: onStartUnitTest
+            onStartUnitTest: onStartUnitTest,
+            onStartLessonFrom: onStartLessonFrom,
+            isCovered: isCovered
         )
         // A new track is a new path: it opens scrolled to its own frontier.
         .id(track)
@@ -139,7 +150,9 @@ public struct CurriculumView<TopBar: View>: View {
                 progress: progress,
                 unitId: unitId,
                 onStartLesson: onStartLesson,
-                onStartUnitTest: onStartUnitTest
+                onStartUnitTest: onStartUnitTest,
+                onStartLessonFrom: onStartLessonFrom,
+                isCovered: isCovered
             )
             .background(BrandColor.background.ignoresSafeArea())
 #if os(iOS)
@@ -201,20 +214,33 @@ public extension CurriculumView where TopBar == EmptyView {
 struct TrackSwitch: View {
     @Bindable var tracks: CurriculumTrackStore
 
+    @Environment(\.brandLook) private var look
+
+    private var isWhite: Bool {
+        #if os(iOS)
+        look == .white
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: isWhite ? BrandSpacing.sm : 4) {
             ForEach(CurriculumTrack.allCases, id: \.self) { track in
                 segment(track)
             }
         }
-        .padding(4)
-        .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        .padding(isWhite ? 0 : 4)
+        // Two buttons on white, with no tray round them.
+        .background(isWhite ? .clear : BrandColor.surfaceElevated,
+                    in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
         // Chrome above the path: it stops growing at AX1, as the header's
         // controls do (AUD-48), so "Deep dive" never truncates to "Deep
         // di…" beside "Basics"; a long press shows it large.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.horizontal, BrandSpacing.lg)
+        .padding(.horizontal, isWhite ? BrandSpacing.xl : BrandSpacing.lg)
         .padding(.vertical, BrandSpacing.sm)
+        .frame(maxWidth: isWhite ? WhitePathMetrics.columnWidth : .infinity)
         .frame(maxWidth: .infinity)
         .background(BrandColor.background)
         .accessibilityElement(children: .contain)
@@ -227,24 +253,50 @@ struct TrackSwitch: View {
             guard !selected else { return }
             tracks.choose(track)
         } label: {
-            Text(track.displayName)
-                .font(BrandFont.bodyEmphasized)
-                .foregroundStyle(selected ? BrandColor.onAccent : BrandColor.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background {
-                    if selected {
-                        RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                            .fill(BrandGradient.merc)
-                    }
-                }
-                .contentShape(Rectangle())
+            segmentFace(track, selected: selected)
         }
-        .buttonStyle(.plain)
+        .pathButtonStyle()
         .accessibilityLabel(track.displayName)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
         .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("path.track.\(track.rawValue)")
+    }
+
+    @ViewBuilder
+    private func segmentFace(_ track: CurriculumTrack, selected: Bool) -> some View {
+        #if os(iOS)
+        if look == .white {
+            Text(track.displayName)
+                .brandType(.button)
+                .fontWeight(selected ? .semibold : nil)
+                .foregroundStyle(selected ? BrandColor.accentText : BrandColor.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, BrandSpacing.md)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .controlSurface(isSelected: selected, radius: 22, style: .circular)
+                .contentShape(Rectangle())
+        } else {
+            classicFace(track, selected: selected)
+        }
+        #else
+        classicFace(track, selected: selected)
+        #endif
+    }
+
+    private func classicFace(_ track: CurriculumTrack, selected: Bool) -> some View {
+        Text(track.displayName)
+            .font(BrandFont.bodyEmphasized)
+            .foregroundStyle(selected ? BrandColor.onAccent : BrandColor.text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                        .fill(BrandGradient.merc)
+                }
+            }
+            .contentShape(Rectangle())
     }
 }

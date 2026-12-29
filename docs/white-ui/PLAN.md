@@ -2,7 +2,7 @@
 
 For the founder and for the engineers who build it. The design is `PROMPT.md` and `SPEC.md` in the kit (`~/Downloads/white-ui-kit`). `CLAUDE.md` wins on builds, tests and generated files. `mercurius-spec-r2.md` wins on behaviour.
 
-**Status.** Phases 1 to 3 are built. The founder said yes to Phase 3 on 2026-12-28. Phases 4 to 7 are not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's are still to be taken, before Phase 6 changes it. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
+**Status.** Phases 1 to 4 are built. The founder said yes to Phase 3 on 2026-12-28, and to the rest that night. Phases 5 to 7 are not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's are still to be taken, before Phase 6 changes it. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
 
 **Short names.** `DS` = `ios/Packages/DesignSystem/Sources`. `CF`, `AF`, `CU`, `DD`, `EF`, `SF`, `ST`, `LP`, `LI`, `AR` = the `Sources` folders of ChatFeature, AppFeature, CurriculumFeature, DailyDebateFeature, EngagementFeature, SettingsFeature, StudyFeature, LessonPlayer, LessonInteractives and Arcade. HC = Increase Contrast.
 
@@ -312,6 +312,21 @@ After Phase 1 the app is a mix: white colours on old layouts, with Daily Debate 
 
 ### Phase 4. Learn AI (screens 15 to 22)
 
+**Built.** The path, the chat lesson, the complete page, the unit check and the lesson player. The pictures are in `shots/`; `compare-phase4.jpg` sets them beside the kit. Different from the text below, or from the kit:
+
+- **The app's words stay:** "UNIT 01", "2 / 4 lessons", "Nailed it!", "Check answer", "Finish".
+- **Path.** Finished stops have a dark violet check. Edges are heavier where something can be tapped. With Increase Contrast the finished line is dark violet too, so it is never paler than the grey one ahead. A tap on START opens the lesson, as a tap on the disc does.
+- **Path motion.** It plays once for each track in an app run, and only where the student can see it: under a lesson it waits for the way back. After a lesson the new stop stays a grey lock until the violet line reaches it. Its spring takes 0.45 seconds.
+- **The violet circle** grows to the farthest corner from the tapped stop. The lesson is live under it from the first frame. Until it is gone (0.62 seconds) it takes any second tap, so a double tap can't start the lesson.
+- **Results are green, not teal**, as SPEC says, and "Not quite" is grey. The last answer row always ends a little above the panel. "Why?" and "Ask Merc" can lie behind the panel until the student scrolls.
+- **Sol colours only his hint.** The button under it stays the lesson's own colour, not yellow.
+- **The player keeps its x** where the kit has Done. A line shows over the button, and one under the header once the page has scrolled.
+- **Lesson complete.** Confetti flies from Merc's feet, once, and only for a lesson finished for the first time. A repeated lesson keeps its ring, at rest, and its game. After help lines there is no ring, confetti or game. The game's card is white with an edge. Its picture comes in Phase 5.
+- **Very large text.** The complete page pins only its main button, and the others follow the words. The unit check's title scrolls with the page. The Basics practice line stops growing at the second accessibility size, because the box and the lesson need room.
+- **The chat lesson and the unit check have no kit picture.** They follow the kit's rules.
+- **An old fault is gone:** the path could open with the next stop out of view. This one also changes the night look on iPhone.
+- **UI tests** have not been run on this Mac. They need a run in CI.
+
 There are two lesson screens. The chat lesson is what students get today, and the kit has no picture of it. Pictures 16 to 21 show the lesson player, which is off by default and has only two lessons (`u1_l3`, `b1_l1`). Both need the white design. Do the chat lesson with equal care.
 
 **Order:** path, path motion, chat lesson, lesson complete, unit check, player, then Mina and Sol in place.
@@ -573,7 +588,7 @@ These use `surface` on `background` with no border. On the dark page the two col
 
 ## 7. Snapshots the founder must re-record
 
-All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 3 adds none to the list. Phase 6 restyles the quiz sheet, so record its four after that.
+All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 3 adds none to the list. Phase 4 is built: it changes the two Lesson complete pictures and the three Path pictures again, and adds none. Phase 6 restyles the quiz sheet, so record its four after that.
 
 - Logo (3): `testBrandLogoFullLightMode`, `testBrandLogoFullDarkMode`, `testBrandLogoMark`
 - Merc (1): `testMercAllStates`
