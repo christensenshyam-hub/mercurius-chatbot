@@ -109,6 +109,18 @@ struct ArcadeTests {
         #expect(session.startScript.contains("{muted:true,music:false}"))
     }
 
+    @Test("With its own menu the page is told only where to report and the sound choices, and nothing hides that menu")
+    func pageScript() {
+        let session = session()
+        #expect(session.menu == .page)
+        #expect(session.startScript == """
+            window.addEventListener('mercurius-arcade',e=>window.webkit.messageHandlers.arcade.postMessage(e.detail));
+            window.arcadeStart={muted:false,music:true};
+
+            """)
+        #expect(!session.startScript.contains("app-menu"))
+    }
+
     @Test("The page is told the student's section before it runs, and again if it starts over")
     func sections() throws {
         let session = ArcadeSession(start: .tokenRush, sections: ArcadeSections(now: ["u1_l2"], before: ["u1_l1"]),

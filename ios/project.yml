@@ -350,6 +350,8 @@ targets:
         product: SettingsFeature
       - package: LocalPackages
         product: MercuriusActivity
+      - package: LocalPackages
+        product: Arcade
       - package: SnapshotTesting
         product: SnapshotTesting
     postCompileScripts:

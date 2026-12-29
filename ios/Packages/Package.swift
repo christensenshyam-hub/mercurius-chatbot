@@ -125,7 +125,7 @@ let package = Package(
             name: "Arcade",
             dependencies: ["DesignSystem"],
             path: "Arcade/Sources",
-            resources: [.copy("Page")]
+            resources: [.copy("Page"), .copy("Thumbs")]
         ),
         .testTarget(
             name: "ArcadeTests",

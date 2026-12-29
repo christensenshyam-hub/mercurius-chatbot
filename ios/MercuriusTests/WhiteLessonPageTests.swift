@@ -133,7 +133,8 @@ struct WhiteLessonPageTests {
         let cream = drawn.count(0xFFF3D1)
         #expect(cream > 1500 && cream < 56 * 56, "\(cream)")
         #expect(drawn.count(0x8A5200) > 20)
-        let pictured = PracticeGameOffer(title: "Play", detail: "One.", picture: Image(systemName: "square.fill")) {}
+        let art = PracticeGameArt(picture: Image(systemName: "square.fill"), background: .white, inkHC: .black)
+        let pictured = PracticeGameOffer(title: "Play", detail: "One.", art: art) {}
         #expect(try Picture(PracticeGameButton(pictured), look: .white, width: 342).count(0x8A5200) == 0)
         // The slim row stays as it was, without the tile.
         #expect(try Picture(PracticeGameButton(offer, style: .row), look: .white, width: 342).count(0xFFF3D1) == 0)

@@ -42,19 +42,23 @@ public enum ArcadeGame: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The lesson button's second line.
-    public var practiceLine: String {
+    /// What the student does in it: under the game on white, and in the lesson
+    /// button's second line.
+    var line: String {
         switch self {
-        case .catchMerc: "Optional practice. Spot the detail Merc made up."
-        case .promptBuilder: "Optional practice. Build a clear request."
-        case .biasBuster: "Optional practice. Dodge bias and catch fair claims."
-        case .tokenRush: "Optional practice. Predict the next word."
-        case .privacyPatrol: "Optional practice. Decide what to lock and what to post."
-        case .factDetective: "Optional practice. Find the source that settles a claim."
-        case .ethicsAdventure: "Optional practice. Decide how a voice clone gets used."
-        case .battleMerc: "Optional practice. First to three wins the quiz."
+        case .catchMerc: "Spot the detail Merc made up."
+        case .promptBuilder: "Build a clear request."
+        case .biasBuster: "Dodge bias and catch fair claims."
+        case .tokenRush: "Predict the next word."
+        case .privacyPatrol: "Decide what to lock and what to post."
+        case .factDetective: "Find the source that settles a claim."
+        case .ethicsAdventure: "Decide how a voice clone gets used."
+        case .battleMerc: "First to three wins the quiz."
         }
     }
+
+    /// The lesson button's second line.
+    public var practiceLine: String { "Optional practice. " + line }
 
     public static func forLesson(_ lessonID: String) -> ArcadeGame? {
         allCases.first { $0.lessonID == lessonID }

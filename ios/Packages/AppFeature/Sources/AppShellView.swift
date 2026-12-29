@@ -135,6 +135,11 @@ struct AppShellView: View {
 
     /// The whole Arcade, from the learning path.
     @State private var showArcade = false
+    #if DEBUG
+    /// `-OpenArcade menu`, or a game's slug: the Arcade over the first screen,
+    /// once.
+    @State private var opensArcade = UserDefaults.standard.string(forKey: "OpenArcade") != nil
+    #endif
 
     /// "Ask Merc" from the player: the live tutor in a sheet over the lesson.
     @State private var showAskMerc = false
@@ -322,6 +327,9 @@ struct AppShellView: View {
             presentInitialStopIfNeeded()
             presentPendingLesson()
             selectRequestedTab()
+            #if DEBUG
+            if opensArcade { (opensArcade, showArcade) = (false, true) }
+            #endif
         }
         .onChange(of: requestedTab) { _, _ in selectRequestedTab() }
         .onChange(of: showsStudyTabs) { _, shown in
@@ -389,7 +397,7 @@ struct AppShellView: View {
         // grants it, for moves it lists (a game isn't one). Playing completes
         // no lesson. A reward later takes `onFinish` (docs/arcade.md).
         .fullScreenCover(isPresented: $showArcade, onDismiss: presentReviewPromptIfDue) {
-            ArcadeScreen(sections: .current(progress: progress, tracks: trackStore),
+            ArcadeScreen(startingAt: Self.openArcadeGame, sections: .current(progress: progress, tracks: trackStore),
                          doneLabel: "Done. Back to your lessons.", onDone: { showArcade = false })
         }
         // On the same host as the lesson window, so the celebration's "Take
@@ -1044,7 +1052,7 @@ struct AppShellView: View {
     /// The lesson's optional game, when it has one.
     private func practiceGame(for lesson: Lesson) -> PracticeGameOffer? {
         ArcadeGame.forLesson(lesson.id).map { game in
-            PracticeGameOffer(title: "Play \(game.title)", detail: game.practiceLine) { activeGame = game }
+            PracticeGameOffer(title: "Play \(game.title)", detail: game.practiceLine, art: game.practiceArt) { activeGame = game }
         }
     }
 
@@ -1533,6 +1541,15 @@ struct AppShellView: View {
         BasicsCurriculum.tryThisToday(for: lessonId).map {
             BasicsWrapUp(tryThisToday: $0, message: BasicsCurriculum.tryThisTodayMessage(for: lessonId))
         }
+    }
+
+    /// The game DEBUG `-OpenArcade` names; nil is the menu.
+    private static var openArcadeGame: ArcadeGame? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "OpenArcade").flatMap(ArcadeGame.init)
+        #else
+        nil
+        #endif
     }
 
     /// DEBUG `-LessonSkipIntro`: a fake resume id skips a fresh lesson's

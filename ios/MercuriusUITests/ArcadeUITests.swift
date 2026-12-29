@@ -207,6 +207,47 @@ final class ArcadeUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Continue. Start the lesson."].exists, "the lesson started over")
     }
 
+    /// From a lesson's game, Back to arcade leads to one menu, the app's, and
+    /// Done from there to the lesson as it was.
+    @MainActor func testOneMenuOnTheWayBackToALesson() {
+        let app = launch(["-OpenLesson", "u1_l3"])
+        let play = app.buttons["lesson.practiceGame"]
+        XCTAssertTrue(play.waitForExistence(timeout: 20))
+        play.tap()
+        tap(app, "Untimed practice")
+        tap(app, "Pause")
+        tap(app, "Back to arcade")
+        expect(app, "Catch Merc", "no menu")
+        XCTAssertTrue(app.staticTexts["Pick a game to play."].exists)
+        XCTAssertTrue(app.webViews.firstMatch.waitForNonExistence(timeout: 5), "the page stayed behind the menu")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Catch Merc")).count, 1, "two menus")
+        shot(app, "q-one-menu")
+        app.buttons["arcade.done"].tap()
+        XCTAssertTrue(app.buttons["Continue. Start the lesson."].waitForExistence(timeout: 10), "not back at the lesson")
+        XCTAssertTrue(play.exists)
+    }
+
+    /// One Done for the whole visit, in reach on the menu, in a game and after
+    /// it.
+    @MainActor func testMenuAndGameKeepOneDone() {
+        let app = launch()
+        tapArcade(app)
+        let done = app.buttons.matching(identifier: "arcade.done")
+        XCTAssertEqual(done.count, 1)
+        XCTAssertTrue(done.firstMatch.isHittable)
+        tap(app, "Privacy Patrol")
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 20))
+        XCTAssertEqual(done.count, 1)
+        XCTAssertTrue(done.firstMatch.isHittable)
+        tap(app, "Pause")
+        tap(app, "Back to arcade")
+        expect(app, "Privacy Patrol", "no menu after the game")
+        XCTAssertEqual(done.count, 1)
+        XCTAssertTrue(done.firstMatch.isHittable)
+        done.firstMatch.tap()
+        XCTAssertTrue(app.buttons["path.arcade"].waitForExistence(timeout: 10), "not back on the path")
+    }
+
     /// Leaving the app holds the run until Resume, and the sound choices stay
     /// for the next visit.
     @MainActor func testAwayPausesAndSoundChoicesAreKept() {
@@ -222,11 +263,12 @@ final class ArcadeUITests: XCTestCase {
         app.buttons["Resume"].tap()
         XCTAssertTrue(button(app, "Lock this").waitForExistence(timeout: 10))
         tap(app, "Pause")
-        tap(app, "Back to arcade")
         tap(app, "Turn music off")
         XCTAssertTrue(app.buttons["Turn music on"].waitForExistence(timeout: 5))
         app.buttons["arcade.done"].tap()
         tapArcade(app)
+        tap(app, "Privacy Patrol")
+        tap(app, "Pause")
         XCTAssertTrue(app.buttons["Turn music on"].waitForExistence(timeout: 10), "the music choice was lost")
         // Leave it as the next test expects to find it.
         app.buttons["Turn music on"].tap()

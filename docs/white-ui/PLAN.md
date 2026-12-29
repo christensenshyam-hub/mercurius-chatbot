@@ -2,7 +2,7 @@
 
 For the founder and for the engineers who build it. The design is `PROMPT.md` and `SPEC.md` in the kit (`~/Downloads/white-ui-kit`). `CLAUDE.md` wins on builds, tests and generated files. `mercurius-spec-r2.md` wins on behaviour.
 
-**Status.** Phases 1 to 4 are built. The founder said yes to Phase 3 on 2026-12-28, and to the rest that night. Phases 5 to 7 are not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's are still to be taken, before Phase 6 changes it. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
+**Status.** Phases 1 to 5 are built. The founder said yes to Phase 3 on 2026-12-28, and to the rest that night. Phases 6 and 7 are not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's are still to be taken, before Phase 6 changes it. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
 
 **Short names.** `DS` = `ios/Packages/DesignSystem/Sources`. `CF`, `AF`, `CU`, `DD`, `EF`, `SF`, `ST`, `LP`, `LI`, `AR` = the `Sources` folders of ChatFeature, AppFeature, CurriculumFeature, DailyDebateFeature, EngagementFeature, SettingsFeature, StudyFeature, LessonPlayer, LessonInteractives and Arcade. HC = Increase Contrast.
 
@@ -321,7 +321,7 @@ After Phase 1 the app is a mix: white colours on old layouts, with Daily Debate 
 - **Results are green, not teal**, as SPEC says, and "Not quite" is grey. The last answer row always ends a little above the panel. "Why?" and "Ask Merc" can lie behind the panel until the student scrolls.
 - **Sol colours only his hint.** The button under it stays the lesson's own colour, not yellow.
 - **The player keeps its x** where the kit has Done. A line shows over the button, and one under the header once the page has scrolled.
-- **Lesson complete.** Confetti flies from Merc's feet, once, and only for a lesson finished for the first time. A repeated lesson keeps its ring, at rest, and its game. After help lines there is no ring, confetti or game. The game's card is white with an edge. Its picture comes in Phase 5.
+- **Lesson complete.** Confetti flies from Merc's feet, once, and only for a lesson finished for the first time. A repeated lesson keeps its ring, at rest, and its game. After help lines there is no ring, confetti or game. The game's card has the game's colour and picture (Phase 5).
 - **Very large text.** The complete page pins only its main button, and the others follow the words. The unit check's title scrolls with the page. The Basics practice line stops growing at the second accessibility size, because the box and the lesson need room.
 - **The chat lesson and the unit check have no kit picture.** They follow the kit's rules.
 - **An old fault is gone:** the path could open with the next stop out of view. This one also changes the night look on iPhone.
@@ -350,6 +350,23 @@ There are two lesson screens. The chat lesson is what students get today, and th
 **Tests:** `LearningPathLayoutTests`, `LessonCompleteOverlayTests`, `PlayerCopyTests`, `FeedbackChoreographyTests` pass unchanged. Then `LessonPlayerUITests` and `CastUITests`.
 
 ### Phase 5. Arcade (screens 23 to 25)
+
+**Built.** The menu, the frame, the eight pictures, the motion between them, and the game's card in lessons. How it works is in `docs/arcade.md`. The pictures are in `shots/` (`arcade-*`); `compare-phase5.jpg` sets them beside the kit. The HTML page is unchanged. Different from the text below, or from the kit:
+
+- **Done is on the menu too**, with Merc to its left. The kit's menu has no way out. Done is 44 points tall with an edge that can be seen.
+- **The menu's title is 34 points**, as on the app's other pages, not 40.
+- **No "Played" badge.** The app doesn't keep which games were played. A game's best XP of the visit shows there instead.
+- **No swipe between games.** A swipe would fight the games' own touches. Back to arcade and a new pick does it.
+- **Each picture is cropped for its game**, so no words are cut in half and Bias Buster's robot shows whole.
+- **The lesson's card** keeps "Play" before the name, and its arrow.
+- **A lesson's game** arrives with the system's slide, not from the card.
+- **Edges on the cards** show only with Increase Contrast.
+- **Small iPhone:** the line under the game is dropped to give the game the room.
+- **Very large text:** the menu is one column, and at the two largest sizes the picture sits above the name.
+- **Reduce Motion or VoiceOver:** a plain fade both ways.
+- **Sound.** Games opened from the menu have sound at once. A lesson's game is silent until the first tap in it, as before. The menu has no sound buttons; they are on each Pause page.
+- **The night look** keeps the page's own menu, on the whole screen.
+- **Not checked:** `ArcadeUITests` need a run in CI. VoiceOver by ear, sound, and an iPad on its side need a person. `lesson-complete-ipad.jpg` and `lesson-complete-small-iphone.jpg` still show Phase 4's card.
 
 **One menu, not two.**
 
@@ -588,7 +605,7 @@ These use `surface` on `background` with no border. On the dark page the two col
 
 ## 7. Snapshots the founder must re-record
 
-All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 3 adds none to the list. Phase 4 is built: it changes the two Lesson complete pictures and the three Path pictures again, and adds none. Phase 6 restyles the quiz sheet, so record its four after that.
+All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 3 adds none to the list. Phase 4 is built: it changes the two Lesson complete pictures and the three Path pictures again, and adds none. Phase 5 is built: it changes none of them and adds none. Phase 6 restyles the quiz sheet, so record its four after that.
 
 - Logo (3): `testBrandLogoFullLightMode`, `testBrandLogoFullDarkMode`, `testBrandLogoMark`
 - Merc (1): `testMercAllStates`

@@ -35,13 +35,17 @@ struct WhiteLookWiringTests {
         #expect(Self.count(".faceOffNight()", in: view) == 1 + Self.count(".sheet(", in: view))
     }
 
-    @Test("The Arcade is dark in either look")
-    func arcadeStaysDark() throws {
+    @Test("The Arcade is dark at night and white on white")
+    func arcadeFollowsTheLook() throws {
         let screen = try Self.source("Arcade/Sources/ArcadeScreen.swift")
         #expect(screen.contains(".brandLook(.night)\n.preferredColorScheme(.dark)"))
         #expect(!screen.contains(".sheet("))
         // Plain in a white app: `headline` is the night one.
         #expect(!screen.contains("BrandFont.rounded"))
+        #expect(screen.contains("if look == .white {\nWhiteArcade(") && screen.contains("} else {\nNightArcade("))
+        let white = try Self.source("Arcade/Sources/WhiteArcade.swift")
+        #expect(white.contains(".brandLook(.white)\n.preferredColorScheme(.light)"))
+        #expect(!white.contains(".night") && !white.contains(".sheet("))
     }
 
     @Test("The age question and the agreement keep their buttons")

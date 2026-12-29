@@ -24,7 +24,9 @@ brought up the crisis sheet).
 
 - `ios/games/arcade/`: the source, and how to build the page.
 - `ios/Packages/Arcade`: the list of games, the web view and the checks on what
-  the page reports. DesignSystem only (ArchitectureTests).
+  the page reports. DesignSystem only (ArchitectureTests). `ArcadeScreen` picks one
+  of two: `WhiteArcade`, below, or the whole page on navy with its own menu (the
+  night look).
 - `PracticeGameButton` (DesignSystem): the button.
 - `AppShellView`: matches a lesson to its game, presents the Arcade over it with
   the student's section, so Done returns to exactly where the student was.
@@ -32,6 +34,38 @@ brought up the crisis sheet).
 The web view may read its own page and nothing else. It has no network, keeps no
 data and opens no other page. The app keeps only the two sound choices
 (`arcade.muted`, `arcade.musicOff`).
+
+## The menu, and one page for the visit
+
+In the white look the menu is the app's (`ArcadeMenuView`), and a game plays in a
+9:16 frame on its own colour (`ArcadeGameFrame`). The page isn't changed for it:
+
+- **One web view for the visit** (`ArcadePageHost`), so a second Token Rush asks
+  about other words. A game picked on the menu is opened with
+  `MercuriusArcade.open(slug)` once its picture has landed: its clock must not run
+  behind the picture. A lesson's game is in the page's address, as at night.
+- **The page's own menu is never seen.** It says `open: arcade` before it draws
+  that menu. Our start script hears it in the same step and hides the stage, and
+  `ArcadeSession.place` goes to the app's menu. The web view is clear, so the
+  game's picture behind it shows meanwhile.
+- **Out of the window at the menu.** A page that is only hidden or see-through
+  goes on drawing. Out of the window it counts as hidden and stops. Take it out
+  only at its menu: a game would pause itself.
+- **Sound.** The page turns its sound on at the first tap or key. A tap on our
+  menu isn't one, so the app sends the page the key `a` just before it opens the
+  game; at the page's menu that does nothing else. A lesson's game is silent until
+  the first tap in it.
+- **XP.** The best score of the visit is on the game's card, as on the page's own
+  menu (`ArcadeSession.best`). It is never stored.
+- **VoiceOver.** The start script also moves the page's spoken line (`#live`) up into
+  the frame, or VoiceOver couldn't reach it. Never hide the frame from accessibility:
+  the web view stays hidden after it, and the next game can't be read.
+- Music and mute are on each game's Pause page. Keys 1 to 8 pick a game.
+- If the page fails, or iOS takes its memory, it loads again at the game the
+  student is on. At the menu it waits for the next pick.
+
+DEBUG: `-OpenArcade menu` or `-OpenArcade <slug>` opens the Arcade, and
+`-ArcadeState loading` or `failed` holds a game there (white only).
 
 ## Questions follow the curriculum
 
@@ -66,14 +100,14 @@ fit is drawn smaller. Then rebuild the page (`ios/games/arcade/README.md`).
 
 ## Text size
 
-The page is drawn 432 wide and scaled to the screen, and doesn't follow the phone's
-text size. Its text is 19 or more: 17 pt on a 393-wide iPhone, 15 on a 375x667 one,
-26 or more on an upright iPad. Smaller where the art leaves no room: Fact Detective's file names
+The page is drawn 432 wide and scaled to its stage, and doesn't follow the phone's
+text size. Its text is 19 or more: in the white look's frame 16 pt on a 393-wide
+iPhone, 14.5 on a 375x667 one and 25 on an upright iPad; at night 17, 15 and 26. Smaller where the art leaves no room: Fact Detective's file names
 (16.5), its three verdicts and the menu's XP (18), and a long word on a tile.
 
 ## The page and the app
 
-The page opens at the game in its address (`#token-rush`), or at the menu. The app
+The page opens at the game in its address (`#token-rush`), or at its menu. The app
 calls `window.MercuriusArcade.pause()` when it goes inactive and on the way out;
 the run then waits for the student's Resume. The page dispatches
 `mercurius-arcade` events, which reach `ArcadeSession`:
@@ -86,8 +120,10 @@ the run then waits for the student's Resume. The page dispatches
 
 1. Write it as `source/g9.js` and add it to `library`, `slugs` and the menu, and
    its track to `music/`. Rebuild the page.
-2. Add a case to `ArcadeGame`: its title, lesson and line, and the scores its rules
-   allow.
+2. Add a case to `ArcadeGame`: its title, lesson and `line`, and the scores its rules
+   allow. The white look also needs its picture (`Thumbs/<slug>.jpg`, 540 x 960), its
+   colours, and where to crop the picture for the menu's card and the lesson's
+   (`ArcadeLook.swift`; `ArcadeLookTests` checks the contrast).
 3. The page is built for eight. Raise the count in `build.cjs` (games and tracks),
    `controller.js` (`k>8`, `Array(9)`, the number keys), `browser.js` (the number
    keys), `hub.js` (its loop; a fifth row needs room), `test.cjs` and `ArcadeTests`.
