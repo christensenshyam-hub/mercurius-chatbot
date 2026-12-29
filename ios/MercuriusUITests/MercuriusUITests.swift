@@ -166,6 +166,9 @@ final class MercuriusUITests: XCTestCase {
                       "The mode sheet did not open")
     }
 
+    /// Requests are answered on the device, so a mode switch goes through.
+    private static let answeredOnTheDevice = ["-StubRelay", "-EphemeralSession", "YES"]
+
     /// Open the mode sheet and pick a mode.
     @MainActor
     private func pickMode(_ title: String, in app: XCUIApplication) {
@@ -390,7 +393,7 @@ final class MercuriusUITests: XCTestCase {
                 "-seenModeDescription.socratic", "NO",
                 "-seenModeDescription.debate", "NO",
                 "-seenModeDescription.discussion", "NO",
-            ],
+            ] + Self.answeredOnTheDevice,
             bypassModeDescriptions: false
         )
         waitForBootComplete(app)
@@ -401,20 +404,19 @@ final class MercuriusUITests: XCTestCase {
         // case for this assertion.
         pickMode("Debate", in: app)
 
-        // Sheet identity: the "Got it" primary button is visible.
-        let gotIt = app.buttons["Got it"]
+        // The description is the scene that hands the chat to Mars: it
+        // stops on its page until Start.
+        let start = element(app, "handoff.start")
         XCTAssertTrue(
-            gotIt.waitForExistence(timeout: Self.lookupTimeout),
-            "First tap on Debate should present the description sheet (Got it button missing)"
+            start.waitForExistence(timeout: 15),
+            "First tap on Debate should end on the page that explains it (Start missing)"
         )
-        XCTAssertFalse(app.staticTexts[Self.modeSheetTitle].exists, "One sheet at a time: the modes should be gone")
+        XCTAssertFalse(app.buttons["Got it"].exists, "One explanation, not two")
+        XCTAssertFalse(app.staticTexts[Self.modeSheetTitle].exists, "The mode sheet should be gone")
 
-        // Got it dismisses the sheet.
-        gotIt.tap()
-        XCTAssertFalse(
-            app.buttons["Got it"].waitForExistence(timeout: 1),
-            "Sheet should be dismissed after Got it"
-        )
+        start.tap()
+        XCTAssertTrue(start.waitForNonExistence(timeout: Self.lookupTimeout), "The page should leave after Start")
+        XCTAssertEqual(element(app, Self.modeMenuIdentifier).label, "Mode: Debate")
     }
 
     @MainActor
@@ -460,8 +462,8 @@ final class MercuriusUITests: XCTestCase {
     @MainActor
     func testAlreadySeenModeTapDoesNotShowSheet() {
         // Complement of `testFirstModeTapShowsDescriptionSheet`: assert
-        // that once a mode is marked seen, tapping it does NOT re-present
-        // the sheet.
+        // that once a mode is marked seen, tapping it does NOT explain it
+        // again.
         //
         // Done as a separate launch rather than tap-Got-it-then-tap-again
         // in one launch because the UserDefaults argument domain wins
@@ -483,6 +485,7 @@ final class MercuriusUITests: XCTestCase {
             app.buttons["Got it"].waitForExistence(timeout: 1),
             "Tapping a mode whose description has already been seen must NOT re-present the sheet"
         )
+        XCTAssertFalse(element(app, "handoff.start").exists, "Nor the page that explains it")
         XCTAssertFalse(app.staticTexts[Self.modeSheetTitle].exists, "The mode sheet should close with the pick")
     }
 
@@ -1260,15 +1263,19 @@ final class MercuriusUITests: XCTestCase {
                 "-seenModeDescription.socratic", "NO",
                 "-seenModeDescription.debate", "NO",
                 "-seenModeDescription.discussion", "NO",
-            ],
+            ] + Self.answeredOnTheDevice,
             bypassModeDescriptions: false
         )
         waitForBootComplete(app)
 
         pickMode("Debate", in: app)
+        let start = element(app, "handoff.start")
         XCTAssertTrue(
-            app.buttons["Got it"].waitForExistence(timeout: Self.lookupTimeout),
-            "Picking Debate from the sheet should present its description sheet"
+            start.waitForExistence(timeout: Self.lookupTimeout),
+            "Picking Debate from the sheet should open the page that explains it"
         )
+        XCTAssertTrue(app.staticTexts["Debate"].firstMatch.exists, "The page should name the mode in words")
+        for _ in 0..<4 where !start.isHittable { app.swipeUp() }
+        XCTAssertTrue(start.isHittable, "'Start' can't be reached at XXL accessibility size")
     }
 }

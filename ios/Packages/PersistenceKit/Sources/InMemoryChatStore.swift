@@ -18,6 +18,7 @@ public final class InMemoryChatStore: ChatStore {
     }
 
     private var conversations: [UUID: Box] = [:]
+    public var openConversationId: UUID?
 
     public init() {}
 
@@ -108,10 +109,12 @@ public final class InMemoryChatStore: ChatStore {
 
     public func delete(conversationId: UUID) {
         conversations.removeValue(forKey: conversationId)
+        if openConversationId == conversationId { openConversationId = nil }
     }
 
     public func deleteAll() {
         conversations.removeAll()
+        openConversationId = nil
     }
 
     // MARK: - Private

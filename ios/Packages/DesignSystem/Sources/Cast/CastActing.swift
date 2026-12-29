@@ -228,6 +228,9 @@ enum CastActing {
         pulse(t, a, a + 0.12, b - 0.15, b) * (0.3 + 0.32 * abs(sin((t - a) * 9.5)))
     }
 
+    /// A mouth in the middle of a line, 0 to 1: no two words open it alike.
+    static func mouth(_ t: Double) -> Double { 0.15 + 0.8 * abs(sin(t * 16.4)) * (0.65 + 0.35 * sin(t * 5.8)) }
+
     /// Up and down again in `d` seconds, with a dip before and after.
     private static func jump(_ t: Double, _ a: Double, _ d: Double, _ high: Double) -> (hop: Double, squash: Double) {
         let u = (t - a) / d

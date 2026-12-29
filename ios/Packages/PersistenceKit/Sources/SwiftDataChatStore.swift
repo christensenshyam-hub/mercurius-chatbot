@@ -12,6 +12,15 @@ import NetworkingKit
 public final class SwiftDataChatStore: ChatStore {
     private let container: ModelContainer
     private var context: ModelContext { container.mainContext }
+    /// Not a column: which thread was open is about the app, and an old store
+    /// needs no migration for it.
+    private let defaults: UserDefaults?
+    static let openConversationKey = "chat.openConversationId"
+
+    public var openConversationId: UUID? {
+        get { defaults?.string(forKey: Self.openConversationKey).flatMap(UUID.init(uuidString:)) }
+        set { defaults?.set(newValue?.uuidString, forKey: Self.openConversationKey) }
+    }
 
     /// Construct a store backed by disk.
     public init() throws {
@@ -20,12 +29,14 @@ public final class SwiftDataChatStore: ChatStore {
             schema: schema,
             isStoredInMemoryOnly: false
         )
+        defaults = .standard
         self.container = try ModelContainer(for: schema, configurations: [config])
     }
 
     /// Construct a store backed by the file at `url` (tests: the on-disk
     /// upgrade check in `SwiftDataUpgradeTests`).
-    public init(url: URL) throws {
+    public init(url: URL, defaults: UserDefaults? = nil) throws {
+        self.defaults = defaults
         let schema = Schema([ConversationRecord.self, MessageRecord.self])
         let config = ModelConfiguration(schema: schema, url: url)
         self.container = try ModelContainer(for: schema, configurations: [config])
@@ -45,6 +56,7 @@ public final class SwiftDataChatStore: ChatStore {
             schema: schema,
             isStoredInMemoryOnly: inMemory
         )
+        defaults = nil
         self.container = try ModelContainer(for: schema, configurations: [config])
     }
 
@@ -197,12 +209,14 @@ public final class SwiftDataChatStore: ChatStore {
     }
 
     public func delete(conversationId: UUID) {
+        if openConversationId == conversationId { openConversationId = nil }
         guard let convo = fetchConversation(id: conversationId) else { return }
         context.delete(convo)
         try? context.save()
     }
 
     public func deleteAll() {
+        openConversationId = nil
         // Only delete conversations — the `.cascade` relationship rule
         // on `ConversationRecord.messages` removes their messages too.
         // Deleting messages explicitly alongside would race against the

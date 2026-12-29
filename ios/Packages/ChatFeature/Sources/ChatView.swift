@@ -22,6 +22,14 @@ public struct ChatView: View {
     /// (`MercChatSnapshot`); no view does it itself.
     @State private var merc = MercMotion()
     @State private var isTyping = false
+    /// Who comes and who goes when the mode changes, on white.
+    @State private var handoff: HandoffController
+    /// The host draws a full scene, over its tab bar too.
+    private let hostCoversHandoff: Bool
+    /// The title, for VoiceOver, once it has said who is here now.
+    @AccessibilityFocusState private var isOnTitle: Bool
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #endif
     /// A mode's explainer is up, over the chat (`ModeSelectorView`).
     @State private var isExplaining = false
@@ -136,6 +144,10 @@ public struct ChatView: View {
         self.dismissSheetsToken = 0
         self.isCovered = false
         self.practiceResults = nil
+        #if os(iOS)
+        _handoff = State(initialValue: HandoffController())
+        hostCoversHandoff = false
+        #endif
     }
 
     /// Alternate initializer used by `AppShellView`: share an existing
@@ -154,10 +166,15 @@ public struct ChatView: View {
         askNextStep: (@MainActor () -> AskNextStep?)? = nil,
         dismissSheetsToken: Int = 0,
         practiceResults: (@MainActor () -> any PracticeResultRecording)? = nil,
-        isCovered: Bool = false
+        isCovered: Bool = false,
+        handoff: HandoffController? = nil
     ) {
         _model = State(initialValue: model)
         self.isCovered = isCovered
+        #if os(iOS)
+        _handoff = State(initialValue: handoff ?? HandoffController())
+        hostCoversHandoff = handoff != nil
+        #endif
         self.apiClient = apiClient
         self.sessionIdentity = sessionIdentity
         self.achievementStore = achievementStore
@@ -172,6 +189,14 @@ public struct ChatView: View {
     }
 
     public var body: some View {
+        #if os(iOS)
+        if hostCoversHandoff { screen } else { screen.handoffCover(handoff) }
+        #else
+        screen
+        #endif
+    }
+
+    private var screen: some View {
         ZStack(alignment: .top) {
             #if os(macOS)
             // Night Studio: the ink canvas with the indigo pool (§2.4).
@@ -185,17 +210,21 @@ public struct ChatView: View {
                 // The Mac window's toolbar holds the mode picker, New Chat
                 // and Explain More; Settings is ⌘, and Today is a sidebar row.
                 #else
-                header
+                header.modifier(SlidesIn(from: .top, handoff: handoff))
                 // On white, only where something passes under the header: a
                 // thread, or an empty chat that has been scrolled. It keeps
                 // its place, so nothing jumps.
                 Divider().overlay(BrandColor.border)
-                    .opacity(look == .white && model.messages.isEmpty && !isEmptyChatScrolled ? 0 : 1)
+                    .opacity(look == .white && shown.messages.isEmpty && !isEmptyChatScrolled ? 0 : 1)
                 #endif
 
                 exchange
 
+                #if os(iOS)
+                if !model.isClosedForAge { composer.modifier(SlidesIn(from: .bottom, handoff: handoff)) }
+                #else
                 if !model.isClosedForAge { composer }
+                #endif
             }
         }
         // Animate the hint's appearance + dismissal so the transition
@@ -206,14 +235,26 @@ public struct ChatView: View {
         .onChange(of: mercSnapshot) { old, new in tellMerc(from: old, to: new) }
         .onChange(of: performer, initial: true) { old, new in
             if old == new, new == .sol { return seatMerc() }
-            merc.perform(new, acts: new != .luna || lunaSaysHello, isNew: old == new)
+            merc.perform(new, acts: actsOnArrival(new), isNew: old == new)
         }
-        .onChange(of: isMercCovered) { _, covered in merc.setCovered(covered) }
+        .onChange(of: isMercCovered) { _, covered in
+            merc.setCovered(covered)
+            if covered { handoff.interrupt() }
+        }
+        .modifier(FollowsHandoff(handoff: handoff, isQuiet: model.isQuiet,
+                                 surroundings: .init(isWhite: look == .white, voiceOver: voiceOver, reduceMotion: reduceMotion,
+                                                     hasHugeText: dynamicTypeSize.isAccessibilitySize)))
+        .onChange(of: handoff.arrivals) { isOnTitle = true }
         #if DEBUG
         .task { await ChatTurnTiming.run(model) }
         #endif
         #endif
-        .onChange(of: dismissSheetsToken) { _, _ in activeSheet = nil }
+        .onChange(of: dismissSheetsToken) { _, _ in
+            activeSheet = nil
+            #if os(iOS)
+            handoff.interrupt()
+            #endif
+        }
         #if os(macOS)
         .toolbar { macToolbar }
         .nightHidesToolbarTitle(macCompactToolbar)
@@ -251,21 +292,21 @@ public struct ChatView: View {
         .onAppear(perform: takeModeRequest)
         .onChange(of: macModeRequest?.wrappedValue) { _, _ in takeModeRequest() }
         #endif
-        .brandScreen(model.theme(look: look))
+        .brandScreen(heldPage?.theme ?? model.theme(look: look))
     }
 
     /// The empty chat or the thread, with Merc over it on the iPhone.
     private var exchange: some View {
         Group {
-            if model.messages.isEmpty {
+            if shown.messages.isEmpty {
                 EmptyChatView(
-                    suggestions: ModePromptProvider.prompts(for: model.currentMode, answersFirst: emptyAnswersFirst),
+                    suggestions: ModePromptProvider.prompts(for: shown.mode, answersFirst: emptyAnswersFirst),
                     answersFirst: emptyAnswersFirst,
                     merc: exchangeMerc,
                     lead: leadsWithIdentity
-                        ? IdentityCopy.lead(mode: model.currentMode, answersFirst: emptyAnswersFirst,
+                        ? IdentityCopy.lead(mode: shown.mode, answersFirst: emptyAnswersFirst,
                                             hasCamera: composerHasCamera) : nil,
-                    nextStep: model.currentMode == .socratic && !model.isClosedForAge ? askNextStep?() : nil,
+                    nextStep: shown.mode == .socratic && !model.isClosedForAge ? askNextStep?() : nil,
                     showsHint: ChatInputHint.isShown(chatIsEmpty: true,
                                                      hasSeen: hasSeenChatInputHint,
                                                      dynamicTypeSize: dynamicTypeSize),
@@ -288,9 +329,9 @@ public struct ChatView: View {
                 // snap-replacing them. Cheap and obvious to the
                 // eye; tells the user "the suggestions just
                 // changed because of what you tapped."
-                .id(model.currentMode)
+                .id(shown.mode)
                 .transition(.opacity)
-                .animation(.easeInOut(duration: 0.2), value: model.currentMode)
+                .animation(.easeInOut(duration: 0.2), value: shown.mode)
                 .frame(maxHeight: .infinity)
             } else {
                 messageList
@@ -305,10 +346,18 @@ public struct ChatView: View {
         .scrollDismissesKeyboard(.interactively)
         // Where a sent message leaves from.
         .overlay(alignment: .bottom) { Color.clear.frame(height: 1).mercSpot(.composer).allowsHitTesting(false) }
+        // A scene has them both.
+        .mercLeavesThePage(handoff.hasFigures)
         .mercStage(merc)
+        .mercStanding(merc) { handoff.standing = $0 }
+        .overlay {
+            if let run = handoff.overMessages {
+                HandoffView(run, seats: handoff.seats).id(ObjectIdentifier(run))
+            }
+        }
         .mercSkipsOnTouch(merc)
         .mercGreetsReturn(merc) {
-            !isMercCovered && !isTyping && model.phase == .idle && !mercSnapshot.isQuiet
+            !isMercCovered && !handoff.isPlaying && !isTyping && model.phase == .idle && !mercSnapshot.isQuiet
         }
         #endif
     }
@@ -316,8 +365,8 @@ public struct ChatView: View {
     /// The thread (split out of `body` to keep it type-checkable).
     private var messageList: MessageListView {
         MessageListView(
-            messages: model.displayedMessages,
-            phase: model.displayedPhase,
+            messages: shown.messages,
+            phase: shown.phase,
             onRetry: { model.retry() },
             onExplainMore: { model.explainMore() },
             onReport: { message, reason in
@@ -336,7 +385,7 @@ public struct ChatView: View {
             canRetryCard: { [model] in model.canRetryCardQuestion($0) },
             cardsRetrying: model.cardRetryInFlight,
             cardHelp: model.cardHelp,
-            introLine: MessageListView.introLine(for: model.currentMode, answersFirst: emptyAnswersFirst),
+            introLine: MessageListView.introLine(for: shown.mode, answersFirst: emptyAnswersFirst),
             studyInvitation: studyInvitation,
             commitPrompt: model.commitPrompt,
             onCommit: { [model] choice in model.commit(choice) },
@@ -374,7 +423,20 @@ public struct ChatView: View {
     }
 
     /// The empty chat is an answer-first one (Spec R2 first-run copy).
-    private var emptyAnswersFirst: Bool { model.coachEnabled && model.answersFirst }
+    private var emptyAnswersFirst: Bool { model.coachEnabled && shown.answersFirst }
+
+    /// What the page shows: the chat, or for a moment the one being left.
+    private var shown: HeldChatPage { heldPage ?? HeldChatPage(model) }
+
+    private var heldPage: HeldChatPage? {
+        #if os(iOS)
+        return handoff.page
+        #else
+        return nil
+        #endif
+    }
+
+    private var shownHost: CastMember { heldPage?.host ?? model.host }
 
     /// The message box shows a camera button (`ChatInputBar.showsCamera`).
     private var composerHasCamera: Bool {
@@ -423,7 +485,7 @@ public struct ChatView: View {
 
     private var composer: some View {
         VStack(spacing: 0) {
-            AILabel(speaker: model.host)
+            AILabel(speaker: shownHost)
             #if os(iOS)
             if model.composerReplyCandidate != nil {
                 CoachReplyLabel(isReply: model.composerReplyTarget != nil) {
@@ -452,7 +514,7 @@ public struct ChatView: View {
             onCancel: { model.cancel() },
             onAttachImage: { model.attachImage(data: $0) },
             onRemoveAttachment: { model.clearAttachment() },
-            placeholder: ChatInputBar.askPlaceholder(model.host),
+            placeholder: ChatInputBar.askPlaceholder(shownHost),
             // At accessibility sizes the field fits a few characters: the
             // full prompt cut to "Ask Mer…" read as broken.
             compactPlaceholder: "Ask…",
@@ -584,13 +646,18 @@ public struct ChatView: View {
     private var exchangeMerc: MercMotion? { model.isClosedForAge ? nil : merc }
 
     private var mercSnapshot: MercChatSnapshot {
-        MercChatSnapshot(messages: model.displayedMessages, phase: model.displayedPhase, isClosed: model.isClosedForAge,
+        MercChatSnapshot(messages: shown.messages, phase: shown.phase, isClosed: model.isClosedForAge,
                          isCommitting: model.commitPrompt != nil)
     }
 
     /// Who stands on the page (docs/merc-motion/CAST.md).
     private var performer: CastMember {
-        ChatCast.performer(in: model.displayedMessages, task: model.castTask, isQuiet: mercSnapshot.isQuiet)
+        ChatCast.performer(in: shown.messages, task: shown.mode.castTask, isQuiet: mercSnapshot.isQuiet)
+    }
+
+    /// After a scene they are simply there, as it left them.
+    private func actsOnArrival(_ member: CastMember) -> Bool {
+        !handoff.isPlaying && (member != .luna || lunaSaysHello)
     }
 
     /// Something has the page, or is over it: he keeps still, and says no hello.
@@ -600,12 +667,12 @@ public struct ChatView: View {
     private func seatMerc() {
         merc = MercMotion(isAtOpenCard: performer == .sol)
         merc.setCovered(isMercCovered)
-        merc.perform(performer, acts: lunaSaysHello, isNew: true)
+        merc.perform(performer, acts: actsOnArrival(performer) && lunaSaysHello, isNew: true)
     }
 
     /// Luna's own gesture is a hello: for a new Discussion, and never beside
     /// a thread that is opened again.
-    private var lunaSaysHello: Bool { performer == .luna && model.displayedMessages.isEmpty }
+    private var lunaSaysHello: Bool { performer == .luna && shown.messages.isEmpty }
 
     private func tellMerc(from old: MercChatSnapshot, to new: MercChatSnapshot) {
         #if DEBUG
@@ -721,8 +788,22 @@ public struct ChatView: View {
     }
 
     private var modeSelector: some View {
+        #if os(iOS)
+        ModeSelectorView(model: model, newChatStartsModes: newChatStartsModes, isExplaining: $isExplaining,
+                         dismissSheetsToken: dismissSheetsToken, handoff: look == .white ? handoff : nil)
+            .accessibilityFocused($isOnTitle)
+        #else
         ModeSelectorView(model: model, newChatStartsModes: newChatStartsModes, isExplaining: $isExplaining,
                          dismissSheetsToken: dismissSheetsToken)
+        #endif
+    }
+
+    private var newChatMenu: NewChatMenu {
+        var menu = NewChatMenu(model: model, isExplaining: $isExplaining, dismissSheetsToken: dismissSheetsToken)
+        #if os(iOS)
+        if look == .white { menu.handoff = handoff }
+        #endif
+        return menu
     }
 
     @ViewBuilder private var historyButton: some View {
@@ -735,7 +816,7 @@ public struct ChatView: View {
     @ViewBuilder private var newChatButton: some View {
         if let onNewChat {
             if newChatStartsModes {
-                NewChatMenu(model: model, isExplaining: $isExplaining, dismissSheetsToken: dismissSheetsToken)
+                newChatMenu
             } else {
                 HeaderButton("New chat", systemImage: "square.and.pencil", action: onNewChat)
             }

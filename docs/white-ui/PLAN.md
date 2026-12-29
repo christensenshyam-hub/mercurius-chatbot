@@ -2,7 +2,7 @@
 
 For the founder and for the engineers who build it. The design is `PROMPT.md` and `SPEC.md` in the kit (`~/Downloads/white-ui-kit`). `CLAUDE.md` wins on builds, tests and generated files. `mercurius-spec-r2.md` wins on behaviour.
 
-**Status.** Phases 1 and 2 are built, and wait for the founder's look (the stop after Phase 2). Phases 3 to 7 are not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's are still to be taken, before Phase 6 changes it. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
+**Status.** Phases 1 to 3 are built. The founder said yes to Phase 3 on 2026-12-28. Phases 4 to 7 are not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's are still to be taken, before Phase 6 changes it. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
 
 **Short names.** `DS` = `ios/Packages/DesignSystem/Sources`. `CF`, `AF`, `CU`, `DD`, `EF`, `SF`, `ST`, `LP`, `LI`, `AR` = the `Sources` folders of ChatFeature, AppFeature, CurriculumFeature, DailyDebateFeature, EngagementFeature, SettingsFeature, StudyFeature, LessonPlayer, LessonInteractives and Arcade. HC = Increase Contrast.
 
@@ -207,7 +207,7 @@ After Phase 1 the app is a mix: white colours on old layouts, with Daily Debate 
 - **Scrolling to a "Merc asks" card shows the whole card when it fits,** down to "I'm not sure" and "More help" (`CF/AskScrollPolicy.swift`). The night look and the Mac scroll as before.
 - **Merc near the top of the list:** where he would be under 44 points tall, his face shows instead (`CF/MercPipeline.swift`, white only).
 - **The line under the header** is hidden only on an empty chat that has not been scrolled.
-- **The figures keep their present sizes.** Mars and Luna are about 45 points beside a reply; the kit draws about 70. That is the motion code's, so it belongs with Phase 3, after the founder says yes.
+- **The figures keep their present sizes.** Mars and Luna are about 45 points beside a reply; the kit draws about 70. Phase 3 made them larger.
 - **UI tests:** edited for the sheet, with one new (`testModeSheetExplainsWithoutSwitching`), but not run on this Mac: its test runner hangs. They need a run in CI. The unit tests in `MercuriusTests` were run inside the app.
 
 **Order**
@@ -250,6 +250,21 @@ After Phase 1 the app is a mix: white colours on old layouts, with Daily Debate 
 > **Stop here.** Show the founder Phases 1 and 2 beside the kit's pictures and wait for the OK.
 
 ### Phase 3. Mascots and handoffs (screens 06 to 13, 17, 20)
+
+**Built.** All eight steps. How the figures and scenes work is in `docs/merc-motion/HANDOFFS.md`. Different from the text below, or from the kit:
+
+- **Spoken lines stay readable.** The kit takes a line away as its last word lands. Ours is whole for at least 0.4 seconds, and nobody winds up until it has gone. For that the words come a little closer together, and three scenes are longer: Luna's by 0.26 seconds, Mina's by 0.25, Merc's return by 0.1.
+- **Leaps are lower**, so no head goes behind the Dynamic Island or off the top.
+- **A thin light edge** goes round whoever stands in a flood of their own colour. Without it Merc's, Luna's and Mina's hands disappeared.
+- **Skip is in every full scene**, a white pill at the top right. The kit draws none. It stays until the scene leaves, so for its last moment it lies over the page's own buttons.
+- **The star that becomes the moon** turns yellow and shrinks into it, so the two are never seen one over the other.
+- **Beside a reply** on the white iPhone page Mars and Luna are 68 points tall and Merc 48. The kit has 69 and 35, but under 44 points only his face shows.
+- **Words.** Mina's line is Q6's. The title for Merc's return is the mode's own name, "Guide me first" or "Answer first", not "Socratic".
+- **Start before the server has answered** shows a small spinner in the button, and the chat opens when the answer is there.
+- **Help lines win.** If a crisis reply comes in while a switch waits for the server, the scene ends, the lines show, and the student stays in that chat.
+- **Words typed while a switch waits** go along to the new chat. Before, they were deleted.
+- These last two changes are for the white iPhone page only. The night look and the Mac still do as before. The same repair there needs the founder's yes.
+- **UI tests:** edited, with one new file (`HandoffUITests`). They compile but have not been run on this Mac. They need a run in CI.
 
 **What exists.** The jointed Merc is `DS/MercMotion/MercRig.swift`. First Light already has what we need: one clock, one end, and a pure function that draws any moment. Copy its shape.
 
@@ -558,7 +573,7 @@ These use `surface` on `background` with no border. On the dark page the two col
 
 ## 7. Snapshots the founder must re-record
 
-All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 6 restyles the quiz sheet, so record its four after that.
+All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 3 adds none to the list. Phase 6 restyles the quiz sheet, so record its four after that.
 
 - Logo (3): `testBrandLogoFullLightMode`, `testBrandLogoFullDarkMode`, `testBrandLogoMark`
 - Merc (1): `testMercAllStates`
@@ -585,10 +600,10 @@ Work goes on with the recommended answer. Each one is small to change later.
 | Q1 | May Increase Contrast use slightly darker colours than the kit for Mars, Luna, Mina, correct and error? | **Yes.** It keeps the app's 7:1 rule. The normal look does not change | Phase 1 |
 | Q2 | May answer rows and white buttons have a grey edge (`8F8F8F`) in place of the pale hairline? | **Yes.** Your 3:1 rule asks for it. It looks a little heavier than the pictures. Plain cards keep the hairline | Phase 1 |
 | Q3 | With coaching on, should the mode sheet also list Debate and Discussion? | **No.** Keep today's rule: New chat starts them. The handoff plays from there too | Phase 2 |
-| Q4 | The kit writes a full scene for the return to Merc, but leaves him out of the "first time" list. Does he get one? | **Yes, once.** His line and Start button have no other use | Phase 3 |
-| Q5 | A handoff needs two hosts. What happens the first time a student picks Guide me first, when Merc is already there? | **Keep today's explanation sheet, in white, once.** No scene | Phase 2 |
-| Q6 | "Let's ask Mina. She checks every source." Nobody checks every source, and this app teaches students to notice that. Change it? | **Yes:** "Let's ask Mina. She asks who says so." We use the kit's line until you say so | Phase 3 |
-| Q7 | Students who already saw the Debate or Discussion explanation will only ever get the short scene, because you asked for the same store. Is that right? | **Yes.** It follows your instruction. A new flag would show everyone the full scene once | Phase 3 |
+| Q4 | The kit writes a full scene for the return to Merc, but leaves him out of the "first time" list. Does he get one? | **Yes, once.** His line and Start button have no other use. *Founder: yes. Built* | Phase 3 |
+| Q5 | A handoff needs two hosts. What happens the first time a student picks Guide me first, when Merc is already there? | **Keep today's explanation sheet, in white, once.** No scene. *Built so* | Phase 2 |
+| Q6 | "Let's ask Mina. She checks every source." Nobody checks every source, and this app teaches students to notice that. Change it? | **Yes:** "Let's ask Mina. She asks who says so." *Founder: yes. Built* | Phase 3 |
+| Q7 | Students who already saw the Debate or Discussion explanation will only ever get the short scene, because you asked for the same store. Is that right? | **Yes.** It follows your instruction. A new flag would show everyone the full scene once. *Built so* | Phase 3 |
 | Q8 | Does the violet opening (01) replace the loading screen on every cold start? | **Yes,** inside the same 1.2 seconds, with the tip kept. Not on the first launch, from a link or reminder, or with Reduce Motion or VoiceOver | Phase 6 |
 | Q9 | Should the lesson and Daily Debate share pictures stay dark? | **Yes.** They are pictures, not screens, and they match what students have already shared | Phase 1 |
 | Q10 | On white, the iPhone's Daily Debate will stop matching the website's dark face-off. You asked for a match before. Is white right? | **Yes.** The kit draws it white. The website and the Mac stay dark | Phase 6 |

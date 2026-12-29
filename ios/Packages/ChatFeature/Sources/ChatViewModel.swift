@@ -275,7 +275,7 @@ public final class ChatViewModel {
     }
 
     /// Help lines on the page, or the chat is closed for age.
-    private var isQuiet: Bool { MercChatSnapshot.isQuiet(displayedMessages) || isClosedForAge }
+    var isQuiet: Bool { MercChatSnapshot.isQuiet(displayedMessages) || isClosedForAge }
 
     /// Whose name this chat's own words say (`ChatCast.host`).
     var host: CastMember {
@@ -336,7 +336,15 @@ public final class ChatViewModel {
     static let deltaFlushInterval: Duration = .milliseconds(70)
     /// The active conversation id. Public read so the curriculum lesson view can
     /// record it for resume; only the view model mutates it.
-    public private(set) var conversationId: UUID?
+    public private(set) var conversationId: UUID? {
+        didSet {
+            if remembersOpenThread, conversationId != oldValue { store?.openConversationId = conversationId }
+        }
+    }
+    /// The iPhone's main chat: the app reopens the thread that was open, not
+    /// the one written in last (they differ after a change of mode). Never a
+    /// lesson's thread.
+    @ObservationIgnored private let remembersOpenThread: Bool
 
     /// The clock a daily limit's reset time is read on ("Try again after
     /// 8:00 PM"). The device's own; tests pin it.
@@ -357,7 +365,8 @@ public final class ChatViewModel {
         sessionIdentity: SessionIdentity,
         store: ChatStore? = nil,
         streakStore: StreakStore? = nil,
-        achievementStore: AchievementStore? = nil
+        achievementStore: AchievementStore? = nil,
+        remembersOpenThread: Bool = false
     ) {
         self.init(
             chatClient: apiClient,
@@ -368,7 +377,8 @@ public final class ChatViewModel {
             reporting: apiClient,
             streakStore: streakStore,
             achievementStore: achievementStore,
-            serverModes: .shared
+            serverModes: .shared,
+            remembersOpenThread: remembersOpenThread
         )
     }
 
@@ -385,8 +395,10 @@ public final class ChatViewModel {
         streakStore: StreakStore? = nil,
         achievementStore: AchievementStore? = nil,
         serverModes: ServerSessionModes? = nil,
-        hydrateOnInit: Bool = true
+        hydrateOnInit: Bool = true,
+        remembersOpenThread: Bool = false
     ) {
+        self.remembersOpenThread = remembersOpenThread
         self.chatClient = chatClient
         self.modeClient = modeClient
         self.sessionIdProvider = sessionIdProvider
@@ -411,13 +423,18 @@ public final class ChatViewModel {
     /// mode (the one the student last switched to, maybe in a thread that
     /// isn't the latest), so the first free-chat turn moves it to this
     /// thread's first (`alignServerMode`).
+    ///
+    /// With `remembersOpenThread` it is the thread that was open, while it
+    /// is still there: a Debate opened again and not yet written in isn't the
+    /// latest.
     private func hydrateFromStore() {
         guard let store else { return }
         modeAdoptedFromStore = true
-        if let existingId = store.latestConversationId(),
-           let convo = store.loadConversation(conversationId: existingId),
+        let open = remembersOpenThread ? store.openConversationId.flatMap { store.loadConversation(conversationId: $0) } : nil
+        if let convo = open.flatMap({ ChatMode(rawValue: $0.mode) == nil ? nil : $0 })
+            ?? store.latestConversationId().flatMap({ store.loadConversation(conversationId: $0) }),
            let parsed = ChatMode(rawValue: convo.mode) {
-            conversationId = existingId
+            conversationId = convo.id
             currentMode = parsed
             messages = convo.messages.compactMap(Self.hydratedMessage)
             adoptCoachState(of: convo)
@@ -976,10 +993,12 @@ public final class ChatViewModel {
     /// flips in place: no reply is rerun and nothing else changes. From
     /// Debate or Discussion it opens the latest thread of that style, or a
     /// new one: a thread is never given another style just by being opened.
+    ///
+    /// `isInUse`: see `switchMode`.
     @discardableResult
-    public func setTutoring(_ style: TutoringStyle) async -> Bool {
+    public func setTutoring(_ style: TutoringStyle, isInUse: Bool = false) async -> Bool {
         guard coachEnabled, modeSwitchInFlight == nil, !isReplying else { return false }
-        guard currentMode == .socratic else { return await switchMode(to: .socratic, style: style) }
+        guard currentMode == .socratic else { return await switchMode(to: .socratic, style: style, isInUse: isInUse) }
         recordTutoring(style)
         return true
     }
@@ -2302,18 +2321,20 @@ public final class ChatViewModel {
     /// shouldn't be disturbed by starting a new chat. The new record is
     /// always tagged with `currentMode` so the "every conversation is
     /// mode-locked" invariant holds.
-    public func startNewConversation() {
+    public func startNewConversation() { startNewConversation(keepsWords: false, keepsPhoto: false) }
+
+    private func startNewConversation(keepsWords: Bool, keepsPhoto: Bool) {
         endCommit(.abandoned)
         streamingTask?.cancel()
         streamingTask = nil
         discardPendingDelta()
         let hadMessages = !messages.isEmpty
         messages = []
-        draft = ""
+        if !keepsWords { draft = "" }
         // The photo is part of the composer too, and after "Delete my data"
         // it's the erased learner's. Also abandons one still being prepared,
         // and clears `photoLimitNotice`.
-        clearAttachment()
+        if !keepsPhoto { clearAttachment() }
         phase = .idle
         lastRequest = nil
         adoptCoachState(of: nil)
@@ -2421,10 +2442,17 @@ public final class ChatViewModel {
 
     /// A new chat in `mode`, from whichever is open. A switch the server
     /// refuses leaves this chat as it is and says why (`modeSwitchError`).
-    public func startNewConversation(in mode: ChatMode) async {
-        if mode != currentMode { guard await switchMode(to: mode) else { return } }
+    ///
+    /// `isInUse`: see `switchMode`.
+    @discardableResult
+    public func startNewConversation(in mode: ChatMode, isInUse: Bool = false) async -> Bool {
+        let words = draft, photo = attachmentGeneration
+        if mode != currentMode { guard await switchMode(to: mode, style: nil, isInUse: isInUse) else { return false } }
+        // Written or attached since the tap: it is for the new chat.
+        let keepsWords = isInUse && draft != words, keepsPhoto = isInUse && attachmentGeneration != photo
         // The switch opens the latest chat of that mode; this one is new.
-        startNewConversation()
+        startNewConversation(keepsWords: keepsWords, keepsPhoto: keepsPhoto)
+        return true
     }
 
     /// Lightweight read of the saved conversation list, used by the
@@ -2460,14 +2488,19 @@ public final class ChatViewModel {
     /// the UI typically just reads `modeSwitchError` instead.
     public private(set) var modeSwitchError: String?
 
+    ///
+    /// `isInUse`: the chat stays in use while the server answers (the white
+    /// iPhone, `HandoffController`). If help lines came into it meanwhile the
+    /// student stays with them, whatever they had picked before: that is
+    /// false too, without an error.
     @discardableResult
-    public func switchMode(to mode: ChatMode) async -> Bool {
-        await switchMode(to: mode, style: nil)
+    public func switchMode(to mode: ChatMode, isInUse: Bool = false) async -> Bool {
+        await switchMode(to: mode, style: nil, isInUse: isInUse)
     }
 
     /// `style` picks between ordinary threads (`setTutoring`).
-    private func switchMode(to mode: ChatMode, style: TutoringStyle?) async -> Bool {
-        let succeeded = await _serverSyncMode(to: mode)
+    private func switchMode(to mode: ChatMode, style: TutoringStyle?, isInUse: Bool) async -> Bool {
+        let succeeded = await _serverSyncMode(to: mode, staysWithHelp: isInUse && !isQuiet)
         if succeeded {
             // Abandon any in-flight reply before swapping (mirrors
             // `openConversation`): a stream finishing into a conversation
@@ -2491,9 +2524,9 @@ public final class ChatViewModel {
     /// updates `currentMode` / `modeSwitchError` /
     /// `modeSwitchInFlight`. Does NOT touch `conversationId` or
     /// `messages`; the caller decides whether to swap the active
-    /// thread.
+    /// thread. `staysWithHelp`: not if help lines came into this one.
     @discardableResult
-    private func _serverSyncMode(to mode: ChatMode) async -> Bool {
+    private func _serverSyncMode(to mode: ChatMode, staysWithHelp: Bool = false) async -> Bool {
         guard mode != currentMode else { return true }
         guard !isClosedForAge else { return false }
         guard modeSwitchInFlight == nil else {
@@ -2519,6 +2552,12 @@ public final class ChatViewModel {
 
         do {
             let result = try await modeClient.changeMode(to: mode, sessionId: sessionId)
+            if staysWithHelp, isQuiet {
+                if let parsed = ChatMode(rawValue: result.mode) { serverModes.record(parsed, for: sessionId) }
+                modeSwitchInFlight = nil
+                startServerModeSync(sessionId: sessionId)
+                return false
+            }
             if let parsed = ChatMode(rawValue: result.mode) {
                 currentMode = parsed
                 serverModes.record(parsed, for: sessionId)
@@ -2567,6 +2606,17 @@ public final class ChatViewModel {
         return store?.latestConversationId(in: mode) { tutoring, messageCount in
             TutoringStyle.ofThread(tutoring: tutoring, messageCount: messageCount, newChat: newChat) == style
         }
+    }
+
+    /// Who has the thread that a change to `mode` opens, and whether it holds
+    /// help lines: known before the change is asked for. Nil: a new thread.
+    func threadToOpen(in mode: ChatMode, style: TutoringStyle?) -> (host: CastMember, isQuiet: Bool)? {
+        guard let id = latestConversationId(in: mode, style: style),
+              let convo = store?.loadConversation(conversationId: id) else { return nil }
+        let messages = convo.messages.compactMap(Self.hydratedMessage)
+        guard !messages.isEmpty else { return nil }
+        let isQuiet = MercChatSnapshot.isQuiet(messages)
+        return (ChatCast.host(of: mode.castTask, in: messages, isQuiet: isQuiet), isQuiet)
     }
 
     /// Apply an already-fetched conversation: update id + hydrate

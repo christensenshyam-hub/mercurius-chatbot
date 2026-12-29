@@ -54,6 +54,53 @@ struct MercSizeTests {
         #expect(try abs(visible([.cardReady(onScreen: true), .cardClosed, .firstTryCorrect], after: 2.5) - 60) < 0.01)
     }
 
+    /// White iPhone page. His part never changes his size there, so a reply
+    /// that is thought about, written and done has him as tall throughout.
+    @Test("Beside a reply on white he has one size whatever he does, and his own size at a card", arguments: [false, true])
+    func steady(_ still: Bool) throws {
+        let page: [MercSpot: CGRect] = [.home: CGRect(x: 14, y: 200, width: 36, height: 60), .besideCard: CGRect(x: 30, y: 300, width: 44, height: 82)]
+        func visible(_ events: [MercEvent], after: TimeInterval = 0.4) throws -> Double {
+            try figure(events, page, fits: [.home: .steady, .panel: .steady], after: after, reduceMotion: still).visible
+        }
+        let size = Double(MercSpec.besideReply(.merc))
+        // Over the 44 under which he is only a face, and over the kit's 35.
+        #expect(size == 48)
+        for events: [MercEvent] in [[.firstTokenWait], [.streaming(tick: 1)], [.streaming(tick: 1), .streamEnded], [.streaming(tick: 1), .streamEnded, .firstTryCorrect]] {
+            for after in [0.1, 0.3, 0.5, 1, 3] { #expect(try abs(visible(events, after: after) - size) < 0.01, "\(events) \(after)") }
+        }
+        #expect(try abs(visible([.cardReady(onScreen: true)], after: 1) - 60) < 0.01)
+        let low = try figure([.streaming(tick: 1)], [.home: CGRect(x: 14, y: 200, width: 36, height: 45)], fits: [.home: .steady])
+        #expect(abs(low.visible - 45) < 0.01)
+    }
+
+    @Test("Mina, Mars and Luna are 66 to 70 beside a reply on white, waiting or speaking, and whole under the top of the page",
+          arguments: [CastMember.mina, .mars, .luna])
+    func tall(_ member: CastMember) throws {
+        #expect((66...70).contains(MercSpec.besideReply(member)))
+        var turn = CastTurn()
+        (turn.member, turn.at) = (member, 0)
+        /// `over`: how far his soles are under the top of the window.
+        func height(_ event: MercEvent, over: Double) throws -> Double {
+            var state = MercMotionState(now: 0)
+            _ = state.apply(event, MercContext(now: 0))
+            let performer = MercPerformer(), feet = 40 + over
+            let map = MercStageMap(bounds: CGRect(x: 0, y: 0, width: 400, height: 800), window: CGRect(x: 0, y: 40, width: 400, height: 600),
+                                   rects: [.home: CGRect(x: 20, y: feet - 70, width: 52, height: 70)], fits: [.home: .steady])
+            var last: CastFigure?
+            for i in 0..<60 {
+                last = performer.frame(state, cast: turn, map: map, now: Double(i) / 60, reduceMotion: false, lowPower: false, byHand: false).cast.first
+            }
+            let f = try #require(last)
+            #expect(f.feet == feet && f.x == 46)
+            return f.height
+        }
+        for event in [MercEvent.firstTokenWait, .streaming(tick: 1)] {
+            #expect(try abs(height(event, over: 200) - 68) < 0.1)
+            // Between Merc's size and theirs: his would fit, theirs is cut to fit.
+            #expect(try height(event, over: 58) <= 57.1)
+        }
+    }
+
     @Test("In a lower place he is as tall as the room, and never taller than his part")
     func fallback() throws {
         for room in [CGFloat(20), 40, 52, 56, 90] {

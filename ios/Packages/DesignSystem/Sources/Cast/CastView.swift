@@ -159,10 +159,10 @@ public struct CastBadge: View {
                     MarsArt.draw(pen, height: size * 1.68, pose: .still)
                 case .sol:
                     pen.move(size * 0.5, size * 0.5)
-                    SolArt.draw(pen, height: size * 0.92, pose: .still, glow: 0)
+                    SolArt.draw(pen, height: size * 0.92, pose: .still, glow: 0, isOnWhite: look == .white)
                 case .luna:
                     pen.move(size * 0.46, size * 1.66)
-                    LunaArt.draw(pen, height: size * 1.66, pose: .still)
+                    LunaArt.draw(pen, height: size * 1.66, pose: .still, isOnWhite: look == .white)
                 }
             }
             .frame(width: size, height: size)
@@ -200,20 +200,10 @@ struct CastFigureView: View, Equatable {
         Canvas { context, _ in
             var pen = CastPen(context)
             pen.move(side / 2 + h * figure.moment.shift.width, h * (1 + Self.reach) + h * figure.moment.shift.height)
-            let pose = figure.moment.pose
-            if pose.hop != 0 { pen.move(0, -h * pose.hop / 280) }
-            if pose.lean != 0 { pen.turn(pose.lean) }
-            if pose.squash != 0 { pen.scale(1 + pose.squash, 1 - pose.squash) }
-            switch figure.member {
-            case .merc: break
-            case .mina: MinaArt.draw(pen, height: h, pose: pose)
-            case .mars: MarsArt.draw(pen, height: h, pose: pose)
-            case .luna: LunaArt.draw(pen, height: h, pose: pose)
-            case .sol:
+            pen.cast(figure.member, height: h, pose: figure.moment.pose, glow: look == .white ? 0 : 0.7, isOnWhite: look == .white)
+            if figure.member == .sol, let s = figure.moment.spark {
                 pen.move(0, -h / 2)
-                // The light round him only shows in the dark.
-                SolArt.draw(pen, height: h, pose: pose, glow: look == .white ? 0 : 0.7)
-                if let s = figure.moment.spark { pen.star(h * s.x, h * s.y, h * s.size, 0xFFE58E, turned: s.turn) }
+                pen.star(h * s.x, h * s.y, h * s.size, 0xFFE58E, turned: s.turn)
             }
         }
         .frame(width: side, height: side)
@@ -222,4 +212,35 @@ struct CastFigureView: View, Equatable {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
+
+extension CastPen {
+    /// Draws any of the four with their soles at the pen's origin, and all the
+    /// pose does to them. `glow`: the light round Sol, which only shows in the
+    /// dark. `isOnWhite`: on the white page, or in a scene that starts there.
+    func cast(_ member: CastMember, height h: Double, pose: CastPose, glow: Double = 0, isOnWhite: Bool) {
+        var pen = self
+        if pose.hop != 0 { pen.move(0, -h * pose.hop / 280) }
+        if pose.lean != 0 { pen.turn(pose.lean) }
+        if pose.squash != 0 { pen.scale(1 + pose.squash, 1 - pose.squash) }
+        switch member {
+        case .merc: break
+        case .mina: MinaArt.draw(pen, height: h, pose: pose)
+        case .mars: MarsArt.draw(pen, height: h, pose: pose)
+        case .luna: LunaArt.draw(pen, height: h, pose: pose, isOnWhite: isOnWhite)
+        case .sol:
+            pen.move(0, -h / 2)
+            SolArt.draw(pen, height: h, pose: pose, glow: glow, isOnWhite: isOnWhite)
+        }
+    }
+}
+
+/// A thin light edge round someone who stands on a flood of their own colour:
+/// Luna's arms are the sky's blue and Merc's are his violet, and their hands
+/// came loose. `HandoffPaint` draws it, as a shadow of the whole figure.
+enum CastRim {
+    /// `strength`: 0 to 1.
+    static func color(_ strength: Double) -> Color { .white.opacity(0.75 * strength) }
+    /// How soft, for a figure this tall on the page.
+    static func radius(height: Double) -> Double { height * 0.011 }
 }

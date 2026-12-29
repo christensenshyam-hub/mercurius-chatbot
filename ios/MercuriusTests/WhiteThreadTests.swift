@@ -68,6 +68,21 @@ struct WhiteThreadTests {
 
     // MARK: The host's line
 
+    @Test("On white the taller ones have a wider place beside a reply; at night everybody's is Merc's")
+    func places() {
+        func start(_ speaker: CastMember, _ look: BrandLook) -> CGFloat {
+            func width(_ view: some View) -> CGFloat {
+                UIHostingController(rootView: view.fixedSize().brandLook(look)).sizeThatFits(in: CGSize(width: 400, height: 400)).width
+            }
+            let name = look == .white ? AnyView(CastLabel(speaker)) : AnyView(Text(speaker.name).font(BrandFont.caption.weight(.semibold)))
+            return width(MercLine(speaker: speaker)) - width(name)
+        }
+        for member in [CastMember.merc, .mina, .mars, .luna] {
+            #expect(abs(start(member, .night) - 36 - BrandSpacing.sm) < 1.1, "\(member) at night")
+            #expect(abs(start(member, .white) - (member == .merc ? 36 : 52) - BrandSpacing.sm - BrandSpacing.xs) < 1.1, "\(member) on white")
+        }
+    }
+
     @Test("The name over a reply is in its speaker's colour on white, whoever hosts the page, and grey at night")
     func hostLine() throws {
         for (speaker, ink) in [(CastMember.merc, UInt32(0x6D3BE8)), (.mars, 0xCF1F43), (.luna, 0x4F63CC)] {

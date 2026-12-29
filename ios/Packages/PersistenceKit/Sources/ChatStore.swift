@@ -130,6 +130,11 @@ extension StoredConversation {
 /// `ModelContext` is also main-actor-isolated on iOS 17.
 @MainActor
 public protocol ChatStore: AnyObject {
+    /// The thread the student had open last, for `ChatViewModel` to open again
+    /// after the app was closed. It goes with the thread it names (`delete`,
+    /// `deleteAll`) and never changes an `updatedAt`.
+    var openConversationId: UUID? { get set }
+
     /// Most recently updated conversation across every mode. Used by
     /// `ChatViewModel` on first launch to land on whatever the user
     /// was last working on.
@@ -195,4 +200,12 @@ public protocol ChatStore: AnyObject {
     /// Record a thread's tutoring style (`ConversationRecord.tutoring`).
     /// A no-op on an unknown id.
     func setTutoring(_ tutoring: String?, for conversationId: UUID)
+}
+
+public extension ChatStore {
+    /// A store that doesn't remember it opens the latest thread.
+    var openConversationId: UUID? {
+        get { nil }
+        set {}
+    }
 }

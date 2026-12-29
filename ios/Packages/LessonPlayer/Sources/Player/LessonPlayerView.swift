@@ -12,7 +12,11 @@ public struct LessonPlayerView: View {
     /// The header's progress, which moves when the incoming step starts.
     @State private var shownProgress: Int
     @State private var leaveTask: Task<Void, Never>?
+    @State private var handoff: PlayerHandoff
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var brandLook
     @Environment(\.scenePhase) private var scenePhase
     @AccessibilityFocusState private var headingFocused: Bool
 
@@ -20,6 +24,7 @@ public struct LessonPlayerView: View {
         _model = State(initialValue: model)
         _transition = State(initialValue: StepTransition(stepId: model.step.id))
         _shownProgress = State(initialValue: model.machine.requiredProgress.done)
+        _handoff = State(initialValue: PlayerHandoff(book: model.handoffs))
     }
 
     /// A screen like the SE's: Mina's row takes one line there, or it pushes
@@ -32,7 +37,38 @@ public struct LessonPlayerView: View {
         model.content.step(id: transition.displayedStepId) ?? model.step
     }
 
+    /// The step on screen is fading out, or gone.
+    private var isLeaving: Bool { transition.phase == .leaving && !handoff.keepsOldStep }
+
+    private var reader: PlayerHandoff.Reader {
+        .init(voiceOver: voiceOver, reduceMotion: reduceMotion, hasHugeText: dynamicTypeSize.isAccessibilitySize, isWhite: brandLook == .white)
+    }
+
+    /// Where the student is in their answering.
+    private struct Place: Equatable {
+        let stepId: String
+        let phase: StepPhase
+    }
+
     public var body: some View {
+        page
+            .overlay { PlayerHandoffLayer(handoff: handoff, isShort: false) }
+            .environment(\.playerHandoff, handoff)
+            .onChange(of: reader, initial: true) { _, reader in handoff.reader = reader }
+            .onChange(of: handoff.run?.hasBegun == true) { _, begun in
+                if begun { handoff.hasBegun() }
+            }
+            .onChange(of: model.showsCrisisSupport) { _, shows in
+                if shows { handoff.end() }
+            }
+            .onChange(of: Place(stepId: model.step.id, phase: model.record.phase)) { before, now in
+                // Answered while a short one plays: the result has the page.
+                if before.stepId == now.stepId { handoff.end() }
+            }
+            .onDisappear { handoff.end() }
+    }
+
+    private var page: some View {
         VStack(spacing: 0) {
             PlayerHeader(
                 title: model.content.title,
@@ -41,15 +77,15 @@ public struct LessonPlayerView: View {
             )
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                    VStack(alignment: .leading, spacing: LessonColumn.spacing) {
                         Color.clear.frame(height: 0).id("top")
                         let step = shownStep
                         StepBody(model: model, step: step, record: model.machine.attempt.record(step.id),
                                  headingFocused: $headingFocused,
                                  scrollToFeedback: { scrollToFeedback(proxy) },
                                  scrollToHint: { scrollToHint(proxy) })
-                            .opacity(transition.phase == .leaving ? 0 : 1)
-                            .offset(x: transition.phase == .leaving ? StepMotion.leaveOffset(reduceMotion) : 0)
+                            .opacity(isLeaving || handoff.hidesStep ? 0 : 1)
+                            .offset(x: isLeaving ? StepMotion.leaveOffset(reduceMotion) : 0)
                             // The outgoing step's controls would act on the
                             // model's new step.
                             .allowsHitTesting(transition.phase == .shown)
@@ -61,13 +97,17 @@ public struct LessonPlayerView: View {
                             .transition(StepMotion.insertion(reduceMotion))
                         Color.clear.frame(height: 1).id("bottom")
                     }
-                    .frame(maxWidth: 640, alignment: .leading)
-                    .padding(.horizontal, BrandSpacing.lg)
-                    .padding(.vertical, BrandSpacing.lg)
+                    .frame(maxWidth: LessonColumn.width, alignment: .leading)
+                    .padding(.horizontal, LessonColumn.margin)
+                    .padding(.vertical, LessonColumn.margin)
                     .frame(maxWidth: .infinity)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .overlay { PlayerHandoffLayer(handoff: handoff, isShort: true) }
                 .onChange(of: model.step.id) { _, id in stepChanged(to: id, proxy: proxy) }
+                .onChange(of: handoff.keepsOldStep) { _, keeps in
+                    if !keeps { finishLeave(generation: transition.generation, proxy: proxy, isCovered: handoff.run != nil) }
+                }
                 .onChange(of: model.revealRevision) { _, _ in
                     if let text = model.announcement {
                         AccessibilityNotification.Announcement(text).post()
@@ -93,7 +133,10 @@ public struct LessonPlayerView: View {
                 .ignoresSafeArea()
         }
         .background(BrandColor.background.ignoresSafeArea())
-        .onChange(of: transition.displayedStepId) { _, _ in headingFocused = true }
+        .onChange(of: transition.displayedStepId) { _, _ in
+            headingFocused = true
+            handoff.run?.pageIsReady()
+        }
         .onChange(of: model.machine.requiredProgress.done) { _, done in
             // Progress that moves without a step change shows at once.
             if transition.phase == .shown, transition.displayedStepId == model.step.id { shownProgress = done }
@@ -127,6 +170,8 @@ public struct LessonPlayerView: View {
     // MARK: Step change
 
     private func stepChanged(to id: String, proxy: ScrollViewProxy) {
+        handoff.end()
+        if PlayerCast.entrances[model.content.lessonId] == id { handoff.bringMina(isQuiet: model.broughtUpSupport) }
         var next = transition
         switch next.stepChanged(to: id) {
         case .none:
@@ -134,6 +179,8 @@ public struct LessonPlayerView: View {
         case .startLeaving(let generation):
             withAnimation(StepMotion.leave(reduceMotion)) { transition = next }
             leaveTask?.cancel()
+            // The colour is what takes the old one away.
+            guard !handoff.keepsOldStep else { break }
             leaveTask = Task { @MainActor in
                 try? await Task.sleep(for: .seconds(StepMotion.leaveDuration(reduceMotion)))
                 guard !Task.isCancelled else { return }
@@ -147,14 +194,13 @@ public struct LessonPlayerView: View {
 
     /// The outgoing step is fully gone: reset the scroll while nothing is
     /// visible, then insert the incoming step and move the progress with it.
-    private func finishLeave(generation: Int, proxy: ScrollViewProxy) {
+    /// `isCovered`: nobody sees it come, so it is simply there.
+    private func finishLeave(generation: Int, proxy: ScrollViewProxy, isCovered: Bool = false) {
         var next = transition
         guard next.leaveFinished(generation: generation) != nil else { return }
         proxy.scrollTo("top", anchor: .top)
-        withAnimation(StepMotion.enter(reduceMotion)) {
-            transition = next
-            shownProgress = model.machine.requiredProgress.done
-        }
+        withAnimation(isCovered ? nil : StepMotion.enter(reduceMotion)) { transition = next }
+        withAnimation(StepMotion.enter(reduceMotion)) { shownProgress = model.machine.requiredProgress.done }
     }
 }
 

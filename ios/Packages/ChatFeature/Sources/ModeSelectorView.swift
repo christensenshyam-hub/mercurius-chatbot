@@ -5,7 +5,8 @@ import NetworkingKit
 /// The chat header's title: this chat's mode, and what changes it. On white
 /// that is a pill with a sheet (`ModeSheet`); in the night look, a menu.
 /// Choosing a mode for the first time shows an explainer sheet; after that
-/// it switches directly.
+/// it switches directly. On white Mars and Luna come in instead of the sheet
+/// (`HandoffController`), which can still be read from the mode sheet.
 ///
 /// "Answer first" and "Guide me first" are both the server's `socratic`
 /// mode: choosing one flips an ordinary thread's style in place
@@ -19,6 +20,8 @@ struct ModeSelectorView: View {
     var isExplaining: Binding<Bool> = .constant(false)
     /// Each change closes them (`ChatView.dismissSheetsToken`).
     var dismissSheetsToken = 0
+    /// White iPhone: who hands over when the mode changes.
+    var handoff: HandoffController?
 
     #if os(iOS)
     @Environment(\.brandLook) private var look
@@ -101,6 +104,13 @@ struct ModeSelectorView: View {
         Self.selected(mode: model.currentMode, answersFirst: model.answersFirst, coach: coach)
     }
 
+    /// What the title says: the chat's mode, or for a moment the one being
+    /// left (`HandoffController.page`).
+    private var shownSelection: Choice {
+        guard let page = handoff?.page else { return selection }
+        return Self.selected(mode: page.mode, answersFirst: page.answersFirst, coach: coach)
+    }
+
     private var isSwitching: Bool { model.modeSwitchInFlight != nil }
 
     var body: some View {
@@ -112,9 +122,9 @@ struct ModeSelectorView: View {
             // at AX1; a long press shows it large.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityShowsLargeContentViewer {
-                Text(selection.title)
+                Text(shownSelection.title)
             }
-            .accessibilityLabel(Self.menuTitle(for: selection))
+            .accessibilityLabel(Self.menuTitle(for: shownSelection))
             .accessibilityHint("Shows the ways to chat")
             .accessibilityIdentifier(Self.menuIdentifier)
             .brandPrompts {
@@ -167,7 +177,7 @@ struct ModeSelectorView: View {
             ModeDescriptionSheet(description: description, isRereading: isRereading) {
                 // Runs once the sheet is acknowledged and the mode is
                 // marked seen.
-                if !isRereading { continueIntoMode(description) }
+                if !isRereading { continueInto(Self.choice(for: description.mode)) }
             }
         }
     }
@@ -189,8 +199,8 @@ struct ModeSelectorView: View {
         let ink = isSwitching || isReplying ? BrandColor.textSecondary : BrandColor.text
         return Button { sheet = .modes } label: {
             HStack(spacing: BrandSpacing.sm) {
-                if showsFace { CastBadge(model.host, size: 32) }
-                Text(selection.title)
+                if showsFace { CastBadge(handoff?.page?.host ?? model.host, size: 32) }
+                Text(shownSelection.title)
                     .brandType(.button)
                     .foregroundStyle(ink)
                     .lineLimit(1)
@@ -264,42 +274,61 @@ struct ModeSelectorView: View {
         case .answerFirst:
             // The default: no explainer.
             sheet = nil
-            Task { await model.setTutoring(.answerFirst) }
+            continueInto(.answerFirst)
         case .guideFirst, .debate, .discussion:
-            if let description = ModeSheetRow.explanation(of: choice, coach: coach) { explainThen(description) }
+            if let description = ModeSheetRow.explanation(of: choice, coach: coach) { explain(description, then: choice) }
         }
     }
 
     /// The explainer the first time, straight to the mode after that. The
     /// request doesn't wait for the sheet to close.
-    private func explainThen(_ description: ModeDescription) {
-        if ModeDescriptionStore.hasSeen(description.mode) {
+    private func explain(_ description: ModeDescription, then choice: Choice) {
+        if ModeDescriptionStore.hasSeen(description.mode)
+            || handoff?.introduces(Self.goal(choice, coach: coach), from: model) == true {
             sheet = nil
-            continueIntoMode(description)
+            continueInto(choice)
         } else {
             sheet = .explanation(description, isRereading: false)
         }
     }
 
-    private func continueIntoMode(_ description: ModeDescription) {
-        Task {
-            if description == .guideMeFirst {
-                await model.setTutoring(.guideFirst)
-            } else {
-                await model.switchMode(to: description.mode)
+    /// The one a mode's explanation leads to.
+    private static func choice(for mode: ChatMode) -> Choice { selected(mode: mode, answersFirst: false, coach: false) }
+
+    /// Between "Answer first" and "Guide me first" only the thread's style
+    /// changes (`ChatViewModel.setTutoring`), which there is with coaching on.
+    static func goal(_ choice: Choice, coach: Bool) -> HandoffController.Goal {
+        let style: TutoringStyle? = switch choice {
+        case .answerFirst: .answerFirst
+        case .guideFirst where coach: .guideFirst
+        case .guideFirst, .debate, .discussion: nil
+        }
+        return .init(mode: choice.mode, style: style)
+    }
+
+    private func continueInto(_ choice: Choice) {
+        let goal = Self.goal(choice, coach: coach)
+        // The same host goes on: nobody comes or goes.
+        if let handoff, goal.mode != model.currentMode {
+            handoff.change(model, to: goal, title: choice.title)
+        } else {
+            Task {
+                if let style = goal.style { await model.setTutoring(style) } else { await model.switchMode(to: goal.mode) }
             }
         }
     }
 }
 
 /// New chat, with a choice of what to start (R2 fixes, section 9 item 4). The
-/// first Debate or Discussion shows its explainer, as in the title menu.
+/// first Debate or Discussion shows its explainer, as in the title menu, or
+/// on white whoever has it comes in.
 struct NewChatMenu: View {
     let model: ChatViewModel
     /// The explainer is up: the page behind it keeps still.
     var isExplaining: Binding<Bool> = .constant(false)
     /// Each change closes the explainer (`ChatView.dismissSheetsToken`).
     var dismissSheetsToken = 0
+    var handoff: HandoffController?
 
     @Environment(\.brandLook) private var look
     @State private var pendingDescription: ModeDescription?
@@ -312,7 +341,11 @@ struct NewChatMenu: View {
             Button(Self.question, systemImage: "text.bubble") { start(.socratic) }
             ForEach([ChatMode.debate, .discussion], id: \.self) { mode in
                 Button(mode.displayName, systemImage: mode == .debate ? "arrow.left.arrow.right" : "bubble.left.and.bubble.right") {
-                    if ModeDescriptionStore.hasSeen(mode) { start(mode) } else { pendingDescription = .description(for: mode) }
+                    if ModeDescriptionStore.hasSeen(mode) || handoff?.introduces(goal(mode), from: model) == true {
+                        start(mode)
+                    } else {
+                        pendingDescription = .description(for: mode)
+                    }
                 }
             }
         } label: {
@@ -332,7 +365,16 @@ struct NewChatMenu: View {
         }
     }
 
+    private func goal(_ mode: ChatMode) -> HandoffController.Goal { .init(mode: mode, isNewChat: true) }
+
     private func start(_ mode: ChatMode) {
-        Task { await model.startNewConversation(in: mode) }
+        if let handoff, mode != model.currentMode {
+            let answersFirst = model.coachEnabled && model.newChatTutoring == .answerFirst
+            let choice = ModeSelectorView.selected(mode: mode, answersFirst: answersFirst, coach: model.coachEnabled)
+            handoff.change(model, to: goal(mode), title: choice.title)
+        } else {
+            handoff?.interrupt()
+            Task { await model.startNewConversation(in: mode) }
+        }
     }
 }

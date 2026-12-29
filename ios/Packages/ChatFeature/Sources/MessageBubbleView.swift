@@ -269,7 +269,7 @@ struct MessageBubbleView: View {
         MercLine(speaker: message.speaker, merc: merc, hasCard: mercHasCard).padding(.top, mercRoom)
     }
 
-    private var mercRoom: CGFloat { keepsMercRoom ? MercStageSize.overReply - BrandSpacing.sm : 0 }
+    private var mercRoom: CGFloat { keepsMercRoom ? MercStageSize.overReply(message.speaker, isWhite: look == .white) : 0 }
 
     // MARK: - Pieces
 
@@ -815,10 +815,10 @@ struct MercLine: View {
     var body: some View {
         HStack(spacing: BrandSpacing.sm) {
             if let merc {
-                MercSlot(merc: merc, spot: .home, hasCard: hasCard, guards: guards) { face }
+                MercSlot(merc: merc, spot: .home, hasCard: hasCard, guards: guards, speaker: speaker) { face }
             } else {
                 // As wide as his place, so the name stays put when he goes.
-                face.frame(width: MercStageSize.home.width)
+                face.frame(width: MercStageSize.home(speaker, isWhite: look == .white).width)
             }
             name
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)

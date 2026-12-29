@@ -85,6 +85,8 @@ struct AppShellView: View {
 
     @State private var selectedTab: Tab
     @State private var chatModelHolder = LazyChatModel()
+    /// Who comes and who goes in the chat: a full scene goes over the tab bar.
+    @State private var handoff = HandoffController()
     @State private var didPresentInitialStop = false
 
     /// Drives presentation of the Chat History sheet. Set to true by
@@ -256,7 +258,8 @@ struct AppShellView: View {
                 sessionIdentity: sessionIdentity,
                 store: chatStore,
                 streakStore: streakStore,
-                achievementStore: achievementStore
+                achievementStore: achievementStore,
+                remembersOpenThread: true
             )
             // Spec R2: answer first + "Merc asks", while the switch is on.
             // New ordinary chats start with the student's explicit choice
@@ -288,7 +291,14 @@ struct AppShellView: View {
         // Night's readable indigo. The fill indigo drew the selected label
         // at 3.2:1 on its highlight.
         .tint(BrandAppearance.tint)
+        #if os(iOS)
+        .handoffCover(handoff)
+        .onChange(of: isShellCovered || isPracticing || debateTarget != nil) { _, covered in
+            if covered { handoff.interrupt() }
+        }
+        #endif
         .onChange(of: selectedTab) { oldValue, newValue in
+            handoff.interrupt()
             handleSelection(from: oldValue, to: newValue)
             recordTab(newValue)
         }
@@ -696,7 +706,8 @@ struct AppShellView: View {
             onGoHome: goHome,
             askNextStep: askGreeting,
             dismissSheetsToken: chatSheetsDismissToken,
-            isCovered: showChatHistory || showProgress
+            isCovered: showChatHistory || showProgress,
+            handoff: handoff
         )
     }
 
@@ -964,7 +975,8 @@ struct AppShellView: View {
                 // as a chat lesson's turns do.
                 LessonPlayerActivity.report(event, apiClient: apiClient, sessionIdentity: sessionIdentity,
                                             streakStore: streakStore, achievementStore: achievementStore)
-            }
+            },
+            handoffs: .init(hasMet: { ModeDescriptionStore.hasMet($0) }, markMet: { ModeDescriptionStore.markMet($0) })
         )
     }
 

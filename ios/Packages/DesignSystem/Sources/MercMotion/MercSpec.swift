@@ -45,6 +45,17 @@ public enum MercSpec {
         }
     }
 
+    /// Beside a reply on the white iPhone page (`MercFit.steady`): one size for
+    /// everything he does there, so a reply that is thought about, written and
+    /// done has him as tall throughout. The three who stand there with a shield,
+    /// a book or a star have more to show, and need more of the page for it.
+    public static func besideReply(_ member: CastMember) -> CGFloat {
+        switch member {
+        case .merc, .sol: return 48
+        case .mina, .mars, .luna: return 68
+        }
+    }
+
     /// The still drawing covers 169 of the art box's 180 units
     /// (`MercSizeTests` measures it).
     static let visibleShare: CGFloat = 169.0 / 180

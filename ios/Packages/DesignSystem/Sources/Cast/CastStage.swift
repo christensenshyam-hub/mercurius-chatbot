@@ -91,7 +91,7 @@ final class CastStage {
 
     private func figure(_ member: CastMember, _ cue: CastCue, _ scene: MercChoreography.Scene) -> CastFigure? {
         guard let stand = scene.map.stand(scene.state.place) else { return nil }
-        let art = stand.height(MercChoreography.role(scene.state.current.move, scene.state, scene.map))
+        let art = stand.height(MercChoreography.role(scene.state.current.move, scene.state, scene.map), of: member)
         let goal = Double(MercSpec.visibleHeight(art: art))
         let f = CastFigure(member: member, x: stand.x, feet: stand.feet,
                            height: stand.isFilled ? goal : actor.height(goal, now: scene.now, isStill: scene.reduceMotion),

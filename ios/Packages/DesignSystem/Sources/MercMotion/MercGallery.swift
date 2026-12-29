@@ -9,10 +9,21 @@ public struct MercGalleryView: View {
     /// First Light over the gallery: nothing about the first run is read or
     /// remembered.
     @State private var firstLight: FirstLightRun?
+    /// The white section, over this one: `HandoffGallery` has its launch
+    /// arguments.
+    @State private var showsHandoffs = HandoffGallery.Request.launch != nil
 
     public init() {}
 
     public var body: some View {
+        if showsHandoffs {
+            HandoffGallery(HandoffGallery.Request.launch) { showsHandoffs = false }
+        } else {
+            moves
+        }
+    }
+
+    private var moves: some View {
         VStack(spacing: 0) {
             header
             MercGalleryStage(model: model)
@@ -58,6 +69,9 @@ public struct MercGalleryView: View {
                 Toggle("Hide labels and effects", isOn: $model.isBare).accessibilityIdentifier("merc.gallery.bare")
                 Button("Auto-play all") { Task { await model.playAll() } }
                     .accessibilityIdentifier("merc.gallery.playAll")
+            }
+            Section("White") {
+                Button("Handoffs") { showsHandoffs = true }.accessibilityIdentifier("merc.gallery.handoffs")
             }
             Section("The six reference clips") {
                 Button("First Light") { firstLight = FirstLightRun { _ in firstLight = nil } }

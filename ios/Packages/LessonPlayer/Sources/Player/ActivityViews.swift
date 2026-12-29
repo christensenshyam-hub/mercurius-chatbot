@@ -36,6 +36,8 @@ struct ActivityStepView: View {
     /// The hint they asked for, by its number, until they answer. Hints that
     /// come by themselves after a miss are only the list.
     @State private var askedHint: Int?
+    @Environment(\.playerHandoff) private var handoff
+    @AccessibilityFocusState private var hintFocused: Bool
 
     init(model: LessonPlayerModel, step: LessonStep, activity: Activity, record: StepRecord,
          headingFocused: AccessibilityFocusState<Bool>.Binding, scrollToFeedback: @escaping () -> Void = {},
@@ -122,7 +124,7 @@ struct ActivityStepView: View {
                     .padding(.bottom, -BrandSpacing.sm)
             }
             if record.hintsShown > 0, leavingPanel == nil {
-                HintList(hints: Array(activity.hints.prefix(record.hintsShown)), animateFrom: hintsAtOpen)
+                HintList(hints: Array(activity.hints.prefix(record.hintsShown)), animateFrom: hintsAtOpen, newestFocused: $hintFocused)
                     .id(HintList.scrollID)
                     .haptic(.lightImpact, trigger: record.hintsShown) { old, new in new > old }
             }
@@ -191,9 +193,20 @@ struct ActivityStepView: View {
     // MARK: Who helps
 
     private func showHint() {
-        let before = record.hintsShown
+        let before = record.hintsShown, isHere = askedHint != nil
         model.send(.showHint)
         askedHint = before + 1
+        // Another hint while he stands there: he doesn't come in twice.
+        guard !isHere, let handoff else { return }
+        let host = PlayerCast.owner(lessonId: model.content.lessonId, step: step)
+        let plan = handoff.bringSol(beside: host, isQuiet: model.broughtUpSupport)
+        if plan == .none, handoff.reader.isWhite, handoff.reader.voiceOver { hintFocused = true }
+        #if os(iOS)
+        // The keyboard would stand in front of a scene over the whole screen.
+        if case .scene(let kind) = plan, kind != .short {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+        #endif
     }
 
     /// Sol has the page from the tap on Show a hint until the next answer.
@@ -605,15 +618,12 @@ struct HintList: View {
     let hints: [String]
     /// Hints from this index on arrived during the step and ease in.
     var animateFrom = Int.max
+    var newestFocused: AccessibilityFocusState<Bool>.Binding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             ForEach(Array(hints.enumerated()), id: \.offset) { index, hint in
-                Label(hint, systemImage: "lightbulb")
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("\(PlayerCopy.hint): \(hint)")
+                line(hint, isNewest: index == hints.count - 1)
                     .arrival(index >= animateFrom, rise: 8, reduceMotion: reduceMotion)
             }
         }
@@ -622,6 +632,15 @@ struct HintList: View {
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
         // An edge on white only, where the card and the page are one colour.
         .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
+    }
+
+    @ViewBuilder private func line(_ hint: String, isNewest: Bool) -> some View {
+        let label = Label(hint, systemImage: "lightbulb")
+            .font(BrandFont.body)
+            .foregroundStyle(BrandColor.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel("\(PlayerCopy.hint): \(hint)")
+        if isNewest { label.accessibilityFocused(newestFocused) } else { label }
     }
 }
 
@@ -753,6 +772,7 @@ struct DepthSection: View {
     /// The hint chip shares the depth row, so the chips wrap together.
     var onShowHint: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.playerHandoff) private var handoff
     /// Cards already open when the step opened don't animate in.
     @State private var openAtStart: Set<String>?
 
@@ -804,7 +824,10 @@ struct DepthSection: View {
             }
         }
         if model.canAskMerc {
-            DepthButton(title: PlayerCopy.askMerc, icon: "bubble.left.and.text.bubble.right") { model.askMerc() }
+            DepthButton(title: PlayerCopy.askMerc, icon: "bubble.left.and.text.bubble.right") {
+                handoff?.end()
+                model.askMerc()
+            }
                 .accessibilityHint(PlayerCopy.askMercHint)
         }
     }

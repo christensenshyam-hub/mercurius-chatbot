@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import NetworkingKit
 
@@ -123,5 +124,26 @@ public enum ModeDescriptionStore {
 
     public static func markSeen(_ mode: ChatMode, defaults: UserDefaults = .standard) {
         defaults.set(true, forKey: storageKey(for: mode))
+    }
+
+    // MARK: Who has arrived
+
+    /// Whether the student has seen `host` arrive (`HandoffScript`). Mars and
+    /// Luna share the key of their mode: whoever read the explanation of
+    /// Debate has met him.
+    public static func storageKey(for host: CastMember) -> String {
+        switch host {
+        case .mars: return storageKey(for: ChatMode.debate)
+        case .luna: return storageKey(for: ChatMode.discussion)
+        case .merc, .mina, .sol: return "seenHandoff.\(host.rawValue)"
+        }
+    }
+
+    public static func hasMet(_ host: CastMember, defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: globalBypassKey) || defaults.bool(forKey: storageKey(for: host))
+    }
+
+    public static func markMet(_ host: CastMember, defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: storageKey(for: host))
     }
 }

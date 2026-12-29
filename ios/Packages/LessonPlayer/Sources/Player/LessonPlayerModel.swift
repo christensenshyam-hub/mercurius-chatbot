@@ -60,6 +60,8 @@ public struct LessonPlayerHost {
     public var exit: (_ finished: Bool) -> Void
     /// Player events for measurement (see `LessonPlayerEvent`).
     public var record: (LessonPlayerEvent) -> Void
+    /// Whether Mina and Sol have come in before, over all lessons.
+    public var handoffs: LessonHandoffs
 
     public init(
         saveAttempt: @escaping (LessonAttempt) -> Void,
@@ -69,7 +71,8 @@ public struct LessonPlayerHost {
         practiceGame: PracticeGameOffer? = nil,
         practice: @escaping (PracticeRequest) async -> PracticeOutcome = { _ in .failed(.unavailable) },
         exit: @escaping (_ finished: Bool) -> Void,
-        record: @escaping (LessonPlayerEvent) -> Void = { _ in }
+        record: @escaping (LessonPlayerEvent) -> Void = { _ in },
+        handoffs: LessonHandoffs = .none
     ) {
         self.saveAttempt = saveAttempt
         self.evaluate = evaluate
@@ -79,6 +82,7 @@ public struct LessonPlayerHost {
         self.practice = practice
         self.exit = exit
         self.record = record
+        self.handoffs = handoffs
     }
 }
 
@@ -138,10 +142,13 @@ public final class LessonPlayerModel {
     public var record: StepRecord { machine.currentRecord }
     public var canAskMerc: Bool { host.askMerc != nil }
     /// Not in an attempt where an answer brought up the crisis sheet.
-    public var practiceGame: PracticeGameOffer? {
-        let supported = machine.attempt.records.values.contains { $0.submissions.contains { $0.status == .ungraded(.support) } }
-        return supported ? nil : host.practiceGame
+    public var practiceGame: PracticeGameOffer? { broughtUpSupport ? nil : host.practiceGame }
+    /// An answer in this attempt brought up the crisis sheet, or it is up now.
+    var broughtUpSupport: Bool {
+        showsCrisisSupport
+            || machine.attempt.records.values.contains { $0.submissions.contains { $0.status == .ungraded(.support) } }
     }
+    var handoffs: LessonHandoffs { host.handoffs }
 
     // MARK: Actions
 

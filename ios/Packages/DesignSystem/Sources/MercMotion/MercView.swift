@@ -40,6 +40,9 @@ public enum MercFit: Sendable {
     /// The same, and he waits for the student here: he rests as big as he is
     /// beside a question.
     case waiting
+    /// One size whatever he does here (`MercSpec.besideReply`), up to the
+    /// mark's height.
+    case steady
     /// His art box is exactly the mark: a picture of its own, such as the one
     /// over the empty chat.
     case fill
@@ -56,8 +59,8 @@ public extension View {
     }
 
     /// Marks a part of this view, which may reach outside it.
-    func mercSpot(_ spot: MercSpot, in rect: CGRect) -> some View {
-        transformAnchorPreference(key: MercSpotKey.self, value: .rect(rect)) { $0.set(spot, $1, .part) }
+    func mercSpot(_ spot: MercSpot, in rect: CGRect, fit: MercFit = .part) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .rect(rect)) { $0.set(spot, $1, fit) }
     }
 
     /// Marks it only while `isOn`: for one row out of many.
