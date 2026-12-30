@@ -23,6 +23,19 @@ struct StudyDaysTests {
         #expect(days.count == 2)
     }
 
+    @Test("The week is seven days from the calendar's first, with the study days and today in it", arguments: [1, 2])
+    func wholeWeek(firstWeekday: Int) {
+        var calendar = chicago
+        calendar.firstWeekday = firstWeekday
+        let (bank, _) = LoopBank.history(parse("0+ 2+"))
+        for today in 2..<9 {
+            let days = week(log(bank, today: today), today: today, calendar: calendar)
+            #expect(days.week.count == 7 && days.week.first?.weekday == firstWeekday)
+            #expect(zip(days.week, days.week.dropFirst()).allSatisfy { $0.adding(1) == $1 })
+            #expect(days.week.contains(dayZero.adding(today)) && Set(days.days).isSubset(of: days.week))
+        }
+    }
+
     @Test("A finished due review counts")
     func reviewCounts() {
         let (bank, skill) = LoopBank.history(parse("0+ 2-"))

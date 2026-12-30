@@ -30,6 +30,8 @@ public struct ChatHistoryView: View {
     /// delete — not on each body pass (every search keystroke is one).
     private let load: @MainActor () -> [ConversationSummary]
 
+    @Environment(\.brandLook) private var look
+
     /// The last `load()`; nil until the first one.
     @State private var loaded: [ConversationSummary]?
 
@@ -117,22 +119,24 @@ public struct ChatHistoryView: View {
         }
         .background(BrandColor.background)
         .scrollContentBackground(.hidden)
-        .confirmationDialog(
-            "Delete this chat?",
-            isPresented: Binding(
-                get: { pendingDelete != nil },
-                set: { if !$0 { pendingDelete = nil } }
-            ),
-            presenting: pendingDelete
-        ) { convo in
-            Button("Delete", role: .destructive) {
-                onDelete(convo.id)
-                loaded = load()
-                pendingDelete = nil
+        .brandPrompts {
+            $0.confirmationDialog(
+                "Delete this chat?",
+                isPresented: Binding(
+                    get: { pendingDelete != nil },
+                    set: { if !$0 { pendingDelete = nil } }
+                ),
+                presenting: pendingDelete
+            ) { convo in
+                Button("Delete", role: .destructive) {
+                    onDelete(convo.id)
+                    loaded = load()
+                    pendingDelete = nil
+                }
+                Button("Cancel", role: .cancel) { pendingDelete = nil }
+            } message: { convo in
+                Text("\"\(convo.title)\" will be permanently removed from this device. This can't be undone.")
             }
-            Button("Cancel", role: .cancel) { pendingDelete = nil }
-        } message: { convo in
-            Text("\"\(convo.title)\" will be permanently removed from this device. This can't be undone.")
         }
     }
 
@@ -190,17 +194,18 @@ public struct ChatHistoryView: View {
                 } label: {
                     ChatHistoryRow(conversation: convo, modeLabel: label(convo))
                 }
-                .buttonStyle(.plain)
+                .pressStyle(on: look)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button(role: .destructive) {
                         pendingDelete = convo
                     } label: {
                         Label("Delete", systemImage: "trash")
                     }
-                    .tint(BrandColor.error)
+                    // White words stand on it: the darker red on white.
+                    .tint(look == .white ? BrandColor.errorText : BrandColor.error)
                 }
                 .listRowBackground(BrandColor.background)
-                .listRowSeparator(.hidden)
+                .modifier(ChatHistoryRowLine(isFirst: convo.id == conversations.first?.id))
             }
         }
         .listStyle(.plain)
@@ -215,7 +220,7 @@ public struct ChatHistoryView: View {
                 .foregroundStyle(BrandColor.textSecondary)
                 .accessibilityHidden(true)
             Text(emptyTitle)
-                .font(BrandFont.subheading)
+                .font(look == .white ? Font.title3.weight(.semibold) : BrandFont.subheading)
                 .foregroundStyle(BrandColor.text)
                 .multilineTextAlignment(.center)
             Text(emptySubtitle)
@@ -281,8 +286,79 @@ enum ChatHistorySearch {
 struct ChatHistoryRow: View {
     let conversation: ConversationSummary
     let modeLabel: String
+    @Environment(\.brandLook) private var look
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        Group {
+            if look == .white { whiteRow } else { classicRow }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibleSummary)
+    }
+
+    // MARK: White
+
+    /// Whose chat it was; nil for a mode this build doesn't know.
+    var host: CastMember? { ChatMode(rawValue: conversation.mode)?.host }
+
+    private var whiteRow: some View {
+        HStack(alignment: .top, spacing: BrandSpacing.md) {
+            // Beside the largest text the face would take the words' room.
+            if let host, !textSize.isAccessibilitySize {
+                CastBadge(host)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                // As at night: under each other when they don't fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: BrandSpacing.sm) {
+                        whiteMode
+                        Spacer(minLength: 0)
+                        whiteTime
+                    }
+                    VStack(alignment: .leading, spacing: BrandSpacing.xxs) {
+                        whiteMode
+                        whiteTime
+                    }
+                }
+                Text(conversation.title)
+                    .brandType(.button)
+                    .foregroundStyle(BrandColor.text)
+                    .lineLimit(2)
+                if !conversation.preview.isEmpty {
+                    Text(conversation.preview)
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColor.textSecondary)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The line under the row starts where the words do.
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 14)
+    }
+
+    @ViewBuilder private var whiteMode: some View {
+        let name = Text(modeLabel)
+            .font(BrandFont.caption.weight(.semibold))
+            .foregroundStyle(BrandColor.accentText)
+        // The host's own colour, whichever chat is behind the sheet.
+        if let host { name.brandTheme(BrandTheme(host)) } else { name }
+    }
+
+    private var whiteTime: some View {
+        Text(ChatHistoryView.timestamp(for: conversation.updatedAt, relativeTo: Date()))
+            .brandType(.label)
+            .foregroundStyle(BrandColor.label)
+    }
+
+    // MARK: Night and the Mac
+
+    private var classicRow: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             // Side by side while both fit on one line; at the largest text
             // sizes the time goes under the mode.
@@ -312,9 +388,6 @@ struct ChatHistoryRow: View {
         }
         .padding(.vertical, BrandSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibleSummary)
     }
 
     private var timestamp: some View {
@@ -333,7 +406,7 @@ struct ChatHistoryRow: View {
             .foregroundStyle(BrandColor.accentText)
             .padding(.vertical, 2)
             .padding(.horizontal, BrandSpacing.sm)
-            .background(BrandColor.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: BrandRadius.sm))
+            .background(BrandColor.accentWash(0.12), in: RoundedRectangle(cornerRadius: BrandRadius.sm))
     }
 
     private var accessibleSummary: String {
@@ -342,43 +415,58 @@ struct ChatHistoryRow: View {
     }
 }
 
+/// On white a line divides the rows, which are the page's own colour. At
+/// night there is none, as before.
+private struct ChatHistoryRowLine: ViewModifier {
+    let isFirst: Bool
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                .listRowSeparator(isFirst ? .hidden : .visible, edges: .top)
+                .listRowSeparator(.visible, edges: .bottom)
+                .listRowSeparatorTint(BrandColor.border)
+        } else {
+            content.listRowSeparator(.hidden)
+        }
+    }
+}
+
 // MARK: - Previews
 
-#Preview("Populated") {
-    let now = Date()
-    let samples: [ConversationSummary] = [
-        ConversationSummary(
-            id: UUID(), mode: ChatMode.socratic.rawValue,
-            title: "How does an LLM actually work?",
-            preview: "It depends what you mean by 'work' — the simplest answer is next-token prediction…",
-            messageCount: 6,
-            createdAt: now.addingTimeInterval(-3600),
-            updatedAt: now.addingTimeInterval(-60)
-        ),
-        ConversationSummary(
-            id: UUID(), mode: ChatMode.debate.rawValue,
-            title: "Argue against the claim that AI will replace teachers",
-            preview: "Even granting that AI tutors can scale, classroom teachers do work that's not just instruction…",
-            messageCount: 4,
-            createdAt: now.addingTimeInterval(-7200),
-            updatedAt: now.addingTimeInterval(-3600)
-        ),
-    ]
-    return NavigationStack {
-        ChatHistoryView(
-            load: { samples },
-            onSelect: { _ in },
-            onDelete: { _ in }
-        )
+#if DEBUG
+/// Made-up chats, for the previews and for the app's picture tests, which
+/// don't link PersistenceKit.
+enum ChatHistorySamples {
+    static func chat(_ mode: String, _ title: String, preview: String = "", minutesAgo: Double = 1) -> ConversationSummary {
+        let date = Date().addingTimeInterval(-minutesAgo * 60)
+        return ConversationSummary(id: UUID(), mode: mode, title: title, preview: preview, messageCount: 6,
+                                   createdAt: date, updatedAt: date, tutoring: TutoringStyle.answerFirst.rawValue)
+    }
+
+    static func row(_ mode: String, label: String) -> some View {
+        ChatHistoryRow(conversation: chat(mode, "How does an LLM actually work?"), modeLabel: label)
+    }
+
+    /// One chat of each host, and one of a mode this build doesn't know.
+    @MainActor static func page(isEmpty: Bool = false) -> some View {
+        let chats = isEmpty ? [] : [
+            chat(ChatMode.socratic.rawValue, "How does an LLM actually work?",
+                 preview: "It depends what you mean by 'work' — the simplest answer is next-token prediction…", minutesAgo: 0),
+            chat(ChatMode.debate.rawValue, "Argue against the claim that AI will replace teachers",
+                 preview: "Even granting that AI tutors can scale, classroom teachers do work that's not just instruction…",
+                 minutesAgo: 60),
+            chat(ChatMode.discussion.rawValue, "Is it fair to use AI in art class?", preview: "Fair to whom?", minutesAgo: 300),
+            chat("oracle", "A chat from a later version", minutesAgo: 3000),
+        ]
+        return NavigationStack {
+            ChatHistoryView(load: { chats }, onSelect: { _ in }, onDelete: { _ in }, coach: true)
+        }
     }
 }
 
-#Preview("Empty") {
-    NavigationStack {
-        ChatHistoryView(
-            load: { [] },
-            onSelect: { _ in },
-            onDelete: { _ in }
-        )
-    }
-}
+#Preview("Populated") { ChatHistorySamples.page() }
+#Preview("Empty") { ChatHistorySamples.page(isEmpty: true) }
+#endif

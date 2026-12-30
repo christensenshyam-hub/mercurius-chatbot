@@ -60,7 +60,7 @@ Every change should:
 
 - Feel native (SwiftUI first, UIKit only when clearly better)
 - Handle loading / empty / error / retry / offline states
-- Support VoiceOver, Dynamic Type, Reduce Motion, dark mode
+- Support VoiceOver, Dynamic Type, Reduce Motion and Increase Contrast. The iPhone and iPad app is white only, the Mac app dark only (`docs/white-ui/PLAN.md`): draw through `BrandColor` and check both
 - Avoid main-thread blocking (use `async/await` with proper actors)
 - Come with unit and/or UI tests
 - Not log sensitive user content

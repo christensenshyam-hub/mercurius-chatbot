@@ -28,6 +28,7 @@ public struct CertificateSheet: View {
     @FocusState private var nameFocused: Bool
     #else
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.brandLook) private var look
     /// The share sheet's preview tile: a small picture of the certificate,
     /// redrawn a moment after the name stops changing.
     @State private var shareThumbnail: Image?
@@ -110,9 +111,9 @@ public struct CertificateSheet: View {
                             .padding(.vertical, BrandSpacing.sm)
                             .frame(minHeight: 48)
                             .background(BrandColor.surface,
-                                        in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                                .strokeBorder(BrandColor.border, lineWidth: 1))
+                                        in: RoundedRectangle(cornerRadius: fieldRadius, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: fieldRadius, style: .continuous)
+                                .strokeBorder(BrandColor.controlEdge, lineWidth: 1))
                             .accessibilityLabel(CertificateSheetCopy.nameLabel)
                             .accessibilityIdentifier("certificate.name")
                         privacyNote
@@ -152,6 +153,8 @@ public struct CertificateSheet: View {
         .tint(BrandAppearance.tint)
     }
 
+    private var fieldRadius: CGFloat { look == .white ? BrandRadius.answer : BrandRadius.md }
+
     private var privacyNote: some View {
         HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.xs) {
             Image(systemName: "lock.fill")
@@ -166,6 +169,24 @@ public struct CertificateSheet: View {
 
     @ViewBuilder
     private var shareButton: some View {
+        if look == .white {
+            let label = BrandButton.label(CertificateSheetCopy.share, systemImage: "square.and.arrow.up")
+            if let document {
+                shareLink(document) { label }
+                    .buttonStyle(BrandButtonLook(.secondary))
+            } else {
+                Button {} label: { label }
+                    .buttonStyle(BrandButtonLook(.secondary))
+                    .disabled(true)
+                    .accessibilityHint(CertificateSheetCopy.shareNeedsName)
+            }
+        } else {
+            classicShareButton
+        }
+    }
+
+    @ViewBuilder
+    private var classicShareButton: some View {
         let label = Label(CertificateSheetCopy.share, systemImage: "square.and.arrow.up")
             .font(BrandFont.bodyEmphasized)
             .frame(maxWidth: .infinity, minHeight: 44)
@@ -178,25 +199,29 @@ public struct CertificateSheet: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
         if let document {
-            Group {
-                if let shareThumbnail {
-                    ShareLink(item: document, preview: SharePreview(kind.fileName, image: shareThumbnail)) { label }
-                } else {
-                    ShareLink(item: document, preview: SharePreview(kind.fileName)) { label }
-                }
-            }
-            .accessibilityHint("Shares the certificate as a PDF, or saves it to Files")
-            .task(id: CertificateThumbnail.Key(name: document.name, date: document.date)) {
-                // A moment after the last keystroke, not on every one.
-                try? await Task.sleep(for: .milliseconds(300))
-                guard !Task.isCancelled else { return }
-                shareThumbnail = CertificateThumbnail.image(for: document)
-            }
+            shareLink(document) { label }
         } else {
             label
                 .opacity(0.5)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint("Type your name first")
+                .accessibilityHint(CertificateSheetCopy.shareNeedsName)
+        }
+    }
+
+    private func shareLink<Words: View>(_ document: CertificateDocument, @ViewBuilder label: () -> Words) -> some View {
+        Group {
+            if let shareThumbnail {
+                ShareLink(item: document, preview: SharePreview(kind.fileName, image: shareThumbnail), label: label)
+            } else {
+                ShareLink(item: document, preview: SharePreview(kind.fileName), label: label)
+            }
+        }
+        .accessibilityHint("Shares the certificate as a PDF, or saves it to Files")
+        .task(id: CertificateThumbnail.Key(name: document.name, date: document.date)) {
+            // A moment after the last keystroke, not on every one.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            shareThumbnail = CertificateThumbnail.image(for: document)
         }
     }
     #endif
@@ -344,5 +369,6 @@ public enum CertificateSheetCopy {
     public static let printMac = "Print\u{2026}"
     public static let save = "Save as PDF\u{2026}"
     public static let share = "Share or Save as PDF"
+    static let shareNeedsName = "Type your name first"
     public static let couldNotMake = "The certificate couldn\u{2019}t be made. Try again."
 }

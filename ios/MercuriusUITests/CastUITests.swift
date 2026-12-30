@@ -67,7 +67,7 @@ final class CastUITests: XCTestCase {
         tab.tap()
     }
 
-    /// Mars has the whole of a debate, from the sheet that explains it.
+    /// Mars has the whole of a debate, from the scene that brings him in.
     @MainActor
     func testMarsHasADebate() {
         let app = launch(["-StubSlow", "-seenModeDescription.debate", "NO"])
@@ -78,11 +78,11 @@ final class CastUITests: XCTestCase {
         let debate = app.buttons["Debate"].firstMatch
         XCTAssertTrue(debate.waitForExistence(timeout: 10), "Debate in the New chat menu")
         debate.tap()
-        let gotIt = app.buttons["Got it"]
-        XCTAssertTrue(gotIt.waitForExistence(timeout: 10))
+        let start = app.descendants(matching: .any).matching(identifier: "handoff.start").firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 15), "the scene stops on Mars and what he does")
         Thread.sleep(forTimeInterval: 1.5)
-        shot("debate-sheet")
-        gotIt.tap()
+        shot("debate-handoff")
+        start.tap()
         waitFor("merc.motion.cast", "mars", app)
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertEqual(probe("merc.motion.drawn", app), "mars", "Mars himself, not Merc under his name")

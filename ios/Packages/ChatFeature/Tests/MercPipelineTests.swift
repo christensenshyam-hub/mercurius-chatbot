@@ -436,6 +436,34 @@ struct MercRoomTests {
         #expect(MercStageSize.badge.range.contains(MercStageSize.badge.target))
     }
 
+    @Test("On white everyone's place beside a reply holds them whole, and the room over it keeps them off the student's bubble")
+    func whitePlaces() {
+        for member in CastMember.allCases {
+            let place = MercStageSize.home(member, isWhite: true), size = MercSpec.besideReply(member)
+            #expect(place.height >= size)
+            // The line is as tall as the face in it, and turns are 8 or more apart.
+            let over = MercStageSize.overReply(member, isWhite: true) + MercStageSize.badge.range.lowerBound + 8
+            #expect(over > size, "\(member)")
+            // What he holds ends before his name: 8 further on.
+            #expect(place.width / 2 + 8 > size * 0.45, "\(member)")
+            // The least he is drawn at is less than he is.
+            #expect(MercStageSize.least < size)
+        }
+        #expect(MercStageSize.least == 44)
+    }
+
+    @Test("In the old look, and on the Mac, every place and the room over it are what they were")
+    func nightPlaces() {
+        for member in CastMember.allCases {
+            #expect(MercStageSize.home(member, isWhite: false) == CGSize(width: 36, height: 60))
+            #expect(MercStageSize.overReply(member, isWhite: false) == 26)
+            #expect(MercStageSize.fit(.home, isWhite: false) == .part, "his part sets his size")
+        }
+        // Merc's own place is the same in both.
+        #expect(MercStageSize.home(.merc, isWhite: true) == MercStageSize.home(.merc, isWhite: false))
+        #expect(MercStageSize.overReply(.merc, isWhite: true) == 26)
+    }
+
     @Test("Only a reply with no bubble of the student's above it keeps room, and it keeps it for good")
     @MainActor
     func overReplies() {
@@ -445,5 +473,13 @@ struct MercRoomTests {
         // More of the thread changes nothing that is already on the page.
         let longer = thread + [said(.user), said(.assistant)]
         #expect(MessageListView.repliesWithMercRoom(longer, covered: []) == rooms)
+    }
+
+    @Test("On white every reply on the page keeps it, so he stands clear of the student's bubble")
+    @MainActor
+    func overEveryReply() {
+        let thread = [said(.assistant), said(.user), said(.assistant), said(.user), said(.assistant)]
+        let rooms = MessageListView.repliesWithMercRoom(thread, covered: [thread[4].id], all: true)
+        #expect(rooms == [thread[0].id, thread[2].id])
     }
 }

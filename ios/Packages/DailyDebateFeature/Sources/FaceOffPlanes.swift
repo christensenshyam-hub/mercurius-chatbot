@@ -15,8 +15,29 @@ struct FaceOffPlanes<Them: View, You: View>: View {
     var alignment: VerticalAlignment = .top
     @ViewBuilder let them: Them
     @ViewBuilder let you: You
+    @FaceOffSettings private var settings
 
     var body: some View {
+        #if os(iOS)
+        if settings.isWhite {
+            // One column on the page: no halves and no seam.
+            VStack(spacing: 0) {
+                them
+                    .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .bottom)
+                you
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .padding(.horizontal, WhiteFaceOff.margin)
+        } else {
+            halves
+        }
+        #else
+        halves
+        #endif
+    }
+
+    @ViewBuilder
+    private var halves: some View {
         if page.isWide {
             SideBySide(gap: page.gap, minHeight: minHeight) {
                 them.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)

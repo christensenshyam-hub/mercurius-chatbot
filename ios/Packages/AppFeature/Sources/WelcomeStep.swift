@@ -215,6 +215,7 @@ struct WelcomeStep: View {
                 .font(BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isWaiting)

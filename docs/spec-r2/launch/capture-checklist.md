@@ -12,7 +12,8 @@ Build a practice test**. Captions are in `store-copy.md` §8. Nothing here has b
   correct (4 mol H₂O, oxygen limiting; the practice item's hidden answer 6 mol H₂O). A scripted mock
   reply is a staging prop, not what the app says: never publish it as the product.
 - **The build and the switch.** A Debug build of this branch with `-Coach YES`, or a release build
-  against a server with `COACH_ENABLED=1`. The app is dark only.
+  against a server with `COACH_ENABLED=1`. On iPhone and iPad the app is white only
+  (`docs/white-ui/PLAN.md`); the Mac app is dark only.
 - **Sizes.** iPhone 6.9" (1320 × 2868) and iPad 13" (2064 × 2752), the sizes App Store Connect
   takes today (`APP_STORE_LISTING.md` §5). Also check one shot at the largest accessibility text size
   for the "answer above the fold on a small phone" promise (iPhone SE size) before publishing.

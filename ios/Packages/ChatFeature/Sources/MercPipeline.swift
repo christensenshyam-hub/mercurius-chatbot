@@ -232,13 +232,22 @@ struct MercSlot<Resting: View>: View {
     var hasCard = true
     /// At home, while the answer waits behind the commit line.
     var guards = false
+    /// Whose reply it is: on white the others are taller than Merc.
+    var speaker = CastMember.merc
     @ViewBuilder let resting: Resting
 
-    private var size: CGSize { spot == .besideCard ? MercStageSize.card : MercStageSize.home }
+    @Environment(\.brandLook) private var look
+    /// White: this near the top of the list there is no room for him, so his
+    /// face is here instead of a figure as small as it.
+    @State private var isCramped = false
+
+    private var size: CGSize { spot == .besideCard ? MercStageSize.card : MercStageSize.home(speaker, isWhite: look == .white) }
+    /// White: one size beside a reply, whatever he does there.
+    private var fit: MercFit { MercStageSize.fit(spot, isWhite: look == .white) }
 
     var body: some View {
         resting
-            .opacity(isHere ? 0 : 1)
+            .opacity(isHere && !isCramped ? 0 : 1)
             // He settles into the badge he leaves, at its size and place, so
             // the name is never alone; when he comes it is gone at once.
             .animation(isHere ? nil : .easeOut(duration: 0.14).delay(0.05), value: isHere)
@@ -248,10 +257,14 @@ struct MercSlot<Resting: View>: View {
                 // without making the card (or its VoiceOver frame) any taller.
                 GeometryReader { face in
                     let mark = CGRect(x: 0, y: face.size.height - size.height, width: size.width, height: size.height)
-                    Color.clear.mercSpot(spot, in: mark)
-                        .mercSpot(guards ? .panel : spot, in: mark)
+                    Color.clear.mercSpot(spot, in: mark, fit: fit)
+                        .mercSpot(guards ? .panel : spot, in: mark, fit: fit)
+                        .mercYields(guards ? [spot, .panel] : [spot], when: isCramped)
                 }
             }
+            .onGeometryChange(for: Bool.self) { [isWhite = look == .white] face in
+                isWhite && face.frame(in: .named(messageListSpace)).maxY < MercStageSize.least
+            } action: { isCramped = $0 }
             .accessibilityHidden(true)
     }
 
@@ -270,12 +283,22 @@ struct MercSlot<Resting: View>: View {
 enum MercStageSize {
     /// Over a reply: he thinks at 56 points and holds the commit line at 60.
     static let home = CGSize(width: 36, height: MercSpec.size(.asking).target)
+    /// White: Mina, Mars and Luna are taller and wider than Merc beside a reply
+    /// (`MercSpec.besideReply`), and the name starts right of all they hold.
+    private static let homeOfTall = CGSize(width: 52, height: 70)
+    static func home(_ speaker: CastMember, isWhite: Bool) -> CGSize {
+        isWhite && MercSpec.besideReply(speaker) > home.height ? homeOfTall : home
+    }
+    static func fit(_ spot: MercSpot, isWhite: Bool) -> MercFit { spot == .home && isWhite ? .steady : .part }
     /// In the head of a card: up to 62, when the answer is right.
     static let card = CGSize(width: 44, height: (MercSpec.size(.correct).target * 1.05).rounded(.up))
     /// Beside a practice verdict.
     static func verdict(isCorrect: Bool) -> CGSize {
         CGSize(width: 56, height: isCorrect ? card.height : (MercSpec.size(.asking).target * 1.05).rounded(.up))
     }
+
+    /// The least he is drawn at: his smallest beside a reply.
+    static let least: CGFloat = MercSpec.size(.writing).range.lowerBound
 
     /// The badge beside a message he isn't at.
     static let badge = MercSpec.size(.history)
@@ -285,6 +308,12 @@ enum MercStageSize {
     /// Kept free over a reply that has no bubble of the student's above it.
     /// Beside a bubble his side of the page is empty already.
     static let overReply: CGFloat = home.height - badge.target
+    /// The same less the space every turn has over it already. It goes by who
+    /// said the reply, so a turn keeps its height as it gets older.
+    static func overReply(_ speaker: CastMember, isWhite: Bool) -> CGFloat {
+        let place = home(speaker, isWhite: isWhite)
+        return place == home ? overReply - BrandSpacing.sm : place.height - badge.target
+    }
 }
 
 #if DEBUG

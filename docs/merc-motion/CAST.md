@@ -1,6 +1,6 @@
 # The cast
 
-Merc is the face of Mercurius. Luna has the Discussion chat. Mina, Mars and Sol each step in for one kind of task, in his place and one at a time. Outside First Light there is never more than one performing.
+Merc is the face of Mercurius. Luna has the Discussion chat. Mina, Mars and Sol each step in for one kind of task, in his place and one at a time. There is never more than one performing, outside First Light and a handoff (`HANDOFFS.md`), where the one who leaves is seen out by the one who comes.
 
 ## Who performs
 
@@ -22,6 +22,8 @@ The input is state the app already has. No message is read to find a role, and n
 | Sol | "I'm not sure" on a Merc asks card, and on the question after a practice miss | `RequestedClue` (the stored pick, not the words) | 60 |
 | Sol | "Show a hint" in the lesson player | the tap | 60 |
 
+**Beside a reply on the white iPhone page** the sizes are `MercSpec.besideReply` (`MercFit.steady`): Mina, Mars and Luna 68, Merc and Sol 48, and the same whether they wait, speak or are done. The kit has Mars at 69 and Merc at 35; Merc is taller here because under 44 only his face shows. The place is `MercStageSize.home(_:isWhite:)`, and the room over the line, `overReply(_:isWhite:)`, goes by who said the reply, so an older turn keeps its height. In "Merc asks" he is 60 as before. The Mac and `-BrandLook night` keep the sizes in the table.
+
 Mina goes by what the app has decided. Waiting for a grade she reads; partly right or not graded, she is neutral; only a verdict on the page makes her pleased or kind. Account and age checks have nothing to do with her.
 
 The lesson player's places (Mina's steps, Sol on "Show a hint") are only seen where the server has `LESSON_PLAYER_ENABLED` on; it is off by default. The chat form of `u1_l3` stays Merc's.
@@ -37,7 +39,7 @@ A reply in Debate or Discussion stores who said it (`MessageMeta.helper`). A rep
 
 `CastActing` has every pose as a pure function of the time in the cue. A cue is held until the next real event; only the gesture (`act`, 3.2 s) runs by itself, once. From one cue to another they go on from the pose and size last drawn (`CastActor`, 0.24 s, the eyes first).
 
-On Merc's stage (`CastStage`) his places, sizes and events decide where they stand. They don't fly: one goes in 0.12 s, the other comes in 0.16 s. `CastView`, for a page with no stage, fades in and leaves with its row.
+On Merc's stage (`CastStage`) his places, sizes and events decide where they stand. They don't fly: one goes in 0.12 s, the other comes in 0.16 s. (In a handoff they do: that is a scene of its own over the page, not this stage.) `CastView`, for a page with no stage, fades in and leaves with its row.
 
 With Reduce Motion each cue is one picture, and they change places at once. Nothing is drawn offscreen, in the background, or once a resting picture has settled. They take no touch and VoiceOver doesn't stop on them; the name beside them ("Mars") says who it is.
 

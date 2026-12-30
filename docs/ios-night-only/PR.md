@@ -1,3 +1,5 @@
+> **On the iPhone and iPad this look was replaced by the white one** (`docs/white-ui/PLAN.md`, branch `feat/white-ui`). It is still what the Mac draws, and what `-BrandLook night` shows in a debug build.
+
 # The iPhone dark only, in Night Studio's palette; the Mac locked dark
 
 **Stacked on #48** (`feat/mac-night-studio`). Merge #48 first, then point this PR at `main`.

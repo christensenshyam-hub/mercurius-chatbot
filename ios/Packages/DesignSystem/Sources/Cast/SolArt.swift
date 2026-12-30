@@ -16,8 +16,9 @@ enum SolArt {
     }
 
     /// Draws him with his middle at the pen's origin. `glow` 0 leaves out the
-    /// light around him.
-    static func draw(_ origin: CastPen, height: Double, pose: CastPose, glow: Double = 1) {
+    /// light around him. `isOnWhite`: his motes are a deeper gold, or they are
+    /// lost on the page.
+    static func draw(_ origin: CastPen, height: Double, pose: CastPose, glow: Double = 1, isOnWhite: Bool = false) {
         let t = pose.time
         var pen = origin
         pen.turn(sway(pose))
@@ -34,8 +35,8 @@ enum SolArt {
         }
 
         let w = 0.82 + 0.13 * cos(3.8 * t) + pose.gesture * 0.25
-        pen.star(62 + 3 * sin(2.5 * t), -59 + 7 * sin(1.91 * t), 14 * w, 0xFFEC83, turned: 0.1)
-        pen.star(-61 + 3 * cos(3 * t), 49 + 6 * sin(2.31 * t), 9 * w, 0xFFF6C2, turned: -0.08)
+        pen.star(62 + 3 * sin(2.5 * t), -59 + 7 * sin(1.91 * t), 14 * w, isOnWhite ? 0xFFC93C : 0xFFEC83, turned: 0.1)
+        pen.star(-61 + 3 * cos(3 * t), 49 + 6 * sin(2.31 * t), 9 * w, isOnWhite ? 0xFFC93C : 0xFFF6C2, turned: -0.08)
     }
 
     private static let outline = Path(cast: "M -8 -81 Q 0 -99 8 -81 L 22 -53 Q 29 -32 57 -23 L 82 -12 Q 99 -4 85 6 L 57 19 Q 29 31 21 52 L 8 81 Q 1 97 -8 81 L -23 50 Q -31 30 -55 20 L -83 7 Q -100 -3 -82 -12 L -54 -23 Q -32 -31 -23 -50 Z")

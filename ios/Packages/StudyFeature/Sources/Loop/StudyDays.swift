@@ -51,6 +51,8 @@ public struct StudyDays: Equatable, Sendable {
     public let goal: Int
     /// This week's study days, in order, up to today.
     public let days: [StudyDay]
+    /// All seven days of this week, studied or not, in the calendar's order.
+    public let week: [StudyDay]
 
     public var count: Int { days.count }
     public var goalMet: Bool { count >= goal }
@@ -61,6 +63,7 @@ public struct StudyDays: Equatable, Sendable {
         let start = today.adding(-back)
         self.goal = Self.clampGoal(goal)
         days = log.days.filter { $0 >= start && $0 <= today }.sorted()
+        week = (0..<7).map { start.adding($0) }
     }
 
     public static func clampGoal(_ goal: Int) -> Int {

@@ -24,7 +24,7 @@ enum MinaArt {
         init(_ pose: CastPose) {
             let t = pose.time
             hand = min(max(pose.gesture, 0), 1)
-            rise = 1.25 * sin(t * 3) - 2 * hand
+            rise = 1.25 * sin(t * 3) - 2 * hand + MinaArt.legs(pose).drop
             glide = 0.65 * sin(t * 3 - 0.4)
             head = (pose.tilt + 1.45 * sin(t * 2.2) - 3 * hand) * .pi / 180
             glasses = 3.2 * smooth(hand, 0.78, 1)
@@ -44,17 +44,61 @@ enum MinaArt {
                        y: s * (-84 + j.rise + 2 * j.hand + 4 * sin(j.book) + cos(j.book)))
     }
 
+    /// The middle of the lens that glints, from her soles.
+    static func lens(_ pose: CastPose, height: Double) -> CGPoint {
+        let j = Joints(pose), s = height / 280, dx = -22.0, dy = 104 + 1.5 - j.glasses - 141
+        return CGPoint(x: s * (dx * cos(j.head) - dy * sin(j.head)),
+                       y: s * (-139 + j.rise + j.glide + dx * sin(j.head) + dy * cos(j.head)))
+    }
+
+    private static func legs(_ pose: CastPose) -> CastLegs { CastLegs(pose, crouch: 12, land: 18, spread: 13) }
+
+    /// Her free hand, from her soles.
+    static func hand(_ pose: CastPose, height: Double) -> CGPoint {
+        let j = Joints(pose), s = height / 280, h = armJoints(pose, j).hand
+        return CGPoint(x: s * h.x, y: s * (h.y - 280 + j.rise))
+    }
+
+    /// Her free arm. At the top of the reach the hand is on the frame of her
+    /// glasses, wherever her head has taken it.
+    private static func armJoints(_ pose: CastPose, _ j: Joints) -> (bend: CGPoint, hand: CGPoint) {
+        let g = j.hand, dx = 43.0, dy = -37 - j.glasses, a = j.head
+        func to(_ from: Double, _ to: Double) -> Double { from + (to - from) * g }
+        var hand = CGPoint(x: to(34, dx * cos(a) - dy * sin(a)) + 16 * sin(.pi * g),
+                           y: to(200, 141 + j.glide + dx * sin(a) + dy * cos(a)))
+        var bend = CGPoint(x: 68 + 10 * g + 12, y: to(192, 166) - 5)
+        func way(_ u: Double, _ b: CGPoint, _ h: CGPoint) {
+            bend = CGPoint(x: along(bend.x, b.x, u), y: along(bend.y, b.y, u))
+            hand = CGPoint(x: along(hand.x, h.x, u), y: along(hand.y, h.y, u))
+        }
+        way(abs(pose.air), CGPoint(x: 72, y: 178), CGPoint(x: 90, y: 168 - 16 * pose.air))
+        way(pose.land, CGPoint(x: 72, y: 182), CGPoint(x: 96, y: 184))
+        way(pose.point, CGPoint(x: 74, y: 178), CGPoint(x: 103, y: 163))
+        way(max(-pose.reach, 0), CGPoint(x: 62, y: 192), CGPoint(x: 76, y: 222))
+        way(max(pose.reach, 0), CGPoint(x: 78, y: 164), CGPoint(x: 91, y: 118))
+        return (bend, hand)
+    }
+
     /// Draws her with her soles at the pen's origin.
     static func draw(_ origin: CastPen, height: Double, pose: CastPose) {
-        let j = Joints(pose), g = j.hand, t = pose.time
+        let j = Joints(pose), t = pose.time, legs = legs(pose)
         var pen = origin
         pen.scale(height / 280, height / 280)
         pen.move(0, -280)
 
         for s in [-1.0, 1.0] {
-            pen.line(s * 15, 229, s * 18, 271, 17, Pen.linear(0, 232, 0, 271, 0x068999, 0x45DCB9))
-            pen.box(s * 21 - 15, 264, 30, 16, 8, Pen.linear(0, 264, 0, 280, 0x026879, 0x00AA97))
-            pen.line(s * 18 - 7, 262, s * 18 + 7, 262, 4, Pen.color(0xFFD36A))
+            let foot = legs.foot(s)
+            legs.draw(pen, s, hip: CGPoint(x: s * 15, y: 229), ankle: CGPoint(x: s * 18, y: 271), 17,
+                      Pen.linear(0, 232, 0, 271, 0x068999, 0x45DCB9))
+            pen.saved {
+                if foot != (0, 0, 0) {
+                    $0.move(s * 18 + foot.x, 264 + foot.y)
+                    $0.turn(foot.turn)
+                    $0.move(-s * 18, -264)
+                }
+                $0.box(s * 21 - 15, 264, 30, 16, 8, Pen.linear(0, 264, 0, 280, 0x026879, 0x00AA97))
+                $0.line(s * 18 - 7, 262, s * 18 + 7, 262, 4, Pen.color(0xFFD36A))
+            }
         }
         pen.move(0, j.rise)
         robe(pen)
@@ -66,15 +110,9 @@ enum MinaArt {
         pen.curve(-53, 199, -58, 222, -35, 214, 20, Pen.linear(-60, 203, -36, 215, 0x08AC9E, 0x49E8C5))
         pen.oval(-34, 214, 12, 11, Pen.color(0x50E6C8))
 
-        // At the top of the reach the hand is on the frame of her glasses,
-        // wherever her head has taken it.
-        let dx = 43.0, dy = -37 - j.glasses, a = j.head
-        func to(_ from: Double, _ to: Double) -> Double { from + (to - from) * g }
-        let handX = to(34, dx * cos(a) - dy * sin(a)) + 16 * sin(.pi * g)
-        let handY = to(200, 141 + j.glide + dx * sin(a) + dy * cos(a))
-        let elbowX = 68 + 10 * g, elbowY = to(192, 166)
-        pen.curve(38, 166, elbowX + 12, elbowY - 5, handX, handY, 20, Pen.linear(42, 168, handX, handY, 0x079D98, 0x47DEC1))
-        pen.oval(handX, handY, 11.5, 11.4, Pen.linear(handX, handY - 10, handX, handY + 11, 0x75F3D5, 0x32CFB9))
+        let (bend, hand) = armJoints(pose, j)
+        pen.curve(38, 166, bend.x, bend.y, hand.x, hand.y, 20, Pen.linear(42, 168, hand.x, hand.y, 0x079D98, 0x47DEC1))
+        pen.oval(hand.x, hand.y, 11.5, 11.4, Pen.linear(hand.x, hand.y - 10, hand.x, hand.y + 11, 0x75F3D5, 0x32CFB9))
     }
 
     private static let robeShape = Path(cast: "M-34 163 Q-31 145 -7 144 Q28 143 34 168 L49 232 Q53 247 0 247 Q-54 247 -49 232Z")

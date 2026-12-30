@@ -15,26 +15,37 @@ struct ArcadeWebView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(session: session, onFinish: onFinish) }
 
     func makeUIView(context: Context) -> WKWebView {
+        let view = Self.makePage(for: context.coordinator, margin: ArcadeScreen.margin) { configuration in
+            let view = PageView(frame: .zero, configuration: configuration)
+            view.barHeight = barHeight
+            return view
+        }
+        context.coordinator.attach(view)
+        context.coordinator.load()
+        return view
+    }
+
+    /// The page's web view, the same for both looks. `margin` shows wherever
+    /// the page draws nothing.
+    static func makePage(for coordinator: Coordinator, margin: UIColor, view make: (WKWebViewConfiguration) -> WKWebView) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.dataDetectorTypes = []
-        configuration.userContentController.add(WeakMessageHandler(context.coordinator), name: Self.channel)
+        configuration.userContentController.add(WeakMessageHandler(coordinator), name: channel)
 
-        let view = PageView(frame: .zero, configuration: configuration)
-        view.barHeight = barHeight
-        view.navigationDelegate = context.coordinator
+        let view = make(configuration)
+        view.navigationDelegate = coordinator
         view.isOpaque = false
-        view.backgroundColor = ArcadeScreen.margin
-        view.underPageBackgroundColor = ArcadeScreen.margin
+        view.backgroundColor = margin
+        view.underPageBackgroundColor = margin
         view.allowsLinkPreview = false
         view.allowsBackForwardNavigationGestures = false
         view.scrollView.isScrollEnabled = false
         view.scrollView.bounces = false
         view.scrollView.contentInsetAdjustmentBehavior = .never
-        view.scrollView.backgroundColor = ArcadeScreen.margin
+        view.scrollView.backgroundColor = margin
         view.accessibilityIdentifier = "arcade.page"
-        context.coordinator.attach(view)
         return view
     }
 
@@ -64,7 +75,11 @@ struct ArcadeWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         private let session: ArcadeSession
         var onFinish: (ArcadeResult) -> Void
+        /// Told of every message, once the session has it.
+        var onEvent: (ArcadeEvent) -> Void = { _ in }
         private weak var view: WKWebView?
+        /// The three seconds a page has to open something.
+        private var patience: Task<Void, Never>?
 
         init(session: ArcadeSession, onFinish: @escaping (ArcadeResult) -> Void) {
             self.session = session
@@ -75,19 +90,20 @@ struct ArcadeWebView: UIViewRepresentable {
             self.view = view
             NotificationCenter.default.addObserver(self, selector: #selector(pause),
                                                    name: UIApplication.willResignActiveNotification, object: nil)
-            load()
         }
 
         func detach(_ view: WKWebView) {
             NotificationCenter.default.removeObserver(self)
+            patience?.cancel()
             view.configuration.userContentController.removeAllScriptMessageHandlers()
             view.navigationDelegate = nil
             pause()
             view.stopLoading()
         }
 
-        private func load() {
-            guard let view, let page = ArcadePage.url, let start = ArcadePage.url(at: session.start) else { return session.fail() }
+        func load() {
+            patience?.cancel()
+            guard let view, let page = ArcadePage.url, let start = ArcadePage.url(at: session.beginLoad()) else { return session.fail() }
             // Set for every load: a page iOS reclaimed comes back with the
             // sound as the student left it, not as it was on the way in.
             let content = view.configuration.userContentController
@@ -101,14 +117,16 @@ struct ArcadeWebView: UIViewRepresentable {
         }
 
         /// A call, Control Center, another app: the run waits for Resume.
-        @objc private func pause() {
+        @objc func pause() {
             view?.evaluateJavaScript("window.MercuriusArcade&&window.MercuriusArcade.pause()")
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.name == ArcadeWebView.channel, message.frameInfo.isMainFrame, ArcadePage.isPage(message.frameInfo.request.url),
-                  let event = ArcadeEvent(body: message.body), let result = session.receive(event) else { return }
-            onFinish(result)
+                  let event = ArcadeEvent(body: message.body) else { return }
+            let result = session.receive(event)
+            onEvent(event)
+            if let result { onFinish(result) }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -117,9 +135,11 @@ struct ArcadeWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
             // A hardware keyboard plays from the start, not after a first tap.
-            webView.becomeFirstResponder()
-            Task { [weak session] in
-                try? await Task.sleep(for: .seconds(3))
+            // (Behind the app's menu it would play the page's hidden one.)
+            if session.menu == .page { webView.becomeFirstResponder() }
+            patience?.cancel()
+            patience = Task { [weak session] in
+                guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
                 session?.giveUpIfStillLoading()
             }
         }
@@ -132,7 +152,9 @@ struct ArcadeWebView: UIViewRepresentable {
         /// iOS took the page's memory back while the app was away.
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             session.restart()
-            load()
+            // At the app's menu nothing is lost: the next game loads the page
+            // at its own address.
+            if session.menu == .page || session.place != .menu { load() }
         }
     }
 }

@@ -14,4 +14,6 @@ Poses the motion system (`docs/r2-fixes/MOTION.md`) wants and can't make from th
 | 8 | **Quietly pleased** | "Well done" under Reduce Motion, end of Laurel flight | Open eyes, a small real smile. The only happy face now has its eyes shut and mouth wide open, which is a lot for a still picture | The happy face |
 | 9 | **The lens** in his hand | Checking | Holding the gold lens up to one eye | The lens is drawn over the numbers, apart from him, and his eyes follow it |
 
+Since then `MercRig` has arms with a hand, legs and wings, and the iPhone's handoffs (`MercActing`, `HandoffLeaver`) have a pose for **3** the raised wave, **4** pointing, both sides safe, and **5** flying, one arm first and the legs behind. They are made from the same layers, still seen from the front. The moves in the table above still play what the last column says; giving them these poses would change the Mac too, so it is a decision of its own. 1, 2, 6, 7, 8 and 9 are open.
+
 Separate layers (wings, each arm with a hand, eyes, brows, mouth) are more useful than flat pictures: every move above is timed in code.

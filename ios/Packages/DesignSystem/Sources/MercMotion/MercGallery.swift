@@ -9,10 +9,21 @@ public struct MercGalleryView: View {
     /// First Light over the gallery: nothing about the first run is read or
     /// remembered.
     @State private var firstLight: FirstLightRun?
+    /// The white section, over this one: `HandoffGallery` has its launch
+    /// arguments.
+    @State private var showsHandoffs = HandoffGallery.Request.launch != nil
 
     public init() {}
 
     public var body: some View {
+        if showsHandoffs {
+            HandoffGallery(HandoffGallery.Request.launch) { showsHandoffs = false }
+        } else {
+            moves
+        }
+    }
+
+    private var moves: some View {
         VStack(spacing: 0) {
             header
             MercGalleryStage(model: model)
@@ -24,7 +35,7 @@ public struct MercGalleryView: View {
         }
         .background(BrandColor.background.ignoresSafeArea())
         .foregroundStyle(BrandColor.text)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(BrandAppearance.colorScheme)
         .mercSkipsOnTouch(model.motion)
         .overlay {
             if let firstLight {
@@ -58,6 +69,9 @@ public struct MercGalleryView: View {
                 Toggle("Hide labels and effects", isOn: $model.isBare).accessibilityIdentifier("merc.gallery.bare")
                 Button("Auto-play all") { Task { await model.playAll() } }
                     .accessibilityIdentifier("merc.gallery.playAll")
+            }
+            Section("White") {
+                Button("Handoffs") { showsHandoffs = true }.accessibilityIdentifier("merc.gallery.handoffs")
             }
             Section("The six reference clips") {
                 Button("First Light") { firstLight = FirstLightRun { _ in firstLight = nil } }
@@ -496,7 +510,7 @@ private struct MercGalleryStage: View {
                     Text(option).font(.system(.footnote))
                         .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                         .padding(.horizontal, 10)
-                        .background(model.tapped == option ? BrandColor.accent.opacity(0.5) : BrandColor.surfaceElevated,
+                        .background(model.tapped == option ? BrandColor.accentWash(0.5) : BrandColor.surfaceElevated,
                                     in: RoundedRectangle(cornerRadius: 9))
                 }
                 .buttonStyle(.plain)

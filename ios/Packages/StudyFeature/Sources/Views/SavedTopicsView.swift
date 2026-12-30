@@ -11,6 +11,7 @@ public struct SavedTopicsView: View {
     @State private var confirmClear = false
     @State private var editing: StudySkill?
     @State private var changeFailed = false
+    @Environment(\.brandLook) private var look
 
     public init(bank: StudyBankModel) {
         self.bank = bank
@@ -22,6 +23,8 @@ public struct SavedTopicsView: View {
                 Toggle(StudyCopy.savingToggle, isOn: Binding(
                     get: { bank.savesTopics }, set: { bank.setSaving($0) }))
                     .tint(BrandColor.accent)
+                    .brandSwitch()
+                    .whiteFormRow(.only)
             } footer: {
                 VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                     StudyFormCaption(StudyCopy.savingExplainer)
@@ -33,16 +36,18 @@ public struct SavedTopicsView: View {
             }
             ForEach(StudyView.subjects(in: bank.data), id: \.0) { subject, _ in
                 Section {
-                    ForEach(bank.data.skills.filter { $0.displaySubject == subject }) { skill in
+                    let skills = bank.data.skills.filter { $0.displaySubject == subject }
+                    ForEach(skills) { skill in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(skill.shownName).font(BrandFont.body)
                             if !skill.topic.isEmpty, skill.topic != skill.displayName {
                                 Text(skill.topic).font(BrandFont.caption).foregroundStyle(BrandColor.textSecondary)
                             }
                         }
+                        .whiteFormRow(FormRowPlace(skills.firstIndex(of: skill) ?? 0, of: skills.count))
                         .swipeActions {
                             Button(StudyCopy.removeLabel, role: .destructive) { remove(skill) }
-                                .tint(BrandColor.error)
+                                .tint(look == .white ? BrandColor.errorText : BrandColor.error)
                             Button(StudyCopy.editLabel) { editing = skill }
                         }
                         .contextMenu {
@@ -62,21 +67,27 @@ public struct SavedTopicsView: View {
                 Section {
                     Button(StudyCopy.clearLabel, role: .destructive) { confirmClear = true }
                         .foregroundStyle(BrandColor.errorText)
+                        .whiteFormRow(.only)
                 }
             } else if bank.canUndoClear {
                 Section {
                     UndoRow(StudyCopy.clearedNotice) { changeFailed = !bank.undoClear() }
+                        .whiteFormRow(.only)
                 }
             }
         }
         .navigationTitle(StudyCopy.savedTopicsTitle)
-        .alert(StudyCopy.clearTitle, isPresented: $confirmClear) {
-            Button("Cancel", role: .cancel) {}
-            Button("Clear", role: .destructive) { bank.clearSavedTopics() }
-        } message: {
-            Text(StudyCopy.clearMessage(studyDays: bank.loop?.isOn == true))
+        .brandPrompts {
+            $0.alert(StudyCopy.clearTitle, isPresented: $confirmClear) {
+                Button("Cancel", role: .cancel) {}
+                Button("Clear", role: .destructive) { bank.clearSavedTopics() }
+            } message: {
+                Text(StudyCopy.clearMessage(studyDays: bank.loop?.isOn == true))
+            }
         }
-        .alert(StudyCopy.changeNotSaved, isPresented: $changeFailed) { Button("OK", role: .cancel) {} }
+        .brandPrompts {
+            $0.alert(StudyCopy.changeNotSaved, isPresented: $changeFailed) { Button("OK", role: .cancel) {} }
+        }
         .sheet(item: $editing) { skill in
             EditSkillView(skill: skill) { subject, topic, name in
                 editing = nil
@@ -118,13 +129,16 @@ struct EditSkillView: View {
                 Picker(StudyCopy.subjectLabel, selection: $subject) {
                     ForEach(StudySubject.allCases) { Text($0.rawValue).tag($0) }
                 }
+                .whiteFormRow(.only)
                 Section {
                     TextField("", text: $topic).accessibilityLabel(StudyCopy.topicFieldLabel)
+                        .whiteFormRow(.only, isField: true)
                 } header: {
                     StudyFormCaption(StudyCopy.topicFieldLabel)
                 }
                 Section {
                     TextField("", text: $name).accessibilityLabel(StudyCopy.skillFieldLabel)
+                        .whiteFormRow(.only, isField: true)
                 } header: {
                     StudyFormCaption(StudyCopy.skillFieldLabel)
                 }
@@ -145,15 +159,19 @@ struct EditSkillView: View {
 /// system's neutral greys, as Settings has. The Mac keeps the system's Form.
 struct StudyForm<Content: View>: View {
     @ViewBuilder let content: Content
+    @Environment(\.brandLook) private var look
 
     var body: some View {
         #if os(iOS)
         Form {
-            Group { content }
-                .listRowBackground(BrandColor.surface)
-                .listRowSeparatorTint(BrandColor.border)
+            // On white each row draws its own edge (`whiteFormRow`).
+            Group {
+                if look == .white { content } else { content.listRowBackground(BrandColor.surface) }
+            }
+            .listRowSeparatorTint(BrandColor.border)
         }
         .foregroundStyle(BrandColor.text)
+        .whiteFormColumn()
         .scrollContentBackground(.hidden)
         .background(BrandColor.background)
         #else

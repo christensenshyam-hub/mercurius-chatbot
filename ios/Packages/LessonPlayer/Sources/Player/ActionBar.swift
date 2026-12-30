@@ -5,10 +5,46 @@ import DesignSystem
 /// safe area. Secondary actions (a hint, Edit, Cancel) sit beside it.
 struct ActionBar: View {
     let model: LessonPlayerModel
+    /// On white: it stands on the result's fill, which reaches the foot.
+    var isOnDock = false
+    @Environment(\.brandLook) private var look
 
     var body: some View {
+        #if os(iOS)
+        if look == .white { whiteBody } else { classicBody }
+        #else
+        classicBody
+        #endif
+    }
+
+    private var classicBody: some View {
+        buttons
+            .padding(.horizontal, BrandSpacing.lg)
+            .padding(.top, BrandSpacing.sm)
+            .padding(.bottom, BrandSpacing.sm)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+            .background(BrandColor.background.ignoresSafeArea(edges: .bottom))
+            .overlay(alignment: .top) { Divider().opacity(0.4) }
+    }
+
+    #if os(iOS)
+    private var whiteBody: some View {
+        buttons
+            .tint(BrandColor.textSecondary)
+            .frame(maxWidth: LessonColumn.width)
+            .padding(.horizontal, LessonColumn.white.margin)
+            .padding(.top, BrandSpacing.sm)
+            .padding(.bottom, BrandSpacing.md)
+            .frame(maxWidth: .infinity)
+            .background { if !isOnDock { BrandColor.background.ignoresSafeArea(edges: .bottom) } }
+            .overlay(alignment: .top) { if !isOnDock { BrandColor.border.frame(height: 1) } }
+    }
+    #endif
+
+    private var buttons: some View {
         let plan = ActionPlan(machine: model.machine)
-        VStack(spacing: BrandSpacing.sm) {
+        return VStack(spacing: BrandSpacing.sm) {
             if let secondary = plan.secondary {
                 Button(secondary.title) { model.send(secondary.action) }
                     .font(BrandFont.bodyEmphasized)
@@ -36,13 +72,6 @@ struct ActionBar: View {
                 if plan.primary.busy { ProgressView().padding(.leading, BrandSpacing.lg).accessibilityHidden(true) }
             }
         }
-        .padding(.horizontal, BrandSpacing.lg)
-        .padding(.top, BrandSpacing.sm)
-        .padding(.bottom, BrandSpacing.sm)
-        .frame(maxWidth: 640)
-        .frame(maxWidth: .infinity)
-        .background(BrandColor.background.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Divider().opacity(0.4) }
     }
 }
 

@@ -33,6 +33,7 @@ struct NightCrisisViewTests {
         "CastView", "CastBadge", "CastLabel", "CastFigure", "MercStage", "MercView",
         "Gradient", "nightFont", "NightType", "NightStarField", "NightHeroSurface", "nightChrome",
         "glassEffect", "NightPrimaryButton", "NightSecondaryButton", ".animation(", "withAnimation",
+        "HandoffView", "HandoffRun", "HandoffController", "handoffCover", "mercStanding",
     ]
 
     @Test("CrisisSupportView and MacCrisisNumbers use no Night decoration, no Merc, no gradient, no motion")

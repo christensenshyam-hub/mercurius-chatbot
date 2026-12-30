@@ -68,7 +68,7 @@ struct CrisisResourceLinks: View {
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                    .stroke(BrandColor.border, lineWidth: 1)
+                    .stroke(BrandColor.controlEdge, lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
@@ -154,6 +154,7 @@ public struct CrisisSupportView: View {
                 // unbranded, no glass, no capsule (SPEC.md §5.9).
                 .environment(\.brandButtonClassic, true)
                 #endif
+                .brandButtonShape(.classic)
                 .accessibilityIdentifier("crisis.close")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -161,8 +162,9 @@ public struct CrisisSupportView: View {
             // The screen just replaced what the student was doing; say so.
             AccessibilityNotification.Announcement(Self.heading).post()
         }
-        // Help looks the same in every mode.
+        // Help looks the same in every mode, and beside any helper.
         .brandScreen(.merc)
+        .brandHelper(nil)
     }
 
     private var isLargeText: Bool { dynamicTypeSize.isAccessibilitySize }

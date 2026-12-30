@@ -25,12 +25,15 @@ struct ReplyMarkdownStyling: ViewModifier {
     /// plain `surface` on the flat free-chat bubble.
     let codeBlockBackground: Color
 
+    @Environment(\.brandLook) private var look
+
     /// The reply's airy leading, in ems. The native blocks (key idea,
     /// example, check) apply it to their own Text so their rhythm matches.
     static let lineSpacingEm: CGFloat = 0.30
 
     func body(content: Content) -> some View {
-        content
+        // The style nearest the words wins, so white's go on first.
+        byLook(content)
             // Replies are model output. A `![](url)` in one must never become
             // a request to an arbitrary host, and a link only leaves the app
             // when `ReplyLinkPolicy` allows it — everything else is dropped.
@@ -88,8 +91,11 @@ struct ReplyMarkdownStyling: ViewModifier {
             }
             .markdownBlockStyle(\.numberedListMarker) { config in
                 Text("\(config.itemNumber).")
-                    .font(.system(size: scaledSize * 0.9, weight: .bold, design: .rounded))
+                    .font(.system(size: scaledSize * 0.9, weight: .bold, design: .playful))
                     .foregroundStyle(BrandColor.accentText)
+                    // The library keeps the column it measured first: after a
+                    // change of text size "1." went onto two lines.
+                    .fixedSize(horizontal: look == .white, vertical: false)
                     .frame(minWidth: 14, alignment: .trailing)
             }
             // Small headings in the rounded (gamified) ramp — replies only
@@ -97,7 +103,7 @@ struct ReplyMarkdownStyling: ViewModifier {
             .markdownBlockStyle(\.heading2) { config in
                 config.label
                     .markdownTextStyle {
-                        FontFamily(.system(.rounded))
+                        FontFamily(.system(.playful))
                         FontWeight(.bold)
                         FontSize(.em(1.2))
                     }
@@ -106,7 +112,7 @@ struct ReplyMarkdownStyling: ViewModifier {
             .markdownBlockStyle(\.heading3) { config in
                 config.label
                     .markdownTextStyle {
-                        FontFamily(.system(.rounded))
+                        FontFamily(.system(.playful))
                         FontWeight(.bold)
                         FontSize(.em(1.05))
                     }
@@ -115,7 +121,7 @@ struct ReplyMarkdownStyling: ViewModifier {
             .markdownBlockStyle(\.blockquote) { config in
                 HStack(alignment: .top, spacing: BrandSpacing.sm) {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(BrandColor.accent.opacity(0.55))
+                        .fill(BrandColor.accentEdge(0.55))
                         .frame(width: 3)
                     config.label
                         .markdownTextStyle { ForegroundColor(BrandColor.textSecondary) }
@@ -123,13 +129,168 @@ struct ReplyMarkdownStyling: ViewModifier {
                 }
                 .padding(.horizontal, BrandSpacing.sm)
                 .background(
-                    BrandColor.accent.opacity(0.06),
+                    BrandColor.accentWash(0.06),
                     in: RoundedRectangle(cornerRadius: BrandRadius.sm, style: .continuous)
                 )
                 .markdownMargin(top: .em(0.4), bottom: .em(1.0))
             }
     }
+
+    @ViewBuilder private func byLook(_ content: Content) -> some View {
+        #if os(iOS)
+        if look == .white { content.modifier(WhiteReplyMarkdownStyling()) } else { content }
+        #else
+        content
+        #endif
+    }
 }
+
+#if os(iOS)
+/// What the white look draws its own way in a reply: links, code, tables,
+/// headings, quotes and rules. Text, paragraphs and lists stay
+/// `ReplyMarkdownStyling`'s, and so do the rules for pictures and links.
+private struct WhiteReplyMarkdownStyling: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            // Underlined: colour alone would not say it is a link.
+            .markdownTextStyle(\.link) {
+                ForegroundColor(BrandColor.accentText)
+                UnderlineStyle(.single)
+            }
+            .markdownTextStyle(\.code) {
+                FontFamily(.system(.monospaced))
+                FontSize(.em(0.94))
+                BackgroundColor(BrandColor.surfaceElevated)
+            }
+            .markdownBlockStyle(\.codeBlock) { config in
+                config.label
+                    .markdownTextStyle {
+                        FontFamily(.system(.monospaced))
+                        FontSize(.em(0.94))
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(BrandSpacing.md)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(BrandColor.surfaceElevated,
+                                in: RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous))
+                    .markdownMargin(top: .zero, bottom: .em(1.2))
+            }
+            .markdownBlockStyle(\.table) { config in
+                WhiteReplyTable { config.label }
+                    .markdownTableBorderStyle(.init(color: BrandColor.border))
+                    .markdownTableBackgroundStyle(.alternatingRows(Color.clear, .clear, header: BrandColor.surfaceElevated))
+                    .markdownMargin(top: .zero, bottom: .em(1.2))
+            }
+            .markdownBlockStyle(\.tableCell) { config in
+                config.label
+                    .markdownTextStyle { if config.row == 0 { FontWeight(.semibold) } }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .relativeLineSpacing(.em(0.15))
+                    .modifier(TableCellWidth())
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+            }
+            .markdownBlockStyle(\.heading1) { $0.label.replyHeading(1.3, top: 1.2, bottom: 0.5) }
+            .markdownBlockStyle(\.heading2) { $0.label.replyHeading(1.2, top: 1.2, bottom: 0.5) }
+            .markdownBlockStyle(\.heading3) { $0.label.replyHeading(1.05, top: 1.0, bottom: 0.4) }
+            .markdownBlockStyle(\.heading4) { $0.label.replyHeading(1.05, top: 1.0, bottom: 0.4) }
+            .markdownBlockStyle(\.heading5) { $0.label.replyHeading(1.05, top: 1.0, bottom: 0.4) }
+            .markdownBlockStyle(\.heading6) { $0.label.replyHeading(1.05, top: 1.0, bottom: 0.4) }
+            .markdownBlockStyle(\.blockquote) { config in
+                HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(BrandColor.accent)
+                        .frame(width: 3)
+                    config.label
+                        .markdownTextStyle { ForegroundColor(BrandColor.textSecondary) }
+                }
+                .padding(.vertical, BrandSpacing.xs)
+                .padding(.horizontal, BrandSpacing.md)
+                .background(BrandColor.accentSoft, in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+                .markdownMargin(top: .em(0.4), bottom: .em(1.0))
+            }
+            .markdownBlockStyle(\.thematicBreak) {
+                Rectangle()
+                    .fill(BrandColor.border)
+                    .frame(height: 1)
+                    .markdownMargin(top: .em(1.2), bottom: .em(1.2))
+            }
+    }
+}
+
+/// A table as wide as the reply, its words wrapping in their cells. One with
+/// too many columns for that (at the largest text three are) would break its
+/// words in the middle, so it scrolls sideways instead.
+private struct WhiteReplyTable<Table: View>: View {
+    @ViewBuilder let table: Table
+    /// The narrowest a column of long text gets before the table scrolls.
+    @ScaledMetric(relativeTo: .body) private var narrowest: CGFloat = 90
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            table
+                .fixedSize(horizontal: false, vertical: true)
+                .environment(\.tableColumnIdeal, narrowest)
+            ScrollView(.horizontal) {
+                table
+                    .fixedSize(horizontal: false, vertical: true)
+                    .environment(\.tableColumnIdeal, min(narrowest * 1.8, 280))
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+    }
+}
+
+private struct TableColumnIdealKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 90
+}
+
+private extension EnvironmentValues {
+    /// How wide a cell with a lot of text asks to be.
+    var tableColumnIdeal: CGFloat {
+        get { self[TableColumnIdealKey.self] }
+        set { self[TableColumnIdealKey.self] = newValue }
+    }
+}
+
+private struct TableCellWidth: ViewModifier {
+    @Environment(\.tableColumnIdeal) private var ideal
+
+    func body(content: Content) -> some View {
+        IdealWidth(limit: ideal) { content }
+    }
+}
+
+/// Its content, whose ideal width is never over `limit`. Given a width, it
+/// takes it.
+private struct IdealWidth: Layout {
+    let limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        guard proposal.width == nil else { return content.sizeThatFits(proposal) }
+        let ideal = content.sizeThatFits(.unspecified)
+        return ideal.width <= limit ? ideal : content.sizeThatFits(.init(width: limit, height: nil))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
+    }
+}
+
+private extension View {
+    /// Sizes and margins in ems.
+    func replyHeading(_ size: CGFloat, top: CGFloat, bottom: CGFloat) -> some View {
+        fixedSize(horizontal: false, vertical: true)
+            .markdownTextStyle {
+                FontFamily(.system(.default))
+                FontWeight(.semibold)
+                FontSize(.em(size))
+            }
+            .markdownMargin(top: .em(top), bottom: .em(bottom))
+    }
+}
+#endif
 
 /// Block images (`![alt](url)` on their own line) render nothing.
 private struct NoNetworkImageProvider: ImageProvider {

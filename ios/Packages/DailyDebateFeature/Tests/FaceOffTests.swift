@@ -218,3 +218,91 @@ struct FaceOffTests {
     }
     #endif
 }
+
+/// The white page's sizes and times (iPhone and iPad).
+@Suite("Daily Debate's white page")
+struct FaceOffWhiteTests {
+    @Test("The score's first look keeps its order in both looks, and is shorter on white")
+    func reveals() {
+        let classic = DebateReveal.classic, white = DebateReveal.white
+        // What the Mac and the night look have always done.
+        for index in 0..<5 {
+            let was: Double = 0.15 + 0.18 * Double(index)
+            #expect(classic.tile(index) == was)
+        }
+        let others = [classic.count, classic.countLength, classic.cheers, classic.didWell, classic.tryTomorrow, classic.end]
+        #expect(others == [1.15, 0.8, 1.95, 2.05, 2.15, 2.65])
+        for times in [classic, white] {
+            #expect(times.didWell < times.tryTomorrow)
+            let last = [times.tile(4) + TileTurn.length, times.count + times.countLength, times.cheers, times.tryTomorrow + 0.3]
+            #expect(last.allSatisfy { $0 < times.end }, "\(last)")
+            // He cheers once the number has stopped.
+            let counted: Double = times.count + times.countLength
+            #expect(counted <= times.cheers + 0.001)
+        }
+        #expect(white.end < classic.end && white.end <= 2.1)
+        #expect(ScoreStars.end < white.end)
+    }
+
+    @Test("A tile turns over once, shows its colour from halfway, and ends flat at its own size")
+    func tileTurn() {
+        let start = TileTurn(at: 0), end = TileTurn(at: TileTurn.length)
+        #expect(start.angle == 0 && !start.showsTile && start.scale == 1)
+        #expect(end.angle == 0 && end.showsTile && abs(end.scale - 1) < 0.001)
+        #expect(!TileTurn(at: 0.14).showsTile && TileTurn(at: 0.16).showsTile)
+        let turns = stride(from: 0, through: TileTurn.length, by: 0.01).map(TileTurn.init(at:))
+        #expect(turns.allSatisfy { abs($0.angle) <= 90.001 && $0.scale >= 1 && $0.scale <= 1.1401 })
+        #expect(turns.contains { $0.scale > 1.13 })
+        // Before and after its time it is still.
+        #expect(TileTurn(at: -1) == start && TileTurn(at: 9).angle == 0)
+    }
+
+    @Test("Twenty stars fly once and are gone")
+    func stars() {
+        func up(_ time: Double) -> [ScoreStars.Star] { (0..<ScoreStars.count).compactMap { ScoreStars.star($0, at: time) } }
+        #expect(up(0.5).isEmpty && up(ScoreStars.end + 0.001).isEmpty)
+        #expect(up(1).count == 20)
+        #expect(up(1).filter(\.isGold).count == 10)
+        for star in stride(from: 0.55, to: 1.65, by: 0.05).flatMap(up) {
+            #expect(abs(star.x) < 190 && abs(star.y) < 140 && (0...1).contains(star.opacity))
+        }
+    }
+
+    /// An iPhone SE's, a 6.1 inch and a 6.9 inch phone's and an iPad's page.
+    private static let pages = [(375, 603), (390, 707), (430, 780), (820, 1100)]
+        .map { FaceOffPage(width: $0.0, height: $0.1) }
+
+    @Test("The page is one column on every size, never the two halves")
+    func column() {
+        for room in Self.pages + [FaceOffPage(width: 1366, height: 940)] {
+            let page = WhiteFaceOff.page(room)
+            #expect(page.width == min(room.width, 688) && page.height == room.height && !page.isWide)
+        }
+    }
+
+    @Test("Five tiles fit the board, and shrink when only Mars's head stands there")
+    func tiles() {
+        let pages = Self.pages.map(WhiteFaceOff.page)
+        #expect(pages.map { WhiteFaceOff.boardTile($0, standsOnFloor: true) } == [44, 58, 58, 58])
+        for page in pages {
+            let room = page.width - 2 * WhiteFaceOff.margin
+            for tile in [WhiteFaceOff.boardTile(page, standsOnFloor: true), WhiteFaceOff.resultTile] {
+                let row: CGFloat = 5 * tile + 4 * WhiteFaceOff.tileGap
+                #expect(row <= room)
+            }
+            #expect(WhiteFaceOff.boardTile(page, standsOnFloor: false) == 34)
+            // His head and a gap of 12 beside them.
+            let withHead: CGFloat = 54 + 12 + 5 * 34 + 4 * WhiteFaceOff.tileGap
+            #expect(withHead <= room)
+        }
+    }
+
+    @Test("Mars is as tall as the words under him allow")
+    func mars() {
+        let pages = Self.pages.map(WhiteFaceOff.page)
+        #expect(pages.map(WhiteFaceOff.pickMars) == [96, 187, 230, 230])
+        #expect(pages.map(WhiteFaceOff.resultMars) == [104, 167, 220, 220])
+        #expect(pages.map(WhiteFaceOff.noteMars) == [96, 150, 150, 150])
+        #expect(pages.map(WhiteFaceOff.roundMars) == [112, 112, 112, 150])
+    }
+}

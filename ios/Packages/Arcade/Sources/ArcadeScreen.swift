@@ -4,11 +4,47 @@ import UIKit
 import DesignSystem
 
 /// The Arcade, full screen, over whatever opened it: at its menu, or at one
-/// game.
+/// game. White like the app (`WhiteArcade`), or dark in the night look
+/// (`NightArcade`).
 public struct ArcadeScreen: View {
     /// The page's own edge colour, so nothing shows between the two.
     static let margin = UIColor(red: 0x08 / 255, green: 0x0D / 255, blue: 0x24 / 255, alpha: 1)
+    static let mutedKey = "arcade.muted"
+    static let musicOffKey = "arcade.musicOff"
+
+    private let game: ArcadeGame?
+    private let sections: ArcadeSections?
+    private let doneLabel: String
+    private let onFinish: (ArcadeResult) -> Void
+    private let onDone: () -> Void
+    @Environment(\.brandLook) private var look
+
+    /// `sections` is what the question games ask about, read once for the
+    /// visit. `doneLabel` is what VoiceOver says for Done: where it leads.
+    public init(startingAt game: ArcadeGame? = nil, sections: ArcadeSections? = nil, doneLabel: String,
+                onFinish: @escaping (ArcadeResult) -> Void = { _ in }, onDone: @escaping () -> Void) {
+        self.game = game
+        self.sections = sections
+        self.doneLabel = doneLabel
+        self.onFinish = onFinish
+        self.onDone = onDone
+    }
+
+    public var body: some View {
+        if look == .white {
+            WhiteArcade(startingAt: game, sections: sections, doneLabel: doneLabel, onFinish: onFinish, onDone: onDone)
+        } else {
+            NightArcade(startingAt: game, sections: sections, doneLabel: doneLabel, onFinish: onFinish, onDone: onDone)
+        }
+    }
+}
+
+/// The night look's Arcade: the page fills the screen and has the menu.
+private struct NightArcade: View {
     private static let barHeight: CGFloat = 44
+    /// `BrandFont.roundedHeadline` as it is at night: in the white app it has
+    /// the plain design, and this screen stays dark.
+    private static let headline = Font.system(.headline, design: .rounded, weight: .semibold)
 
     private let doneLabel: String
     private let onFinish: (ArcadeResult) -> Void
@@ -20,25 +56,20 @@ public struct ArcadeScreen: View {
     /// Changes to load the page again after it failed.
     @State private var attempt = 0
 
-    static let mutedKey = "arcade.muted"
-    static let musicOffKey = "arcade.musicOff"
-
-    /// `sections` is what the question games ask about, read once for the
-    /// visit. `doneLabel` is what VoiceOver says for Done: where it leads.
-    public init(startingAt game: ArcadeGame? = nil, sections: ArcadeSections? = nil, doneLabel: String,
-                onFinish: @escaping (ArcadeResult) -> Void = { _ in }, onDone: @escaping () -> Void) {
+    init(startingAt game: ArcadeGame?, sections: ArcadeSections?, doneLabel: String,
+         onFinish: @escaping (ArcadeResult) -> Void, onDone: @escaping () -> Void) {
         self.doneLabel = doneLabel
         self.onFinish = onFinish
         self.onDone = onDone
         let defaults = UserDefaults.standard
         _session = State(initialValue: ArcadeSession(start: game, sections: sections,
-                                                     isMuted: defaults.bool(forKey: Self.mutedKey),
-                                                     playsMusic: !defaults.bool(forKey: Self.musicOffKey)))
+                                                     isMuted: defaults.bool(forKey: ArcadeScreen.mutedKey),
+                                                     playsMusic: !defaults.bool(forKey: ArcadeScreen.musicOffKey)))
     }
 
-    public var body: some View {
+    var body: some View {
         ZStack(alignment: .top) {
-            Color(uiColor: Self.margin).ignoresSafeArea()
+            Color(uiColor: ArcadeScreen.margin).ignoresSafeArea()
             if session.load == .failed {
                 failure.frame(maxHeight: .infinity)
             } else {
@@ -51,6 +82,8 @@ public struct ArcadeScreen: View {
         .onChange(of: session.isMuted) { _, muted in isMuted = muted }
         .onChange(of: session.playsMusic) { _, music in isMusicOff = !music }
         .accessibilityAction(.escape, onDone)
+        // The page is navy in either look.
+        .brandLook(.night)
         .preferredColorScheme(.dark)
         // Merc's place, whichever chat it was opened over.
         .brandScreen(.merc)
@@ -62,7 +95,7 @@ public struct ArcadeScreen: View {
             Spacer()
             Button(action: onDone) {
                 Text("Done")
-                    .font(BrandFont.roundedHeadline)
+                    .font(Self.headline)
                     .foregroundStyle(BrandColor.accentText)
                     .padding(.horizontal, BrandSpacing.lg)
                     .frame(minWidth: 44, minHeight: Self.barHeight)
@@ -80,7 +113,7 @@ public struct ArcadeScreen: View {
     private var failure: some View {
         VStack(spacing: BrandSpacing.md) {
             Text("The Arcade didn’t load.")
-                .font(BrandFont.roundedHeadline)
+                .font(Self.headline)
                 .foregroundStyle(BrandColor.text)
             DuoButton("Try again", style: .primary) {
                 session.restart()

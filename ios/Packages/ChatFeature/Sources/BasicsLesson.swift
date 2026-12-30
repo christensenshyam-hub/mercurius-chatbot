@@ -113,6 +113,7 @@ enum PracticeLine {
 struct PracticeChip: View {
     let line: String
     let onTap: () -> Void
+    @Environment(\.brandLook) private var look
 
     var body: some View {
         Button(action: onTap) {
@@ -132,22 +133,39 @@ struct PracticeChip: View {
                     Text(BasicsCopy.chipHint)
                         .font(BrandFont.caption)
                         .foregroundStyle(BrandColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
+            // Between the thread and the composer the largest text has no
+            // room: it grows as far as the lesson's header does.
+            .dynamicTypeSize(...(look == .white ? DynamicTypeSize.accessibility2 : .accessibility5))
             .padding(.horizontal, BrandSpacing.md)
             .padding(.vertical, BrandSpacing.sm)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                    .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1.5)
-            )
+            .modifier(PracticeChipSurface())
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .pressStyle(on: look)
         .accessibilityLabel(BasicsCopy.chipAccessibility(line))
         .accessibilityIdentifier("basics.practiceChip")
+    }
+}
+
+private struct PracticeChipSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.controlSurface()
+        } else {
+            content
+                .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                        .strokeBorder(BrandColor.accentEdge(0.35), lineWidth: 1.5)
+                )
+        }
     }
 }
 

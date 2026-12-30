@@ -520,6 +520,14 @@
 
             }
           }
+        },
+        {
+          "path" : "Thumbs",
+          "rule" : {
+            "copy" : {
+
+            }
+          }
         }
       ],
       "settings" : [

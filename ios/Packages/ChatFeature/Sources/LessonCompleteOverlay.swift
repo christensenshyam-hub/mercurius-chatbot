@@ -29,7 +29,21 @@ public struct LessonCompleteOverlay: View {
     /// the next lesson, and "That's enough for today". No share card and no
     /// week ring. nil is the Deep dive's celebration, unchanged.
     let basics: BasicsWrapUp?
+    /// How much of the unit is done, for the white page's ring. nil: no ring.
+    let unitShare: UnitShare?
+    /// The lesson's optional game, on the white page.
+    let practiceGame: PracticeGameOffer?
+    /// Help lines came up in this lesson: a quiet page, with no ring, no
+    /// confetti and no game.
+    let isCalm: Bool
     @State private var copiedMessage = false
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    /// When the page came up: the ring and the confetti run from here.
+    @State private var start = Date.now
+    /// Where the confetti starts, in the window.
+    @State private var burst: CGPoint?
+    #endif
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// What this completion unlocked, under the headline (the host's slot).
     @Environment(\.lessonCompleteAccessory) private var accessory
@@ -75,7 +89,10 @@ public struct LessonCompleteOverlay: View {
         onBackToLessons: @escaping () -> Void,
         onDismiss: @escaping () -> Void,
         onCelebrationDismissed: (() -> Void)? = nil,
-        basicsWrapUp: BasicsWrapUp? = nil
+        basicsWrapUp: BasicsWrapUp? = nil,
+        share: UnitShare? = nil,
+        practiceGame: PracticeGameOffer? = nil,
+        isCalm: Bool = false
     ) {
         self.lessonTitle = lessonTitle
         self.nextStop = nextStop ?? Self.nextStop(lessonNumber: nextLessonNumber, lessonTitle: nextLessonTitle)
@@ -83,6 +100,9 @@ public struct LessonCompleteOverlay: View {
         self.lessonNumber = lessonNumber
         self.reduceMotion = reduceMotion
         self.basics = basicsWrapUp
+        self.unitShare = share
+        self.practiceGame = practiceGame
+        self.isCalm = isCalm
         self.exits = LessonCompleteExits(
             onNext: onNext,
             onBackToLessons: onBackToLessons,
@@ -109,6 +129,18 @@ public struct LessonCompleteOverlay: View {
     }
 
     private var phoneBody: some View {
+        Group {
+            #if os(iOS)
+            if look == .white { whitePage } else { phoneSheet }
+            #else
+            phoneSheet
+            #endif
+        }
+        .onAppear(perform: animateIn)
+        .task { if basics == nil { await renderShareCard() } }
+    }
+
+    private var phoneSheet: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
                 // Dimmed scrim. Tapping it keeps the celebration out of the way
@@ -133,9 +165,198 @@ public struct LessonCompleteOverlay: View {
                     .offset(y: sheetOffset)
             }
         }
-        .onAppear(perform: animateIn)
-        .task { if basics == nil { await renderShareCard() } }
     }
+
+    /// The white page's parts that a lesson may leave out. Basics is always
+    /// calm, and a lesson done before has nothing new to throw confetti for.
+    struct Parts: Equatable {
+        let hasRing: Bool
+        let hasConfetti: Bool
+        let hasCount: Bool
+        let hasGame: Bool
+    }
+
+    var parts: Parts {
+        let celebrates = basics == nil && !isCalm
+        return Parts(hasRing: celebrates && unitShare != nil, hasConfetti: celebrates && unitShare?.hasGrown == true,
+                     hasCount: basics == nil && unitShare != nil, hasGame: celebrates && practiceGame != nil)
+    }
+
+    /// A tap outside the sheet, or the white page's own button: the way back
+    /// to the last reply. Not while the page holds what this completion
+    /// unlocked: it doesn't come back.
+    static func offersDismiss(holdsAccessory: Bool) -> Bool { !holdsAccessory }
+
+    #if os(iOS)
+    // MARK: - White
+
+    /// A whole page, not a sheet: the ring, the words, what comes next, and
+    /// the buttons pinned under them.
+    private var whitePage: some View {
+        GeometryReader { room in
+            ViewThatFits(in: .vertical) {
+                ForEach(whiteRings(in: room.size.width), id: \.self) { diameter in
+                    whiteWords(ring: diameter)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ScrollView {
+                    whiteWords(ring: whiteRings(in: room.size.width).last ?? 0)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicatorsFlash(onAppear: true)
+                // Words that run on under the buttons fade out, so they read
+                // as "there's more".
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [BrandColor.background.opacity(0), BrandColor.background],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 24)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                // Large words reach the close button's corner; the ring
+                // doesn't, and needs the room.
+                .padding(.top, offersDismiss && dynamicTypeSize.isAccessibilitySize ? Self.closeRoom : 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { whiteFoot }
+        .overlay(alignment: .topTrailing) { if offersDismiss { closeButton } }
+        .background { BrandColor.background.ignoresSafeArea() }
+        .overlay {
+            if parts.hasConfetti, let burst {
+                GeometryReader { page in
+                    let frame = page.frame(in: .global)
+                    LessonConfetti(start: start, origin: UnitPoint(x: (burst.x - frame.minX) / frame.width,
+                                                                   y: (burst.y - frame.minY) / frame.height))
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var offersDismiss: Bool { Self.offersDismiss(holdsAccessory: accessory != nil) }
+
+    private static let closeRoom: CGFloat = 56
+    private static let columnWidth: CGFloat = 480
+
+    /// The rings to try, largest first; 0 is Merc without one.
+    private func whiteRings(in width: CGFloat) -> [CGFloat] {
+        guard parts.hasRing, !dynamicTypeSize.isAccessibilitySize else { return [0] }
+        let fitting = [296, 240, 184].filter { $0 <= width - 2 * BrandSpacing.xl }
+        return fitting.isEmpty ? [184] : fitting
+    }
+
+    private func whiteWords(ring diameter: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            whiteMerc(ring: diameter)
+                .padding(.bottom, 20)
+            VStack(spacing: BrandSpacing.sm) {
+                Text(basics == nil ? "Nailed it!" : BasicsCopy.headline)
+                    .brandType(.screenTitle)
+                    .foregroundStyle(BrandColor.text)
+                Text(basics == nil ? "Lesson complete · \(lessonTitle)" : lessonTitle)
+                    .brandType(.answer)
+                    .foregroundStyle(BrandColor.textSecondary)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(basics == nil ? accessibilitySummary : basicsAccessibilitySummary)
+
+            if parts.hasCount, let unitShare {
+                Text([unitLabel, unitShare.line].compactMap { $0 }.joined(separator: " · "))
+                    .brandType(.label)
+                    .foregroundStyle(BrandColor.label)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, BrandSpacing.xs)
+                    .accessibilityLabel(unitShare.spoken)
+            }
+            if let accessory { accessory.padding(.top, BrandSpacing.xl) }
+            if let basics {
+                if !basics.tryThisToday.isEmpty { tryThisTodayCard(basics).padding(.top, BrandSpacing.xl) }
+            } else if let upNextLabel {
+                VStack(spacing: BrandSpacing.xxs) {
+                    Text("UP NEXT")
+                        .brandType(.label)
+                        .foregroundStyle(BrandColor.label)
+                    Text(upNextLabel)
+                        .brandType(.button)
+                        .foregroundStyle(BrandColor.text)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // The button says it, with where it goes.
+                .accessibilityHidden(true)
+                .padding(.top, BrandSpacing.xl)
+            }
+            if parts.hasGame, let practiceGame {
+                PracticeGameButton(practiceGame).padding(.top, BrandSpacing.lg)
+            }
+            if pinsOneButton { whiteButtons(.rest).padding(.top, BrandSpacing.xl) }
+        }
+        .padding(.horizontal, BrandSpacing.xl)
+        .padding(.vertical, BrandSpacing.sm)
+        .frame(maxWidth: Self.columnWidth)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private func whiteMerc(ring diameter: CGFloat) -> some View {
+        if diameter > 0, let unitShare {
+            LessonRing(unitShare, merc: merc, diameter: diameter, start: start)
+                .onGeometryChange(for: CGPoint.self) { ring in
+                    let frame = ring.frame(in: .global)
+                    return CGPoint(x: frame.midX, y: frame.midY + LessonRing.confettiDrop(diameter: diameter))
+                } action: { point in
+                    // Once it flies, it doesn't follow the page.
+                    if burst == nil || Date.now.timeIntervalSince(start) < 0.7 { burst = point }
+                }
+        } else if showsMerc {
+            MercHero(merc, .milestone, hasGlow: true, after: reduceMotion ? 0 : 0.2)
+        }
+    }
+
+    /// The rest of the ways on follow the words at the accessibility sizes,
+    /// where all of them pinned left no page.
+    private var pinsOneButton: Bool { dynamicTypeSize.isAccessibilitySize }
+
+    @ViewBuilder private func whiteButtons(_ part: ButtonPart) -> some View {
+        if basics == nil { buttons(part) } else { basicsChoices(part) }
+    }
+
+    /// The way on, always in view.
+    private var whiteFoot: some View {
+        whiteButtons(pinsOneButton ? .main : .all)
+        .padding(.horizontal, BrandSpacing.xl)
+        .padding(.top, BrandSpacing.sm)
+        .padding(.bottom, BrandSpacing.md)
+        .frame(maxWidth: Self.columnWidth)
+        .frame(maxWidth: .infinity)
+        .background { BrandColor.background.ignoresSafeArea(edges: .bottom) }
+    }
+
+    private var closeButton: some View {
+        Button { exit(.dismiss) } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(BrandColor.textSecondary)
+                .frame(width: 44, height: 44)
+                // The page scrolls under it where it is long.
+                .background(BrandColor.background, in: Circle())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(BrandPressStyle())
+        .padding(.trailing, BrandSpacing.md)
+        .padding(.top, BrandSpacing.md)
+        .accessibilityLabel("Dismiss")
+        .accessibilityHint("Keep reading the lesson")
+        .accessibilityShowsLargeContentViewer {
+            Label("Dismiss", systemImage: "xmark")
+        }
+        // The title is read first.
+        .accessibilitySortPriority(-1)
+    }
+    #endif
 
     /// Merc bursts out over the sheet's top edge, except on a Basics sheet
     /// at accessibility sizes: there the sheet is tall and Merc would sit on
@@ -184,11 +405,11 @@ public struct LessonCompleteOverlay: View {
 
                 VStack(spacing: BrandSpacing.xs) {
                     Text("Nailed it!")
-                        .font(.system(size: headlineSize, weight: .black, design: .rounded))
+                        .font(.system(size: headlineSize, weight: .black, design: .playful))
                         .foregroundStyle(BrandColor.successText)
                         .multilineTextAlignment(.center)
                     Text("Lesson complete · \(lessonTitle)")
-                        .font(.system(size: subtitleSize, weight: .bold, design: .rounded))
+                        .font(.system(size: subtitleSize, weight: .bold, design: .playful))
                         .foregroundStyle(BrandColor.textSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -198,7 +419,7 @@ public struct LessonCompleteOverlay: View {
 
                 if let accessory { accessory }
                 if let upNextLabel { upNext(upNextLabel) }
-                buttons
+                buttons(.all)
             }
             .padding(.horizontal, BrandSpacing.xl)
             .padding(.top, BrandSpacing.lg)
@@ -221,7 +442,7 @@ public struct LessonCompleteOverlay: View {
         ViewThatFits(in: .vertical) {
             VStack(spacing: BrandSpacing.lg) {
                 basicsSummary(wrapUp)
-                basicsChoices
+                basicsChoices(.all)
             }
             .padding(.horizontal, BrandSpacing.xl)
             .padding(.top, BrandSpacing.lg)
@@ -249,7 +470,7 @@ public struct LessonCompleteOverlay: View {
                         .accessibilityHidden(true)
                 }
                 Divider()
-                basicsChoices
+                basicsChoices(.all)
                     .padding(.horizontal, BrandSpacing.xl)
                     .padding(.top, BrandSpacing.md)
                     .padding(.bottom, BrandSpacing.xxl)
@@ -270,12 +491,12 @@ public struct LessonCompleteOverlay: View {
 
             VStack(spacing: BrandSpacing.xs) {
                 Text(BasicsCopy.headline)
-                    .font(.system(size: headlineSize, weight: .black, design: .rounded))
+                    .font(.system(size: headlineSize, weight: .black, design: .playful))
                     .foregroundStyle(BrandColor.successText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(lessonTitle)
-                    .font(.system(size: subtitleSize, weight: .bold, design: .rounded))
+                    .font(.system(size: subtitleSize, weight: .bold, design: .playful))
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -291,21 +512,27 @@ public struct LessonCompleteOverlay: View {
     }
 
     /// The next lesson and a way to stop, then "Your place is saved."
-    private var basicsChoices: some View {
+    private func basicsChoices(_ part: ButtonPart) -> some View {
         VStack(spacing: BrandSpacing.sm) {
             if case .lesson(_, let title) = nextStop {
-                BrandButton(BasicsCopy.next(title), style: .primary) { exit(.next) }
-                    .accessibilityIdentifier("basics.complete.next")
-                BrandButton(BasicsCopy.enough, style: .ghost) { exit(.backToLessons) }
-                    .accessibilityIdentifier("basics.complete.enough")
-            } else {
+                if part != .rest {
+                    BrandButton(BasicsCopy.next(title), style: .primary) { exit(.next) }
+                        .accessibilityIdentifier("basics.complete.next")
+                }
+                if part != .main {
+                    BrandButton(BasicsCopy.enough, style: .ghost) { exit(.backToLessons) }
+                        .accessibilityIdentifier("basics.complete.enough")
+                }
+            } else if part != .rest {
                 BrandButton(BasicsCopy.backToLessons, style: .primary) { exit(.backToLessons) }
             }
-            Text(BasicsCopy.placeSaved)
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if part != .main {
+                Text(BasicsCopy.placeSaved)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.top, BrandSpacing.xs)
     }
@@ -313,8 +540,8 @@ public struct LessonCompleteOverlay: View {
     private func tryThisTodayCard(_ wrapUp: BasicsWrapUp) -> some View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             Text(BasicsCopy.tryThisToday.uppercased())
-                .font(BrandFont.caption)
-                .tracking(1.2)
+                .font(isWhite ? BrandFont.caption.weight(.semibold) : BrandFont.caption)
+                .tracking(isWhite ? 0 : 1.2)
                 .foregroundStyle(BrandColor.accentText)
                 .accessibilityAddTraits(.isHeader)
             Text(wrapUp.tryThisToday)
@@ -333,17 +560,22 @@ public struct LessonCompleteOverlay: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .pressStyle(on: isWhite ? .white : .night)
                 .accessibilityIdentifier("basics.complete.copy")
             }
         }
-        .padding(BrandSpacing.md)
+        .padding(.horizontal, isWhite ? 20 : BrandSpacing.md)
+        .padding(.vertical, isWhite ? 18 : BrandSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.background, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                .strokeBorder(BrandColor.border, lineWidth: 1)
-        )
+        .modifier(TryThisTodaySurface(isWhite: isWhite))
+    }
+
+    private var isWhite: Bool {
+        #if os(iOS)
+        look == .white
+        #else
+        false
+        #endif
     }
 
     private var basicsAccessibilitySummary: String {
@@ -365,8 +597,7 @@ public struct LessonCompleteOverlay: View {
         )
         .fill(BrandColor.surface)
         .ignoresSafeArea(edges: .bottom)
-        // No shadow: the iPhone is dark only, and Night casts none in dark
-        // (SPEC.md §2.6).
+        // No shadow: the night look casts none (SPEC.md §2.6).
         #endif
     }
 
@@ -375,7 +606,7 @@ public struct LessonCompleteOverlay: View {
             // Set like the lesson flow's other eyebrows (heavy rounded; the
             // KEY IDEA / EXAMPLE cards' tracking).
             Text("UP NEXT")
-                .font(.system(size: eyebrowSize, weight: .heavy, design: .rounded))
+                .font(.system(size: eyebrowSize, weight: .heavy, design: .playful))
                 .tracking(1.2)
                 .foregroundStyle(BrandColor.accentText)
             Text(label)
@@ -415,25 +646,34 @@ public struct LessonCompleteOverlay: View {
         Int(unitNumber).map(String.init) ?? unitNumber
     }
 
-    private var buttons: some View {
+    /// Which of the page's buttons: the main one can stand apart from the rest.
+    private enum ButtonPart { case all, main, rest }
+
+    private func buttons(_ part: ButtonPart) -> some View {
         VStack(spacing: BrandSpacing.sm) {
             if let primaryActionTitle {
-                // The reward surface's gradient button, like the intro's Continue.
-                DuoButton(primaryActionTitle, style: .primary) { exit(.next) }
-                    // Its base plate is a shape that fills any spare height.
-                    .fixedSize(horizontal: false, vertical: true)
-                    #if os(macOS)
-                    .keyboardShortcut(.defaultAction)
-                    #endif
-                shareButton
-                BrandButton("Back to lessons", style: .ghost) { exit(.backToLessons) }
+                if part != .rest {
+                    // The reward surface's gradient button, like the intro's Continue.
+                    DuoButton(primaryActionTitle, style: .primary) { exit(.next) }
+                        // Its base plate is a shape that fills any spare height.
+                        .fixedSize(horizontal: false, vertical: true)
+                        #if os(macOS)
+                        .keyboardShortcut(.defaultAction)
+                        #endif
+                }
+                if part != .main {
+                    shareButton
+                    BrandButton("Back to lessons", style: .ghost) { exit(.backToLessons) }
+                }
             } else {
-                DuoButton("Back to lessons", style: .primary) { exit(.backToLessons) }
-                    .fixedSize(horizontal: false, vertical: true)
-                    #if os(macOS)
-                    .keyboardShortcut(.defaultAction)
-                    #endif
-                shareButton
+                if part != .rest {
+                    DuoButton("Back to lessons", style: .primary) { exit(.backToLessons) }
+                        .fixedSize(horizontal: false, vertical: true)
+                        #if os(macOS)
+                        .keyboardShortcut(.defaultAction)
+                        #endif
+                }
+                if part != .main { shareButton }
             }
         }
         .padding(.top, BrandSpacing.xs)
@@ -453,10 +693,11 @@ public struct LessonCompleteOverlay: View {
             .accessibilityHint("Shares a picture of this finished lesson")
         case .rendering:
             // Holds the button's place so the sheet doesn't jump when the
-            // image is ready.
+            // image is ready. On white nothing shows there until then: a grey
+            // "Share" would turn violet in the middle of the celebration.
             shareLabel
                 .foregroundStyle(BrandColor.accentText)
-                .opacity(0.5)
+                .opacity(isWhite ? 0 : 0.5)
                 .accessibilityHidden(true)
         case .unavailable:
             EmptyView()
@@ -465,7 +706,7 @@ public struct LessonCompleteOverlay: View {
 
     private var shareLabel: some View {
         Label("Share", systemImage: "square.and.arrow.up")
-            .font(BrandFont.bodyEmphasized)
+            .brandType(.button, night: BrandFont.bodyEmphasized)
             .frame(maxWidth: .infinity, minHeight: 44)
             .padding(.horizontal, BrandSpacing.lg)
     }
@@ -490,6 +731,13 @@ public struct LessonCompleteOverlay: View {
     }
 
     private func animateIn() {
+        #if os(iOS)
+        // The answer that completed the lesson leaves the keyboard up, and
+        // the white page needs the room.
+        if look == .white {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+        #endif
         #if os(macOS)
         guard !reduceMotion else { sheetOffset = 0; cardShown = true; return }
         withAnimation(.easeOut(duration: 0.25)) { cardShown = true }
@@ -506,7 +754,9 @@ public struct LessonCompleteOverlay: View {
         guard !Task.isCancelled else { return }
         let card = LessonShareCard(lessonTitle: lessonTitle, unitLabel: unitLabel, lessonNumber: lessonNumber)
         if let rendered = card.renderShareable() {
-            share = .ready(rendered.item, preview: rendered.preview)
+            withAnimation(isWhite ? .easeOut(duration: 0.2) : nil) {
+                share = .ready(rendered.item, preview: rendered.preview)
+            }
         } else {
             share = .unavailable
         }
@@ -553,15 +803,41 @@ public extension EnvironmentValues {
     }
 }
 
+private struct TryThisTodaySurface: ViewModifier {
+    let isWhite: Bool
+
+    func body(content: Content) -> some View {
+        if isWhite {
+            content.quietCard()
+        } else {
+            content
+                .background(BrandColor.background, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                        .strokeBorder(BrandColor.border, lineWidth: 1)
+                )
+        }
+    }
+}
+
 /// `BrandButton`'s ghost look for a control `BrandButton` can't wrap (a
 /// `ShareLink`).
 private struct GhostLinkStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.brandLook) private var look
 
-    func makeBody(configuration: Configuration) -> some View {
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        if look == .white {
+            BrandButtonLook(.ghost).makeBody(configuration: configuration)
+        } else {
+            classicBody(configuration)
+        }
+    }
+
+    private func classicBody(_ configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(BrandColor.accentText)
-            .background(configuration.isPressed ? BrandColor.accent.opacity(0.15) : Color.clear)
+            .background(configuration.isPressed ? BrandColor.accentWash(0.15) : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .animation(reduceMotion ? nil : .interactiveSpring(response: 0.25, dampingFraction: 0.8),

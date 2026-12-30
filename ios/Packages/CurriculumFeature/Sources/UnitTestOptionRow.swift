@@ -61,48 +61,14 @@ struct UnitTestOptionRow: View {
     let state: UnitTestOptionState
     let onSelect: () -> Void
 
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    @Environment(\.dynamicTypeSize) private var textSize
+    #endif
+
     var body: some View {
-        Button(action: onSelect) {
-            HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
-                Text(state.letter)
-                    .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(letterColor)
-                    .frame(minWidth: 20, alignment: .leading)
-                Text(state.text)
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                // Every row keeps the mark's slot from the start and the mark
-                // appears in it once graded: inserting it then narrowed the
-                // option text, which rewrapped on submit. VoiceOver gets the
-                // grade from `accessibilityValue`.
-                Image(systemName: "checkmark.circle.fill")
-                    .font(BrandFont.body)
-                    .hidden()
-                    .overlay {
-                        if let mark {
-                            Image(systemName: mark.symbol)
-                                .font(BrandFont.body)
-                                .foregroundStyle(mark.color)
-                        }
-                    }
-                    .accessibilityHidden(true)
-            }
-            .padding(.vertical, BrandSpacing.sm)
-            .padding(.horizontal, BrandSpacing.md)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(background)
-            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.md)
-                    .stroke(borderColor, lineWidth: state.grade == .correctPick || state.grade == .correctAnswer ? 1.5 : 1)
-            )
-            .contentShape(Rectangle())
-            .macHoverHighlight(cornerRadius: BrandRadius.md, isEnabled: !state.isSubmitted)
-        }
-        .buttonStyle(.plain)
+        Button(action: onSelect) { drawing }
+        .pathButtonStyle()
         // Locked once submitted, without `.disabled`'s fade.
         .allowsHitTesting(!state.isSubmitted)
         .accessibilityLabel(state.accessibilityLabel)
@@ -111,6 +77,108 @@ struct UnitTestOptionRow: View {
         // A reviewed row is a result, not a control.
         .accessibilityRemoveTraits(state.isSubmitted ? .isButton : [])
         .accessibilityHint(state.isSubmitted ? "" : "Double-tap to choose this answer")
+    }
+
+    @ViewBuilder private var drawing: some View {
+        #if os(iOS)
+        if look == .white { whiteRow } else { classicRow }
+        #else
+        classicRow
+        #endif
+    }
+
+    #if os(iOS)
+    private var whiteRow: some View {
+        let shape = RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous)
+        let (fill, edge, width) = whitePanel
+        // At the accessibility sizes the letter and the mark take the width
+        // the longest words need: they go over and under them.
+        let isTall = textSize.isAccessibilitySize
+        let layout = isTall ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: BrandSpacing.md))
+        return layout {
+            Text(state.letter)
+                .brandType(.button)
+                .foregroundStyle(whiteLetter)
+                .frame(minWidth: 16, alignment: .leading)
+            Text(state.text)
+                .brandType(.answer)
+                .foregroundStyle(BrandColor.text)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !isTall || mark != nil { markSlot }
+        }
+        .padding(.vertical, 13)
+        .padding(.horizontal, BrandSpacing.lg)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(fill, in: shape)
+        .overlay(shape.strokeBorder(edge, lineWidth: width))
+        .contentShape(Rectangle())
+    }
+
+    private var whitePanel: (fill: Color, edge: Color, width: CGFloat) {
+        switch state.grade {
+        case .open where state.isSelected: return (BrandColor.accentSoft, BrandColor.accentText, 1.5)
+        case .open, .other: return (BrandColor.surface, BrandColor.controlEdge, 1)
+        case .correctPick, .correctAnswer: return (BrandColor.successSoft, BrandColor.success, 1.5)
+        case .wrongPick: return (BrandColor.errorSoft, BrandColor.error, 1.5)
+        }
+    }
+
+    private var whiteLetter: Color {
+        switch state.grade {
+        case .open where state.isSelected: return BrandColor.accentText
+        case .open, .other: return BrandColor.label
+        case .correctPick, .correctAnswer: return BrandColor.successText
+        case .wrongPick: return BrandColor.errorText
+        }
+    }
+    #endif
+
+    /// Every row keeps the mark's slot from the start and the mark appears in
+    /// it once graded: inserting it then narrowed the option text, which
+    /// rewrapped on submit. VoiceOver gets the grade from
+    /// `accessibilityValue`.
+    private var markSlot: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(BrandFont.body)
+            .hidden()
+            .overlay {
+                if let mark {
+                    Image(systemName: mark.symbol)
+                        .font(BrandFont.body)
+                        .foregroundStyle(mark.color)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+
+    private var classicRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+            Text(state.letter)
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(letterColor)
+                .frame(minWidth: 20, alignment: .leading)
+            Text(state.text)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.text)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            markSlot
+        }
+        .padding(.vertical, BrandSpacing.sm)
+        .padding(.horizontal, BrandSpacing.md)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(background)
+        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+        .overlay(
+            RoundedRectangle(cornerRadius: BrandRadius.md)
+                .stroke(borderColor, lineWidth: state.grade == .correctPick || state.grade == .correctAnswer ? 1.5 : 1)
+        )
+        .contentShape(Rectangle())
+        .macHoverHighlight(cornerRadius: BrandRadius.md, isEnabled: !state.isSubmitted)
     }
 
     private var letterColor: Color {
@@ -124,16 +192,16 @@ struct UnitTestOptionRow: View {
 
     private var background: Color {
         switch state.grade {
-        case .open:                         return state.isSelected ? BrandColor.accent.opacity(0.18) : BrandColor.surfaceElevated
-        case .correctPick, .correctAnswer:  return BrandColor.success.opacity(0.18)
-        case .wrongPick:                    return BrandColor.error.opacity(0.15)
+        case .open:                         return state.isSelected ? BrandColor.accentWash(0.18) : BrandColor.surfaceElevated
+        case .correctPick, .correctAnswer:  return BrandColor.successWash(0.18)
+        case .wrongPick:                    return BrandColor.errorWash(0.15)
         case .other:                        return BrandColor.surfaceElevated
         }
     }
 
     private var borderColor: Color {
         switch state.grade {
-        case .open:                         return state.isSelected ? BrandColor.accent : BrandColor.border
+        case .open:                         return state.isSelected ? BrandColor.accent : BrandColor.controlEdge
         case .correctPick, .correctAnswer:  return BrandColor.success
         case .wrongPick:                    return BrandColor.error
         case .other:                        return BrandColor.border

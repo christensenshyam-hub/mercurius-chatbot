@@ -44,10 +44,15 @@ struct MercStageMap: Equatable, Sendable {
         /// The visible height there is room for.
         var room: Double
         var isFilled = false
+        /// `MercFit.steady`
+        var isSteady = false
 
-        /// The height of his art box here.
-        func height(_ role: MercRole) -> Double {
-            Double(isFilled ? MercSpec.artHeight(visible: room) : MercSpec.artHeight(role, room: room))
+        /// The height of his art box here, or for a helper the one he would
+        /// have at the helper's size.
+        func height(_ role: MercRole, of member: CastMember = .merc) -> Double {
+            if isFilled { return Double(MercSpec.artHeight(visible: room)) }
+            if isSteady { return Double(MercSpec.artHeight(visible: min(MercSpec.besideReply(member), max(room, 0)))) }
+            return Double(MercSpec.artHeight(role, room: room))
         }
     }
 
@@ -76,7 +81,8 @@ struct MercStageMap: Equatable, Sendable {
                     return Stand(x: Double(rect.midX), feet: Double(rect.minY + rect.height * MercSpec.solesShare),
                                  room: Double(MercSpec.visibleHeight(art: rect.height)), isFilled: true)
                 }
-                return Stand(x: Double(rect.midX), feet: Double(rect.maxY), room: Double(rect.height))
+                return Stand(x: Double(rect.midX), feet: Double(rect.maxY), room: Double(rect.height),
+                             isSteady: fits[spot] == .steady)
             }
         }
         /// On an edge he has the room `mercHeadroom()` keeps for him.

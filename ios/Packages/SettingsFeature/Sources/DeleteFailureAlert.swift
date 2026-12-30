@@ -22,18 +22,20 @@ struct DeleteFailureAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert(
-                "Couldn't delete your data",
-                isPresented: Binding(
-                    get: { message != nil },
-                    set: { if !$0 { message = nil } }
-                )
-            ) {
-                Button("Try again", action: retry)
-                Button("Reset this device only…") { confirming = notice() }
-                Button("Cancel", role: .cancel) { }
-            } message: {
-                Text(message ?? "")
+            .brandPrompts {
+                $0.alert(
+                    "Couldn't delete your data",
+                    isPresented: Binding(
+                        get: { message != nil },
+                        set: { if !$0 { message = nil } }
+                    )
+                ) {
+                    Button("Try again", action: retry)
+                    Button("Reset this device only…") { confirming = notice() }
+                    Button("Cancel", role: .cancel) { }
+                } message: {
+                    Text(message ?? "")
+                }
             }
             .sheet(item: $confirming) { notice in
                 DeviceOnlyResetSheet(
@@ -76,9 +78,8 @@ struct DeviceOnlyResetSheet: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     // Bordered, so the label is red text (`errorText`, AA in
-                    // both themes) rather than white on a light red fill.
-                    .buttonStyle(.bordered)
-                    .tint(BrandColor.errorText)
+                    // both looks) rather than white on a light red fill.
+                    .tintedBordered(BrandColor.errorText, on: BrandColor.errorSoft)
                     .accessibilityIdentifier("settings.deviceReset.confirm")
                 }
                 .padding(BrandSpacing.xl)
@@ -104,16 +105,18 @@ struct ResetFailureAlert: ViewModifier {
     @Binding var message: String?
 
     func body(content: Content) -> some View {
-        content.alert(
-            "Couldn't reset",
-            isPresented: Binding(
-                get: { message != nil },
-                set: { if !$0 { message = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(message ?? "")
+        content.brandPrompts {
+            $0.alert(
+                "Couldn't reset",
+                isPresented: Binding(
+                    get: { message != nil },
+                    set: { if !$0 { message = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(message ?? "")
+            }
         }
     }
 }

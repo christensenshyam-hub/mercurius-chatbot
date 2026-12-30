@@ -40,20 +40,27 @@ public enum MercFit: Sendable {
     /// The same, and he waits for the student here: he rests as big as he is
     /// beside a question.
     case waiting
+    /// One size whatever he does here (`MercSpec.besideReply`), up to the
+    /// mark's height.
+    case steady
     /// His art box is exactly the mark: a picture of its own, such as the one
     /// over the empty chat.
     case fill
 }
 
 public extension View {
-    /// Marks this view's bounds as one of Merc's places.
-    func mercSpot(_ spot: MercSpot, fit: MercFit = .part) -> some View {
-        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) { $0.set(spot, $1, fit) }
+    /// Marks this view's bounds as one of Merc's places. `hasFloor`: a
+    /// `MercGlow` lies behind it.
+    func mercSpot(_ spot: MercSpot, fit: MercFit = .part, hasFloor: Bool = false) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) {
+            $0.set(spot, $1, fit)
+            if hasFloor { $0.floors.insert(spot) }
+        }
     }
 
     /// Marks a part of this view, which may reach outside it.
-    func mercSpot(_ spot: MercSpot, in rect: CGRect) -> some View {
-        transformAnchorPreference(key: MercSpotKey.self, value: .rect(rect)) { $0.set(spot, $1, .part) }
+    func mercSpot(_ spot: MercSpot, in rect: CGRect, fit: MercFit = .part) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .rect(rect)) { $0.set(spot, $1, fit) }
     }
 
     /// Marks it only while `isOn`: for one row out of many.
@@ -76,6 +83,13 @@ public extension View {
     func mercKeepsClear(in rect: CGRect, when isOn: Bool = true) -> some View {
         transformAnchorPreference(key: MercSpotKey.self, value: .rect(rect)) { marks, bounds in
             if isOn { marks.keepClear.append(bounds) }
+        }
+    }
+
+    /// The host shows his face at these places for now: he isn't drawn there.
+    func mercYields(_ spots: Set<MercSpot>, when isOn: Bool) -> some View {
+        transformAnchorPreference(key: MercSpotKey.self, value: .bounds) { marks, _ in
+            if isOn { marks.yielded.formUnion(spots) }
         }
     }
 
@@ -118,12 +132,16 @@ public final class MercScrollHand {
 extension EnvironmentValues {
     /// Whether this view is inside a `mercStage`.
     @Entry var isOnMercStage = false
+    /// Whether Merc stands on a `MercGlow`, which on white is his shadow.
+    @Entry var mercHasFloor = false
 }
 
 struct MercSpotKey: PreferenceKey {
     struct Marks {
         var spots: [MercSpot: Anchor<CGRect>] = [:]
         var fits: [MercSpot: MercFit] = [:]
+        var floors: Set<MercSpot> = []
+        var yielded: Set<MercSpot> = []
         var keepClear: [Anchor<CGRect>] = []
         var window: Anchor<CGRect>?
         var fade: CGFloat = 0
@@ -140,6 +158,8 @@ struct MercSpotKey: PreferenceKey {
         let next = nextValue()
         value.fits.merge(next.fits) { $1 }
         value.spots.merge(next.spots) { $1 }
+        value.floors.formUnion(next.floors)
+        value.yielded.formUnion(next.yielded)
         value.keepClear += next.keepClear
         if let window = next.window { (value.window, value.fade, value.hand) = (window, next.fade, next.hand) }
     }
@@ -156,8 +176,10 @@ private struct MercStage: ViewModifier {
                                        rects: marks.spots.mapValues { proxy[$0] }, fits: marks.fits,
                                        keepClear: marks.keepClear.map { proxy[$0] },
                                        peeksElsewhere: marks.spots[.pill] != nil)
-                MercLayer(motion: motion, map: map, margin: 0, isShown: map.shows(motion.state.place),
-                          fade: marks.window == nil ? 0 : marks.fade, hand: marks.hand)
+                let yields = marks.yielded.contains(motion.state.place)
+                MercLayer(motion: motion, map: map, margin: 0, isShown: !yields && map.shows(motion.state.place),
+                          yields: yields, fade: marks.window == nil ? 0 : marks.fade, hand: marks.hand)
+                    .environment(\.mercHasFloor, marks.floors.contains(motion.state.place))
                     .modifier(MercLifecycle(motion: motion))
             }
             // The keyboard makes the stage shorter at once, before the page has
@@ -196,6 +218,8 @@ struct MercLayer: View {
     /// one frame makes SwiftUI drop the second change, and he stood frozen,
     /// half faded, until the page next moved.
     var isShown = true
+    /// `mercYields`
+    var yields = false
     /// On a stage: he ends where the page does, over this much. Nil: nothing
     /// cuts him off.
     var fade: CGFloat?
@@ -229,10 +253,11 @@ struct MercLayer: View {
                     MercFrameView(frame: frame, margin: margin)
                 }
             }
+            .opacity(yields ? 0 : 1)
             #if DEBUG
             // Who is in the picture, not who should be (`merc.motion.cast`).
             .overlay(alignment: .topTrailing) {
-                if MercDebug.probe { MercProbe.element("merc.motion.drawn", frame.drawn.map(\.rawValue) ?? "nobody") }
+                if MercDebug.probe { MercProbe.element("merc.motion.drawn", (yields ? nil : frame.drawn?.rawValue) ?? "nobody") }
             }
             #endif
         }

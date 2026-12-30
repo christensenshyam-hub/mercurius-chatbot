@@ -28,6 +28,7 @@ public struct ProgressHubView: View {
     /// The Daily Debate switch was turned on in Reminders.
     private let onDailyDebateEnabled: (@MainActor () -> Void)?
     private let onDone: () -> Void
+    @Environment(\.brandLook) private var look
 
     public init(
         streakStore: StreakStore,
@@ -56,7 +57,7 @@ public struct ProgressHubView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: BrandSpacing.xl) {
+                VStack(spacing: look == .white ? 28 : BrandSpacing.xl) {
                     // Streak hero leads the profile.
                     if streakStore.showsStreak { StreakHeroView(streakStore: streakStore) }
                     ProgressHubSections(
@@ -66,6 +67,7 @@ public struct ProgressHubView: View {
                         showsDailyDebate: showsDailyDebate, onDailyDebateEnabled: onDailyDebateEnabled)
                 }
                 .padding(BrandSpacing.lg)
+                .whitePageColumn()
             }
             .background(BrandColor.background.ignoresSafeArea())
             .navigationTitle("Progress")
@@ -94,6 +96,7 @@ public struct ProgressHubSections: View {
     /// The Daily Debate reminder (see `ProgressHubView`).
     private let showsDailyDebate: Bool
     private let onDailyDebateEnabled: (@MainActor () -> Void)?
+    @Environment(\.brandLook) private var look
 
     public init(
         streakStore: StreakStore,
@@ -118,7 +121,7 @@ public struct ProgressHubSections: View {
     }
 
     public var body: some View {
-        VStack(spacing: BrandSpacing.xl) {
+        VStack(spacing: look == .white ? 28 : BrandSpacing.xl) {
             // Earned and not-yet-earned certificates, with what's
             // left (a push to the list).
             if let certificates, !certificates.kinds.isEmpty {
@@ -167,3 +170,31 @@ public struct ProgressHubSections: View {
         }
     }
 }
+
+#if DEBUG && os(iOS)
+/// The hub's cards, for the app's own tests (`WhiteStudyTests`).
+@MainActor
+enum EngagementSamples {
+    private static var defaults: UserDefaults { UserDefaults(suiteName: "samples.\(UUID().uuidString)")! }
+
+    static func badges(earned: Bool) -> some View {
+        let store = AchievementStore(defaults: defaults)
+        if earned { store.gallery.current.forEach { store.award($0.id) } }
+        return AchievementsGalleryView(store: store)
+    }
+
+    static var hub: some View {
+        ScrollView {
+            VStack(spacing: 28) {
+                StreakHeroView(streakStore: StreakStore(defaults: defaults))
+                ProgressCard(store: .preview())
+                RecentCreditsView(store: .preview())
+                badges(earned: false)
+                CertificateReadyCard(kind: .basics, name: "Ada Lovelace", onOpen: {}, onDeepDive: {})
+            }
+            .padding(BrandSpacing.lg)
+        }
+        .background(BrandColor.background)
+    }
+}
+#endif

@@ -104,6 +104,10 @@ public struct CurriculumLessonView: View {
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
+    /// Lessons done in the unit when this one opened: where its ring starts.
+    /// The host makes this view again on every render, so it is kept.
+    @State private var completedAtOpen: Int
 
     // Dynamic Type: the design sizes at the default setting, scaled with it.
     @ScaledMetric(relativeTo: .body) private var buttonSize: CGFloat = 15
@@ -181,6 +185,7 @@ public struct CurriculumLessonView: View {
         // The host re-inits this view on every one of its re-renders.
         if storedProgress != baseline { UserDefaults.standard.set(baseline, forKey: progressKey) }
         _lastReactedProgress = State(initialValue: baseline)
+        _completedAtOpen = State(initialValue: completedInUnit)
         // Persisted (for resume) but non-hydrating + invisible to chat history.
         _model = State(initialValue: ChatViewModel.makeLesson(
             apiClient: apiClient,
@@ -293,6 +298,7 @@ public struct CurriculumLessonView: View {
                     #if os(macOS)
                     .macReadableColumn()
                     #endif
+                    .whitePageColumn()
                     .transition(.opacity)
                 }
 
@@ -315,7 +321,8 @@ public struct CurriculumLessonView: View {
             // Under the complete card the lesson reads as one calm field, not
             // as clipped words around the card (iPhone too: Merc sat on a
             // sharp lesson title and the sheet cut a bubble's line).
-            .blur(radius: showCelebration ? 8 : 0)
+            // On white the page over it is solid.
+            .blur(radius: showCelebration && look != .white ? 8 : 0)
             #if os(macOS)
             .disabled(showCelebration)
             #endif
@@ -340,7 +347,11 @@ public struct CurriculumLessonView: View {
                     // `didCelebrate` is only set by a real completion, so the
                     // DEBUG `-ForceCelebrate` overlay never reports a dismissal.
                     onCelebrationDismissed: didCelebrate ? onCelebrationDismissed : nil,
-                    basicsWrapUp: basics.map { $0.wrapUp ?? BasicsWrapUp(tryThisToday: "") }
+                    basicsWrapUp: basics.map { $0.wrapUp ?? BasicsWrapUp(tryThisToday: "") },
+                    share: Self.unitShare(before: completedAtOpen, now: completedInUnit, total: totalInUnit,
+                                          isRecorded: didCelebrate),
+                    practiceGame: Self.offersGame(after: model.messages) ? practiceGame : nil,
+                    isCalm: Self.endsCalmly(model.messages)
                 )
                 #if os(macOS)
                 // The Mac's card recaps the objective and Merc's [KEY] ideas.
@@ -427,7 +438,7 @@ public struct CurriculumLessonView: View {
         .onChange(of: model.lessonCompletionEvents) { _, count in
             guard count > 0, !showCelebration, !didCelebrate else { return }
             didCelebrate = true
-            withAnimation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8)) {
+            withAnimation(look == .white ? Motion.fade : reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8)) {
                 showCelebration = true
             }
             // High priority: it lands with the reply's own announcement and
@@ -608,7 +619,7 @@ public struct CurriculumLessonView: View {
                               : (basics == nil ? "Type your answer…" : BasicsCopy.placeholder))
             .macReadableColumn()
         #else
-        return bar
+        return bar.whitePageColumn()
         #endif
     }
 
@@ -722,9 +733,25 @@ public struct CurriculumLessonView: View {
             model.cancel()
             onExit()
         }
-        .padding(.leading, basics == nil ? 22 : 8)
-        .padding(.trailing, basics == nil ? 12 : 22)
-        .padding(.vertical, BrandSpacing.xs)
+        .padding(.leading, look == .white ? LessonHeaderBar.whiteLeading(isBasics: basics != nil) : basics == nil ? 22 : 8)
+        .padding(.trailing, look == .white ? BrandSpacing.xl : basics == nil ? 12 : 22)
+        .padding(.vertical, look == .white ? BrandSpacing.sm : BrandSpacing.xs)
+    }
+
+    /// The complete page's ring. DEBUG's `-ForceCelebrate` records nothing, so
+    /// it shows the ring as this lesson would leave it.
+    static func unitShare(before: Int, now: Int, total: Int, isRecorded: Bool) -> UnitShare? {
+        isRecorded ? UnitShare(before: before, done: now, total: total)
+            : UnitShare(before: now, done: min(now + 1, total), total: total)
+    }
+
+    /// Help lines came up in the thread: a complete page without the ring,
+    /// the confetti and the game.
+    static func endsCalmly(_ messages: [ChatMessage]) -> Bool { MercChatSnapshot.isQuiet(messages) }
+
+    /// One hotline number is enough to keep the game away.
+    static func offersGame(after messages: [ChatMessage]) -> Bool {
+        LessonCrisisGuard.guardedReplies(in: messages).isEmpty
     }
 
     private var headerAccessibilityLabel: String {
@@ -737,11 +764,11 @@ public struct CurriculumLessonView: View {
     /// Shown before a fresh lesson starts. Its top bar has a way out that
     /// doesn't start the lesson (AUD-33); the speech bubble scrolls when it
     /// outgrows the screen (large text), with Continue pinned below (AUD-08).
-    private var lessonIntro: some View {
+    @ViewBuilder private var lessonIntro: some View {
         #if os(macOS)
         macLessonIntro
         #else
-        phoneLessonIntro
+        if look == .white { whiteLessonIntro } else { phoneLessonIntro }
         #endif
     }
 
@@ -796,30 +823,96 @@ public struct CurriculumLessonView: View {
     }
     #endif
 
+    /// Leaves without `beginOrResume`: no model call, no start row, and the
+    /// lesson isn't marked in progress (AUD-33).
+    private var introHeader: some View {
+        LessonHeaderBar(
+            // The lesson header's own eyebrow ("… · LESSON 1 OF 4"), so the
+            // place doesn't change one tap later (AUD-51).
+            eyebrow: eyebrowText,
+            title: nil,
+            accessibilityLabel: "\(unitLabel.capitalized), "
+                + Self.place(lessonNumber: lessonNumber, totalInUnit: totalInUnit),
+            exitTitle: basics == nil ? "Not now" : BasicsCopy.back,
+            exitAccessibilityLabel: basics == nil
+                ? "Not now. Leave without starting the lesson."
+                : "Back to lessons. Leave without starting the lesson.",
+            exitLeading: basics != nil
+        ) {
+            onExit()
+        }
+    }
+
+    #if os(iOS)
+    /// White: Merc stands on the page over the title and his line, and the
+    /// button takes the whole width under them.
+    private var whiteLessonIntro: some View {
+        VStack(spacing: 0) {
+            introHeader
+                .padding(.leading, LessonHeaderBar.whiteLeading(isBasics: basics != nil))
+                .padding(.trailing, BrandSpacing.xl)
+                .padding(.vertical, BrandSpacing.sm)
+            GeometryReader { room in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            MercHero(introMerc, .greeting, hasGlow: true)
+                                // The room beside him in his art: his wing
+                                // starts nearer the words' margin.
+                                .padding(.leading, -BrandSpacing.lg)
+                        }
+                        Text(title)
+                            .brandType(.lessonTitle)
+                            .foregroundStyle(BrandColor.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if basics != nil {
+                            Text(objective)
+                                .brandType(.button)
+                                .foregroundStyle(BrandColor.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text(introLine)
+                            .brandType(.reading)
+                            .foregroundStyle(BrandColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let practiceGame { PracticeGameButton(practiceGame) }
+                    }
+                    .padding(.horizontal, BrandSpacing.xl)
+                    .padding(.vertical, BrandSpacing.lg)
+                    .frame(maxWidth: Self.whiteColumn, minHeight: room.size.height, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            BrandButton(basics == nil ? "Continue" : BasicsCopy.start, action: startFromIntro)
+                .accessibilityLabel(startLabel)
+                .padding(.horizontal, BrandSpacing.xl)
+                .padding(.top, BrandSpacing.sm)
+                .padding(.bottom, BrandSpacing.lg)
+                .frame(maxWidth: Self.whiteColumn)
+        }
+        .background { BrandColor.background.ignoresSafeArea() }
+    }
+
+    private static let whiteColumn: CGFloat = 640
+    #endif
+
+    private var introLine: String {
+        basics == nil ? "Ready to dig in? I'll walk you through it — then check what landed." : BasicsCopy.introLine
+    }
+
+    private var startLabel: String {
+        basics == nil ? "Continue. Start the lesson." : BasicsCopy.startAccessibility
+    }
+
     private var phoneLessonIntro: some View {
         ZStack {
             BrandColor.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
-                // Leaves without `beginOrResume`: no model call, no start row,
-                // and the lesson isn't marked in progress (AUD-33).
-                LessonHeaderBar(
-                    // The lesson header's own eyebrow ("… · LESSON 1 OF 4"),
-                    // so the place doesn't change one tap later (AUD-51).
-                    eyebrow: eyebrowText,
-                    title: nil,
-                    accessibilityLabel: "\(unitLabel.capitalized), "
-                        + Self.place(lessonNumber: lessonNumber, totalInUnit: totalInUnit),
-                    exitTitle: basics == nil ? "Not now" : BasicsCopy.back,
-                    exitAccessibilityLabel: basics == nil
-                        ? "Not now. Leave without starting the lesson."
-                        : "Back to lessons. Leave without starting the lesson.",
-                    exitLeading: basics != nil
-                ) {
-                    onExit()
-                }
-                .padding(.leading, basics == nil ? 24 : 10)
-                .padding(.trailing, 14)
-                .padding(.top, BrandSpacing.sm)
+                introHeader
+                    .padding(.leading, basics == nil ? 24 : 10)
+                    .padding(.trailing, 14)
+                    .padding(.top, BrandSpacing.sm)
 
                 GeometryReader { geo in
                     ScrollView {
@@ -880,37 +973,36 @@ public struct CurriculumLessonView: View {
     private var continueButton: some View {
         Button(action: startFromIntro) {
             Text(basics == nil ? "Continue" : BasicsCopy.start)
-                .font(.system(size: buttonSize, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
+                .font(.system(size: buttonSize, weight: .heavy, design: .playful))
+                .foregroundStyle(BrandColor.onAccent)
                 .padding(.vertical, 14)
                 .padding(.horizontal, 28)
                 .background(BrandGradient.merc, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                // No glow on the iPhone (dark only; Night casts no shadows
-                // in dark). The Mac keeps its own.
+                // No glow on the iPhone: neither look casts one here. The
+                // Mac keeps its own.
                 #if os(macOS)
                 .shadow(color: BrandColor.accent.opacity(0.5), radius: 12, y: 7)
                 #endif
         }
-        .accessibilityLabel(basics == nil ? "Continue. Start the lesson." : BasicsCopy.startAccessibility)
+        .accessibilityLabel(startLabel)
     }
 
     private var introSpeechBubble: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: introTitleSize, weight: .black, design: .rounded))
+                .font(.system(size: introTitleSize, weight: .black, design: .playful))
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             if basics != nil {
                 // Basics: what the learner will do, in their words, and that
                 // stopping is fine (BEGINNER_GUIDE §1.3–1.5).
                 Text(objective)
-                    .font(.system(size: introBodySize, weight: .bold, design: .rounded))
+                    .font(.system(size: introBodySize, weight: .bold, design: .playful))
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(basics == nil ? "Ready to dig in? I'll walk you through it — then check what landed."
-                 : BasicsCopy.introLine)
-                .font(.system(size: introBodySize, weight: .bold, design: .rounded))
+            Text(introLine)
+                .font(.system(size: introBodySize, weight: .bold, design: .playful))
                 .foregroundStyle(BrandColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -926,10 +1018,10 @@ public struct CurriculumLessonView: View {
         }
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(BrandColor.accent.opacity(0.16), lineWidth: 2)
+                .strokeBorder(BrandColor.accentEdge(0.16, isControl: false), lineWidth: 2)
         )
-        // No shadow on the iPhone (dark only; Night casts none in dark). The
-        // Mac keeps its own.
+        // No shadow on the iPhone: neither look casts one here. The Mac
+        // keeps its own.
         #if os(macOS)
         .shadow(color: .black.opacity(0.12), radius: 18, y: 12)
         #endif
@@ -1050,6 +1142,9 @@ struct LessonHeaderBar: View {
 
     static let titleLineLimit = 2
 
+    /// White: 24 from the side, with the back button's own room taken off.
+    static func whiteLeading(isBasics: Bool) -> CGFloat { isBasics ? 18 : BrandSpacing.xl }
+
     var body: some View {
         Content(eyebrow: eyebrow, title: title, accessibilityLabel: accessibilityLabel,
                 exitTitle: exitTitle, exitAccessibilityLabel: exitAccessibilityLabel,
@@ -1067,6 +1162,7 @@ struct LessonHeaderBar: View {
         let onExit: () -> Void
 
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.brandLook) private var look
         @ScaledMetric(relativeTo: .caption2) private var eyebrowSize: CGFloat = 11
         @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 17
         @ScaledMetric(relativeTo: .body) private var buttonSize: CGFloat = 15
@@ -1076,14 +1172,14 @@ struct LessonHeaderBar: View {
                 if exitLeading { exitButton }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(eyebrow)
-                        .font(.system(size: eyebrowSize, weight: .heavy, design: .rounded))
-                        .tracking(0.4)
-                        .foregroundStyle(BrandColor.accentText)
+                        .tracking(look == .white ? 0 : 0.4)
+                        .brandType(.label, night: .system(size: eyebrowSize, weight: .heavy, design: .playful))
+                        .foregroundStyle(look == .white ? BrandColor.label : BrandColor.accentText)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                         .minimumScaleFactor(0.85)
                     if let title, LessonHeaderBar.showsTitle(at: dynamicTypeSize) {
                         Text(title)
-                            .font(.system(size: titleSize, weight: .black, design: .rounded))
+                            .brandType(.button, night: .system(size: titleSize, weight: .black, design: .playful))
                             .foregroundStyle(BrandColor.text)
                             // Two lines: at one, every title truncated at the
                             // default size ("What happens when you typ…").
@@ -1103,25 +1199,41 @@ struct LessonHeaderBar: View {
 
         private var exitButton: some View {
             Button(action: onExit) {
-                HStack(spacing: 3) {
-                    if exitLeading {
-                        Image(systemName: "chevron.backward")
-                            .font(.system(size: buttonSize, weight: .heavy))
-                    }
+                if look == .white, !exitLeading {
                     Text(exitTitle)
-                        .font(.system(size: buttonSize, weight: .heavy, design: .rounded))
+                        .font(BrandFont.caption.weight(.semibold))
                         .lineLimit(1)
                         .fixedSize()
+                        .foregroundStyle(BrandColor.text)
+                        .padding(.horizontal, 18)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .controlSurface(radius: 22, style: .circular)
+                        .contentShape(Rectangle())
+                } else {
+                    plainExit
                 }
-                .foregroundStyle(BrandColor.accentText)
-                .padding(.horizontal, exitLeading ? 6 : 10)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .pressStyle(on: look)
             .layoutPriority(1)
             .accessibilityLabel(exitAccessibilityLabel)
             .accessibilityShowsLargeContentViewer()
+        }
+
+        private var plainExit: some View {
+            HStack(spacing: 3) {
+                if exitLeading {
+                    Image(systemName: "chevron.backward")
+                        .font(.system(size: buttonSize, weight: look == .white ? .semibold : .heavy))
+                }
+                Text(exitTitle)
+                    .font(.system(size: buttonSize, weight: look == .white ? .semibold : .heavy, design: .playful))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .foregroundStyle(BrandColor.accentText)
+            .padding(.horizontal, exitLeading ? 6 : 10)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
     }
 }

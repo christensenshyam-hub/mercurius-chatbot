@@ -56,6 +56,9 @@ struct YourPathStep: View {
                 .nightLit(radius: Night.Radius.card)
                 #else
                 .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+                // On white the card is the page's colour. Clear at night.
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                    .strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
                 #endif
 
                 // One plain switch, no streak: it sits next to the Basics

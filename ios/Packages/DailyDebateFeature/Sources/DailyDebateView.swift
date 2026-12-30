@@ -29,6 +29,8 @@ public struct DailyDebateView: View {
     @State private var page = FaceOffPage()
     @State private var openHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.brandLook) private var look
 
     public init(center: DailyDebateCenter, target: DailyDebateTarget, onClose: @escaping () -> Void) {
         _model = State(initialValue: center.makeGame(target))
@@ -48,20 +50,21 @@ public struct DailyDebateView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background {
                     ZStack {
-                        FaceOff.night.ignoresSafeArea()
+                        paper.ignoresSafeArea()
                         Color.clear
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { openHeight = $0 }
                         Color.clear
                             .onGeometryChange(for: CGSize.self) { $0.size } action: {
-                                page = FaceOffPage(width: $0.width, height: $0.height)
+                                let room = FaceOffPage(width: $0.width, height: $0.height)
+                                page = look == .white ? WhiteFaceOff.page(room) : room
                             }
                             .ignoresSafeArea(.keyboard)
                     }
                 }
-                .navigationTitle(model.number.map(DailyDebateCopy.numbered) ?? DailyDebateCopy.name)
+                .navigationTitle(title)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(FaceOff.night, for: .navigationBar)
+                .toolbarBackground(paper, for: .navigationBar)
                 #endif
                 .toolbar {
                     #if os(macOS)
@@ -73,6 +76,9 @@ public struct DailyDebateView: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(DailyDebateCopy.close, action: onClose)
                             .accessibilityIdentifier("dailyDebate.close")
+                    }
+                    if look == .white {
+                        ToolbarItem(placement: .principal) { whiteTitle }
                     }
                     #endif
                     if center.stats != nil {
@@ -92,6 +98,7 @@ public struct DailyDebateView: View {
         .reportOutcomeAlert(reportOutcome, isPresented: $showReportOutcome)
         .sheet(isPresented: $showStats) {
             DailyDebateStatsView(stats: center.stats ?? .empty, onClose: { showStats = false })
+                .faceOffLook()
                 #if os(macOS)
                 .frame(minWidth: 420, idealWidth: 480, minHeight: 440, idealHeight: 520)
                 #endif
@@ -105,12 +112,31 @@ public struct DailyDebateView: View {
                     .padding(BrandSpacing.xl)
             }
             .background(BrandColor.background.ignoresSafeArea())
+            .faceOffLook()
             #if os(macOS)
             .frame(minWidth: 460, idealWidth: 520, minHeight: 480, idealHeight: 600)
             #endif
         }
         .brandScreen(.mars)
+        .faceOffLook()
     }
+
+    private var title: String { model.number.map(DailyDebateCopy.numbered) ?? DailyDebateCopy.name }
+
+    private var paper: Color { look == .white ? BrandColor.background : FaceOff.night }
+
+    #if os(iOS)
+    /// The bar's title in Mars's red. A bar has a fixed height, so it stops
+    /// growing where the system's own title does.
+    private var whiteTitle: some View {
+        Text(title)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(BrandColor.accentText)
+            .lineLimit(1)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityAddTraits(.isHeader)
+    }
+    #endif
 
     #if os(macOS)
     /// Done, in the window's toolbar. Escape takes it unless a round or a
@@ -202,7 +228,9 @@ public struct DailyDebateView: View {
     }
 
     private func seeResult() {
-        revealsResult = !reduceMotion
+        // On white nothing arrives under VoiceOver: it would read a score that
+        // is still counting.
+        revealsResult = !reduceMotion && !(look == .white && voiceOver)
         model.showResult()
     }
 
@@ -237,12 +265,13 @@ public struct DailyDebateView: View {
             VStack(alignment: .leading, spacing: BrandSpacing.xl) {
                 Text(message)
                     .debateText()
-                    .foregroundStyle(FaceOff.ink)
+                    .foregroundStyle(look == .white ? BrandColor.text : FaceOff.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("dailyDebate.stateMessage")
                 Button(DailyDebateCopy.close, action: onClose)
                     .buttonStyle(FaceOffButtonStyle(.outline, fills: page.width < 600))
                     .faceOffFocusRing(Capsule())
+                    .brandButtonShape(.classic)
             }
             .padding(.horizontal, page.margin)
             .padding(.vertical, BrandSpacing.xxl)
@@ -256,19 +285,21 @@ public struct DailyDebateView: View {
 private struct LoadingDebate: View {
     @State private var isShown = false
     @State private var isSlow = false
+    @FaceOffSettings private var settings
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.xxl) {
                 IntroLine(text: DailyDebateCopy.intro)
                 HStack(spacing: BrandSpacing.md) {
-                    ThinkingDots(color: FaceOff.hex(0xA5B4FC), fades: true)
+                    ThinkingDots(color: settings.isWhite ? BrandColor.accentText : FaceOff.hex(0xA5B4FC),
+                                 fades: !settings.isWhite)
                     Text(isSlow ? DailyDebateCopy.loadingSlow : DailyDebateCopy.loading)
                         .debateText()
-                        .foregroundStyle(FaceOff.ink2)
+                        .foregroundStyle(settings.colors.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, BrandSpacing.lg)
+                .padding(.horizontal, settings.isWhite ? WhiteFaceOff.margin : BrandSpacing.lg)
                 .accessibilityElement(children: .combine)
             }
         }

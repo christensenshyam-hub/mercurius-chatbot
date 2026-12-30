@@ -106,18 +106,23 @@ private struct MercArt: View {
     var ambient: Bool = true
     var rig: MercRig?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mercHasFloor) private var hasFloor
+    @Environment(\.brandLook) private var look
     @State private var t = false       // ambient autoreverse driver
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // Ground shadow (breathes with the bob)
-            Ellipse()
-                .fill(RadialGradient(colors: [Color(hex: 0x32146E).opacity(0.22), .clear],
-                                     center: .center, startRadius: 0, endRadius: 40))
-                .scaleEffect(x: anim(t) ? 0.86 : (rig?.shadowScale ?? 1), anchor: .center)
-                .opacity(anim(t) ? 0.636 : (rig?.shadowOpacity ?? 1))
-                .animation(loop(1.7), value: t)
-                .placed(x: 42, y: 166, w: 76, h: 13)
+            // Ground shadow (breathes with the bob). On white `MercGlow` is a
+            // softer one: never both.
+            if look != .white || !hasFloor {
+                Ellipse()
+                    .fill(RadialGradient(colors: [Color(hex: 0x32146E).opacity(0.22), .clear],
+                                         center: .center, startRadius: 0, endRadius: 40))
+                    .scaleEffect(x: anim(t) ? 0.86 : (rig?.shadowScale ?? 1), anchor: .center)
+                    .opacity(anim(t) ? 0.636 : (rig?.shadowOpacity ?? 1))
+                    .animation(loop(1.7), value: t)
+                    .placed(x: 42, y: 166, w: 76, h: 13)
+            }
 
             character
                 // Gentle breathing — a sub-2% scale synced to the bob. Baseline

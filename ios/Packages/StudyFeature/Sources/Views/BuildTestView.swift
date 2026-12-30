@@ -22,6 +22,10 @@ struct BuildTestView: View {
     @State private var count = 5
     @State private var feedback = true
 
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    #endif
+
     static let counts = [5, 10]
 
     init(bank: StudyBankModel, initialSubject: String?, available: Bool,
@@ -35,6 +39,32 @@ struct BuildTestView: View {
         self.onCancel = onCancel
         _subject = State(initialValue: initialSubject ?? StudyView.subjects(in: bank.data).first?.0)
     }
+
+    private var modePicker: some View {
+        Picker("Mode", selection: $feedback) {
+            Text(StudyCopy.practiceModeLabel).tag(true)
+            Text(StudyCopy.testModeLabel).tag(false)
+        }
+        .labelsHidden()
+    }
+
+    #if os(iOS)
+    private func whiteMode(_ title: String, feedback isOn: Bool) -> some View {
+        Button { feedback = isOn } label: {
+            HStack {
+                Text(title).foregroundStyle(BrandColor.text)
+                Spacer(minLength: BrandSpacing.sm)
+                if feedback == isOn {
+                    Image(systemName: "checkmark")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(BrandColor.accentText)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .accessibilityAddTraits(feedback == isOn ? .isSelected : [])
+    }
+    #endif
 
     private var subjects: [String] { StudyView.subjects(in: bank.data).map(\.0) }
 
@@ -55,11 +85,13 @@ struct BuildTestView: View {
                             ForEach(subjects, id: \.self) { Text($0).tag(Optional($0)) }
                         }
                         .onChange(of: subject) { _, _ in topic = nil }
+                        .whiteFormRow(topics.isEmpty ? .only : .first)
                         if !topics.isEmpty {
                             Picker(StudyCopy.topicFieldLabel, selection: $topic) {
                                 Text("All topics").tag(String?.none)
                                 ForEach(topics, id: \.self) { Text($0).tag(Optional($0)) }
                             }
+                            .whiteFormRow(.last)
                         }
                     } header: {
                         StudyFormCaption(StudyCopy.savedSubjectTitle)
@@ -69,6 +101,7 @@ struct BuildTestView: View {
                     TextField("", text: $typedTopic,
                               prompt: Text(StudyCopy.chooseTopicPrompt).foregroundStyle(BrandColor.placeholder))
                         .accessibilityLabel(topicLabel)
+                        .whiteFormRow(.only, isField: true)
                 } header: {
                     StudyFormCaption(topicLabel)
                 } footer: {
@@ -80,18 +113,22 @@ struct BuildTestView: View {
                         ForEach(Self.counts, id: \.self) { Text("\($0)").tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .whiteFormRow(.only)
                 } header: {
                     StudyFormCaption(StudyCopy.questionsLabel)
                 }
                 Section {
-                    Picker("Mode", selection: $feedback) {
-                        Text(StudyCopy.practiceModeLabel).tag(true)
-                        Text(StudyCopy.testModeLabel).tag(false)
-                    }
                     #if os(iOS)
-                    .pickerStyle(.inline)
+                    if look == .white {
+                        // An inline picker gives both its rows the same edges.
+                        whiteMode(StudyCopy.practiceModeLabel, feedback: true).whiteFormRow(.first)
+                        whiteMode(StudyCopy.testModeLabel, feedback: false).whiteFormRow(.last)
+                    } else {
+                        modePicker.pickerStyle(.inline)
+                    }
+                    #else
+                    modePicker
                     #endif
-                    .labelsHidden()
                 } footer: {
                     StudyFormCaption(feedback ? StudyCopy.practiceModeDetail : StudyCopy.testModeDetail)
                 }
@@ -127,6 +164,9 @@ struct BuildTestView: View {
         .padding(.horizontal, BrandSpacing.lg)
         .padding(.vertical, BrandSpacing.sm)
         .background(BrandColor.background)
+        #if os(iOS)
+        .overlay(alignment: .top) { if look == .white { WhiteRule() } }
+        #endif
     }
 
     private var startNote: String? {

@@ -24,6 +24,19 @@ public enum MercLimits {
 public struct MercLimitsCard: View {
     private let host: CastMember
     private let onDone: (() -> Void)?
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    @ScaledMetric(relativeTo: .body) private var whiteIcon: CGFloat = 24
+    #endif
+
+    /// The symbols grow with the words. At night their column doesn't.
+    private var iconWidth: CGFloat {
+        #if os(iOS)
+        look == .white ? whiteIcon : 24
+        #else
+        24
+        #endif
+    }
 
     public init(host: CastMember = .merc, onDone: (() -> Void)? = nil) {
         self.host = host
@@ -31,16 +44,40 @@ public struct MercLimitsCard: View {
     }
 
     public var body: some View {
+        card
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("merc.limits")
+    }
+
+    @ViewBuilder private var card: some View {
+        #if os(iOS)
+        if look == .white {
+            words(heading: BrandFont.body.weight(.medium)).hairlineCard()
+        } else {
+            classicCard
+        }
+        #else
+        classicCard
+        #endif
+    }
+
+    private var classicCard: some View {
+        words(heading: BrandFont.bodyEmphasized)
+            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous).stroke(BrandColor.border, lineWidth: 1))
+    }
+
+    private func words(heading: Font) -> some View {
         VStack(alignment: .leading, spacing: BrandSpacing.md) {
             Text(MercLimits.title(host))
-                .font(BrandFont.bodyEmphasized)
+                .font(heading)
                 .foregroundStyle(BrandColor.text)
                 .accessibilityAddTraits(.isHeader)
             ForEach(MercLimits.rows, id: \.symbol) { row in
                 HStack(alignment: .top, spacing: BrandSpacing.sm) {
                     Image(systemName: row.symbol)
                         .foregroundStyle(BrandColor.accentText)
-                        .frame(width: 24)
+                        .frame(width: iconWidth)
                         .accessibilityHidden(true)
                     Text(row.text)
                         .foregroundStyle(BrandColor.text)
@@ -63,9 +100,5 @@ public struct MercLimitsCard: View {
         }
         .padding(BrandSpacing.lg)
         .frame(maxWidth: 560, alignment: .leading)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous).stroke(BrandColor.border, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("merc.limits")
     }
 }

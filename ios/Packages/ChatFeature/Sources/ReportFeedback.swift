@@ -43,10 +43,12 @@ private struct ReportFeedbackAlert: ViewModifier {
             }
             // `feedback` is never cleared, so the copy stays put while the
             // alert animates out.
-            .alert(feedback?.title ?? "", isPresented: $isPresented) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(feedback?.message ?? "")
+            .brandPrompts {
+                $0.alert(feedback?.title ?? "", isPresented: $isPresented) {
+                    Button("OK", role: .cancel) { }
+                } message: {
+                    Text(feedback?.message ?? "")
+                }
             }
     }
 }

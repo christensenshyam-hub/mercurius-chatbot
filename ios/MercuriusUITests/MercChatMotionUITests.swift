@@ -148,7 +148,17 @@ final class MercChatMotionUITests: XCTestCase {
     /// tell: once he had stopped being drawn half way through coming in.
     @MainActor
     func testHeIsThereWhileHeThinksAndWrites() throws {
-        let app = launch(["-StubSlow", "-Flag_commitFirst", "NO"])
+        try lookAtHimAtWork(isNight: false)
+    }
+
+    @MainActor
+    func testHeIsThereWhileHeThinksAndWritesInTheNightLook() throws {
+        try lookAtHimAtWork(isNight: true)
+    }
+
+    @MainActor
+    private func lookAtHimAtWork(isNight: Bool) throws {
+        let app = launch(["-StubSlow", "-Flag_commitFirst", "NO", "-BrandLook", isNight ? "night" : "white"])
         ask(app)
         waitForMove("thinking", app)
         let name = app.staticTexts["Merc"].firstMatch
@@ -162,21 +172,29 @@ final class MercChatMotionUITests: XCTestCase {
             guard isAtWork() else { break }
             let frame = name.frame
             let beside = CGRect(x: frame.minX - 48, y: frame.maxY - 60, width: 44, height: 60)
-            let share = try whiteShare(of: beside, in: app)
+            let screen = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+            let him = try shares(of: beside, on: screen, in: app)
+            let page = try shares(of: beside.offsetBy(dx: 0, dy: 200), on: screen, in: app)
             // A slow machine takes seconds over one look. If the reply ended
             // meanwhile, he has gone on to his card, as he should.
             guard isAtWork() else { break }
             looks += 1
-            XCTAssertGreaterThan(share, 0.08, "no toga beside his name, look \(i)")
+            // His toga is as white as a white page: his skin tells there.
+            XCTAssertGreaterThan(him.violet, 0.06, "no Merc beside his name, look \(i)")
+            XCTAssertLessThan(page.violet, 0.01, "the empty page counts as him, look \(i)")
+            if isNight {
+                XCTAssertGreaterThan(him.white, 0.08, "no toga beside his name, look \(i)")
+                XCTAssertLessThan(page.white, 0.01, "the empty page counts as his toga, look \(i)")
+            }
         }
         XCTAssertGreaterThan(looks, 0, "he was never looked at while at work")
-        shot("chat-thinking-writing")
+        shot(isNight ? "chat-thinking-writing-night" : "chat-thinking-writing")
     }
 
-    /// How much of `area` is his toga and headband.
+    /// How much of `area` is his skin and the crown of his helmet, and how
+    /// much his toga and headband.
     @MainActor
-    private func whiteShare(of area: CGRect, in app: XCUIApplication) throws -> Double {
-        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+    private func shares(of area: CGRect, on image: CGImage, in app: XCUIApplication) throws -> (violet: Double, white: Double) {
         let scale = CGFloat(image.width) / app.frame.width
         let part = try XCTUnwrap(image.cropping(to: area.applying(CGAffineTransform(scaleX: scale, y: scale)).integral))
         var pixels = [UInt8](repeating: 0, count: part.width * part.height * 4)
@@ -184,8 +202,14 @@ final class MercChatMotionUITests: XCTestCase {
                                               bytesPerRow: part.width * 4, space: CGColorSpaceCreateDeviceRGB(),
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
-        let white = stride(from: 0, to: pixels.count, by: 4).filter { min(pixels[$0], pixels[$0 + 1], pixels[$0 + 2]) > 205 }.count
-        return Double(white) / Double(part.width * part.height)
+        var violet = 0, white = 0
+        for at in stride(from: 0, to: pixels.count, by: 4) {
+            let r = Int(pixels[at]), g = Int(pixels[at + 1]), b = Int(pixels[at + 2])
+            if min(r, g, b) > 205 { white += 1 }
+            if b > 170, b > g + 100, r > g + 25, r < 170 { violet += 1 }
+        }
+        let all = Double(part.width * part.height)
+        return (Double(violet) / all, Double(white) / all)
     }
 
     /// Away to another tab in the middle of a reply and back: one Merc, where

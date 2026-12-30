@@ -336,13 +336,23 @@ struct FirstLightRunTests {
     func once(_ first: FirstLightRun.End) {
         var ends: [FirstLightRun.End] = []
         let run = FirstLightRun { ends.append($0) }
-        #expect(run.isPlaying)
+        #expect(run.isPlaying && run.isNight)
         run.finish(first)
         run.finish(.played)
         run.finish(.skipped)
         #expect(ends == [first] && run.end == first && !run.isPlaying)
         // The frames that were still to come show nothing of it.
         #expect(run.time(of: 8) == 8)
+    }
+
+    @Test("The clock over it is light until the night fades or it ends")
+    func night() {
+        let faded = FirstLightRun(), skipped = FirstLightRun()
+        #expect(faded.isNight)
+        faded.dawn()
+        #expect(!faded.isNight && faded.isPlaying)
+        skipped.finish(.skipped)
+        #expect(!skipped.isNight)
     }
 
     @Test("A picture that is never drawn, or stops, doesn't keep the student out")
@@ -382,5 +392,27 @@ struct FirstLightWordmarkTests {
     func balanced() {
         #expect(FirstLightView.balanced("Get the answer. Check it. Prove you know it.") == "Get the answer. Check it.\nProve you know it.")
         #expect(FirstLightView.balanced("One line") == "One line")
+    }
+}
+
+@Suite("First Light's way out of the white launch screen")
+@MainActor
+struct FirstLightFadeTests {
+    @Test("White on the first frame, and the whole 0.3 s of the fade after it, even when the second frame is late",
+          arguments: [0.016, 0.28, 0.5])
+    func late(_ second: TimeInterval) {
+        let fade = FirstLightFade()
+        #expect(fade.white(at: 0) == 1 && fade.white(at: 0) == 1)
+        #expect(fade.white(at: second) == 1)
+        #expect(abs(fade.white(at: second + 0.15) - 0.5) < 1e-9)
+        #expect(fade.white(at: second + 0.31) == 0)
+    }
+
+    @Test("Never white from 0.9 s on, and a picture of a later moment has none of it")
+    func ends() {
+        let slow = FirstLightFade()
+        _ = slow.white(at: 0)
+        #expect(slow.white(at: 5) <= 1 && slow.white(at: 5.01) == 0)
+        for time in [0.31, 1, 4.6] { #expect(FirstLightFade().white(at: time) == 0) }
     }
 }

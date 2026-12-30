@@ -17,11 +17,12 @@ struct MercFrames<Content: View>: View {
     var isSlow = false
     @ViewBuilder let content: () -> Content
     @State private var ticker = MercTicker()
+    @Environment(\.isUnderFullScreen) private var isUnderFullScreen
 
     var body: some View {
         // In `body`, not in `onChange`: SwiftUI drops a change that goes and
         // comes back within one frame.
-        let _ = ticker.set(runs: runs, isSlow: isSlow)
+        let _ = ticker.set(runs: runs && !isUnderFullScreen, isSlow: isSlow)
         let _ = ticker.count
         content()
             .onAppear { ticker.isShown = true }
@@ -33,6 +34,19 @@ struct MercFrames<Content: View>: View {
             }
             #endif
     }
+}
+
+extension EnvironmentValues {
+    /// `View.underFullScreen(_:)`
+    @Entry var isUnderFullScreen = false
+}
+
+public extension View {
+    /// Whether a page that fills the screen stands over this one. SwiftUI keeps
+    /// the page below alive and tells it nothing, so its mascots went on being
+    /// drawn. It goes inside the `fullScreenCover`, which hands its environment
+    /// on to the page it shows.
+    func underFullScreen(_ isCovered: Bool) -> some View { environment(\.isUnderFullScreen, isCovered) }
 }
 
 @MainActor @Observable

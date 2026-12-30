@@ -32,6 +32,15 @@ struct GreetingBubbleTests {
         #expect(bubble.line == first)
     }
 
+    @Test("What is typed and what isn't make up the line at every step, so its lines break where they will from the start")
+    func wholeLine() {
+        for characters in 0...first.count + 1 {
+            let bubble = typed(first, characters: characters)
+            #expect(bubble.shown + bubble.untyped == first)
+        }
+        #expect(typed(first, characters: first.count).untyped == "")
+    }
+
     @Test("Before the bubble pops in, the new line replaces the old one and is typed from the start")
     func beforeShown() {
         var bubble = GreetingBubble()

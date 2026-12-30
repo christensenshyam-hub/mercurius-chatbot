@@ -85,6 +85,11 @@ struct AppShellView: View {
 
     @State private var selectedTab: Tab
     @State private var chatModelHolder = LazyChatModel()
+    /// Who comes and who goes in the chat: a full scene goes over the tab bar.
+    @State private var handoff = HandoffController()
+    #if os(iOS)
+    @Environment(\.opening) private var opening
+    #endif
     @State private var didPresentInitialStop = false
 
     /// Drives presentation of the Chat History sheet. Set to true by
@@ -115,6 +120,16 @@ struct AppShellView: View {
     /// experience can't change while the window is up.
     @State private var activePlayer: PlayerLaunch?
 
+    #if os(iOS)
+    /// Over the lesson's window as it comes up, on white (`LessonCurtain`).
+    @State private var curtain: LessonCurtainRun?
+    @State private var window = WindowHolder()
+    @Environment(\.brandLook) private var look
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    #endif
+
     /// Daily Debate, opened from the Curriculum header's entry.
     @State private var debateTarget: DailyDebateTarget?
 
@@ -123,6 +138,11 @@ struct AppShellView: View {
 
     /// The whole Arcade, from the learning path.
     @State private var showArcade = false
+    #if DEBUG
+    /// `-OpenArcade menu`, or a game's slug: the Arcade over the first screen,
+    /// once.
+    @State private var opensArcade = UserDefaults.standard.string(forKey: "OpenArcade") != nil
+    #endif
 
     /// "Ask Merc" from the player: the live tutor in a sheet over the lesson.
     @State private var showAskMerc = false
@@ -256,7 +276,8 @@ struct AppShellView: View {
                 sessionIdentity: sessionIdentity,
                 store: chatStore,
                 streakStore: streakStore,
-                achievementStore: achievementStore
+                achievementStore: achievementStore,
+                remembersOpenThread: true
             )
             // Spec R2: answer first + "Merc asks", while the switch is on.
             // New ordinary chats start with the student's explicit choice
@@ -284,11 +305,23 @@ struct AppShellView: View {
 
     var body: some View {
         tabView
+        #if os(iOS)
+        .underFullScreen(activeLesson != nil || activeUnitTest != nil || showArcade || debateTarget != nil)
+        #endif
         // The selected tab's icon and label, and the text buttons below:
         // Night's readable indigo. The fill indigo drew the selected label
         // at 3.2:1 on its highlight.
         .tint(BrandAppearance.tint)
+        #if os(iOS)
+        .handoffCover(handoff)
+        .background(WindowReader(holder: window))
+        .onChange(of: scenePhase) { _, phase in if phase != .active { curtain = nil } }
+        .onChange(of: isShellCovered || isPracticing || debateTarget != nil) { _, covered in
+            if covered { handoff.interrupt() }
+        }
+        #endif
         .onChange(of: selectedTab) { oldValue, newValue in
+            handoff.interrupt()
             handleSelection(from: oldValue, to: newValue)
             recordTab(newValue)
         }
@@ -300,6 +333,9 @@ struct AppShellView: View {
             presentInitialStopIfNeeded()
             presentPendingLesson()
             selectRequestedTab()
+            #if DEBUG
+            if opensArcade { (opensArcade, showArcade) = (false, true) }
+            #endif
         }
         .onChange(of: requestedTab) { _, _ in selectRequestedTab() }
         .onChange(of: showsStudyTabs) { _, shown in
@@ -353,6 +389,12 @@ struct AppShellView: View {
         .onChange(of: isPracticing) { _, _ in presentPendingDailyDebate() }
         .fullScreenCover(item: $activeLesson, onDismiss: lessonWindowDismissed) { lesson in
             lessonCover(lesson)
+                .overlay {
+                    if let curtain {
+                        LessonCurtainView(run: curtain) { self.curtain = nil }.id(curtain.id)
+                    }
+                }
+                .underFullScreen(activeGame != nil)
                 .fullScreenCover(item: $activeGame) { game in
                     ArcadeScreen(startingAt: game, sections: .current(progress: progress, tracks: trackStore),
                                  doneLabel: "Done. Back to the lesson.", onDone: { activeGame = nil })
@@ -362,7 +404,7 @@ struct AppShellView: View {
         // grants it, for moves it lists (a game isn't one). Playing completes
         // no lesson. A reward later takes `onFinish` (docs/arcade.md).
         .fullScreenCover(isPresented: $showArcade, onDismiss: presentReviewPromptIfDue) {
-            ArcadeScreen(sections: .current(progress: progress, tracks: trackStore),
+            ArcadeScreen(startingAt: Self.openArcadeGame, sections: .current(progress: progress, tracks: trackStore),
                          doneLabel: "Done. Back to your lessons.", onDone: { showArcade = false })
         }
         // On the same host as the lesson window, so the celebration's "Take
@@ -476,21 +518,26 @@ struct AppShellView: View {
         TabView(selection: $selectedTab) {
             if showsStudyTabs {
                 chatTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label("Ask", systemImage: "bubble.left.and.text.bubble.right") }
                     .tag(Tab.chat)
                 StudyView(launcher: env.studyLauncher)
                     .largerText()
+                    .modifier(WhiteTabBar())
                     .tabItem { Label(StudyCopy.studyTitle, systemImage: "books.vertical") }
                     .tag(Tab.study)
                 progressTab
                     .largerText()
+                    .modifier(WhiteTabBar())
                     .tabItem { Label(StudyCopy.progressTitle, systemImage: "chart.bar.xaxis") }
                     .tag(Tab.progress)
                 curriculumTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label(CurriculumView<EmptyView>.tabTitle, systemImage: "book") }
                     .tag(Tab.curriculum)
             } else {
                 chatTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
                     .tag(Tab.chat)
 
@@ -500,16 +547,19 @@ struct AppShellView: View {
                 // attached below the TabView is what the user actually
                 // sees once `showChatHistory` flips on.
                 chatTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
                     .tag(Tab.history)
 
                 // Same pattern: action tab. `square.and.pencil` is the
                 // standard iOS "compose / new" symbol — recognizable.
                 chatTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label("New Chat", systemImage: "square.and.pencil") }
                     .tag(Tab.newChat)
 
                 curriculumTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label(CurriculumView<EmptyView>.tabTitle, systemImage: "book") }
                     .tag(Tab.curriculum)
             }
@@ -543,6 +593,9 @@ struct AppShellView: View {
         pendingLessonId = nil
         let delay = Self.pendingLessonDelay(closingCover: activeUnitTest != nil || activeGame != nil || showArcade, fromTab: selectedTab)
         selectedTab = .curriculum
+        // ChatView's own sheets, also when the lesson can't open: one would
+        // stay up over the path.
+        chatSheetsDismissToken += 1
         // Either course: a Basics reminder or link names a `b` id.
         guard CurriculumTrack.of(id: lessonId).map(trackStore.offers) ?? true,
               let unit = CurriculumTrack.unit(containingLesson: lessonId),
@@ -550,11 +603,9 @@ struct AppShellView: View {
               progress.isLessonUnlocked(lesson, in: unit),
               activeLesson?.id != lessonId
         else { return }
-        // Only one presentation can be up at a time; clear the way —
-        // ChatView's own sheet included.
+        // Only one presentation can be up at a time; clear the way.
         showChatHistory = false
         showProgress = false
-        chatSheetsDismissToken += 1
         activeUnitTest = nil
         activeGame = nil
         showArcade = false
@@ -582,8 +633,9 @@ struct AppShellView: View {
             // lesson stays; Study is behind it when it closes.
             showChatHistory = false
             showProgress = false
-            chatSheetsDismissToken += 1
         }
+        // A sheet of ChatView's would stay up over the other tab.
+        if tab != .chat { chatSheetsDismissToken += 1 }
         selectedTab = tab
     }
 
@@ -694,8 +746,12 @@ struct AppShellView: View {
             onGoHome: goHome,
             askNextStep: askGreeting,
             dismissSheetsToken: chatSheetsDismissToken,
-            isCovered: showChatHistory || showProgress
+            isCovered: showChatHistory || showProgress,
+            handoff: handoff
         )
+        #if os(iOS)
+        .mercHome { opening?.home = $0.middle }
+        #endif
     }
 
     private var goHome: (@MainActor () -> Void)? {
@@ -785,9 +841,11 @@ struct AppShellView: View {
             progress: progress,
             // The "Basics | Deep dive" switch; the path follows the choice.
             tracks: trackStore,
-            onStartLesson: handleStartLesson,
+            onStartLesson: { handleStartLesson($0) },
             onStartUnitTest: handleStartUnitTest,
             trailingBarItem: pathBarItems,
+            onStartLessonFrom: { handleStartLesson($0, from: $1) },
+            isCovered: Self.coversPath(lesson: activeLesson, unitTest: activeUnitTest),
             topBar: {
                 #if os(iOS)
                 PracticeGameButton(PracticeGameOffer(title: "Arcade", detail: "Eight optional games about how AI works.") {
@@ -875,7 +933,8 @@ struct AppShellView: View {
     /// Curriculum tapped a lesson → open it in its own full-screen window
     /// (`.fullScreenCover` on `activeLesson`). The starter prompt is sent behind
     /// the scenes by `CurriculumLessonView`; the main chat tab is untouched.
-    private func handleStartLesson(_ lesson: Lesson) {
+    /// `disc`: the tapped stop, in global points, when the path opened it.
+    private func handleStartLesson(_ lesson: Lesson, from disc: CGRect? = nil) {
         // Open-only. The lesson is NOT complete on open — it becomes "in
         // progress" once its conversation is created (the lesson view's
         // `onStarted` callback records the resume mapping), and only flips to
@@ -886,8 +945,34 @@ struct AppShellView: View {
         activePlayer = makePlayerLaunch(for: lesson)
         // A tapped reminder can swap the lesson under its game.
         activeGame = nil
+        #if os(iOS)
+        // Before the window is up: after, this is a picture of the lesson.
+        if raiseCurtain(from: disc) {
+            var atOnce = Transaction()
+            atOnce.disablesAnimations = true
+            withTransaction(atOnce) { activeLesson = lesson }
+            return
+        }
+        #endif
         activeLesson = lesson
     }
+
+    #if os(iOS)
+    /// Puts the page's picture up for the lesson that is about to open over
+    /// it. False when the window should slide in as the system does.
+    private func raiseCurtain(from disc: CGRect?) -> Bool {
+        guard let kind = LessonCurtain.kind(look: look, isUp: activeLesson != nil, origin: disc,
+                                            isStill: reduceMotion || voiceOver),
+              let picture = window.picture() else { return false }
+        let run = LessonCurtainRun(kind: kind, picture: picture)
+        curtain = run
+        Task {
+            try? await Task.sleep(for: .seconds(LessonCurtain.limit))
+            if curtain?.id == run.id { curtain = nil }
+        }
+        return true
+    }
+    #endif
 
     // MARK: - Lesson player (pilot)
 
@@ -955,6 +1040,7 @@ struct AppShellView: View {
                                   streakStore: streakStore, achievementStore: achievementStore)
                 }
             },
+            unitShare: Self.unitShare(for: lesson, in: parentUnit(of: lesson.id), progress: progress),
             exit: { _ in activeLesson = nil },
             record: { [apiClient, sessionIdentity, streakStore, achievementStore] event in
                 LessonPlayerTelemetry.shared.record(event)
@@ -962,14 +1048,29 @@ struct AppShellView: View {
                 // as a chat lesson's turns do.
                 LessonPlayerActivity.report(event, apiClient: apiClient, sessionIdentity: sessionIdentity,
                                             streakStore: streakStore, achievementStore: achievementStore)
-            }
+            },
+            handoffs: .init(hasMet: { ModeDescriptionStore.hasMet($0) }, markMet: { ModeDescriptionStore.markMet($0) })
         )
+    }
+
+    /// The path is behind a window, and its motion waits for the way back.
+    static func coversPath(lesson: Lesson?, unitTest: CurriculumFeature.Unit?) -> Bool { lesson != nil || unitTest != nil }
+
+    /// How far through its unit the learner is, from before this lesson to
+    /// whenever it is asked. Nil for Basics, whose finish stays quiet.
+    static func unitShare(for lesson: Lesson, in unit: CurriculumFeature.Unit?,
+                          progress: CurriculumProgressStore) -> (@MainActor () -> UnitShare?)? {
+        guard !BasicsCurriculum.isBasicsId(lesson.id), let unit else { return nil }
+        let before = progress.completedCount(in: unit)
+        return {
+            UnitShare(before: before, done: progress.completedCount(in: unit), total: unit.lessons.count)
+        }
     }
 
     /// The lesson's optional game, when it has one.
     private func practiceGame(for lesson: Lesson) -> PracticeGameOffer? {
         ArcadeGame.forLesson(lesson.id).map { game in
-            PracticeGameOffer(title: "Play \(game.title)", detail: game.practiceLine) { activeGame = game }
+            PracticeGameOffer(title: "Play \(game.title)", detail: game.practiceLine, art: game.practiceArt) { activeGame = game }
         }
     }
 
@@ -998,6 +1099,9 @@ struct AppShellView: View {
         // The course-complete card goes with the lesson that earned it, by
         // any way out (the certificate stays in Progress ▸ Certificates).
         env.certificates.justEarned = nil
+        #if os(iOS)
+        curtain = nil
+        #endif
         guard activeLesson == nil else { return }
         activePlayer = nil
         showAskMerc = false
@@ -1457,6 +1561,15 @@ struct AppShellView: View {
         }
     }
 
+    /// The game DEBUG `-OpenArcade` names; nil is the menu.
+    private static var openArcadeGame: ArcadeGame? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "OpenArcade").flatMap(ArcadeGame.init)
+        #else
+        nil
+        #endif
+    }
+
     /// DEBUG `-LessonSkipIntro`: a fake resume id skips a fresh lesson's
     /// intro (it falls through to a fresh start), as on the Mac.
     private static var debugResumeOverride: UUID? {
@@ -1509,5 +1622,27 @@ extension AppShellView {
             isDue = true
             return false
         }
+    }
+}
+
+/// The system's tab bar on a white page: white too, and there even when the
+/// page isn't scrolled. Its places, names and sizes are the system's.
+private struct WhiteTabBar: ViewModifier {
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    #endif
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if look == .white {
+            content
+                .toolbarBackground(BrandColor.background, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }

@@ -43,6 +43,9 @@ public enum Motion {
     /// The START callout's bob above the current node.
     public static let ambientBob = Animation.easeInOut(duration: 0.7).repeatForever(autoreverses: true)
 
+    /// The ring round the white path's next stop, breathing.
+    public static let ambientBreath = Animation.easeInOut(duration: 0.63).repeatForever(autoreverses: true)
+
     // MARK: Reduce Motion
 
     /// What an animation becomes under Reduce Motion.

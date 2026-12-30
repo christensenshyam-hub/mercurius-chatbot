@@ -51,6 +51,9 @@ public struct SaveTopicsInvitationCard: View {
     let onSave: () -> Void
     let onNotNow: () -> Void
 
+    @Environment(\.brandLook) private var look
+    private var isWhite: Bool { look == .white }
+
     public init(onSave: @escaping () -> Void, onNotNow: @escaping () -> Void) {
         self.onSave = onSave
         self.onNotNow = onNotNow
@@ -65,7 +68,7 @@ public struct SaveTopicsInvitationCard: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             Label(Self.title, systemImage: "bookmark")
-                .font(BrandFont.bodyEmphasized)
+                .font(isWhite ? BrandFont.body.weight(.medium) : BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .accessibilityAddTraits(.isHeader)
             Text(Self.body)
@@ -76,11 +79,12 @@ public struct SaveTopicsInvitationCard: View {
                 HStack(spacing: BrandSpacing.sm) { buttons }
                 VStack(alignment: .leading, spacing: BrandSpacing.xs) { buttons }
             }
+            // 12 over the buttons on white.
+            .padding(.top, isWhite ? BrandSpacing.xs : 0)
         }
-        .padding(BrandSpacing.md)
+        .padding(isWhite ? BrandSpacing.lg : BrandSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).stroke(BrandColor.border, lineWidth: 1))
+        .modifier(SaveTopicsSurface())
         .accessibilityElement(children: .contain)
     }
 
@@ -90,13 +94,12 @@ public struct SaveTopicsInvitationCard: View {
             Text(Self.saveLabel)
                 .font(BrandFont.caption.weight(.semibold))
                 .padding(.vertical, 8)
-                .padding(.horizontal, BrandSpacing.md)
-                .foregroundStyle(BrandColor.userBubbleText)
-                .background(BrandColor.accent, in: Capsule())
-                .frame(minHeight: 44)
+                .padding(.horizontal, isWhite ? BrandSpacing.lg : BrandSpacing.md)
+                .foregroundStyle(BrandColor.onAccent)
+                .modifier(SaveTopicsButtonFill())
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .pressStyle(on: look)
         .accessibilityHint("Saves short topic labels and practice results on this device")
         Button(action: onNotNow) {
             Text(Self.notNowLabel)
@@ -106,7 +109,34 @@ public struct SaveTopicsInvitationCard: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .pressStyle(on: look)
         .accessibilityHint("Nothing is saved. You won't be asked again.")
+    }
+}
+
+private struct SaveTopicsSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.hairlineCard()
+        } else {
+            content
+                .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).stroke(BrandColor.border, lineWidth: 1))
+        }
+    }
+}
+
+/// White's fill is the whole 44 points; before, a smaller capsule in them.
+private struct SaveTopicsButtonFill: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.frame(minHeight: 44).background(BrandColor.accent, in: RoundedRectangle(cornerRadius: 22, style: .circular))
+        } else {
+            content.background(BrandColor.accent, in: Capsule()).frame(minHeight: 44)
+        }
     }
 }

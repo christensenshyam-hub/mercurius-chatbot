@@ -22,8 +22,7 @@ extension SessionIdentity: SessionResetting {}
 
 /// Theme preference. `.system` follows iOS appearance settings.
 ///
-/// No longer offered or read: both apps are dark only (`BrandAppearance`,
-/// docs/ios-night-only/PR.md). The type and its store stay so the stored
+/// No longer offered or read: each app has one look (`BrandAppearance`). The type and its store stay so the stored
 /// key and the hosts' initialisers don't change; a later cleanup can drop
 /// them.
 public enum ThemePreference: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -142,7 +141,8 @@ public final class SettingsViewModel {
 
     /// What VoiceOver reads for it; never the whole ID.
     public var spokenSessionId: String {
-        canCopySessionId ? SessionIDMask.spoken(sessionId) : "Session identifier: \(sessionId.isEmpty ? "none" : sessionId)"
+        guard canCopySessionId else { return "Session identifier: \(sessionId.isEmpty ? "none" : sessionId)" }
+        return SessionIDMask.spoken(sessionId)
     }
 
     /// Whether `sessionId` holds a real identifier (not empty, not the
@@ -239,8 +239,8 @@ public final class SettingsViewModel {
     // MARK: - Theme projection
 
     /// Computed binding through the shared `ThemePreferenceStore`. No
-    /// Settings screen shows it any more, and nothing applies it: the app is
-    /// dark only (`BrandAppearance`).
+    /// Settings screen shows it any more, and nothing applies it: the app has
+    /// one look (`BrandAppearance`).
     public var theme: ThemePreference {
         get { themeStore.theme }
         set { themeStore.theme = newValue }

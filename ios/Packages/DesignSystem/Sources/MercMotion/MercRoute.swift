@@ -235,7 +235,7 @@ final class MercPerformer {
         var scene = MercChoreography.Scene(state: state, map: known, now: now,
                                            reduceMotion: reduceMotion, lowPower: lowPower)
         let play = state.current, stance = MercChoreography.Stance(state)
-        let isRefitted = fit(&scene, byHand: byHand)
+        let isRefitted = fit(&scene, for: cast.member, byHand: byHand)
         let wasLocal = take.map { $0.isMoved || $0.route?.way == .local } ?? false
         if take?.id != play.id || (last != nil && last?.place != state.place) {
             let isNew = take?.id != play.id
@@ -287,7 +287,7 @@ final class MercPerformer {
     /// cutting his head off. A scroll by hand takes him along as he is, and
     /// then he waits until the list has stopped. True: he has to get to
     /// another size from here.
-    private func fit(_ scene: inout MercChoreography.Scene, byHand: Bool) -> Bool {
+    private func fit(_ scene: inout MercChoreography.Scene, for member: CastMember, byHand: Bool) -> Bool {
         let state = scene.state, place = state.place
         guard let stand = scene.map.marked(place), !stand.isFilled else {
             (cap, still) = (nil, nil)
@@ -296,7 +296,7 @@ final class MercPerformer {
         if still.map({ abs($0.feet - stand.feet) > 0.5 }) ?? true { still = (stand.feet, scene.now) }
         let before = cap?.spot == place ? cap?.room : nil
         let over = stand.feet - Double(scene.map.open.minY) - 1
-        let needs = Double(MercSpec.visibleHeight(art: CGFloat(stand.height(MercChoreography.role(state.current.move, state, scene.map)))))
+        let needs = Double(MercSpec.visibleHeight(art: CGFloat(stand.height(MercChoreography.role(state.current.move, state, scene.map), of: member))))
         var room = before
         if over >= needs {
             room = nil

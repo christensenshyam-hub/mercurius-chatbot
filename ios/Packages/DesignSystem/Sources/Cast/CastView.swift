@@ -129,19 +129,24 @@ public struct CastPicture: View {
 public struct CastBadge: View {
     private let member: CastMember
     private let size: CGFloat
+    @Environment(\.brandLook) private var look
 
     public init(_ member: CastMember, size: CGFloat = MercSpec.size(.history).target) {
         self.member = member
         self.size = size
     }
 
+    /// `MercMascot` draws its disc a tenth larger all round. On white his is
+    /// the size of the others'.
+    private var mercSize: CGFloat { look == .white ? size / 1.2 : size }
+
     public var body: some View {
         if member == .merc {
-            MercMascot(.idle, size: size, presentation: .bust, emphasis: .badge, idleLife: false)
+            MercMascot(.idle, size: mercSize, presentation: .bust, emphasis: .badge, idleLife: false)
         } else {
             Canvas { context, _ in
                 let disc = Path(ellipseIn: CGRect(x: 0, y: 0, width: size, height: size))
-                context.fill(disc, with: .color(member.tint.opacity(0.18)))
+                context.fill(disc, with: .color(member.discColor))
                 context.clip(to: disc)
                 var pen = CastPen(context)
                 switch member {
@@ -154,10 +159,10 @@ public struct CastBadge: View {
                     MarsArt.draw(pen, height: size * 1.68, pose: .still)
                 case .sol:
                     pen.move(size * 0.5, size * 0.5)
-                    SolArt.draw(pen, height: size * 0.92, pose: .still, glow: 0)
+                    SolArt.draw(pen, height: size * 0.92, pose: .still, glow: 0, isOnWhite: look == .white)
                 case .luna:
                     pen.move(size * 0.46, size * 1.66)
-                    LunaArt.draw(pen, height: size * 1.66, pose: .still)
+                    LunaArt.draw(pen, height: size * 1.66, pose: .still, isOnWhite: look == .white)
                 }
             }
             .frame(width: size, height: size)
@@ -174,14 +179,17 @@ public struct CastLabel: View {
 
     public var body: some View {
         Text(member.name)
-            .font(BrandFont.caption.weight(.heavy))
-            .foregroundStyle(member.tint)
+            .brandType(.hostName, night: BrandFont.caption.weight(.heavy))
+            .foregroundStyle(member.nameColor)
     }
 }
 
 /// One `CastFigure`, drawn.
 struct CastFigureView: View, Equatable {
     let figure: CastFigure
+    @Environment(\.brandLook) private var look
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.figure == b.figure }
 
     /// Room round the drawing for the glow, the glint and a reaching hand, in
     /// heights.
@@ -192,19 +200,10 @@ struct CastFigureView: View, Equatable {
         Canvas { context, _ in
             var pen = CastPen(context)
             pen.move(side / 2 + h * figure.moment.shift.width, h * (1 + Self.reach) + h * figure.moment.shift.height)
-            let pose = figure.moment.pose
-            if pose.hop != 0 { pen.move(0, -h * pose.hop / 280) }
-            if pose.lean != 0 { pen.turn(pose.lean) }
-            if pose.squash != 0 { pen.scale(1 + pose.squash, 1 - pose.squash) }
-            switch figure.member {
-            case .merc: break
-            case .mina: MinaArt.draw(pen, height: h, pose: pose)
-            case .mars: MarsArt.draw(pen, height: h, pose: pose)
-            case .luna: LunaArt.draw(pen, height: h, pose: pose)
-            case .sol:
+            pen.cast(figure.member, height: h, pose: figure.moment.pose, glow: look == .white ? 0 : 0.7, isOnWhite: look == .white)
+            if figure.member == .sol, let s = figure.moment.spark {
                 pen.move(0, -h / 2)
-                SolArt.draw(pen, height: h, pose: pose, glow: 0.7)
-                if let s = figure.moment.spark { pen.star(h * s.x, h * s.y, h * s.size, 0xFFE58E, turned: s.turn) }
+                pen.star(h * s.x, h * s.y, h * s.size, 0xFFE58E, turned: s.turn)
             }
         }
         .frame(width: side, height: side)
@@ -213,4 +212,35 @@ struct CastFigureView: View, Equatable {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
+
+extension CastPen {
+    /// Draws any of the four with their soles at the pen's origin, and all the
+    /// pose does to them. `glow`: the light round Sol, which only shows in the
+    /// dark. `isOnWhite`: on the white page, or in a scene that starts there.
+    func cast(_ member: CastMember, height h: Double, pose: CastPose, glow: Double = 0, isOnWhite: Bool) {
+        var pen = self
+        if pose.hop != 0 { pen.move(0, -h * pose.hop / 280) }
+        if pose.lean != 0 { pen.turn(pose.lean) }
+        if pose.squash != 0 { pen.scale(1 + pose.squash, 1 - pose.squash) }
+        switch member {
+        case .merc: break
+        case .mina: MinaArt.draw(pen, height: h, pose: pose)
+        case .mars: MarsArt.draw(pen, height: h, pose: pose)
+        case .luna: LunaArt.draw(pen, height: h, pose: pose, isOnWhite: isOnWhite)
+        case .sol:
+            pen.move(0, -h / 2)
+            SolArt.draw(pen, height: h, pose: pose, glow: glow, isOnWhite: isOnWhite)
+        }
+    }
+}
+
+/// A thin light edge round someone who stands on a flood of their own colour:
+/// Luna's arms are the sky's blue and Merc's are his violet, and their hands
+/// came loose. `HandoffPaint` draws it, as a shadow of the whole figure.
+enum CastRim {
+    /// `strength`: 0 to 1.
+    static func color(_ strength: Double) -> Color { .white.opacity(0.75 * strength) }
+    /// How soft, for a figure this tall on the page.
+    static func radius(height: Double) -> Double { height * 0.011 }
 }

@@ -12,6 +12,7 @@ import PersistenceKit
 public struct ProgressCard: View {
     private let store: GamificationStore
     private let showsStreak: Bool
+    @Environment(\.brandLook) private var look
 
     public init(store: GamificationStore, showsStreak: Bool = true) {
         self.store = store
@@ -43,12 +44,7 @@ public struct ProgressCard: View {
                         .foregroundStyle(BrandColor.textSecondary)
                 }
             }
-            .padding(BrandSpacing.lg)
-            .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.lg))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.lg)
-                    .strokeBorder(BrandColor.border.opacity(0.6), lineWidth: 1)
-            )
+            .modifier(ProgressSurface())
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Level \(store.level), \(store.xp) XP\(showsStreak ? ", \(store.streak) day streak" : "").")
         }
@@ -57,7 +53,12 @@ public struct ProgressCard: View {
     private var progressBar: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(BrandColor.surface)
+                if look == .white {
+                    Capsule().fill(BrandColor.accentSoft)
+                        .overlay(Capsule().strokeBorder(BrandColor.border, lineWidth: 1))
+                } else {
+                    Capsule().fill(BrandColor.surface)
+                }
                 Capsule()
                     .fill(BrandColor.accent)
                     .frame(width: max(6, geo.size.width * min(1, max(0, store.levelProgress))))
@@ -65,6 +66,25 @@ public struct ProgressCard: View {
         }
         .frame(height: 8)
         .accessibilityHidden(true)
+    }
+}
+
+/// The hub's card round the XP numbers: a hairline on white.
+struct ProgressSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.padding(BrandSpacing.lg).hairlineCard()
+        } else {
+            content
+                .padding(BrandSpacing.lg)
+                .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.lg))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.lg)
+                        .strokeBorder(BrandColor.border.opacity(0.6), lineWidth: 1)
+                )
+        }
     }
 }
 

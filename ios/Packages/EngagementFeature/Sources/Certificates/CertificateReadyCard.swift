@@ -96,9 +96,7 @@ public struct CertificateReadyCard: View {
         }
         .padding(BrandSpacing.lg)
         .frame(maxWidth: .infinity)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-            .strokeBorder(BrandColor.accent.opacity(0.35), lineWidth: 1))
+        .modifier(ReadySurface())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("certificate.ready")
         #endif
@@ -128,6 +126,23 @@ public struct CertificateReadyCard: View {
     }
     #endif
 }
+
+#if !os(macOS)
+private struct ReadySurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.quietCard()
+        } else {
+            content
+                .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                    .strokeBorder(BrandColor.accentEdge(0.35, isControl: false), lineWidth: 1))
+        }
+    }
+}
+#endif
 
 public enum CertificateReadyCopy {
     public static let eyebrow = "Course complete"

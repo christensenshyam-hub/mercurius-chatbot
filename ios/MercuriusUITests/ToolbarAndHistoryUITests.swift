@@ -69,9 +69,10 @@ final class ToolbarAndHistoryUITests: XCTestCase {
         let app = launch()
         tap(app.tabBars.buttons["Ask"], "The Ask tab")
         let menu = any(app, "identifier == %@", "chat.modeMenu")
+        let sheetTitle = app.staticTexts["How should this chat go?"]
         let modes = ["Answer first", "Guide me first", "Debate", "Discussion"]
         for (index, mode) in modes.enumerated() {
-            // The two ways to be tutored are in the title menu; Debate and
+            // The two ways to be tutored are in the title's sheet; Debate and
             // Discussion start from New chat.
             if index > 0 {
                 tap(app.buttons["New chat"].firstMatch, "New chat")
@@ -79,13 +80,15 @@ final class ToolbarAndHistoryUITests: XCTestCase {
                 tap(app.buttons[index == 1 ? "Ask a question" : mode].firstMatch, "New chat: \(mode)")
             }
             if index < 2 {
-                tap(menu, "The mode menu")
+                tap(menu, "The title")
+                XCTAssertTrue(sheetTitle.waitForExistence(timeout: Self.wait), "The mode sheet did not open")
                 if index == 0 {
                     XCTAssertTrue(app.buttons["Guide me first"].waitForExistence(timeout: Self.wait))
                     XCTAssertFalse(app.buttons["Debate"].exists, "Debate is in New chat")
-                    shot("title-menu")
+                    shot("mode-sheet")
                 }
                 tap(app.buttons[mode].firstMatch, mode)
+                XCTAssertTrue(sheetTitle.waitForNonExistence(timeout: Self.wait), "The mode sheet stayed up")
             }
             XCTAssertTrue(any(app, "label BEGINSWITH %@", "Mode: \(mode)").waitForExistence(timeout: Self.wait))
             send("Question \(index + 1): what is x^2 when x = 3?", in: app)

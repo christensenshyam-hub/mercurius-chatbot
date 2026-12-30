@@ -207,8 +207,10 @@ struct InteractiveTextModifier: ViewModifier {
         }
         #else
         switch role {
-        case .title: content.font(BrandFont.roundedTitle3)
-        case .heading: content.font(BrandFont.roundedHeadline)
+        // Rounded in either look: these cards stay night, and
+        // `BrandFont.rounded*` is plain in the white app.
+        case .title: content.font(.system(.title3, design: .rounded, weight: .bold))
+        case .heading: content.font(.system(.headline, design: .rounded, weight: .semibold))
         case .body: content.font(BrandFont.body)
         case .callout: content.font(.callout)
         case .calloutStrong: content.font(.system(.callout, design: .rounded, weight: .semibold))

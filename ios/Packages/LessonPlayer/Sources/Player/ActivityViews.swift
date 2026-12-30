@@ -11,9 +11,16 @@ struct ActivityStepView: View {
     var headingFocused: AccessibilityFocusState<Bool>.Binding
     /// Brings the feedback into view; called as the panel starts to appear.
     var scrollToFeedback: () -> Void = {}
+    /// Called as a row takes a line more than it had when that happened.
+    var answersGrew: () -> Void = {}
     var scrollToHint: () -> Void = {}
+    /// The result, for the foot of a white page.
+    @Binding var dock: FeedbackDock?
+    let screenHeight: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
     /// The submission whose result has fully played. A step that opens on a
     /// result (a resumed attempt) shows it as it is.
     @State private var settledIndex: Int?
@@ -36,17 +43,22 @@ struct ActivityStepView: View {
     /// The hint they asked for, by its number, until they answer. Hints that
     /// come by themselves after a miss are only the list.
     @State private var askedHint: Int?
+    @Environment(\.playerHandoff) private var handoff
+    @AccessibilityFocusState private var hintFocused: Bool
 
     init(model: LessonPlayerModel, step: LessonStep, activity: Activity, record: StepRecord,
          headingFocused: AccessibilityFocusState<Bool>.Binding, scrollToFeedback: @escaping () -> Void = {},
-         scrollToHint: @escaping () -> Void = {}) {
+         answersGrew: @escaping () -> Void = {}, scrollToHint: @escaping () -> Void = {}, dock: Binding<FeedbackDock?> = .constant(nil), screenHeight: CGFloat = 844) {
         self.model = model
         self.step = step
         self.activity = activity
         self.record = record
         self.headingFocused = headingFocused
         self.scrollToFeedback = scrollToFeedback
+        self.answersGrew = answersGrew
         self.scrollToHint = scrollToHint
+        _dock = dock
+        self.screenHeight = screenHeight
         // A result still being checked hasn't been shown: when it arrives,
         // it plays (and scrolls) like any other.
         _settledIndex = State(initialValue: record.lastSubmission?.status == .pending ? nil : record.lastSubmission?.index)
@@ -88,8 +100,63 @@ struct ActivityStepView: View {
         return last.index
     }
 
-    var body: some View {
-        let reveal = self.reveal
+    /// Where this result's words go.
+    private var place: FeedbackPlace {
+        .of(isWhite: look == .white, hasHugeText: dynamicTypeSize.isAccessibilitySize, screenHeight: screenHeight,
+            status: record.lastSubmission?.status)
+    }
+
+    private var result: FeedbackDock? {
+        FeedbackDock(step: step, current: model.step.id, record: record, place: place, isShown: reveal.panel, isAnimated: playing != nil)
+    }
+
+    @ViewBuilder private var parts: some View {
+        #if os(iOS)
+        if look == .white { whiteParts } else { classicParts }
+        #else
+        classicParts
+        #endif
+    }
+
+    #if os(iOS)
+    private var whiteParts: some View {
+        VStack(alignment: .leading, spacing: LessonColumn.white.spacing) {
+            if PlayerCast.owner(lessonId: model.content.lessonId, step: step) == .mina {
+                HelperRow(member: .mina, cue: minaCue, isResting: solHasIt)
+            }
+            if let scenario = activity.scenario { MaterialCard(material: scenario) }
+            if let evidence = activity.evidence { MaterialCard(material: evidence, emphasis: true) }
+            Text(activity.prompt)
+                .brandType(.question)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused(headingFocused)
+            VStack(spacing: 0) {
+                answers
+                // What the page scrolls to under a result: a little air below
+                // the last row, or the two touch.
+                Color.clear.frame(height: BrandSpacing.md).id(FeedbackPlace.dock.scrollTarget)
+            }
+            .padding(.bottom, -BrandSpacing.md)
+            if record.hintsShown > 0, leavingPanel == nil {
+                VStack(spacing: 0) {
+                    HintCard(hints: Array(activity.hints.prefix(record.hintsShown)), asked: askedHint, isResting: !solHasIt,
+                             newestFocused: $hintFocused)
+                    // The page's own gap comes into view with it: on the
+                    // button bar's edge the card looks cut.
+                    Color.clear.frame(height: LessonColumn.white.spacing).id(HintList.scrollID)
+                }
+                .padding(.bottom, -LessonColumn.white.spacing)
+                .haptic(.lightImpact, trigger: record.hintsShown) { old, new in new > old }
+            }
+            if place == .page { panel(rises: record.lastSubmission?.status != .ungraded(.support)) }
+            depth
+        }
+    }
+    #endif
+
+    private var classicParts: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.lg) {
             if PlayerCast.owner(lessonId: model.content.lessonId, step: step) == .mina {
                 HelperRow(member: .mina, cue: minaCue, isResting: solHasIt)
@@ -103,18 +170,7 @@ struct ActivityStepView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(headingFocused)
 
-            switch activity.kind {
-            case .choice(let choice):
-                ChoiceList(model: model, choice: choice, record: record, motion: optionMotion)
-                    .animation(easeBackAnimation, value: record.phase == .viewing)
-            case .claimSelection(let selection):
-                ClaimSelectionView(model: model, selection: selection, record: record, motion: optionMotion)
-                    .animation(easeBackAnimation, value: record.phase == .viewing)
-            case .shortResponse(let response):
-                ShortResponseView(model: model, record: record, maxCharacters: response.maxCharacters, placeholder: response.placeholder)
-            case .practice(let practice):
-                PracticeView(model: model, practice: practice, record: record)
-            }
+            answers
 
             if let askedHint, leavingPanel == nil {
                 // Up and to the left of the hint, where his glint falls on it.
@@ -122,28 +178,57 @@ struct ActivityStepView: View {
                     .padding(.bottom, -BrandSpacing.sm)
             }
             if record.hintsShown > 0, leavingPanel == nil {
-                HintList(hints: Array(activity.hints.prefix(record.hintsShown)), animateFrom: hintsAtOpen)
+                HintList(hints: Array(activity.hints.prefix(record.hintsShown)), animateFrom: hintsAtOpen, newestFocused: $hintFocused)
                     .id(HintList.scrollID)
                     .haptic(.lightImpact, trigger: record.hintsShown) { old, new in new > old }
             }
-            if record.phase == .feedback || record.phase == .done, let last = record.lastSubmission, reveal.panel {
-                FeedbackPanel(activity: activity, submission: last, revealed: record.revealed)
-                    // Joins the layout at once (so the scroll can reach it and
-                    // nothing glides through it), then fades and rises itself.
-                    .modifier(Arrival(animated: playing != nil, rise: reduceMotion ? 0 : FeedbackChoreography.panelRise,
-                                      animation: panelAnimation))
-            }
-            if let leaving = leavingPanel {
-                FeedbackPanel(activity: activity, submission: leaving, revealed: false)
-                    .opacity(leavingPanelOpacity)
-                    .transition(.identity)
-                    .accessibilityHidden(true)
-            }
-            if showsHintChip || !step.depth.isEmpty || model.canAskMerc {
-                DepthSection(model: model, step: step, record: record,
-                             onShowHint: showsHintChip ? { showHint() } : nil)
-            }
+            panel()
+            depth
         }
+    }
+
+    @ViewBuilder private var answers: some View {
+        switch activity.kind {
+        case .choice(let choice):
+            ChoiceList(model: model, choice: choice, record: record, motion: optionMotion)
+                .animation(easeBackAnimation, value: record.phase == .viewing)
+        case .claimSelection(let selection):
+            ClaimSelectionView(model: model, selection: selection, record: record, motion: optionMotion)
+                .animation(easeBackAnimation, value: record.phase == .viewing)
+        case .shortResponse(let response):
+            ShortResponseView(model: model, record: record, maxCharacters: response.maxCharacters, placeholder: response.placeholder)
+        case .practice(let practice):
+            PracticeView(model: model, practice: practice, record: record)
+        }
+    }
+
+    /// The result in the page.
+    @ViewBuilder private func panel(rises: Bool = true) -> some View {
+        if record.phase == .feedback || record.phase == .done, let last = record.lastSubmission, reveal.panel {
+            FeedbackPanel(activity: activity, submission: last, revealed: record.revealed)
+                // Joins the layout at once (so the scroll can reach it and
+                // nothing glides through it), then fades and rises itself.
+                .modifier(Arrival(animated: playing != nil && rises, rise: reduceMotion ? 0 : FeedbackChoreography.panelRise,
+                                  animation: panelAnimation))
+        }
+        if let leaving = leavingPanel {
+            FeedbackPanel(activity: activity, submission: leaving, revealed: false)
+                .opacity(leavingPanelOpacity)
+                .transition(.identity)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var depth: some View {
+        if showsHintChip || !step.depth.isEmpty || model.canAskMerc {
+            DepthSection(model: model, step: step, record: record,
+                         onShowHint: showsHintChip ? { showHint() } : nil)
+        }
+    }
+
+    var body: some View {
+        parts
+        .onChange(of: result, initial: true) { _, result in dock = result }
         .haptic(.success, trigger: successTick)
         .haptic(.warning, trigger: warningTick)
         .onChange(of: askedHint) { _, asked in
@@ -152,6 +237,9 @@ struct ActivityStepView: View {
         }
         .onChange(of: playing?.reveal.panel == true) { _, shown in
             if shown { scrollToFeedback() }
+        }
+        .onChange(of: playing?.reveal.answer == true) { _, shown in
+            if shown { answersGrew() }
         }
         .onChange(of: pendingResult) { _, index in
             if let index { play(index) }
@@ -191,9 +279,20 @@ struct ActivityStepView: View {
     // MARK: Who helps
 
     private func showHint() {
-        let before = record.hintsShown
+        let before = record.hintsShown, isHere = askedHint != nil
         model.send(.showHint)
         askedHint = before + 1
+        // Another hint while he stands there: he doesn't come in twice.
+        guard !isHere, let handoff else { return }
+        let host = PlayerCast.owner(lessonId: model.content.lessonId, step: step)
+        let plan = handoff.bringSol(beside: host, isQuiet: model.broughtUpSupport)
+        if plan == .none, handoff.reader.isWhite, handoff.reader.voiceOver { hintFocused = true }
+        #if os(iOS)
+        // The keyboard would stand in front of a scene over the whole screen.
+        if case .scene(let kind) = plan, kind != .short {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+        #endif
     }
 
     /// Sol has the page from the tap on Show a hint until the next answer.
@@ -327,10 +426,15 @@ extension View {
 /// Options press in slightly under the finger (not under Reduce Motion).
 struct OptionPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.brandLook) private var look
+
     func makeBody(configuration: Configuration) -> some View {
+        // On white as everything else there (`BrandPressStyle`).
+        let isWhite = look == .white
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(reduceMotion ? nil : Motion.snappy, value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? (isWhite ? 0.96 : 0.98) : 1)
+            .opacity(isWhite && configuration.isPressed && reduceMotion ? 0.7 : 1)
+            .animation(reduceMotion ? nil : isWhite ? .easeOut(duration: Motion.Duration.fast) : Motion.snappy, value: configuration.isPressed)
     }
 }
 
@@ -412,8 +516,8 @@ struct ChoiceList: View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             if choice.selection == .multiple {
                 Text(PlayerCopy.chooseAll)
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
+                    .brandType(.label, night: BrandFont.caption)
+                    .foregroundStyle(BrandColor.label)
             }
             ForEach(Array(choice.options.enumerated()), id: \.element.id) { index, option in
                 let state = motion.rowState(id: option.id, draft: draft, submitted: submitted, correct: choice.correct,
@@ -446,42 +550,32 @@ struct OptionRow: View {
     private var pops: Bool { state == .yourCorrectAnswer || state == .partOfAnswer }
     private var shakes: Bool { state == .yourWrongAnswer }
 
+    @Environment(\.brandLook) private var look
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The letter's place, which the check or the cross takes over: the same
+    /// width for both, so no answer wraps again when it is graded.
+    @ScaledMetric(relativeTo: .body) private var slot: CGFloat = 22
+
+    /// What stands before the words on white.
+    enum Mark: Equatable {
+        case letter
+        case icon(String)
+    }
+
+    static func mark(_ state: RowState, multiple: Bool) -> Mark {
+        switch state {
+        case .idle, .selected: multiple ? .icon(icon(state, multiple: true)) : .letter
+        default: .icon(icon(state, multiple: multiple))
+        }
+    }
+
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
-                Image(systemName: icon)
-                    .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(tint)
-                    .keyframeAnimator(initialValue: CGFloat(1), trigger: motion.popTick) { content, scale in
-                        content.scaleEffect(pops ? scale : 1)
-                    } keyframes: { _ in
-                        MoveKeyframe(FeedbackChoreography.checkmarkStartScale)
-                        SpringKeyframe(1, duration: Motion.Duration.standard, spring: Spring(duration: Motion.Duration.standard, bounce: 0.15))
-                    }
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(text)
-                        .font(BrandFont.body)
-                        .foregroundStyle(BrandColor.text)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let word = statusWord {
-                        Text(word)
-                            .font(BrandFont.caption.weight(.semibold))
-                            .foregroundStyle(tint)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, BrandSpacing.md)
-            .padding(.horizontal, BrandSpacing.md)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(background, in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                    .stroke(stroke, lineWidth: state == .idle ? 1 : 2)
-            )
-            .contentShape(Rectangle())
+            #if os(iOS)
+            if look == .white { whiteLabel } else { classicLabel }
+            #else
+            classicLabel
+            #endif
         }
         .buttonStyle(OptionPressStyle())
         .haptic(.selection, trigger: state == .selected) { old, new in !old && new }
@@ -512,6 +606,83 @@ struct OptionRow: View {
         .accessibilityAddTraits(state == .selected ? .isSelected : [])
     }
 
+    #if os(iOS)
+    private var whiteLabel: some View {
+        let shape = RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous)
+        // Beside very large words the slot would break them in the middle.
+        let row = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            // The words 28 from the letter, as in the unit check's rows.
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+        return row {
+            // One view for both, so that the check pops as it takes the place.
+            popping(ZStack(alignment: .leading) {
+                switch Self.mark(state, multiple: multiple) {
+                case .letter:
+                    Text(letter).foregroundStyle(state == .selected ? BrandColor.accentText : BrandColor.label)
+                case .icon(let name):
+                    Image(systemName: name).foregroundStyle(tint)
+                }
+            })
+            .brandType(.button)
+            .frame(width: slot, alignment: .leading)
+            .accessibilityHidden(true)
+            words { $0.brandType(.answer) }
+        }
+        .padding(.vertical, 13)
+        .padding(.horizontal, BrandSpacing.lg)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(background, in: shape)
+        .overlay(shape.strokeBorder(state == .selected ? BrandColor.accentText : stroke, lineWidth: state == .idle ? 1 : 1.5))
+        .contentShape(shape)
+    }
+    #endif
+
+    private var classicLabel: some View {
+        HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+            popping(Image(systemName: Self.icon(state, multiple: multiple))
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(tint))
+                .accessibilityHidden(true)
+            words { $0.font(BrandFont.body) }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, BrandSpacing.md)
+        .padding(.horizontal, BrandSpacing.md)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(background, in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                .stroke(stroke, lineWidth: state == .idle ? 1 : 2)
+        )
+        .contentShape(Rectangle())
+    }
+
+    /// Your right pick's checkmark comes in small and springs to size.
+    private func popping(_ mark: some View) -> some View {
+        mark.keyframeAnimator(initialValue: CGFloat(1), trigger: motion.popTick) { content, scale in
+            content.scaleEffect(pops ? scale : 1)
+        } keyframes: { _ in
+            MoveKeyframe(FeedbackChoreography.checkmarkStartScale)
+            SpringKeyframe(1, duration: Motion.Duration.standard, spring: Spring(duration: Motion.Duration.standard, bounce: 0.15))
+        }
+    }
+
+    /// The answer, and once it is graded what it was, in words.
+    private func words(style: (Text) -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            style(Text(text))
+                .foregroundStyle(BrandColor.text)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if let word = statusWord {
+                Text(word)
+                    .font(BrandFont.caption.weight(.semibold))
+                    .foregroundStyle(tint)
+            }
+        }
+    }
+
     private var statusWord: String? {
         switch state {
         case .idle, .selected: return nil
@@ -519,7 +690,7 @@ struct OptionRow: View {
         }
     }
 
-    private var icon: String {
+    static func icon(_ state: RowState, multiple: Bool) -> String {
         switch state {
         case .idle: return multiple ? "square" : "circle"
         case .selected: return multiple ? "checkmark.square.fill" : "largecircle.fill.circle"
@@ -539,7 +710,7 @@ struct OptionRow: View {
 
     private var stroke: Color {
         switch state {
-        case .idle: return BrandColor.border
+        case .idle: return BrandColor.controlEdge
         case .selected: return BrandColor.accent
         case .correctAnswer, .yourCorrectAnswer, .partOfAnswer: return BrandColor.success
         case .yourWrongAnswer: return BrandColor.error
@@ -549,9 +720,9 @@ struct OptionRow: View {
     private var background: Color {
         switch state {
         case .idle: return BrandColor.surface
-        case .selected: return BrandColor.accent.opacity(0.12)
-        case .correctAnswer, .yourCorrectAnswer, .partOfAnswer: return BrandColor.success.opacity(0.12)
-        case .yourWrongAnswer: return BrandColor.error.opacity(0.12)
+        case .selected: return BrandColor.accentWash(0.12)
+        case .correctAnswer, .yourCorrectAnswer, .partOfAnswer: return BrandColor.successWash(0.12)
+        case .yourWrongAnswer: return BrandColor.errorWash(0.12)
         }
     }
 }
@@ -579,8 +750,8 @@ struct ClaimSelectionView: View {
         let submitted: Set<String>? = { if case .claims(let s)? = record.lastSubmission?.response { return s }; return nil }()
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             Text(PlayerCopy.chooseClaim)
-                .font(BrandFont.caption)
-                .foregroundStyle(BrandColor.textSecondary)
+                .brandType(.label, night: BrandFont.caption)
+                .foregroundStyle(BrandColor.label)
             ForEach(Array(selection.claims.enumerated()), id: \.offset) { index, segment in
                 let id = segment.claimId ?? ""
                 OptionRow(
@@ -605,53 +776,199 @@ struct HintList: View {
     let hints: [String]
     /// Hints from this index on arrived during the step and ease in.
     var animateFrom = Int.max
+    var newestFocused: AccessibilityFocusState<Bool>.Binding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             ForEach(Array(hints.enumerated()), id: \.offset) { index, hint in
-                Label(hint, systemImage: "lightbulb")
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("\(PlayerCopy.hint): \(hint)")
+                line(hint, isNewest: index == hints.count - 1)
                     .arrival(index >= animateFrom, rise: 8, reduceMotion: reduceMotion)
             }
         }
         .padding(BrandSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+        // An edge on white only, where the card and the page are one colour.
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
+    }
+
+    @ViewBuilder private func line(_ hint: String, isNewest: Bool) -> some View {
+        let label = Label(hint, systemImage: "lightbulb")
+            .font(BrandFont.body)
+            .foregroundStyle(BrandColor.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel("\(PlayerCopy.hint): \(hint)")
+        if isNewest { label.accessibilityFocused(newestFocused) } else { label }
     }
 }
+
+#if os(iOS)
+/// The hints on white, on one card in Sol's colours. He is on it from the tap
+/// on Show a hint until the next answer; the words don't wait for him.
+struct HintCard: View {
+    let hints: [String]
+    /// The hint they asked for, by its number. Nil: these came by themselves,
+    /// or were there when the step opened.
+    let asked: Int?
+    let isResting: Bool
+    var newestFocused: AccessibilityFocusState<Bool>.Binding
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            if let asked, dynamicTypeSize < .accessibility3 {
+                HelperFigure(member: .sol, cue: .act, isResting: isResting, play: asked, visible: 64)
+            }
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                if asked != nil {
+                    CastLabel(.sol)
+                        .accessibilityIdentifier("player.helper.sol")
+                }
+                ForEach(Array(hints.enumerated()), id: \.offset) { index, hint in
+                    line(hint, isNewest: index == hints.count - 1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(18)
+        .quietCard()
+        .brandHelper(.sol)
+    }
+
+    @ViewBuilder private func line(_ hint: String, isNewest: Bool) -> some View {
+        let words = Group {
+            if asked != nil { Text(hint) } else { Label(hint, systemImage: "lightbulb") }
+        }
+        .brandType(.reading)
+        .foregroundStyle(BrandColor.text)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityLabel("\(PlayerCopy.hint): \(hint)")
+        if isNewest { words.accessibilityFocused(newestFocused) } else { words }
+    }
+}
+
+/// A result's words over the button (`PlayerFoot`). Long ones scroll in place,
+/// so the answers stay in sight.
+struct FeedbackWords: View {
+    let dock: FeedbackDock
+    /// How tall the words may be before they scroll.
+    let tallest: CGFloat
+    @State private var hasPopped = false
+    @ScaledMetric(relativeTo: .title2) private var iconSize: CGFloat = 32
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let look = FeedbackLook(status: dock.submission.status)
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            HStack(spacing: BrandSpacing.sm + 2) {
+                Image(systemName: look.icon)
+                    .font(.system(size: iconSize * 0.84, weight: .medium))
+                    .foregroundStyle(look.ink)
+                    .frame(width: iconSize, height: iconSize)
+                    .scaleEffect(hasPopped || !dock.isAnimated || reduceMotion ? 1 : 0.6)
+                    // The title says it. A checkmark symbol is also read as
+                    // "selected".
+                    .accessibilityHidden(true)
+                Text(look.title)
+                    .brandType(.question)
+                    .foregroundStyle(look.titleInk)
+            }
+            AtMost(height: tallest) {
+                ViewThatFits(in: .vertical) {
+                    lines
+                    ScrollView { lines }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .scrollIndicatorsFlash(onAppear: true)
+                        .contentMargins(.bottom, Self.fade, for: .scrollContent)
+                        // A cut between two lines would look like the end.
+                        .mask {
+                            VStack(spacing: 0) {
+                                Color.black
+                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+                            }
+                        }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("player.feedback")
+        .frame(maxWidth: LessonColumn.width, alignment: .leading)
+        .padding(.horizontal, LessonColumn.white.margin)
+        .padding(.top, BrandSpacing.xl)
+        // With the button's own margin, 20 over it.
+        .padding(.bottom, BrandSpacing.md)
+        .frame(maxWidth: .infinity)
+        .onAppear { withAnimation(Motion.snappy.delay(0.12)) { hasPopped = true } }
+    }
+
+    private static let fade: CGFloat = 24
+
+    private var lines: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            ForEach(FeedbackPanel.lines(dock.activity, dock.submission, revealed: dock.revealed), id: \.self) { line in
+                Text(line)
+                    .brandType(.reading)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// As tall as its content, up to `height`.
+private struct AtMost: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+#endif
 
 struct FeedbackPanel: View {
     let activity: Activity
     let submission: Submission
     let revealed: Bool
 
+    @Environment(\.brandLook) private var brandLook
+
     var body: some View {
-        let look = FeedbackLook(status: submission.status)
+        let look = FeedbackLook(status: submission.status), isWhite = brandLook == .white
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-            Label(look.title, systemImage: look.icon)
-                .font(BrandFont.bodyEmphasized)
-                .foregroundStyle(look.tint)
-            ForEach(lines, id: \.self) { line in
+            Label {
+                Text(look.title).foregroundStyle(isWhite ? look.titleInk : look.tint)
+            } icon: {
+                Image(systemName: look.icon).foregroundStyle(isWhite ? look.ink : look.tint).accessibilityHidden(true)
+            }
+            .brandType(.question, night: BrandFont.bodyEmphasized)
+            ForEach(Self.lines(activity, submission, revealed: revealed), id: \.self) { line in
                 Text(line)
-                    .font(BrandFont.body)
+                    .brandType(.reading, night: BrandFont.body)
                     .foregroundStyle(BrandColor.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(BrandSpacing.md + 2)
+        .padding(isWhite ? 18 : BrandSpacing.md + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(look.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous).stroke(look.tint.opacity(0.6), lineWidth: 1))
+        .background(isWhite ? look.softFill : look.tint.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: isWhite ? BrandRadius.card : BrandRadius.lg, style: .continuous))
+        .overlay {
+            if !isWhite {
+                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous).stroke(look.tint.opacity(0.6), lineWidth: 1)
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("player.feedback")
     }
 
     /// The feedback text: the answer-specific line, then any revealed answer,
     /// misconception correction, hint or fallback guidance. Short by design.
-    private var lines: [String] {
+    static func lines(_ activity: Activity, _ submission: Submission, revealed: Bool) -> [String] {
         var out: [String] = []
         switch (activity.kind, submission.status) {
         case (.shortResponse, .ungraded(.support)):
@@ -676,14 +993,14 @@ struct FeedbackPanel: View {
             out.append(p.fallbackGuidance)
         default:
             if let f = submission.feedback, !f.isEmpty { out.append(f) }
-            if revealed, submission.status.verdict != .correct, let answer = revealedAnswer {
+            if revealed, submission.status.verdict != .correct, let answer = revealedAnswer(activity) {
                 out.append(answer)
             }
         }
         return out
     }
 
-    private var revealedAnswer: String? {
+    private static func revealedAnswer(_ activity: Activity) -> String? {
         switch activity.kind {
         case .choice(let c):
             let texts = c.options.filter { c.correct.contains($0.id) }.map(\.text)
@@ -701,6 +1018,13 @@ struct FeedbackLook {
     let title: String
     let icon: String
     let tint: Color
+    /// The panel on white: a solid soft fill, or grey while there is no
+    /// verdict.
+    let softFill: Color
+    /// The icon and the title on white. A miss is calm there: grey, and its
+    /// words say it.
+    let ink: Color
+    let titleInk: Color
 
     static func title(for status: GradingStatus) -> String {
         switch status {
@@ -717,16 +1041,22 @@ struct FeedbackLook {
         switch status {
         case .graded(.correct):
             title = PlayerCopy.correct; icon = "checkmark.circle.fill"; tint = BrandColor.successText
+            softFill = BrandColor.successSoft; ink = tint; titleInk = tint
         case .graded(.partial):
             title = PlayerCopy.partly; icon = "circle.lefthalf.filled"; tint = BrandColor.accentText
+            softFill = BrandColor.accentSoft; ink = tint; titleInk = tint
         case .graded(.incorrect):
             title = PlayerCopy.notQuite; icon = "arrow.uturn.backward.circle.fill"; tint = BrandColor.errorText
+            softFill = BrandColor.surfaceElevated; ink = BrandColor.textSecondary; titleInk = BrandColor.text
         case .notGraded:
             title = PlayerCopy.mercReplied; icon = "bubble.left.fill"; tint = BrandColor.accentText
+            softFill = BrandColor.accentSoft; ink = tint; titleInk = tint
         case .pending:
             title = PlayerCopy.checking; icon = "hourglass"; tint = BrandColor.textSecondary
+            softFill = BrandColor.surfaceElevated; ink = tint; titleInk = tint
         case .ungraded:
             title = PlayerCopy.notGradedYet; icon = "exclamationmark.circle.fill"; tint = BrandColor.textSecondary
+            softFill = BrandColor.surfaceElevated; ink = tint; titleInk = tint
         }
     }
 }
@@ -740,6 +1070,7 @@ struct DepthSection: View {
     /// The hint chip shares the depth row, so the chips wrap together.
     var onShowHint: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.playerHandoff) private var handoff
     /// Cards already open when the step opened don't animate in.
     @State private var openAtStart: Set<String>?
 
@@ -774,8 +1105,9 @@ struct DepthSection: View {
     @ViewBuilder
     private func buttons(_ opened: Set<String>) -> some View {
         if let onShowHint {
-            DepthButton(title: PlayerCopy.showHint, icon: "lightbulb", action: onShowHint)
+            DepthButton(title: PlayerCopy.showHint, icon: "lightbulb", isHint: true, action: onShowHint)
                 .accessibilityIdentifier("player.hint")
+                .brandHelper(.sol)
         }
         ForEach(why + examples) { item in
             if !opened.contains(item.id) {
@@ -791,7 +1123,10 @@ struct DepthSection: View {
             }
         }
         if model.canAskMerc {
-            DepthButton(title: PlayerCopy.askMerc, icon: "bubble.left.and.text.bubble.right") { model.askMerc() }
+            DepthButton(title: PlayerCopy.askMerc, icon: "bubble.left.and.text.bubble.right") {
+                handoff?.end()
+                model.askMerc()
+            }
                 .accessibilityHint(PlayerCopy.askMercHint)
         }
     }
@@ -800,15 +1135,49 @@ struct DepthSection: View {
 struct DepthButton: View {
     let title: String
     let icon: String
+    /// Sol's: on white it has his colours.
+    var isHint = false
     let action: () -> Void
+    @Environment(\.brandLook) private var look
+
     var body: some View {
+        #if os(iOS)
+        if look == .white { whiteBody } else { classicBody }
+        #else
+        classicBody
+        #endif
+    }
+
+    #if os(iOS)
+    private var whiteBody: some View {
+        // Half the usual height, as `WhiteButtonFace`: large words wrap.
+        let shape = RoundedRectangle(cornerRadius: 22, style: .circular)
+        return Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(BrandFont.caption.weight(.semibold))
+                .foregroundStyle(BrandColor.accentText)
+                .padding(.vertical, BrandSpacing.sm)
+                .padding(.horizontal, isHint ? 20 : BrandSpacing.lg)
+                .frame(minHeight: 44)
+                .background(isHint ? BrandColor.accentSoft : BrandColor.surface, in: shape)
+                .overlay(shape.strokeBorder(isHint ? BrandColor.accentText : BrandColor.controlEdge, lineWidth: 1))
+                .contentShape(shape)
+        }
+        .buttonStyle(BrandPressStyle())
+        // Its press is animated, and a chip that moves as it is let go rode
+        // that across the page. Its place changes with its neighbours'.
+        .geometryGroup()
+    }
+    #endif
+
+    private var classicBody: some View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(BrandFont.roundedCaption)
                 .padding(.horizontal, BrandSpacing.md)
                 .frame(minHeight: 44)
                 .background(BrandColor.surface, in: Capsule())
-                .overlay(Capsule().stroke(BrandColor.border, lineWidth: 1))
+                .overlay(Capsule().stroke(BrandColor.controlEdge, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .foregroundStyle(BrandColor.accentText)
@@ -817,20 +1186,25 @@ struct DepthButton: View {
 
 struct DepthCard: View {
     let item: DepthItem
+    @Environment(\.brandLook) private var look
+
     var body: some View {
+        let radius = look == .white ? BrandRadius.card : BrandRadius.md
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
             Text(item.title)
-                .font(BrandFont.bodyEmphasized)
+                .brandType(.button, night: BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.accentText)
             Text(item.body)
-                .font(BrandFont.body)
+                .brandType(.reading, night: BrandFont.body)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             if let origin = item.origin { OriginLabel(origin: origin) }
         }
-        .padding(BrandSpacing.md)
+        .padding(look == .white ? BrandSpacing.lg : BrandSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        // An edge on white only, where the card and the page are one colour.
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 }

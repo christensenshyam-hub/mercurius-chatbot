@@ -12,8 +12,24 @@ struct DebateBubble: View {
     var size: CGFloat = 17
     /// Beside Mars on a wide page the small corner is at the top, by his head.
     var pointsUp = false
+    @FaceOffSettings private var settings
 
     var body: some View {
+        bubble
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(speaker == .mars ? DailyDebateCopy.opponent : DailyDebateCopy.youSpeaker): \(text)")
+    }
+
+    @ViewBuilder
+    private var bubble: some View {
+        #if os(iOS)
+        if settings.isWhite { whiteLine } else { classicBubble }
+        #else
+        classicBubble
+        #endif
+    }
+
+    private var classicBubble: some View {
         Text(text)
             .debateText(size, .medium)
             .foregroundStyle(speaker == .mars ? FaceOff.night : .white)
@@ -24,9 +40,37 @@ struct DebateBubble: View {
             #if os(iOS)
             .contentShape(.contextMenuPreview, shape)
             #endif
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(speaker == .mars ? DailyDebateCopy.opponent : DailyDebateCopy.youSpeaker): \(text)")
     }
+
+    #if os(iOS)
+    /// As in the chat: his words on the page under his name, the student's on
+    /// a soft fill.
+    @ViewBuilder
+    private var whiteLine: some View {
+        switch speaker {
+        case .mars:
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Text(DailyDebateCopy.opponent).brandType(.hostName).foregroundStyle(BrandColor.accentText)
+                Text(text)
+                    .brandType(.reading)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .student:
+            Text(text)
+                .brandType(.answer)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, BrandSpacing.lg)
+                .padding(.vertical, BrandSpacing.md)
+                .background(BrandColor.accentSoft, in: Self.whiteStudent)
+                .contentShape(.contextMenuPreview, Self.whiteStudent)
+        }
+    }
+
+    private static let whiteStudent = UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22,
+                                                             bottomTrailingRadius: 6, topTrailingRadius: 22)
+    #endif
 
     private var shape: UnevenRoundedRectangle {
         switch speaker {
@@ -69,25 +113,27 @@ struct DebateVerdict: View {
     var isOnMars = false
     let onReport: DebateReport
     @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 28
+    @FaceOffSettings private var settings
 
     var body: some View {
         let line = DailyDebateReportable(round.reason, answering: round.argument)
+        let colors = settings.colors
         HStack(alignment: .top, spacing: 10) {
             DebateTileView(round.tile.kind, size: min(tile, 44), isEdged: false)
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
                 (Text("\(DailyDebateCopy.verdict(round.round, round.tile)) ").fontWeight(.semibold)
-                    .foregroundStyle(FaceOff.ink)
-                    + Text(round.reason).foregroundStyle(isOnMars ? FaceOff.marsInk2 : FaceOff.ink2))
+                    .foregroundStyle(colors.ink)
+                    + Text(round.reason).foregroundStyle(isOnMars ? colors.marsInk2 : colors.ink2))
                     .debateText()
                     .fixedSize(horizontal: false, vertical: true)
                 if let notice = round.noticeMessage {
                     Text(notice)
                         .debateText()
-                        .foregroundStyle(FaceOff.ink)
+                        .foregroundStyle(colors.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 13)
                         .overlay(alignment: .leading) {
-                            (isOnMars ? FaceOff.marsWarm : FaceOff.periwinkle).frame(width: 3)
+                            (isOnMars ? colors.marsWarm : colors.accent).frame(width: 3)
                         }
                 }
             }
@@ -108,7 +154,10 @@ struct DebateVerdict: View {
 struct EarlierRounds: View {
     let attempt: DailyDebateAttempt
     let opener: String?
+    /// The round whose tile is still turning over on the board: its row waits.
+    var landing: Int?
     let onReport: DebateReport
+    @FaceOffSettings private var settings
 
     /// The last round of a finished debate is still on the planes above.
     private var rounds: [DailyDebateRound] {
@@ -120,11 +169,12 @@ struct EarlierRounds: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(DailyDebateCopy.earlierRounds)
                     .debateSmall(.semibold)
-                    .foregroundStyle(FaceOff.ink3)
+                    .foregroundStyle(settings.colors.ink3)
                     .padding(.bottom, BrandSpacing.xs)
                     .accessibilityAddTraits(.isHeader)
                 ForEach(rounds) { round in
                     EarlierRound(round: round, point: point(before: round), onReport: onReport)
+                        .arrives(round.round == landing ? 0.62 : nil)
                 }
             }
         }
@@ -153,17 +203,17 @@ private struct EarlierRound: View {
                     DebateTileView(round.tile.kind, size: 28, isEdged: false)
                     Text(DailyDebateCopy.roundRow(round.round))
                         .debateText(17, .semibold)
-                        .foregroundStyle(FaceOff.ink)
+                        .foregroundStyle(settings.colors.ink)
                         .fixedSize()
                     Text(round.argument)
                         .debateText()
-                        .foregroundStyle(FaceOff.ink2)
+                        .foregroundStyle(settings.colors.ink2)
                         .lineLimit(1)
                         .opacity(isOpen ? 0 : 1)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(FaceOff.ink3)
+                        .foregroundStyle(settings.colors.ink3)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
                 .frame(minHeight: 48)
@@ -177,7 +227,8 @@ private struct EarlierRound: View {
             if isOpen {
                 VStack(alignment: .leading, spacing: 10) {
                     if let point {
-                        MarsBubble(line: point, onReport: onReport).padding(.trailing, BrandSpacing.xxl)
+                        MarsBubble(line: point, onReport: onReport)
+                            .padding(.trailing, settings.isWhite ? 0 : BrandSpacing.xxl)
                     }
                     StudentLine(text: round.argument)
                     DebateVerdict(round: round, onReport: onReport)
@@ -185,16 +236,18 @@ private struct EarlierRound: View {
                 .padding(.bottom, BrandSpacing.lg)
             }
         }
-        .overlay(alignment: .bottom) { FaceOff.line(settings.increasedContrast).frame(height: 1) }
+        .overlay(alignment: .bottom) { settings.colors.line.frame(height: 1) }
     }
 }
 
 /// The student's line, on their side of the page.
 private struct StudentLine: View {
     let text: String
+    @FaceOffSettings private var settings
 
     var body: some View {
         DebateBubble(speaker: .student, text: text)
+            .frame(maxWidth: settings.isWhite ? 300 : nil, alignment: .trailing)
             .padding(.leading, BrandSpacing.xxl)
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -205,16 +258,18 @@ struct DebateThread: View {
     let attempt: DailyDebateAttempt
     let opener: String?
     let onReport: DebateReport
+    @FaceOffSettings private var settings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let inset = settings.isWhite ? 0 : BrandSpacing.xxl
+        VStack(alignment: .leading, spacing: settings.isWhite ? BrandSpacing.lg : 10) {
             if let opener {
-                MarsBubble(line: DailyDebateReportable(opener), onReport: onReport).padding(.trailing, BrandSpacing.xxl)
+                MarsBubble(line: DailyDebateReportable(opener), onReport: onReport).padding(.trailing, inset)
             }
             ForEach(attempt.rounds) { round in
                 StudentLine(text: round.argument)
                 MarsBubble(line: round.answer, onReport: onReport)
-                    .padding(.trailing, BrandSpacing.xxl)
+                    .padding(.trailing, inset)
                 DebateVerdict(round: round, onReport: onReport).padding(.bottom, BrandSpacing.md)
             }
         }
@@ -236,13 +291,14 @@ struct FaceOffDisclosure<Content: View>: View {
                 withAnimation(settings.animation(.easeOut(duration: 0.2))) { isOpen.toggle() }
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "arrowtriangle.right.fill")
-                        .font(.system(size: mark))
+                    Image(systemName: settings.isWhite ? "chevron.right" : "arrowtriangle.right.fill")
+                        .font(settings.isWhite ? .system(size: mark, weight: .bold) : .system(size: mark))
+                        .foregroundStyle(settings.isWhite ? settings.colors.ink3 : settings.colors.ink)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                     Text(title).debateText(17, .semibold)
                     Spacer(minLength: 0)
                 }
-                .foregroundStyle(FaceOff.ink)
+                .foregroundStyle(settings.colors.ink)
                 .frame(minHeight: 48)
                 .contentShape(Rectangle())
             }
@@ -254,7 +310,7 @@ struct FaceOffDisclosure<Content: View>: View {
                 content.padding(.bottom, BrandSpacing.lg)
             }
         }
-        .overlay(alignment: .bottom) { FaceOff.line(settings.increasedContrast).frame(height: 1) }
+        .overlay(alignment: .bottom) { settings.colors.line.frame(height: 1) }
     }
 }
 

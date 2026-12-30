@@ -30,9 +30,12 @@ struct EmptyChatView: View {
     /// an iPhone SE's prompts (AUD-50).
     var showsHint: Bool = false
     var onDismissHint: () -> Void = {}
+    /// Whether anything of this page has gone under the top of it (iPhone).
+    var onScrolled: (Bool) -> Void = { _ in }
     let onSuggestion: (String) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
 
     #if os(macOS)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -157,7 +160,8 @@ struct EmptyChatView: View {
                         }
                         if showsHint {
                             ChatInputHint(onDismiss: onDismissHint)
-                                .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: look == .white ? BrandRadius.answer : BrandRadius.md,
+                                                            style: .continuous))
                                 .padding(.top, BrandSpacing.xs)
                                 .transition(.opacity)
                         }
@@ -168,7 +172,9 @@ struct EmptyChatView: View {
                 .padding(.horizontal, BrandSpacing.lg)
                 // The Mac's reading column, centred in a wide window.
                 .macReadableColumn()
+                .whitePageColumn()
                 .frame(maxWidth: .infinity)
+                .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < -1 } action: { onScrolled($0) }
             }
             // The prompts fade out into the composer, as the thread does,
             // rather than the last card being sliced at a hard edge.
@@ -187,7 +193,8 @@ struct EmptyChatView: View {
     /// Branded intro coach — Merc, the tutor, greeting the learner.
     private func intro(width: CGFloat) -> some View {
         // The largest text needs the room, as a short screen does.
-        let lake = performer == .luna && !dynamicTypeSize.isAccessibilitySize ? width : nil
+        // Her lake is a night scene: not on a white page.
+        let lake = performer == .luna && look != .white && !dynamicTypeSize.isAccessibilitySize ? width : nil
         return VStack(spacing: BrandSpacing.md) {
             mascot(size: MercSpec.artHeight(.landing), lake: lake)
                 .padding(.top, lake == nil ? 0 : BrandSpacing.lg)
@@ -195,13 +202,15 @@ struct EmptyChatView: View {
 
             VStack(spacing: 4) {
                 if saysWho { CastLabel(performer) }
-                greeting
+                greeting(isCompact: false)
                     .multilineTextAlignment(.center)
                 Text(theirs?.purpose ?? lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.stackedSubtitle))
-                    .font(BrandFont.caption)
+                    .font(purposeFont)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, look == .white ? BrandSpacing.xxs : 0)
+                    .padding(.horizontal, look == .white ? BrandSpacing.sm : 0)
             }
         }
     }
@@ -213,9 +222,9 @@ struct EmptyChatView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 if saysWho { CastLabel(performer) }
-                greeting
+                greeting(isCompact: true)
                 Text(theirs?.purpose ?? lead?.detail ?? (answersFirst ? Self.answerFirstSubtitle : Self.subtitle))
-                    .font(BrandFont.caption)
+                    .font(purposeFont)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -245,7 +254,7 @@ struct EmptyChatView: View {
         if let merc {
             let place = Color.clear
                 .frame(width: size * 160 / 180, height: size)
-                .mercSpot(.home, fit: .fill)
+                .mercSpot(.home, fit: .fill, hasFloor: lake == nil)
             Group {
                 if let lake { place.standsAtLunaLake(width: lake, isWholePage: lake <= LunaLake.maxWidth) } else { place.background { MercGlow(height: size) } }
             }
@@ -258,10 +267,12 @@ struct EmptyChatView: View {
         }
     }
 
-    private var greeting: some View {
+    private var purposeFont: Font { look == .white ? .subheadline : BrandFont.caption }
+
+    private func greeting(isCompact: Bool) -> some View {
         Text(performer == .luna ? "Hi, I'm Luna"
             : theirs?.title ?? lead?.title ?? (answersFirst ? Self.answerFirstTitle : "Hi, I'm Merc"))
-            .font(.system(.title2, design: .rounded).weight(.heavy))
+            .brandType(isCompact ? .question : .lessonTitle, night: .system(.title2, design: .playful).weight(.heavy))
             .foregroundStyle(BrandColor.text)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
@@ -272,28 +283,47 @@ private struct SuggestionButton: View {
     let prompt: String
     let action: () -> Void
 
+    @Environment(\.brandLook) private var look
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: BrandSpacing.sm) {
-                Rectangle()
-                    .fill(BrandColor.spark)
-                    .frame(width: 3)
-                Text(prompt)
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, BrandSpacing.md)
-                    .padding(.trailing, BrandSpacing.md)
-            }
-            .frame(minHeight: 44)
-            .background(BrandColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
-            .macHoverHighlight(cornerRadius: BrandRadius.md)
+            if look == .white { whiteLabel } else { nightLabel }
         }
-        .buttonStyle(.plain)
+        .pressStyle(on: look)
         .accessibilityLabel(prompt)
+    }
+
+    private var whiteLabel: some View {
+        Text(prompt)
+            .font(BrandFont.body)
+            .foregroundStyle(BrandColor.text)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 13)
+            .padding(.horizontal, BrandSpacing.lg)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .controlSurface()
+            .contentShape(RoundedRectangle(cornerRadius: BrandRadius.answer))
+    }
+
+    private var nightLabel: some View {
+        HStack(spacing: BrandSpacing.sm) {
+            Rectangle()
+                .fill(BrandColor.spark)
+                .frame(width: 3)
+            Text(prompt)
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.text)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, BrandSpacing.md)
+                .padding(.trailing, BrandSpacing.md)
+        }
+        .frame(minHeight: 44)
+        .background(BrandColor.surface)
+        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+        .macHoverHighlight(cornerRadius: BrandRadius.md)
     }
 }
 

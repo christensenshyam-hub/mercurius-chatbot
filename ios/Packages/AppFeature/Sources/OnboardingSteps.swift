@@ -109,6 +109,7 @@ struct GateStepContainer<Content: View, CTA: View>: View {
                                 .measuresGateStep()
                                 .frame(maxWidth: .infinity)
                                 .padding(.horizontal, BrandSpacing.xl)
+                                .whitePageColumn()
                         }
                         // The fade inset takes edgeFadeHeight off the visible height.
                         .frame(maxWidth: .infinity,
@@ -663,7 +664,7 @@ struct AgeStep: View {
                             in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
-                        .strokeBorder(focused || highlightsField ? BrandColor.accent : BrandColor.border,
+                        .strokeBorder(focused || highlightsField ? BrandColor.accent : BrandColor.controlEdge,
                                       lineWidth: highlightsField ? 3 : (focused ? 2 : 1))
                         .allowsHitTesting(false)
                 )
@@ -856,6 +857,10 @@ struct DisclosureStep: View {
                 .padding(dynamicTypeSize.isAccessibilitySize ? 0 : BrandSpacing.lg)
                 .background(dynamicTypeSize.isAccessibilitySize ? Color.clear : BrandColor.surface,
                             in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+                // On white the card is the page's colour. Clear at night.
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                    .strokeBorder(dynamicTypeSize.isAccessibilitySize ? Color.clear
+                                  : BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
                 #endif
 
                 if let url = URL(string: "https://trymercurius.com/privacy") {
@@ -867,6 +872,8 @@ struct DisclosureStep: View {
                         #else
                         .font(BrandFont.bodyEmphasized)
                         .foregroundStyle(BrandColor.accentText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                         #endif
                 }
 
@@ -907,6 +914,7 @@ struct DisclosureStep: View {
                     .font(BrandFont.bodyEmphasized)
                     .foregroundStyle(BrandColor.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("onboarding.notNow")
@@ -965,6 +973,7 @@ struct DisclosureStep: View {
             Toggle(Self.toggleText, isOn: $agreed)
                 .labelsHidden()
                 .tint(BrandColor.accent)
+                .brandSwitch()
                 .accessibilityIdentifier("onboarding.consentToggle")
         }
         .padding(BrandSpacing.md)
@@ -973,7 +982,7 @@ struct DisclosureStep: View {
         .clipShape(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                .strokeBorder(agreed || highlightsSwitch ? BrandColor.accent : BrandColor.border,
+                .strokeBorder(agreed || highlightsSwitch ? BrandColor.accent : BrandColor.controlEdge,
                               lineWidth: highlightsSwitch ? 3 : (agreed ? 1.5 : 1))
         )
     }
@@ -1035,6 +1044,9 @@ struct LimitsStep: View {
             .nightLit(radius: Night.Radius.card)
             #else
             .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+            // On white the card is the page's colour. Clear at night.
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                .strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
             #endif
             .padding(.top, BrandSpacing.sm)
         } cta: {

@@ -10,60 +10,122 @@ enum MarsArt {
         Pen.linear(-7, top, 8, bottom, 0xFFF3A4, 0xFFC047, 0xED8626)
     }
 
-    private static func rise(_ pose: CastPose) -> Double { 1.15 * sin(3.77 * pose.time - 0.25) - 2.5 * pose.gesture }
+    private static func legs(_ pose: CastPose) -> CastLegs { CastLegs(pose, crouch: 13, land: 25, spread: 21) }
+
+    /// His body over his legs. The cape hangs from it.
+    private static func rise(_ pose: CastPose) -> Double {
+        1.15 * sin(3.77 * pose.time - 0.25) - 2.5 * pose.gesture + legs(pose).drop
+    }
 
     /// The middle of his shield, from his soles, for a body of `height`.
     static func shield(_ pose: CastPose, height: Double) -> CGPoint {
         let f = pose.time * 3.77, s = height / 280
-        return CGPoint(x: s * (53 + 1.5 * sin(f - 0.45) - 31 * pose.guarding),
-                       y: s * (-85 + rise(pose) + 2.2 * sin(f - 0.95) - 6 * pose.gesture - 21 * pose.guarding))
+        let wide = 15 * pose.land + 7 * abs(pose.air)
+        return CGPoint(x: s * (53 + 1.5 * sin(f - 0.45) - 31 * pose.guarding + wide),
+                       y: s * (-85 + rise(pose) + 2.2 * sin(f - 0.95) - 6 * pose.gesture - 21 * pose.guarding
+                               - 9 * pose.land - 16 * pose.air))
+    }
+
+    /// Its radius, in the design's units: it swells with the glint.
+    static func shieldRadius(_ pose: CastPose) -> Double { 37 * swell(pose) }
+    private static func swell(_ pose: CastPose) -> Double { 1 + 0.2 * pose.glint }
+
+    /// His open hand, from his soles.
+    static func hand(_ pose: CastPose, height: Double) -> CGPoint {
+        let s = height / 280, h = armJoints(pose).hand
+        return CGPoint(x: s * h.x, y: s * (h.y - 280 + rise(pose)))
     }
 
     /// Draws him with his soles at the pen's origin.
     static func draw(_ origin: CastPen, height: Double, pose: CastPose) {
-        let g = pose.gesture, t = pose.time, f = t * 3.77
+        let g = pose.gesture, t = pose.time, f = t * 3.77, legs = legs(pose)
         var pen = origin
         pen.scale(height / 280, height / 280)
         pen.move(0, -280)
 
         pen.saved {
             $0.move(24, 158)
-            $0.turn(-3 + 3 * sin(f - 0.7) - g * 7)
+            $0.turn(-3 + 3 * sin(f - 0.7) - g * 7 + pose.hair)
             $0.move(-24, -158)
-            $0.fill(cape, Pen.linear(3, 167, 12, 254, 0xDE2350, 0x96204C, 0xFB3652))
+            $0.fill(cape(pose, drop: legs.drop), Pen.linear(3, 167, 12, 254, 0xDE2350, 0x96204C, 0xFB3652))
         }
         for s in [-1.0, 1.0] {
             pen.saved {
                 $0.scale(s, 1)
-                $0.line(16, 230, 23, 266, 19, Pen.linear(12, 236, 23, 274, 0xDE4641, 0xFF8A36))
+                // Written as the leg on the right, and mirrored.
+                let foot = legs.foot(s)
+                legs.draw($0, s, hip: CGPoint(x: 16, y: 230), ankle: CGPoint(x: 23, y: 266), 19,
+                          Pen.linear(12, 236, 23, 274, 0xDE4641, 0xFF8A36), isMirrored: true)
+                if foot != (0, 0, 0) {
+                    $0.move(23 + s * foot.x, 262 + foot.y)
+                    $0.turn(s * foot.turn)
+                    $0.move(-23, -262)
+                }
                 $0.box(12, 255, 21, 20, 7, Pen.linear(12, 258, 34, 274, 0x7A3C6B, 0x522565))
                 $0.box(11, 255, 22, 6, 3, gold(254, 263))
                 $0.box(12, 266, 32, 14, 7, Pen.linear(22, 266, 28, 279, 0x8F466E, 0x5D295F))
             }
         }
         pen.move(0, rise(pose))
-        arm(pen, g, t)
+        arm(pen, pose)
         tunic(pen)
         pen.saved { head(&$0, pose, f) }
 
         // The shield comes after the shoulder.
         pen.saved {
-            $0.move(53 + 1.5 * sin(f - 0.45) - 31 * pose.guarding, 195 + 2.2 * sin(f - 0.95) - 6 * g - 21 * pose.guarding)
-            $0.turn(7 + 1.3 * sin(f) - g * 9 - 13 * pose.guarding)
+            let middle = shield(pose, height: 280)
+            $0.move(middle.x, middle.y + 280 - rise(pose))
+            $0.turn(7 + 1.3 * sin(f) - g * 9 - 13 * pose.guarding + 12 * pose.land + 8 * pose.air)
+            if pose.glint > 0 { $0.scale(swell(pose), swell(pose)) }
             $0.oval(0, 2, 36, 37, Pen.color(0xA73736))
             $0.oval(0, 0, 36, 37, gold(-33, 34))
             $0.oval(0, 0, 29, 30, Pen.linear(-12, -24, 12, 24, 0xFF7151, 0xEA3041, 0xA2134C))
             $0.fill(bolt, gold(-20, 27))
+            if pose.glint > 0.01 {
+                $0.star(-12, -14, 24 * pose.glint, 0xFFDF87, turned: 1.2 * pose.glint)
+                $0.star(-12, -14, 15 * pose.glint, 0xFFFFFF, turned: 1.2 * pose.glint)
+            }
         }
     }
 
-    private static let cape = Path(cast: "M-32 154 Q-43 216 -53 244 Q-18 255 17 248 Q46 247 66 237 Q51 207 38 158Z")
+    /// The cape from his shoulders: straight down behind him, drawn out on
+    /// the way up, and over his shoulders on the way down.
+    private static func cape(_ pose: CastPose, drop: Double) -> Path {
+        let falls = max(pose.air, 0), rises = max(-pose.air, 0), wide = 1 + 0.24 * pose.land
+        func hem(_ x: Double, _ y: Double, _ fallX: Double, _ fallY: Double) -> CGPoint {
+            CGPoint(x: along(along(x * wide, x * 0.72, rises), fallX, falls), y: along(y + 12 * rises + 8 * pose.land, fallY, falls))
+        }
+        return Path {
+            $0.move(to: CGPoint(x: -32, y: 154 + drop))
+            $0.addQuadCurve(to: hem(-53, 244, -84, 84), control: hem(-43, 216, -78, 142))
+            $0.addQuadCurve(to: hem(17, 248, 12, 70), control: hem(-18, 255, -40, 98))
+            $0.addQuadCurve(to: hem(66, 237, 98, 62), control: hem(46, 247, 58, 88))
+            $0.addQuadCurve(to: CGPoint(x: 38, y: 158 + drop), control: hem(51, 207, 88, 132))
+            $0.closeSubpath()
+        }
+    }
     private static let bolt = Path(cast: "M 3 -20 L -14 3 Q -16 6 -12 6 L -3 6 L -7 19 Q -8 23 -4 20 L 14 -3 Q 16 -6 11 -6 L 3 -6 L 8 -19 Q 9 -23 3 -20Z")
 
     /// The forearm turns about the elbow as he puts his point forward.
-    private static func arm(_ pen: CastPen, _ g: Double, _ t: Double) {
-        let x = -39.0, y = 172.0, elbowX = -57 - 7 * g, elbowY = 195 - 12 * g
-        let handX = -44 - 34 * g, handY = 207 - 48 * g + sin(t * 4.1) * g * 2
+    private static func armJoints(_ pose: CastPose) -> (elbow: CGPoint, hand: CGPoint) {
+        let g = pose.gesture
+        var elbow = CGPoint(x: -57 - 7 * g, y: 195 - 12 * g)
+        var hand = CGPoint(x: -44 - 34 * g, y: 207 - 48 * g + sin(pose.time * 4.1) * g * 2)
+        func to(_ u: Double, _ e: CGPoint, _ h: CGPoint) {
+            elbow = CGPoint(x: along(elbow.x, e.x, u), y: along(elbow.y, e.y, u))
+            hand = CGPoint(x: along(hand.x, h.x, u), y: along(hand.y, h.y, u))
+        }
+        to(abs(pose.air), CGPoint(x: -70, y: 180), CGPoint(x: -90, y: 160 - 22 * pose.air))
+        to(pose.land, CGPoint(x: -73, y: 182), CGPoint(x: -98, y: 172))
+        to(pose.point, CGPoint(x: -72, y: 174), CGPoint(x: -103, y: 163))
+        to(max(-pose.reach, 0), CGPoint(x: -66, y: 200), CGPoint(x: -76, y: 226))
+        to(max(pose.reach, 0), CGPoint(x: -71, y: 156), CGPoint(x: -89, y: 116))
+        return (elbow, hand)
+    }
+
+    private static func arm(_ pen: CastPen, _ pose: CastPose) {
+        let x = -39.0, y = 172.0, joints = armJoints(pose)
+        let elbowX = joints.elbow.x, elbowY = joints.elbow.y, handX = joints.hand.x, handY = joints.hand.y
         let limb = Path {
             $0.move(to: CGPoint(x: x, y: y))
             $0.addLine(to: CGPoint(x: x * 0.25 + elbowX * 0.75, y: y * 0.25 + elbowY * 0.75))

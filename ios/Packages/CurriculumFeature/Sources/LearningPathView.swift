@@ -20,9 +20,27 @@ struct LearningPathView: View {
     var track: CurriculumTrack = .deepDive
     let onStartLesson: (Lesson) -> Void
     let onStartUnitTest: (Unit) -> Void
+    /// In place of `onStartLesson` where a tap also says where the lesson's
+    /// disc is, in global points.
+    var onStartLessonFrom: ((Lesson, CGRect) -> Void)?
+    /// A lesson or a unit test is open over the path. Closing one doesn't make
+    /// the path appear again, as far as `onAppear` is told.
+    var isCovered = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// The white path's opening motion while it plays, and nil at rest.
+    @State private var run: PathRun?
+    @State private var runEnd: Task<Void, Never>?
+    /// Where things are, for a tap and for the opening scroll. Kept out of
+    /// view state: it changes with every point the path scrolls.
+    @State private var places = PathPlaces()
+    #endif
 
     /// A short line Merc "says" when poked on the path — Duolingo-style.
     @State private var mercLine: String?
@@ -40,6 +58,11 @@ struct LearningPathView: View {
         let current = currentStopId
         let elements = buildElements()
         let layout = LearningPathLayout.forSize(dynamicTypeSize)
+        #if os(iOS)
+        // Read here and handed on: read only in the lazy rows, its change
+        // didn't draw them again.
+        let run = self.run
+        #endif
 
         // GeometryReader so the path-side Merc can bow out in windows too
         // narrow for him to clear the swaying nodes (iPad Slide Over /
@@ -63,6 +86,10 @@ struct LearningPathView: View {
                         ForEach(Array(elements.enumerated()), id: \.element.id) { index, element in
                             Group {
                                 switch layout {
+                                case .winding where isWhite:
+                                    #if os(iOS)
+                                    whiteRow(index, in: elements, current: current, page: geo.size.width, run: run)
+                                    #endif
                                 case .winding:
                                     row(for: element,
                                         previous: index > 0 ? elements[index - 1] : nil,
@@ -72,15 +99,23 @@ struct LearningPathView: View {
                                     listRow(for: element, current: current)
                                 }
                             }
+                            // The next stop's Merc and pill reach over the
+                            // rows beside it.
+                            .zIndex(isWhite && element.id == current ? 1 : 0)
                             .id(element.id)
                         }
 
                         Color.clear.frame(height: BrandSpacing.xxl)
                     }
                     .macReadableColumn(MacLayout.pathWidth)
+                    .frame(maxWidth: isWhite ? WhitePathMetrics.columnWidth : nil)
+                    .frame(maxWidth: isWhite ? .infinity : nil)
                 }
                 .scrollContentBackground(.hidden)
                 .background(BrandColor.background)
+                #if os(iOS)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [places] in places.visible = $0 }
+                #endif
                 .overlay(alignment: .bottom) {
                     if let lockedHint {
                         LockedStopHintView(text: lockedHint)
@@ -94,12 +129,23 @@ struct LearningPathView: View {
                     // Back from a cover or another tab with the same stop next:
                     // the path stays where the student left it.
                     guard openedAt != .some(current) else { return }
+                    #if os(iOS)
+                    if isWhite {
+                        // Under a lesson it only finds its place: the motion
+                        // waits for the student.
+                        if isCovered {
+                            scrollOnWhite(proxy, current: current, elements: elements, layout: layout, isFirst: true)
+                        } else {
+                            openOnWhite(proxy, current: current, elements: elements, layout: layout)
+                        }
+                        return
+                    }
+                    #endif
                     openedAt = .some(current)
                     let opening = PathOpeningScroll.target(
                         frontierID: current,
                         rows: elements.map { (id: $0.id, isBanner: $0.isBanner) })
-                    // Defer a frame so the lazy stack has laid out before scrolling.
-                    DispatchQueue.main.async {
+                    let scroll = {
                         switch opening {
                         case .top:
                             break
@@ -111,14 +157,64 @@ struct LearningPathView: View {
                             withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo(id, anchor: .center) }
                         }
                     }
+                    #if os(iOS)
+                    places.opening = scroll
+                    #else
+                    // Defer a frame so the lazy stack has laid out before scrolling.
+                    DispatchQueue.main.async(execute: scroll)
+                    #endif
                 }
+                #if os(iOS)
+                .onChange(of: isCovered) { _, isCovered in
+                    guard isWhite else { return }
+                    if isCovered {
+                        if let run, !run.wasSeen(at: .now) {
+                            PathOpenings.shared.played.remove(track)
+                            openedAt = nil
+                        }
+                        return endRun()
+                    }
+                    guard openedAt != .some(current) else { return }
+                    // The lesson is still sliding away.
+                    openOnWhite(proxy, current: current, elements: elements, layout: layout, after: 0.35)
+                }
+                #endif
             }
         }
+        #if os(iOS)
+        .onChange(of: scenePhase) { _, phase in if phase != .active { endRun() } }
+        .onChange(of: reduceMotion || voiceOver || layout == .list) { _, isStill in if isStill { endRun() } }
+        .onDisappear { endRun() }
+        #endif
+    }
+
+    private var isWhite: Bool {
+        #if os(iOS)
+        look == .white
+        #else
+        false
+        #endif
     }
 
     // MARK: - Header
 
-    private var pathHeader: some View {
+    @ViewBuilder private var pathHeader: some View {
+        #if os(iOS)
+        if isWhite { whitePathHeader } else { classicPathHeader }
+        #else
+        classicPathHeader
+        #endif
+    }
+
+    @ViewBuilder private var basicsHeader: some View {
+        #if os(iOS)
+        if isWhite { whiteBasicsHeader } else { classicBasicsHeader }
+        #else
+        classicBasicsHeader
+        #endif
+    }
+
+    private var classicPathHeader: some View {
         let done = progress.totalCompleted()
         let total = progress.totalLessons
         return VStack(spacing: BrandSpacing.sm) {
@@ -147,7 +243,7 @@ struct LearningPathView: View {
     /// Basics' header: lessons finished in words (the switch above names the
     /// course; check marks, not a bar: BEGINNER_GUIDE §2.5), the text-size
     /// offer the first time, and a Text size button after that.
-    private var basicsHeader: some View {
+    private var classicBasicsHeader: some View {
         let done = progress.totalCompleted(in: .basics)
         let total = progress.totalLessons(in: .basics)
         return VStack(spacing: BrandSpacing.sm) {
@@ -268,7 +364,8 @@ struct LearningPathView: View {
                 unit: unit,
                 completed: progress.completedCount(in: unit),
                 total: unit.lessons.count,
-                mastered: progress.isUnitMastered(unit.id)
+                mastered: progress.isUnitMastered(unit.id),
+                isFirst: unit.id == track.units.first?.id
             )
             .padding(.bottom, BrandSpacing.sm)
 
@@ -277,12 +374,12 @@ struct LearningPathView: View {
             let hint = lockedHint(for: lesson, in: unit)
             Button {
                 guard status != .locked else { return showLockedHint(hint) }
-                onStartLesson(lesson)
+                startLesson(lesson)
             } label: {
                 LessonNode(lesson: lesson, status: status, labelSide: .trailing,
-                           isFrontier: current == PathElement.lessonId(lesson), layout: .list)
+                           isFrontier: current == PathElement.lessonId(lesson), layout: .list, place: place(of: lesson))
             }
-            .buttonStyle(.plain)
+            .pathButtonStyle()
             .lockedNode(status == .locked, hint: hint)
 
         case .unitTest(let unit, _):
@@ -294,9 +391,28 @@ struct LearningPathView: View {
             } label: {
                 UnitTestNode(unit: unit, status: status, labelSide: .trailing, layout: .list)
             }
-            .buttonStyle(.plain)
+            .pathButtonStyle()
             .lockedNode(status == .locked, hint: hint)
         }
+    }
+
+    /// A lesson opens from its disc where the host wants to know the place.
+    private func startLesson(_ lesson: Lesson) {
+        #if os(iOS)
+        if let onStartLessonFrom, let disc = places.discs[lesson.id] {
+            onStartLessonFrom(lesson, disc)
+            return
+        }
+        #endif
+        onStartLesson(lesson)
+    }
+
+    private func place(of lesson: Lesson, labelWidth: CGFloat = 0, run: PathStopRun? = nil) -> WhiteStopPlace {
+        var place = WhiteStopPlace(labelWidth: labelWidth, run: run)
+        #if os(iOS)
+        place.onFrame = { [places] in places.discs[lesson.id] = $0 }
+        #endif
+        return place
     }
 
     // MARK: - Locked stops
@@ -496,6 +612,12 @@ private enum PathElement: Identifiable {
         }
     }
 
+    var unit: Unit {
+        switch self {
+        case .header(let u), .lesson(_, let u, _), .unitTest(let u, _): return u
+        }
+    }
+
     var isBanner: Bool {
         if case .header = self { return true }
         return false
@@ -508,6 +630,12 @@ private enum PathElement: Identifiable {
         case .unitTest(_, let i):     return i
         }
     }
+}
+
+extension View {
+    /// White's press, and no effect of its own in the night look and on the
+    /// Mac.
+    func pathButtonStyle() -> some View { modifier(PathButtonStyle()) }
 }
 
 private extension View {
@@ -532,7 +660,34 @@ private extension View {
 private struct LockedStopHintView: View {
     let text: String
 
+    @Environment(\.brandLook) private var look
+
     var body: some View {
+        drawing
+            .allowsHitTesting(false)
+            // The tap already announced it; don't read it twice.
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var drawing: some View {
+        #if os(iOS)
+        if look == .white {
+            // Not a capsule: at large text it is a few lines.
+            words
+                .font(BrandFont.caption)
+                .foregroundStyle(BrandColor.text)
+                .padding(.vertical, BrandSpacing.md)
+                .padding(.horizontal, BrandSpacing.lg)
+                .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous))
+        } else {
+            classic
+        }
+        #else
+        classic
+        #endif
+    }
+
+    private var words: some View {
         Label {
             Text(text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -540,18 +695,366 @@ private struct LockedStopHintView: View {
             Image(systemName: "lock.fill")
                 .accessibilityHidden(true)
         }
-        .font(BrandFont.roundedCaption)
-        .foregroundStyle(BrandColor.text)
-        .padding(.vertical, BrandSpacing.sm)
-        .padding(.horizontal, BrandSpacing.md)
-        .background(
-            Capsule()
-                .fill(BrandColor.surfaceElevated)
-                .overlay(Capsule().strokeBorder(BrandColor.border, lineWidth: 1))
-                .brandShadow(.card)
-        )
-        .allowsHitTesting(false)
-        // The tap already announced it; don't read it twice.
-        .accessibilityHidden(true)
+    }
+
+    private var classic: some View {
+        words
+            .font(BrandFont.roundedCaption)
+            .foregroundStyle(BrandColor.text)
+            .padding(.vertical, BrandSpacing.sm)
+            .padding(.horizontal, BrandSpacing.md)
+            .background(
+                Capsule()
+                    .fill(BrandColor.surfaceElevated)
+                    .overlay(Capsule().strokeBorder(BrandColor.border, lineWidth: 1))
+                    .brandShadow(.card)
+            )
     }
 }
+
+private struct PathButtonStyle: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    @ViewBuilder func body(content: Content) -> some View {
+        #if os(iOS)
+        if look == .white { content.buttonStyle(BrandPressStyle()) } else { content.buttonStyle(.plain) }
+        #else
+        content.buttonStyle(.plain)
+        #endif
+    }
+}
+
+#if os(iOS)
+// MARK: - The white path
+
+/// Where the white path's parts are on the page.
+@MainActor
+private final class PathPlaces {
+    /// Each drawn lesson's disc, by lesson, in global points.
+    var discs: [String: CGRect] = [:]
+    var pageHeader: CGFloat = 0
+    /// The tallest unit header laid out so far.
+    var unitHeader: CGFloat = 0
+    /// How much of the path shows between the bars.
+    var visible: CGFloat = 0 { didSet { tryOpening() } }
+
+    /// The opening scroll, until the path has its size. As a tab comes up the
+    /// pinned rows over the path are measured over three layouts, and a scroll
+    /// between them sometimes went past the first unit's title.
+    var opening: (() -> Void)? { didSet { tryOpening() } }
+    private var wait: Task<Void, Never>?
+
+    private func tryOpening() {
+        guard opening != nil, visible > 0 else { return }
+        wait?.cancel()
+        wait = Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled, let opening else { return }
+            self.opening = nil
+            opening()
+        }
+    }
+}
+
+private extension LearningPathView {
+    static let topID = "path.top"
+
+    // MARK: Opening
+
+    /// The path comes up, or comes back with another stop next: its scroll,
+    /// and its motion `delay` seconds from now.
+    func openOnWhite(_ proxy: ScrollViewProxy, current: String?, elements: [PathElement], layout: LearningPathLayout,
+                     after delay: Double = 0) {
+        let isFirst = openedAt == nil
+        startRun(current: current, elements: elements, layout: layout, after: delay)
+        openedAt = .some(current)
+        scrollOnWhite(proxy, current: current, elements: elements, layout: layout, isFirst: isFirst)
+    }
+
+    func scrollOnWhite(_ proxy: ScrollViewProxy, current: String?, elements: [PathElement], layout: LearningPathLayout,
+                       isFirst: Bool) {
+        let rows = elements.map { (id: $0.id, isBanner: $0.isBanner) }
+        places.opening = { [places] in
+            let opening: PathOpeningScroll
+            switch layout {
+            case .winding:
+                opening = .onWhite(frontierID: current, rows: rows, visible: places.visible,
+                                   pageHeader: places.pageHeader, unitHeader: places.unitHeader)
+            // Its rows are as tall as their words.
+            case .list:
+                opening = .target(frontierID: current, rows: rows)
+            }
+            withAnimation(reduceMotion ? nil : .easeInOut) {
+                switch opening {
+                // It is there already the first time.
+                case .top: if !isFirst { proxy.scrollTo(Self.topID, anchor: .top) }
+                case .unitBanner(let id): proxy.scrollTo(id, anchor: .top)
+                case .centered(let id): proxy.scrollTo(id, anchor: .center)
+                }
+            }
+        }
+    }
+
+    func startRun(current: String?, elements: [PathElement], layout: LearningPathLayout, after delay: Double) {
+        let openings = PathOpenings.shared
+        let index = current.flatMap { id in elements.first { $0.id == id } }.map { Self.stops(of: $0.unit, in: elements).firstIndex(of: $0.id) ?? 0 }
+        guard let kind = PathRun.kind(hasOpened: openings.played.contains(track), openedAt: openedAt, frontier: current,
+                                      frontierIndex: index, isStill: reduceMotion || voiceOver || layout == .list)
+        else { return }
+        openings.played.insert(track)
+        let run = PathRun(start: .now.addingTimeInterval(delay), kind: kind)
+        self.run = run
+        runEnd?.cancel()
+        runEnd = Task {
+            try? await Task.sleep(for: .seconds(delay + run.length))
+            if !Task.isCancelled { self.run = nil }
+        }
+    }
+
+    /// To the end state, once: nothing is drawn off the page.
+    func endRun() {
+        runEnd?.cancel()
+        runEnd = nil
+        if run != nil { run = nil }
+    }
+
+    static func stops(of unit: Unit, in elements: [PathElement]) -> [String] {
+        elements.filter { !$0.isBanner && $0.unit.id == unit.id }.map(\.id)
+    }
+
+    // MARK: Headers
+
+    var whitePathHeader: some View {
+        let done = progress.totalCompleted(), total = progress.totalLessons
+        return VStack(alignment: .leading, spacing: BrandSpacing.md) {
+            cheeringMerc
+            Text("Your learning path")
+                .brandType(.lessonTitle)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+                Capsule()
+                    .fill(BrandColor.accentSoft)
+                    .frame(height: 8)
+                    .overlay {
+                        // Nothing filled at 0: a sliver would be progress
+                        // that isn't there.
+                        GeometryReader { geo in
+                            let share = total > 0 ? CGFloat(done) / CGFloat(total) : 0
+                            Capsule()
+                                .fill(BrandColor.accent)
+                                .frame(width: share > 0 ? max(8, geo.size.width * share) : 0)
+                        }
+                    }
+                Text("\(done) of \(total) lessons complete")
+                    .brandType(.label)
+                    .foregroundStyle(BrandColor.label)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(done) of \(total) lessons complete")
+        }
+        .modifier(WhitePageHeader(places: places, id: Self.topID))
+    }
+
+    var whiteBasicsHeader: some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.md) {
+            cheeringMerc
+            Text(BasicsPathCopy.finished(done: progress.totalCompleted(in: .basics), total: progress.totalLessons(in: .basics)))
+                .brandType(.answer)
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .modifier(WhitePageHeader(places: places, id: Self.topID))
+    }
+
+    /// The whole path is done: no next stop for him to stand beside.
+    @ViewBuilder private var cheeringMerc: some View {
+        if currentStopId == nil {
+            MercMascot(.celebrate, size: MercSpec.artHeight(.milestone), pokeable: true)
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: Rows
+
+    @ViewBuilder
+    func whiteRow(_ index: Int, in elements: [PathElement], current: String?, page: CGFloat, run: PathRun?) -> some View {
+        let element = elements[index]
+        switch element {
+        case .header(let unit):
+            UnitCheckpointHeader(
+                unit: unit,
+                completed: progress.completedCount(in: unit),
+                total: unit.lessons.count,
+                mastered: progress.isUnitMastered(unit.id),
+                isFirst: index == 0
+            )
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [places] in
+                places.unitHeader = max(places.unitHeader, $0)
+            }
+
+        case .lesson(let lesson, let unit, let nodeIndex):
+            let status = lessonStatus(lesson, in: unit, current: current)
+            let hint = lockedHint(for: lesson, in: unit)
+            whiteStop(index, nodeIndex, in: elements, current: current, page: page, run: run) { run in
+                Button {
+                    guard status != .locked else { return showLockedHint(hint) }
+                    startLesson(lesson)
+                } label: {
+                    LessonNode(lesson: lesson, status: status, labelSide: whiteLabelSide(nodeIndex),
+                               isFrontier: element.id == current,
+                               place: place(of: lesson, labelWidth: WhitePathMetrics.labelWidth(page: page), run: run))
+                }
+                .pathButtonStyle()
+                .lockedNode(status == .locked, hint: hint)
+            }
+
+        case .unitTest(let unit, let nodeIndex):
+            let status = unitTestStatus(unit, current: current)
+            let hint = lockedHint(forTestOf: unit)
+            whiteStop(index, nodeIndex, in: elements, current: current, page: page, run: run) { run in
+                Button {
+                    guard status != .locked else { return showLockedHint(hint) }
+                    onStartUnitTest(unit)
+                } label: {
+                    UnitTestNode(unit: unit, status: status, labelSide: whiteLabelSide(nodeIndex),
+                                 place: WhiteStopPlace(labelWidth: WhitePathMetrics.labelWidth(page: page), run: run))
+                }
+                .pathButtonStyle()
+                .lockedNode(status == .locked, hint: hint)
+            }
+        }
+    }
+
+    private func whiteLabelSide(_ nodeIndex: Int) -> NodeLabelSide {
+        WhitePathMetrics.offset(for: nodeIndex) < 0 ? .trailing : .leading
+    }
+
+    /// A stop in its row: the line behind it, and Merc beside the next one.
+    private func whiteStop(_ index: Int, _ nodeIndex: Int, in elements: [PathElement], current: String?, page: CGFloat, run: PathRun?,
+                           @ViewBuilder button: (PathStopRun?) -> some View) -> some View {
+        let element = elements[index]
+        let previous = index > 0 ? elements[index - 1] : nil
+        let next = index + 1 < elements.count ? elements[index + 1] : nil
+        let stops = Self.stops(of: element.unit, in: elements)
+        let place = stops.firstIndex(of: element.id) ?? 0
+        let offset = WhitePathMetrics.offset(for: nodeIndex)
+        let isNext = element.id == current
+        // Only the next stop's unit moves; the others are done with it.
+        let nextPlace = current.flatMap { stops.firstIndex(of: $0) }
+        let run = nextPlace == nil ? nil : run
+        return button(run.map { PathStopRun(run: $0, index: place) })
+            .offset(x: offset)
+            .background {
+                WhitePathLine(
+                    arriving: previous?.nodeIndex.map {
+                        .init(from: WhitePathMetrics.offset(for: $0), to: offset, index: place - 1,
+                              isDone: previous.map(isStopCompleted) ?? false)
+                    },
+                    leaving: next?.nodeIndex.map {
+                        .init(from: offset, to: WhitePathMetrics.offset(for: $0), index: place, isDone: isStopCompleted(element))
+                    },
+                    run: run.map { PathLineRun(run: $0, count: stops.count, doneCount: nextPlace ?? 0) })
+            }
+            .overlay {
+                if isNext, page >= 360, !dynamicTypeSize.isAccessibilitySize {
+                    WhitePathMerc(side: offset < 0 ? .leading : .trailing, page: min(page, WhitePathMetrics.columnWidth),
+                                  line: mercLine, run: run.map { PathStopRun(run: $0, index: place) }, onTap: speakMercLine)
+                }
+            }
+            .padding(.top, isNext && place == 0 ? WhitePathMetrics.pillRoom : 0)
+    }
+}
+
+/// The two courses' page headers share their place and its measure.
+private struct WhitePageHeader: ViewModifier {
+    let places: PathPlaces
+    let id: String
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, BrandSpacing.xl)
+            .padding(.top, BrandSpacing.md)
+            .padding(.bottom, BrandSpacing.sm)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [places] in places.pageHeader = $0 }
+            .id(id)
+    }
+}
+
+/// Merc on the white path, beside the next stop: he drops in as it opens and
+/// waves, then looks about now and then. A tap gets a word out of him, under
+/// his feet: over his head it would cover the last stop's title.
+private struct WhitePathMerc: View {
+    let side: HorizontalEdge
+    let page: CGFloat
+    let line: String?
+    let run: PathStopRun?
+    let onTap: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var state = MercState.idle
+    @State private var wave: Task<Void, Never>?
+    @State private var lands: Date?
+
+    private static let height = MercSpec.artHeight(visible: WhitePathMetrics.mercVisible)
+    /// His soles are 177 of the drawing's 180 units down.
+    private static let soles = height * 177 / 180
+
+    var body: some View {
+        let centre = WhitePathMetrics.rowHeight / 2
+        ZStack(alignment: .top) {
+            MercMascot(state, size: Self.height, emphasis: .softGlow, idleAntics: run == nil, pokeable: true, onTap: onTap)
+                .pathRun(run, .merc)
+                .offset(x: side == .leading ? -WhitePathMetrics.mercOffset : WhitePathMetrics.mercOffset,
+                        y: centre + WhitePathMetrics.mercSoles - Self.soles)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: side == .leading ? .topLeading : .topTrailing) {
+            if let line {
+                Text(line)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.text)
+                    .lineLimit(1)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .background(BrandColor.surfaceElevated, in: Capsule())
+                    .allowsHitTesting(false)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.85, anchor: .top)))
+                    // At the page's side on a phone, and under him where the
+                    // page is wider.
+                    .padding(side == .leading ? .leading : .trailing, max(BrandSpacing.xl, page / 2 - 171))
+                    .padding(.top, centre + 46)
+            }
+        }
+        .animation(reduceMotion ? Motion.fade : .easeOut(duration: 0.2), value: line)
+        .accessibilityHidden(true)
+        .onChange(of: run, initial: true) { _, run in greet(run) }
+        .onDisappear { greet(nil) }
+    }
+
+    /// Hello, once he is down. A run cut short has him in his place, without
+    /// a wave.
+    private func greet(_ run: PathStopRun?) {
+        guard let run, run.run.kind == .opening else {
+            // Down already: the run is over, and his wave may be a moment late.
+            if state != .wave, lands.map({ Date.now < $0 }) ?? true {
+                wave?.cancel()
+                wave = nil
+            }
+            return
+        }
+        lands = run.run.start.addingTimeInterval(PathMotion.mercLands)
+        wave?.cancel()
+        wave = Task {
+            try? await Task.sleep(for: .seconds(PathMotion.mercLands - run.run.seconds(at: .now)))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) { state = .wave }
+            try? await Task.sleep(for: .seconds(1.5))
+            withAnimation(.easeOut(duration: 0.3)) { state = .idle }
+        }
+    }
+}
+#endif

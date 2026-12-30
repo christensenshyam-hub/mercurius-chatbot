@@ -208,6 +208,9 @@ struct OnboardingFlow: View {
         // switch tints itself with the fill indigo.
         .tint(BrandAppearance.tint)
         #endif
+        // The age question and the agreement take a look's colours, never a
+        // new button.
+        .brandButtonShape(.classic)
         .onAppear { OnboardingTelemetry.gateShown(mode: mode == .full ? "full" : "gateOnly") }
     }
 

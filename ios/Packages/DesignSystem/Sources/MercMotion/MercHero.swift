@@ -19,6 +19,9 @@ public struct MercHero: View {
     private let size: CGFloat
     private let hasGlow: Bool
     private let delay: TimeInterval
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    #endif
 
     /// `visible`: how tall he is, wing tips to soles. Without one he is as
     /// big as his part asks for. `after`: seconds until he comes, where the
@@ -34,7 +37,8 @@ public struct MercHero: View {
 
     public var body: some View {
         MercView(motion, size: size)
-            .background { if hasGlow { MercGlow(height: size) } }
+            .environment(\.mercHasFloor, hasGlow)
+            .background { if hasGlow { glow } }
             .contentShape(Rectangle())
             .onTapGesture { if !motion.state.isOffstage { motion.send(.longPressed) } }
             .mercSkipsOnTouch(motion)
@@ -46,5 +50,17 @@ public struct MercHero: View {
                 guard !Task.isCancelled, motion.state.isOffstage else { return }
                 motion.send(entrance == .greeting ? .onboardingShown : .milestoneReached)
             }
+    }
+
+    /// The light is there before he is. On white it is his shadow, which
+    /// comes as he lands.
+    @ViewBuilder private var glow: some View {
+        #if os(iOS)
+        MercGlow(height: size)
+            .opacity(look == .white && motion.state.isOffstage ? 0 : 1)
+            .animation(.easeOut(duration: 0.2).delay(motion.reduceMotion ? 0 : 0.3), value: motion.state.isOffstage)
+        #else
+        MercGlow(height: size)
+        #endif
     }
 }

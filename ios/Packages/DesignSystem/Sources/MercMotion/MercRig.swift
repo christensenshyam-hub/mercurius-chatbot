@@ -1,5 +1,4 @@
-import CoreGraphics
-import Foundation
+import SwiftUI
 
 /// One of Merc's arms: a shoulder, an elbow and a wrist, in the art's 160×180
 /// space. Both are written as his arm on the viewer's right; the other one is
@@ -129,6 +128,34 @@ struct MercRig: Equatable, Sendable {
     var shadowOpacity: Double = 1
 
     static let rest = MercRig()
+
+    /// The middle of a hand once every joint has moved it, in the art's
+    /// space. `right`: the one on the viewer's right. In the order
+    /// `RiggedPart` and `RiggedBody` draw it.
+    func hand(right: Bool = true) -> CGPoint {
+        let arm = right ? rightArm : leftArm
+        let a = CGFloat((arm.fore + arm.wrist) * .pi / 180)
+        var p = CGPoint(x: arm.hand.x + sin(a) * 4.5 * arm.open, y: arm.hand.y + cos(a) * 4.5 * arm.open)
+        if !right { p.x = 160 - p.x }
+        p = Self.turned(p, lean, about: Self.waist)
+        p.y += crouch
+        p = Self.turned(p, -1, about: CGPoint(x: 80, y: 180))
+        p = CGPoint(x: 80 + (p.x - 80) * stretchX, y: 180 + (p.y - 180) * stretchY)
+        p = Self.turned(p, tilt, about: CGPoint(x: 80, y: 169.2))
+        p.y -= lift
+        return p
+    }
+
+    /// The same, in the box `CastAnchor` uses for the others.
+    func handAnchor(right: Bool = true) -> UnitPoint {
+        let p = hand(right: right), tall = 180 * MercSpec.visibleShare
+        return UnitPoint(x: 0.5 + (p.x - Self.soles.x) / tall, y: 1 + (p.y - Self.soles.y) / tall)
+    }
+
+    private static func turned(_ p: CGPoint, _ degrees: Double, about c: CGPoint) -> CGPoint {
+        let a = degrees * .pi / 180, x = p.x - c.x, y = p.y - c.y
+        return CGPoint(x: c.x + x * cos(a) - y * sin(a), y: c.y + x * sin(a) + y * cos(a))
+    }
 
     /// The largest squash or stretch any move may use.
     static let maxStretch: CGFloat = 0.1

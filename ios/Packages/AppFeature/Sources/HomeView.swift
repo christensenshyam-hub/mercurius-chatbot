@@ -96,6 +96,11 @@ struct HomeView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.opening) private var opening
+    #endif
 
     /// Entrance pop: Merc scales/slides in on appear (Reduce Motion: settled).
     @State private var entered = false
@@ -112,6 +117,26 @@ struct HomeView: View {
 
     /// What Merc should be saying for the state Home shows now.
     private var currentGreeting: String { state.greeting(hour: hour) }
+
+    /// White pages: never on the Mac, or in the night look.
+    private var isWhite: Bool {
+        #if os(iOS)
+        look == .white
+        #else
+        false
+        #endif
+    }
+
+    /// Each part comes up into its place on white, and Merc's old entrance is
+    /// all there is at night. VoiceOver would pass over a part that is still
+    /// clear.
+    private var arrives: Bool {
+        #if os(iOS)
+        look == .white && !reduceMotion && !voiceOver
+        #else
+        false
+        #endif
+    }
 
     // MARK: - Body
 
@@ -153,22 +178,29 @@ struct HomeView: View {
         GeometryReader { geo in
             let compact = Self.isCompactHeight(geo.size.height)
             // An iPad held upright has room for the card and a full-size Merc.
-            let crowded = dailyDebateCard != nil && geo.size.height < 900
+            let crowded = (dailyDebateCard != nil && geo.size.height < 900)
+                || (isWhite && notice != nil && geo.size.height < 800)
+            // A 6.1-inch phone holds the card or the offer over the buttons,
+            // not both.
+            let noticeWaits = compact || (isWhite && dailyDebateCard != nil && geo.size.height < 800)
             ScrollView {
                 VStack(spacing: 0) {
                     brandRow
-                        .padding(.top, BrandSpacing.md)
+                        .padding(.top, isWhite ? BrandSpacing.lg : BrandSpacing.md)
+                        .modifier(rise(after: 0))
 
                     // Daily Debate sits under the brand row; on a short
                     // screen it waits under the CTAs, like the notice.
                     if let dailyDebateCard, !compact {
                         dailyDebateCard
                             .padding(.top, BrandSpacing.md)
+                            .modifier(rise(after: 0.07))
                     }
 
-                    if let notice, !compact {
+                    if let notice, !noticeWaits {
                         noticeCard(notice)
                             .padding(.top, BrandSpacing.lg)
+                            .modifier(rise(after: 0.07))
                             .transition(.opacity)
                     }
 
@@ -190,15 +222,17 @@ struct HomeView: View {
                     // On a short screen the one-time offer or note waits
                     // under the CTAs, so it never pushes "Chat with Merc"
                     // below the fold (AUD-50).
-                    if let notice, compact {
+                    if let notice, noticeWaits {
                         noticeCard(notice)
                             .padding(.top, BrandSpacing.lg)
+                            .modifier(rise(after: 0.26))
                             .transition(.opacity)
                     }
 
                     if let dailyDebateCard, compact {
                         dailyDebateCard
                             .padding(.top, BrandSpacing.lg)
+                            .modifier(rise(after: 0.26))
                     }
 
                 }
@@ -223,7 +257,28 @@ struct HomeView: View {
 
     /// Compact brand identity up top — just the wordmark; Merc below carries
     /// the personality (and the monogram circle read as clutter next to him).
-    private var brandRow: some View {
+    @ViewBuilder private var brandRow: some View {
+        #if os(iOS)
+        if look == .white { whiteBrandRow } else { classicBrandRow }
+        #else
+        classicBrandRow
+        #endif
+    }
+
+    #if os(iOS)
+    /// In line with the cards and buttons under it.
+    private var whiteBrandRow: some View {
+        Text("Mercurius AI")
+            .font(.system(.title3, weight: .semibold))
+            .kerning(-0.6)
+            .foregroundStyle(BrandColor.text)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: 420, alignment: .leading)
+    }
+    #endif
+
+    private var classicBrandRow: some View {
         Text("Mercurius AI")
             .font(.system(.headline, design: .rounded).weight(.heavy))
             .foregroundStyle(BrandColor.text)
@@ -234,35 +289,22 @@ struct HomeView: View {
     }
 
     /// Merc's speech bubble with a typewriter reveal and a tail pointing down
-    /// at him. The FULL greeting is the layout copy (rendered clear) with the
-    /// typed prefix painted over it — both leading-aligned at the same wrap
-    /// width, so glyphs land in their final positions from the first
-    /// character and the bubble never reflows or shifts Merc/CTAs mid-type.
+    /// at him. The whole greeting is set once, clear where it isn't typed yet,
+    /// so its lines break where they will and the bubble never reflows or
+    /// shifts Merc/CTAs mid-type.
     private var speechBubble: some View {
         VStack(spacing: -1) {
-            ZStack(alignment: .topLeading) {
-                bubbleText(bubble.line)
-                    .foregroundStyle(.clear)      // sizes the bubble; never visible
-                bubbleText(bubble.shown)
-                    .foregroundStyle(BrandColor.text)
-                    .contentTransition(.opacity)  // a line that changes after it was said
-            }
-            .padding(.vertical, BrandSpacing.sm)
-            .padding(.horizontal, BrandSpacing.md)
+            (bubbleText(bubble.shown).foregroundStyle(BrandColor.text)
+                + bubbleText(bubble.untyped).foregroundStyle(.clear))
+                .contentTransition(.opacity)  // a line that changes after it was said
+            .padding(.vertical, isWhite ? BrandSpacing.md : BrandSpacing.sm)
+            .padding(.horizontal, isWhite ? BrandSpacing.lg : BrandSpacing.md)
             .frame(maxWidth: 320)
-            .background(
-                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                    .fill(BrandColor.surfaceElevated)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                            .strokeBorder(BrandColor.border, lineWidth: 1)
-                    )
-                    .brandShadow(.card)
-            )
+            .background { bubbleShape }
 
             BubbleTail()
                 .fill(BrandColor.surfaceElevated)
-                .overlay(BubbleTailEdges().stroke(BrandColor.border, lineWidth: 1))
+                .overlay { if !isWhite { BubbleTailEdges().stroke(BrandColor.border, lineWidth: 1) } }
                 .frame(width: 18, height: 9)
         }
         // Merc's hello stops at AX2 so "Start Lesson 1" stays on the first
@@ -270,12 +312,37 @@ struct HomeView: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .opacity(showBubble ? 1 : 0)
         .scaleEffect(showBubble ? 1 : 0.9, anchor: .bottom)
-        .accessibilityLabel(bubble.line)   // VoiceOver hears the whole line at once
+        // VoiceOver hears the whole line, at once and once.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(bubble.line)
+        .accessibilityAddTraits(.isStaticText)
+    }
+
+    @ViewBuilder private var bubbleShape: some View {
+        #if os(iOS)
+        if look == .white {
+            RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).fill(BrandColor.surfaceElevated)
+        } else {
+            classicBubbleShape
+        }
+        #else
+        classicBubbleShape
+        #endif
+    }
+
+    private var classicBubbleShape: some View {
+        RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+            .fill(BrandColor.surfaceElevated)
+            .overlay(
+                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                    .strokeBorder(BrandColor.border, lineWidth: 1)
+            )
+            .brandShadow(.card)
     }
 
     private func bubbleText(_ string: String) -> Text {
         Text(string)
-            .font(.system(.subheadline, design: .rounded).weight(.semibold))
+            .font(isWhite ? .body : .system(.subheadline, design: .rounded).weight(.semibold))
     }
 
     /// The star of the screen. Pops in with a spring, waves, then lives —
@@ -286,6 +353,10 @@ struct HomeView: View {
             .scaleEffect(entered ? 1 : 0.4, anchor: .bottom)
             .opacity(entered ? 1 : 0)
             .offset(y: entered ? 0 : 36)
+            #if os(iOS)
+            // His place, not where his way in has him.
+            .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).middle } action: { opening?.home = $0 }
+            #endif
             .accessibilityHidden(true)
     }
 
@@ -312,29 +383,33 @@ struct HomeView: View {
     /// The week ring over two chunky Duolingo-style CTAs: the next stop first
     /// (the growth loop), chat second.
     private var ctaSection: some View {
-        VStack(spacing: BrandSpacing.md) {
+        VStack(spacing: isWhite ? 10 : BrandSpacing.md) {
             if state.showsWeek {
                 weekRow
+                    .modifier(rise(after: 0.2))
                 if let line = state.studyDaysLine {
                     Text(line)
-                        .font(BrandFont.roundedCaption)
+                        .brandType(.label, night: BrandFont.roundedCaption)
                         .foregroundStyle(BrandColor.textSecondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                        .modifier(rise(after: 0.2))
                 }
             } else if let line = state.basicsProgressLine {
                 // Basics: lessons finished, in words — no ring, no goal.
                 Text(line)
-                    .font(BrandFont.roundedCaption)
+                    .brandType(.label, night: BrandFont.roundedCaption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
+                    .modifier(rise(after: 0.2))
             }
 
             DuoButton(state.primaryActionTitle, style: .primary, action: onStartNext)
                 .accessibilityHint(state.primaryActionHint)
                 .accessibilityIdentifier("home.nextStop")
+                .modifier(rise(after: 0.2))
 
             // A unit check left behind when the student moved on: still one
             // tap away, but quieter than the next lesson.
@@ -342,12 +417,14 @@ struct HomeView: View {
                 BrandButton(checkTitle, style: .ghost, action: onStartPendingCheck)
                     .accessibilityHint(HomeState.pendingCheckHint)
                     .accessibilityIdentifier("home.pendingCheck")
+                    .modifier(rise(after: 0.2))
             }
 
             if state.track == .basics {
                 DuoButton(HomeState.basicsSecondaryTitle, style: .secondary, action: onOpenLessons)
                     .accessibilityHint(HomeState.basicsSecondaryHint)
                     .accessibilityIdentifier("home.allLessons")
+                    .modifier(rise(after: 0.26))
             } else {
                 VStack(spacing: BrandSpacing.xs) {
                     DuoButton(state.chatActionTitle, style: .secondary, action: onStartChat)
@@ -358,7 +435,7 @@ struct HomeView: View {
                     // VoiceOver hears it in the button's label instead.
                     if let caption = state.lastChatCaption {
                         Text(caption)
-                            .font(BrandFont.roundedCaption)
+                            .brandType(.label, night: BrandFont.roundedCaption)
                             .foregroundStyle(BrandColor.textSecondary)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
@@ -366,6 +443,7 @@ struct HomeView: View {
                             .accessibilityHidden(true)
                     }
                 }
+                .modifier(rise(after: 0.26))
             }
         }
         // Cap the CTA width on larger devices (iPad) so the buttons
@@ -398,7 +476,7 @@ struct HomeView: View {
             .frame(width: 22, height: 22)
 
             Text(state.weekLabel)
-                .font(BrandFont.roundedCaption)
+                .brandType(.label, night: BrandFont.roundedCaption)
                 .foregroundStyle(BrandColor.textSecondary)
                 .multilineTextAlignment(.center)
         }
@@ -426,7 +504,7 @@ struct HomeView: View {
             HStack(alignment: .top, spacing: BrandSpacing.sm) {
                 Image(systemName: notice.symbol)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(BrandColor.accent)
+                    .foregroundStyle(isWhite ? BrandColor.accentText : BrandColor.accent)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(notice.title)
@@ -451,7 +529,7 @@ struct HomeView: View {
                     .accessibilityIdentifier("\(notice.identifier).dismiss")
             }
         }
-        .padding(BrandSpacing.md)
+        .padding(isWhite ? BrandSpacing.lg : BrandSpacing.md)
         .frame(maxWidth: 420, alignment: .leading)
         .background(noticeBackground)
     }
@@ -462,7 +540,7 @@ struct HomeView: View {
         HStack(alignment: .center, spacing: BrandSpacing.sm) {
             Image(systemName: notice.symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(BrandColor.textSecondary)
+                .foregroundStyle(BrandColor.label)
                 .accessibilityHidden(true)
             Text(notice.title)
                 .font(BrandFont.roundedCaption)
@@ -472,7 +550,7 @@ struct HomeView: View {
             Button(action: onDismissNotice) {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(BrandColor.textSecondary)
+                    .foregroundStyle(BrandColor.label)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -487,15 +565,35 @@ struct HomeView: View {
     }
 
     private var noticeBackground: some View {
-        RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+        let radius = isWhite ? BrandRadius.card : BrandRadius.lg
+        return RoundedRectangle(cornerRadius: radius, style: .continuous)
             .fill(BrandColor.surface)
             .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(BrandColor.border, lineWidth: 1)
             )
     }
 
     // MARK: - Entrance choreography
+
+    private func rise(after delay: TimeInterval) -> Rise {
+        Rise(isUp: entered || !arrives, delay: arrives ? delay : nil)
+    }
+
+    /// Up 24 points into its place. A clear view takes no taps, so nothing to
+    /// press waits longer than about a quarter of a second.
+    private struct Rise: ViewModifier {
+        let isUp: Bool
+        /// Nil: it is simply there.
+        let delay: TimeInterval?
+
+        func body(content: Content) -> some View {
+            content
+                .opacity(isUp ? 1 : 0)
+                .offset(y: isUp ? 0 : 24)
+                .animation(delay.map { .easeOut(duration: 0.35).delay($0) }, value: isUp)
+        }
+    }
 
     private func enter() {
         let hour = Calendar.current.component(.hour, from: Date())

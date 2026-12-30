@@ -14,6 +14,9 @@ public struct PracticeView: View {
     private let dismissAction: () -> Void
 
     @State private var reportFeedback: ReportFeedback?
+    @Environment(\.brandLook) private var look
+
+    private var isWhite: Bool { look == .white }
 
     /// Merc sits on the problem's card ("Your turn" is on).
     private let perches: Bool
@@ -27,11 +30,11 @@ public struct PracticeView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                VStack(alignment: .leading, spacing: isWhite ? 20 : BrandSpacing.lg) {
                     header
                     content
                 }
-                .padding(.horizontal, BrandSpacing.lg)
+                .padding(.horizontal, isWhite ? 20 : BrandSpacing.lg)
                 .padding(.vertical, BrandSpacing.md)
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
@@ -87,13 +90,20 @@ public struct PracticeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-            Text(Self.eyebrow.uppercased())
-                .font(BrandFont.caption.weight(.heavy))
-                .tracking(1.1)
-                .foregroundStyle(BrandColor.accentText)
-                .accessibilityHidden(true)
+            Group {
+                if isWhite {
+                    Text(Self.eyebrow).font(BrandFont.caption.weight(.medium))
+                } else {
+                    Text(Self.eyebrow.uppercased())
+                        .font(BrandFont.caption.weight(.heavy))
+                        .tracking(1.1)
+                }
+            }
+            .foregroundStyle(BrandColor.accentText)
+            .accessibilityHidden(true)
+            // On white the question is the largest thing on the page.
             Text(skillTitle)
-                .font(BrandFont.title)
+                .font(isWhite ? BrandFont.bodyEmphasized : BrandFont.title)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -219,6 +229,7 @@ public struct PracticeView: View {
             BrandButton(Self.replacementLabel, style: .primary) { Task { await model.next() } }
             BrandButton("Done", style: .ghost, action: dismissAction)
         }
+        .modifier(NoteSurface())
     }
 
     private var reportedCard: some View {
@@ -236,6 +247,8 @@ public struct PracticeView: View {
             BrandButton(Self.replacementLabel, style: .primary) { Task { await model.next() } }
             BrandButton("Done", style: .ghost, action: dismissAction)
         }
+        // A report changes colour only (docs/white-ui/PLAN.md §2.5).
+        .brandButtonShape(.classic)
     }
 
     @ViewBuilder
@@ -302,22 +315,50 @@ private struct ReturnToApp: ViewModifier {
 /// (Practice, and Study's sessions). Nothing else on the screen stops.
 public struct UnsavedAnswerNote: View {
     let onRetry: () -> Void
+    @Environment(\.brandLook) private var look
 
     public init(onRetry: @escaping () -> Void) {
         self.onRetry = onRetry
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: look == .white ? BrandSpacing.sm : 0) {
             Label(PracticeView.saveFailedNote, systemImage: "exclamationmark.circle")
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(PracticeView.saveRetryLabel, action: onRetry)
-                .font(BrandFont.caption.weight(.semibold))
-                .foregroundStyle(BrandColor.accentText)
-                .frame(minHeight: 44)
+            if look == .white {
+                Button(action: onRetry) {
+                    Text(PracticeView.saveRetryLabel)
+                        .font(BrandFont.caption.weight(.semibold))
+                        .foregroundStyle(BrandColor.accentText)
+                        .padding(.vertical, BrandSpacing.sm)
+                        .padding(.horizontal, BrandSpacing.lg)
+                        .frame(minHeight: 44)
+                        .controlSurface(radius: 22, style: .circular)
+                }
+                .buttonStyle(BrandPressStyle())
+            } else {
+                Button(PracticeView.saveRetryLabel, action: onRetry)
+                    .font(BrandFont.caption.weight(.semibold))
+                    .foregroundStyle(BrandColor.accentText)
+                    .frame(minHeight: 44)
+            }
         }
         .accessibilityElement(children: .contain)
+        .modifier(NoteSurface())
+    }
+}
+
+/// A note of the page's own: a hairline round it on white.
+private struct NoteSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.padding(BrandSpacing.lg).frame(maxWidth: .infinity, alignment: .leading).hairlineCard()
+        } else {
+            content
+        }
     }
 }

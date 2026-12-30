@@ -16,7 +16,7 @@ public struct StreakHeroView: View {
         VStack(spacing: BrandSpacing.xs) {
             Image(systemName: "flame.fill")
                 .font(.system(size: 40))
-                .foregroundStyle(display.isZero ? BrandColor.textSecondary : BrandColor.streakFlame)
+                .foregroundStyle(display.isZero ? BrandColor.textSecondary : BrandColor.rewardInk(.streak))
                 .accessibilityHidden(true)
             if let countText = display.countText {
                 Text(countText)
@@ -41,6 +41,19 @@ public struct StreakHeroView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(BrandSpacing.xl)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        .modifier(StreakSurface())
+    }
+}
+
+/// Sol's soft yellow on white, as everywhere a streak shows.
+private struct StreakSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.quietCard(radius: 26).brandHelper(.sol)
+        } else {
+            content.background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        }
     }
 }

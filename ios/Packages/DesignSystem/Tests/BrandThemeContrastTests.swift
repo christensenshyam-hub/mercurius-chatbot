@@ -2,10 +2,11 @@ import Foundation
 import Testing
 @testable import DesignSystem
 
-/// Every theme (`BrandTheme`) as both apps draw it: dark, and dark under
-/// Increase Contrast. The same model and minimums as `BrandContrastTests`
+/// Every theme (`BrandTheme`) as the Mac and the iPhone's night look draw it:
+/// dark, and dark under Increase Contrast. (Each host on white is
+/// `WhiteContrastTests`'.) The same model and minimums as `BrandContrastTests`
 /// and `NightContrastTests`, which hold Merc's own values.
-@Suite("Every mascot theme's contrast")
+@Suite("Every mascot theme's contrast at night")
 struct BrandThemeContrastTests {
     typealias Variant = NightPalette.Variant
     typealias Shade = BrandContrastTests.Shade

@@ -15,6 +15,11 @@ public struct HowMercuriusTeachesView: View {
     /// every chat then gets.
     let answersFirst: Bool
 
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    @Environment(\.dynamicTypeSize) private var textSize
+    #endif
+
     public init(answersFirst: Bool = false) {
         self.answersFirst = answersFirst
     }
@@ -95,12 +100,24 @@ public struct HowMercuriusTeachesView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
+    /// White, accessibility sizes: the number stands over its words, where 32
+    /// points beside them broke it in two.
+    private var isStacked: Bool {
+        #if os(iOS)
+        look == .white && textSize.isAccessibilitySize
+        #else
+        false
+        #endif
+    }
+
     private func principle(number: String, title: String, body: String) -> some View {
-        HStack(alignment: .top, spacing: BrandSpacing.lg) {
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: BrandSpacing.lg))
+        return layout {
             Text(number)
                 .font(BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.accentText)
-                .frame(width: 32, alignment: .leading)
+                .frame(width: isStacked ? nil : 32, alignment: .leading)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {

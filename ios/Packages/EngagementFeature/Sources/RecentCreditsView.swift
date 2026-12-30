@@ -8,6 +8,7 @@ import PersistenceKit
 /// nothing when disabled or empty.
 public struct RecentCreditsView: View {
     private let store: GamificationStore
+    @Environment(\.brandLook) private var look
 
     public init(store: GamificationStore) {
         self.store = store
@@ -23,17 +24,12 @@ public struct RecentCreditsView: View {
 
                 ForEach(Array(store.recentCredits.enumerated()), id: \.element.id) { index, credit in
                     if index > 0 {
-                        Divider().overlay(BrandColor.border.opacity(0.4))
+                        Divider().overlay(look == .white ? BrandColor.border : BrandColor.border.opacity(0.4))
                     }
                     row(credit)
                 }
             }
-            .padding(BrandSpacing.lg)
-            .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.lg))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.lg)
-                    .strokeBorder(BrandColor.border.opacity(0.6), lineWidth: 1)
-            )
+            .modifier(ProgressSurface())
         }
     }
 

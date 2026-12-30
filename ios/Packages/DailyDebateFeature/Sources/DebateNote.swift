@@ -84,8 +84,48 @@ struct DebateNoteView: View {
     let onRetry: () -> Void
     let onFinish: () -> Void
     let onClose: () -> Void
+    @FaceOffSettings private var settings
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .largeTitle) private var clockSize: CGFloat = 34
 
     var body: some View {
+        layout
+            .task(id: note) {
+                guard note.retriesItself else { return }
+                try? await Task.sleep(for: .seconds(5))
+                if !Task.isCancelled { onRetry() }
+            }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
+        #if os(iOS)
+        if settings.isWhite { whiteLayout } else { classicLayout }
+        #else
+        classicLayout
+        #endif
+    }
+
+    #if os(iOS)
+    private var whiteLayout: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                IntroLine(text: DailyDebateCopy.introLine(center.today?.puzzle))
+                if !dynamicTypeSize.isAccessibilitySize {
+                    WhiteMars(beat: nil, visible: WhiteFaceOff.noteMars(page))
+                        .padding(.top, page.height < 650 ? BrandSpacing.sm : 40)
+                        .padding(.bottom, BrandSpacing.lg)
+                }
+                words
+            }
+            .padding(.horizontal, WhiteFaceOff.margin)
+            .padding(.bottom, BrandSpacing.xxl)
+            .whiteColumn()
+        }
+    }
+    #endif
+
+    private var classicLayout: some View {
         ScrollView {
             VStack(spacing: 0) {
                 IntroLine(text: DailyDebateCopy.introLine(center.today?.puzzle))
@@ -106,18 +146,19 @@ struct DebateNoteView: View {
                 }
             }
         }
-        .task(id: note) {
-            guard note.retriesItself else { return }
-            try? await Task.sleep(for: .seconds(5))
-            if !Task.isCancelled { onRetry() }
-        }
     }
 
     private var words: some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.md) {
+        let colors = settings.colors
+        let side: HorizontalAlignment = settings.isWhite ? .center : .leading
+        return VStack(alignment: side, spacing: BrandSpacing.md) {
             Text(note.title)
-                .debateSerif(page.isWide ? 32 : 26, relativeTo: .title)
-                .foregroundStyle(FaceOff.ink)
+                .byLook(settings.isWhite) {
+                    $0.brandType(.lessonTitle).fontWeight(.medium)
+                } classic: {
+                    $0.debateSerif(page.isWide ? 32 : 26, relativeTo: .title)
+                }
+                .foregroundStyle(colors.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(note.words == nil ? "dailyDebate.stateMessage" : "dailyDebate.stateTitle")
@@ -125,19 +166,23 @@ struct DebateNoteView: View {
                 Text(words)
                     .debateText()
                     .lineSpacing(3)
-                    .foregroundStyle(FaceOff.ink2)
+                    .foregroundStyle(colors.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("dailyDebate.stateMessage")
             }
             if let label = note.clock {
                 DebateClock(center: center, onZero: onRetry) { time, spoken in
                     if let time {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(label).debateText().foregroundStyle(FaceOff.ink2)
+                        VStack(alignment: side, spacing: 2) {
+                            Text(label).debateText().foregroundStyle(colors.ink2)
                             Text(time)
-                                .debateSerif(36)
+                                .byLook(settings.isWhite) {
+                                    $0.font(.system(size: clockSize, weight: .medium))
+                                } classic: {
+                                    $0.debateSerif(36)
+                                }
                                 .monospacedDigit()
-                                .foregroundStyle(FaceOff.ink)
+                                .foregroundStyle(colors.ink)
                                 .minimumScaleFactor(0.5)
                                 .lineLimit(1)
                         }
@@ -147,43 +192,51 @@ struct DebateNoteView: View {
                 }
                 .padding(.top, BrandSpacing.xs)
             }
-            VStack(alignment: .leading, spacing: BrandSpacing.md) {
+            VStack(alignment: side, spacing: BrandSpacing.md) {
                 if let number = note.finish {
                     Button(DailyDebateCopy.finish(number), action: onFinish)
-                        .buttonStyle(FaceOffButtonStyle(.primary, fills: page.width < 600))
+                        .buttonStyle(FaceOffButtonStyle(.primary, fills: fills))
                         .faceOffFocusRing(Capsule())
                         .macDefaultAction()
                         .accessibilityIdentifier("dailyDebate.finishFirst")
                 }
                 if note.canRetry {
                     Button(DailyDebateCopy.tryAgain, action: onRetry)
-                        .buttonStyle(FaceOffButtonStyle(.primary, fills: page.width < 600))
+                        .buttonStyle(FaceOffButtonStyle(.primary, fills: fills))
                         .faceOffFocusRing(Capsule())
                         .macDefaultAction()
                         .accessibilityIdentifier("dailyDebate.retryLoad")
                 }
                 Button(DailyDebateCopy.close, action: onClose)
-                    .buttonStyle(FaceOffButtonStyle(.outline, fills: page.width < 600))
+                    .buttonStyle(FaceOffButtonStyle(.outline, fills: fills))
                     .faceOffFocusRing(Capsule())
             }
+            .frame(maxWidth: settings.isWhite ? WhiteFaceOff.control : nil)
             .padding(.top, BrandSpacing.sm)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(settings.isWhite ? .center : .leading)
+        .frame(maxWidth: .infinity, alignment: settings.isWhite ? .center : .leading)
     }
+
+    private var fills: Bool { settings.isWhite || page.width < 600 }
 }
 
 /// The small line under the bar, before a debate.
 struct IntroLine: View {
     let text: String
+    @FaceOffSettings private var settings
 
     var body: some View {
         Text(text)
-            .debateSmall()
-            .foregroundStyle(FaceOff.ink2)
+            .byLook(settings.isWhite) {
+                $0.font(BrandFont.caption).foregroundStyle(BrandColor.label)
+            } classic: {
+                $0.debateSmall().foregroundStyle(FaceOff.ink2)
+            }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, BrandSpacing.lg)
-            .padding(.top, BrandSpacing.sm)
+            .padding(.top, settings.isWhite ? BrandSpacing.xs : BrandSpacing.sm)
             .padding(.bottom, BrandSpacing.md)
             .frame(maxWidth: .infinity)
     }

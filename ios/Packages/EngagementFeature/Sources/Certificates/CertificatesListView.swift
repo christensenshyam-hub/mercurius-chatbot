@@ -33,9 +33,12 @@ public struct CertificatesListView: View {
                 .accessibilityElement(children: .combine)
             }
             .padding(BrandSpacing.lg)
+            .whitePageColumn()
+            .underWhitePageBar()
         }
         .background(BrandColor.background.ignoresSafeArea())
         .navigationTitle("Certificates")
+        .whitePageBar()
         .sheet(item: $open) { kind in
             CertificateSheet(center: center, kind: kind, onClose: { open = nil })
         }
@@ -52,6 +55,7 @@ struct CertificateRow: View {
     let onOpen: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.brandLook) private var look
 
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.md) {
@@ -80,6 +84,7 @@ struct CertificateRow: View {
                                     Text(CertificateCopy.dateText(date))
                                         .font(BrandFont.caption)
                                         .foregroundStyle(BrandColor.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: look == .white)
                                 }
                             }
                         } icon: {
@@ -108,11 +113,13 @@ struct CertificateRow: View {
                     .accessibilityHint("Add your name, then print or save it")
             }
         }
-        .padding(BrandSpacing.md)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+        .padding(look == .white ? BrandSpacing.lg : BrandSpacing.md)
+        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
             .strokeBorder(BrandColor.border, lineWidth: 1))
     }
+
+    private var radius: CGFloat { look == .white ? BrandRadius.card : BrandRadius.lg }
 
     private var earnedLine: String {
         guard let date else { return "Earned" }
@@ -141,12 +148,21 @@ struct CertificateRow: View {
 /// where things stand.
 public struct CertificatesHubRow: View {
     private let center: CertificateCenter
+    @Environment(\.brandLook) private var look
 
     public init(center: CertificateCenter) {
         self.center = center
     }
 
     public var body: some View {
+        if look == .white {
+            link(radius: BrandRadius.card).buttonStyle(BrandPressStyle())
+        } else {
+            link(radius: BrandRadius.lg).buttonStyle(.plain)
+        }
+    }
+
+    private func link(radius: CGFloat) -> some View {
         NavigationLink {
             CertificatesListView(center: center)
         } label: {
@@ -155,7 +171,7 @@ public struct CertificatesHubRow: View {
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(BrandColor.accentText)
                     .frame(width: 40, height: 40)
-                    .background(BrandColor.accent.opacity(0.12), in: Circle())
+                    .background(BrandColor.accentWash(0.12), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Certificates")
@@ -173,10 +189,12 @@ public struct CertificatesHubRow: View {
                     .accessibilityHidden(true)
             }
             .padding(BrandSpacing.md)
-            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            // On white the row is the page's colour. Clear at night and on the Mac.
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(BrandColor.accentEdge(0), lineWidth: 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityIdentifier("progress.certificates")
     }
 }

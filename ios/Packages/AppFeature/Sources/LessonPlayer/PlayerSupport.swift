@@ -17,23 +17,26 @@ struct PlayerLaunch {
 struct AskMercSheet<Content: View>: View {
     let onClose: () -> Void
     @ViewBuilder let content: () -> Content
+    @Environment(\.brandLook) private var look
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Text("Ask Merc")
-                    .font(BrandFont.subheading)
+                    .brandType(.question, night: BrandFont.subheading)
                     .foregroundStyle(BrandColor.text)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Back to the lesson", action: onClose)
-                    .font(BrandFont.bodyEmphasized)
+                    .brandType(.button, night: BrandFont.bodyEmphasized)
                     .foregroundStyle(BrandColor.accentText)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("player.askMerc.close")
             }
-            .padding(.horizontal, BrandSpacing.lg)
-            .padding(.vertical, BrandSpacing.sm)
+            .padding(.horizontal, look == .white ? BrandSpacing.xl : BrandSpacing.lg)
+            // On white the grabber stands over the title, not on it.
+            .padding(.top, look == .white ? BrandSpacing.lg : BrandSpacing.sm)
+            .padding(.bottom, BrandSpacing.sm)
             content()
         }
         .background(BrandColor.background.ignoresSafeArea())

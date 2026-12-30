@@ -23,8 +23,8 @@ public enum DebateTilePalette {
     /// The glyph ink on every fill: the website's night.
     public static let inkHex: UInt32 = 0x0A1130
 
-    /// A darker edge per tile, so a tile still reads at 3:1 on the Mac's
-    /// light surfaces, where the fills alone are too pale.
+    /// A darker edge per tile, so a tile still reads at 3:1 on a light
+    /// surface (the iPhone's white pages), where the fills alone are too pale.
     public static let greenEdgeHex: UInt32 = 0x15803D
     public static let yellowEdgeHex: UInt32 = 0xA16207
     public static let grayEdgeHex: UInt32 = 0x5B6078
@@ -79,6 +79,18 @@ public enum DebateTilePalette {
         }
     }
 
+    /// An empty slot's dashes. The control edge is under 3:1 on the white
+    /// look's soft cards.
+    static func emptyEdge(_ look: BrandLook) -> BrandToken { look == .white ? .textSecondary : .controlEdge }
+
+    static func emptyEdgeColor(_ look: BrandLook) -> Color {
+        #if os(macOS)
+        BrandColor.controlEdge
+        #else
+        BrandColor.token(emptyEdge(look))
+        #endif
+    }
+
     static func color(_ hex: UInt32) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255,
               green: Double((hex >> 8) & 0xFF) / 255,
@@ -87,14 +99,15 @@ public enum DebateTilePalette {
 }
 
 /// One tile: a rounded square in the tile's fixed colour with its glyph.
-/// `nil` is an empty slot (a round not played yet): a hairline outline.
+/// `nil` is an empty slot (a round not played yet): an outline.
 public struct DebateTileView: View {
     private let kind: DebateTileKind?
     private let size: CGFloat
     private let isEdged: Bool
+    @Environment(\.brandLook) private var look
 
     /// `isEdged`: the darker edge that carries a tile on a light surface. The
-    /// face-off is always dark, and goes without.
+    /// dark face-off goes without; on white every tile has it.
     public init(_ kind: DebateTileKind?, size: CGFloat = 28, isEdged: Bool = true) {
         self.kind = kind
         self.size = size
@@ -106,12 +119,13 @@ public struct DebateTileView: View {
         ZStack {
             if let kind {
                 shape.fill(DebateTilePalette.fill(kind))
-                if isEdged { shape.strokeBorder(DebateTilePalette.edge(kind), lineWidth: max(1, size * 0.05)) }
+                if isEdged || look == .white { shape.strokeBorder(DebateTilePalette.edge(kind), lineWidth: max(1, size * 0.05)) }
                 Image(systemName: DebateTilePalette.symbol(kind))
                     .font(.system(size: size * 0.46, weight: .heavy))
                     .foregroundStyle(DebateTilePalette.ink)
             } else {
-                shape.strokeBorder(BrandColor.border, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                shape.strokeBorder(DebateTilePalette.emptyEdgeColor(look),
+                                   style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
             }
         }
         .frame(width: size, height: size)
