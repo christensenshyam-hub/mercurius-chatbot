@@ -214,9 +214,8 @@ struct NightOnlyAppearanceTests {
         var body: some View { Color.clear.onAppear { read(look) } }
     }
 
-    /// Daily Debate stays dark in the white app, and so do its sheets. A sheet
-    /// shows the window's look however the screen under it is set, so this
-    /// opens a real one.
+    /// A sheet shows the window's look however the screen under it is set, so
+    /// this opens a real one.
     @Test("A sheet over a screen with the other look can have that look too")
     func sheetKeepsTheLook() async throws {
         let other = try #require(BrandLook.allCases.first { $0 != BrandAppearance.look })

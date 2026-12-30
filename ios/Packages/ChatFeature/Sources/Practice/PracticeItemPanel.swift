@@ -585,7 +585,6 @@ public struct PracticeItemPanel: View {
     private func whiteChip(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
             .font(BrandFont.caption.weight(.medium))
-            .lineLimit(1...3)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 7)
             .padding(.horizontal, 14)

@@ -866,6 +866,9 @@ struct FeedbackWords: View {
                     .foregroundStyle(look.ink)
                     .frame(width: iconSize, height: iconSize)
                     .scaleEffect(hasPopped || !dock.isAnimated || reduceMotion ? 1 : 0.6)
+                    // The title says it. A checkmark symbol is also read as
+                    // "selected".
+                    .accessibilityHidden(true)
                 Text(look.title)
                     .brandType(.question)
                     .foregroundStyle(look.titleInk)
@@ -940,7 +943,7 @@ struct FeedbackPanel: View {
             Label {
                 Text(look.title).foregroundStyle(isWhite ? look.titleInk : look.tint)
             } icon: {
-                Image(systemName: look.icon).foregroundStyle(isWhite ? look.ink : look.tint)
+                Image(systemName: look.icon).foregroundStyle(isWhite ? look.ink : look.tint).accessibilityHidden(true)
             }
             .brandType(.question, night: BrandFont.bodyEmphasized)
             ForEach(Self.lines(activity, submission, revealed: revealed), id: \.self) { line in

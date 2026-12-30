@@ -201,7 +201,8 @@ public struct ChatHistoryView: View {
                     } label: {
                         Label("Delete", systemImage: "trash")
                     }
-                    .tint(BrandColor.error)
+                    // White words stand on it: the darker red on white.
+                    .tint(look == .white ? BrandColor.errorText : BrandColor.error)
                 }
                 .listRowBackground(BrandColor.background)
                 .modifier(ChatHistoryRowLine(isFirst: convo.id == conversations.first?.id))

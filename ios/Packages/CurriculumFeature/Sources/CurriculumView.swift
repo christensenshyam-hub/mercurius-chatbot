@@ -114,6 +114,7 @@ public struct CurriculumView<TopBar: View>: View {
                 topBar
                 if tracks.courses.count > 1 { TrackSwitch(tracks: tracks) }
             }
+            .whitePageColumn(WhitePathMetrics.columnWidth)
             // Solid up to the top edge: iOS 26's bar is clear, and the path
             // showed above the pinned row as it scrolled under.
             .background(BrandColor.background, ignoresSafeAreaEdges: .top)
@@ -121,27 +122,12 @@ public struct CurriculumView<TopBar: View>: View {
         // The system colours the title for the path behind the pinned row: a
         // unit's violet banner under it made it white, on the white bar.
         .toolbarColorScheme(look == .white ? .light : nil, for: .navigationBar)
-        .safeAreaInset(edge: .bottom, spacing: 0) { if look == .white { tabBarGround } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if look == .white { WhiteTabBarGround() } }
 #else
         .navigationTitle("Learning Path")
         .navigationSubtitle(Self.macSubtitle(unitId: unitId))
 #endif
     }
-
-    #if os(iOS)
-    /// The page's colour under the glass tab bar, as over the pinned row: a
-    /// violet banner behind the glass took the selected tab's label to 3.5:1.
-    private var tabBarGround: some View {
-        Color.clear
-            .frame(height: 0)
-            .background(BrandColor.background, ignoresSafeAreaEdges: .bottom)
-            .overlay(alignment: .bottom) {
-                LinearGradient(colors: [BrandColor.background.opacity(0), BrandColor.background], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 20)
-            }
-            .allowsHitTesting(false)
-    }
-    #endif
 
     /// The Deep dive's path alone, built exactly as before Basics (the
     /// snapshot test's screen; no store, no switch).

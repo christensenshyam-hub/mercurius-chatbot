@@ -33,9 +33,12 @@ public struct CertificatesListView: View {
                 .accessibilityElement(children: .combine)
             }
             .padding(BrandSpacing.lg)
+            .whitePageColumn()
+            .underWhitePageBar()
         }
         .background(BrandColor.background.ignoresSafeArea())
         .navigationTitle("Certificates")
+        .whitePageBar()
         .sheet(item: $open) { kind in
             CertificateSheet(center: center, kind: kind, onClose: { open = nil })
         }
@@ -81,6 +84,7 @@ struct CertificateRow: View {
                                     Text(CertificateCopy.dateText(date))
                                         .font(BrandFont.caption)
                                         .foregroundStyle(BrandColor.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: look == .white)
                                 }
                             }
                         } icon: {

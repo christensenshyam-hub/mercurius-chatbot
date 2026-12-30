@@ -33,6 +33,7 @@ public struct ChatView: View {
     #endif
     /// A mode's explainer is up, over the chat (`ModeSelectorView`).
     @State private var isExplaining = false
+    @State private var isCameraUp = false
     @State private var isEmptyChatScrolled = false
     /// The host has something over this view (History, Progress).
     private let isCovered: Bool
@@ -519,6 +520,7 @@ public struct ChatView: View {
             // full prompt cut to "Ask Mer…" read as broken.
             compactPlaceholder: "Ask…",
             onFocusChange: composerFocusChanged,
+            onCameraChange: { isCameraUp = $0 },
             // Spec R2 Ask composer: camera, library and text together.
             showsCamera: model.coachEnabled
         )
@@ -528,7 +530,7 @@ public struct ChatView: View {
             .nightPlaceholder(NightModeCopy.chatPlaceholder(messages: model.messages, mode: model.currentMode, host: model.host))
             .macReadableColumn()
         #else
-        return bar
+        return bar.whitePageColumn()
         #endif
     }
 
@@ -661,7 +663,7 @@ public struct ChatView: View {
     }
 
     /// Something has the page, or is over it: he keeps still, and says no hello.
-    private var isMercCovered: Bool { isCovered || activeSheet != nil || isExplaining }
+    private var isMercCovered: Bool { isCovered || activeSheet != nil || isExplaining || isCameraUp }
 
     /// A new thread on the page, with whoever has it already in place.
     private func seatMerc() {
@@ -1511,8 +1513,9 @@ struct MessageListView: View {
                         .id(Self.bottomID)
                         .accessibilityHidden(true)
                 }
-                // The Mac's reading column, centred in a wide window.
+                // The reading column, centred in a wide window.
                 .macReadableColumn()
+                .whitePageColumn()
                 .padding(.vertical, BrandSpacing.md)
                 #if os(macOS)
                 // Clear of the bottom fade below (and, under a lesson's
@@ -2183,8 +2186,7 @@ struct MessageListView: View {
                     .padding(.horizontal, BrandSpacing.md)
                     .background(BrandColor.surfaceElevated, in: Capsule())
                     .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.35), lineWidth: 1))
-                    // No shadow: the iPhone is dark only, and Night casts none
-                    // in dark (SPEC.md §2.6). The stroke carries the edge.
+                    // No shadow: the night look casts none (SPEC.md §2.6). The stroke carries the edge.
                     .tapTarget()
             }
             .buttonStyle(.plain)

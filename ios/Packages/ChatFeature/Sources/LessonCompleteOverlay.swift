@@ -286,6 +286,8 @@ public struct LessonCompleteOverlay: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                // The button says it, with where it goes.
+                .accessibilityHidden(true)
                 .padding(.top, BrandSpacing.xl)
             }
             if parts.hasGame, let practiceGame {
@@ -595,8 +597,7 @@ public struct LessonCompleteOverlay: View {
         )
         .fill(BrandColor.surface)
         .ignoresSafeArea(edges: .bottom)
-        // No shadow: the iPhone is dark only, and Night casts none in dark
-        // (SPEC.md §2.6).
+        // No shadow: the night look casts none (SPEC.md §2.6).
         #endif
     }
 

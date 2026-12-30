@@ -109,6 +109,7 @@ struct GateStepContainer<Content: View, CTA: View>: View {
                                 .measuresGateStep()
                                 .frame(maxWidth: .infinity)
                                 .padding(.horizontal, BrandSpacing.xl)
+                                .whitePageColumn()
                         }
                         // The fade inset takes edgeFadeHeight off the visible height.
                         .frame(maxWidth: .infinity,
@@ -871,6 +872,8 @@ struct DisclosureStep: View {
                         #else
                         .font(BrandFont.bodyEmphasized)
                         .foregroundStyle(BrandColor.accentText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                         #endif
                 }
 
@@ -911,6 +914,7 @@ struct DisclosureStep: View {
                     .font(BrandFont.bodyEmphasized)
                     .foregroundStyle(BrandColor.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("onboarding.notNow")

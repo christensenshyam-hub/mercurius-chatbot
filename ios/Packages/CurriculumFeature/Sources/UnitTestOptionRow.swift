@@ -63,6 +63,7 @@ struct UnitTestOptionRow: View {
 
     #if os(iOS)
     @Environment(\.brandLook) private var look
+    @Environment(\.dynamicTypeSize) private var textSize
     #endif
 
     var body: some View {
@@ -90,7 +91,12 @@ struct UnitTestOptionRow: View {
     private var whiteRow: some View {
         let shape = RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous)
         let (fill, edge, width) = whitePanel
-        return HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.md) {
+        // At the accessibility sizes the letter and the mark take the width
+        // the longest words need: they go over and under them.
+        let isTall = textSize.isAccessibilitySize
+        let layout = isTall ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.xs))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: BrandSpacing.md))
+        return layout {
             Text(state.letter)
                 .brandType(.button)
                 .foregroundStyle(whiteLetter)
@@ -101,7 +107,7 @@ struct UnitTestOptionRow: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            markSlot
+            if !isTall || mark != nil { markSlot }
         }
         .padding(.vertical, 13)
         .padding(.horizontal, BrandSpacing.lg)

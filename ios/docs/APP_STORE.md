@@ -12,7 +12,7 @@ _Last touched: 2.3.0 (build 15) — product interaction (synced lesson progress)
 | Display name | ✅ | `Mercurius` in Info.plist (`CFBundleDisplayName`). |
 | Version / build | ✅ | Driven by `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.yml`. Bump both for each submission. |
 | 1024×1024 App Icon | ✅ | `Mercurius/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png`. Single-size + Xcode auto-derive. |
-| Launch screen | ✅ | `UILaunchScreen` with `UIColorName: LaunchBackground`. |
+| Launch screen | ✅ | `UILaunchScreen: {}` in the Light style: a white screen. `UIColorName: LaunchBackground` was the night look's; the colour is still in the asset catalogue. |
 | Orientation lock | ✅ | Portrait only (`UIInterfaceOrientationPortrait`). |
 | App Transport Security | ✅ | `NSAllowsArbitraryLoads: false` — strict HTTPS only. |
 | Encryption declaration | ✅ | `ITSAppUsesNonExemptEncryption: false` — skips the export-compliance questionnaire each submission. |

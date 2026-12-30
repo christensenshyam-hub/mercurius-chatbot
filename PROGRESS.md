@@ -3161,3 +3161,17 @@ Not verified: a reminder arriving on a phone (only what gets scheduled is tested
 | Pass 5, timing with motion on and off | Third run, same result: first word -32.6 ms, card -39.3 ms, with two runs of one kind 0.7 to 4.7 ms apart. Stays a miss: with motion on, replies come sooner |
 
 Live calls for the whole run: about 692 of 700, about $1.90. The handoff is `docs/r2-fixes/HANDOFF.md`.
+
+## White UI (2026-12-28 to 2026-12-30)
+
+The iPhone and iPad app is white; the Mac app keeps Night Studio. Branch `feat/white-ui`, in
+`~/Developer/merc-white`, on top of `feat/luna-themes-daily-debate` (`e88af178`). Local commits only.
+The plan, what differs from the design and why, and what is left for the founder:
+`docs/white-ui/PLAN.md`. Pictures: `docs/white-ui/shots/`.
+
+| Phase | Status |
+|---|---|
+| 1 to 6: foundation, Ask, handoffs, Learn AI, Arcade, everything else | Done |
+| 7: checks and repairs | Done. Not checked: a real device, VoiceOver by ear, the UI tests in CI |
+
+No snapshot was recorded: 25 need recording once (PLAN.md, section 7).

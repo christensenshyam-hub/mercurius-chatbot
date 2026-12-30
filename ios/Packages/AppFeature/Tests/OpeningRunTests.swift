@@ -63,10 +63,19 @@ struct OpeningRunTests {
     @Test("He comes in from over the page and stands in his place, all of himself, by the time it is still", arguments: screens)
     func merc(_ size: CGSize) {
         let stage = OpeningStage(size: size), first = OpeningFrame(.init(time: Cue.drops), stage), last = OpeningFrame(.init(time: Cue.rests), stage)
-        #expect(stage.middle.y - first.mercRise + OpeningStage.merc / 2 < 0)
+        #expect(stage.middle.y - first.mercRise + stage.merc / 2 < 0)
         #expect(last.mercRise == 0 && last.mercTall == 1)
         let tall = stride(from: Cue.lowest - 0.001, through: 1, by: 0.01).map { OpeningFrame(.init(time: $0), stage).mercTall }
         #expect(abs((tall.min() ?? 0) - 0.88) < 0.002 && (tall.max() ?? 2) < 1.1)
+    }
+
+    @Test("He is as tall as in the design, and whole over the title on every screen", arguments: screens)
+    func height(_ size: CGSize) {
+        let stage = OpeningStage(size: size)
+        // The kit's picture shows about 250 points of him on 390 by 844; his
+        // drawing has clear edges.
+        #expect(stage.merc == min(size.height / 844, 1) * 264)
+        #expect(stage.middle.y - stage.merc / 2 > 0 && stage.middle.y + stage.merc * 0.483 < stage.titleTop)
     }
 
     @Test("From 0.95 s on every frame is the same, however slow the start is")

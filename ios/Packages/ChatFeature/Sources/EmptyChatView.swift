@@ -172,6 +172,7 @@ struct EmptyChatView: View {
                 .padding(.horizontal, BrandSpacing.lg)
                 // The Mac's reading column, centred in a wide window.
                 .macReadableColumn()
+                .whitePageColumn()
                 .frame(maxWidth: .infinity)
                 .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < -1 } action: { onScrolled($0) }
             }

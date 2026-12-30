@@ -91,6 +91,7 @@ public struct StudyView: View {
                 .padding(.vertical, BrandSpacing.md)
                 .frame(maxWidth: 720, alignment: .leading)
                 .frame(maxWidth: .infinity)
+                .underWhitePageBar(heading: StudyCopy.studyTitle)
             }
             .scrollDismissesKeyboard(.interactively)
             #if os(iOS)
@@ -98,6 +99,7 @@ public struct StudyView: View {
             #endif
             .background(BrandColor.background)
             .navigationTitle(StudyCopy.studyTitle)
+            .whitePageBar()
             // Merc's, whatever the chat behind wears (see CurriculumView).
             .brandTheme(.merc)
         }

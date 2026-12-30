@@ -161,14 +161,18 @@ struct OpeningStage: Equatable, Sendable {
     /// All of it, bars included.
     let size: CGSize
 
-    /// Merc's art box, as on the plain launch page.
-    static let merc: CGFloat = 170
+    /// Merc's art box: he stands 250 points tall in it, as the kit draws him
+    /// (01-opening.png), and less on a phone shorter than the kit's.
+    var merc: CGFloat { 264 * min(size.height / 844, 1) }
     /// Between his soles and the title.
     static let gap: CGFloat = 28
 
     /// His middle, and the flood's.
-    var middle: CGPoint { CGPoint(x: size.width / 2, y: size.height * 0.42) }
-    var soles: CGFloat { middle.y + Self.merc * 0.483 }
+    var middle: CGPoint { CGPoint(x: size.width / 2, y: soles - merc * 0.483) }
+    /// Where the kit has them. Higher on a short phone, whose title and tip
+    /// need the last 280 points at the largest ordinary text, and on an iPad
+    /// on its side, where the violet is still pale so near the bottom.
+    var soles: CGFloat { min(size.height * (size.width > size.height ? 0.6 : 0.62), size.height - 280) }
     var titleTop: CGFloat { soles + Self.gap }
 
     /// From the middle to the corner farthest from it.
@@ -228,7 +232,7 @@ struct OpeningFrame: Equatable, Sendable {
         tipOnFlood = shown
 
         let fall = Self.part(t, Cue.drops, Cue.touches)
-        mercRise = (stage.middle.y + OpeningStage.merc) * (1 - fall * (0.6 + 0.4 * fall))
+        mercRise = (stage.middle.y + stage.merc) * (1 - fall * (0.6 + 0.4 * fall))
         let settles = Self.part(t, Cue.lowest, Cue.settled)
         mercTall = t < Cue.lowest
             ? 1.08 - 0.2 * Self.smooth(Self.part(t, Cue.touches, Cue.lowest))

@@ -305,6 +305,9 @@ struct AppShellView: View {
 
     var body: some View {
         tabView
+        #if os(iOS)
+        .underFullScreen(activeLesson != nil || activeUnitTest != nil || showArcade || debateTarget != nil)
+        #endif
         // The selected tab's icon and label, and the text buttons below:
         // Night's readable indigo. The fill indigo drew the selected label
         // at 3.2:1 on its highlight.
@@ -391,6 +394,7 @@ struct AppShellView: View {
                         LessonCurtainView(run: curtain) { self.curtain = nil }.id(curtain.id)
                     }
                 }
+                .underFullScreen(activeGame != nil)
                 .fullScreenCover(item: $activeGame) { game in
                     ArcadeScreen(startingAt: game, sections: .current(progress: progress, tracks: trackStore),
                                  doneLabel: "Done. Back to the lesson.", onDone: { activeGame = nil })

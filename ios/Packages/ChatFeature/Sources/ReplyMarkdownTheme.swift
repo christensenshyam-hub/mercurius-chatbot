@@ -93,6 +93,9 @@ struct ReplyMarkdownStyling: ViewModifier {
                 Text("\(config.itemNumber).")
                     .font(.system(size: scaledSize * 0.9, weight: .bold, design: .playful))
                     .foregroundStyle(BrandColor.accentText)
+                    // The library keeps the column it measured first: after a
+                    // change of text size "1." went onto two lines.
+                    .fixedSize(horizontal: look == .white, vertical: false)
                     .frame(minWidth: 14, alignment: .trailing)
             }
             // Small headings in the rounded (gamified) ramp — replies only

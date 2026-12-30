@@ -26,7 +26,17 @@ public struct MercLimitsCard: View {
     private let onDone: (() -> Void)?
     #if os(iOS)
     @Environment(\.brandLook) private var look
+    @ScaledMetric(relativeTo: .body) private var whiteIcon: CGFloat = 24
     #endif
+
+    /// The symbols grow with the words. At night their column doesn't.
+    private var iconWidth: CGFloat {
+        #if os(iOS)
+        look == .white ? whiteIcon : 24
+        #else
+        24
+        #endif
+    }
 
     public init(host: CastMember = .merc, onDone: (() -> Void)? = nil) {
         self.host = host
@@ -67,7 +77,7 @@ public struct MercLimitsCard: View {
                 HStack(alignment: .top, spacing: BrandSpacing.sm) {
                     Image(systemName: row.symbol)
                         .foregroundStyle(BrandColor.accentText)
-                        .frame(width: 24)
+                        .frame(width: iconWidth)
                         .accessibilityHidden(true)
                     Text(row.text)
                         .foregroundStyle(BrandColor.text)

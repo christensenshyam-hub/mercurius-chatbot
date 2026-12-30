@@ -154,7 +154,7 @@ struct WhiteContrastTests {
     /// behind the glass (measured from the simulator's screenshots; the system
     /// draws the highlight, and the label a shade deeper than the tint, so
     /// neither is a token). The path keeps the page there on purpose
-    /// (`CurriculumView.tabBarGround`): over a unit's violet banner it was
+    /// (`WhiteTabBarGround`): over a unit's violet banner it was
     /// 4A04E1 on B792F2, 3.51:1.
     static let selectedTabs: [(String, label: UInt32, highlight: UInt32)] = [
         ("Merc", 0x6331DE, 0xEBEBEB), ("Merc, over the path", 0x6431DF, 0xECECEC),
@@ -169,6 +169,65 @@ struct WhiteContrastTests {
         }
         // Under Increase Contrast.
         #expect(BrandContrastTests.contrast(Shade(0x330F8B), Shade(0xE6E6E6)) >= 7)
+    }
+
+    /// What the system draws and the app doesn't choose, or glass changes on
+    /// the way: read from the simulator's screenshots on 2026-12-29, normal
+    /// and under Increase Contrast.
+    static let measured: [(String, over: UInt32, under: UInt32, minimum: Double)] = [
+        // The system's, under this app's own 7:1 with Increase Contrast.
+        ("an alert's message", 0x646464, 0xEEEEEE, 4.5), ("an alert's message, Increase Contrast", 0x6D6D6D, 0xF4F4F4, 4.5),
+        ("a tab that isn't chosen", 0x191919, 0xFDFDFD, 7),
+        ("Search chats", 0x737373, 0xFFFFFF, 4.5),
+        ("Close on glass, in Mars's red", 0xCF1F43, 0xFFFFFF, 4.5),
+    ]
+
+    @Test("What the system draws on the white pages reads too")
+    func systemText() {
+        for (name, over, under, minimum) in Self.measured {
+            let ratio = BrandContrastTests.contrast(Shade(over), Shade(under))
+            #expect(ratio >= minimum, "\(name) is \(BrandContrastTests.ratio(ratio)):1")
+        }
+    }
+
+    /// Delete and Withdraw in a system alert are Apple's red on Apple's grey,
+    /// under 4.5:1. The founder chose to keep the system's alert (PLAN.md,
+    /// "Known exceptions"). The word iOS puts under a swiped row's round button
+    /// is its own grey. Written down here so that these stay the only ones, and
+    /// so that a system that mends them is noticed.
+    static let systemExceptionPairs: [(String, over: UInt32, under: UInt32, ratio: Double)] = [
+        ("the alert's red", 0xFF383C, 0xD1D1D1, 2.34), ("the alert's red, Increase Contrast", 0xE9152D, 0xD7D7D7, 3.17),
+        ("the word under a swipe button", 0x8A8A8E, 0xFFFFFF, 3.44),
+    ]
+
+    @Test("The known exceptions, all drawn by the system")
+    func systemExceptions() {
+        for (name, over, under, known) in Self.systemExceptionPairs {
+            let ratio = BrandContrastTests.contrast(Shade(over), Shade(under))
+            #expect(abs(ratio - known) < 0.02, "\(name) is \(BrandContrastTests.ratio(ratio)):1")
+        }
+    }
+
+    @Test("The app's own reds: white words on a swiped row's Delete", arguments: cases)
+    func swipedDelete(_ c: Case) {
+        let ratio = BrandContrastTests.contrast(Shade(0xFFFFFF), c.shade(.errorText))
+        #expect(ratio >= Self.textMinimum(c), "\(BrandContrastTests.ratio(ratio)):1")
+    }
+
+    @Test("A white mark on black glass over any picture: the Arcade's spinner, a photo's cross")
+    func markOverPicture() {
+        // The worst picture is white: half black over it is 808080 (the
+        // cross, 3:1 as an icon), and 55% black 737373 (the spinner).
+        #expect(BrandContrastTests.contrast(Shade(0xFFFFFF), Shade(0x808080)) >= 3)
+        #expect(BrandContrastTests.contrast(Shade(0xFFFFFF), Shade(0x737373)) >= 4.5)
+    }
+
+    @Test("A lesson's progress reads on its track", arguments: cases)
+    func progressBar(_ c: Case) {
+        // Sol's yellow is never a lesson's: he has no steps of his own.
+        guard c.host != .sol else { return }
+        let ratio = c.contrast(.accent, .accentSoft)
+        #expect(ratio >= 3, "\(BrandContrastTests.ratio(ratio)):1")
     }
 
     // MARK: Values

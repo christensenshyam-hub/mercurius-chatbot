@@ -99,7 +99,8 @@ struct DebatePlay: View {
                             .id(Place.form)
                     }
                     if let attempt = model.attempt {
-                        EarlierRounds(attempt: attempt, opener: model.opener, onReport: onReport)
+                        EarlierRounds(attempt: attempt, opener: model.opener,
+                                      landing: settings.isWhite && isLanding ? roundsPlayed : nil, onReport: onReport)
                             .padding(.horizontal, settings.isWhite ? WhiteFaceOff.margin : page.margin)
                             .padding(.vertical, BrandSpacing.lg)
                     }
@@ -385,8 +386,12 @@ struct DebatePlay: View {
     private func form(_ round: Int) -> some View {
         // Nothing more can be written: the box is empty, and off.
         let used = model.inputLocked ? 0 : model.draftLength
+        // The largest text needs the counter's room for its longest word.
+        let layout = settings.isWhite && dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: BrandSpacing.md))
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.md) {
+            layout {
                 Text(DailyDebateCopy.composerLabel(round))
                     .debateSmall(settings.isWhite ? .medium : .semibold)
                     .foregroundStyle(settings.colors.ink)
@@ -448,6 +453,8 @@ struct DebatePlay: View {
                 .accessibilityLabel(DailyDebateCopy.composerLabel(round))
                 .accessibilityHint(DailyDebateCopy.composerHint)
                 .accessibilityIdentifier("dailyDebate.composer")
+                // It keeps the height it had when the text size changes under it.
+                .id(dynamicTypeSize)
                 .background(model.inputLocked ? BrandColor.surfaceElevated : BrandColor.surface, in: field)
                 .overlay {
                     field.strokeBorder(isWriting ? BrandColor.accentText : BrandColor.controlEdge, lineWidth: isWriting ? 1.5 : 1)

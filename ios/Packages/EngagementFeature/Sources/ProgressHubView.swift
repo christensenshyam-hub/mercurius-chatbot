@@ -67,6 +67,7 @@ public struct ProgressHubView: View {
                         showsDailyDebate: showsDailyDebate, onDailyDebateEnabled: onDailyDebateEnabled)
                 }
                 .padding(BrandSpacing.lg)
+                .whitePageColumn()
             }
             .background(BrandColor.background.ignoresSafeArea())
             .navigationTitle("Progress")

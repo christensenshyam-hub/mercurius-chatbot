@@ -154,6 +154,8 @@ struct DebateVerdict: View {
 struct EarlierRounds: View {
     let attempt: DailyDebateAttempt
     let opener: String?
+    /// The round whose tile is still turning over on the board: its row waits.
+    var landing: Int?
     let onReport: DebateReport
     @FaceOffSettings private var settings
 
@@ -172,6 +174,7 @@ struct EarlierRounds: View {
                     .accessibilityAddTraits(.isHeader)
                 ForEach(rounds) { round in
                     EarlierRound(round: round, point: point(before: round), onReport: onReport)
+                        .arrives(round.round == landing ? 0.62 : nil)
                 }
             }
         }

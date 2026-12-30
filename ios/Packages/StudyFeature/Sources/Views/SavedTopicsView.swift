@@ -11,6 +11,7 @@ public struct SavedTopicsView: View {
     @State private var confirmClear = false
     @State private var editing: StudySkill?
     @State private var changeFailed = false
+    @Environment(\.brandLook) private var look
 
     public init(bank: StudyBankModel) {
         self.bank = bank
@@ -46,7 +47,7 @@ public struct SavedTopicsView: View {
                         .whiteFormRow(FormRowPlace(skills.firstIndex(of: skill) ?? 0, of: skills.count))
                         .swipeActions {
                             Button(StudyCopy.removeLabel, role: .destructive) { remove(skill) }
-                                .tint(BrandColor.error)
+                                .tint(look == .white ? BrandColor.errorText : BrandColor.error)
                             Button(StudyCopy.editLabel) { editing = skill }
                         }
                         .contextMenu {
@@ -170,6 +171,7 @@ struct StudyForm<Content: View>: View {
             .listRowSeparatorTint(BrandColor.border)
         }
         .foregroundStyle(BrandColor.text)
+        .whiteFormColumn()
         .scrollContentBackground(.hidden)
         .background(BrandColor.background)
         #else

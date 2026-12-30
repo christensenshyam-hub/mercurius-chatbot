@@ -243,14 +243,15 @@ struct OpeningView: View {
     @ViewBuilder private func merc(_ frame: OpeningFrame, _ stage: OpeningStage) -> some View {
         if frame.mercTime >= OpeningFrame.Cue.drops, frame.shown > 0 {
             // His shadow is on the floor before he is.
-            let near = 1 - min(frame.mercRise / OpeningStage.merc, 1)
+            let floor = stage.merc * 0.59
+            let near = 1 - min(frame.mercRise / stage.merc, 1)
             Ellipse()
-                .fill(RadialGradient(colors: [.black.opacity(0.3), .black.opacity(0)], center: .center, startRadius: 0, endRadius: 0.5 * 100))
-                .frame(width: 100, height: 100)
+                .fill(RadialGradient(colors: [.black.opacity(0.3), .black.opacity(0)], center: .center, startRadius: 0, endRadius: 0.5 * floor))
+                .frame(width: floor, height: floor)
                 .scaleEffect(y: 0.14)
                 .opacity(near * frame.shown)
                 .position(x: stage.middle.x, y: stage.soles)
-            OpeningMerc(size: OpeningStage.merc, time: frame.mercTime, lands: OpeningFrame.Cue.touches,
+            OpeningMerc(size: stage.merc, time: frame.mercTime, lands: OpeningFrame.Cue.touches,
                         waves: run.waves ? OpeningFrame.Cue.waves : nil, tall: frame.mercTall)
                 .opacity(frame.shown)
                 .position(x: stage.middle.x, y: stage.middle.y - frame.mercRise)

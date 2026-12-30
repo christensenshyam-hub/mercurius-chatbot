@@ -134,6 +134,9 @@ public struct LessonPlayerView: View {
                 }
                 .coordinateSpace(.named(Self.pageSpace))
                 .scrollDismissesKeyboard(.interactively)
+                #if os(iOS)
+                .modifier(KeepsTypedAnswerInView { scroll(proxy, to: ShortResponseView.scrollID) })
+                #endif
                 .overlay { PlayerHandoffLayer(handoff: handoff, isShort: true) }
                 .onChange(of: model.step.id) { _, id in stepChanged(to: id, proxy: proxy) }
                 .onChange(of: handoff.keepsOldStep) { _, keeps in
@@ -176,7 +179,7 @@ public struct LessonPlayerView: View {
             if transition.phase == .shown, transition.displayedStepId == model.step.id { shownProgress = done }
         }
         .sheet(isPresented: Bindable(model).showsCrisisSupport) {
-            CrisisSupportView(closeTitle: PlayerCopy.backToLesson) { model.showsCrisisSupport = false }
+            PlayerCrisisPage { model.showsCrisisSupport = false }
         }
         .onAppear { model.sceneBecameActive() }
         .onDisappear { model.sceneBecameInactive() }
@@ -289,6 +292,51 @@ public struct LessonPlayerView: View {
         withAnimation(isCovered ? nil : StepMotion.enter(reduceMotion)) { transition = next }
         withAnimation(StepMotion.enter(reduceMotion)) { shownProgress = model.machine.requiredProgress.done }
     }
+}
+
+#if os(iOS)
+/// The system scrolls to the line being typed, which the lesson's button then
+/// covers: the whole box goes over it, and again as it grows.
+private struct KeepsTypedAnswerInView: ViewModifier {
+    let scroll: () -> Void
+    @State private var room: CGFloat = 0
+    @State private var typed: CGFloat?
+
+    private struct Place: Equatable {
+        let room: CGFloat, typed: CGFloat?
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.typedAnswerRoom, room)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+            .onPreferenceChange(TypedAnswerHeight.self) { height in
+                MainActor.assumeIsolated { typed = height }
+            }
+            .onChange(of: Place(room: room, typed: typed)) { _, place in
+                guard place.typed != nil else { return }
+                // The scroll view learns of its new size after this update.
+                Task { @MainActor in scroll() }
+            }
+    }
+}
+#endif
+
+/// The help lines over a lesson. The page scrolls: at the largest text the
+/// lines and the way back are taller than the screen.
+struct PlayerCrisisPage: View {
+    let onClose: () -> Void
+
+    var body: some View {
+        #if os(iOS)
+        ScrollView { support.padding(BrandSpacing.xl).whitePageColumn() }
+            .background(BrandColor.background.ignoresSafeArea())
+        #else
+        support
+        #endif
+    }
+
+    private var support: some View { CrisisSupportView(closeTitle: PlayerCopy.backToLesson, onClose: onClose) }
 }
 
 /// The step change's timing and distances.

@@ -76,9 +76,11 @@ public struct StudyProgressView: View {
                 .padding(.vertical, BrandSpacing.md)
                 .frame(maxWidth: 720, alignment: .leading)
                 .frame(maxWidth: .infinity)
+                .underWhitePageBar(heading: StudyCopy.progressTitle)
             }
             .background(BrandColor.background)
             .navigationTitle(StudyCopy.progressTitle)
+            .whitePageBar()
             .toolbar {
                 if let barItem {
                     ToolbarItem(placement: .primaryAction) { barItem }

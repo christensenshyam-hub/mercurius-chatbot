@@ -29,6 +29,8 @@ struct ArcadeMenuView: View {
     let choose: (ArcadeGame) -> Void
 
     @State private var hasArrived = false
+    /// Something is under Done.
+    @State private var isScrolled = false
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -45,8 +47,20 @@ struct ArcadeMenuView: View {
                 }
                 .frame(maxWidth: Self.width(isWide: isWide))
                 .frame(maxWidth: .infinity)
+                .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < -BrandSpacing.sm } action: { isScrolled = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
+            // Done stood on the pictures passing under it.
+            .overlay(alignment: .top) {
+                if isScrolled, !textSize.isAccessibilitySize {
+                    BrandColor.background
+                        .frame(height: doneHeight)
+                        .overlay(alignment: .bottom) { BrandColor.border.frame(height: 1) }
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(Motion.fade, value: isScrolled)
             // The least padding there is keeps the cards from running on
             // under the clock.
             .padding(.top, textSize.isAccessibilitySize ? ArcadeFrameLayout.top + doneHeight : ArcadeFrameLayout.top)

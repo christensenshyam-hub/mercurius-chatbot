@@ -649,6 +649,7 @@ struct AppEntryView: View {
             )
             // Before the cover: Daily Debate keeps its own sizes.
             .largerText()
+            .underFullScreen(debateTarget != nil)
             .fullScreenCover(item: $debateTarget) { target in
                 DailyDebateView(center: env.dailyDebate, target: target) { debateTarget = nil }
             }

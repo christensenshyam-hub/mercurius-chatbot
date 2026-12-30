@@ -2,7 +2,7 @@
 
 For the founder and for the engineers who build it. The design is `PROMPT.md` and `SPEC.md` in the kit (`~/Downloads/white-ui-kit`). `CLAUDE.md` wins on builds, tests and generated files. `mercurius-spec-r2.md` wins on behaviour.
 
-**Status.** Phases 1 to 6 are built. The founder said yes to Phase 3 on 2026-12-28, and to the rest that night. Phase 7 is not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's old look is in `shots/debate-rounds-night.jpg` and `shots/debate-score-night.jpg`. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
+**Status.** Phases 1 to 7 are done, on this branch only. The founder said yes to Phase 3 on 2026-12-28, and to the rest that night. What is left is the founder's: see "Only the founder can do" under Phase 7. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's old look is in `shots/debate-rounds-night.jpg` and `shots/debate-score-night.jpg`. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
 
 **Short names.** `DS` = `ios/Packages/DesignSystem/Sources`. `CF`, `AF`, `CU`, `DD`, `EF`, `SF`, `ST`, `LP`, `LI`, `AR` = the `Sources` folders of ChatFeature, AppFeature, CurriculumFeature, DailyDebateFeature, EngagementFeature, SettingsFeature, StudyFeature, LessonPlayer, LessonInteractives and Arcade. HC = Increase Contrast.
 
@@ -366,7 +366,7 @@ There are two lesson screens. The chat lesson is what students get today, and th
 - **Reduce Motion or VoiceOver:** a plain fade both ways.
 - **Sound.** Games opened from the menu have sound at once. A lesson's game is silent until the first tap in it, as before. The menu has no sound buttons; they are on each Pause page.
 - **The night look** keeps the page's own menu, on the whole screen.
-- **Not checked:** `ArcadeUITests` need a run in CI. VoiceOver by ear, sound, and an iPad on its side need a person. `lesson-complete-ipad.jpg` and `lesson-complete-small-iphone.jpg` still show Phase 4's card.
+- **Not checked:** `ArcadeUITests` need a run in CI. VoiceOver by ear, sound, and an iPad on its side need a person.
 
 **One menu, not two.**
 
@@ -399,11 +399,11 @@ There are two lesson screens. The chat lesson is what students get today, and th
 
 **Built.** The opening, Home, Daily Debate, Study, practice, Progress, the quiz sheet, Settings, History, certificates and the safety screens. The pictures are in `shots/`: the kit's own numbers, then `debate-*`, `study-*`, `practice-*`, `progress-*`, `quiz-*`, `settings-*`, `history-*`, `certificate*`, `safety-*`, `home-*` and `opening-*`; `compare-phase6.jpg` sets them beside the kit. No words changed. Different from the text below, or from the kit:
 
-- **Opening.** About 1.2 seconds, not the kit's 3.6. "Mercurius AI", with a tip under it; no rays, sparks or hop, and a smaller Merc. The violet closes into the Merc of the page that comes next. It doesn't play when the app is only resumed.
+- **Opening.** About 1.2 seconds, not the kit's 3.6. "Mercurius AI", with a tip under it; no rays, sparks or hop. Merc is as tall as in the kit (250 points), and less on a phone shorter than the kit's. The violet closes into the Merc of the page that comes next. It doesn't play when the app is only resumed.
 - **Home.** No tab bar, no streak chip and no separate lesson title. The greeting, the week's row and the notices stay. A long greeting keeps its lines while it types; the night look has this too.
 - **Daily Debate.** Each choice has an edge. The tiles keep the app's check, dash and cross. Start is its own step. Both coaching lines, three ways to share, stats, streak and countdown stay. There is no photo button. The board keeps the topic, with a number in each empty tile instead of "Round 3 of 5". "/100" is darker.
 - **A tap on the score page ends its show at once**, on white. Mars still finishes his cheer. The Mac and the night look keep their old timing.
-- **When a round lands**, Mars glides to his new place.
+- **When a round lands**, Mars glides to his new place. Its row under "Earlier rounds" comes with the verdict, after the tile has turned.
 - **The share picture** is unchanged and still dark.
 - **Study.** The review card's buttons are full width. Until the student answers "Save topics for practice?", that card is under the review card, not over it, so the review's buttons are clear of the tab bar. Night keeps the old order. Starter topics are one to a row, with their second line.
 - **Practice.** The result is in the page, not a sheet that slides up, and its button is violet.
@@ -411,7 +411,7 @@ There are two lesson screens. The chat lesson is what students get today, and th
 - **Tabs.** The system's own bar, in the app's colours.
 - **Settings.** At the largest text sizes "New chats" puts its value under its name, in full.
 - **Small iPhone and iPad** pictures are drawn in windows of those sizes, not taken on devices. So are Home's other states, practice, the quiz and most of Settings and History.
-- **Not checked:** VoiceOver by ear, the frame rate on a real phone, iOS 18's tab bar, and the UI tests, which need a run in CI. On iPad the large titles of Study and Progress start further left than the page's column.
+- **Not checked:** VoiceOver by ear, the frame rate on a real phone, iOS 18's tab bar, and the UI tests, which need a run in CI.
 
 **Order:** split Daily Debate's colours, safety screens, launch, tabs, Home, Daily Debate, Study and Progress, then the rest. The opening goes last.
 
@@ -446,6 +446,57 @@ Screens 02 and 26 are therefore built on the real coaching-off Home, which has n
 **Tests:** `FaceOffTests`, `DailyDebateShareTests`, `GateLayoutTests`, `FirstLightTests`, `DebateTileContrastTests` (add the white pages).
 
 ### Phase 7. Check everything
+
+**Done.** Four checkers went over the app: sizes, live use, safety and VoiceOver, then the Mac, the night look and the tests. One engineer checked what they found and fixed it. The rest is listed below.
+
+**Fixed**
+
+- **The help lines in the lesson player** ran off a small screen and off large text, with no margins, on white and at night. They scroll now, with 24 points at the sides. Same words, links, order and button. The other places that show them already scrolled: quiz, Daily Debate, unit test, practice, Study, the Merc asks card, chat, lesson chat and the under-13 stop.
+- **A written answer in the lesson player** stays in view over the keyboard. A long one scrolls inside its box.
+- **iPad.** Ask, the chat, Study, Progress, Learn AI's bar, the saved lists and the first run stand in one column of 720 points (`WhitePageColumn.swift`). On iPadOS 18 and later Study and Progress draw their heading at the top of that column: the big title stood outside it, and the tab bar covers a small one.
+- **Study and Progress** had a grey bar at the top once scrolled. It is white, with a black title.
+- **A mascot under a page that fills the screen** is no longer drawn. Nothing waits for him.
+- **Largest text:** unit test answers, "See the worked explanation", certificate dates, the limits' icons, the debate's counter and the "Explained" tag have the room they need.
+- **VoiceOver:** the message box is one stop, not two. A right answer's result no longer says "selected". Lesson complete says the next lesson once.
+- **Reds of our own:** Delete in History and Remove in Saved topics are the darker red (6.47:1).
+- **"Not now" and "Read the privacy policy"** are 44 points tall. The words are the same.
+- **The opening's Merc** is as tall as in the kit.
+
+**Known exceptions**
+
+- **Delete and Withdraw in a system alert keep Apple's red.** It is 2.34:1 on the alert's grey, and 3.17:1 with Increase Contrast, under the 4.5:1 that PROMPT asks for. The founder chose to keep the system's alert. `WhiteContrastTests` names it with one more that iOS draws by itself: the grey word under a swiped row's round Delete button, 3.44:1. The grey message in a system alert is 4.7:1 with Increase Contrast, under this design's own 7:1. The app can't set either.
+- **`33-ending.png` has no page.** It is the last picture of the kit's walkthrough video. Every other kit screen has its picture in `shots/`.
+- **The system's switch** is 65 by 30 points, as Apple draws it.
+- **"Ask…"** is the box's short prompt at the accessibility sizes, on purpose: the long one is cut to a few letters there.
+
+**Left as it is**
+
+- A slow mode switch in the night look, on the Mac and in the shipped app replaces a chat that shows help lines, and drops typed words. White has the repair. The founder decides about the rest.
+- If the server ends a reply early but cleanly, the app keeps what came and says nothing. That is older than this design.
+- Mars finishes his cheer after a tap ends the score show.
+- On "Your path" the Reminders card can come in a moment after the page.
+- In the certificate sheet the keyboard covers the last few points of the name box's edge. The name shows.
+
+**Not checked**
+
+- A real iPhone or iPad, so not the frame rate either: nobody has tested 60 frames a second.
+- VoiceOver by ear. The order and the names were read from the accessibility tree.
+- The UI tests, the snapshots and the older layout tests written in XCTest. They need a run in CI.
+- iOS 18's tab bar, sound, and the camera, which the simulator doesn't have.
+- A keyboard on a real 375 by 667 phone. That size was drawn in a window.
+- Results and practice in Low Power Mode, on film.
+
+**Only the founder can do**
+
+1. Record the 25 snapshots in section 7, once.
+2. Push the branch and let CI run the UI tests.
+3. Try it on a real iPhone and iPad, with VoiceOver on for one lesson and one debate.
+4. Take new App Store pictures. The ones there are dark.
+5. Decide about the two behaviours under "Left as it is" that are older than this design.
+
+The Mac's window photos are done: about 160 pairs, the original against this branch. Only moving characters, the clock and one page fade differ. Phase 7 came after them. What it changed in the Mac's code was read line by line (`ios-source-diff.py --mac`): each change is off on the Mac, or says something only to VoiceOver. No new Mac photos were taken.
+
+What was asked for:
 
 - **Sizes:** iPhone SE, a standard iPhone, a Pro Max, an iPad both ways.
 - **Settings:** largest text, VoiceOver order, HC, Reduce Motion, keyboard open, offline, app killed in a handoff.
@@ -621,7 +672,7 @@ These use `surface` on `background` with no border. On the dark page the two col
 
 ## 7. Snapshots the founder must re-record
 
-All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 3 adds none to the list. Phase 4 is built: it changes the two Lesson complete pictures and the three Path pictures again, and adds none. Phase 5 is built: it changes none of them and adds none. Phase 6 is built: it changes the four quiz pictures again and adds none.
+All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 3 adds none to the list. Phase 4 is built: it changes the two Lesson complete pictures and the three Path pictures again, and adds none. Phase 5 is built: it changes none of them and adds none. Phase 6 is built: it changes the four quiz pictures again and adds none. Phase 7 is done: it changes none of them on an iPhone's size and adds none.
 
 - Logo (3): `testBrandLogoFullLightMode`, `testBrandLogoFullDarkMode`, `testBrandLogoMark`
 - Merc (1): `testMercAllStates`

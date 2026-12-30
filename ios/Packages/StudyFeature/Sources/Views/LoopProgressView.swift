@@ -64,10 +64,12 @@ public struct LoopProgressView<Extras: View>: View {
                 .padding(.vertical, BrandSpacing.md)
                 .frame(maxWidth: 720, alignment: .leading)
                 .frame(maxWidth: .infinity)
+                .underWhitePageBar(heading: StudyCopy.progressTitle)
             }
             .mercWindow()
             .background(BrandColor.background)
             .navigationTitle(StudyCopy.progressTitle)
+            .whitePageBar()
             // Merc's, whatever the chat behind wears (see CurriculumView).
             .brandTheme(.merc)
         }

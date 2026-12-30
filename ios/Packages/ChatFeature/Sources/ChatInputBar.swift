@@ -54,6 +54,8 @@ struct ChatInputBar: View {
     var maxLines: Int = 5
     /// Told when the field gains or loses focus (the keyboard rises or falls).
     var onFocusChange: ((Bool) -> Void)? = nil
+    /// The camera has the whole screen, or has given it back.
+    var onCameraChange: ((Bool) -> Void)? = nil
     /// Spec R2 Ask composer (iOS): a camera button beside the photo library,
     /// and both stay usable while a reply streams (a photo for the next
     /// question can be picked meanwhile; Send still waits). Off: lessons and
@@ -499,6 +501,10 @@ struct ChatInputBar: View {
         .lineLimit(1...max(1, maxLines))
         .font(BrandFont.body)
         .foregroundStyle(BrandColor.text)
+        // On the field itself: on its box too, VoiceOver stopped twice.
+        .accessibilityLabel("Message")
+        // It keeps the height it had when the text size changes under it.
+        .id(look == .white ? dynamicTypeSize : .large)
     }
 
     /// What the field does, whichever way it is drawn.
@@ -508,9 +514,9 @@ struct ChatInputBar: View {
             .submitLabel(.send)
             // Return sends.
             .onSubmit(triggerSend)
-            .accessibilityLabel("Message")
             .onChange(of: focusTrigger) { _, _ in focused = true }
             .onChange(of: focused) { _, isFocused in onFocusChange?(isFocused) }
+            .onChange(of: showsCameraSheet) { _, isUp in onCameraChange?(isUp) }
     }
 
     /// Send and Stop on white, in free chat and in a lesson.
@@ -689,8 +695,8 @@ struct ChatInputBar: View {
                                 .font(.system(size: 16, weight: .heavy))
                                 .foregroundStyle(BrandColor.onAccent)
                         )
-                        // No glow on the iPhone (dark only; Night casts no
-                        // shadows in dark). The Mac keeps its own.
+                        // No glow on the iPhone: the night look casts no
+                        // shadows. The Mac keeps its own.
                         #if os(macOS)
                         .shadow(color: BrandColor.accent.opacity(0.5), radius: 9, y: 6)
                         #endif

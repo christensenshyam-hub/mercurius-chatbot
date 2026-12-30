@@ -19,7 +19,7 @@ enum NightTheme {
     typealias Quad = NightPalette.Quad
     typealias Shade = NightPalette.Shade
 
-    /// Both apps are dark only: a theme's light values are never drawn.
+    /// The Mac and the night look are dark only: a theme's light values are never drawn.
     private static func night(_ dark: UInt32, _ darkHC: UInt32) -> Quad {
         Quad(light: dark, dark: dark, lightHC: darkHC, darkHC: darkHC)
     }

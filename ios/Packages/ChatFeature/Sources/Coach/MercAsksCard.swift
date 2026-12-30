@@ -149,6 +149,7 @@ struct MercAsksCard: View {
 
     @State private var typed = ""
     @Environment(\.brandLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var fieldFocused: Bool
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 18
 
@@ -429,14 +430,16 @@ struct MercAsksCard: View {
 
     private func closedSummary(_ face: CoachCardFace) -> some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            // At the accessibility sizes how it ended broke in the middle of a
+            // word beside the heading.
+            let isTall = isWhite && dynamicTypeSize.isAccessibilitySize
             HStack(spacing: BrandSpacing.sm) {
                 mercIcon
                 eyebrow(Self.closedHeading, color: BrandColor.textSecondary)
                 Spacer(minLength: 0)
-                Label(note(face), systemImage: (face.ending ?? .done).symbol)
-                    .font(BrandFont.caption)
-                    .foregroundStyle(BrandColor.textSecondary)
+                if !isTall { endingLabel(face) }
             }
+            if isTall { endingLabel(face) }
             Text(InlineMarkdown.attributed(card.card?.prompt ?? ""))
                 .font(questionFont)
                 .foregroundStyle(BrandColor.text)
@@ -444,6 +447,12 @@ struct MercAsksCard: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Merc asked: \(InlineMarkdown.spoken(card.card?.prompt ?? "")). \(note(face)).")
+    }
+
+    private func endingLabel(_ face: CoachCardFace) -> some View {
+        Label(note(face), systemImage: (face.ending ?? .done).symbol)
+            .font(BrandFont.caption)
+            .foregroundStyle(BrandColor.textSecondary)
     }
 
     private func note(_ face: CoachCardFace) -> String { (face.ending ?? .done).note }

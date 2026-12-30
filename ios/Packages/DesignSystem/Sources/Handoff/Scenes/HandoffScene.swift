@@ -91,7 +91,6 @@ struct HandoffLeap: Equatable, Sendable {
     private typealias C = HandoffCurve
 
     func air(_ t: Double) -> Double { C.part(t, leaves, lands) }
-    func isInAir(_ t: Double) -> Bool { t > leaves && t < lands }
 
     /// `figure` at `a` before, at `b` after.
     func move(_ figure: inout HandoffFrame.Figure, _ t: Double, from a: HandoffFrame.Figure, to b: HandoffFrame.Figure, on stage: HandoffStage) {
