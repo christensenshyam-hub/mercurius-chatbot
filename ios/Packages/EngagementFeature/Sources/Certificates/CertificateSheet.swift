@@ -111,8 +111,8 @@ public struct CertificateSheet: View {
                             .padding(.vertical, BrandSpacing.sm)
                             .frame(minHeight: 48)
                             .background(BrandColor.surface,
-                                        in: RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md, style: .continuous)
+                                        in: RoundedRectangle(cornerRadius: fieldRadius, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: fieldRadius, style: .continuous)
                                 .strokeBorder(BrandColor.controlEdge, lineWidth: 1))
                             .accessibilityLabel(CertificateSheetCopy.nameLabel)
                             .accessibilityIdentifier("certificate.name")
@@ -152,6 +152,8 @@ public struct CertificateSheet: View {
         .largerText()
         .tint(BrandAppearance.tint)
     }
+
+    private var fieldRadius: CGFloat { look == .white ? BrandRadius.answer : BrandRadius.md }
 
     private var privacyNote: some View {
         HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.xs) {

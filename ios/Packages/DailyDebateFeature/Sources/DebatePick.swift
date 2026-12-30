@@ -20,8 +20,33 @@ struct DebatePick: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FaceOffSettings private var settings
     @FocusState private var hasKeys: Bool
+    #if os(iOS)
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    /// White: a tap has ended the page's way in.
+    @State private var hasEntered = false
+    #endif
 
     var body: some View {
+        layout
+            .haptic(.selection, trigger: picked) { _, new in new != nil }
+            .onChange(of: model.isStarting) { _, starting in
+                if !starting, let trouble { AccessibilityNotification.Announcement(trouble).post() }
+            }
+            .onChange(of: picked) { _, side in
+                if let side { AccessibilityNotification.Announcement(DailyDebateCopy.sidePicked(side)).post() }
+            }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
+        #if os(iOS)
+        if settings.isWhite { whiteLayout } else { classicLayout }
+        #else
+        classicLayout
+        #endif
+    }
+
+    private var classicLayout: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 IntroLine(text: DailyDebateCopy.introLine(model.puzzle))
@@ -42,23 +67,20 @@ struct DebatePick: View {
                     .padding(.vertical, page.isWide ? BrandSpacing.lg : BrandSpacing.md)
             }
         }
-        .haptic(.selection, trigger: picked) { _, new in new != nil }
-        .onChange(of: model.isStarting) { _, starting in
-            if !starting, let trouble { AccessibilityNotification.Announcement(trouble).post() }
-        }
-        .onChange(of: picked) { _, side in
-            if let side { AccessibilityNotification.Announcement(DailyDebateCopy.sidePicked(side)).post() }
-        }
     }
 
     private var canPick: Bool { !model.isStarting && !isSideLocked }
 
     // MARK: - The topic
 
+    private var eyebrow: String {
+        model.puzzle.map { $0.rematch ? DailyDebateCopy.rematchEyebrow(of: $0.rematchOf) : DailyDebateCopy.topicEyebrow }
+            ?? DailyDebateCopy.topicEyebrow
+    }
+
     private var topic: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(model.puzzle.map { $0.rematch ? DailyDebateCopy.rematchEyebrow(of: $0.rematchOf) : DailyDebateCopy.topicEyebrow }
-                ?? DailyDebateCopy.topicEyebrow)
+            Text(eyebrow)
                 .debateEyebrow()
                 .foregroundStyle(FaceOff.ink3)
                 .padding(.bottom, BrandSpacing.sm)
@@ -178,6 +200,207 @@ struct DebatePick: View {
         }
     }
 }
+
+#if os(iOS)
+// MARK: - On white
+
+private extension DebatePick {
+    /// When each part comes in. A tap, a pick or a failed start ends it, and
+    /// nothing to press comes later than 0.26 s.
+    func arrival(_ after: Double) -> Double? {
+        let plays = !hasEntered && picked == nil && trouble == nil && !settings.reduceMotion && !voiceOver
+        return plays ? after : nil
+    }
+
+    var showsMars: Bool {
+        !dynamicTypeSize.isAccessibilitySize && !(earlier != nil && page.height < 650)
+    }
+
+    /// Mars, the motion under him, two choices, and Start.
+    var whiteLayout: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    IntroLine(text: DailyDebateCopy.introLine(model.puzzle))
+                    if let earlier { whiteBand(earlier) }
+                    if showsMars {
+                        WhiteMars(beat: picked == nil ? nil : .cross, visible: WhiteFaceOff.pickMars(page))
+                            .arrives(arrival(0), y: 30, animation: .spring(response: 0.45, dampingFraction: 0.6))
+                    }
+                    whiteTopic
+                    WhiteSides(picked: $picked, isEnabled: canPick, arrival: arrival)
+                        .whiteControl()
+                    whiteGo
+                        .whiteControl()
+                        .padding(.top, BrandSpacing.lg)
+                        .arrives(arrival(0.26))
+                        .id(Place.go)
+                }
+                .padding(.horizontal, WhiteFaceOff.margin)
+                .padding(.bottom, BrandSpacing.xl)
+                .whiteColumn()
+            }
+            .simultaneousGesture(TapGesture().onEnded { hasEntered = true })
+            // On a small phone Start is under the fold.
+            .onChange(of: picked) { old, new in
+                guard old == nil, new != nil else { return }
+                withAnimation(settings.animation(.easeOut(duration: 0.25))) { proxy.scrollTo(Place.go, anchor: .bottom) }
+            }
+        }
+    }
+
+    enum Place { case go }
+
+    var whiteTopic: some View {
+        VStack(spacing: 0) {
+            Text(eyebrow)
+                .whiteEyebrow()
+                .padding(.top, BrandSpacing.lg)
+                .padding(.bottom, BrandSpacing.sm)
+                .arrives(arrival(0.08))
+            Balanced { Text(model.puzzle?.title ?? "").brandType(.lessonTitle).fontWeight(.medium) }
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .arrives(arrival(0.08))
+            if let teaser = model.puzzle?.teaser {
+                Text(teaser)
+                    .font(.callout)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, BrandSpacing.md)
+                    .arrives(arrival(0.13))
+            }
+            Text(DailyDebateCopy.pickSidePrompt)
+                .font(.body.weight(.medium))
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, BrandSpacing.lg)
+                .padding(.bottom, BrandSpacing.md)
+                .accessibilityAddTraits(.isHeader)
+                .arrives(arrival(0.17))
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    func whiteBand(_ earlier: DailyDebateOpenAttempt) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.md) {
+            Text(DailyDebateCopy.unfinished(earlier.puzzleNumber, title: earlier.title))
+                .font(.body)
+                .foregroundStyle(BrandColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(DailyDebateCopy.finish(earlier.puzzleNumber), action: onFinish)
+                .buttonStyle(FaceOffButtonStyle(.outline, fills: false))
+                .disabled(model.isStarting)
+                .accessibilityIdentifier("dailyDebate.finishFirst")
+            Text(DailyDebateCopy.startingClosesIt)
+                .whiteSmall()
+                .foregroundStyle(BrandColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(BrandSpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .quietCard()
+        .padding(.top, BrandSpacing.xs)
+        .padding(.bottom, BrandSpacing.lg)
+    }
+
+    var whiteGo: some View {
+        VStack(spacing: BrandSpacing.md) {
+            Text(DailyDebateCopy.pickSideDetail)
+            // No grayed-out button: until a side is picked its place is kept,
+            // empty.
+            ZStack {
+                Color.clear.frame(height: BrandSize.mainButton)
+                if picked != nil {
+                    Button(DailyDebateCopy.start, action: onStart)
+                        .buttonStyle(FaceOffButtonStyle(.primary))
+                        .disabled(model.isStarting)
+                        .arrives(settings.reduceMotion ? nil : 0, y: 0, scale: 0.9)
+                        .accessibilityIdentifier("dailyDebate.start")
+                }
+            }
+            if let picked {
+                Text(model.isStarting ? DailyDebateCopy.starting : trouble ?? DailyDebateCopy.sidePicked(picked))
+            }
+        }
+        .whiteSmall()
+        .foregroundStyle(BrandColor.textSecondary)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// For and Against, one beside the other; one over the other at the largest
+/// text sizes.
+private struct WhiteSides: View {
+    @Binding var picked: DailyDebateSide?
+    let isEnabled: Bool
+    let arrival: (Double) -> Double?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: BrandSpacing.md)) : AnyLayout(HStackLayout(spacing: BrandSpacing.md))
+        layout {
+            ForEach(DailyDebateSide.allCases, id: \.self) { side in
+                Button { picked = side } label: { WhiteSide(side: side, isPicked: picked == side) }
+                    .buttonStyle(BrandPressStyle())
+                    .disabled(!isEnabled)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(DailyDebateCopy.sideButton(side)). \(DailyDebateCopy.sideMeaning(side)).")
+                    .accessibilityHint(DailyDebateCopy.sideHint(side))
+                    .accessibilityAddTraits(picked == side ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { if isEnabled { picked = side } }
+                    .accessibilityIdentifier("dailyDebate.side.\(side.rawValue)")
+                    .arrives(arrival(side == .for ? 0.2 : 0.26))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One choice. Picked it is filled, with a check beside "You": never by its
+/// colour alone.
+struct WhiteSide: View {
+    let side: DailyDebateSide
+    let isPicked: Bool
+
+    @FaceOffSettings private var settings
+    /// The third line's height and its gap.
+    @ScaledMetric(relativeTo: .subheadline) private var mark: CGFloat = 22
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        VStack(spacing: BrandSpacing.xs) {
+            Text(DailyDebateCopy.sideButton(side))
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(isPicked ? BrandColor.onAccent : BrandColor.accentText)
+            Text(DailyDebateCopy.sideMeaning(side))
+                .whiteSmall()
+                .foregroundStyle(isPicked ? BrandColor.onAccent : BrandColor.textSecondary)
+            // Its room is kept, so nothing jumps.
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                Text(DailyDebateCopy.youSpeaker)
+            }
+            .whiteSmall(.semibold)
+            .foregroundStyle(BrandColor.onAccent)
+            .opacity(isPicked ? 1 : 0)
+        }
+        .multilineTextAlignment(.center)
+        // Without the mark the two lines are in the middle.
+        .offset(y: isPicked ? 0 : mark / 2)
+        .animation(settings.animation(.easeOut(duration: Motion.Duration.fast)), value: isPicked)
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 96, maxHeight: .infinity)
+        .background(isPicked ? BrandColor.accent : BrandColor.accentSoft, in: shape)
+        .overlay(shape.strokeBorder(isPicked ? BrandColor.accentButtonEdge : BrandColor.accentText, lineWidth: 1))
+        .contentShape(shape)
+    }
+}
+#endif
 
 /// A half keeps its colours while the debate starts.
 private struct SideStyle: ButtonStyle {

@@ -78,9 +78,8 @@ struct DeviceOnlyResetSheet: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     // Bordered, so the label is red text (`errorText`, AA in
-                    // both themes) rather than white on a light red fill.
-                    .buttonStyle(.bordered)
-                    .tint(BrandColor.errorText)
+                    // both looks) rather than white on a light red fill.
+                    .tintedBordered(BrandColor.errorText, on: BrandColor.errorSoft)
                     .accessibilityIdentifier("settings.deviceReset.confirm")
                 }
                 .padding(BrandSpacing.xl)

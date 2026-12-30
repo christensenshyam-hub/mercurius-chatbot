@@ -1,4 +1,5 @@
 import SwiftUI
+import DesignSystem
 import NetworkingKit
 
 // "Report response" in Daily Debate (App Store Guideline 1.2): the same menu,
@@ -80,12 +81,14 @@ extension View {
 
     /// Says what happened to a report, once the server has answered.
     func reportOutcomeAlert(_ outcome: DailyDebateReportOutcome?, isPresented: Binding<Bool>) -> some View {
-        alert(outcome == .sent ? DailyDebateCopy.reported : DailyDebateCopy.reportNotSent, isPresented: isPresented) {
-            Button(DailyDebateCopy.ok, role: .cancel) {}
-        } message: {
-            switch outcome {
-            case .failed(let why): Text(why)
-            case .sent, nil: Text(DailyDebateCopy.reportThanks)
+        self.brandPrompts {
+            $0.alert(outcome == .sent ? DailyDebateCopy.reported : DailyDebateCopy.reportNotSent, isPresented: isPresented) {
+                Button(DailyDebateCopy.ok, role: .cancel) {}
+            } message: {
+                switch outcome {
+                case .failed(let why): Text(why)
+                case .sent, nil: Text(DailyDebateCopy.reportThanks)
+                }
             }
         }
     }

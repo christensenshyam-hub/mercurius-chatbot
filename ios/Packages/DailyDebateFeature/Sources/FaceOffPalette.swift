@@ -138,10 +138,23 @@ struct FaceOffButtonStyle: ButtonStyle {
     }
 
     @Environment(\.isEnabled) private var isEnabled
+    @FaceOffSettings private var settings
 
     func makeBody(configuration: Configuration) -> some View {
+        #if os(iOS)
+        if settings.isWhite {
+            WhiteFaceOffButton(isPrimary: look == .primary, fills: fills, configuration: configuration)
+        } else {
+            face(configuration)
+        }
+        #else
+        face(configuration)
+        #endif
+    }
+
+    private func face(_ configuration: Configuration) -> some View {
         let isPrimary = look == .primary
-        configuration.label
+        return configuration.label
             .debateText(17, .semibold)
             .multilineTextAlignment(.center)
             .foregroundStyle(isPrimary ? .white : FaceOff.ink)
@@ -226,37 +239,65 @@ private struct Arrives: ViewModifier {
     var x: CGFloat = 0
     var y: CGFloat = 10
     var scale: CGFloat = 1
+    var animation = Animation.easeOut(duration: 0.3)
     @State private var isHere = false
+    @FaceOffSettings private var settings
 
     func body(content: Content) -> some View {
-        let isShown = after == nil || isHere
         content
-            .opacity(isShown ? 1 : 0)
-            .scaleEffect(isShown ? 1 : scale)
-            .offset(x: isShown ? 0 : x, y: isShown ? 0 : y)
+            .modifier(Arrival(share: after == nil || isHere ? 1 : 0, isOver: settings.isWhite && after == nil,
+                              x: x, y: y, scale: scale))
             .onAppear { arrive() }
             .onChange(of: after == nil) { arrive() }
     }
 
     private func arrive() {
         guard let after, !isHere else { return }
-        withAnimation(.easeOut(duration: 0.3).delay(after)) { isHere = true }
+        withAnimation(animation.delay(after)) { isHere = true }
+    }
+}
+
+/// How far in it is. An animation on its way runs on to its end, whatever its
+/// value is set to since, so a tap ends it with `isOver`. (The Mac and the
+/// night look let it run on, as they always have.)
+private struct Arrival: ViewModifier, Animatable {
+    var share: Double
+    let isOver: Bool
+    let x: CGFloat
+    let y: CGFloat
+    let scale: CGFloat
+
+    nonisolated var animatableData: Double {
+        get { share }
+        set { share = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let share = isOver ? 1 : share
+        content
+            .opacity(share)
+            .scaleEffect(scale + (1 - scale) * share)
+            .offset(x: x * (1 - share), y: y * (1 - share))
     }
 }
 
 extension View {
-    func arrives(_ after: Double?, x: CGFloat = 0, y: CGFloat = 10, scale: CGFloat = 1) -> some View {
-        modifier(Arrives(after: after, x: x, y: y, scale: scale))
+    func arrives(_ after: Double?, x: CGFloat = 0, y: CGFloat = 10, scale: CGFloat = 1,
+                 animation: Animation = .easeOut(duration: 0.3)) -> some View {
+        modifier(Arrives(after: after, x: x, y: y, scale: scale, animation: animation))
     }
 }
 
-/// The system's settings the game follows, on both apps.
+/// The system's settings the game follows, and the look it has, on both apps.
 @propertyWrapper
 struct FaceOffSettings: DynamicProperty {
     struct Values {
         let increasedContrast: Bool
         let reduceMotion: Bool
+        /// The white look: never on the Mac.
+        var isWhite = false
 
+        var colors: FaceOffColors { isWhite ? .white : .night(increasedContrast: increasedContrast) }
         var ringWidth: CGFloat { increasedContrast ? 3 : 2 }
         /// `animation`, or none under Reduce Motion.
         func animation(_ animation: Animation) -> Animation? { reduceMotion ? nil : animation }
@@ -270,6 +311,9 @@ struct FaceOffSettings: DynamicProperty {
     #else
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var wrappedValue: Values { Values(increasedContrast: contrast == .increased, reduceMotion: reduceMotion) }
+    @Environment(\.brandLook) private var look
+    var wrappedValue: Values {
+        Values(increasedContrast: contrast == .increased, reduceMotion: reduceMotion, isWhite: look == .white)
+    }
     #endif
 }

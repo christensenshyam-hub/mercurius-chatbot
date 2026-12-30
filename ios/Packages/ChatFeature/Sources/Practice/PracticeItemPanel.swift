@@ -46,6 +46,14 @@ public struct PracticeItemPanel: View {
     /// the answer is in. Not in a Study session or a test.
     var perches = false
     @FocusState private var answerFocused: Bool
+    @FocusState private var feedbackFocused: Bool
+    /// The item that was on this screen before it had its verdict, which then
+    /// comes up. A graded one opened again is simply there.
+    @State private var awaitsVerdict: String?
+    /// White's icon, which grows with the text.
+    @ScaledMetric(relativeTo: .title3) private var verdictIcon: CGFloat = 28
+
+    private var isWhite: Bool { look == .white }
 
     public init(state: PracticeItemState, notice: String?, driver: any PracticeItemDriving,
                 collectsOnly: Bool = false, submitLabel: String = PracticeView.submitLabel,
@@ -82,12 +90,14 @@ public struct PracticeItemPanel: View {
             if state.isBeingChecked { checkingRow }
             if let result = state.result {
                 verdictCard(state, result: result)
+                    .modifier(VerdictArrival(isNew: awaitsVerdict == state.item.itemId))
                     .practicePart(.verdict)
             }
         }
         // A draft belongs to its item's question: the next item starts empty.
-        .onChange(of: state.item.itemId) { _, _ in
+        .onChange(of: state.item.itemId) { _, item in
             feedbackTyped = ""
+            awaitsVerdict = state.result == nil ? item : nil
             if perches, state.result == nil { merc.send(.yourTurnOpened) }
         }
         .mercStage(merc)
@@ -100,6 +110,7 @@ public struct PracticeItemPanel: View {
             merc.perform(.performing(.general, showsHint: clue), isNew: old == clue)
         }
         .onAppear {
+            awaitsVerdict = state.result == nil ? state.item.itemId : nil
             if state.isBeingChecked { merc.send(.auditStarted) }
             if perches, state.result == nil { merc.send(.yourTurnOpened) }
         }
@@ -132,14 +143,15 @@ public struct PracticeItemPanel: View {
     // MARK: - The item
 
     private func itemCard(_ state: PracticeItemState) -> some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.md) {
+        VStack(alignment: .leading, spacing: isWhite ? 10 : BrandSpacing.md) {
             Text(InlineMarkdown.attributed(state.item.question))
-                .font(BrandFont.bodyEmphasized)
+                .brandType(.question, night: BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(InlineMarkdown.spoken(state.item.question))
                 // What the check is about.
                 .mercSpot(.numbers, when: state.isBeingChecked)
+                .padding(.bottom, isWhite ? 10 : 0)
 
             switch state.item.responseType {
             case .singleChoice:
@@ -177,13 +189,7 @@ public struct PracticeItemPanel: View {
                 }
             }
         }
-        .padding(BrandSpacing.lg)
-        .background(BrandColor.surface)
-        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.lg))
-        .overlay(
-            RoundedRectangle(cornerRadius: BrandRadius.lg)
-                .stroke(BrandColor.border, lineWidth: 1)
-        )
+        .modifier(ItemSurface(isPerch: perches))
     }
 
     private func unclearMessage(_ state: PracticeItemState) -> String? {
@@ -217,50 +223,46 @@ public struct PracticeItemPanel: View {
         return Button {
             driver.select(choiceId: choice.id)
         } label: {
-            HStack(alignment: .top, spacing: BrandSpacing.sm) {
-                Text(ChatAnnouncement.letter(index))
-                    .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(BrandColor.accentText)
-                    .accessibilityHidden(true)
-                Text(InlineMarkdown.attributed(choice.label))
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if let mark {
-                    Image(systemName: mark.1)
-                        .foregroundStyle(picked ? BrandColor.accentText : BrandColor.textSecondary)
+            if isWhite {
+                WhiteAnswerRow(letter: ChatAnnouncement.letter(index), label: choice.label, isPicked: picked,
+                               isWrong: picked && graded?.outcome == .incorrect, mark: mark?.1, isOpen: enabled)
+            } else {
+                HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                    Text(ChatAnnouncement.letter(index))
+                        .font(BrandFont.bodyEmphasized)
+                        .foregroundStyle(BrandColor.accentText)
                         .accessibilityHidden(true)
+                    Text(InlineMarkdown.attributed(choice.label))
+                        .font(BrandFont.body)
+                        .foregroundStyle(BrandColor.text)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if let mark {
+                        Image(systemName: mark.1)
+                            .foregroundStyle(picked ? BrandColor.accentText : BrandColor.textSecondary)
+                            .accessibilityHidden(true)
+                    }
                 }
+                .padding(.vertical, 10)
+                .padding(.horizontal, BrandSpacing.sm)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(BrandColor.surfaceElevated)
+                .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.sm)
+                        .stroke(picked ? BrandColor.accent : (enabled ? BrandColor.controlEdge : BrandColor.border),
+                                lineWidth: picked ? 2 : 1)
+                )
+                .contentShape(Rectangle())
+                .macHoverHighlight(cornerRadius: BrandRadius.sm, isEnabled: enabled)
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, BrandSpacing.sm)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(controlFill)
-            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .stroke(picked ? BrandColor.accent : (enabled ? BrandColor.controlEdge : BrandColor.border),
-                            lineWidth: picked ? 2 : 1)
-            )
-            .contentShape(Rectangle())
-            .macHoverHighlight(cornerRadius: BrandRadius.sm, isEnabled: enabled)
         }
-        .answerRowStyle(on: look)
+        .pressStyle(on: look)
         .disabled(!enabled)
         .accessibilityLabel("\(ChatAnnouncement.letter(index)), \(InlineMarkdown.spoken(choice.label))")
         .accessibilityValue(mark?.0 ?? "")
         .accessibilityAddTraits(picked ? .isSelected : [])
-    }
-
-    /// Under an answer row and the answer field: white with an edge on white,
-    /// where a grey fill reads as switched off.
-    private var controlFill: Color { look == .white ? BrandColor.surface : BrandColor.surfaceElevated }
-
-    /// Half-faded grey washes out on white.
-    private var sendOffColor: Color {
-        look == .white ? BrandColor.controlEdge : BrandColor.textSecondary.opacity(0.5)
     }
 
     private func numericField(_ state: PracticeItemState) -> some View {
@@ -282,13 +284,8 @@ public struct PracticeItemPanel: View {
             .submitLabel(.done)
             .onSubmit { if !collectsOnly { Task { await driver.submit() } } }
             .disabled(!state.acceptsAnswer || state.stage == .grading)
-            .padding(.vertical, 10)
-            .padding(.horizontal, BrandSpacing.sm)
-            .background(controlFill, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.sm)
-                    .stroke(answerFocused ? BrandColor.accent : BrandColor.controlEdge, lineWidth: 1)
-            )
+            .modifier(AnswerFieldSurface(isFocused: answerFocused, nightFill: BrandColor.surfaceElevated,
+                                         nightFocus: BrandColor.accent, nightPadding: 10) { answerFocused = true })
             .accessibilityLabel(state.item.unit.map { "Your answer, in \(NotationText.spoken($0))" } ?? "Your answer")
             if let unit = state.item.unit {
                 Text(NotationText.display(unit))
@@ -301,13 +298,12 @@ public struct PracticeItemPanel: View {
 
     private func verdictCard(_ state: PracticeItemState, result: PracticeGradeResult) -> some View {
         let correct = result.outcome == .correct
-        return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+        return VStack(alignment: .leading, spacing: isWhite ? BrandSpacing.md : BrandSpacing.sm) {
             HStack(spacing: BrandSpacing.sm) {
                 mercSlot(MercStageSize.verdict(isCorrect: correct))
-                Label(correct ? PracticeView.correctVerdict : PracticeView.missVerdict,
-                      systemImage: correct ? "checkmark.circle.fill" : "arrow.uturn.backward.circle")
-                    .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(correct ? BrandColor.successText : BrandColor.text)
+                verdictTitle(correct ? PracticeView.correctVerdict : PracticeView.missVerdict,
+                             systemImage: correct ? "checkmark.circle.fill" : "arrow.uturn.backward.circle",
+                             isCorrect: correct)
                     .accessibilityAddTraits(.isHeader)
             }
             if correct {
@@ -332,13 +328,28 @@ public struct PracticeItemPanel: View {
                 explanationBlock(state)
             }
         }
-        .padding(BrandSpacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.accentWash(0.08), in: RoundedRectangle(cornerRadius: BrandRadius.lg))
-        .overlay(
-            RoundedRectangle(cornerRadius: BrandRadius.lg)
-                .strokeBorder(BrandColor.accentEdge(0.35, isControl: false), lineWidth: 1)
-        )
+        .modifier(VerdictSurface(isCorrect: correct))
+    }
+
+    @ViewBuilder
+    private func verdictTitle(_ title: String, systemImage: String, isCorrect: Bool) -> some View {
+        if isWhite {
+            Label {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(isCorrect ? BrandColor.successText : BrandColor.text)
+            } icon: {
+                Image(systemName: systemImage)
+                    .font(.system(size: verdictIcon * 0.84, weight: .medium))
+                    .foregroundStyle(isCorrect ? BrandColor.successText : BrandColor.textSecondary)
+                    .frame(width: verdictIcon, height: verdictIcon)
+            }
+            .labelStyle(.titleAndIcon)
+        } else {
+            Label(title, systemImage: systemImage)
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(isCorrect ? BrandColor.successText : BrandColor.text)
+        }
     }
 
     /// The one targeted question after a miss, and its short exchange.
@@ -392,16 +403,25 @@ public struct PracticeItemPanel: View {
                                   question: String) -> some View {
         let interactive = feedback.pendingReply == nil && !state.feedbackInFlight
         let isClue = RequestedClue.shows(in: state)
+        let canSend = interactive && !feedbackTyped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: BrandSpacing.sm) {
             HStack(spacing: BrandSpacing.sm) {
                 CastBadge(isClue ? .sol : .merc, size: 20)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
-                Text((isClue ? CastMember.sol.name : MercAsksCard.heading).uppercased())
-                    .font(BrandFont.caption.weight(.heavy))
-                    .tracking(1.1)
-                    .foregroundStyle(BrandColor.accentText)
-                    .accessibilityHidden(true)
+                let name = isClue ? CastMember.sol.name : MercAsksCard.heading
+                Group {
+                    if isWhite {
+                        Text(name).brandType(.hostName)
+                            .foregroundStyle(isClue ? CastMember.sol.nameColor : BrandColor.accentText)
+                    } else {
+                        Text(name.uppercased())
+                            .font(BrandFont.caption.weight(.heavy))
+                            .tracking(1.1)
+                            .foregroundStyle(BrandColor.accentText)
+                    }
+                }
+                .accessibilityHidden(true)
             }
             Text(InlineMarkdown.attributed(question))
                 .font(BrandFont.bodyEmphasized)
@@ -413,27 +433,31 @@ public struct PracticeItemPanel: View {
                 Button {
                     Task { await driver.answerFeedback(.choice(choice.id)) }
                 } label: {
-                    HStack(alignment: .top, spacing: BrandSpacing.sm) {
-                        Text(ChatAnnouncement.letter(index))
-                            .font(BrandFont.bodyEmphasized)
-                            .foregroundStyle(BrandColor.accentText)
-                            .accessibilityHidden(true)
-                        Text(InlineMarkdown.attributed(choice.label))
-                            .font(BrandFont.body)
-                            .foregroundStyle(BrandColor.text)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
+                    if isWhite {
+                        WhiteAnswerRow(letter: ChatAnnouncement.letter(index), label: choice.label, isOpen: interactive)
+                    } else {
+                        HStack(alignment: .top, spacing: BrandSpacing.sm) {
+                            Text(ChatAnnouncement.letter(index))
+                                .font(BrandFont.bodyEmphasized)
+                                .foregroundStyle(BrandColor.accentText)
+                                .accessibilityHidden(true)
+                            Text(InlineMarkdown.attributed(choice.label))
+                                .font(BrandFont.body)
+                                .foregroundStyle(BrandColor.text)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, BrandSpacing.sm)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .background(BrandColor.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
+                        .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.controlEdge, lineWidth: 1))
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, BrandSpacing.sm)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .background(BrandColor.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: BrandRadius.sm))
-                    .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.controlEdge, lineWidth: 1))
-                    .contentShape(Rectangle())
                 }
-                .answerRowStyle(on: look)
+                .pressStyle(on: look)
                 .disabled(!interactive)
                 .accessibilityLabel("\(ChatAnnouncement.letter(index)), \(InlineMarkdown.spoken(choice.label))")
                 .accessibilityHint(interactive ? "Double-tap to answer Merc's question with this" : "")
@@ -448,10 +472,9 @@ public struct PracticeItemPanel: View {
                 .lineLimit(1...4)
                 .font(BrandFont.body)
                 .foregroundStyle(BrandColor.text)
-                .padding(.vertical, 8)
-                .padding(.horizontal, BrandSpacing.sm)
-                .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
-                .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.controlEdge, lineWidth: 1))
+                .focused($feedbackFocused)
+                .modifier(AnswerFieldSurface(isFocused: feedbackFocused, nightFill: BrandColor.surface,
+                                             nightFocus: BrandColor.controlEdge, nightPadding: 8) { feedbackFocused = true })
                 .disabled(!interactive)
                 .accessibilityLabel("Your answer to Merc's question")
                 .onChange(of: feedbackTyped) { _, new in
@@ -470,27 +493,41 @@ public struct PracticeItemPanel: View {
                         if !taken, feedbackTyped.isEmpty { feedbackTyped = text }
                     }
                 } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .resizable()
-                        .frame(width: 30, height: 30)
-                        .foregroundStyle(interactive && !feedbackTyped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                         ? BrandColor.accent : sendOffColor)
-                        .tapTarget()
+                    if isWhite {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(canSend ? BrandColor.onAccent : BrandColor.textSecondary)
+                            .frame(width: 36, height: 36)
+                            // Off, a quiet fill would be the panel's own colour.
+                            .background(canSend ? BrandColor.accent : BrandColor.surface, in: Circle())
+                            .overlay(Circle().strokeBorder(canSend ? BrandColor.accentButtonEdge : BrandColor.controlEdge, lineWidth: 1))
+                            .tapTarget()
+                    } else {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .resizable()
+                            .frame(width: 30, height: 30)
+                            .foregroundStyle(canSend ? BrandColor.accent : BrandColor.textSecondary.opacity(0.5))
+                            .tapTarget()
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(!interactive || feedbackTyped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .pressStyle(on: look)
+                .disabled(!canSend)
                 .accessibilityLabel("Send answer to Merc")
             }
             Button {
                 Task { await driver.answerFeedback(.choice(CoachChoice.unsureId)) }
             } label: {
-                Label(MercAsksCard.unsureLabel, systemImage: "questionmark.circle")
-                    .font(BrandFont.caption.weight(.semibold))
-                    .foregroundStyle(BrandColor.accentText)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                if isWhite {
+                    whiteChip(MercAsksCard.unsureLabel, systemImage: "questionmark.circle")
+                } else {
+                    Label(MercAsksCard.unsureLabel, systemImage: "questionmark.circle")
+                        .font(BrandFont.caption.weight(.semibold))
+                        .foregroundStyle(BrandColor.accentText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
             }
-            .buttonStyle(.plain)
+            .pressStyle(on: look)
             .disabled(!interactive)
             .accessibilityHint(interactive ? "Tells Merc you'd like a clue" : "")
         }
@@ -519,9 +556,7 @@ public struct PracticeItemPanel: View {
                     .speaksNotation(in: explanation)
                 explanationFooter(state, checked: state.isExplanationChecked)
             }
-            .padding(BrandSpacing.md)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+            .modifier(ExplanationSurface())
         } else if state.canShowExplanation {
             chip(PracticeView.explanationLabel, systemImage: "lightbulb") { driver.showExplanation() }
         }
@@ -529,19 +564,200 @@ public struct PracticeItemPanel: View {
 
     private func chip(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(BrandFont.caption)
-                .lineLimit(1...3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 6)
-                .padding(.horizontal, BrandSpacing.sm)
-                .foregroundStyle(BrandColor.accentText)
-                // On white the edge needs a white fill inside it to read.
-                .background(look == .white ? BrandColor.surface : .clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1))
-                .tapTarget()
+            if isWhite {
+                whiteChip(title, systemImage: systemImage)
+            } else {
+                Label(title, systemImage: systemImage)
+                    .font(BrandFont.caption)
+                    .lineLimit(1...3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, BrandSpacing.sm)
+                    .foregroundStyle(BrandColor.accentText)
+                    .overlay(Capsule().strokeBorder(BrandColor.accentEdge(0.4), lineWidth: 1))
+                    .tapTarget()
+            }
         }
-        .buttonStyle(.plain)
+        .pressStyle(on: look)
         .accessibilityLabel(title)
+    }
+
+    private func whiteChip(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(BrandFont.caption.weight(.medium))
+            .lineLimit(1...3)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 7)
+            .padding(.horizontal, 14)
+            .foregroundStyle(BrandColor.accentText)
+            // Not a capsule: at the largest text the words take several lines.
+            .controlSurface(radius: 16, style: .circular)
+            .tapTarget()
+    }
+}
+
+/// An answer to tap on white: its letter, the words, and after a pick what
+/// became of it (a glyph; the value says it in words).
+struct WhiteAnswerRow: View {
+    let letter: String
+    let label: String
+    var isPicked = false
+    var isWrong = false
+    var mark: String? = nil
+    /// It can be tapped.
+    let isOpen: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous)
+        HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.md) {
+            Text(letter)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(BrandColor.accentText)
+                .accessibilityHidden(true)
+            Text(InlineMarkdown.attributed(label))
+                .brandType(.answer)
+                .foregroundStyle(BrandColor.text)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let mark {
+                Image(systemName: mark)
+                    .foregroundStyle(isWrong ? BrandColor.textSecondary : BrandColor.accentText)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, BrandSpacing.md)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .background(isWrong ? BrandColor.surfaceElevated : (isPicked ? BrandColor.accentSoft : BrandColor.surface), in: shape)
+        .overlay(shape.strokeBorder(edge, lineWidth: isPicked ? 1.5 : 1))
+        .contentShape(shape)
+    }
+
+    private var edge: Color {
+        if isWrong { return BrandColor.controlEdge }
+        if isPicked { return BrandColor.accentText }
+        return isOpen ? BrandColor.controlEdge : BrandColor.border
+    }
+}
+
+/// The question and its answers: on white they stand on the page, or in a
+/// card where Merc sits on its edge.
+private struct ItemSurface: ViewModifier {
+    let isPerch: Bool
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            if isPerch { content.padding(BrandSpacing.lg).hairlineCard() } else { content }
+        } else {
+            content
+                .padding(BrandSpacing.lg)
+                .background(BrandColor.surface)
+                .clipShape(RoundedRectangle(cornerRadius: BrandRadius.lg))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.lg)
+                        .stroke(BrandColor.border, lineWidth: 1)
+                )
+        }
+    }
+}
+
+private struct VerdictSurface: ViewModifier {
+    let isCorrect: Bool
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(isCorrect ? BrandColor.successSoft : BrandColor.surfaceElevated,
+                            in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+        } else {
+            content
+                .padding(BrandSpacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BrandColor.accentWash(0.08), in: RoundedRectangle(cornerRadius: BrandRadius.lg))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.lg)
+                        .strokeBorder(BrandColor.accentEdge(0.35, isControl: false), lineWidth: 1)
+                )
+        }
+    }
+}
+
+private struct ExplanationSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            let shape = RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous)
+            content
+                .padding(BrandSpacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BrandColor.surface, in: shape)
+                .overlay(shape.strokeBorder(BrandColor.border, lineWidth: 1))
+        } else {
+            content
+                .padding(BrandSpacing.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BrandColor.surfaceElevated, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+        }
+    }
+}
+
+/// What the student types an answer in.
+private struct AnswerFieldSurface: ViewModifier {
+    let isFocused: Bool
+    let nightFill: Color
+    let nightFocus: Color
+    let nightPadding: CGFloat
+    let focus: () -> Void
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            let shape = RoundedRectangle(cornerRadius: BrandRadius.answer)
+            content
+                .padding(.vertical, BrandSpacing.md)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 50)
+                .background { FieldFill(shape: shape, focus: focus) }
+                .overlay(shape.strokeBorder(isFocused ? BrandColor.accentText : BrandColor.controlEdge,
+                                            lineWidth: isFocused ? 1.5 : 1).allowsHitTesting(false))
+        } else {
+            content
+                .padding(.vertical, nightPadding)
+                .padding(.horizontal, BrandSpacing.sm)
+                .background(nightFill, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.sm)
+                        .stroke(isFocused ? nightFocus : BrandColor.controlEdge, lineWidth: 1)
+                )
+        }
+    }
+}
+
+/// A new verdict comes up on white. It is in its place from the start, so
+/// Merc and the scroll go to where it ends, and its buttons work.
+private struct VerdictArrival: ViewModifier {
+    let isNew: Bool
+    @Environment(\.brandLook) private var look
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var hasArrived = false
+
+    func body(content: Content) -> some View {
+        if look == .white, isNew, !reduceMotion, !voiceOver {
+            content
+                // Merc is drawn over the page, not in this card: from nothing,
+                // he would stand alone before it.
+                .opacity(hasArrived ? 1 : 0.5)
+                .offset(y: hasArrived ? 0 : 24)
+                .onAppear { withAnimation(.easeOut(duration: 0.35)) { hasArrived = true } }
+        } else {
+            content
+        }
     }
 }

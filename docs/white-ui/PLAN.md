@@ -2,7 +2,7 @@
 
 For the founder and for the engineers who build it. The design is `PROMPT.md` and `SPEC.md` in the kit (`~/Downloads/white-ui-kit`). `CLAUDE.md` wins on builds, tests and generated files. `mercurius-spec-r2.md` wins on behaviour.
 
-**Status.** Phases 1 to 5 are built. The founder said yes to Phase 3 on 2026-12-28, and to the rest that night. Phases 6 and 7 are not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's are still to be taken, before Phase 6 changes it. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
+**Status.** Phases 1 to 6 are built. The founder said yes to Phase 3 on 2026-12-28, and to the rest that night. Phase 7 is not started. The plan itself was made by reading. "Before" photos of the main iPhone screens are in `shots/before/`, taken from a build of the base code. Daily Debate's old look is in `shots/debate-rounds-night.jpg` and `shots/debate-score-night.jpg`. Contrast numbers were worked out from the hex values with the WCAG formula. "Guess" marks what needs a simulator to confirm. Line numbers are from commit `e88af178` and will drift as work lands.
 
 **Short names.** `DS` = `ios/Packages/DesignSystem/Sources`. `CF`, `AF`, `CU`, `DD`, `EF`, `SF`, `ST`, `LP`, `LI`, `AR` = the `Sources` folders of ChatFeature, AppFeature, CurriculumFeature, DailyDebateFeature, EngagementFeature, SettingsFeature, StudyFeature, LessonPlayer, LessonInteractives and Arcade. HC = Increase Contrast.
 
@@ -397,6 +397,22 @@ There are two lesson screens. The chat lesson is what students get today, and th
 
 ### Phase 6. Everything else (screens 01, 02, 26 to 32)
 
+**Built.** The opening, Home, Daily Debate, Study, practice, Progress, the quiz sheet, Settings, History, certificates and the safety screens. The pictures are in `shots/`: the kit's own numbers, then `debate-*`, `study-*`, `practice-*`, `progress-*`, `quiz-*`, `settings-*`, `history-*`, `certificate*`, `safety-*`, `home-*` and `opening-*`; `compare-phase6.jpg` sets them beside the kit. No words changed. Different from the text below, or from the kit:
+
+- **Opening.** About 1.2 seconds, not the kit's 3.6. "Mercurius AI", with a tip under it; no rays, sparks or hop, and a smaller Merc. The violet closes into the Merc of the page that comes next. It doesn't play when the app is only resumed.
+- **Home.** No tab bar, no streak chip and no separate lesson title. The greeting, the week's row and the notices stay. A long greeting keeps its lines while it types; the night look has this too.
+- **Daily Debate.** Each choice has an edge. The tiles keep the app's check, dash and cross. Start is its own step. Both coaching lines, three ways to share, stats, streak and countdown stay. There is no photo button. The board keeps the topic, with a number in each empty tile instead of "Round 3 of 5". "/100" is darker.
+- **A tap on the score page ends its show at once**, on white. Mars still finishes his cheer. The Mac and the night look keep their old timing.
+- **When a round lands**, Mars glides to his new place.
+- **The share picture** is unchanged and still dark.
+- **Study.** The review card's buttons are full width. Until the student answers "Save topics for practice?", that card is under the review card, not over it, so the review's buttons are clear of the tab bar. Night keeps the old order. Starter topics are one to a row, with their second line.
+- **Practice.** The result is in the page, not a sheet that slides up, and its button is violet.
+- **Progress.** No bars. The weekly goal, certificates, badges and reminders stay. Sol's card isn't on the default page.
+- **Tabs.** The system's own bar, in the app's colours.
+- **Settings.** At the largest text sizes "New chats" puts its value under its name, in full.
+- **Small iPhone and iPad** pictures are drawn in windows of those sizes, not taken on devices. So are Home's other states, practice, the quiz and most of Settings and History.
+- **Not checked:** VoiceOver by ear, the frame rate on a real phone, iOS 18's tab bar, and the UI tests, which need a run in CI. On iPad the large titles of Study and Progress start further left than the page's column.
+
 **Order:** split Daily Debate's colours, safety screens, launch, tabs, Home, Daily Debate, Study and Progress, then the rest. The opening goes last.
 
 | Area | Files | Notes |
@@ -605,7 +621,7 @@ These use `surface` on `background` with no border. On the dark page the two col
 
 ## 7. Snapshots the founder must re-record
 
-All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 3 adds none to the list. Phase 4 is built: it changes the two Lesson complete pictures and the three Path pictures again, and adds none. Phase 5 is built: it changes none of them and adds none. Phase 6 restyles the quiz sheet, so record its four after that.
+All in `ios/MercuriusTests/Snapshots/ViewSnapshotTests.swift`. There are 25 tests. Record them once, after Phase 4 has the founder's OK. Every one changes in Phase 1, and some change again in Phases 2 and 4. Phase 3 adds none to the list. Phase 4 is built: it changes the two Lesson complete pictures and the three Path pictures again, and adds none. Phase 5 is built: it changes none of them and adds none. Phase 6 is built: it changes the four quiz pictures again and adds none.
 
 - Logo (3): `testBrandLogoFullLightMode`, `testBrandLogoFullDarkMode`, `testBrandLogoMark`
 - Merc (1): `testMercAllStates`

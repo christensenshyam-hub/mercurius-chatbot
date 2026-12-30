@@ -106,7 +106,7 @@ public struct AchievementsGalleryView: View {
             // was ~4.75:1 under an ~11:1 hint, the hierarchy upside down).
             Image(systemName: earned ? achievement.symbol : "lock.fill")
                 .font(.system(size: 22))
-                .foregroundStyle(earned ? BrandColor.accent : BrandColor.textSecondary)
+                .foregroundStyle(earned ? (look == .white ? BrandColor.accentText : BrandColor.accent) : BrandColor.textSecondary)
                 .frame(width: 56, height: 56)
                 .background(
                     earned ? BrandColor.accentWash(0.12) : BrandColor.surfaceElevated,

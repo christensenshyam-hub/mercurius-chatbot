@@ -15,6 +15,10 @@ public struct StudyProgressView: View {
     let showsEffort: Bool
     /// The streak chip, from the host (this package doesn't know streaks).
     let barItem: AnyView?
+    @Environment(\.brandLook) private var look
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var isWhite: Bool { look == .white }
 
     public init(launcher: StudyLauncher, onOpenAILiteracy: (() -> Void)?, showsEffort: Bool = false,
                 barItem: AnyView? = nil) {
@@ -32,7 +36,7 @@ public struct StudyProgressView: View {
         let transient = ProgressSummary(data: bank.transient)
         return NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: BrandSpacing.xl) {
+                VStack(alignment: .leading, spacing: isWhite ? 28 : BrandSpacing.xl) {
                     nextAction(summary)
                     if !summary.worthRevisiting.isEmpty {
                         section(StudyCopy.worthRevisitingTitle) {
@@ -65,8 +69,7 @@ public struct StudyProgressView: View {
                         .foregroundStyle(BrandColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let onOpenAILiteracy {
-                        rowButton(title: StudyCopy.aiLiteracyLink, detail: StudyCopy.aiLiteracyDetail,
-                                  action: onOpenAILiteracy)
+                        aiLiteracy(onOpenAILiteracy)
                     }
                 }
                 .padding(.horizontal, BrandSpacing.lg)
@@ -84,6 +87,22 @@ public struct StudyProgressView: View {
             // Merc's, whatever the chat behind wears (see CurriculumView).
             .brandTheme(.merc)
         }
+    }
+
+    @ViewBuilder
+    private func aiLiteracy(_ open: @escaping () -> Void) -> some View {
+        #if os(iOS)
+        if isWhite {
+            Button(action: open) {
+                WhiteRowLabel(title: StudyCopy.aiLiteracyLink, detail: StudyCopy.aiLiteracyDetail, helper: .sol)
+            }
+            .buttonStyle(BrandPressStyle())
+        } else {
+            rowButton(title: StudyCopy.aiLiteracyLink, detail: StudyCopy.aiLiteracyDetail, action: open)
+        }
+        #else
+        rowButton(title: StudyCopy.aiLiteracyLink, detail: StudyCopy.aiLiteracyDetail, action: open)
+        #endif
     }
 
     /// One next action from real evidence: the top skill to revisit, else a
@@ -123,8 +142,7 @@ public struct StudyProgressView: View {
         }
         .padding(BrandSpacing.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg))
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg).stroke(BrandColor.border, lineWidth: 1))
+        .modifier(PlainStudyCard())
     }
 
     private func revisitRow(_ progress: SkillProgress) -> some View {
@@ -136,7 +154,7 @@ public struct StudyProgressView: View {
     }
 
     private func subjectGroup(_ group: ProgressSummary.SubjectGroup) -> some View {
-        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+        VStack(alignment: .leading, spacing: isWhite ? 0 : BrandSpacing.xs) {
             Text(group.subject)
                 .font(BrandFont.bodyEmphasized)
                 .foregroundStyle(BrandColor.text)
@@ -158,15 +176,11 @@ public struct StudyProgressView: View {
                         .foregroundStyle(BrandColor.text)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    if progress.isLimitedEvidence {
-                        Text(StudyCopy.limitedEvidence)
-                            .font(BrandFont.caption.weight(.semibold))
-                            .foregroundStyle(BrandColor.textSecondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .overlay(Capsule().stroke(BrandColor.border, lineWidth: 1))
+                    if progress.isLimitedEvidence, !stacksEvidence {
+                        limitedEvidence
                     }
                 }
+                if progress.isLimitedEvidence, stacksEvidence { limitedEvidence }
                 if !progress.hasNoAttempts {
                     AttemptStrip(attempts: progress.recent)
                 }
@@ -174,17 +188,65 @@ public struct StudyProgressView: View {
                     .font(BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
             }
-            .padding(BrandSpacing.md)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
-            // On white the row is the page's colour. Clear at night.
-            .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0), lineWidth: 1))
-            .contentShape(Rectangle())
+            .modifier(SkillRowSurface())
         }
-        .buttonStyle(.plain)
+        .rowPress(isWhite)
         .disabled(!available)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Starts a new question on this skill")
+    }
+
+    /// Beside the pill, the largest text leaves the skill's name no room.
+    private var stacksEvidence: Bool { isWhite && typeSize.isAccessibilitySize }
+
+    @ViewBuilder
+    private var limitedEvidence: some View {
+        #if os(iOS)
+        if isWhite { QuietPill(text: StudyCopy.limitedEvidence) } else { classicLimitedEvidence }
+        #else
+        classicLimitedEvidence
+        #endif
+    }
+
+    private var classicLimitedEvidence: some View {
+        Text(StudyCopy.limitedEvidence)
+            .font(BrandFont.caption.weight(.semibold))
+            .foregroundStyle(BrandColor.textSecondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(Capsule().stroke(BrandColor.border, lineWidth: 1))
+    }
+}
+
+/// A skill's row: on the page with a line under it on white, else a card.
+private struct SkillRowSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if look == .white {
+            HStack(spacing: BrandSpacing.sm) {
+                content.frame(maxWidth: .infinity, alignment: .leading)
+                WhiteChevron()
+            }
+            .padding(.vertical, BrandSpacing.md)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .overlay(alignment: .bottom) { WhiteRule() }
+            .contentShape(Rectangle())
+        } else {
+            classic(content)
+        }
+        #else
+        classic(content)
+        #endif
+    }
+
+    private func classic(_ content: Content) -> some View {
+        content
+            .padding(BrandSpacing.md)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
+            .contentShape(Rectangle())
     }
 }
 

@@ -62,23 +62,23 @@ struct DailyDebateReminderCard: View {
             HStack(alignment: .top, spacing: BrandSpacing.sm) {
                 Image(systemName: "bell.fill")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(FaceOff.periwinkle)
+                    .foregroundStyle(settings.colors.accent)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Copy.title)
                         .debateText(17, .semibold)
-                        .foregroundStyle(FaceOff.ink)
+                        .foregroundStyle(settings.colors.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(Copy.detail)
                         .debateText()
-                        .foregroundStyle(FaceOff.ink2)
+                        .foregroundStyle(settings.colors.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
             }
             DatePicker(Copy.timeLabel, selection: $time, displayedComponents: .hourAndMinute)
                 .debateText()
-                .foregroundStyle(FaceOff.ink)
+                .foregroundStyle(settings.colors.ink)
                 .disabled(phase != .offered)
                 .accessibilityIdentifier("dailyDebate.reminderOffer.time")
             let buttons = dynamicTypeSize.isAccessibilitySize
@@ -97,23 +97,27 @@ struct DailyDebateReminderCard: View {
                     .accessibilityIdentifier("dailyDebate.reminderOffer.dismiss")
             }
         }
-        .padding(BrandSpacing.md)
+        .padding(settings.isWhite ? BrandSpacing.lg : BrandSpacing.md)
         .frame(maxWidth: 420, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                .fill(FaceOff.night)
-                .overlay(
-                    RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                        .strokeBorder(FaceOff.line(settings.increasedContrast), lineWidth: 1)
-                )
-        )
+        .byLook(settings.isWhite) {
+            $0.hairlineCard()
+        } classic: {
+            $0.background(
+                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                    .fill(FaceOff.night)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                            .strokeBorder(FaceOff.line(settings.increasedContrast), lineWidth: 1)
+                    )
+            )
+        }
         .accessibilityIdentifier("dailyDebate.reminderOffer")
     }
 
     private func note(_ text: String, systemImage: String, id: String) -> some View {
         Label(text, systemImage: systemImage)
             .debateText()
-            .foregroundStyle(FaceOff.ink2)
+            .foregroundStyle(settings.colors.ink2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 420)
             .accessibilityIdentifier(id)

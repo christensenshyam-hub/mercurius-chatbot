@@ -27,12 +27,17 @@ struct WhiteLookWiringTests {
         text.components(separatedBy: word).count - 1
     }
 
-    @Test("Daily Debate is dark in either look, and says so again on each of its sheets")
-    func debateStaysDark() throws {
+    @Test("Daily Debate is dark at night and white on white, and asks again on each of its sheets")
+    func debateFollowsTheLook() throws {
+        let white = try Self.source("DailyDebateFeature/Sources/FaceOffWhite.swift")
+        #expect(white.contains("if look == .white {\ncontent\n} else {\ncontent.brandLook(.night).preferredColorScheme(.dark)"))
+        #expect(!white.contains("BrandFont.rounded"))
+        for (file, text) in try Self.files("DailyDebateFeature") {
+            #expect(Self.count("preferredColorScheme(", in: text) == (file == "FaceOffWhite.swift" ? 1 : 0), "\(file)")
+        }
         let view = try Self.source("DailyDebateFeature/Sources/DailyDebateView.swift")
-        #expect(view.contains("brandLook(.night).preferredColorScheme(.dark)"))
         #expect(Self.count(".sheet(", in: view) == 2)
-        #expect(Self.count(".faceOffNight()", in: view) == 1 + Self.count(".sheet(", in: view))
+        #expect(Self.count(".faceOffLook()", in: view) == 1 + Self.count(".sheet(", in: view))
     }
 
     @Test("The Arcade is dark at night and white on white")
@@ -51,6 +56,19 @@ struct WhiteLookWiringTests {
     @Test("The age question and the agreement keep their buttons")
     func gateKeepsItsButtons() throws {
         #expect(try Self.source("AppFeature/Sources/OnboardingFlow.swift").contains(".brandButtonShape(.classic)"))
+        let debate = try Self.source("DailyDebateFeature/Sources/DailyDebateView.swift")
+        let stop = try #require(debate.components(separatedBy: "private func underThirteen(").last?.components(separatedBy: "private ").first)
+        #expect(stop.contains(".brandButtonShape(.classic)"))
+    }
+
+    @Test("The boxes a student types in have a control's edge")
+    func fieldEdges() throws {
+        let screens = try Self.files("StudyFeature")
+        for (file, label) in [("BuildTestView.swift", "topicLabel"), ("SavedTopicsView.swift", "StudyCopy.topicFieldLabel"),
+                              ("SavedTopicsView.swift", "StudyCopy.skillFieldLabel")] {
+            let text = try #require(screens.first { $0.name.hasSuffix(file) }).text
+            #expect(text.contains(".accessibilityLabel(\(label))\n.whiteFormRow(.only, isField: true)"), "\(label)")
+        }
     }
 
     @Test("Every host in RootView follows the switch, not the old stored choice")
@@ -105,8 +123,6 @@ struct WhiteLookWiringTests {
           arguments: screens)
     func prompts(package: String) throws {
         for (file, text) in try Self.files(package) {
-            // Dark in either look, where the accent is readable.
-            if file == "DailyDebateReport.swift" { continue }
             for prompt in ["alert(", "confirmationDialog("] {
                 let all = Self.count(".\(prompt)", in: text) + Self.count("\n\(prompt)", in: text)
                 #expect(all == Self.count(".brandPrompts {\n$0.\(prompt)", in: text), "\(file): \(prompt)")
@@ -126,7 +142,7 @@ struct WhiteLookWiringTests {
     func scanFindsThem() throws {
         let all = try Self.screens.flatMap { try Self.files($0) }.map(\.text).joined(separator: "\n")
         #expect(Self.count(".brandSwitch()", in: all) == 8)
-        #expect(Self.count(".brandPrompts {", in: all) == 16)
+        #expect(Self.count(".brandPrompts {", in: all) == 17)
     }
 
     @Test("A reported question's buttons keep the old shape")

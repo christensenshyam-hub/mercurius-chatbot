@@ -8,7 +8,7 @@ import UIKit
 
 /// Settings screen. Presented as a sheet from the chat header.
 ///
-/// Sections (no Appearance: the app is dark only, `BrandAppearance`):
+/// Sections (no Appearance: the app has one look, `BrandAppearance`):
 /// - Session — full, copyable session id + "Delete my data & start over"
 /// - Privacy — pushes `PrivacyChoicesView` (disclosure + withdraw consent)
 /// - About — version, "How Mercurius teaches", feedback / policy / support links
@@ -19,6 +19,7 @@ public struct SettingsView: View {
     @State private var showClearStudy = false
     @State private var undoFailed = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
     // Alerts are driven by view-local copies of the model's error text so a
     // pushed `PrivacyChoicesView` can show its own alert without this
     // screen's alert competing for the same presentation.
@@ -43,28 +44,21 @@ public struct SettingsView: View {
     public var body: some View {
         NavigationStack {
             Form {
-                Group {
-                    // Standby gamification toggle — only shown when the client
-                    // flag is on, so the default Settings screen is unchanged.
-                    if GamificationFlag.clientEnabled {
-                        nudgesSection
-                    }
-                    if model.coachAvailable {
-                        chatsSection
-                    }
-                    if let study = model.studyControls {
-                        studySection(study)
-                    }
-                    sessionSection
-                    privacySection
-                    aboutSection
+                // On white each row brings its own ground and edge
+                // (`whiteFormRow`).
+                if look == .white {
+                    sections
+                        .listRowSeparatorTint(BrandColor.border)
+                } else {
+                    // Night's lit surface for the rows: the system's neutral
+                    // grey rows sat apart from the ink canvas. Night's
+                    // hairline divides them.
+                    sections
+                        .listRowBackground(BrandColor.surface)
+                        .listRowSeparatorTint(BrandColor.border)
                 }
-                // Night's lit surface for the rows: the system's neutral grey
-                // rows sat apart from the ink canvas. Night's hairline
-                // divides them.
-                .listRowBackground(BrandColor.surface)
-                .listRowSeparatorTint(BrandColor.border)
             }
+            .whiteFormRowHeight()
             .scrollContentBackground(.hidden)
             .background(BrandColor.background)
             .navigationTitle("Settings")
@@ -153,14 +147,32 @@ public struct SettingsView: View {
 
     // MARK: - Sections
 
+    @ViewBuilder private var sections: some View {
+        // Standby gamification toggle — only shown when the client
+        // flag is on, so the default Settings screen is unchanged.
+        if GamificationFlag.clientEnabled {
+            nudgesSection
+        }
+        if model.coachAvailable {
+            chatsSection
+        }
+        if let study = model.studyControls {
+            studySection(study)
+        }
+        sessionSection
+        privacySection
+        aboutSection
+    }
+
     private var nudgesSection: some View {
         Section {
             Toggle("Show progress nudges", isOn: $model.nudgesEnabled)
                 .tint(BrandColor.accent)
                 .brandSwitch()
+                .whiteFormRow(.only)
         } header: {
             Text("Progress")
-                .nightSectionCaption()
+                .nightSectionTitle()
         } footer: {
             Text("Brief, factual credit when you make a good reasoning move — asking a sharper question, revising your view, catching your own mistake. Turn this off for a quieter experience; your progress still counts.")
                 .nightSectionCaption()
@@ -170,16 +182,12 @@ public struct SettingsView: View {
     /// Spec R2: the explicit "New chats" preference.
     private var chatsSection: some View {
         Section {
-            Picker("New chats", selection: $model.tutoringDefault) {
-                ForEach(TutoringStyle.allCases, id: \.self) { style in
-                    Text(TutoringPreferenceStore.title(for: style)).tag(style)
-                }
-            }
-            .tint(BrandColor.accentText)
-            .accessibilityIdentifier("settings.tutoringDefault")
+            NewChatsRow(style: $model.tutoringDefault)
+                .accessibilityIdentifier("settings.tutoringDefault")
+                .whiteFormRow(.only)
         } header: {
             Text("Chats")
-                .nightSectionCaption()
+                .nightSectionTitle()
         } footer: {
             Text(Self.tutoringFooter)
                 .nightSectionCaption()
@@ -188,21 +196,26 @@ public struct SettingsView: View {
 
     /// Spec R2 Pass 3: saving study topics, and clearing them (separate).
     private func studySection(_ study: SettingsViewModel.StudyControls) -> some View {
-        Section {
+        let hasSaved = study.hasSaved()
+        let canUndo = !hasSaved && study.canUndoClear()
+        return Section {
             Toggle("Save topics for practice", isOn: Binding(get: { study.isOn() }, set: { study.setOn($0) }))
                 .tint(BrandColor.accent)
                 .brandSwitch()
                 .accessibilityIdentifier("settings.saveTopics")
-            if study.hasSaved() {
+                .whiteFormRow(hasSaved || canUndo ? .first : .only)
+            if hasSaved {
                 Button("Clear saved topics", role: .destructive) { showClearStudy = true }
                     .foregroundStyle(BrandColor.errorText)
                     .accessibilityIdentifier("settings.clearTopics")
-            } else if study.canUndoClear() {
+                    .whiteFormRow(.last)
+            } else if canUndo {
                 UndoRow("Saved topics cleared.") { undoFailed = !study.undoClear() }
+                    .whiteFormRow(.last)
             }
         } header: {
             Text("Study")
-                .nightSectionCaption()
+                .nightSectionTitle()
         } footer: {
             Text(PrivacyDraftCopy.studyFooter)
                 .nightSectionCaption()
@@ -283,6 +296,7 @@ public struct SettingsView: View {
             // list took its start from the Copy button's label: a stub.
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
 #endif
+            .whiteFormRow(.first)
 
             Button(role: .destructive) {
                 showDeleteConfirm = true
@@ -305,9 +319,10 @@ public struct SettingsView: View {
             }
             .disabled(model.isDeleteInProgress || model.isResetInProgress)
             .accessibilityIdentifier("settings.deleteData")
+            .whiteFormRow(.last)
         } header: {
             Text("Session")
-                .nightSectionCaption()
+                .nightSectionTitle()
         } footer: {
             Text(PrivacyDraftCopy.deleteFooter(showsStreak: model.showsStreak))
                 .nightSectionCaption()
@@ -322,9 +337,10 @@ public struct SettingsView: View {
                 Text("Privacy choices")
             }
             .accessibilityIdentifier("settings.privacyChoices")
+            .whiteFormRow(.only)
         } header: {
             Text("Privacy")
-                .nightSectionCaption()
+                .nightSectionTitle()
         } footer: {
             Text("Where your messages go, and how to withdraw consent.")
                 .nightSectionCaption()
@@ -334,6 +350,7 @@ public struct SettingsView: View {
     private var aboutSection: some View {
         Section {
             LabeledRow(title: "Version", value: "\(model.appVersion) (\(model.buildNumber))")
+                .whiteFormRow(.first)
 
             NavigationLink {
                 HowMercuriusTeachesView(answersFirst: model.coachAvailable)
@@ -341,6 +358,7 @@ public struct SettingsView: View {
                 Text("How Mercurius teaches")
             }
             .accessibilityIdentifier("settings.howItTeaches")
+            .whiteFormRow(.middle)
 
             NavigationLink {
                 MercLimitsPage()
@@ -348,36 +366,43 @@ public struct SettingsView: View {
                 Text(MercLimits.title)
             }
             .accessibilityIdentifier("settings.limits")
+            .whiteFormRow(.middle)
 
             if let faq = URL(string: "https://trymercurius.com/support") {
                 Link("Help & FAQ", destination: faq)
                     .foregroundStyle(BrandColor.accentText)
+                    .whiteFormRow(.middle)
             }
             if let feedback = URL(string: "https://trymercurius.com/feedback") {
                 Link("Send feedback", destination: feedback)
                     .foregroundStyle(BrandColor.accentText)
                     .accessibilityIdentifier("settings.sendFeedback")
+                    .whiteFormRow(.middle)
             }
             if let support = URL(string: "mailto:support@trymercurius.com") {
                 Link("Contact support", destination: support)
                     .foregroundStyle(BrandColor.accentText)
+                    .whiteFormRow(.middle)
             }
             if let terms = URL(string: "https://trymercurius.com/terms") {
                 Link("Terms of Use", destination: terms)
                     .foregroundStyle(BrandColor.accentText)
+                    .whiteFormRow(.middle)
             }
             if let privacy = URL(string: "https://trymercurius.com/privacy") {
                 Link("Privacy Policy", destination: privacy)
                     .foregroundStyle(BrandColor.accentText)
+                    .whiteFormRow(.middle)
             }
 
             Text("Mercurius AI is an AI literacy tutor — built to help you think critically about AI, not think for you.")
                 .font(.footnote)
                 .foregroundStyle(BrandColor.textSecondary)
                 .padding(.vertical, 4)
+                .whiteFormRow(.last)
         } header: {
             Text("About")
-                .nightSectionCaption()
+                .nightSectionTitle()
         }
     }
 }
@@ -385,7 +410,17 @@ public struct SettingsView: View {
 // MARK: - Small helpers
 
 extension View {
-    /// A Form section's header or footer in Night's secondary ink on the
+    /// On white a Form's rows are at least 52 tall, as the look's other
+    /// controls are. At night and on the Mac they are the system's.
+    @ViewBuilder func whiteFormRowHeight() -> some View {
+        #if os(iOS)
+        modifier(WhiteFormRowHeight())
+        #else
+        self
+        #endif
+    }
+
+    /// A Form section's footer in the look's secondary ink on the
     /// iPhone, like the rest of its text: the system's neutral grey sat
     /// apart from the Night rows. The Mac's Settings window keeps the
     /// system's styling.
@@ -397,7 +432,41 @@ extension View {
         self
         #endif
     }
+
+    /// The same for a header. On white it is the footers' size, in semibold:
+    /// iOS 26's own is as large as the rows under it.
+    @ViewBuilder
+    func nightSectionTitle() -> some View {
+        #if os(iOS)
+        modifier(FormSectionTitle())
+        #else
+        self
+        #endif
+    }
 }
+
+#if os(iOS)
+private struct FormSectionTitle: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.font(BrandFont.caption.weight(.semibold)).nightSectionCaption()
+        } else {
+            content.nightSectionCaption()
+        }
+    }
+}
+
+private struct WhiteFormRowHeight: ViewModifier {
+    @Environment(\.brandLook) private var look
+    @Environment(\.defaultMinListRowHeight) private var systems
+
+    func body(content: Content) -> some View {
+        content.environment(\.defaultMinListRowHeight, look == .white ? BrandSize.mainButton : systems)
+    }
+}
+#endif
 
 private struct LabeledRow: View {
     let title: String
@@ -412,5 +481,45 @@ private struct LabeledRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title): \(value)")
+    }
+}
+
+/// How new chats start: a menu of the two styles.
+struct NewChatsRow: View {
+    @Binding var style: TutoringStyle
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
+
+    var body: some View {
+        #if os(iOS)
+        // At the largest sizes the system's own row cuts the choice short.
+        if look == .white, dynamicTypeSize.isAccessibilitySize {
+            Menu { picker } label: {
+                VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                    Text("New chats").foregroundStyle(BrandColor.text)
+                    Text(TutoringPreferenceStore.title(for: style)).foregroundStyle(BrandColor.accentText)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("New chats")
+            .accessibilityValue(TutoringPreferenceStore.title(for: style))
+        } else {
+            picker
+        }
+        #else
+        picker
+        #endif
+    }
+
+    private var picker: some View {
+        Picker("New chats", selection: $style) {
+            ForEach(TutoringStyle.allCases, id: \.self) { style in
+                Text(TutoringPreferenceStore.title(for: style)).tag(style)
+            }
+        }
+        .tint(BrandColor.accentText)
     }
 }

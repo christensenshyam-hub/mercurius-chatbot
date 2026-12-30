@@ -40,8 +40,7 @@ public struct SessionIDCopyCard: View {
                     .font(BrandFont.bodyEmphasized)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.bordered)
-            .tint(BrandColor.accentText)
+            .tintedBordered(BrandColor.accentText, on: BrandColor.accentSoft)
             .accessibilityHint("Copies the whole ID")
             .accessibilityIdentifier("\(identifierPrefix).copyId")
         }
@@ -67,3 +66,38 @@ public struct SessionIDCopyCard: View {
         copied = true
     }
 }
+
+extension View {
+    /// A system `.bordered` button in `ink`. The system fills it with a share
+    /// of its tint, and on white Mars's and Luna's words are under 4.5:1 on
+    /// theirs: there the fill is `fill`, in the button's own shape. At night
+    /// and on the Mac it is the system's.
+    @ViewBuilder func tintedBordered(_ ink: Color, on fill: Color) -> some View {
+        #if os(iOS)
+        modifier(TintedBordered(ink: ink, fill: fill))
+        #else
+        buttonStyle(.bordered).tint(ink)
+        #endif
+    }
+}
+
+#if os(iOS)
+private struct TintedBordered: ViewModifier {
+    let ink: Color
+    let fill: Color
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content
+                .foregroundStyle(ink)
+                .buttonStyle(.bordered)
+                .tint(.clear)
+                .background(fill, in: .buttonBorder)
+                .overlay { ButtonBorderShape.automatic.strokeBorder(ink, lineWidth: 1).allowsHitTesting(false) }
+        } else {
+            content.buttonStyle(.bordered).tint(ink)
+        }
+    }
+}
+#endif

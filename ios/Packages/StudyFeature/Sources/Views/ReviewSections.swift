@@ -126,6 +126,7 @@ struct TestDateSheet: View {
 
     @State private var offersReminder = false
     @State private var failed = false
+    @Environment(\.brandLook) private var look
 
     var body: some View {
         NavigationStack {
@@ -133,7 +134,7 @@ struct TestDateSheet: View {
                 VStack(alignment: .leading, spacing: BrandSpacing.lg) {
                     if offersReminder { reminderOffer } else { form }
                 }
-                .padding(BrandSpacing.lg)
+                .padding(look == .white ? 20 : BrandSpacing.lg)
                 .frame(maxWidth: 560, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
@@ -169,10 +170,12 @@ struct TestDateSheet: View {
                 .font(BrandFont.subheading)
                 .foregroundStyle(BrandColor.text)
         }
+        rule
         FieldRow(label: LoopCopy.dateLabel) {
             DatePicker(LoopCopy.dateLabel, selection: $draft.date, in: range, displayedComponents: .date)
                 .accessibilityIdentifier("testDate.date")
         }
+        rule
         if let line = reviews.outlook(subject: draft.subject, on: draft.date) { ReviewNote(text: line) }
         BrandButton(LoopCopy.saveDate, style: .primary) {
             guard reviews.setTest(subject: draft.subject, on: draft.date) else {
@@ -190,6 +193,14 @@ struct TestDateSheet: View {
         }
     }
 
+    /// Between the rows on white, where nothing else parts them.
+    @ViewBuilder
+    private var rule: some View {
+        #if os(iOS)
+        if look == .white { WhiteRule() }
+        #endif
+    }
+
     @ViewBuilder
     private var reminderOffer: some View {
         Text(LoopCopy.reminderOffer)
@@ -197,7 +208,9 @@ struct TestDateSheet: View {
             .foregroundStyle(BrandColor.text)
             .accessibilityAddTraits(.isHeader)
         ReviewNote(text: LoopCopy.reminderRules)
+        rule
         ReminderTimeRow(reviews: reviews)
+        rule
         ReviewNote(text: LoopCopy.turnOffLater)
         BrandButton(LoopCopy.remindMe, style: .primary, isEnabled: !reviews.isAsking) {
             Task {
@@ -231,6 +244,7 @@ struct ReviewReminderControls: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
+    @Environment(\.brandLook) private var look
 
     var body: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.sm) {
@@ -250,22 +264,36 @@ struct ReviewReminderControls: View {
                 ReviewNote(text: LoopCopy.notificationsOff)
                 #if os(iOS)
                 if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                    Button(LoopCopy.openSettings) { openURL(url) }
-                        .font(BrandFont.caption.weight(.semibold))
-                        .foregroundStyle(BrandColor.accentText)
-                        .frame(minHeight: 44)
+                    if look == .white {
+                        WhiteSmallButton(title: LoopCopy.openSettings) { openURL(url) }
+                    } else {
+                        Button(LoopCopy.openSettings) { openURL(url) }
+                            .font(BrandFont.caption.weight(.semibold))
+                            .foregroundStyle(BrandColor.accentText)
+                            .frame(minHeight: 44)
+                    }
                 }
                 #endif
             }
         }
-        .padding(BrandSpacing.md)
+        .padding(look == .white ? BrandSpacing.lg : BrandSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
-        // On white the card is the page's colour. Clear at night.
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.md).strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
+        .modifier(ReminderSurface())
         .task { await reviews.refreshPermission() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await reviews.refreshPermission() } }
+        }
+    }
+}
+
+private struct ReminderSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.hairlineCard()
+        } else {
+            content.background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.md))
         }
     }
 }

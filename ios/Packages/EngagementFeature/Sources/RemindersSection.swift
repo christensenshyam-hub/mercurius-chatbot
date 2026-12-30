@@ -41,6 +41,7 @@ public struct RemindersSection: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
+    @Environment(\.brandLook) private var look
     /// Whether iOS currently lets Mercurius post notifications. A switch only
     /// reads ON when its preference is set AND delivery is possible — a
     /// student who turned notifications off in iOS Settings must not see an
@@ -131,9 +132,9 @@ public struct RemindersSection: View {
             }
         }
         .padding(BrandSpacing.lg)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
         // On white the card is the page's colour. Clear at night and on the Mac.
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
             .strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
         .task { await refreshAuthorization() }
         // Coming back from the iOS Settings app may have changed permission.
@@ -143,6 +144,8 @@ public struct RemindersSection: View {
             }
         }
     }
+
+    private var radius: CGFloat { look == .white ? BrandRadius.card : BrandRadius.lg }
 
     /// Where to turn notifications back on, in the platform's words.
     static var permissionDeniedNote: String {

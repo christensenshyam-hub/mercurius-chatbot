@@ -79,6 +79,18 @@ public enum DebateTilePalette {
         }
     }
 
+    /// An empty slot's dashes. The control edge is under 3:1 on the white
+    /// look's soft cards.
+    static func emptyEdge(_ look: BrandLook) -> BrandToken { look == .white ? .textSecondary : .controlEdge }
+
+    static func emptyEdgeColor(_ look: BrandLook) -> Color {
+        #if os(macOS)
+        BrandColor.controlEdge
+        #else
+        BrandColor.token(emptyEdge(look))
+        #endif
+    }
+
     static func color(_ hex: UInt32) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255,
               green: Double((hex >> 8) & 0xFF) / 255,
@@ -112,7 +124,8 @@ public struct DebateTileView: View {
                     .font(.system(size: size * 0.46, weight: .heavy))
                     .foregroundStyle(DebateTilePalette.ink)
             } else {
-                shape.strokeBorder(BrandColor.controlEdge, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                shape.strokeBorder(DebateTilePalette.emptyEdgeColor(look),
+                                   style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
             }
         }
         .frame(width: size, height: size)

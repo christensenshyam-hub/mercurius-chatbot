@@ -13,7 +13,7 @@ The opening of a new install: 8 seconds, once, over the first screen of the firs
 
 The scene is written in points of a 390 by 844 canvas (`FirstLightStage`), fitted into the safe area at one scale; the night fills the screen at a scale of its own. The tagline keeps the student's text size, and the picture gives way to it.
 
-It is the only opening in the app. The usual launch screen (`MercLaunchScreen`) is unchanged for every other launch, and so is Meet Merc's greeting.
+Every other launch in the white look opens with `OpeningView` (`MercLaunchScreen.swift`, `OpeningRun.swift`): the violet, Merc and the name, over in about a second. In the night look the other launches keep `MercLaunchScreen`. Meet Merc's greeting is unchanged.
 
 | File | What it holds |
 |---|---|

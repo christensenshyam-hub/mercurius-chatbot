@@ -87,6 +87,9 @@ struct AppShellView: View {
     @State private var chatModelHolder = LazyChatModel()
     /// Who comes and who goes in the chat: a full scene goes over the tab bar.
     @State private var handoff = HandoffController()
+    #if os(iOS)
+    @Environment(\.opening) private var opening
+    #endif
     @State private var didPresentInitialStop = false
 
     /// Drives presentation of the Chat History sheet. Set to true by
@@ -511,21 +514,26 @@ struct AppShellView: View {
         TabView(selection: $selectedTab) {
             if showsStudyTabs {
                 chatTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label("Ask", systemImage: "bubble.left.and.text.bubble.right") }
                     .tag(Tab.chat)
                 StudyView(launcher: env.studyLauncher)
                     .largerText()
+                    .modifier(WhiteTabBar())
                     .tabItem { Label(StudyCopy.studyTitle, systemImage: "books.vertical") }
                     .tag(Tab.study)
                 progressTab
                     .largerText()
+                    .modifier(WhiteTabBar())
                     .tabItem { Label(StudyCopy.progressTitle, systemImage: "chart.bar.xaxis") }
                     .tag(Tab.progress)
                 curriculumTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label(CurriculumView<EmptyView>.tabTitle, systemImage: "book") }
                     .tag(Tab.curriculum)
             } else {
                 chatTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
                     .tag(Tab.chat)
 
@@ -535,16 +543,19 @@ struct AppShellView: View {
                 // attached below the TabView is what the user actually
                 // sees once `showChatHistory` flips on.
                 chatTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
                     .tag(Tab.history)
 
                 // Same pattern: action tab. `square.and.pencil` is the
                 // standard iOS "compose / new" symbol — recognizable.
                 chatTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label("New Chat", systemImage: "square.and.pencil") }
                     .tag(Tab.newChat)
 
                 curriculumTab
+                    .modifier(WhiteTabBar())
                     .tabItem { Label(CurriculumView<EmptyView>.tabTitle, systemImage: "book") }
                     .tag(Tab.curriculum)
             }
@@ -734,6 +745,9 @@ struct AppShellView: View {
             isCovered: showChatHistory || showProgress,
             handoff: handoff
         )
+        #if os(iOS)
+        .mercHome { opening?.home = $0.middle }
+        #endif
     }
 
     private var goHome: (@MainActor () -> Void)? {
@@ -1604,5 +1618,27 @@ extension AppShellView {
             isDue = true
             return false
         }
+    }
+}
+
+/// The system's tab bar on a white page: white too, and there even when the
+/// page isn't scrolled. Its places, names and sizes are the system's.
+private struct WhiteTabBar: ViewModifier {
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    #endif
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if look == .white {
+            content
+                .toolbarBackground(BrandColor.background, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }

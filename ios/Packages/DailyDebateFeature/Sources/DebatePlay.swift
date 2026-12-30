@@ -100,10 +100,19 @@ struct DebatePlay: View {
                     }
                     if let attempt = model.attempt {
                         EarlierRounds(attempt: attempt, opener: model.opener, onReport: onReport)
-                            .padding(.horizontal, page.margin)
+                            .padding(.horizontal, settings.isWhite ? WhiteFaceOff.margin : page.margin)
                             .padding(.vertical, BrandSpacing.lg)
                     }
                 }
+                #if os(iOS)
+                // A round's words are longer than the dots were, so Mars has a
+                // new place on the page: he goes there while the argument is
+                // on its way to its tile.
+                .animation(settings.isWhite && !model.isSending ? settings.animation(.easeInOut(duration: 0.3)) : nil,
+                           value: model.isSending)
+                .frame(maxWidth: settings.isWhite ? WhiteFaceOff.column : nil)
+                .frame(maxWidth: settings.isWhite ? .infinity : nil)
+                #endif
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -188,7 +197,8 @@ struct DebatePlay: View {
     /// On a phone his half has room over his head before the first verdict,
     /// so nothing moves down when it comes.
     private var leastHeight: CGFloat {
-        let room = standsOnFloor ? min(page.height - 436, 352) : 0
+        // The white board is taller: its tiles are.
+        let room = standsOnFloor ? min(page.height - (settings.isWhite ? 470 : 436), 352) : 0
         return max(room, model.isSending || isLanding ? turnHeight : 0)
     }
 
@@ -199,6 +209,39 @@ struct DebatePlay: View {
 
     @ViewBuilder
     private var them: some View {
+        #if os(iOS)
+        if settings.isWhite { whiteThem } else { classicThem }
+        #else
+        classicThem
+        #endif
+    }
+
+    #if os(iOS)
+    /// His part of the page: what the round got, then him beside his words.
+    private var whiteThem: some View {
+        let last = model.isSending ? nil : model.attempt?.rounds.last
+        let visible = WhiteFaceOff.roundMars(page)
+        return VStack(alignment: .leading, spacing: BrandSpacing.md) {
+            verdict(last)
+            if standsOnFloor {
+                HStack(alignment: .bottom, spacing: BrandSpacing.md) {
+                    WhiteMars(beat: beat, visible: visible, isOver: isBeatOver)
+                        .arrives(isEntering ? 0 : nil, x: -24, y: 0)
+                    line(last)
+                        .frame(maxWidth: .infinity, minHeight: visible, alignment: .topLeading)
+                }
+            } else {
+                line(last)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, BrandSpacing.md)
+        .padding(.bottom, BrandSpacing.xl)
+    }
+    #endif
+
+    @ViewBuilder
+    private var classicThem: some View {
         let last = model.isSending ? nil : model.attempt?.rounds.last
         let figure = MarsFigure(beat: beat, slot: slot, isOver: isBeatOver)
             .arrives(isEntering ? 0 : nil, x: -24, y: 0)
@@ -249,19 +292,23 @@ struct DebatePlay: View {
     private func line(_ round: DailyDebateRound?) -> some View {
         if model.isSending {
             VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                ThinkingDots(color: FaceOff.hex(0xDB4636))
+                ThinkingDots(color: settings.isWhite ? BrandColor.accentText : FaceOff.hex(0xDB4636))
                 if model.isSlow {
                     Text(DailyDebateCopy.slow)
                         .debateText()
-                        .foregroundStyle(FaceOff.hex(0x3A4266))
+                        .foregroundStyle(settings.isWhite ? BrandColor.textSecondary : FaceOff.hex(0x3A4266))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 16)
-            .background(UnevenRoundedRectangle(topLeadingRadius: page.isWide ? 6 : 20,
-                                               bottomLeadingRadius: page.isWide ? 20 : 6,
-                                               bottomTrailingRadius: 20, topTrailingRadius: 20).fill(.white))
+            .byLook(settings.isWhite) {
+                $0.padding(.vertical, BrandSpacing.sm)
+            } classic: {
+                $0.padding(.horizontal, 14)
+                    .padding(.vertical, 16)
+                    .background(UnevenRoundedRectangle(topLeadingRadius: page.isWide ? 6 : 20,
+                                                       bottomLeadingRadius: page.isWide ? 20 : 6,
+                                                       bottomTrailingRadius: 20, topTrailingRadius: 20).fill(.white))
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(model.isSlow ? DailyDebateCopy.slow : DailyDebateCopy.thinking)
             .accessibilityFocused($spot, equals: .thinking)
@@ -279,14 +326,18 @@ struct DebatePlay: View {
             if let trouble {
                 Text(trouble)
                     .debateText()
-                    .foregroundStyle(FaceOff.ink)
+                    .foregroundStyle(settings.colors.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, BrandSpacing.lg)
                     .padding(.vertical, BrandSpacing.md)
                     .background {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(FaceOff.night)
-                            .strokeBorder(FaceOff.lineStrong, lineWidth: 2)
+                        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        if settings.isWhite {
+                            shape.fill(BrandColor.surfaceElevated)
+                        } else {
+                            shape.fill(FaceOff.night).strokeBorder(FaceOff.lineStrong, lineWidth: 2)
+                        }
                     }
                     .padding(.bottom, BrandSpacing.lg)
                     .accessibilityIdentifier("dailyDebate.notice")
@@ -294,9 +345,17 @@ struct DebatePlay: View {
             }
             if let sent = model.pendingArgument ?? (model.isOpen ? nil : model.attempt?.rounds.last?.argument) {
                 DebateBubble(speaker: .student, text: sent, size: page.isWide ? 18 : 17)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(FaceOff.blue, in: DebateBubble.student)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("debate")) } action: { sentFrame = $0 }
+                    .byLook(settings.isWhite) {
+                        $0.onGeometryChange(for: CGRect.self) { $0.frame(in: .named("debate")) } action: { sentFrame = $0 }
+                            .frame(maxWidth: WhiteFaceOff.bubble(page), alignment: .trailing)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            // Its copy flies to the tile: it doesn't stay behind.
+                            .transition(.identity)
+                    } classic: {
+                        $0.frame(maxWidth: .infinity, alignment: .leading)
+                            .background(FaceOff.blue, in: DebateBubble.student)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("debate")) } action: { sentFrame = $0 }
+                    }
             } else if let round = model.nextRound {
                 form(round)
             }
@@ -306,7 +365,8 @@ struct DebatePlay: View {
                     .faceOffFocusRing(Capsule())
                     .macDefaultAction()
                     .padding(.top, BrandSpacing.lg)
-                    .arrives(isLanding ? 1.2 : nil, y: 0, scale: 0.9)
+                    // On white it is there to press from the start.
+                    .arrives(isLanding ? (settings.isWhite ? 0.26 : 1.2) : nil, y: 0, scale: 0.9)
                     .accessibilityIdentifier("dailyDebate.seeScore")
                     .accessibilityFocused($spot, equals: .result)
             }
@@ -328,25 +388,25 @@ struct DebatePlay: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.md) {
                 Text(DailyDebateCopy.composerLabel(round))
-                    .debateSmall(.semibold)
-                    .foregroundStyle(FaceOff.ink)
+                    .debateSmall(settings.isWhite ? .medium : .semibold)
+                    .foregroundStyle(settings.colors.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
                 // Counted as the server counts (code points), so an emoji
                 // with a skin tone shows as the 2 it costs.
+                let isNearLimit = DailyDebateCopy.isNearLimit(used, of: model.maxChars)
                 Text(DailyDebateCopy.counter(used, of: model.maxChars))
-                    .debateSmall()
+                    .debateSmall(settings.isWhite && isNearLimit ? .semibold : .regular)
                     .monospacedDigit()
-                    .foregroundStyle(DailyDebateCopy.isNearLimit(used, of: model.maxChars)
-                        ? FaceOff.gold : FaceOff.ink3)
+                    .foregroundStyle(isNearLimit ? settings.colors.gold : settings.colors.ink3)
                     .fixedSize()
                     .accessibilityLabel(DailyDebateCopy.counterSpoken(used, of: model.maxChars))
             }
             box(round)
             Text(hint)
-                .debateSmall()
-                .foregroundStyle(FaceOff.ink3)
+                .byLook(settings.isWhite) { $0.font(BrandFont.caption) } classic: { $0.debateSmall() }
+                .foregroundStyle(settings.colors.ink3)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(true)
         }
@@ -360,8 +420,60 @@ struct DebatePlay: View {
         #endif
     }
 
-    /// The box is the student's own bubble: the sent line keeps its place.
+    @ViewBuilder
     private func box(_ round: Int) -> some View {
+        #if os(iOS)
+        if settings.isWhite { whiteBox(round) } else { classicBox(round) }
+        #else
+        classicBox(round)
+        #endif
+    }
+
+    #if os(iOS)
+    /// The chat's composer: a white field with its edge, and a round Send
+    /// beside it.
+    private func whiteBox(_ round: Int) -> some View {
+        let field = RoundedRectangle(cornerRadius: BrandRadius.xl, style: .continuous)
+        return HStack(alignment: .bottom, spacing: BrandSpacing.sm) {
+            TextField("", text: model.inputLocked ? .constant("") : $model.draft, axis: .vertical)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1...3 : 1...5)
+                .brandType(.answer)
+                .foregroundStyle(BrandColor.text)
+                .tint(BrandColor.accentText)
+                .focused($isWriting)
+                .disabled(model.inputLocked)
+                .padding(.horizontal, BrandSpacing.lg)
+                .padding(.vertical, BrandSpacing.md)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .accessibilityLabel(DailyDebateCopy.composerLabel(round))
+                .accessibilityHint(DailyDebateCopy.composerHint)
+                .accessibilityIdentifier("dailyDebate.composer")
+                .background(model.inputLocked ? BrandColor.surfaceElevated : BrandColor.surface, in: field)
+                .overlay {
+                    field.strokeBorder(isWriting ? BrandColor.accentText : BrandColor.controlEdge, lineWidth: isWriting ? 1.5 : 1)
+                        .allowsHitTesting(false)
+                }
+                .contentShape(field)
+                .onTapGesture { if !model.inputLocked { isWriting = true } }
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(model.canSend ? BrandColor.onAccent : BrandColor.textSecondary)
+                    .frame(width: 44, height: 44)
+                    .background(model.canSend ? BrandColor.accent : BrandColor.surfaceElevated, in: Circle())
+            }
+            .buttonStyle(BrandPressStyle())
+            .disabled(!model.canSend)
+            .padding(.bottom, BrandSpacing.xxs)
+            .accessibilityLabel(DailyDebateCopy.send)
+            .accessibilityHint(DailyDebateCopy.sendHint)
+            .accessibilityIdentifier("dailyDebate.send")
+        }
+    }
+    #endif
+
+    /// The box is the student's own bubble: the sent line keeps its place.
+    private func classicBox(_ round: Int) -> some View {
         let isBig = page.isWide
         let layout = isBig ? AnyLayout(VStackLayout(alignment: .trailing, spacing: BrandSpacing.sm))
             : AnyLayout(HStackLayout(alignment: .bottom, spacing: 6))
@@ -472,8 +584,9 @@ struct DebatePlay: View {
     @ViewBuilder
     private var flyingArgument: some View {
         if let ghost {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(FaceOff.blue)
+            // On white it takes the tile's corners on the way.
+            RoundedRectangle(cornerRadius: settings.isWhite ? min(ghost.width, ghost.height) * 0.24 : 10, style: .continuous)
+                .fill(settings.isWhite ? BrandColor.accentSoft : FaceOff.blue)
                 .frame(width: ghost.width, height: ghost.height)
                 .offset(x: ghost.minX, y: ghost.minY)
                 .allowsHitTesting(false)

@@ -41,9 +41,19 @@ public struct StreakHeroView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(BrandSpacing.xl)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
-        // On white the card is the page's colour. Clear at night and on the Mac.
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-            .strokeBorder(BrandColor.accentEdge(0, isControl: false), lineWidth: 1))
+        .modifier(StreakSurface())
+    }
+}
+
+/// Sol's soft yellow on white, as everywhere a streak shows.
+private struct StreakSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content.quietCard(radius: 26).brandHelper(.sol)
+        } else {
+            content.background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous))
+        }
     }
 }

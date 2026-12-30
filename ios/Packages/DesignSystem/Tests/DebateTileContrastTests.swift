@@ -73,6 +73,24 @@ struct DebateTileContrastTests {
         }
     }
 
+    @Test("On the white look's page and on Mars's soft card, each tile's edge, the open round's and an empty slot's dashes read at 3:1",
+          arguments: [false, true])
+    func edgesOnWhite(increasedContrast: Bool) {
+        func shade(_ token: BrandToken) -> UInt32 {
+            token.shade(look: .white, theme: .mars, helper: nil, increasedContrast: increasedContrast).hex
+        }
+        #expect(increasedContrast || (shade(.background) == 0xFFFFFF && shade(.accentSoft) == 0xFDECEE))
+        for page in [shade(.background), shade(.accentSoft)] {
+            for kind in DebateTileKind.allCases {
+                #expect(Self.contrast(DebateTilePalette.edgeHex(kind), page) >= 3, "\(kind)")
+            }
+            #expect(Self.contrast(shade(.accentText), page) >= 3, "the open round")
+            #expect(Self.contrast(shade(DebateTilePalette.emptyEdge(.white)), page) >= 3, "an empty slot")
+        }
+        // The open round's edge also has its own grey fill inside it.
+        #expect(Self.contrast(shade(.accentText), shade(.surfaceElevated)) >= 3)
+    }
+
     @Test("The glyph reads at 4.5:1 on its fill", arguments: DebateTileKind.allCases)
     func glyphOnFill(kind: DebateTileKind) {
         let ratio = Self.contrast(DebateTilePalette.inkHex, DebateTilePalette.fillHex(kind))

@@ -12,26 +12,29 @@ struct PrivacyChoicesView: View {
     @State private var showWithdrawConfirm = false
     @State private var withdrawFailure: String?
     @State private var resetFailure: String?
+    #if os(iOS)
+    @Environment(\.brandLook) private var look
+    #endif
 
     var body: some View {
         Form {
             #if os(iOS)
-            Group {
-                disclosureSection
-                usageSection
-                withdrawSection
+            // As in Settings: on white each row brings its own ground and
+            // edge; at night the rows are Night's lit surface.
+            if look == .white {
+                sections
+                    .listRowSeparatorTint(BrandColor.border)
+            } else {
+                sections
+                    .listRowBackground(BrandColor.surface)
+                    .listRowSeparatorTint(BrandColor.border)
             }
-            // Night's lit surface for the rows, and its hairline between
-            // them, as in Settings. (The Mac's Settings sheet keeps its own
-            // rows.)
-            .listRowBackground(BrandColor.surface)
-            .listRowSeparatorTint(BrandColor.border)
             #else
-            disclosureSection
-            usageSection
-            withdrawSection
+            // The Mac's Settings sheet keeps its own rows.
+            sections
             #endif
         }
+        .whiteFormRowHeight()
         .scrollContentBackground(.hidden)
         .background(BrandColor.background)
         .navigationTitle("Privacy choices")
@@ -85,48 +88,64 @@ struct PrivacyChoicesView: View {
 
     // MARK: - Sections
 
+    @ViewBuilder private var sections: some View {
+        disclosureSection
+        usageSection
+        withdrawSection
+    }
+
     private var disclosureSection: some View {
         Section {
             DisclosureRow(
                 title: "Where your messages go",
                 text: PrivacyDraftCopy.whereMessagesGo
             )
+            .whiteFormRow(.first)
             DisclosureRow(title: PrivacyDraftCopy.howLongTitle, text: PrivacyDraftCopy.howLong)
+                .whiteFormRow(.middle)
             DisclosureRow(title: PrivacyDraftCopy.anthropicTitle, text: PrivacyDraftCopy.anthropic)
+                .whiteFormRow(.middle)
             DisclosureRow(
                 title: "No accounts",
                 text: PrivacyDraftCopy.noAccounts
             )
+            .whiteFormRow(.middle)
             DisclosureRow(
                 title: "You can delete everything",
                 text: PrivacyDraftCopy.deleteEverything(studyAlso: studyAlso)
             )
+            .whiteFormRow(.middle)
             if model.studyControls != nil {
                 DisclosureRow(
                     title: "Saved study topics",
                     text: PrivacyDraftCopy.studyDisclosure
                 )
+                .whiteFormRow(.middle)
                 if model.keepsTestDates {
                     DisclosureRow(title: PrivacyDraftCopy.reviewTitle, text: PrivacyDraftCopy.review)
+                        .whiteFormRow(.middle)
                     if let reminders = model.reminderControls, reminders.isShown() {
                         Toggle(PrivacyDraftCopy.reviewToggle,
                                isOn: Binding(get: { reminders.isOn() }, set: { reminders.setOn($0) }))
                             .tint(BrandColor.accent)
                             .brandSwitch()
                             .accessibilityIdentifier("settings.reviewReminders")
+                            .whiteFormRow(.middle)
                     }
                 }
             }
             if model.keepsStudyDays {
                 DisclosureRow(title: "Study days", text: PrivacyDraftCopy.studyDaysDisclosure)
+                    .whiteFormRow(.middle)
             }
             if let privacy = URL(string: "https://trymercurius.com/privacy") {
                 Link("Read the full privacy policy", destination: privacy)
                     .foregroundStyle(BrandColor.accentText)
+                    .whiteFormRow(.last)
             }
         } header: {
             Text("How Mercurius uses your data")
-                .nightSectionCaption()
+                .nightSectionTitle()
         }
     }
 
@@ -138,9 +157,10 @@ struct PrivacyChoicesView: View {
                     .tint(BrandColor.accent)
                     .brandSwitch()
                     .accessibilityIdentifier("settings.usageCounts")
+                    .whiteFormRow(.only)
             } header: {
                 Text(PrivacyDraftCopy.usageTitle)
-                    .nightSectionCaption()
+                    .nightSectionTitle()
             } footer: {
                 Text(PrivacyDraftCopy.usage)
                     .nightSectionCaption()
@@ -168,6 +188,7 @@ struct PrivacyChoicesView: View {
             }
             .disabled(model.isDeleteInProgress || model.isResetInProgress)
             .accessibilityIdentifier("settings.withdrawConsent")
+            .whiteFormRow(.only)
         } footer: {
             Text("Deletes your data\(studyAlso ? " (saved study topics included)" : "") on this device and on our server, removes your anonymous ID, and shows the agreement again before you can chat.")
                 .nightSectionCaption()

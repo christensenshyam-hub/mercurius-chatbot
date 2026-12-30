@@ -35,6 +35,53 @@ struct DebateBoard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        #if os(iOS)
+        if settings.isWhite { whiteBoard } else { classicBoard }
+        #else
+        classicBoard
+        #endif
+    }
+
+    #if os(iOS)
+    /// The topic, who argues what, and five tiles, all in the middle. His
+    /// head comes in beside the tiles, which make room for it, and looks over
+    /// the board's lower edge.
+    private var whiteBoard: some View {
+        let size = WhiteFaceOff.boardTile(page, standsOnFloor: head == nil)
+        return VStack(spacing: BrandSpacing.sm) {
+            VStack(spacing: BrandSpacing.xxs) {
+                if let topic {
+                    Balanced {
+                        Text(topic)
+                            .whiteSmall(.medium)
+                            .foregroundStyle(BrandColor.text)
+                            .multilineTextAlignment(.center)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                }
+                Text(DailyDebateCopy.sidesLine(student: side))
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.label)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .arrives(motion == .entering ? 0 : nil, y: 0)
+            }
+            HStack(alignment: .bottom, spacing: BrandSpacing.md) {
+                if let head { face(head) }
+                row(tile: size, spacing: WhiteFaceOff.tileGap).padding(.bottom, 10)
+            }
+            .animation(settings.animation(.easeOut(duration: 0.2)), value: size)
+        }
+        .padding(.top, BrandSpacing.sm)
+        .padding(.horizontal, WhiteFaceOff.margin)
+        .frame(maxWidth: .infinity)
+        .background { BrandColor.background.runsToTheSides() }
+        .overlay(alignment: .bottom) { BrandColor.border.frame(height: 1).runsToTheSides() }
+    }
+    #endif
+
+    private var classicBoard: some View {
         Group {
             if page.isWide {
                 HStack(alignment: .bottom, spacing: BrandSpacing.xl) {
@@ -185,8 +232,32 @@ struct BoardTile: View {
 
     @FaceOffSettings private var settings
     @State private var isTurned = false
+    /// White: seconds into its turn.
+    @State private var turned = TileTurn.length
 
     var body: some View {
+        Group {
+            #if os(iOS)
+            if settings.isWhite {
+                if let kind {
+                    TurningTile(time: turned, isOver: landsAfter == nil, number: empty, tile: DebateTileView(kind, size: size, isEdged: false))
+                } else {
+                    empty
+                }
+            } else {
+                classicTile
+            }
+            #else
+            classicTile
+            #endif
+        }
+        .frame(width: size, height: size)
+        .onAppear { turn() }
+        .onChange(of: landsAfter == nil) { turn() }
+    }
+
+    @ViewBuilder
+    private var classicTile: some View {
         let isWaiting = landsAfter != nil && !isTurned
         ZStack {
             if let kind {
@@ -198,26 +269,35 @@ struct BoardTile: View {
                 empty
             }
         }
-        .frame(width: size, height: size)
-        .onAppear { turn() }
-        .onChange(of: landsAfter == nil) { turn() }
     }
 
     private var empty: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
         return shape
-            .fill(FaceOff.tileEmpty)
-            .overlay { shape.strokeBorder(isOpen ? FaceOff.periwinkle : FaceOff.tileEdge(settings.increasedContrast), lineWidth: 2) }
+            .fill(settings.colors.track)
+            .overlay { shape.strokeBorder(edge, lineWidth: 2) }
             .overlay {
                 Text("\(number)")
                     .font(.system(size: max(14, size * 0.35), weight: .semibold))
-                    .foregroundStyle(isOpen ? FaceOff.ink : FaceOff.ink3)
+                    .foregroundStyle(isOpen ? settings.colors.ink : settings.isWhite ? settings.colors.ink2 : settings.colors.ink3)
             }
+    }
+
+    /// On white only the open round has one: the fill and the number say the
+    /// rest.
+    private var edge: Color {
+        if isOpen { return settings.colors.accent }
+        return settings.isWhite ? .clear : FaceOff.tileEdge(settings.increasedContrast)
     }
 
     private func turn() {
         guard let landsAfter else {
-            isTurned = false
+            (isTurned, turned) = (false, TileTurn.length)
+            return
+        }
+        if settings.isWhite {
+            turned = 0
+            withAnimation(.linear(duration: TileTurn.length).delay(landsAfter)) { turned = TileTurn.length }
             return
         }
         withAnimation(.spring(response: 0.38, dampingFraction: 0.7).delay(landsAfter)) { isTurned = true }

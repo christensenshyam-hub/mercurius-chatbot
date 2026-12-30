@@ -8,6 +8,10 @@ import NetworkingKit
 public struct QuizView: View {
     @State private var model: QuizViewModel
     @Environment(\.brandLook) private var look
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// White's letter circle and score, which grow with the text.
+    @ScaledMetric(relativeTo: .body) private var letterCircle: CGFloat = 28
+    @ScaledMetric(relativeTo: .largeTitle) private var scoreSize: CGFloat = 48
     private let dismissAction: () -> Void
 
     public init(
@@ -100,7 +104,11 @@ public struct QuizView: View {
         }
     }
 
-    private func content(for quiz: Quiz) -> some View {
+    @ViewBuilder private func content(for quiz: Quiz) -> some View {
+        if look == .white { whiteContent(for: quiz) } else { classicContent(for: quiz) }
+    }
+
+    private func classicContent(for quiz: Quiz) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: BrandSpacing.lg) {
                 Text(quiz.title)
@@ -122,6 +130,112 @@ public struct QuizView: View {
                 Color.clear.frame(height: BrandSpacing.lg)
             }
         }
+    }
+
+    // MARK: - White
+
+    /// The questions stand on the page, a line between them.
+    private func whiteContent(for quiz: Quiz) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                Text(quiz.title)
+                    .font(BrandFont.title)
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                ForEach(Array(quiz.questions.enumerated()), id: \.element.id) { index, question in
+                    if index > 0 {
+                        Rectangle().fill(BrandColor.border).frame(height: 1).accessibilityHidden(true)
+                    }
+                    whiteQuestion(index: index, question: question)
+                }
+
+                if model.isSubmitted {
+                    scoreBanner(quiz: quiz)
+                } else {
+                    submitButton(quiz: quiz)
+                }
+            }
+            .padding(.horizontal, BrandSpacing.xl)
+            .padding(.top, BrandSpacing.md)
+            .padding(.bottom, BrandSpacing.xxl)
+        }
+    }
+
+    private func whiteQuestion(index: Int, question: QuizQuestion) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Text("Q\(index + 1).")
+                    .font(BrandFont.caption.weight(.semibold))
+                    .foregroundStyle(BrandColor.accentText)
+                Text(question.q)
+                    .font(Font.title3.weight(.medium))
+                    .foregroundStyle(BrandColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, BrandSpacing.sm)
+
+            ForEach(Array(question.options.enumerated()), id: \.offset) { optionIndex, option in
+                optionRow(
+                    letter: QuizQuestion.letter(forIndex: optionIndex),
+                    text: option,
+                    question: question
+                )
+            }
+
+            if model.isSubmitted {
+                explanationRow(question: question)
+                    .padding(.top, BrandSpacing.xs)
+            }
+        }
+    }
+
+    private func whiteOption(letter: String, text: String, selected: Bool, isCorrectOption: Bool) -> some View {
+        let isAnswer = model.isSubmitted && isCorrectOption
+        let isWrongPick = model.isSubmitted && selected && !isCorrectOption
+        let shape = RoundedRectangle(cornerRadius: BrandRadius.answer, style: .continuous)
+        let (fill, edge): (Color, Color) = if isAnswer {
+            (BrandColor.successSoft, BrandColor.success)
+        } else if isWrongPick {
+            (BrandColor.errorSoft, BrandColor.error)
+        } else if selected {
+            (BrandColor.accentSoft, BrandColor.accentText)
+        } else {
+            (BrandColor.surface, BrandColor.controlEdge)
+        }
+        // At accessibility sizes the letter stands over its answer, which
+        // needs the row's whole width.
+        let isStacked = textSize.isAccessibilitySize
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: BrandSpacing.sm))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: BrandSpacing.md))
+        return HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+            layout {
+                Text(letter)
+                    .font(Font.subheadline.weight(.semibold))
+                    .foregroundStyle(isAnswer ? .white : (selected ? BrandColor.onAccent : BrandColor.text))
+                    .frame(width: letterCircle, height: letterCircle)
+                    .background {
+                        if isAnswer || selected {
+                            Circle().fill(isAnswer ? BrandColor.successText : BrandColor.accent)
+                        } else {
+                            Circle().strokeBorder(BrandColor.controlEdge, lineWidth: 1)
+                        }
+                    }
+                Text(strippedOptionText(text, letter: letter))
+                    .brandType(.answer)
+                    .foregroundStyle(BrandColor.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            mark(isUserCorrect: selected && isCorrectOption, isCorrectOption: isCorrectOption, isUserWrong: isWrongPick)
+        }
+        .padding(.vertical, BrandSpacing.md)
+        .padding(.horizontal, BrandSpacing.md)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .background(fill, in: shape)
+        .overlay(shape.strokeBorder(edge, lineWidth: isAnswer || selected ? 1.5 : 1))
+        .contentShape(Rectangle())
     }
 
     // MARK: - Pieces
@@ -164,6 +278,23 @@ public struct QuizView: View {
         let correctAnswer = question.answer
         let submitted = model.isSubmitted
         let isCorrectOption = letter == correctAnswer
+
+        return Button {
+            model.select(letter, for: question.id)
+        } label: {
+            if look == .white {
+                whiteOption(letter: letter, text: text, selected: selected, isCorrectOption: isCorrectOption)
+            } else {
+                classicOption(letter: letter, text: text, selected: selected, isCorrectOption: isCorrectOption)
+            }
+        }
+        .answerRowStyle(on: look)
+        .disabled(submitted)
+        .accessibilityLabel(accessibilityLabel(letter: letter, text: text, selected: selected, submitted: submitted, isCorrect: isCorrectOption))
+    }
+
+    private func classicOption(letter: String, text: String, selected: Bool, isCorrectOption: Bool) -> some View {
+        let submitted = model.isSubmitted
         let isUserCorrect = selected && isCorrectOption
         let isUserWrong = selected && !isCorrectOption && submitted
 
@@ -171,7 +302,7 @@ public struct QuizView: View {
             if submitted && isCorrectOption { return BrandColor.successWash(0.18) }
             if isUserWrong { return BrandColor.errorWash(0.15) }
             if selected { return BrandColor.accentWash(0.18) }
-            return look == .white ? BrandColor.surface : BrandColor.surfaceElevated
+            return BrandColor.surfaceElevated
         }()
         let borderColor: Color = {
             if submitted && isCorrectOption { return BrandColor.success }
@@ -180,58 +311,54 @@ public struct QuizView: View {
             return BrandColor.controlEdge
         }()
 
-        return Button {
-            model.select(letter, for: question.id)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
-                Text(letter)
-                    .font(BrandFont.bodyEmphasized)
-                    .foregroundStyle(submitted && isCorrectOption ? .white : (selected ? BrandColor.onAccent : BrandColor.text))
-                    .frame(width: 24, height: 24)
-                    .background(
-                        Circle().fill(
-                            submitted && isCorrectOption ? BrandColor.success :
-                                (selected ? BrandColor.accent : Color.clear)
-                        )
+        return HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+            Text(letter)
+                .font(BrandFont.bodyEmphasized)
+                .foregroundStyle(submitted && isCorrectOption ? .white : (selected ? BrandColor.onAccent : BrandColor.text))
+                .frame(width: 24, height: 24)
+                .background(
+                    Circle().fill(
+                        submitted && isCorrectOption ? BrandColor.success :
+                            (selected ? BrandColor.accent : Color.clear)
                     )
-                Text(strippedOptionText(text, letter: letter))
-                    .font(BrandFont.body)
-                    .foregroundStyle(BrandColor.text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                // The mark's slot is kept from the start and the mark appears
-                // in it on submit: inserting it then narrowed the option
-                // text, which rewrapped.
-                Image(systemName: "checkmark.circle.fill")
-                    .hidden()
-                    .overlay {
-                        if submitted {
-                            Image(systemName:
-                                isUserCorrect ? "checkmark.circle.fill" :
-                                    (isCorrectOption ? "checkmark.circle" :
-                                        (isUserWrong ? "xmark.circle.fill" : "circle"))
-                            )
-                            .foregroundStyle(
-                                isUserCorrect ? BrandColor.successText :
-                                    (isCorrectOption ? BrandColor.successText :
-                                        (isUserWrong ? BrandColor.errorText : BrandColor.textSecondary))
-                            )
-                        }
-                    }
-                    .accessibilityHidden(true)
-            }
-            .padding(.vertical, BrandSpacing.sm)
-            .padding(.horizontal, BrandSpacing.md)
-            .frame(minHeight: 44)
-            .background(background)
-            .overlay(
-                RoundedRectangle(cornerRadius: BrandRadius.md)
-                    .stroke(borderColor, lineWidth: submitted && isCorrectOption ? 1.5 : 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+                )
+            Text(strippedOptionText(text, letter: letter))
+                .font(BrandFont.body)
+                .foregroundStyle(BrandColor.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            mark(isUserCorrect: isUserCorrect, isCorrectOption: isCorrectOption, isUserWrong: isUserWrong)
         }
-        .answerRowStyle(on: look)
-        .disabled(submitted)
-        .accessibilityLabel(accessibilityLabel(letter: letter, text: text, selected: selected, submitted: submitted, isCorrect: isCorrectOption))
+        .padding(.vertical, BrandSpacing.sm)
+        .padding(.horizontal, BrandSpacing.md)
+        .frame(minHeight: 44)
+        .background(background)
+        .overlay(
+            RoundedRectangle(cornerRadius: BrandRadius.md)
+                .stroke(borderColor, lineWidth: submitted && isCorrectOption ? 1.5 : 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+    }
+
+    /// The mark's slot is kept from the start and the mark appears in it on
+    /// submit: inserting it then narrowed the option text, which rewrapped.
+    private func mark(isUserCorrect: Bool, isCorrectOption: Bool, isUserWrong: Bool) -> some View {
+        Image(systemName: "checkmark.circle.fill")
+            .hidden()
+            .overlay {
+                if model.isSubmitted {
+                    Image(systemName:
+                        isUserCorrect ? "checkmark.circle.fill" :
+                            (isCorrectOption ? "checkmark.circle" :
+                                (isUserWrong ? "xmark.circle.fill" : "circle"))
+                    )
+                    .foregroundStyle(
+                        isUserCorrect ? BrandColor.successText :
+                            (isCorrectOption ? BrandColor.successText :
+                                (isUserWrong ? BrandColor.errorText : BrandColor.textSecondary))
+                    )
+                }
+            }
+            .accessibilityHidden(true)
     }
 
     /// Server options sometimes include the letter prefix (e.g. "A) foo")
@@ -258,7 +385,7 @@ public struct QuizView: View {
                     .foregroundStyle(BrandColor.accentText)
                     .accessibilityHidden(true)
                 Text(question.explanation)
-                    .font(BrandFont.caption)
+                    .font(look == .white ? Font.subheadline : BrandFont.caption)
                     .foregroundStyle(BrandColor.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -266,7 +393,7 @@ public struct QuizView: View {
         }
         .padding(BrandSpacing.md)
         .background(BrandColor.surfaceElevated)
-        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.md))
+        .clipShape(RoundedRectangle(cornerRadius: look == .white ? BrandRadius.answer : BrandRadius.md))
     }
 
     private func submitButton(quiz: Quiz) -> some View {
@@ -277,7 +404,7 @@ public struct QuizView: View {
         ) {
             model.submit()
         }
-        .padding(.horizontal, BrandSpacing.lg)
+        .padding(.horizontal, look == .white ? 0 : BrandSpacing.lg)
     }
 
     private func scoreBanner(quiz: Quiz) -> some View {
@@ -286,7 +413,7 @@ public struct QuizView: View {
 
         return VStack(spacing: BrandSpacing.sm) {
             Text("\(score) / \(total)")
-                .font(BrandFont.largeTitle)
+                .font(look == .white ? .system(size: min(scoreSize, 72), weight: .medium) : BrandFont.largeTitle)
                 .foregroundStyle(BrandColor.accentText)
                 .accessibilityLabel("You scored \(score) out of \(total)")
 
@@ -302,7 +429,8 @@ public struct QuizView: View {
             .frame(maxWidth: 220)
             .padding(.top, BrandSpacing.sm)
         }
-        .padding(BrandSpacing.lg)
+        .padding(look == .white ? BrandSpacing.xl : BrandSpacing.lg)
+        .frame(maxWidth: look == .white ? .infinity : nil)
         .background(
             LinearGradient(
                 colors: look == .white ? [BrandColor.accentSoft, BrandColor.accentSoft]
@@ -311,8 +439,8 @@ public struct QuizView: View {
                 endPoint: .bottomTrailing
             )
         )
-        .clipShape(RoundedRectangle(cornerRadius: BrandRadius.lg))
-        .padding(.horizontal, BrandSpacing.lg)
+        .clipShape(RoundedRectangle(cornerRadius: look == .white ? 26 : BrandRadius.lg))
+        .padding(.horizontal, look == .white ? 0 : BrandSpacing.lg)
     }
 
     private func scoreBlurb(correct: Int, total: Int) -> String {

@@ -89,6 +89,15 @@ public final class DailyDebateCenter {
         self.mayCount = mayCount
     }
 
+    #if DEBUG
+    /// For the app's own tests, which don't link PersistenceKit: a store in
+    /// `defaults`.
+    convenience init(api: DailyDebating, defaults: UserDefaults, sessionId: @escaping @MainActor () throws -> String,
+                     ageBlock: DailyDebateAgeBlock = .none) {
+        self.init(api: api, store: DailyDebateStore(defaults: defaults), sessionId: sessionId, ageBlock: ageBlock)
+    }
+    #endif
+
     // MARK: - What to show
 
     /// The Home card / entry state.

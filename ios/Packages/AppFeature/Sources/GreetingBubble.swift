@@ -18,6 +18,9 @@ struct GreetingBubble: Equatable {
     /// The part the typewriter has shown.
     var shown: String { String(line.prefix(typed)) }
 
+    /// The rest of the line.
+    var untyped: String { String(line.dropFirst(typed)) }
+
     var isFullyTyped: Bool { typed >= line.count }
 
     /// How the bubble got to a new line, so Home knows whether to animate.

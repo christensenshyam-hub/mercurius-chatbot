@@ -13,15 +13,18 @@ struct StudySessionView: View {
     let onClose: () -> Void
 
     @State private var confirmLeave = false
+    @Environment(\.brandLook) private var look
+
+    private var isWhite: Bool { look == .white }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: BrandSpacing.lg) {
+                VStack(alignment: .leading, spacing: isWhite ? 20 : BrandSpacing.lg) {
                     header
                     content
                 }
-                .padding(.horizontal, BrandSpacing.lg)
+                .padding(.horizontal, isWhite ? 20 : BrandSpacing.lg)
                 .padding(.vertical, BrandSpacing.md)
                 .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
@@ -70,8 +73,9 @@ struct StudySessionView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            // On white the question is the largest thing on the page.
             Text(model.session.title)
-                .font(BrandFont.title)
+                .font(isWhite ? BrandFont.bodyEmphasized : BrandFont.title)
                 .foregroundStyle(BrandColor.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -81,8 +85,15 @@ struct StudySessionView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if model.phase == .ready, !model.reviewing, model.expectedTotal > 0 {
                 Text(StudyCopy.position(model.index, of: model.expectedTotal))
-                    .font(BrandFont.caption.weight(.semibold))
-                    .foregroundStyle(BrandColor.accentText)
+                    .font(isWhite ? .subheadline : BrandFont.caption.weight(.semibold))
+                    .foregroundStyle(isWhite ? BrandColor.textSecondary : BrandColor.accentText)
+                    .padding(.top, isWhite ? BrandSpacing.sm : 0)
+                #if os(iOS)
+                if isWhite, SessionSteps.shows(total: model.expectedTotal) {
+                    SessionSegments(index: model.index, total: model.expectedTotal)
+                        .padding(.top, BrandSpacing.xs)
+                }
+                #endif
             }
         }
     }
@@ -229,10 +240,7 @@ struct StudySessionView: View {
             }
             .frame(minHeight: 44)
             .accessibilityElement(children: .combine)
-            Button(StudyCopy.stopWriting) { model.stopWriting() }
-                .font(BrandFont.caption.weight(.semibold))
-                .foregroundStyle(BrandColor.accentText)
-                .frame(minHeight: 44)
+            smallButton(StudyCopy.stopWriting) { model.stopWriting() }
         }
     }
 
@@ -241,13 +249,10 @@ struct StudySessionView: View {
     @ViewBuilder
     private var stalledRow: some View {
         if let stalled = model.stalled, !model.hasNext {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: isWhite ? BrandSpacing.sm : 0) {
                 note(stalled.reason, systemImage: "exclamationmark.circle")
                 if stalled.retryable {
-                    Button(StudyCopy.tryAgain) { Task { await model.retryLoad() } }
-                        .font(BrandFont.caption.weight(.semibold))
-                        .foregroundStyle(BrandColor.accentText)
-                        .frame(minHeight: 44)
+                    smallButton(StudyCopy.tryAgain) { Task { await model.retryLoad() } }
                         .disabled(model.submitting)
                 }
             }
@@ -262,7 +267,8 @@ struct StudySessionView: View {
             VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                 Text(results.graded > 0 ? StudyCopy.score(correct: results.correct, of: results.graded)
                                         : StudyCopy.nothingGraded)
-                    .font(BrandFont.title)
+                    .fontWeight(isWhite ? .medium : nil)
+                    .brandType(.lessonTitle, night: BrandFont.title)
                     .foregroundStyle(BrandColor.text)
                     .accessibilityAddTraits(.isHeader)
                 if let key = results.keyMistake {
@@ -312,12 +318,28 @@ struct StudySessionView: View {
         } label: {
             StudyReviewRow(number: offset + 1, question: state.item.question, verdict: label.0, icon: label.1)
         }
-        .buttonStyle(.plain)
+        .rowPress(isWhite)
         .accessibilityLabel("Question \(offset + 1), \(label.0): \(InlineMarkdown.spoken(state.item.question))")
         .accessibilityHint("Opens this question to review it")
     }
 
     // MARK: - Pieces
+
+    @ViewBuilder
+    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
+        #if os(iOS)
+        if isWhite { WhiteSmallButton(title: title, action: action) } else { classicSmallButton(title, action: action) }
+        #else
+        classicSmallButton(title, action: action)
+        #endif
+    }
+
+    private func classicSmallButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(BrandFont.caption.weight(.semibold))
+            .foregroundStyle(BrandColor.accentText)
+            .frame(minHeight: 44)
+    }
 
     private func note(_ text: String, systemImage: String) -> some View {
         Label(text, systemImage: systemImage)
@@ -362,10 +384,28 @@ struct StudyReviewRow: View {
                 .font(BrandFont.caption)
                 .foregroundStyle(BrandColor.textSecondary)
         }
-        .padding(BrandSpacing.sm)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.controlEdge, lineWidth: 1))
-        .contentShape(Rectangle())
+        .modifier(ReviewRowSurface())
+    }
+}
+
+private struct ReviewRowSurface: ViewModifier {
+    @Environment(\.brandLook) private var look
+
+    func body(content: Content) -> some View {
+        if look == .white {
+            content
+                .padding(.vertical, BrandSpacing.md)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .controlSurface()
+                .contentShape(Rectangle())
+        } else {
+            content
+                .padding(BrandSpacing.sm)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(BrandColor.surface, in: RoundedRectangle(cornerRadius: BrandRadius.sm))
+                .overlay(RoundedRectangle(cornerRadius: BrandRadius.sm).stroke(BrandColor.controlEdge, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
     }
 }

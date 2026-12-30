@@ -46,6 +46,16 @@ public struct RootView: View {
         #endif
     }()
     #endif
+    #if os(iOS)
+    /// The violet opening of the other launches (`OpeningPolicy`).
+    @State private var violet: OpeningRun?
+    /// Whether it plays was settled, at the first frame.
+    @State private var hasOpened = false
+    @State private var tip = MercLaunchScreen.randomTip()
+    /// First Light's sky is dark enough for a light clock.
+    @State private var isDusk = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #endif
     /// The app was left since it opened: too late for an opening.
     @State private var wasLeft = false
     /// Nil until the gate has read the age range. Until then a launch that
@@ -261,14 +271,25 @@ public struct RootView: View {
                 // In a stack: the page's own `.transition(.opacity)`, further
                 // in, would be used here instead of this one.
                 ZStack { AppEntryView(resumeTab: resumeTab, onReviewReminder: endOpening) }
-                    .modifier(OutOfLaunch())
+                    .modifier(outOfLaunch)
                     .transition(.identity)
                     .environment(\.isUnderFirstLight, opening != nil)
+                    #if os(iOS)
+                    .environment(\.opening, violet)
+                    #endif
                     .accessibilityHidden(opening != nil)
                     .allowsHitTesting(opening == nil)
             case .failed(let reason):
                 failureView(reason: reason)
             }
+
+            #if os(iOS)
+            if let violet, violet.isPlaying {
+                OpeningView(run: violet, tip: tip)
+                    .largerText()
+                    .transition(.identity)
+            }
+            #endif
 
             #if DEBUG
             if DebugRequestCounter.isEnabled(arguments: ProcessInfo.processInfo.arguments) {
@@ -288,6 +309,7 @@ public struct RootView: View {
                 }
             }
         }
+        .onAppear(perform: openWithViolet)
         // An access check comes first, and an app that was left opens on the
         // real screen. A link ends it too (`onOpenURL`, below).
         .onChange(of: env.gate.ageLock.isStopped) { _, stopped in if stopped { endOpening() } }
@@ -300,9 +322,18 @@ public struct RootView: View {
             guard phase == .background || (old == .active && phase != .active) else { return }
             wasLeft = true
             opening?.finish(.interrupted)
+            violet?.finish()
         }
-        .onChange(of: reduceMotion) { _, on in if on { opening?.finish(.interrupted) } }
-        .onChange(of: voiceOver) { _, on in if on { opening?.finish(.interrupted) } }
+        .onChange(of: reduceMotion) { _, on in
+            guard on else { return }
+            opening?.finish(.interrupted)
+            violet?.finish()
+        }
+        .onChange(of: voiceOver) { _, on in
+            guard on else { return }
+            opening?.finish(.interrupted)
+            violet?.finish()
+        }
         #endif
         .preferredColorScheme(scheme)
         // The app's one listener for links, here from the first frame. The
@@ -364,12 +395,15 @@ public struct RootView: View {
         }
     }
 
-    /// The app's scheme, but for First Light's night sky: the clock over it is
-    /// light in either look. (`FirstLightView` can't ask itself: the outermost
-    /// `preferredColorScheme` of a window wins.)
+    /// The app's scheme, but for First Light's night sky and the violet: the
+    /// clock over them is light in either look. (`FirstLightView` can't ask
+    /// itself: the outermost `preferredColorScheme` of a window wins.) Under
+    /// the violet only while the app isn't there yet, so its bars and keyboard
+    /// never come up dark.
     private var scheme: ColorScheme {
         #if os(iOS)
-        opening?.isNight == true ? .dark : BrandAppearance.colorScheme
+        let isDark = (opening?.isNight == true && isDusk) || (violet?.isOnFlood == true && bootstrapState == .loading)
+        return isDark ? .dark : BrandAppearance.colorScheme
         #else
         BrandAppearance.colorScheme
         #endif
@@ -386,7 +420,11 @@ public struct RootView: View {
         // launch screen would only flash for a frame.
         Color.clear
         #else
-        if opensPlain ?? firstLightLaunch.plays { Color.clear } else { MercLaunchScreen().largerText() }
+        if (opensPlain ?? firstLightLaunch.plays) || coversLaunch {
+            Color.clear
+        } else {
+            MercLaunchScreen(tip: tip).largerText()
+        }
         #endif
     }
 
@@ -456,6 +494,7 @@ public struct RootView: View {
         #else
         if case .ready = result {
             let gateShows = gateShowsAtLaunch
+            if gateShows { violet?.leave() }
             if startsFirstLight(gateShows: gateShows) {
                 mercReturn.skip()
                 mercReturn.opened(isActive: false)
@@ -474,6 +513,7 @@ public struct RootView: View {
                                                    landsOnAsk: AppEntryView.landsOnAsk(env: env))
         }
         bootstrapState = result
+        if case .failed = result { violet?.leave() }
         if case .ready = result {
             if LaunchRoute.isRouted { mercReturn.skip() }
             mercReturn.opened(isActive: scenePhase == .active)
@@ -482,6 +522,38 @@ public struct RootView: View {
     }
 
     #if os(iOS)
+    /// The violet is over the launch page, or will be from the first frame on.
+    private var coversLaunch: Bool {
+        guard hasOpened else { return playsViolet }
+        return violet.map { $0.isPlaying && !$0.isLeaving } ?? false
+    }
+
+    /// From what is stored on the device, as `AppEntryView` reads it: a start
+    /// that turns up something else later sends the opening away.
+    private var playsViolet: Bool {
+        let gateShows = gateShowsAtLaunch
+        var facts = OpeningPolicy.Facts()
+        facts.isWhite = BrandAppearance.look == .white
+        facts.playsFirstLight = firstLightLaunch.plays
+        facts.isRouted = LaunchRoute.isRouted
+        facts.resumes = LaunchResume.tab(store: env.lastActivityStore, gateShows: gateShows) != nil
+        facts.gateShows = gateShows
+        facts.reducesMotion = reduceMotion
+        #if DEBUG
+        facts.reducesMotion = facts.reducesMotion || MercDebug.reduceMotion
+        #endif
+        facts.usesVoiceOver = voiceOver
+        facts.hasHugeText = dynamicTypeSize.isAccessibilitySize
+        return OpeningPolicy.plays(facts)
+    }
+
+    private func openWithViolet() {
+        guard !hasOpened else { return }
+        hasOpened = true
+        // Home's Merc waves when it comes up; Ask's only nods.
+        if playsViolet { violet = OpeningRun(waves: AppEntryView.landsOnAsk(env: env)) }
+    }
+
     /// What is known before the gate has read anything.
     private var firstLightLaunch: FirstLightLaunch {
         var launch = FirstLightLaunch(defaults: .standard, flags: env.r2Flags)
@@ -523,9 +595,22 @@ public struct RootView: View {
         #endif
         guard launch.plays, !wasLeft else { return false }
         opening = FirstLightRun { _ in opening = nil }
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            isDusk = true
+        }
         return true
     }
     #endif
+
+    /// Under the violet the page has nothing else to come out of.
+    private var outOfLaunch: OutOfLaunch {
+        #if os(iOS)
+        OutOfLaunch(isCovered: violet?.isPlaying == true) { violet?.leave() }
+        #else
+        OutOfLaunch()
+        #endif
+    }
 
     private var gateShowsAtLaunch: Bool {
         AppEntryView.gateShowsAtLaunch(isStopped: env.gate.ageLock.isStopped)
@@ -701,6 +786,9 @@ private struct CrisisPreviewTools: ToolsProviding {
 /// veil fades off it: faded in itself, it went through the black behind the
 /// tabs, and Merc's layers showed through each other.
 private struct OutOfLaunch: ViewModifier {
+    /// The opening is over the page and goes by itself: no veil.
+    var isCovered = false
+    var onDrawn: () -> Void = {}
     @State private var isIn = false
     /// Then the veil is taken away: clear, it still counted as something in
     /// front of the page's buttons, for VoiceOver too.
@@ -709,7 +797,7 @@ private struct OutOfLaunch: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay {
-                if !isOver {
+                if !isOver, !isCovered {
                     BrandColor.background
                         .opacity(isIn ? 0 : 1)
                         .animation(.easeOut(duration: 0.2), value: isIn)
@@ -722,6 +810,7 @@ private struct OutOfLaunch: ViewModifier {
                 // Once the page is drawn: making it holds the app up for
                 // longer than the fade takes.
                 try? await Task.sleep(for: .milliseconds(20))
+                onDrawn()
                 isIn = true
                 try? await Task.sleep(for: .milliseconds(250))
                 isOver = true

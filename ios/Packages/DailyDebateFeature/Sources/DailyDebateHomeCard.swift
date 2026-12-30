@@ -11,6 +11,7 @@ public struct DailyDebateHomeCard: View {
     private let onOpen: (DailyDebateTarget) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.brandLook) private var look
 
     public init(center: DailyDebateCenter, onOpen: @escaping (DailyDebateTarget) -> Void) {
         self.center = center
@@ -20,30 +21,46 @@ public struct DailyDebateHomeCard: View {
     public var body: some View {
         let card = center.card
         if card.isVisible {
-            VStack(alignment: .leading, spacing: BrandSpacing.sm) {
-                content(card)
-                if card.isOffline {
-                    Text(DailyDebateCopy.offline)
-                        .font(BrandFont.caption)
-                        .foregroundStyle(BrandColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            #if os(iOS)
+            if look == .white {
+                inPlace(whiteCard(card)).brandTheme(.mars)
+            } else {
+                inPlace(classicCard(card))
             }
-            .padding(BrandSpacing.md)
-            .frame(maxWidth: 420, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                    .fill(BrandColor.surface)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
-                            .strokeBorder(isButton(card) ? BrandColor.controlEdge : BrandColor.border, lineWidth: 1)
-                    )
-            )
+            #else
+            inPlace(classicCard(card))
+            #endif
+        }
+    }
+
+    private func inPlace(_ content: some View) -> some View {
+        content
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("dailyDebate.card")
             .onAppear { center.cardVisibilityChanged(true) }
             .onDisappear { center.cardVisibilityChanged(false) }
+    }
+
+    private func classicCard(_ card: DailyDebateCard) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            content(card)
+            if card.isOffline {
+                Text(DailyDebateCopy.offline)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .padding(BrandSpacing.md)
+        .frame(maxWidth: 420, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                .fill(BrandColor.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: BrandRadius.lg, style: .continuous)
+                        .strokeBorder(isButton(card) ? BrandColor.controlEdge : BrandColor.border, lineWidth: 1)
+                )
+        )
     }
 
     @ViewBuilder
@@ -140,6 +157,183 @@ public struct DailyDebateHomeCard: View {
             }
         }
     }
+
+    #if os(iOS)
+    // MARK: - On white
+
+    /// Mars's soft red. Once played the card is one button, so it gets a
+    /// control's edge instead.
+    private func whiteCard(_ card: DailyDebateCard) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.sm) {
+            whiteContent(card)
+            if card.isOffline {
+                Text(DailyDebateCopy.offline)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(isButton(card) ? 0 : 14)
+        .frame(maxWidth: 420, alignment: .leading)
+        .byLook(!isButton(card)) { $0.quietCard() } classic: { $0 }
+    }
+
+    @ViewBuilder
+    private func whiteContent(_ card: DailyDebateCard) -> some View {
+        switch card.content {
+        case .hidden:
+            EmptyView()
+        case .loading:
+            HStack(spacing: BrandSpacing.sm) {
+                ProgressView()
+                whiteWords(DailyDebateCopy.loading)
+            }
+            .accessibilityElement(children: .combine)
+        case .unplayed(let number, let teaser, let rematch):
+            whiteRow(eyebrow: eyebrow(number, rematch: rematch)) {
+                whiteWords(teaser, weight: .medium)
+            } action: {
+                pill(DailyDebateCopy.play, enabled: card.canPlay, id: "dailyDebate.play") { onOpen(.today) }
+            }
+        case .finishEarlier(let open, let todayNumber):
+            whiteRow(eyebrow: DailyDebateCopy.numbered(open.puzzleNumber)) {
+                DebateTileRow(open.tiles.kinds, size: 18, spacing: 4)
+                Text(DailyDebateCopy.finishEarlierDetail)
+                    .font(BrandFont.caption)
+                    .foregroundStyle(BrandColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } action: {
+                pill(DailyDebateCopy.finish(open.puzzleNumber), enabled: card.canPlay, id: "dailyDebate.finish") {
+                    onOpen(.earlier(puzzleNumber: open.puzzleNumber, side: open.side))
+                }
+            }
+            if let todayNumber {
+                pill(DailyDebateCopy.playToday(todayNumber), isPrimary: false, enabled: card.canPlay,
+                     id: "dailyDebate.playToday") { onOpen(.todayOverEarlier) }
+                    .frame(maxWidth: .infinity)
+            }
+        case .inProgress(let number, let tiles):
+            whiteRow(eyebrow: DailyDebateCopy.numbered(number)) {
+                DebateTileRow(tiles.kinds, size: 22, spacing: 5)
+            } action: {
+                pill(DailyDebateCopy.resume, enabled: card.canPlay, id: "dailyDebate.resume") { onOpen(.today) }
+            }
+        case .played(let number, let tiles, let score, _):
+            Button { onOpen(.today) } label: { whitePlayed(number, tiles, score) }
+                .buttonStyle(BrandPressStyle())
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(DailyDebateCopy.resultHint)
+                .accessibilityIdentifier("dailyDebate.result")
+        case .resting(let message):
+            whiteLine(icon: "moon.zzz", text: message)
+        case .restarting:
+            whiteRetry(icon: "arrow.clockwise", text: DailyDebateCopy.restarting)
+        case .comeBackTomorrow(let number):
+            whiteRow(eyebrow: DailyDebateCopy.numbered(number)) {
+                whiteWords(DailyDebateCopy.comeBackTomorrow)
+            } action: { EmptyView() }
+        case .failed:
+            whiteRetry(icon: "exclamationmark.triangle", text: DailyDebateCopy.loadFailed)
+        }
+    }
+
+    private func whitePlayed(_ number: Int, _ tiles: [DailyDebateTile], _ score: Int) -> some View {
+        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+            Label(DailyDebateCopy.numbered(number), systemImage: "quote.bubble.fill")
+                .whiteEyebrow()
+                .labelStyle(.titleAndIcon)
+                .accessibilityAddTraits(.isHeader)
+            stacking(spacing: BrandSpacing.sm) {
+                DebateTileRow(tiles.kinds, size: 22, spacing: 5)
+                Text(DailyDebateCopy.score(score))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(BrandColor.text)
+                    .accessibilityLabel(DailyDebateCopy.scoreSpoken(score))
+            }
+            DailyDebateCountdownText(center: center)
+                .font(BrandFont.caption)
+                .foregroundStyle(BrandColor.textSecondary)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .controlSurface(radius: BrandRadius.card)
+        .contentShape(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+    }
+
+    /// Mars, what there is to play, and the button. One over the other and
+    /// without him at accessibility sizes.
+    private func whiteRow<Words: View, Action: View>(eyebrow: String, @ViewBuilder words: () -> Words,
+                                                     @ViewBuilder action: () -> Action) -> some View {
+        stacking(spacing: BrandSpacing.md) {
+            if !dynamicTypeSize.isAccessibilitySize {
+                CastView(.mars, .ready, visible: 58, isOver: true)
+                    .frame(width: 40)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Text(eyebrow).whiteEyebrow().accessibilityAddTraits(.isHeader)
+                words()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            action()
+        }
+    }
+
+    private func whiteWords(_ text: String, weight: Font.Weight = .regular) -> some View {
+        Text(text)
+            .whiteSmall(weight)
+            .foregroundStyle(BrandColor.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func whiteLine(icon: String, text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: BrandSpacing.sm) {
+            Image(systemName: icon)
+                .whiteSmall()
+                .foregroundStyle(BrandColor.textSecondary)
+                .accessibilityHidden(true)
+            whiteWords(text)
+        }
+    }
+
+    private func whiteRetry(icon: String, text: String) -> some View {
+        stacking(spacing: BrandSpacing.sm) {
+            whiteLine(icon: icon, text: text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            pill(DailyDebateCopy.tryAgain, isPrimary: false, enabled: true, id: "dailyDebate.retry") {
+                Task { await center.refresh() }
+            }
+        }
+    }
+
+    /// Small, inside 44 points to tap; a full button at accessibility sizes.
+    @ViewBuilder
+    private func pill(_ title: String, isPrimary: Bool = true, enabled: Bool, id: String,
+                      action: @escaping () -> Void) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            BrandButton(title, style: isPrimary ? .primary : .secondary, isEnabled: enabled, action: action)
+                .accessibilityIdentifier(id)
+        } else {
+            Button(action: action) {
+                Text(title)
+                    .whiteSmall(.semibold)
+                    .lineLimit(1)
+                    .foregroundStyle(!enabled ? BrandColor.textSecondary : isPrimary ? BrandColor.onAccent : BrandColor.text)
+                    .padding(.horizontal, BrandSpacing.lg)
+                    .padding(.vertical, 9)
+                    .background(!enabled ? BrandColor.surfaceElevated : isPrimary ? BrandColor.accent : BrandColor.surface,
+                                in: Capsule())
+                    .overlay(Capsule().strokeBorder(!enabled ? .clear : isPrimary ? BrandColor.accentButtonEdge : BrandColor.controlEdge,
+                                                    lineWidth: 1))
+                    .tapTarget()
+            }
+            .buttonStyle(BrandPressStyle())
+            .disabled(!enabled)
+            .fixedSize()
+            .accessibilityIdentifier(id)
+        }
+    }
+    #endif
 
     // MARK: - Pieces
 
